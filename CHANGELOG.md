@@ -6,6 +6,30 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-29
+
+### Added
+
+- Whole-fuselage scaling for length, width, height, and corner radii.
+- Add Control Surface action directly in the lifting surface context menu.
+
+### Changed
+
+- Subtle light-gray cell selection styling in the native theme using Qt's native
+  table palette.
+- Analysis Tables and Plots groups in Project Explorer start collapsed by default.
+
+### Fixed
+
+- Preserve the bundled Inter font across theme switches and Settings updates,
+  and preserve dock layout after leaving maximize or full-screen mode.
+- Prevent winglet loft overhang past the root plane with a smooth
+  curvature-limited bend.
+- Make analysis cancellation responsive across solvers and the Task UI.
+- Close open Result panes automatically when the corresponding analysis or plot
+  is deleted.
+- Preserve Project Explorer tree expansion state across refreshes and deletions.
+
 ## [0.2.0] - 2026-11-23
 
 ### Breaking changes
@@ -79,6 +103,7 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 First public release.
 
-[Unreleased]: https://github.com/Setuav/Studio/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Setuav/Studio/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Setuav/Studio/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Setuav/Studio/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Setuav/Studio/releases/tag/v0.1.0
