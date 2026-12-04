@@ -39,6 +39,7 @@ def _collect_primitives(
                 wireframe=True,
                 solid=True,
                 feature_wire=loft.feature_wire,
+                section_stations=tuple(section.is_station for section in loft.sections),
             )
         )
         owners[loft.component_id] = loft.owner_id

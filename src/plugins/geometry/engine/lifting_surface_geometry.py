@@ -7,10 +7,14 @@ from typing import Any, Literal
 
 from .airfoil import apply_airfoil_shaping, sample_airfoil_points
 from .data import LoftGeometry, Section
-from .lifting_surface_cuts import build_lifting_surface_with_control_surfaces
+from .lifting_surface_cuts import (
+    build_lifting_surface_with_control_surfaces,
+    is_original_station,
+)
 from .lifting_surface_math import (
     sample_structured_airfoil_round,
 )
+from .lifting_surface_root_fairing import prepare_root_fairing
 from .lifting_surface_tips import (
     build_tip_cap_loft,
     build_winglet_loft,
@@ -24,8 +28,11 @@ from .transforms import Matrix4, section_transform, transform_point
 def build_lifting_surface_geometry(
     component: dict[str, Any],
     control_surfaces: list[dict[str, Any]] | None = None,
+    *,
+    root_fairing: dict[str, Any] | None = None,
+    winglet: dict[str, Any] | None = None,
 ) -> tuple[LoftGeometry, ...]:
-    """Generate loft geometries for a lifting surface and its control surfaces."""
+    """Generate loft geometries for a lifting surface and its attached subparts."""
     parameters = component.get("parameters")
     parameters = parameters if isinstance(parameters, dict) else {}
     geometry = parameters.get("geometry")
@@ -35,7 +42,7 @@ def build_lifting_surface_geometry(
         return ()
 
     comp_id = str(component["id"])
-    interpolation = "smooth" if len(profiles) > 2 else "linear"
+    interpolation: Literal["linear", "smooth"] = "smooth" if len(profiles) > 2 else "linear"
 
     twist_location = float(geometry.get("twist_location", 0.25))
 
@@ -46,115 +53,132 @@ def build_lifting_surface_geometry(
     thickness_scale = float(shaping.get("thickness_scale", 1.0))
     camber_scale = float(shaping.get("camber_scale", 1.0))
 
-    tip_type = tip_treatment_type(geometry)
+    inward_loft: LoftGeometry | None = None
+    active_profiles = profiles
+    interpolate_fn = _interpolate_station_props
+    active_interp: Literal["linear", "smooth"] = interpolation
+
+    if isinstance(root_fairing, dict):
+        prepared = prepare_root_fairing(
+            component,
+            profiles,
+            root_fairing,
+            twist_location=twist_location,
+            te_thickness=te_thickness,
+            thickness_scale=thickness_scale,
+            camber_scale=camber_scale,
+            base_interpolate_fn=_interpolate_station_props,
+            apply_shaping_fn=_apply_shaping,
+            station_section_fn=_station_section,
+        )
+        inward_loft = prepared.inward_loft
+        active_profiles = prepared.effective_profiles
+        interpolate_fn = prepared.interpolate_station
+        if prepared.use_linear_interpolation:
+            active_interp = "linear"
+
+    orig_span_values = [float(p.get("position", {}).get("y", 0.0)) for p in profiles]
 
     if not isinstance(control_surfaces, list) or not control_surfaces:
-        # Simple continuous lifting surface without control surfaces
-        sections = tuple(
-            section
-            for value in profiles
-            if (
-                section := _build_profile_section(
-                    value,
-                    twist_location=twist_location,
-                    te_thickness=te_thickness,
-                    thickness_scale=thickness_scale,
-                    camber_scale=camber_scale,
+        sections_list: list[Section] = []
+        for value in active_profiles:
+            py = float(value.get("position", {}).get("y", 0.0))
+            chord, prof_y, coords = interpolate_fn(py, active_profiles)
+            if chord <= 0.0:
+                continue
+            coords = _apply_shaping(coords, te_thickness, thickness_scale, camber_scale)
+            matrix = section_transform(prof_y, chord=chord, twist_location=twist_location)
+            main_2d, _ = sample_structured_airfoil_round(coords, x_h=1.0, is_flap=False)
+            sections_list.append(
+                _station_section(
+                    matrix,
+                    chord,
+                    main_2d,
+                    is_station=is_original_station(py, orig_span_values),
                 )
             )
-            is not None
-        )
-        if len(sections) < 2:
+        if len(sections_list) < 2:
             return ()
         lofts_list = [
             LoftGeometry(
                 component_id=comp_id,
                 owner_id=comp_id,
-                sections=sections,
-                interpolation=interpolation,
+                sections=tuple(sections_list),
+                interpolation=active_interp,
                 station_spacing=15.0,
                 closed_ends=True,
             )
         ]
     else:
-        # Segmented wing with clean rectangular bay cutouts and round hinges
         lofts_list = list(
             _build_lifting_surface_with_control_surfaces(
                 comp_id=comp_id,
-                profiles=profiles,
+                profiles=active_profiles,
                 control_surfaces=control_surfaces,
-                interpolation=interpolation,
+                interpolation=active_interp,
                 twist_location=twist_location,
                 te_thickness=te_thickness,
                 thickness_scale=thickness_scale,
                 camber_scale=camber_scale,
+                span_reference_profiles=profiles,
+                interpolate_station_fn=interpolate_fn,
             )
         )
 
-    # Attach dedicated G1-continuous aerodynamic tip cap mesh if round or sharp
-    if tip_type in ("round", "sharp"):
-        y0 = (
-            float(profiles[0].get("position", {}).get("y", 0.0))
-            if isinstance(profiles[0].get("position"), dict)
-            else 0.0
-        )
-        y1 = (
-            float(profiles[-1].get("position", {}).get("y", 0.0))
-            if isinstance(profiles[-1].get("position"), dict)
-            else 0.0
-        )
-        span_dir = 1.0 if y1 >= y0 else -1.0
+    if inward_loft is not None:
+        lofts_list.insert(0, inward_loft)
 
-        p_prev = profiles[-2] if len(profiles) >= 2 else profiles[-1]
-        p_tip = profiles[-1]
-        prev_pos = p_prev.get("position", {}) if isinstance(p_prev.get("position"), dict) else {}
-        tip_pos = p_tip.get("position", {}) if isinstance(p_tip.get("position"), dict) else {}
-        dy = float(tip_pos.get("y", 0.0)) - float(prev_pos.get("y", 0.0))
-        if abs(dy) > 1e-4:
-            dx_le = float(tip_pos.get("x", 0.0)) - float(prev_pos.get("x", 0.0))
-            dx_te = (float(tip_pos.get("x", 0.0)) + float(p_tip["chord"])) - (
-                float(prev_pos.get("x", 0.0)) + float(p_prev["chord"])
-            )
-            le_sweep_slope = dx_le / dy
-            te_sweep_slope = dx_te / dy
-        else:
-            le_sweep_slope = 0.0
-            te_sweep_slope = 0.0
+    tip_loft = _build_tip_loft(
+        comp_id=comp_id,
+        geometry=geometry,
+        profiles=profiles,
+        winglet=winglet,
+        twist_location=twist_location,
+        te_thickness=te_thickness,
+        thickness_scale=thickness_scale,
+        camber_scale=camber_scale,
+    )
+    if tip_loft is not None:
+        lofts_list.append(tip_loft)
 
-        tip_cap = build_tip_cap_loft(
-            comp_id=comp_id,
-            tip_profile=profiles[-1],
-            tip_type=tip_type,
-            cap=tip_cap_parameters(geometry),
-            span_dir=span_dir,
-            le_sweep_slope=le_sweep_slope,
-            te_sweep_slope=te_sweep_slope,
-            twist_location=twist_location,
-            te_thickness=te_thickness,
-            thickness_scale=thickness_scale,
-            camber_scale=camber_scale,
-        )
-        if tip_cap is not None:
-            lofts_list.append(tip_cap)
+    return tuple(lofts_list)
 
-    elif tip_type == "winglet":
-        y0 = (
-            float(profiles[0].get("position", {}).get("y", 0.0))
-            if isinstance(profiles[0].get("position"), dict)
-            else 0.0
-        )
-        y1 = (
-            float(profiles[-1].get("position", {}).get("y", 0.0))
-            if isinstance(profiles[-1].get("position"), dict)
-            else 0.0
-        )
-        span_dir = 1.0 if y1 >= y0 else -1.0
 
-        p_prev = profiles[-2] if len(profiles) >= 2 else profiles[-1]
-        p_tip = profiles[-1]
-        prev_pos = p_prev.get("position", {}) if isinstance(p_prev.get("position"), dict) else {}
-        tip_pos = p_tip.get("position", {}) if isinstance(p_tip.get("position"), dict) else {}
-        dy = float(tip_pos.get("y", 0.0)) - float(prev_pos.get("y", 0.0))
+def _build_tip_loft(
+    *,
+    comp_id: str,
+    geometry: dict[str, Any],
+    profiles: list[dict[str, Any]],
+    winglet: dict[str, Any] | None,
+    twist_location: float,
+    te_thickness: float,
+    thickness_scale: float,
+    camber_scale: float,
+) -> LoftGeometry | None:
+    """Build either the attached Winglet child loft or a bare round/sharp tip cap loft."""
+    y0 = (
+        float(profiles[0].get("position", {}).get("y", 0.0))
+        if isinstance(profiles[0].get("position"), dict)
+        else 0.0
+    )
+    y1 = (
+        float(profiles[-1].get("position", {}).get("y", 0.0))
+        if isinstance(profiles[-1].get("position"), dict)
+        else 0.0
+    )
+    span_dir = 1.0 if y1 >= y0 else -1.0
+
+    p_prev = profiles[-2] if len(profiles) >= 2 else profiles[-1]
+    p_tip = profiles[-1]
+    prev_pos = p_prev.get("position", {}) if isinstance(p_prev.get("position"), dict) else {}
+    tip_pos = p_tip.get("position", {}) if isinstance(p_tip.get("position"), dict) else {}
+    dy = float(tip_pos.get("y", 0.0)) - float(prev_pos.get("y", 0.0))
+
+    if isinstance(winglet, dict):
+        wl_params = winglet.get("parameters")
+        wl_geom = wl_params.get("geometry") if isinstance(wl_params, dict) else None
+        if not isinstance(wl_geom, dict):
+            raise ValueError(f"Winglet '{winglet.get('id')}' is missing parameters.geometry")
         if abs(dy) > 1e-4:
             dx_le = float(tip_pos.get("x", 0.0)) - float(prev_pos.get("x", 0.0))
             dx_te = (float(tip_pos.get("x", 0.0)) + float(p_tip["chord"])) - (
@@ -166,10 +190,11 @@ def build_lifting_surface_geometry(
             incoming_le_sweep_deg = 0.0
             incoming_te_sweep_deg = 0.0
 
-        winglet_loft = build_winglet_loft(
+        winglet_id = str(winglet.get("id") or "winglet")
+        return build_winglet_loft(
             comp_id=comp_id,
             tip_profile=profiles[-1],
-            winglet=winglet_parameters(geometry),
+            winglet=winglet_parameters(wl_geom),
             span_dir=span_dir,
             incoming_le_sweep_deg=incoming_le_sweep_deg,
             incoming_te_sweep_deg=incoming_te_sweep_deg,
@@ -177,11 +202,36 @@ def build_lifting_surface_geometry(
             te_thickness=te_thickness,
             thickness_scale=thickness_scale,
             camber_scale=camber_scale,
+            winglet_id=winglet_id,
         )
-        if winglet_loft is not None:
-            lofts_list.append(winglet_loft)
 
-    return tuple(lofts_list)
+    tip_type = tip_treatment_type(geometry)
+    if tip_type not in ("round", "sharp"):
+        return None
+    if abs(dy) > 1e-4:
+        dx_le = float(tip_pos.get("x", 0.0)) - float(prev_pos.get("x", 0.0))
+        dx_te = (float(tip_pos.get("x", 0.0)) + float(p_tip["chord"])) - (
+            float(prev_pos.get("x", 0.0)) + float(p_prev["chord"])
+        )
+        le_sweep_slope = dx_le / dy
+        te_sweep_slope = dx_te / dy
+    else:
+        le_sweep_slope = 0.0
+        te_sweep_slope = 0.0
+
+    return build_tip_cap_loft(
+        comp_id=comp_id,
+        tip_profile=profiles[-1],
+        tip_type=tip_type,
+        cap=tip_cap_parameters(geometry),
+        span_dir=span_dir,
+        le_sweep_slope=le_sweep_slope,
+        te_sweep_slope=te_sweep_slope,
+        twist_location=twist_location,
+        te_thickness=te_thickness,
+        thickness_scale=thickness_scale,
+        camber_scale=camber_scale,
+    )
 
 
 def _apply_shaping(
@@ -242,7 +292,54 @@ def _build_lifting_surface_with_control_surfaces(
     te_thickness: float = 0.0,
     thickness_scale: float = 1.0,
     camber_scale: float = 1.0,
+    span_reference_profiles: list[dict[str, Any]] | None = None,
+    interpolate_station_fn: Any = None,
 ) -> tuple[LoftGeometry, ...]:
+    interp_fn = (
+        interpolate_station_fn if interpolate_station_fn is not None else _interpolate_station_props
+    )
+
+    def _plain_with_interp(
+        cid: str,
+        profs: list[dict[str, Any]],
+        interp: Literal["linear", "smooth"],
+        twist_loc: float,
+        te_th: float,
+        th_scale: float,
+        cb_scale: float,
+    ) -> tuple[LoftGeometry, ...]:
+        ref_ys = [
+            float(p.get("position", {}).get("y", 0.0))
+            for p in (span_reference_profiles if span_reference_profiles is not None else profs)
+        ]
+        secs: list[Section] = []
+        for prof in profs:
+            py = float(prof.get("position", {}).get("y", 0.0))
+            chord, prof_y, coords = interp_fn(py, profs)
+            if chord <= 0.0:
+                continue
+            coords = _apply_shaping(coords, te_th, th_scale, cb_scale)
+            mat = section_transform(prof_y, chord=chord, twist_location=twist_loc)
+            main_2d, _ = sample_structured_airfoil_round(coords, x_h=1.0, is_flap=False)
+            secs.append(
+                _station_section(
+                    mat,
+                    chord,
+                    main_2d,
+                    is_station=is_original_station(py, ref_ys),
+                )
+            )
+        return (
+            LoftGeometry(
+                component_id=cid,
+                owner_id=cid,
+                sections=tuple(secs),
+                interpolation=interp,
+                station_spacing=15.0,
+                closed_ends=True,
+            ),
+        )
+
     return build_lifting_surface_with_control_surfaces(
         comp_id=comp_id,
         profiles=profiles,
@@ -252,10 +349,11 @@ def _build_lifting_surface_with_control_surfaces(
         te_thickness=te_thickness,
         thickness_scale=thickness_scale,
         camber_scale=camber_scale,
-        plain_surface_builder=_plain_lifting_surface,
-        interpolate_station_fn=_interpolate_station_props,
+        plain_surface_builder=_plain_with_interp,
+        interpolate_station_fn=interp_fn,
         apply_shaping_fn=_apply_shaping,
         station_section_fn=_station_section,
+        span_reference_profiles=span_reference_profiles,
     )
 
 
