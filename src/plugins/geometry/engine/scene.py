@@ -8,9 +8,25 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from setuav_studio.project import ProjectDocument
 
-from .data import EnvelopeWireGeometry, GeometryData, LoftGeometry, Point3D, Section
+from dataclasses import replace
+
+from .data import (
+    EnvelopeWireGeometry,
+    GeometryData,
+    LoftGeometry,
+    Point3D,
+    Section,
+    SurfaceMeshGeometry,
+)
 from .envelope import GEOMETRY_COMPONENT_TYPES
+from .fuselage_fillet_trim import trim_fuselage_loft_with_holes
 from .lifting_surface_geometry import build_lifting_surface_geometry
+from .lifting_surface_root_fillet import (
+    FuselageFilletHole,
+    FuselageSurface,
+    build_stitched_wing_fillet,
+    root_fillet_parameters,
+)
 from .transforms import (
     Matrix4,
     derivation_matrix,
@@ -20,6 +36,7 @@ from .transforms import (
     transform_point,
 )
 
+_FUSELAGE_TYPE = "org.setuav.core:fuselage"
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _CONTROL_SURFACE_TYPE = "org.setuav.core:control-surface"
 _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
@@ -46,11 +63,16 @@ def build_project_geometry(
 
     world_matrix = _WorldMatrixResolver(items)
     lofts: list[LoftGeometry] = []
+    meshes: list[SurfaceMeshGeometry] = []
+    fuselage_raw_lofts: dict[str, tuple[tuple[LoftGeometry, ...], Matrix4]] = {}
+    fuselage_surfaces: dict[str, FuselageSurface] = {}
+    pending_fillets: list[tuple[str, dict[str, Any], dict[str, Any] | None]] = []
+
     for item_id, item in items.items():
         controls = _child_control_surfaces(item, item_id, items)
         root_fairing = _child_single_subpart(item, item_id, items, _ROOT_FAIRING_TYPE)
         winglet = _child_single_subpart(item, item_id, items, _WINGLET_TYPE)
-        _append_component_geometry(
+        source_lofts = _append_component_geometry(
             lofts,
             item_id,
             item,
@@ -60,6 +82,19 @@ def build_project_geometry(
             root_fairing=root_fairing,
             winglet=winglet,
         )
+        if item.get("type") == _FUSELAGE_TYPE and source_lofts:
+            fuselage_raw_lofts[item_id] = (source_lofts, world_matrix(item_id))
+        elif item.get("type") == _LIFTING_SURFACE_TYPE:
+            pending_fillets.append((item_id, item, root_fairing))
+
+    if pending_fillets and fuselage_raw_lofts:
+        _apply_root_fillets_and_trim(
+            lofts,
+            meshes,
+            pending_fillets,
+            fuselage_raw_lofts,
+            fuselage_surfaces,
+        )
 
     envelopes: list[EnvelopeWireGeometry] = []
     for item_id, item in items.items():
@@ -67,7 +102,7 @@ def build_project_geometry(
         if env_geom is not None:
             envelopes.append(env_geom)
 
-    return GeometryData(tuple(lofts), tuple(envelopes))
+    return GeometryData(tuple(lofts), tuple(envelopes), meshes=tuple(meshes))
 
 
 def _project_items(project: ProjectDocument) -> dict[str, dict[str, Any]] | None:
@@ -222,11 +257,11 @@ def _append_component_geometry(
     *,
     root_fairing: dict[str, Any] | None = None,
     winglet: dict[str, Any] | None = None,
-) -> None:
+) -> tuple[LoftGeometry, ...]:
     component_type = item.get("type")
     provider = providers.get(component_type) if isinstance(component_type, str) else None
     if provider is None:
-        return
+        return ()
     matrix = world_matrix(item_id)
     source_lofts = _invoke_geometry_provider(
         provider,
@@ -247,6 +282,177 @@ def _append_component_geometry(
             root_fairing=root_fairing,
             winglet=winglet,
         )
+    return source_lofts
+
+
+def _mirrored_world_matrix(
+    item: dict[str, Any],
+    world_matrix: Callable[[str], Matrix4],
+) -> Matrix4:
+    target_id = _attach_target(item)
+    target_matrix = world_matrix(target_id) if isinstance(target_id, str) else identity_matrix()
+    local_matrix = transform_matrix(item.get("transform"))
+    mirror = derivation_matrix({"type": "mirror", "plane": "XZ"})
+    return multiply_matrix(target_matrix, multiply_matrix(mirror, local_matrix))
+
+
+def _get_fuselage_surface(
+    fuselage_id: str,
+    fuselage_raw_lofts: dict[str, tuple[tuple[LoftGeometry, ...], Matrix4]],
+    cache: dict[str, FuselageSurface],
+) -> FuselageSurface | None:
+    if fuselage_id in cache:
+        return cache[fuselage_id]
+    entry = fuselage_raw_lofts.get(fuselage_id)
+    if entry is None:
+        return None
+    raw_lofts, mat = entry
+    surface = FuselageSurface([(loft, mat) for loft in raw_lofts])
+    cache[fuselage_id] = surface
+    return surface
+
+
+def _find_inboard_wing_indices(
+    lofts: list[LoftGeometry],
+    wing_id: str,
+    side_prefix: str,
+    fairing_id: str | None,
+) -> list[int]:
+    """Return indices in ``lofts`` of the inboard wing loft(s) for one side (stbd or mirror)."""
+    inward_cid = f"{side_prefix}:{fairing_id}" if fairing_id else None
+    indices: list[int] = []
+    for idx, loft in enumerate(lofts):
+        if loft.owner_id != wing_id:
+            continue
+        if inward_cid is not None and loft.component_id == inward_cid:
+            indices.append(idx)
+            continue
+        if loft.component_id == side_prefix:
+            indices.append(idx)
+            break
+    return indices
+
+
+def _apply_side_fillet(
+    lofts: list[LoftGeometry],
+    *,
+    wing_id: str,
+    side_prefix: str,
+    fairing_id: str | None,
+    surface: FuselageSurface,
+    fillet_params: Any,
+) -> FuselageFilletHole | None:
+    inboard_indices = _find_inboard_wing_indices(lofts, wing_id, side_prefix, fairing_id)
+    if not inboard_indices:
+        return None
+    inboard_lofts = [lofts[i] for i in inboard_indices]
+    result = build_stitched_wing_fillet(
+        component_id=f"{side_prefix}:root-fillet",
+        owner_id=wing_id,
+        inboard_lofts=inboard_lofts,
+        fuselage=surface,
+        params=fillet_params,
+        stitch_wing=True,
+    )
+    if result is None:
+        return None
+    if result.replaces_inboard:
+        # Replace the last inboard loft with the stitched [fillet + trimmed wing] loft and drop
+        # any preceding submerged inward carry-through/bridge loft.
+        lofts[inboard_indices[-1]] = result.loft
+        for rem_idx in reversed(inboard_indices[:-1]):
+            del lofts[rem_idx]
+    else:
+        lofts.append(result.loft)
+    return result.fuselage_hole
+
+
+def _trim_fuselage_lofts(
+    lofts: list[LoftGeometry],
+    meshes: list[SurfaceMeshGeometry],
+    fuselage_holes: dict[str, list[FuselageFilletHole]],
+    fuselage_raw_lofts: dict[str, tuple[tuple[LoftGeometry, ...], Matrix4]],
+) -> None:
+    """Cut fillet holes out of each target fuselage loft and replace its solid with a stitched mesh."""
+    for fuse_id, holes in fuselage_holes.items():
+        if not holes:
+            continue
+        _raw, fuse_mat = fuselage_raw_lofts[fuse_id]
+        for idx, loft in enumerate(lofts):
+            if loft.owner_id != fuse_id or loft.component_id != fuse_id:
+                continue
+            trimmed = trim_fuselage_loft_with_holes(loft, fuse_mat, holes)
+            if trimmed is not None:
+                meshes.append(trimmed)
+                lofts[idx] = replace(loft, solid=False, wireframe=True)
+
+
+def _apply_root_fillets_and_trim(
+    lofts: list[LoftGeometry],
+    meshes: list[SurfaceMeshGeometry],
+    pending_fillets: list[tuple[str, dict[str, Any], dict[str, Any] | None]],
+    fuselage_raw_lofts: dict[str, tuple[tuple[LoftGeometry, ...], Matrix4]],
+    fuselage_surfaces: dict[str, FuselageSurface],
+) -> None:
+    fuselage_holes: dict[str, list[FuselageFilletHole]] = {}
+
+    for item_id, item, root_fairing in pending_fillets:
+        params = item.get("parameters")
+        geom = params.get("geometry") if isinstance(params, dict) else None
+        if not isinstance(geom, dict):
+            continue
+        fillet_params = root_fillet_parameters(geom)
+        if fillet_params is None:
+            continue
+
+        attached_id = _attach_target(item)
+        if attached_id in fuselage_raw_lofts:
+            candidate_ids = [
+                attached_id,
+                *(fid for fid in fuselage_raw_lofts if fid != attached_id),
+            ]
+        else:
+            candidate_ids = list(fuselage_raw_lofts.keys())
+
+        fairing_id = (
+            str(root_fairing.get("id"))
+            if isinstance(root_fairing, dict) and root_fairing.get("id")
+            else None
+        )
+        bilateral = _is_bilateral(item)
+
+        for fuse_id in candidate_ids:
+            surface = _get_fuselage_surface(fuse_id, fuselage_raw_lofts, fuselage_surfaces)
+            if surface is None or not surface.valid:
+                continue
+            stbd_hole = _apply_side_fillet(
+                lofts,
+                wing_id=item_id,
+                side_prefix=item_id,
+                fairing_id=fairing_id,
+                surface=surface,
+                fillet_params=fillet_params,
+            )
+            port_hole = (
+                _apply_side_fillet(
+                    lofts,
+                    wing_id=item_id,
+                    side_prefix=f"{item_id}:mirror",
+                    fairing_id=fairing_id,
+                    surface=surface,
+                    fillet_params=fillet_params,
+                )
+                if bilateral
+                else None
+            )
+            if stbd_hole is not None:
+                fuselage_holes.setdefault(fuse_id, []).append(stbd_hole)
+            if port_hole is not None:
+                fuselage_holes.setdefault(fuse_id, []).append(port_hole)
+            if stbd_hole is not None or port_hole is not None:
+                break
+
+    _trim_fuselage_lofts(lofts, meshes, fuselage_holes, fuselage_raw_lofts)
 
 
 def _is_bilateral(source: dict[str, Any]) -> bool:
@@ -268,14 +474,7 @@ def _append_mirrored_geometry(
     root_fairing: dict[str, Any] | None = None,
     winglet: dict[str, Any] | None = None,
 ) -> None:
-    target_id = _attach_target(item)
-    target_matrix = world_matrix(target_id) if isinstance(target_id, str) else identity_matrix()
-    local_matrix = transform_matrix(item.get("transform"))
-    mirror = derivation_matrix({"type": "mirror", "plane": "XZ"})
-    mirrored_matrix = multiply_matrix(
-        target_matrix,
-        multiply_matrix(mirror, local_matrix),
-    )
+    mirrored_matrix = _mirrored_world_matrix(item, world_matrix)
     mirrored_lofts = _invoke_geometry_provider(
         provider,
         item,

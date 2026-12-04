@@ -32,6 +32,7 @@ from ...engine.lifting_surface_layout import derive_profiles
 from .control_surfaces_section import ControlSurfacesSectionMixin
 from .general_section import GeneralSectionMixin
 from .planform_section import PlanformSectionMixin
+from .root_fillet_section import RootFilletSectionMixin
 from .sections_section import SectionsSectionMixin
 from .tip_caps_section import TipCapsSectionMixin
 
@@ -40,6 +41,7 @@ class LiftingSurfaceEditor(
     GeneralSectionMixin,
     PlanformSectionMixin,
     SectionsSectionMixin,
+    RootFilletSectionMixin,
     TipCapsSectionMixin,
     ControlSurfacesSectionMixin,
     PropertyTableMixin,
@@ -80,6 +82,7 @@ class LiftingSurfaceEditor(
         self._create_angles_section()
         self._create_sections_section()
         self._create_section_properties_section()
+        self._create_root_fillet_section()
         self._create_tip_caps_section()
         self._create_control_surfaces_section()
         self._create_airfoil_shaping_section()
@@ -115,6 +118,7 @@ class LiftingSurfaceEditor(
             self._load_control_surface(self._control_surface_index)
         if self._section_index >= 0:
             self._load_section(self._section_index)
+        self._refresh_root_fillet_units()
         self._refresh_tip_caps_units()
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -188,6 +192,9 @@ class LiftingSurfaceEditor(
 
         # Planform Sizing Initial Setup
         self._refresh_planform_table()
+
+        # Fuselage Fillet
+        self._load_root_fillet()
 
         # End Caps (Tip Treatment)
         self._load_tip_caps()

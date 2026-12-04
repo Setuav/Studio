@@ -16,6 +16,7 @@ from setuav_studio.ui.viewport.types import (
     GeometryData,
     LoftGeometry,
     Section,
+    SurfaceMeshGeometry,
 )
 
 __all__ = [
@@ -32,6 +33,7 @@ __all__ = [
     "Point3D",
     "RingPrimitive",
     "Section",
+    "SurfaceMeshGeometry",
     "TrianglesPrimitive",
     "VisualPrimitive",
 ]
