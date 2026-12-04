@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-import bisect
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
@@ -11,17 +10,20 @@ if TYPE_CHECKING:
 
 from .data import EnvelopeWireGeometry, GeometryData, LoftGeometry, Point3D, Section
 from .envelope import GEOMETRY_COMPONENT_TYPES
-from .fuselage_geometry import sample_profile
 from .lifting_surface_geometry import build_lifting_surface_geometry
 from .transforms import (
     Matrix4,
     derivation_matrix,
     identity_matrix,
     multiply_matrix,
-    number_field,
     transform_matrix,
     transform_point,
 )
+
+_LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
+_CONTROL_SURFACE_TYPE = "org.setuav.core:control-surface"
+_ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
+_WINGLET_TYPE = "org.setuav.core:winglet"
 
 GeometryProvider = Callable[[dict[str, Any], list[dict[str, Any]]], tuple[LoftGeometry, ...]]
 
@@ -36,7 +38,7 @@ def _attach_target(item: dict[str, Any]) -> str | None:
 
 def build_project_geometry(
     project: ProjectDocument,
-    providers: dict[str, GeometryProvider],
+    providers: Mapping[str, GeometryProvider],
 ) -> GeometryData:
     items = _project_items(project)
     if items is None:
@@ -46,6 +48,8 @@ def build_project_geometry(
     lofts: list[LoftGeometry] = []
     for item_id, item in items.items():
         controls = _child_control_surfaces(item, item_id, items)
+        root_fairing = _child_single_subpart(item, item_id, items, _ROOT_FAIRING_TYPE)
+        winglet = _child_single_subpart(item, item_id, items, _WINGLET_TYPE)
         _append_component_geometry(
             lofts,
             item_id,
@@ -53,8 +57,9 @@ def build_project_geometry(
             controls,
             providers,
             world_matrix,
+            root_fairing=root_fairing,
+            winglet=winglet,
         )
-    lofts.extend(_build_lifting_surface_root_stubs(items, providers, world_matrix))
 
     envelopes: list[EnvelopeWireGeometry] = []
     for item_id, item in items.items():
@@ -168,22 +173,70 @@ def _child_control_surface(
     return control
 
 
+def _child_single_subpart(
+    item: dict[str, Any],
+    item_id: str,
+    items: dict[str, dict[str, Any]],
+    subpart_type: str,
+) -> dict[str, Any] | None:
+    if item.get("type") != _LIFTING_SURFACE_TYPE or not item_id:
+        return None
+    matches = [
+        child
+        for child in items.values()
+        if child.get("type") == subpart_type and (_attach_target(child) or "") == item_id
+    ]
+    if len(matches) > 1:
+        raise ValueError(
+            f"Lifting surface '{item_id}' can only have one '{subpart_type}' subpart, "
+            f"found {len(matches)}"
+        )
+    return matches[0] if matches else None
+
+
+def _invoke_geometry_provider(
+    provider: GeometryProvider,
+    item: dict[str, Any],
+    controls: list[dict[str, Any]],
+    *,
+    root_fairing: dict[str, Any] | None = None,
+    winglet: dict[str, Any] | None = None,
+) -> tuple[LoftGeometry, ...]:
+    if provider is build_lifting_surface_geometry:
+        return build_lifting_surface_geometry(
+            item,
+            controls,
+            root_fairing=root_fairing,
+            winglet=winglet,
+        )
+    return provider(item, controls)
+
+
 def _append_component_geometry(
     lofts: list[LoftGeometry],
     item_id: str,
     item: dict[str, Any],
     controls: list[dict[str, Any]],
-    providers: dict[str, GeometryProvider],
+    providers: Mapping[str, GeometryProvider],
     world_matrix: Callable[[str], Matrix4],
+    *,
+    root_fairing: dict[str, Any] | None = None,
+    winglet: dict[str, Any] | None = None,
 ) -> None:
     component_type = item.get("type")
     provider = providers.get(component_type) if isinstance(component_type, str) else None
     if provider is None:
         return
     matrix = world_matrix(item_id)
-    source_lofts = provider(item, controls)
+    source_lofts = _invoke_geometry_provider(
+        provider,
+        item,
+        controls,
+        root_fairing=root_fairing,
+        winglet=winglet,
+    )
     lofts.extend(_transform_loft(loft, matrix, item_id, item_id, item_id) for loft in source_lofts)
-    if component_type == "org.setuav.core:lifting-surface" and _is_bilateral(item):
+    if component_type == _LIFTING_SURFACE_TYPE and _is_bilateral(item):
         _append_mirrored_geometry(
             lofts,
             item_id,
@@ -191,6 +244,8 @@ def _append_component_geometry(
             controls,
             provider,
             world_matrix,
+            root_fairing=root_fairing,
+            winglet=winglet,
         )
 
 
@@ -209,6 +264,9 @@ def _append_mirrored_geometry(
     controls: list[dict[str, Any]],
     provider: GeometryProvider,
     world_matrix: Callable[[str], Matrix4],
+    *,
+    root_fairing: dict[str, Any] | None = None,
+    winglet: dict[str, Any] | None = None,
 ) -> None:
     target_id = _attach_target(item)
     target_matrix = world_matrix(target_id) if isinstance(target_id, str) else identity_matrix()
@@ -218,7 +276,13 @@ def _append_mirrored_geometry(
         target_matrix,
         multiply_matrix(mirror, local_matrix),
     )
-    mirrored_lofts = provider(item, _mirrored_controls(controls))
+    mirrored_lofts = _invoke_geometry_provider(
+        provider,
+        item,
+        _mirrored_controls(controls),
+        root_fairing=root_fairing,
+        winglet=winglet,
+    )
     lofts.extend(
         _transform_loft(loft, mirrored_matrix, f"{item_id}:mirror", item_id, item_id)
         for loft in mirrored_lofts
@@ -250,221 +314,6 @@ def _transform_loft(
         owner_id=owner_id,
         feature_wire=loft.feature_wire,
     )
-
-
-def _build_lifting_surface_root_stubs(
-    items: dict[str, Any],
-    providers: dict[str, GeometryProvider],
-    world_matrix_fn: Callable[[str], Matrix4],
-) -> list[LoftGeometry]:
-    provider = providers.get("org.setuav.core:lifting-surface")
-    if provider is None:
-        return []
-
-    stubs: list[LoftGeometry] = []
-    for fuselage in _fuselage_items(items):
-        fuselage_id = fuselage.get("id")
-        if not isinstance(fuselage_id, str):
-            continue
-        sections = _fuselage_cross_sections(fuselage)
-        if not sections:
-            continue
-        for item_id, item in items.items():
-            if item.get("attach_to") != fuselage_id:
-                continue
-            wing = _lifting_surface_root_geometry(item, provider)
-            if wing is None:
-                continue
-            root_section = wing
-            matrices = [world_matrix_fn(item_id)]
-            if _is_bilateral(item):
-                matrices.append(_mirrored_root_matrix(item, world_matrix_fn))
-            for matrix in matrices:
-                stub = _build_root_stub(sections, fuselage_id, root_section, matrix)
-                if stub is not None:
-                    stubs.append(stub)
-    return stubs
-
-
-def _lifting_surface_root_geometry(
-    item: dict[str, Any], provider: GeometryProvider
-) -> Section | None:
-    if item.get("type") != "org.setuav.core:lifting-surface":
-        return None
-    lofts = provider(item, [])
-    if not lofts or not lofts[0].sections:
-        return None
-    return lofts[0].sections[0]
-
-
-def _fuselage_items(items: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        item
-        for item in items.values()
-        if isinstance(item, dict) and item.get("type") == "org.setuav.core:fuselage"
-    ]
-
-
-def _mirrored_root_matrix(
-    item: dict[str, Any],
-    world_matrix_fn: Callable[[str], Matrix4],
-) -> Matrix4:
-    target_id = _attach_target(item)
-    target_matrix = world_matrix_fn(target_id) if target_id else identity_matrix()
-    local_matrix = transform_matrix(item.get("transform"))
-    mirror = derivation_matrix({"type": "mirror", "plane": "XZ"})
-    return multiply_matrix(target_matrix, multiply_matrix(mirror, local_matrix))
-
-
-def _build_root_stub(
-    sections: list[FuselageCrossSection],
-    fuselage_id: str,
-    root_section: Section,
-    matrix: Matrix4,
-) -> LoftGeometry | None:
-    outer_points = tuple(transform_point(matrix, point) for point in root_section.points)
-    inward = _inward_span_direction(matrix)
-    inner_points, has_gap = _project_root_points(sections, outer_points, inward)
-    if not has_gap:
-        return None
-    return LoftGeometry(
-        component_id=fuselage_id,
-        owner_id=fuselage_id,
-        feature_wire="ends",
-        sections=(Section(inner_points), Section(outer_points)),
-        interpolation="linear",
-        station_spacing=10.0,
-        closed_ends=False,
-    )
-
-
-def _inward_span_direction(matrix: Matrix4) -> tuple[float, float, float]:
-    origin = transform_point(matrix, (0.0, 0.0, 0.0))
-    inward_point = transform_point(matrix, (0.0, -1.0, 0.0))
-    vector = tuple(inward_point[axis] - origin[axis] for axis in range(3))
-    length = math.sqrt(sum(value**2 for value in vector))
-    return (
-        vector[0] / max(length, 1e-6),
-        vector[1] / max(length, 1e-6),
-        vector[2] / max(length, 1e-6),
-    )
-
-
-def _project_root_points(
-    sections: list[FuselageCrossSection],
-    outer_points: tuple[tuple[float, float, float], ...],
-    inward: tuple[float, float, float],
-) -> tuple[tuple[tuple[float, float, float], ...], bool]:
-    inner_points: list[tuple[float, float, float]] = []
-    has_gap = False
-    for outer_point in outer_points:
-        inner_point, point_has_gap = _project_point_to_fuselage(
-            sections,
-            outer_point,
-            inward,
-        )
-        inner_points.append(inner_point)
-        if point_has_gap:
-            has_gap = True
-    return tuple(inner_points), has_gap
-
-
-FuselageCrossSection = tuple[float, float, float, float, float]
-"""Section x, the outline's bounding-box centre y and z, and its half width and height."""
-
-
-def _get_fuselage_cross_section_at_x(
-    sections: list[FuselageCrossSection],
-    x_target: float,
-) -> tuple[float, float, float, float]:
-    """Interpolate the centre and half sizes of x-sorted ``sections`` at ``x_target``."""
-    if x_target <= sections[0][0]:
-        return sections[0][1:]
-    if x_target >= sections[-1][0]:
-        return sections[-1][1:]
-    upper_index = bisect.bisect_right([section[0] for section in sections], x_target)
-    lower, upper = sections[upper_index - 1], sections[upper_index]
-    t = (x_target - lower[0]) / max(upper[0] - lower[0], 1e-6)
-    y, z, half_width, half_height = (
-        low + t * (high - low) for low, high in zip(lower[1:], upper[1:], strict=True)
-    )
-    return y, z, half_width, half_height
-
-
-def _fuselage_cross_sections(component: dict[str, Any]) -> list[FuselageCrossSection]:
-    """Return the fuselage's section extents sorted by x."""
-    parameters = component.get("parameters")
-    parameters = parameters if isinstance(parameters, dict) else {}
-    geometry = parameters.get("geometry")
-    geometry = geometry if isinstance(geometry, dict) else {}
-    segments = geometry.get("segments")
-    segments = segments if isinstance(segments, list) else []
-    result: list[FuselageCrossSection] = []
-    for segment in segments:
-        if not isinstance(segment, dict):
-            continue
-        for section in segment.get("sections", []):
-            if isinstance(section, dict):
-                result.append(_fuselage_cross_section(section))
-    return sorted(result, key=lambda section: section[0])
-
-
-def _fuselage_cross_section(section: dict[str, Any]) -> FuselageCrossSection:
-    position = section.get("position")
-    position = position if isinstance(position, dict) else {}
-    profile = section.get("profile")
-    profile = profile if isinstance(profile, dict) else {}
-    outline = sample_profile(profile)
-    ys = [point[0] for point in outline]
-    zs = [point[1] for point in outline]
-    return (
-        number_field(position, "x", 0.0),
-        number_field(position, "y", 0.0) + (max(ys) + min(ys)) * 0.5,
-        number_field(position, "z", 0.0) + (max(zs) + min(zs)) * 0.5,
-        max((max(ys) - min(ys)) * 0.5, 1e-4),
-        max((max(zs) - min(zs)) * 0.5, 1e-4),
-    )
-
-
-def _project_point_to_fuselage(
-    sections: list[FuselageCrossSection],
-    pt: tuple[float, float, float],
-    d_in: tuple[float, float, float],
-) -> tuple[tuple[float, float, float], bool]:
-    gx, gy, gz = pt
-    dx, dy, dz = d_in
-    y_c, z_c, r_y, r_z = _get_fuselage_cross_section_at_x(sections, gx)
-
-    u_0 = (gy - y_c) / r_y
-    v_0 = (gz - z_c) / r_z
-    u_d = dy / r_y
-    v_d = dz / r_z
-
-    if u_0**2 + v_0**2 <= 1.0 + 1e-4:
-        return pt, False
-
-    a = u_d**2 + v_d**2
-    if a < 1e-9:
-        return pt, False
-
-    b = 2.0 * (u_0 * u_d + v_0 * v_d)
-    c = u_0**2 + v_0**2 - 1.0
-    disc = b**2 - 4.0 * a * c
-
-    if disc < 0.0:
-        angle = math.atan2(v_0, u_0)
-        target_y = y_c + r_y * math.cos(angle)
-        target_z = z_c + r_z * math.sin(angle)
-        return (gx, target_y, target_z), True
-
-    t1 = (-b - math.sqrt(disc)) / (2.0 * a)
-    t2 = (-b + math.sqrt(disc)) / (2.0 * a)
-    t = t1 if t1 > 0.0 else t2
-    if t <= 1e-3:
-        return pt, False
-
-    p_in = (gx + t * dx, gy + t * dy, gz + t * dz)
-    return p_in, True
 
 
 def _build_component_envelope_geometry(
@@ -507,10 +356,15 @@ def _build_component_envelope_geometry(
     )
     _append_envelope_lines(lines, env_to_draw, matrix)
 
-    if component_type == "org.setuav.core:lifting-surface":
-        _append_lifting_surface_tip_envelope_lines(lines, item, matrix)
+    attached_winglet = (
+        _child_single_subpart(item, item_id, items, _WINGLET_TYPE)
+        if component_type == _LIFTING_SURFACE_TYPE
+        else None
+    )
+    if component_type == _LIFTING_SURFACE_TYPE:
+        _append_lifting_surface_tip_envelope_lines(lines, item, matrix, winglet=attached_winglet)
 
-    if component_type == "org.setuav.core:lifting-surface" and _is_bilateral(item):
+    if component_type == _LIFTING_SURFACE_TYPE and _is_bilateral(item):
         target_frame_id = _attach_target(item)
         target_matrix = (
             world_matrix(target_frame_id) if isinstance(target_frame_id, str) else identity_matrix()
@@ -522,11 +376,13 @@ def _build_component_envelope_geometry(
             multiply_matrix(mirror, local_matrix),
         )
         _append_envelope_lines(lines, envelope, mirrored_matrix)
-        _append_lifting_surface_tip_envelope_lines(lines, item, mirrored_matrix)
+        _append_lifting_surface_tip_envelope_lines(
+            lines, item, mirrored_matrix, winglet=attached_winglet
+        )
 
     mirrored_deflection = _mirrored_deflection(cs_geometry)
     if (
-        component_type == "org.setuav.core:control-surface"
+        component_type == _CONTROL_SURFACE_TYPE
         and target_source
         and _is_bilateral(target_source)
         and mirrored_deflection is not None
@@ -770,21 +626,27 @@ def _append_lifting_surface_tip_envelope_lines(  # noqa: C901
     lines: list[tuple[Point3D, Point3D]],
     source: dict[str, Any],
     matrix: Matrix4,
+    *,
+    winglet: dict[str, Any] | None = None,
 ) -> None:
-    lofts = build_lifting_surface_geometry(source)
+    lofts = build_lifting_surface_geometry(source, winglet=winglet)
     comp_id = str(source["id"])
+    winglet_tag = f":{winglet['id']}" if isinstance(winglet, dict) and winglet.get("id") else None
     tip_lofts = [
         loft
         for loft in lofts
         if loft.component_id != comp_id
-        and (":winglet" in loft.component_id or ":tip-cap" in loft.component_id)
+        and (
+            ":tip-cap" in loft.component_id
+            or (winglet_tag is not None and loft.component_id.endswith(winglet_tag))
+        )
     ]
 
     for tip_loft in tip_lofts:
         if not tip_loft.sections:
             continue
 
-        if ":winglet" in tip_loft.component_id:
+        if winglet_tag is not None and tip_loft.component_id.endswith(winglet_tag):
             n_sec = len(tip_loft.sections)
             if n_sec <= 6:
                 sampled_indices = list(range(n_sec))
@@ -803,12 +665,14 @@ def _append_lifting_surface_tip_envelope_lines(  # noqa: C901
                 te = max(pts, key=lambda p: p[0])
                 top_z = max(p[2] for p in pts)
                 bot_z = min(p[2] for p in pts)
-
-                p0 = (le[0], le[1], bot_z)
-                p1 = (te[0], te[1], bot_z)
-                p2 = (te[0], te[1], top_z)
-                p3 = (le[0], le[1], top_z)
-                quad_loops.append([p0, p1, p2, p3])
+                quad_loops.append(
+                    [
+                        (le[0], le[1], bot_z),
+                        (te[0], te[1], bot_z),
+                        (te[0], te[1], top_z),
+                        (le[0], le[1], top_z),
+                    ]
+                )
 
             local_lines: list[tuple[Point3D, Point3D]] = []
             for loop in quad_loops:
@@ -821,66 +685,59 @@ def _append_lifting_surface_tip_envelope_lines(  # noqa: C901
                     local_lines.append((loop1[j], loop2[j]))
 
             for start, end in local_lines:
-                lines.append(
-                    (
-                        transform_point(matrix, start),
-                        transform_point(matrix, end),
-                    )
+                lines.append((transform_point(matrix, start), transform_point(matrix, end)))
+            continue
+
+        all_pts = [p for sec in tip_loft.sections for p in sec.points]
+        if not all_pts or not tip_loft.sections[0].points:
+            continue
+
+        y_junc = sum(p[1] for p in tip_loft.sections[0].points) / len(tip_loft.sections[0].points)
+        y_outer = max((p[1] for p in all_pts), key=lambda y: abs(y - y_junc))
+        tip_span = abs(y_outer - y_junc)
+        if tip_span < 1e-3:
+            continue
+
+        span_dir = 1.0 if (y_outer - y_junc) >= 0 else -1.0
+        n_stations = 3
+        fractions = [i / (n_stations - 1) for i in range(n_stations)]
+
+        quad_loops: list[list[Point3D]] = []
+        for f in fractions:
+            y_s = y_junc + span_dir * (f * tip_span)
+            band_tol = max(tip_span * 0.15, 1.0)
+            band = [p for p in all_pts if abs(p[1] - y_s) <= band_tol]
+            if not band:
+                band = [min(all_pts, key=lambda p: abs(p[1] - y_s))]
+
+            min_x = min(p[0] for p in band)
+            max_x = max(p[0] for p in band)
+            min_z = min(p[2] for p in band)
+            max_z = max(p[2] for p in band)
+
+            p0 = (min_x, y_s, min_z)
+            p1 = (max_x, y_s, min_z)
+            p2 = (max_x, y_s, max_z)
+            p3 = (min_x, y_s, max_z)
+            quad_loops.append([p0, p1, p2, p3])
+
+        local_lines: list[tuple[Point3D, Point3D]] = []
+        for loop in quad_loops:
+            for k in range(4):
+                local_lines.append((loop[k], loop[(k + 1) % 4]))
+        for k in range(len(quad_loops) - 1):
+            loop1 = quad_loops[k]
+            loop2 = quad_loops[k + 1]
+            for j in range(4):
+                local_lines.append((loop1[j], loop2[j]))
+
+        for start, end in local_lines:
+            lines.append(
+                (
+                    transform_point(matrix, start),
+                    transform_point(matrix, end),
                 )
-
-        elif ":tip-cap" in tip_loft.component_id:
-            all_pts = [p for sec in tip_loft.sections for p in sec.points]
-            if not all_pts or not tip_loft.sections[0].points:
-                continue
-
-            y_junc = sum(p[1] for p in tip_loft.sections[0].points) / len(
-                tip_loft.sections[0].points
             )
-            y_outer = max((p[1] for p in all_pts), key=lambda y: abs(y - y_junc))
-            tip_span = abs(y_outer - y_junc)
-            if tip_span < 1e-3:
-                continue
-
-            span_dir = 1.0 if (y_outer - y_junc) >= 0 else -1.0
-            n_stations = 3
-            fractions = [i / (n_stations - 1) for i in range(n_stations)]
-
-            quad_loops: list[list[Point3D]] = []
-            for f in fractions:
-                y_s = y_junc + span_dir * (f * tip_span)
-                band_tol = max(tip_span * 0.15, 1.0)
-                band = [p for p in all_pts if abs(p[1] - y_s) <= band_tol]
-                if not band:
-                    band = [min(all_pts, key=lambda p: abs(p[1] - y_s))]
-
-                min_x = min(p[0] for p in band)
-                max_x = max(p[0] for p in band)
-                min_z = min(p[2] for p in band)
-                max_z = max(p[2] for p in band)
-
-                p0 = (min_x, y_s, min_z)
-                p1 = (max_x, y_s, min_z)
-                p2 = (max_x, y_s, max_z)
-                p3 = (min_x, y_s, max_z)
-                quad_loops.append([p0, p1, p2, p3])
-
-            local_lines: list[tuple[Point3D, Point3D]] = []
-            for loop in quad_loops:
-                for k in range(4):
-                    local_lines.append((loop[k], loop[(k + 1) % 4]))
-            for k in range(len(quad_loops) - 1):
-                loop1 = quad_loops[k]
-                loop2 = quad_loops[k + 1]
-                for j in range(4):
-                    local_lines.append((loop1[j], loop2[j]))
-
-            for start, end in local_lines:
-                lines.append(
-                    (
-                        transform_point(matrix, start),
-                        transform_point(matrix, end),
-                    )
-                )
 
 
 def _cylinder_wire_lines(

@@ -34,11 +34,16 @@ GEOMETRY_COMPONENT_TYPES = frozenset(
 def compute_geometry_envelope(
     component: dict[str, Any],
     surface: dict[str, Any] | None = None,
+    *,
+    root_fairing: dict[str, Any] | None = None,
+    winglet: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Compute local 3D physical envelope (with trapezoidal slices) from CAD geometry."""
     ctype = str(component.get("type") or "")
     if ctype == _LIFTING_SURFACE_TYPE:
-        return _compute_lifting_surface_envelope(component)
+        return _compute_lifting_surface_envelope(
+            component, root_fairing=root_fairing, winglet=winglet
+        )
     if ctype == _FUSELAGE_TYPE:
         return _compute_fuselage_envelope(component)
     if ctype == _CONTROL_SURFACE_TYPE:
@@ -49,12 +54,15 @@ def compute_geometry_envelope(
 def sync_component_envelope(
     component: dict[str, Any],
     surface: dict[str, Any] | None = None,
+    *,
+    root_fairing: dict[str, Any] | None = None,
+    winglet: dict[str, Any] | None = None,
 ) -> bool:
     """Compute and update the envelope on the component if applicable.
 
     Returns True if the component envelope was changed.
     """
-    env = compute_geometry_envelope(component, surface)
+    env = compute_geometry_envelope(component, surface, root_fairing=root_fairing, winglet=winglet)
     if env is None:
         return False
     if component.get("envelope") == env:
@@ -779,7 +787,12 @@ def _combine_panels(
 # =============================================================================
 
 
-def _compute_lifting_surface_envelope(component: dict[str, Any]) -> dict[str, Any] | None:
+def _compute_lifting_surface_envelope(
+    component: dict[str, Any],
+    *,
+    root_fairing: dict[str, Any] | None = None,
+    winglet: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
     parameters = component.get("parameters")
     parameters = parameters if isinstance(parameters, dict) else {}
     geometry = parameters.get("geometry")
@@ -793,8 +806,8 @@ def _compute_lifting_surface_envelope(component: dict[str, Any]) -> dict[str, An
         geometry, profiles
     )
 
-    # Outer bounding dimensions from the 3D loft mesh
-    lofts = build_lifting_surface_geometry(component)
+    # Outer bounding dimensions from the 3D loft mesh (including attached root fairing & winglet)
+    lofts = build_lifting_surface_geometry(component, root_fairing=root_fairing, winglet=winglet)
     pts = [p for loft in lofts for sec in loft.sections for p in sec.points]
     if not pts:
         return None

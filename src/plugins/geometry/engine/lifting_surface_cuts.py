@@ -38,10 +38,13 @@ def build_lifting_surface_with_control_surfaces(
     ],
     apply_shaping_fn: Callable[..., tuple[tuple[float, float], ...]],
     station_section_fn: Callable[..., Section],
+    span_reference_profiles: list[dict[str, Any]] | None = None,
 ) -> tuple[LoftGeometry, ...]:
     """Build spanwise wing partitions with independent control-surface bays."""
-    span_values, root, semi_span, span_direction = profile_span_context(profiles)
-    root_chord = max(float(profiles[0]["chord"]), 1.0)
+    span_values, _, _, _ = profile_span_context(profiles)
+    ref_profiles = span_reference_profiles if span_reference_profiles is not None else profiles
+    ref_span_values, root, semi_span, span_direction = profile_span_context(ref_profiles)
+    root_chord = max(float(ref_profiles[0]["chord"]), 1.0)
     valid_controls = valid_control_surfaces(
         control_surfaces,
         min(span_values),
@@ -73,7 +76,7 @@ def build_lifting_surface_with_control_surfaces(
                 build_uncut_segment(
                     comp_id,
                     stations,
-                    span_values,
+                    ref_span_values,
                     profiles,
                     interpolation,
                     twist_location,
@@ -90,7 +93,7 @@ def build_lifting_surface_with_control_surfaces(
                 build_control_segment(
                     comp_id,
                     stations,
-                    span_values,
+                    ref_span_values,
                     profiles,
                     control,
                     interpolation,
@@ -103,6 +106,7 @@ def build_lifting_surface_with_control_surfaces(
                     interpolate_station_fn=interpolate_station_fn,
                     apply_shaping_fn=apply_shaping_fn,
                     station_section_fn=station_section_fn,
+                    hinge_reference_profiles=ref_profiles,
                 )
             )
     return tuple(lofts)
@@ -308,8 +312,10 @@ def build_control_segment(
     ],
     apply_shaping_fn: Callable[..., tuple[tuple[float, float], ...]],
     station_section_fn: Callable[..., Section],
+    hinge_reference_profiles: list[dict[str, Any]] | None = None,
 ) -> tuple[LoftGeometry, LoftGeometry]:
-    hinge_orig = hinge_origin(control, root, span_direction, profiles, interpolate_station_fn)
+    hinge_profs = hinge_reference_profiles if hinge_reference_profiles is not None else profiles
+    hinge_orig = hinge_origin(control, root, span_direction, hinge_profs, interpolate_station_fn)
     main_sections: list[Section] = []
     flap_sections: list[Section] = []
     hinge_points: list[Point3D] = []
