@@ -773,6 +773,152 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(mean_y, 0.0, delta=0.5)
         self.assertAlmostEqual(mean_z, 10.0, delta=0.5)
 
+    def test_root_fairing_blend_boundary_station_and_fixed_sweep_flap(self) -> None:
+        """Blend marks a single profile station at y=blend_span, and fixed_sweep hinges stay anchored to the nominal root TE."""
+        from pathlib import Path
+
+        from plugins.geometry.engine import (
+            build_lifting_surface_geometry,
+            build_project_geometry,
+            new_root_fairing_geometry,
+        )
+        from setuav_studio.project import ProjectDocument
+
+        wing = {
+            "kind": "component",
+            "id": "main-wing",
+            "name": "Main Wing",
+            "type": "org.setuav.core:lifting-surface",
+            "parameters": {
+                "geometry": {
+                    "mirror": True,
+                    "profiles": [
+                        {
+                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                            "chord": 230.0,
+                            "airfoil": "2412",
+                        },
+                        {
+                            "position": {"x": 10.0, "y": 675.0, "z": 0.0},
+                            "chord": 160.0,
+                            "airfoil": "2412",
+                        },
+                    ],
+                }
+            },
+        }
+        flap = {
+            "kind": "component",
+            "id": "flap",
+            "name": "Flap",
+            "type": "org.setuav.core:control-surface",
+            "attach_to": "main-wing",
+            "parameters": {
+                "geometry": {
+                    "type": "flap",
+                    "sizing_mode": "ratio",
+                    "eta_start": 0.3,
+                    "eta_end": 0.6,
+                    "chord_fraction": 0.25,
+                    "hinge_mode": "fixed_sweep",
+                    "hinge_sweep": 0.0,
+                    "deflection": 0.0,
+                }
+            },
+        }
+        providers = {"org.setuav.core:lifting-surface": build_lifting_surface_geometry}
+
+        bare_scene = build_project_geometry(
+            ProjectDocument(Path("bare.json"), "json", {"components": [wing, flap]}), providers
+        )
+        bare_flap = next(
+            loft
+            for loft in bare_scene.lofts
+            if loft.owner_id == "flap" and ":mirror:" not in loft.component_id
+        )
+        bare_chords = [
+            max(p[0] for p in sec.points) - min(p[0] for p in sec.points)
+            for sec in bare_flap.sections
+        ]
+        self.assertGreater(min(bare_chords), 20.0)
+
+        # Case 1: Blend ends at y=150 mm (before the flap bay [202.5..405 mm]).
+        # The fairing boundary gets a single profile ring at y=150 mm, internal blend samples stay unmarked,
+        # and the fixed_sweep flap chord matches the bare wing exactly (never collapses to a 5% sliver).
+        fairing_short = {
+            "kind": "component",
+            "id": "main-wing-rf",
+            "name": "Root Fairing",
+            "type": "org.setuav.core:root-fairing",
+            "attach_to": "main-wing",
+            "parameters": {
+                "geometry": {
+                    **new_root_fairing_geometry("blend"),
+                    "blend_span": 150.0,
+                    "le": {"extension": 0.35, "angle_deg": 45.0, "fullness": 0.70},
+                    "te": {"extension": 0.60, "angle_deg": 45.0, "fullness": 0.70},
+                }
+            },
+        }
+        short_scene = build_project_geometry(
+            ProjectDocument(
+                Path("short.json"), "json", {"components": [wing, flap, fairing_short]}
+            ),
+            providers,
+        )
+        short_inboard = next(
+            loft
+            for loft in short_scene.lofts
+            if loft.owner_id == "main-wing" and ":mirror" not in loft.component_id
+        )
+        marked_ys = [round(sec.points[0][1], 2) for sec in short_inboard.sections if sec.is_station]
+        self.assertEqual(marked_ys, [0.0, 150.0])
+
+        short_flap = next(
+            loft
+            for loft in short_scene.lofts
+            if loft.owner_id == "flap" and ":mirror:" not in loft.component_id
+        )
+        short_chords = [
+            max(p[0] for p in sec.points) - min(p[0] for p in sec.points)
+            for sec in short_flap.sections
+        ]
+        for bare_c, blend_c in zip(bare_chords, short_chords, strict=True):
+            self.assertAlmostEqual(blend_c, bare_c, delta=1e-3)
+
+        # Case 2: Blend extends to y=300 mm (overlapping the fixed_sweep flap bay [202.5..405 mm]).
+        # Flap keeps full chord (wider inside blend, matching bare wing outside) and marks the y=300 boundary.
+        fairing_overlap = {
+            **fairing_short,
+            "parameters": {
+                "geometry": {
+                    **fairing_short["parameters"]["geometry"],
+                    "blend_span": 300.0,
+                }
+            },
+        }
+        overlap_scene = build_project_geometry(
+            ProjectDocument(
+                Path("overlap.json"), "json", {"components": [wing, flap, fairing_overlap]}
+            ),
+            providers,
+        )
+        overlap_flap = next(
+            loft
+            for loft in overlap_scene.lofts
+            if loft.owner_id == "flap" and ":mirror:" not in loft.component_id
+        )
+        overlap_chords = [
+            max(p[0] for p in sec.points) - min(p[0] for p in sec.points)
+            for sec in overlap_flap.sections
+        ]
+        self.assertGreater(overlap_chords[0], bare_chords[0] + 5.0)
+        self.assertAlmostEqual(overlap_chords[-1], bare_chords[-1], delta=1e-3)
+        flap_marked_ys = [
+            round(sec.points[0][1], 2) for sec in overlap_flap.sections if sec.is_station
+        ]
+        self.assertEqual(flap_marked_ys, [300.0])
+
     def test_twist_location_pivot_rotation(self) -> None:
         """Verify that section transform rotates exactly around the chosen twist_location chord fraction."""
         from plugins.geometry.engine.transforms import section_transform, transform_point

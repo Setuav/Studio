@@ -57,6 +57,7 @@ def build_lifting_surface_geometry(
     active_profiles = profiles
     interpolate_fn = _interpolate_station_props
     active_interp: Literal["linear", "smooth"] = interpolation
+    extra_station_spans: tuple[float, ...] = ()
 
     if isinstance(root_fairing, dict):
         prepared = prepare_root_fairing(
@@ -76,8 +77,13 @@ def build_lifting_surface_geometry(
         interpolate_fn = prepared.interpolate_station
         if prepared.use_linear_interpolation:
             active_interp = "linear"
+        if prepared.blend_end_y is not None:
+            extra_station_spans = (prepared.blend_end_y,)
 
-    orig_span_values = [float(p.get("position", {}).get("y", 0.0)) for p in profiles]
+    station_span_values = [
+        *(float(p.get("position", {}).get("y", 0.0)) for p in profiles),
+        *extra_station_spans,
+    ]
 
     if not isinstance(control_surfaces, list) or not control_surfaces:
         sections_list: list[Section] = []
@@ -94,7 +100,7 @@ def build_lifting_surface_geometry(
                     matrix,
                     chord,
                     main_2d,
-                    is_station=is_original_station(py, orig_span_values),
+                    is_station=is_original_station(py, station_span_values),
                 )
             )
         if len(sections_list) < 2:
@@ -122,6 +128,8 @@ def build_lifting_surface_geometry(
                 camber_scale=camber_scale,
                 span_reference_profiles=profiles,
                 interpolate_station_fn=interpolate_fn,
+                hinge_interpolate_fn=_interpolate_station_props,
+                extra_station_spans=extra_station_spans,
             )
         )
 
@@ -294,6 +302,8 @@ def _build_lifting_surface_with_control_surfaces(
     camber_scale: float = 1.0,
     span_reference_profiles: list[dict[str, Any]] | None = None,
     interpolate_station_fn: Any = None,
+    hinge_interpolate_fn: Any = None,
+    extra_station_spans: tuple[float, ...] = (),
 ) -> tuple[LoftGeometry, ...]:
     interp_fn = (
         interpolate_station_fn if interpolate_station_fn is not None else _interpolate_station_props
@@ -309,8 +319,11 @@ def _build_lifting_surface_with_control_surfaces(
         cb_scale: float,
     ) -> tuple[LoftGeometry, ...]:
         ref_ys = [
-            float(p.get("position", {}).get("y", 0.0))
-            for p in (span_reference_profiles if span_reference_profiles is not None else profs)
+            *(
+                float(p.get("position", {}).get("y", 0.0))
+                for p in (span_reference_profiles if span_reference_profiles is not None else profs)
+            ),
+            *extra_station_spans,
         ]
         secs: list[Section] = []
         for prof in profs:
@@ -354,6 +367,8 @@ def _build_lifting_surface_with_control_surfaces(
         apply_shaping_fn=_apply_shaping,
         station_section_fn=_station_section,
         span_reference_profiles=span_reference_profiles,
+        hinge_interpolate_fn=hinge_interpolate_fn,
+        extra_station_spans=extra_station_spans,
     )
 
 
