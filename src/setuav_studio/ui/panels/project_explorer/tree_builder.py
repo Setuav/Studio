@@ -389,7 +389,6 @@ class ProjectTreeBuilder:
             self._tree._apply_modified_color(item, component, self._tree._saved_components)
             self._tree._item_map[component_id] = item
             self._tree._element_map[item] = component
-            self.append_component_contributions(item, component)
 
     def append_component_contributions(
         self,
@@ -421,16 +420,39 @@ class ProjectTreeBuilder:
         vehicle_item: QTreeWidgetItem,
         components: list[dict[str, Any]],
     ) -> None:
-        """List the components under the vehicle, each subpart under its component."""
+        """List the components under the vehicle, each subpart under its component.
+
+        Subparts are attached before plugin virtual nodes (e.g. 3D print features)
+        so geometry features like Root Fairing, Winglet, and Control Surfaces appear
+        at the top of their parent component.
+        """
         subpart_types = self._api.subpart_types
+        parameters_only_types = frozenset(
+            type_id
+            for type_id in subpart_types
+            if (contrib := self._api.get_component_type(type_id)) is not None
+            and contrib.parameters_only
+        )
+        deferred_subparts: list[tuple[QTreeWidgetItem, QTreeWidgetItem]] = []
         for component in components:
             item = self._tree._item_map[str(component["id"])]
+            comp_type = component.get("type")
             owner_item = (
                 self._tree._item_map.get(str(component.get("attach_to") or ""))
-                if component.get("type") in subpart_types
+                if comp_type in subpart_types
                 else None
             )
-            (owner_item or vehicle_item).addChild(item)
+            if owner_item is None:
+                vehicle_item.addChild(item)
+            elif comp_type in parameters_only_types:
+                owner_item.addChild(item)
+            else:
+                deferred_subparts.append((owner_item, item))
+        for owner_item, item in deferred_subparts:
+            owner_item.addChild(item)
+        for component in components:
+            item = self._tree._item_map[str(component["id"])]
+            self.append_component_contributions(item, component)
 
     def append_project_contribution(
         self,

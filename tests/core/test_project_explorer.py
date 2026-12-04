@@ -56,6 +56,48 @@ class ProjectExplorerLayoutTests(unittest.TestCase):
         wing = self.explorer._item_map["main-wing"]
         self.assertEqual(_child_texts(wing), ["Winglet", "Aileron", "Flap"])
 
+    def test_subparts_appear_above_plugin_component_contributions(self) -> None:
+        from setuav_studio.api import ComponentTreeNodeContribution
+
+        project = self.api.project
+        assert project is not None
+        # Add a Root Fairing after Aileron/Flap to verify parameters_only subparts stay grouped at the top.
+        project.data["components"].append(
+            {
+                "kind": "component",
+                "id": "main-wing-root-fairing",
+                "name": "Root Fairing",
+                "type": "org.setuav.core:root-fairing",
+                "attach_to": "main-wing",
+                "parameters": {},
+            }
+        )
+
+        def print3d_nodes(component: dict[str, Any]) -> tuple[ComponentTreeNodeContribution, ...]:
+            if component.get("id") != "main-wing":
+                return ()
+            return (
+                ComponentTreeNodeContribution(
+                    id="p3d:spar-1",
+                    title="Spar",
+                    selection={"kind": "p3d", "id": "p3d:spar-1"},
+                ),
+                ComponentTreeNodeContribution(
+                    id="p3d:joint-1",
+                    title="Joint",
+                    selection={"kind": "p3d", "id": "p3d:joint-1"},
+                ),
+            )
+
+        self.api.register_component_tree_provider("org.test.print3d", print3d_nodes)
+        self.explorer.refresh_project(project)
+
+        wing = self.explorer._item_map["main-wing"]
+        self.assertEqual(
+            _child_texts(wing),
+            ["Winglet", "Root Fairing", "Aileron", "Flap", "Spar", "Joint"],
+        )
+
     def test_selecting_the_vehicle_shows_its_summary(self) -> None:
         from setuav_studio.ui.editor import VehicleSummaryEditor
         from setuav_studio.ui.shell.native_registrations import register_native_kind_editors
