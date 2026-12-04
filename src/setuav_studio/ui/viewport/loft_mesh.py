@@ -7,6 +7,9 @@ from collections.abc import Sequence
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
+import numpy as np
+from numpy.typing import NDArray
+
 from .primitives import Point3D
 from .types import LoftGeometry
 
@@ -21,7 +24,8 @@ _WIRE_GREY: Point3D = (0.82, 0.82, 0.82)
 _SOLID_GREY: Point3D = (0.44, 0.44, 0.44)
 FEATURE_EDGE_COLOR: Point3D = (0.22, 0.24, 0.28)
 _MIN_STATIONS = 1
-_MAX_STATIONS = 32
+_MAX_STATIONS = 64
+_CREASE_COS = math.cos(math.radians(38.0))
 
 
 def _lerp(start: Point3D, end: Point3D, fraction: float) -> Point3D:
@@ -60,7 +64,7 @@ def _append_loft_feature_wire(
     loops: list[tuple[Point3D, ...]],
     color: Point3D,
 ) -> None:
-    if not loops:
+    if not loops or loft.feature_wire == "none":
         return
 
     if loft.feature_wire == "chords":
@@ -74,14 +78,27 @@ def _append_loft_feature_wire(
             _append_ring(vertices, loops[0], color)
             _append_ring(vertices, loops[-1], color)
     else:
+        start_idx = max(0, min(loft.wire_start_section, len(loft.sections) - 1))
         last_index = len(loft.sections) - 1
-        for idx, section in enumerate(loft.sections):
-            if section.points and (section.is_station or idx in (0, last_index)):
+        for idx in range(start_idx, len(loft.sections)):
+            section = loft.sections[idx]
+            if section.points and (
+                section.is_station or (idx == 0 and loft.start_normals is None) or idx == last_index
+            ):
                 _append_ring(vertices, section.points, color)
+
+    long_loops = loops
+    if loft.wire_start_section > 0 and loft.wire_start_section < len(loft.sections):
+        # Skip longitudinal lines over leading fillet blend rings; start at the wing skin.
+        first_wing_pt = loft.sections[loft.wire_start_section].points[0]
+        for loop_idx, loop in enumerate(loops):
+            if math.dist(loop[0], first_wing_pt) < 1e-4:
+                long_loops = loops[loop_idx:]
+                break
 
     for frac in (0.0, 0.25, 0.5, 0.75):
         pt_idx = int(frac * point_count) % point_count
-        for current, following in pairwise(loops):
+        for current, following in pairwise(long_loops):
             _add_line(vertices, current[pt_idx], following[pt_idx], color)
 
 
@@ -162,13 +179,14 @@ def tessellated_loops(loft: LoftGeometry) -> list[tuple[Point3D, ...]]:
         return sections
     parameters = _section_parameters(sections)
     use_spline = loft.interpolation == "smooth" and len(sections) > 2
+    effective_spacing = spacing * 0.5 if use_spline else spacing
     splines = _build_splines(sections, parameters) if use_spline else None
     centres = [_centroid(section) for section in sections]
     result: list[tuple[Point3D, ...]] = []
     for gap in range(len(sections) - 1):
         result.append(sections[gap])
         phys_dist = math.dist(centres[gap], centres[gap + 1])
-        inserted = _station_count(phys_dist, spacing)
+        inserted = _station_count(phys_dist, effective_spacing)
         for step in range(1, inserted + 1):
             fraction = step / (inserted + 1)
             if splines is None:
@@ -275,18 +293,92 @@ def _spline_eval(
     )
 
 
+def _add_loft_surface(
+    vertices: list[float],
+    loops: Sequence[Sequence[Point3D]],
+    color: Point3D,
+    *,
+    start_normals: Sequence[Point3D] | None = None,
+) -> None:
+    """Append crease-aware smooth-shaded quad strips for an entire loft ring grid."""
+    if len(loops) < 2 or len(loops[0]) < 3:
+        return
+    pts = np.asarray(loops, dtype=np.float64)  # (R, N, 3)
+    p00 = pts[:-1]
+    p01 = np.roll(p00, -1, axis=1)
+    p10 = pts[1:]
+    p11 = np.roll(p10, -1, axis=1)
+
+    fn = np.cross(p11 - p00, p10 - p01)  # Area-weighted quad normals (Q, N, 3)
+    fn_len = np.linalg.norm(fn, axis=2, keepdims=True)
+    valid = fn_len > 1e-12
+    fallback = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    unit_fn = np.where(valid, fn / np.where(valid, fn_len, 1.0), fallback)
+
+    def _corner_normal(dr: int, dj: int) -> NDArray[np.float64]:
+        acc = fn.copy()
+        for qr_shift in (dr - 1, dr):
+            for qj_shift in (dj - 1, dj):
+                if qr_shift == 0 and qj_shift == 0:
+                    continue
+                nb_fn = np.roll(fn, -qj_shift, axis=1)
+                nb_unit = np.roll(unit_fn, -qj_shift, axis=1)
+                nb_valid = np.roll(valid, -qj_shift, axis=1)
+                if qr_shift == -1:
+                    nb_fn = np.concatenate([np.zeros_like(nb_fn[:1]), nb_fn[:-1]], axis=0)
+                    nb_unit = np.concatenate([np.zeros_like(nb_unit[:1]), nb_unit[:-1]], axis=0)
+                    nb_valid = np.concatenate([np.zeros_like(nb_valid[:1]), nb_valid[:-1]], axis=0)
+                elif qr_shift == 1:
+                    nb_fn = np.concatenate([nb_fn[1:], np.zeros_like(nb_fn[:1])], axis=0)
+                    nb_unit = np.concatenate([nb_unit[1:], np.zeros_like(nb_unit[:1])], axis=0)
+                    nb_valid = np.concatenate([nb_valid[1:], np.zeros_like(nb_valid[:1])], axis=0)
+                dots = np.sum(unit_fn * nb_unit, axis=2, keepdims=True)
+                acc += np.where(nb_valid & (dots >= _CREASE_COS), nb_fn, 0.0)
+        acc_len = np.linalg.norm(acc, axis=2, keepdims=True)
+        return np.where(acc_len > 1e-12, acc / np.where(acc_len > 1e-12, acc_len, 1.0), unit_fn)
+
+    n00 = _corner_normal(0, 0)
+    n01 = _corner_normal(0, 1)
+    n10 = _corner_normal(1, 0)
+    n11 = _corner_normal(1, 1)
+
+    if start_normals is not None and len(start_normals) == p00.shape[1]:
+        sn = np.asarray(start_normals, dtype=np.float64)
+        sn_len = np.linalg.norm(sn, axis=1, keepdims=True)
+        sn_valid = sn_len > 1e-9
+        sn_unit = np.where(sn_valid, sn / np.where(sn_valid, sn_len, 1.0), n00[0])
+        # Match the loft's own quad normal hemisphere so smooth interpolation never flips through 0.
+        row0_dots = np.sum(sn_unit * unit_fn[0], axis=1)
+        if float(np.sum(row0_dots * valid[0, :, 0])) < 0.0:
+            sn_unit = -sn_unit
+        n00[0] = sn_unit
+        n01[0] = np.roll(sn_unit, -1, axis=0)
+
+    q_count, n_pts = p00.shape[0], p00.shape[1]
+    out = np.empty((q_count, n_pts, 6, 9), dtype=np.float64)
+    out[:, :, 0, 0:3] = p00
+    out[:, :, 0, 3:6] = n00
+    out[:, :, 1, 0:3] = p01
+    out[:, :, 1, 3:6] = n01
+    out[:, :, 2, 0:3] = p10
+    out[:, :, 2, 3:6] = n10
+    out[:, :, 3, 0:3] = p01
+    out[:, :, 3, 3:6] = n01
+    out[:, :, 4, 0:3] = p11
+    out[:, :, 4, 3:6] = n11
+    out[:, :, 5, 0:3] = p10
+    out[:, :, 5, 3:6] = n10
+    out[:, :, :, 6:9] = color
+    vertices.extend(out.ravel().tolist())
+
+
 def _add_quad_strip(
     vertices: list[float],
     first: Sequence[Point3D],
     second: Sequence[Point3D],
     color: Point3D,
 ) -> None:
-    for index in range(len(first)):
-        following = (index + 1) % len(first)
-        p0, p1 = first[index], first[following]
-        p2, p3 = second[index], second[following]
-        _add_triangle(vertices, p0, p1, p2, color)
-        _add_triangle(vertices, p1, p3, p2, color)
+    _add_loft_surface(vertices, (first, second), color)
 
 
 def _cap_loop(

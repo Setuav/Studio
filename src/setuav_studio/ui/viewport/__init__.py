@@ -33,6 +33,7 @@ from setuav_studio.ui.viewport.types import (
     GeometryData,
     LoftGeometry,
     Section,
+    SurfaceMeshGeometry,
 )
 from setuav_studio.ui.viewport.viewport import StudioViewport
 from setuav_studio.ui.viewport.widget import OpenGLViewer
@@ -64,6 +65,7 @@ __all__ = [
     "Section",
     "StudioViewport",
     "StudioViewportHUD",
+    "SurfaceMeshGeometry",
     "TrianglesPrimitive",
     "VisualPrimitive",
 ]

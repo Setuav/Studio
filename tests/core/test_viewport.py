@@ -1143,6 +1143,38 @@ class TestStudioViewport(unittest.TestCase):
         hit = _ray_primitive_intersection((10.0, 50.0, 50.0), (0.0, 0.0, -1.0), box)
         self.assertIsNotNone(hit)
 
+    def test_loft_surface_smooth_normals_and_crease_split(self) -> None:
+        import math
+
+        from setuav_studio.ui.viewport.loft_mesh import _add_loft_surface
+
+        # 1. Smooth 36-segment cylinder: adjacent quads meet at 10 deg (< 38 deg crease),
+        #    so shared vertices receive identical smooth radial normals.
+        n = 36
+        ring0 = tuple(
+            (0.0, 20.0 * math.cos(2.0 * math.pi * i / n), 20.0 * math.sin(2.0 * math.pi * i / n))
+            for i in range(n)
+        )
+        ring1 = tuple((100.0, p[1], p[2]) for p in ring0)
+        smooth_verts: list[float] = []
+        _add_loft_surface(smooth_verts, (ring0, ring1), (0.5, 0.5, 0.5))
+        # Quad 0 corner p01 (vertex index 1) and quad 1 corner p00 (vertex index 6) share ring0[1].
+        n_q0_p01 = smooth_verts[1 * 9 + 3 : 1 * 9 + 6]
+        n_q1_p00 = smooth_verts[6 * 9 + 3 : 6 * 9 + 6]
+        for a, b in zip(n_q0_p01, n_q1_p00, strict=True):
+            self.assertAlmostEqual(a, b, places=5)
+
+        # 2. Sharp 4-sided square prism: adjacent faces meet at 90 deg (> 38 deg crease),
+        #    so shared corner vertices keep distinct orthogonal face normals.
+        sq0 = ((0.0, 10.0, -10.0), (0.0, 10.0, 10.0), (0.0, -10.0, 10.0), (0.0, -10.0, -10.0))
+        sq1 = tuple((100.0, p[1], p[2]) for p in sq0)
+        sharp_verts: list[float] = []
+        _add_loft_surface(sharp_verts, (sq0, sq1), (0.5, 0.5, 0.5))
+        s_q0_p01 = sharp_verts[1 * 9 + 3 : 1 * 9 + 6]
+        s_q1_p00 = sharp_verts[6 * 9 + 3 : 6 * 9 + 6]
+        dot = sum(a * b for a, b in zip(s_q0_p01, s_q1_p00, strict=True))
+        self.assertAlmostEqual(dot, 0.0, places=5)
+
     def test_deleted_viewport_detaches_project_listeners(self) -> None:
         from pathlib import Path
 
