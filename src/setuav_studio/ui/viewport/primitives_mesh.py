@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from itertools import pairwise
 
 from .constants import (
     FACE_COLORED,
@@ -18,6 +17,7 @@ from .loft_mesh import (
     FEATURE_EDGE_COLOR,
     SELECTED_WIRE,
     _add_line,
+    _add_loft_surface,
     _add_quad_strip,
     _add_triangle,
     _append_loft_feature_wire,
@@ -41,7 +41,44 @@ from .raycast import _box_corners, _ortho_basis
 from .types import LoftGeometry, Section
 
 
-def build_primitive_solid_vertices(  # noqa: C901
+def _append_triangles_solid(
+    vertices: list[float],
+    prim: TrianglesPrimitive,
+    color: tuple[float, float, float],
+) -> None:
+    if prim.normals is not None and len(prim.normals) == len(prim.triangles):
+        for (p0, p1, p2), (n0, n1, n2) in zip(prim.triangles, prim.normals, strict=True):
+            vertices.extend((*p0, *n0, *color, *p1, *n1, *color, *p2, *n2, *color))
+        return
+    for p0, p1, p2 in prim.triangles:
+        _add_triangle(vertices, p0, p1, p2, color)
+
+
+def _append_loft_solid(
+    vertices: list[float],
+    prim: LoftPrimitive,
+    color: tuple[float, float, float],
+) -> None:
+    if len(prim.sections) < 2:
+        return
+    loft = LoftGeometry(
+        component_id="primitive:loft",
+        sections=tuple(Section(pts) for pts in prim.sections),
+        interpolation=prim.interpolation,
+        station_spacing=prim.station_spacing,
+        closed_ends=prim.closed_ends,
+        start_normals=prim.start_normals,
+    )
+    loops = tessellated_loops(loft)
+    if len(loops) >= 2:
+        _add_loft_surface(vertices, loops, color, start_normals=prim.start_normals)
+        if loft.closed_ends:
+            if prim.start_normals is None:
+                _cap_loop(vertices, loops[0], color, flip=True)
+            _cap_loop(vertices, loops[-1], color, flip=False)
+
+
+def build_primitive_solid_vertices(
     primitives: Sequence[VisualPrimitive],
     face_style: str = FACE_COLORED,
     body_color: tuple[float, float, float] | None = None,
@@ -131,26 +168,10 @@ def build_primitive_solid_vertices(  # noqa: C901
             _add_triangle(vertices, p0, p3, p2, color)
 
         elif isinstance(prim, TrianglesPrimitive):
-            for p0, p1, p2 in prim.triangles:
-                _add_triangle(vertices, p0, p1, p2, color)
+            _append_triangles_solid(vertices, prim, color)
 
         elif isinstance(prim, LoftPrimitive):
-            if len(prim.sections) < 2:
-                continue
-            loft = LoftGeometry(
-                component_id="primitive:loft",
-                sections=tuple(Section(pts) for pts in prim.sections),
-                interpolation=prim.interpolation,
-                station_spacing=prim.station_spacing,
-                closed_ends=prim.closed_ends,
-            )
-            loops = tessellated_loops(loft)
-            if len(loops) >= 2:
-                for first, second in pairwise(loops):
-                    _add_quad_strip(vertices, first, second, color)
-                if loft.closed_ends:
-                    _cap_loop(vertices, loops[0], color, flip=True)
-                    _cap_loop(vertices, loops[-1], color, flip=False)
+            _append_loft_solid(vertices, prim, color)
 
     return vertices
 
@@ -255,6 +276,8 @@ def build_primitive_wire_vertices(  # noqa: C901
                 _add_line(vertices, p1, p3, color)
 
         elif isinstance(prim, TrianglesPrimitive):
+            if not prim.wireframe:
+                continue
             for p0, p1, p2 in prim.triangles:
                 _add_line(vertices, p0, p1, color)
                 _add_line(vertices, p1, p2, color)
@@ -278,6 +301,8 @@ def build_primitive_wire_vertices(  # noqa: C901
                 station_spacing=prim.station_spacing,
                 closed_ends=prim.closed_ends,
                 feature_wire=prim.feature_wire,
+                start_normals=prim.start_normals,
+                wire_start_section=prim.wire_start_section,
             )
             loops = tessellated_loops(loft)
             if loops:
@@ -429,6 +454,8 @@ def build_primitive_highlight_vertices(  # noqa: C901
                 _add_line(vertices, start, end, color)
 
         elif isinstance(prim, TrianglesPrimitive):
+            if not prim.wireframe:
+                continue
             for p0, p1, p2 in prim.triangles:
                 _add_line(vertices, p0, p1, color)
                 _add_line(vertices, p1, p2, color)
@@ -452,6 +479,8 @@ def build_primitive_highlight_vertices(  # noqa: C901
                 station_spacing=prim.station_spacing,
                 closed_ends=prim.closed_ends,
                 feature_wire=prim.feature_wire,
+                start_normals=prim.start_normals,
+                wire_start_section=prim.wire_start_section,
             )
             loops = tessellated_loops(loft)
             if loops:

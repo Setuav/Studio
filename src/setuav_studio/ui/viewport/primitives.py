@@ -9,8 +9,8 @@ Point3D = tuple[float, float, float]
 ColorRGB = tuple[float, float, float]
 ColorRGBA = tuple[float, float, float, float] | tuple[float, float, float]
 # How the feature wireframe outlines a loft: every section ring, the end rings,
-# or the chord lines of a tip cap.
-FeatureWire = Literal["sections", "ends", "chords"]
+# the chord lines of a tip cap, or none for smooth tangent fillets.
+FeatureWire = Literal["sections", "ends", "chords", "none"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +35,7 @@ class CylinderPrimitive:
     color: ColorRGBA = (0.2, 0.2, 0.2, 0.9)
     wireframe: bool = True
     solid: bool = True
-    segments: int = 24
+    segments: int = 36
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +77,8 @@ class TrianglesPrimitive:
     triangles: tuple[tuple[Point3D, Point3D, Point3D], ...]
     color: ColorRGBA = (0.7, 0.75, 0.8, 0.7)
     solid: bool = True
+    wireframe: bool = True
+    normals: tuple[tuple[Point3D, Point3D, Point3D], ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +94,8 @@ class LoftPrimitive:
     solid: bool = True
     feature_wire: FeatureWire = "sections"
     section_stations: tuple[bool, ...] | None = None
+    start_normals: tuple[Point3D, ...] | None = None
+    wire_start_section: int = 0
 
 
 VisualPrimitive = (
