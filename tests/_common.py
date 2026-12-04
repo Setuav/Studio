@@ -23,17 +23,23 @@ def register_fixture_component_types(api: StudioAPI) -> None:
     from setuav_studio.ui.shell.native_registrations import register_native_component_types
 
     register_native_component_types(api)
-    for type_id, name, subpart in (
-        ("org.setuav.core:fuselage", "Fuselage", False),
-        ("org.setuav.core:lifting-surface", "Lifting Surface", False),
-        ("org.setuav.core:control-surface", "Control Surface", True),
-        ("org.setuav.core:root-fairing", "Root Fairing", True),
-        ("org.setuav.core:winglet", "Winglet", True),
-        ("org.setuav.core:propulsor", "Propulsor", False),
-        ("org.setuav.core:battery", "Battery", False),
+    for type_id, name, subpart, parameters_only in (
+        ("org.setuav.core:fuselage", "Fuselage", False, False),
+        ("org.setuav.core:lifting-surface", "Lifting Surface", False, False),
+        ("org.setuav.core:control-surface", "Control Surface", True, False),
+        ("org.setuav.core:root-fairing", "Root Fairing", True, True),
+        ("org.setuav.core:winglet", "Winglet", True, True),
+        ("org.setuav.core:propulsor", "Propulsor", False, False),
+        ("org.setuav.core:battery", "Battery", False, False),
     ):
         api.register_component_type(
-            ComponentTypeContribution(id=type_id, name=name, icon="component", subpart=subpart)
+            ComponentTypeContribution(
+                id=type_id,
+                name=name,
+                icon="component",
+                subpart=subpart,
+                parameters_only=parameters_only,
+            )
         )
 
 
