@@ -73,6 +73,22 @@ def transform_point(matrix: Matrix4, point: Point3D) -> Point3D:
     )
 
 
+def invert_matrix(matrix: Matrix4) -> Matrix4:
+    """Invert an orthogonal rigid/mirror 4x4 transform matrix (``R^T`` and ``-R^T t``)."""
+    r00, r01, r02, tx = matrix[0]
+    r10, r11, r12, ty = matrix[1]
+    r20, r21, r22, tz = matrix[2]
+    itx = -(r00 * tx + r10 * ty + r20 * tz)
+    ity = -(r01 * tx + r11 * ty + r21 * tz)
+    itz = -(r02 * tx + r12 * ty + r22 * tz)
+    return (
+        (r00, r10, r20, itx),
+        (r01, r11, r21, ity),
+        (r02, r12, r22, itz),
+        (0.0, 0.0, 0.0, 1.0),
+    )
+
+
 def section_transform(
     value: object,
     chord: float = 0.0,

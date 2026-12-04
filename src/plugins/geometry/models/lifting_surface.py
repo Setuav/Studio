@@ -236,6 +236,16 @@ class LiftingSurfaceModel(Component):
     def washout(self) -> float:
         return self.twist
 
+    @property
+    def root_fillet_upper_radius(self) -> float:
+        rf = self.geometry.get("root_fillet")
+        return float(rf.get("upper_radius", 0.0)) if isinstance(rf, dict) else 0.0
+
+    @property
+    def root_fillet_lower_radius(self) -> float:
+        rf = self.geometry.get("root_fillet")
+        return float(rf.get("lower_radius", 0.0)) if isinstance(rf, dict) else 0.0
+
     def get_exposed_properties(self) -> dict[str, Any]:
         props = super().get_exposed_properties()
         props.update(
@@ -252,6 +262,8 @@ class LiftingSurfaceModel(Component):
                 "sweep_angle": self.sweep_angle,
                 "dihedral_angle": self.dihedral_angle,
                 "twist": self.twist,
+                "root_fillet_upper_radius": self.root_fillet_upper_radius,
+                "root_fillet_lower_radius": self.root_fillet_lower_radius,
             }
         )
         for prefix, models in (("profile", self.profile_models), ("section", self.sections)):

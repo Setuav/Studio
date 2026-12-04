@@ -9,6 +9,8 @@ from setuav_studio.ui.viewport import (
     LoftGeometry,
     LoftPrimitive,
     SceneObject,
+    SurfaceMeshGeometry,
+    TrianglesPrimitive,
     VisualPrimitive,
 )
 
@@ -23,8 +25,9 @@ if TYPE_CHECKING:
 
 def _collect_primitives(
     lofts: Iterable[LoftGeometry],
+    meshes: Iterable[SurfaceMeshGeometry] = (),
 ) -> tuple[dict[str, list[VisualPrimitive]], dict[str, str]]:
-    """The loft primitives of each scene object, and the component each object draws."""
+    """The loft and trimmed-surface primitives of each scene object, and the component each draws."""
     primitives: dict[str, list[VisualPrimitive]] = {}
     owners: dict[str, str] = {}
     for loft in lofts:
@@ -36,13 +39,27 @@ def _collect_primitives(
                 interpolation=loft.interpolation,
                 station_spacing=loft.station_spacing,
                 closed_ends=loft.closed_ends,
-                wireframe=True,
-                solid=True,
+                wireframe=loft.wireframe,
+                solid=loft.solid,
                 feature_wire=loft.feature_wire,
                 section_stations=tuple(section.is_station for section in loft.sections),
+                start_normals=loft.start_normals,
+                wire_start_section=loft.wire_start_section,
             )
         )
         owners[loft.component_id] = loft.owner_id
+    for mesh in meshes:
+        if not mesh.triangles:
+            continue
+        primitives.setdefault(mesh.component_id, []).append(
+            TrianglesPrimitive(
+                triangles=mesh.triangles,
+                normals=mesh.normals,
+                solid=True,
+                wireframe=False,
+            )
+        )
+        owners[mesh.component_id] = mesh.owner_id
     return primitives, owners
 
 
@@ -79,7 +96,7 @@ class AirframeSceneController:
             return
 
         names = {str(c["id"]): str(c.get("name") or c["id"]) for c in doc.data["components"]}
-        primitives, owners = _collect_primitives(geom.lofts)
+        primitives, owners = _collect_primitives(geom.lofts, geom.meshes)
         envelopes = {env.component_id: env for env in geom.envelopes if env.lines}
         # An envelope belongs to the scene object of its own component.
         owners.update({component_id: component_id for component_id in envelopes})

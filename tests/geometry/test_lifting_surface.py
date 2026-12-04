@@ -1564,6 +1564,282 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             30.0,
         )
 
+    def test_wing_fuselage_root_fillet_bare_fairing_asymmetric_vtail_and_detached(self) -> None:
+        """Wing-fuselage intersection fillet works for bare, blended, asymmetric, and V-tail wings."""
+        from plugins.geometry.engine import (
+            build_fuselage_geometry,
+            build_lifting_surface_geometry,
+            build_project_geometry,
+            new_root_fairing_geometry,
+            root_fillet_parameters,
+        )
+
+        # Validation checks
+        self.assertIsNone(root_fillet_parameters({}))
+        self.assertIsNone(
+            root_fillet_parameters({"root_fillet": {"upper_radius": 0.0, "lower_radius": 0.0}})
+        )
+        with self.assertRaises(ValueError):
+            root_fillet_parameters({"root_fillet": {"upper_radius": -2.0, "lower_radius": 5.0}})
+
+        fuselage = {
+            "kind": "component",
+            "id": "fuselage",
+            "name": "Fuselage",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {
+                "geometry": {
+                    "segments": [
+                        {
+                            "tag": "main",
+                            "loft": {"method": "smooth"},
+                            "sections": [
+                                {
+                                    "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "circle", "diameter": 40.0},
+                                },
+                                {
+                                    "position": {"x": 350.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "circle", "diameter": 110.0},
+                                },
+                                {
+                                    "position": {"x": 850.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "circle", "diameter": 50.0},
+                                },
+                            ],
+                        }
+                    ]
+                }
+            },
+        }
+        providers = {
+            "org.setuav.core:fuselage": build_fuselage_geometry,
+            "org.setuav.core:lifting-surface": build_lifting_surface_geometry,
+        }
+
+        def make_wing(
+            *,
+            z: float = 0.0,
+            roll: float = 0.0,
+            upper_r: float = 8.0,
+            lower_r: float = 12.0,
+        ) -> dict[str, Any]:
+            return {
+                "kind": "component",
+                "id": "main-wing",
+                "name": "Main Wing",
+                "type": "org.setuav.core:lifting-surface",
+                "transform": {
+                    "position": {"x": 260.0, "y": 0.0, "z": z},
+                    "rotation": {"roll": roll, "pitch": 0.0, "yaw": 0.0},
+                },
+                "parameters": {
+                    "geometry": {
+                        "mirror": True,
+                        "root_fillet": {
+                            "upper_radius": upper_r,
+                            "lower_radius": lower_r,
+                        },
+                        "profiles": [
+                            {
+                                "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                "chord": 200.0,
+                                "airfoil": "2412",
+                            },
+                            {
+                                "position": {"x": 10.0, "y": 500.0, "z": 0.0},
+                                "chord": 150.0,
+                                "airfoil": "2412",
+                            },
+                        ],
+                    }
+                },
+            }
+
+        # 1. Bare wing with asymmetric upper/lower radii: fillet is stitched directly onto
+        #    the trimmed inboard wing loft AND fuselage gets a zero-crack trimmed SurfaceMeshGeometry.
+        bare_wing = make_wing(upper_r=6.0, lower_r=14.0)
+        bare_scene = build_project_geometry(
+            ProjectDocument(Path("bare.json"), "json", {"components": [fuselage, bare_wing]}),
+            providers,
+        )
+        stbd = next(
+            loft
+            for loft in bare_scene.lofts
+            if loft.component_id == "main-wing" and loft.start_normals is not None
+        )
+        port = next(
+            loft
+            for loft in bare_scene.lofts
+            if loft.component_id == "main-wing:mirror" and loft.start_normals is not None
+        )
+        self.assertEqual(stbd.owner_id, "main-wing")
+        self.assertGreater(stbd.wire_start_section, 8)
+        fillet_end = stbd.wire_start_section
+        # Fuselage loft becomes wireframe-only while trimmed SurfaceMeshGeometry supplies the solid.
+        fuse_loft = next(loft for loft in bare_scene.lofts if loft.component_id == "fuselage")
+        self.assertFalse(fuse_loft.solid)
+        self.assertTrue(fuse_loft.wireframe)
+        self.assertEqual(len(bare_scene.meshes), 1)
+        fuse_mesh = bare_scene.meshes[0]
+        self.assertEqual(fuse_mesh.component_id, "fuselage")
+        # Every seam vertex of stbd & port fillets appears directly in the trimmed fuselage mesh!
+        mesh_pts = {
+            (round(p[0], 3), round(p[1], 3), round(p[2], 3))
+            for tri in fuse_mesh.triangles
+            for p in tri
+        }
+        for p in stbd.sections[0].points:
+            self.assertIn((round(p[0], 3), round(p[1], 3), round(p[2], 3)), mesh_pts)
+        # Mirror symmetry in Y across the fillet section rings [0 .. fillet_end]
+        stbd_ys = [p[1] for sec in stbd.sections[: fillet_end + 1] for p in sec.points]
+        port_ys = [p[1] for sec in port.sections[: fillet_end + 1] for p in sec.points]
+        self.assertAlmostEqual(min(stbd_ys), -max(port_ys), delta=1e-3)
+        self.assertAlmostEqual(max(stbd_ys), -min(port_ys), delta=1e-3)
+        # TE (u=0) tapers smoothly to zero width across the fillet arc
+        self.assertAlmostEqual(
+            stbd.sections[0].points[0][0], stbd.sections[fillet_end].points[0][0], delta=1e-3
+        )
+        self.assertAlmostEqual(
+            stbd.sections[0].points[0][1], stbd.sections[fillet_end].points[0][1], delta=1e-3
+        )
+        # Lower fillet arc (R=14) is strictly wider than upper fillet arc (R=6)
+        upper_idx = len(stbd.sections[0].points) // 4
+        lower_idx = (3 * len(stbd.sections[0].points)) // 4
+        upper_span = math.dist(
+            stbd.sections[0].points[upper_idx], stbd.sections[fillet_end].points[upper_idx]
+        )
+        lower_span = math.dist(
+            stbd.sections[0].points[lower_idx], stbd.sections[fillet_end].points[lower_idx]
+        )
+        self.assertGreater(lower_span, upper_span + 4.0)
+
+        # 2. Wing WITH Root Fairing (blend) expands fillet X extent along the flared fairing
+        fairing = {
+            "kind": "component",
+            "id": "main-wing-rf",
+            "name": "Root Fairing",
+            "type": "org.setuav.core:root-fairing",
+            "attach_to": "main-wing",
+            "parameters": {
+                "geometry": {
+                    **new_root_fairing_geometry("blend"),
+                    "blend_span": 160.0,
+                    "le": {"extension": 0.35, "angle_deg": 45.0, "fullness": 0.7},
+                    "te": {"extension": 0.45, "angle_deg": 45.0, "fullness": 0.7},
+                }
+            },
+        }
+        blend_scene = build_project_geometry(
+            ProjectDocument(
+                Path("blend.json"), "json", {"components": [fuselage, bare_wing, fairing]}
+            ),
+            providers,
+        )
+        blend_stbd = next(
+            loft
+            for loft in blend_scene.lofts
+            if loft.component_id == "main-wing" and loft.start_normals is not None
+        )
+        bare_xs = [p[0] for sec in stbd.sections[: fillet_end + 1] for p in sec.points]
+        blend_xs = [p[0] for sec in blend_stbd.sections[: fillet_end + 1] for p in sec.points]
+        self.assertLess(min(blend_xs), min(bare_xs) - 5.0)
+        self.assertGreater(max(blend_xs), max(bare_xs) + 5.0)
+
+        # 3. One-sided fillet (upper=0, lower=12): upper mid-chord stays collapsed on intersection
+        lower_only_wing = make_wing(upper_r=0.0, lower_r=12.0)
+        lo_scene = build_project_geometry(
+            ProjectDocument(Path("lo.json"), "json", {"components": [fuselage, lower_only_wing]}),
+            providers,
+        )
+        lo_stbd = next(
+            loft
+            for loft in lo_scene.lofts
+            if loft.component_id == "main-wing" and loft.start_normals is not None
+        )
+        upper_gap = math.dist(
+            lo_stbd.sections[0].points[upper_idx], lo_stbd.sections[fillet_end].points[upper_idx]
+        )
+        lower_gap = math.dist(
+            lo_stbd.sections[0].points[lower_idx], lo_stbd.sections[fillet_end].points[lower_idx]
+        )
+        self.assertLess(upper_gap, 1e-4)
+        self.assertGreater(lower_gap, 8.0)
+
+        # 4. V-tail (45° dihedral) intersecting fuselage produces bilateral stitched fillets
+        vtail = make_wing(z=5.0, roll=45.0, upper_r=6.0, lower_r=6.0)
+        vt_scene = build_project_geometry(
+            ProjectDocument(Path("vt.json"), "json", {"components": [fuselage, vtail]}), providers
+        )
+        vt_fillets = [loft for loft in vt_scene.lofts if loft.start_normals is not None]
+        self.assertEqual(len(vt_fillets), 2)
+        self.assertEqual(len(vt_scene.meshes), 1)
+
+        # 5. Detached parasol wing above fuselage produces no fillets and keeps fuselage uncut
+        parasol = make_wing(z=200.0, upper_r=8.0, lower_r=8.0)
+        par_scene = build_project_geometry(
+            ProjectDocument(Path("par.json"), "json", {"components": [fuselage, parasol]}),
+            providers,
+        )
+        self.assertEqual(
+            [loft for loft in par_scene.lofts if loft.start_normals is not None],
+            [],
+        )
+        self.assertEqual(len(par_scene.meshes), 0)
+
+    def test_lifting_surface_editor_fuselage_fillet_section(self) -> None:
+        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
+        from setuav_studio.api import StudioAPI
+        from setuav_studio.model.expression import get_expression
+
+        fuselage = {
+            "kind": "component",
+            "id": "fuselage",
+            "name": "Main Fuselage",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {"geometry": {"segments": []}},
+        }
+        wing_comp = self._winglet_wing({"type": "flat"})
+        api = StudioAPI()
+        doc = ProjectDocument(
+            Path("/tmp/test_root_fillet_editor.json"), "json", {"components": [fuselage, wing_comp]}
+        )
+        api._host.set_project(doc)
+
+        editor = LiftingSurfaceEditor(api, wing_comp)
+        self.addCleanup(editor.deleteLater)
+
+        # Always shows Upper Radius and Lower Radius (0.0 mm = disabled)
+        self.assertEqual(editor.root_fillet_table.rowCount(), 2)
+        self.assertNotIn("root_fillet", wing_comp["parameters"]["geometry"])
+        rows = self._table_rows(editor, editor.root_fillet_table)
+        self.assertAlmostEqual(
+            cell_widget(
+                editor.root_fillet_table, rows["upper_radius"], 1, ExpressionPropertyCell
+            ).value(),
+            0.0,
+        )
+
+        # Edit upper radius with an expression and lower radius with a number
+        editor._on_root_fillet_spinbox_changed("upper_radius", "=10")
+        editor._on_root_fillet_spinbox_changed("lower_radius", "14")
+        rf = wing_comp["parameters"]["geometry"]["root_fillet"]
+        self.assertAlmostEqual(rf["upper_radius"], 10.0)
+        self.assertEqual(get_expression(rf, "upper_radius"), "=10")
+        self.assertAlmostEqual(rf["lower_radius"], 14.0)
+        editor._load_root_fillet()
+        self.assertAlmostEqual(
+            cell_widget(
+                editor.root_fillet_table, rows["upper_radius"], 1, ExpressionPropertyCell
+            ).value(),
+            10.0,
+        )
+
+        # Setting both radii back to 0 removes root_fillet cleanly
+        editor._on_root_fillet_spinbox_changed("upper_radius", "0")
+        editor._on_root_fillet_spinbox_changed("lower_radius", "0")
+        self.assertNotIn("root_fillet", wing_comp["parameters"]["geometry"])
+
 
 if __name__ == "__main__":
     unittest.main()
