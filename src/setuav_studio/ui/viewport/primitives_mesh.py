@@ -263,9 +263,17 @@ def build_primitive_wire_vertices(  # noqa: C901
         elif isinstance(prim, LoftPrimitive):
             if not prim.wireframe or not prim.sections or len(prim.sections) < 2:
                 continue
+            flags = prim.section_stations
+            sections = tuple(
+                Section(
+                    pts,
+                    is_station=flags[i] if flags is not None and i < len(flags) else True,
+                )
+                for i, pts in enumerate(prim.sections)
+            )
             loft = LoftGeometry(
                 component_id=object_id or "primitive:loft",
-                sections=tuple(Section(pts) for pts in prim.sections),
+                sections=sections,
                 interpolation=prim.interpolation,
                 station_spacing=prim.station_spacing,
                 closed_ends=prim.closed_ends,
@@ -429,9 +437,17 @@ def build_primitive_highlight_vertices(  # noqa: C901
         elif isinstance(prim, LoftPrimitive):
             if not prim.sections or len(prim.sections) < 2:
                 continue
+            flags = prim.section_stations
+            sections = tuple(
+                Section(
+                    pts,
+                    is_station=flags[i] if flags is not None and i < len(flags) else True,
+                )
+                for i, pts in enumerate(prim.sections)
+            )
             loft = LoftGeometry(
                 component_id=object_id or "primitive:loft",
-                sections=tuple(Section(pts) for pts in prim.sections),
+                sections=sections,
                 interpolation=prim.interpolation,
                 station_spacing=prim.station_spacing,
                 closed_ends=prim.closed_ends,

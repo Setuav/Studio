@@ -55,12 +55,19 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         )
         self._loading = False
         self._section_icons: list[tuple[QLabel, str]] = []
-        # Subparts such as control surfaces carry their own mass; the fields
-        # below edit this component alone and a read-only row shows the total.
+        # Subparts such as control surfaces carry their own mass; pure geometry
+        # features (parameters_only) move and weigh with their parent component.
+        mass_subpart_types = frozenset(
+            type_id
+            for type_id in api.subpart_types
+            if not (
+                (contrib := api.get_component_type(type_id)) is not None and contrib.parameters_only
+            )
+        )
         self._has_subparts = bool(
             self._component is not None
             and api.project is not None
-            and get_component_subparts(component_id, api.project, api.subpart_types)
+            and get_component_subparts(component_id, api.project, mass_subpart_types)
         )
 
         root_layout = QVBoxLayout(self)

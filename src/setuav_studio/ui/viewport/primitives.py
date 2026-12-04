@@ -91,6 +91,7 @@ class LoftPrimitive:
     wireframe: bool = True
     solid: bool = True
     feature_wire: FeatureWire = "sections"
+    section_stations: tuple[bool, ...] | None = None
 
 
 VisualPrimitive = (

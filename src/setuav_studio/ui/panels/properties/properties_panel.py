@@ -128,10 +128,20 @@ class PropertiesPanel(QWidget):
         self._current_component = live_selection if kind in ("", "component") else None
 
         if kind in ("", "component") and new_id:
-            self._active_component_id = new_id
-            tab_widget = self._build_component_tabs(new_id, live_selection)
-            self._replace_widget(tab_widget)
-            return
+            contrib = self._api.get_component_type(str(live_selection.get("type") or ""))
+            if contrib is not None and contrib.parameters_only:
+                self._active_component_id = new_id
+                self._clear_selected_envelope()
+                self._clear_selected_cg()
+                editor = self._api.create_component_editor(live_selection)
+                if editor is not None:
+                    self._replace_widget(editor)
+                    return
+            else:
+                self._active_component_id = new_id
+                tab_widget = self._build_component_tabs(new_id, live_selection)
+                self._replace_widget(tab_widget)
+                return
 
         # Non-component selections (parameter, constraint, analysis, solver)
         self._active_component_id = None
