@@ -7,7 +7,12 @@ from collections.abc import Callable
 from itertools import pairwise
 from typing import Any, Literal
 
-from .control_surface_geometry import chord_follows_ratio, span_follows_ratio
+from .control_surface_geometry import (
+    chord_follows_ratio,
+    hinge_mode,
+    resolve_chord_values,
+    span_follows_ratio,
+)
 from .data import LoftGeometry, Point3D, Section
 from .lifting_surface_math import (
     mapping,
@@ -36,6 +41,7 @@ def build_lifting_surface_with_control_surfaces(
 ) -> tuple[LoftGeometry, ...]:
     """Build spanwise wing partitions with independent control-surface bays."""
     span_values, root, semi_span, span_direction = profile_span_context(profiles)
+    root_chord = max(float(profiles[0]["chord"]), 1.0)
     valid_controls = valid_control_surfaces(
         control_surfaces,
         min(span_values),
@@ -43,6 +49,7 @@ def build_lifting_surface_with_control_surfaces(
         root,
         semi_span,
         span_direction,
+        root_chord=root_chord,
     )
     if not valid_controls:
         return plain_surface_builder(
@@ -117,6 +124,7 @@ def valid_control_surfaces(
     root: float,
     semi_span: float,
     span_direction: float,
+    root_chord: float = 200.0,
 ) -> list[dict[str, Any]]:
     valid: list[dict[str, Any]] = []
     for index, control in enumerate(controls):
@@ -140,6 +148,7 @@ def valid_control_surfaces(
                 y_min,
                 y_max,
                 semi_span,
+                root_chord=root_chord,
             )
         )
     return valid
@@ -159,9 +168,15 @@ def normalized_control_surface(
     y_min: float,
     y_max: float,
     semi_span: float,
+    root_chord: float = 200.0,
 ) -> dict[str, Any]:
     span_start = min(start, end)
     span_end = max(start, end)
+    follows_ratio = chord_follows_ratio(control)
+    resolved_chord, resolved_fraction = resolve_chord_values(dict(control), root_chord)
+    effective_chord = (
+        max(resolved_fraction * root_chord, 1.0) if follows_ratio else max(resolved_chord, 1.0)
+    )
     return {
         "id": str(control["id"]),
         "type": str(control.get("type") or "aileron"),
@@ -171,8 +186,11 @@ def normalized_control_surface(
         "s_end": span_end,
         "eta_start": round(span_start / semi_span, 4),
         "eta_end": round(span_end / semi_span, 4),
+        "chord_follows_ratio": follows_ratio,
         "chord_fraction": control_chord_fraction(control),
-        "chord": max(float(control["chord"]), 1.0),
+        "resolved_chord_fraction": resolved_fraction,
+        "chord": effective_chord,
+        "hinge_mode": hinge_mode(control),
         "hinge_sweep": (
             float(control["hinge_sweep"]) if control.get("hinge_sweep") is not None else None
         ),
@@ -349,11 +367,12 @@ def hinge_origin(
         ..., tuple[float, dict[str, Any], tuple[tuple[float, float], ...]]
     ],
 ) -> float:
-    station = root + span_direction * control["s_start"]
-    chord, profile, _ = interpolate_station_fn(station, profiles)
+    """Root-anchored hinge X coordinate (mm) at ``station = root`` for fixed-sweep hinges."""
+    del span_direction
+    chord, profile, _ = interpolate_station_fn(root, profiles)
     position = profile.get("position")
     leading_edge = float(position.get("x", 0.0)) if isinstance(position, dict) else 0.0
-    return leading_edge + chord - control["chord"]
+    return leading_edge + chord - float(control["chord"])
 
 
 def control_station_sections(
@@ -426,15 +445,26 @@ def hinge_fraction(
     leading_edge: float,
     chord: float,
 ) -> float:
-    sweep = control["hinge_sweep"]
-    chord_fraction = control.get("chord_fraction")
-    if sweep is not None:
-        hinge_x = hinge_orig + (current_span - control["s_start"]) * math.tan(math.radians(sweep))
+    mode = control.get("hinge_mode")
+    if mode is None:
+        sweep = control.get("hinge_sweep")
+        mode = (
+            "fixed_sweep"
+            if sweep is not None
+            else (
+                "constant_ratio" if control.get("chord_fraction") is not None else "constant_chord"
+            )
+        )
+    if mode == "fixed_sweep":
+        sweep = float(control.get("hinge_sweep") or 0.0)
+        hinge_x = hinge_orig + current_span * math.tan(math.radians(sweep))
         relative = (hinge_x - leading_edge) / max(chord, 1.0)
         return min(max(relative, 0.05), 0.95)
-    if chord_fraction is not None and chord_fraction > 0.0:
-        return 1.0 - min(max(chord_fraction, 0.05), 0.95)
-    chord_depth = control["chord"] / max(chord, 1.0)
+    if mode == "constant_ratio":
+        fraction = control.get("resolved_chord_fraction", control.get("chord_fraction"))
+        if fraction is not None and float(fraction) > 0.0:
+            return 1.0 - min(max(float(fraction), 0.05), 0.95)
+    chord_depth = float(control["chord"]) / max(chord, 1.0)
     return 1.0 - min(max(chord_depth, 0.05), 0.95)
 
 

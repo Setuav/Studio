@@ -18,8 +18,14 @@ from setuav_studio.model.expression import get_expression, set_expression
 from setuav_studio.ui.style.theme import tokens
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 
+from ...engine.control_surface_geometry import (
+    effective_hinge_sweep,
+    surface_span_info,
+)
+from ...engine.control_surface_geometry import (
+    hinge_mode as read_hinge_mode,
+)
 from ...engine.control_surface_geometry import sizing_mode as read_sizing_mode
-from ...engine.control_surface_geometry import surface_span_info
 from .host import LiftingSurfaceEditorHost
 
 
@@ -40,6 +46,12 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
         ("dimension", "Preserve Dimension (Span & Depth mm)"),
         ("area_chord", "Area + Chord Fraction Driven"),
         ("area_span", "Area + Span Extent Driven"),
+    )
+
+    HINGE_MODES = (
+        ("constant_ratio", "Constant %c (Follow Wing)"),
+        ("constant_chord", "Constant Chord (TE Parallel)"),
+        ("fixed_sweep", "Fixed Sweep (Straight)"),
     )
 
     SYMMETRY_MODES = (
@@ -116,6 +128,7 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
                 ("eta_end", "Eta End"),
                 ("chord_fraction", "Chord Fraction"),
                 ("chord", "Control Chord"),
+                ("hinge_mode", "Hinge Mode"),
                 ("hinge_sweep", "Hinge Sweep"),
                 ("deflection", "Deflection Angle"),
                 ("symmetry_mode", "Symmetry Mode"),
@@ -201,12 +214,14 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
             name_val = str(cs.get("name") or cs.get("id") or "")
             cs_type = str(geom.get("type") or "aileron").lower()
             sizing_mode = read_sizing_mode(geom)
+            h_mode = read_hinge_mode(geom)
 
-            hinge_sweep = float(geom.get("hinge_sweep", 0.0))
             deflection = float(geom.get("deflection", 0.0))
             sym_mode = str(geom.get("symmetry_mode", "auto")).lower()
 
             driver_keys = self._get_driver_keys_for_mode(sizing_mode)
+            if h_mode == "fixed_sweep":
+                driver_keys = driver_keys | {"hinge_sweep"}
 
             self._set_property_value(self.cs_properties_table, "name", name_val)
             self._set_property_combo(
@@ -300,18 +315,22 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
                 driver_keys,
             )
 
-            hs_val = get_expression(geom, "hinge_sweep") or hinge_sweep
-            self._set_property_expression(
+            self._set_property_combo(
                 self.cs_properties_table,
+                "hinge_mode",
+                h_mode,
+                self.HINGE_MODES,
+                lambda val: self._update_cs_choice("hinge_mode", val),
+            )
+
+            self._setup_param(
                 "hinge_sweep",
-                hs_val,
-                target_data=geom,
-                raw_callback=True,
-                on_changed=lambda val: self._on_cs_prop_spinbox_changed("hinge_sweep", val),
-                api=self._api,
-                label="Hinge sweep angle",
-                unit="°",
-                decimals=2,
+                "Hinge sweep angle",
+                metrics["hinge_sweep"],
+                get_expression(geom, "hinge_sweep"),
+                "°",
+                2,
+                driver_keys,
             )
 
             def_val = get_expression(geom, "deflection") or deflection
@@ -551,6 +570,7 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
                         "eta_end": round(def_end / semi_span, 3),
                         "chord_fraction": 0.25,
                         "chord": def_chord,
+                        "hinge_mode": "constant_ratio",
                         "hinge_sweep": 0.0,
                         "deflection": 0.0,
                         "symmetry_mode": "auto",
@@ -709,8 +729,17 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
             return
         cs = cs_list[self._control_surface_index]
         geom = self._cs_geom(cs)
+        profiles = self._profiles() if key == "hinge_mode" else None
 
         def change() -> None:
+            if (
+                key == "hinge_mode"
+                and value == "fixed_sweep"
+                and read_hinge_mode(geom) != "fixed_sweep"
+                and get_expression(geom, "hinge_sweep") is None
+                and profiles is not None
+            ):
+                geom["hinge_sweep"] = round(effective_hinge_sweep(geom, profiles), 2)
             geom[key] = value
 
         self._edit_control_surface_item(cs, f"Edit control surface {key}", change)

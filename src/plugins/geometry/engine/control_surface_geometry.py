@@ -7,6 +7,19 @@ from itertools import pairwise
 from typing import Any
 
 SIZING_MODES = ("ratio", "dimension", "area_chord", "area_span")
+HINGE_MODES = ("constant_ratio", "constant_chord", "fixed_sweep")
+
+
+def hinge_mode(geometry: dict[str, Any]) -> str:
+    """How the control surface hinge line is defined across its span."""
+    mode = geometry.get("hinge_mode")
+    if mode is not None:
+        if mode not in HINGE_MODES:
+            raise ValueError(f"Unknown control surface hinge mode {mode!r}")
+        return str(mode)
+    if geometry.get("hinge_sweep") is not None:
+        return "fixed_sweep"
+    return "constant_ratio" if chord_follows_ratio(geometry) else "constant_chord"
 
 
 def sizing_mode(geometry: dict[str, Any]) -> str:
@@ -71,26 +84,52 @@ def hinge_fraction_at(
 ) -> float:
     """Hinge position as a fraction of the local chord at ``span`` mm from the root.
 
-    With a Hinge Sweep the hinge is a straight line that starts the control chord ahead
-    of the trailing edge at Span Start; without one it keeps the chord fraction.
+    - ``constant_ratio``: keeps ``chord_fraction`` of the local chord at every station.
+    - ``constant_chord``: keeps a constant mm depth ahead of the local trailing edge.
+    - ``fixed_sweep``: straight line anchored at the wing root (``span = 0``) at ``hinge_sweep``.
     """
-    semi_span, root_chord, *_ = surface_span_info(profiles)
+    root_leading_edge, root_chord = planform_station(profiles, 0.0)
     leading_edge, chord = planform_station(profiles, span)
     chord = max(chord, 1.0)
     control_chord, fraction = resolve_chord_values(geometry, root_chord)
-    sweep = geometry.get("hinge_sweep")
-    if sweep is not None:
-        span_start, *_ = resolve_span_values(geometry, semi_span)
-        start_leading_edge, start_chord = planform_station(profiles, span_start)
-        hinge_x = (
-            start_leading_edge
-            + start_chord
-            - max(control_chord, 1.0)
-            + (span - span_start) * math.tan(math.radians(float(sweep)))
+    mode = hinge_mode(geometry)
+    if mode == "constant_ratio":
+        return 1.0 - min(max(fraction, 0.05), 0.95)
+    if mode == "constant_chord":
+        depth = (
+            max(fraction * root_chord, 1.0)
+            if chord_follows_ratio(geometry)
+            else max(control_chord, 1.0)
         )
-        return min(max((hinge_x - leading_edge) / chord, 0.05), 0.95)
-    depth = fraction if chord_follows_ratio(geometry) else control_chord / chord
-    return 1.0 - min(max(depth, 0.05), 0.95)
+        return 1.0 - min(max(depth / chord, 0.05), 0.95)
+    sweep = float(geometry.get("hinge_sweep", 0.0))
+    root_depth = (
+        max(fraction * root_chord, 1.0)
+        if chord_follows_ratio(geometry)
+        else max(control_chord, 1.0)
+    )
+    hinge_x = root_leading_edge + root_chord - root_depth + span * math.tan(math.radians(sweep))
+    return min(max((hinge_x - leading_edge) / chord, 0.05), 0.95)
+
+
+def hinge_x_at(geometry: dict[str, Any], profiles: list[dict[str, Any]], span: float) -> float:
+    """Surface-local hinge X coordinate (mm) at ``span`` mm from the root."""
+    leading_edge, chord = planform_station(profiles, span)
+    return leading_edge + hinge_fraction_at(geometry, profiles, span) * max(chord, 1.0)
+
+
+def effective_hinge_sweep(geometry: dict[str, Any], profiles: list[dict[str, Any]]) -> float:
+    """Effective hinge sweep angle (deg) across the control surface span."""
+    if hinge_mode(geometry) == "fixed_sweep":
+        return float(geometry.get("hinge_sweep", 0.0))
+    semi_span, *_ = surface_span_info(profiles)
+    span_start, _eta_start, span_end, _eta_end = resolve_span_values(geometry, semi_span)
+    low, high = sorted((span_start, span_end))
+    if high - low <= 1e-6:
+        return 0.0
+    x_start = hinge_x_at(geometry, profiles, low)
+    x_end = hinge_x_at(geometry, profiles, high)
+    return math.degrees(math.atan2(x_end - x_start, high - low))
 
 
 def control_area_mm2(geometry: dict[str, Any], profiles: list[dict[str, Any]]) -> float:
@@ -182,6 +221,12 @@ def compute_control_surface_metrics(
     chord, chord_fraction = resolve_chord_values(geometry, root_chord)
     area_mm2 = control_area_mm2(geometry, profiles)
     area_dm2 = area_mm2 / 10000.0
+    span_len = max(abs(span_end - span_start), 0.0)
+    display_chord = (
+        round(area_mm2 / span_len, 2)
+        if chord_follows_ratio(geometry) and span_len > 1e-6
+        else chord
+    )
     return {
         "span_start": span_start,
         "span_end": span_end,
@@ -189,8 +234,9 @@ def compute_control_surface_metrics(
         "eta_start": eta_start,
         "eta_end": eta_end,
         "eta_length": round(max(eta_end - eta_start, 0.0), 4),
-        "chord": chord,
+        "chord": display_chord,
         "chord_fraction": chord_fraction,
+        "hinge_sweep": round(effective_hinge_sweep(geometry, profiles), 2),
         "area_mm2": round(area_mm2, 2),
         "area_dm2": round(area_dm2, 4),
         "area_ratio": round(area_dm2 / max(panel_area_dm2, 1e-9) * 100.0, 2),
@@ -249,11 +295,15 @@ def sync_sizing_values(geometry: dict[str, Any], semi_span: float, root_chord: f
 
 
 __all__ = [
+    "HINGE_MODES",
     "SIZING_MODES",
     "chord_follows_ratio",
     "compute_control_surface_metrics",
     "control_area_mm2",
+    "effective_hinge_sweep",
     "hinge_fraction_at",
+    "hinge_mode",
+    "hinge_x_at",
     "planform_station",
     "resolve_chord_values",
     "resolve_span_values",

@@ -239,6 +239,7 @@ class AirframeCreationController:
                     "eta_end": eta_end,
                     "chord_fraction": chord_fraction,
                     "chord": round(root_chord * chord_fraction, 1),
+                    "hinge_mode": "constant_ratio",
                     "hinge_sweep": 0.0,
                     "deflection": 0.0,
                     "symmetry_mode": "auto",
