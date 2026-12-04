@@ -286,6 +286,22 @@ class LiftingSurfaceEditor(
             and comp.get("attach_to") == wing_id
         ]
 
+    def _attached_winglet(self) -> dict[str, Any] | None:
+        project = self._api.project
+        if not project or not isinstance(project.data.get("components"), list):
+            return None
+        wing_id = self._component.get("id")
+        return next(
+            (
+                comp
+                for comp in project.data["components"]
+                if isinstance(comp, dict)
+                and comp.get("type") == "org.setuav.core:winglet"
+                and comp.get("attach_to") == wing_id
+            ),
+            None,
+        )
+
     @staticmethod
     def _format_airfoil_label(value: object) -> str:
         return airfoil_label(value)

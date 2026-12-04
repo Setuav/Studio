@@ -27,6 +27,8 @@ def register_fixture_component_types(api: StudioAPI) -> None:
         ("org.setuav.core:fuselage", "Fuselage", False),
         ("org.setuav.core:lifting-surface", "Lifting Surface", False),
         ("org.setuav.core:control-surface", "Control Surface", True),
+        ("org.setuav.core:root-fairing", "Root Fairing", True),
+        ("org.setuav.core:winglet", "Winglet", True),
         ("org.setuav.core:propulsor", "Propulsor", False),
         ("org.setuav.core:battery", "Battery", False),
     ):

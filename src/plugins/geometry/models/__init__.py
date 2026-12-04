@@ -7,6 +7,8 @@ from .lifting_surface import (
     LiftingSurfaceProfileModel,
     LiftingSurfaceSectionModel,
 )
+from .root_fairing import RootFairingModel
+from .winglet import WingletModel
 
 __all__ = [
     "ControlSurfaceModel",
@@ -15,4 +17,6 @@ __all__ = [
     "LiftingSurfaceModel",
     "LiftingSurfaceProfileModel",
     "LiftingSurfaceSectionModel",
+    "RootFairingModel",
+    "WingletModel",
 ]

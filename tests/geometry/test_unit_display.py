@@ -131,6 +131,10 @@ class UnitDisplayTests(unittest.TestCase):
         from plugins.geometry.editors.control_surface import ControlSurfaceEditor
         from plugins.geometry.editors.fuselage import FuselageEditor
         from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
+        from plugins.geometry.editors.root_fairing import RootFairingEditor
+        from plugins.geometry.editors.winglet import WingletEditor
+        from plugins.geometry.engine.lifting_surface_root_fairing import new_root_fairing_geometry
+        from plugins.geometry.engine.lifting_surface_tips import new_winglet_geometry
         from setuav_studio.api import StudioEvents
         from setuav_studio.project import open_project
         from tests._common import TEST_PROJECT_PATH
@@ -154,19 +158,36 @@ class UnitDisplayTests(unittest.TestCase):
                 }
             },
         }
+        rf: dict[str, Any] = {
+            "id": "rf-1",
+            "name": "Root Fairing",
+            "type": "org.setuav.core:root-fairing",
+            "attach_to": "main-wing",
+            "parameters": {"geometry": new_root_fairing_geometry("blend")},
+        }
+        wl: dict[str, Any] = {
+            "id": "wl-1",
+            "name": "Winglet",
+            "type": "org.setuav.core:winglet",
+            "attach_to": "main-wing",
+            "parameters": {"geometry": new_winglet_geometry()},
+        }
         api = StudioAPI()
         api._host.set_project(
-            ProjectDocument(Path("test.json"), "json", {"components": [fuselage, wing, cs]})
+            ProjectDocument(Path("test.json"), "json", {"components": [fuselage, wing, cs, rf, wl]})
         )
 
         before = len(api._event_subscribers.get(StudioEvents.UNITS_CHANGED, []))
         fus_editor = FuselageEditor(api, fuselage)
         wing_editor = LiftingSurfaceEditor(api, wing)
         cs_editor = ControlSurfaceEditor(api, cs)
+        rf_editor = RootFairingEditor(api, rf)
+        wl_editor = WingletEditor(api, wl)
 
-        # FuselageEditor, LiftingSurfaceEditor, DriverPlanformTable, ControlSurfaceEditor.
+        # FuselageEditor, LiftingSurfaceEditor, DriverPlanformTable, ControlSurfaceEditor,
+        # RootFairingEditor, WingletEditor.
         during = len(api._event_subscribers.get(StudioEvents.UNITS_CHANGED, []))
-        self.assertEqual(during - before, 4)
+        self.assertEqual(during - before, 6)
 
         # Live unit switch updates displayed units via StudioEvents.UNITS_CHANGED.
         get_unit_manager().set_display_unit("length", "mm")
@@ -184,6 +205,8 @@ class UnitDisplayTests(unittest.TestCase):
         fus_editor.deleteLater()
         wing_editor.deleteLater()
         cs_editor.deleteLater()
+        rf_editor.deleteLater()
+        wl_editor.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         QApplication.processEvents()
         after = len(api._event_subscribers.get(StudioEvents.UNITS_CHANGED, []))

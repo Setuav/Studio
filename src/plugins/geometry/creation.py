@@ -9,10 +9,14 @@ from setuav_studio.api import ComponentMenuItemContribution, StudioAPI, ToolbarC
 
 from .engine.fuselage_geometry import create_default_section
 from .engine.lifting_surface_layout import DEFAULT_ACTIVE_DRIVERS, build_profiles
+from .engine.lifting_surface_root_fairing import new_root_fairing_geometry
+from .engine.lifting_surface_tips import new_winglet_geometry
 
 _FUSELAGE_TYPE = "org.setuav.core:fuselage"
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _CONTROL_SURFACE_TYPE = "org.setuav.core:control-surface"
+_ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
+_WINGLET_TYPE = "org.setuav.core:winglet"
 
 
 class AirframeCreationController:
@@ -69,12 +73,27 @@ class AirframeCreationController:
             return ()
         comp_type = component.get("type")
         if comp_type == _LIFTING_SURFACE_TYPE:
+            editable = self._can_edit_project()
+            has_fairing = self._has_child_subpart(comp_id, _ROOT_FAIRING_TYPE)
+            has_winglet = self._has_child_subpart(comp_id, _WINGLET_TYPE)
             return (
                 ComponentMenuItemContribution(
                     title="Add Control Surface",
                     icon="geometry_add_control_surface",
                     callback=lambda: self.add_control_surface(comp_id),
-                    enabled=self._can_edit_project(),
+                    enabled=editable,
+                ),
+                ComponentMenuItemContribution(
+                    title="Add Root Fairing",
+                    icon="geometry_add_root_fairing",
+                    callback=lambda: self.add_root_fairing(comp_id),
+                    enabled=editable and not has_fairing,
+                ),
+                ComponentMenuItemContribution(
+                    title="Add Winglet",
+                    icon="geometry_add_winglet",
+                    callback=lambda: self.add_winglet(comp_id),
+                    enabled=editable and not has_winglet,
                 ),
             )
         if comp_type == _FUSELAGE_TYPE:
@@ -247,6 +266,100 @@ class AirframeCreationController:
             },
         }
         self._append_component(component, "Add control surface")
+
+    def add_root_fairing(
+        self,
+        surface_id: str | None = None,
+        fairing_type: str = "blend",
+    ) -> None:
+        """Add a Root Fairing subpart attached to the given or selected lifting surface."""
+        if not self._require_editable_project():
+            return
+        surface = (
+            self._lifting_surface_by_id(surface_id)
+            if surface_id is not None
+            else self._selected_lifting_surface()
+        )
+        if surface is None:
+            self._api.show_status(
+                "Select a lifting surface before adding a root fairing",
+                "warning",
+                4000,
+            )
+            return
+
+        target_id = str(surface["id"])
+        if self._has_child_subpart(target_id, _ROOT_FAIRING_TYPE):
+            self._api.show_status(
+                "This lifting surface already has a root fairing",
+                "warning",
+                4000,
+            )
+            return
+
+        component_id, name = self._unique_identity(
+            f"{target_id}-root-fairing",
+            "Root Fairing",
+        )
+        component = {
+            "kind": "component",
+            "id": component_id,
+            "name": name,
+            "type": _ROOT_FAIRING_TYPE,
+            "attach_to": target_id,
+            "parameters": {
+                "geometry": new_root_fairing_geometry(fairing_type),
+            },
+        }
+        self._append_component(component, "Add root fairing")
+
+    def add_winglet(self, surface_id: str | None = None) -> None:
+        """Add a Winglet subpart attached to the given or selected lifting surface."""
+        if not self._require_editable_project():
+            return
+        surface = (
+            self._lifting_surface_by_id(surface_id)
+            if surface_id is not None
+            else self._selected_lifting_surface()
+        )
+        if surface is None:
+            self._api.show_status(
+                "Select a lifting surface before adding a winglet",
+                "warning",
+                4000,
+            )
+            return
+
+        target_id = str(surface["id"])
+        if self._has_child_subpart(target_id, _WINGLET_TYPE):
+            self._api.show_status(
+                "This lifting surface already has a winglet",
+                "warning",
+                4000,
+            )
+            return
+
+        component_id, name = self._unique_identity(
+            f"{target_id}-winglet",
+            "Winglet",
+        )
+        component = {
+            "kind": "component",
+            "id": component_id,
+            "name": name,
+            "type": _WINGLET_TYPE,
+            "attach_to": target_id,
+            "parameters": {
+                "geometry": new_winglet_geometry(),
+            },
+        }
+        self._append_component(component, "Add winglet")
+
+    def _has_child_subpart(self, surface_id: str, subpart_type: str) -> bool:
+        return any(
+            item.get("type") == subpart_type and item.get("attach_to") == surface_id
+            for item in self._components()
+        )
 
     def _can_edit_project(self) -> bool:
         project = self._api.project
