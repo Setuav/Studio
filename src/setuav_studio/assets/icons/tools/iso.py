@@ -260,6 +260,69 @@ def icon_geometry_add_control_surface():
     return sc
 
 
+def icon_geometry_add_root_fairing():
+    """Yellow wing with a flared red LERX/strake root fairing at the root end."""
+    sc = Scene((("y", 28), ("z", -12)), body="w")
+    blend_start = 1.05
+    wing_piece(sc, 0, blend_start, 0, 1)
+
+    rings = []
+    n_steps = 8
+    for i in range(n_steps + 1):
+        u = i / n_steps
+        s = blend_start + (SPAN - blend_start) * u
+        le, ch = wing_station(s)
+        w = u * u
+        le_ext = 0.42 * ch * w
+        te_ext = 0.36 * ch * w
+        ch_b = ch + le_ext + te_ext
+        th_scale = 1.0 + 0.30 * w
+        rings.append([(le - le_ext + c * ch_b, s, t * ch * th_scale) for c, t in airfoil(0, 1)])
+    sc.loft(rings, "a")
+    return sc
+
+
+def icon_geometry_add_winglet():
+    """Yellow wing extending right with a curved red sharklet winglet sweeping sharply upward."""
+    sc = Scene((("z", 36), ("x", 4)), body="w")
+    tip_y = 1.15
+
+    def _st(s):
+        f = s / tip_y  # 0 root -> 1 tip
+        return (0.20 * f, 1.32 - 0.36 * f)
+
+    wing_piece(sc, 0.0, tip_y, 0, 1, station=_st)
+
+    le0, ch0 = _st(tip_y)
+    rings = []
+    n_steps = 14
+    arc_len = 1.55
+    y_cur = tip_y
+    z_cur = 0.0
+    prev_cant = 0.0
+    for i in range(n_steps + 1):
+        u = i / n_steps
+        t_bend = min(u / 0.45, 1.0)
+        cant = math.radians(78.0 * 0.5 * (1.0 - math.cos(math.pi * t_bend)))
+        if i > 0:
+            ds = arc_len / n_steps
+            avg = 0.5 * (prev_cant + cant)
+            y_cur += ds * math.cos(avg)
+            z_cur += ds * math.sin(avg)
+        prev_cant = cant
+        ch_u = ch0 * (1.0 - 0.50 * u)
+        le_u = le0 + 0.46 * (u**1.15)
+        cos_c, sin_c = math.cos(cant), math.sin(cant)
+        rings.append(
+            [
+                (le_u + c * ch_u, y_cur - t * ch_u * sin_c, z_cur + t * ch_u * cos_c)
+                for c, t in airfoil(0, 1)
+            ]
+        )
+    sc.loft(rings, "a")
+    return sc
+
+
 def tube(sc, r_out, r_in, length, color, n=36):
     """Hollow tube along y, open end facing the viewer."""
     outer = [ring((0, 0, 0), "y", r_out, n)[::-1], ring((0, length, 0), "y", r_out, n)[::-1]]
