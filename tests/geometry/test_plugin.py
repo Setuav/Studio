@@ -32,17 +32,37 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertIn("org.setuav.core:lifting-surface", api._component_models)
         self.assertIn("org.setuav.core:fuselage", api._component_models)
         self.assertIn("org.setuav.core:control-surface", api._component_models)
+        self.assertIn("org.setuav.core:root-fairing", api._component_models)
+        self.assertIn("org.setuav.core:winglet", api._component_models)
 
         # Check component editors registered
         self.assertIn("org.setuav.core:lifting-surface", api._component_editors)
         self.assertIn("org.setuav.core:fuselage", api._component_editors)
         self.assertIn("org.setuav.core:control-surface", api._component_editors)
-        self.assertEqual(api.subpart_types, {"org.setuav.core:control-surface"})
+        self.assertIn("org.setuav.core:root-fairing", api._component_editors)
+        self.assertIn("org.setuav.core:winglet", api._component_editors)
+        self.assertEqual(
+            api.subpart_types,
+            {
+                "org.setuav.core:control-surface",
+                "org.setuav.core:root-fairing",
+                "org.setuav.core:winglet",
+            },
+        )
+        rf_contrib = api.get_component_type("org.setuav.core:root-fairing")
+        wl_contrib = api.get_component_type("org.setuav.core:winglet")
+        cs_contrib = api.get_component_type("org.setuav.core:control-surface")
+        assert rf_contrib is not None and wl_contrib is not None and cs_contrib is not None
+        self.assertTrue(rf_contrib.parameters_only)
+        self.assertTrue(wl_contrib.parameters_only)
+        self.assertFalse(cs_contrib.parameters_only)
 
         # Check component icons registered
         self.assertIn("org.setuav.core:lifting-surface", api._component_icons)
         self.assertIn("org.setuav.core:fuselage", api._component_icons)
         self.assertIn("org.setuav.core:control-surface", api._component_icons)
+        self.assertIn("org.setuav.core:root-fairing", api._component_icons)
+        self.assertIn("org.setuav.core:winglet", api._component_icons)
 
         # Check settings page registered
         self.assertIn("airframe_design.settings.editor", api._settings_pages)
@@ -55,15 +75,21 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertNotIn("org.setuav.core:lifting-surface", api._component_models)
         self.assertNotIn("org.setuav.core:fuselage", api._component_models)
         self.assertNotIn("org.setuav.core:control-surface", api._component_models)
+        self.assertNotIn("org.setuav.core:root-fairing", api._component_models)
+        self.assertNotIn("org.setuav.core:winglet", api._component_models)
 
         self.assertNotIn("org.setuav.core:lifting-surface", api._component_editors)
         self.assertNotIn("org.setuav.core:fuselage", api._component_editors)
         self.assertNotIn("org.setuav.core:control-surface", api._component_editors)
+        self.assertNotIn("org.setuav.core:root-fairing", api._component_editors)
+        self.assertNotIn("org.setuav.core:winglet", api._component_editors)
         self.assertEqual(api.subpart_types, frozenset())
 
         self.assertNotIn("org.setuav.core:lifting-surface", api._component_icons)
         self.assertNotIn("org.setuav.core:fuselage", api._component_icons)
         self.assertNotIn("org.setuav.core:control-surface", api._component_icons)
+        self.assertNotIn("org.setuav.core:root-fairing", api._component_icons)
+        self.assertNotIn("org.setuav.core:winglet", api._component_icons)
 
         self.assertNotIn("airframe_design.settings.editor", api._settings_pages)
 

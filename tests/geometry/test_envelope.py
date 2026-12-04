@@ -887,23 +887,63 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         self.assertAlmostEqual(min(ys_sharp), 600.0, delta=1.0)
         self.assertAlmostEqual(max(ys_sharp), 620.0, delta=1.0)
 
-    def test_lifting_surface_winglet_envelope_lines(self) -> None:
-        from plugins.geometry.engine.lifting_surface_tips import new_tip_treatment
-        from plugins.geometry.engine.scene import _append_lifting_surface_tip_envelope_lines
-        from plugins.geometry.engine.transforms import identity_matrix
+    def test_lifting_surface_winglet_and_root_fairing_envelopes(self) -> None:
+        from pathlib import Path
 
-        wing_wl = _sample_wing(mirror=False)
-        wing_wl["parameters"]["geometry"]["tip_treatment"] = {
-            **new_tip_treatment("winglet"),
-            "winglet_height": 80.0,
-            "cant_tip": 60.0,
+        from plugins.geometry.engine.lifting_surface_geometry import build_lifting_surface_geometry
+        from plugins.geometry.engine.lifting_surface_root_fairing import new_root_fairing_geometry
+        from plugins.geometry.engine.lifting_surface_tips import new_winglet_geometry
+        from plugins.geometry.engine.scene import build_project_geometry
+        from setuav_studio.project import ProjectDocument
+
+        wing = _sample_wing(mirror=True)
+        winglet: dict[str, Any] = {
+            "id": "wing-wl",
+            "name": "Winglet",
+            "type": "org.setuav.core:winglet",
+            "attach_to": wing["id"],
+            "parameters": {
+                "geometry": {
+                    **new_winglet_geometry(),
+                    "winglet_height": 80.0,
+                    "cant_tip": 60.0,
+                }
+            },
         }
-        lines: list[tuple[Any, Any]] = []
-        _append_lifting_surface_tip_envelope_lines(lines, wing_wl, identity_matrix())
-        self.assertGreater(len(lines), 0)
-        # Tip rib is at Y=600, Z=30. Winglet extends upwards in Z and outwards in Y
-        zs = [p[2] for line in lines for p in line]
-        self.assertGreater(max(zs), 65.0)
+        fairing: dict[str, Any] = {
+            "id": "wing-rf",
+            "name": "Root Fairing",
+            "type": "org.setuav.core:root-fairing",
+            "attach_to": wing["id"],
+            "parameters": {"geometry": new_root_fairing_geometry("blend")},
+        }
+
+        # Pure geometry subparts hold no independent envelope; their geometry rolls into the wing.
+        self.assertIsNone(compute_geometry_envelope(winglet, wing))
+        self.assertIsNone(compute_geometry_envelope(fairing, wing))
+
+        bare_env = compute_geometry_envelope(wing)
+        full_env = compute_geometry_envelope(wing, root_fairing=fairing, winglet=winglet)
+        self.assertIsNotNone(bare_env)
+        self.assertIsNotNone(full_env)
+        assert bare_env is not None and full_env is not None
+        self.assertGreater(full_env["size_mm"]["x"], bare_env["size_mm"]["x"])
+        self.assertGreater(full_env["size_mm"]["z"], bare_env["size_mm"]["z"])
+
+        wing["envelope"] = full_env
+        doc = ProjectDocument(Path("mock.json"), "json", {"components": [wing, winglet, fairing]})
+        scene = build_project_geometry(
+            doc, {"org.setuav.core:lifting-surface": build_lifting_surface_geometry}
+        )
+        env_by_id = {env.component_id: env for env in scene.envelopes}
+        self.assertIn(wing["id"], env_by_id)
+        self.assertNotIn("wing-wl", env_by_id)
+        self.assertNotIn("wing-rf", env_by_id)
+        # Tip rib is at Y=600, Z=30. Winglet wireframe extends upwards in Z and mirrors to -Y.
+        wing_zs = [p[2] for line in env_by_id[wing["id"]].lines for p in line]
+        wing_ys = [p[1] for line in env_by_id[wing["id"]].lines for p in line]
+        self.assertGreater(max(wing_zs), 65.0)
+        self.assertLess(min(wing_ys), -600.0)
 
     def test_control_surface_envelope_invariant_to_deflection(self) -> None:
         wing = _sample_wing(mirror=False)

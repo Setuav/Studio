@@ -2122,23 +2122,7 @@
             }
           ],
           "tip_treatment": {
-            "type": "winglet",
-            "winglet_height": 70.0,
-            "match_wing_tangent": false,
-            "cant_root": 20.0,
-            "cant_tip": 50.0,
-            "blend_radius": 60.0,
-            "le_sweep_root": 5.0,
-            "le_sweep_tip": 76.0,
-            "le_curvature": -1.0,
-            "te_sweep_root": -1.6114868896988745,
-            "te_sweep_tip": 20.0,
-            "te_curvature": 2.0,
-            "toe_root": 0.0,
-            "toe_tip": -1.5,
-            "root_chord_scale": 1.0,
-            "tip_chord_scale": 0.25,
-            "tip_thickness_scale": 0.2
+            "type": "flat"
           },
           "profiles": [
             {
@@ -3334,6 +3318,34 @@
             }
           }
         ]
+      }
+    },
+    {
+      "kind": "component",
+      "id": "main-wing-winglet",
+      "name": "Winglet",
+      "type": "org.setuav.core:winglet",
+      "attach_to": "main-wing",
+      "parameters": {
+        "geometry": {
+          "anchor": "wing_tip",
+          "winglet_height": 70.0,
+          "match_wing_tangent": false,
+          "cant_root": 20.0,
+          "cant_tip": 50.0,
+          "blend_radius": 60.0,
+          "le_sweep_root": 5.0,
+          "le_sweep_tip": 76.0,
+          "le_curvature": -1.0,
+          "te_sweep_root": -1.6114868896988745,
+          "te_sweep_tip": 20.0,
+          "te_curvature": 2.0,
+          "toe_root": 0.0,
+          "toe_tip": -1.5,
+          "root_chord_scale": 1.0,
+          "tip_chord_scale": 0.25,
+          "tip_thickness_scale": 0.2
+        }
       }
     },
     {

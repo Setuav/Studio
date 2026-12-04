@@ -54,7 +54,7 @@ class ProjectExplorerLayoutTests(unittest.TestCase):
             ],
         )
         wing = self.explorer._item_map["main-wing"]
-        self.assertEqual(_child_texts(wing), ["Aileron", "Flap"])
+        self.assertEqual(_child_texts(wing), ["Winglet", "Aileron", "Flap"])
 
     def test_selecting_the_vehicle_shows_its_summary(self) -> None:
         from setuav_studio.ui.editor import VehicleSummaryEditor
@@ -66,7 +66,7 @@ class ProjectExplorerLayoutTests(unittest.TestCase):
         self.assertIsInstance(editor, VehicleSummaryEditor)
         assert isinstance(editor, VehicleSummaryEditor)
         self.addCleanup(editor.deleteLater)
-        self.assertEqual(editor._property_value(editor.summary_table, "components"), "10")
+        self.assertEqual(editor._property_value(editor.summary_table, "components"), "11")
 
 
 class ProjectExplorerComponentMenuTests(unittest.TestCase):

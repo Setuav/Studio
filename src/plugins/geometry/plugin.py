@@ -13,6 +13,8 @@ from .creation import AirframeCreationController
 from .editors.control_surface import ControlSurfaceEditor
 from .editors.fuselage import FuselageEditor
 from .editors.lifting_surface import LiftingSurfaceEditor
+from .editors.root_fairing import RootFairingEditor
+from .editors.winglet import WingletEditor
 from .scene_controller import AirframeSceneController
 from .settings import (
     apply_editor_settings,
@@ -60,7 +62,13 @@ class AirframeDesignPlugin:
         )
 
         # Component Types (models, editors, icons)
-        from .models import ControlSurfaceModel, FuselageModel, LiftingSurfaceModel
+        from .models import (
+            ControlSurfaceModel,
+            FuselageModel,
+            LiftingSurfaceModel,
+            RootFairingModel,
+            WingletModel,
+        )
 
         self._component_types = [
             ComponentTypeContribution(
@@ -90,6 +98,28 @@ class AirframeDesignPlugin:
                 subpart=True,
                 describe=_describe_control_surface,
             ),
+            ComponentTypeContribution(
+                id=_ROOT_FAIRING_TYPE,
+                name="Root Fairing",
+                icon="geometry_add_root_fairing",
+                model=RootFairingModel,
+                editor=lambda component: RootFairingEditor(api, component),
+                category="Airframe Design",
+                subpart=True,
+                parameters_only=True,
+                describe=_describe_root_fairing,
+            ),
+            ComponentTypeContribution(
+                id=_WINGLET_TYPE,
+                name="Winglet",
+                icon="geometry_add_winglet",
+                model=WingletModel,
+                editor=lambda component: WingletEditor(api, component),
+                category="Airframe Design",
+                subpart=True,
+                parameters_only=True,
+                describe=_describe_winglet,
+            ),
         ]
         for contrib in self._component_types:
             api.register_component_type(contrib)
@@ -118,6 +148,8 @@ class AirframeDesignPlugin:
         api.register_component_deriver(_FUSELAGE_TYPE, _derive_envelope)
         api.register_component_deriver(_LIFTING_SURFACE_TYPE, _derive_lifting_surface)
         api.register_component_deriver(_CONTROL_SURFACE_TYPE, _derive_control_surface)
+        api.register_component_deriver(_ROOT_FAIRING_TYPE, _derive_wing_geometry_subpart)
+        api.register_component_deriver(_WINGLET_TYPE, _derive_wing_geometry_subpart)
         api.derive_components()
 
     def deactivate(self, api: StudioAPI) -> None:
@@ -153,16 +185,62 @@ def _describe_control_surface(component: dict[str, Any]) -> str:
     return f"Control Surface ({kind.capitalize()})"
 
 
+def _describe_root_fairing(component: dict[str, Any]) -> str:
+    kind = str(component["parameters"]["geometry"].get("type", "blend"))
+    label = "Carry-Through" if kind == "carry_through" else "Blend"
+    return f"Root Fairing ({label})"
+
+
+def _describe_winglet(component: dict[str, Any]) -> str:
+    height = float(component["parameters"]["geometry"].get("winglet_height", 0.0))
+    return f"Winglet ({height:.0f} mm)"
+
+
 _FUSELAGE_TYPE = "org.setuav.core:fuselage"
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _CONTROL_SURFACE_TYPE = "org.setuav.core:control-surface"
-_GEOMETRY_TYPES = (_FUSELAGE_TYPE, _LIFTING_SURFACE_TYPE, _CONTROL_SURFACE_TYPE)
+_ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
+_WINGLET_TYPE = "org.setuav.core:winglet"
+_GEOMETRY_TYPES = (
+    _FUSELAGE_TYPE,
+    _LIFTING_SURFACE_TYPE,
+    _CONTROL_SURFACE_TYPE,
+    _ROOT_FAIRING_TYPE,
+    _WINGLET_TYPE,
+)
 
 
 def _derive_envelope(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:
     from .engine.envelope import sync_component_envelope
 
     sync_component_envelope(component, components.get(str(component.get("attach_to"))))
+
+
+def _child_wing_subpart(
+    wing_id: str,
+    components: Mapping[str, dict[str, Any]],
+    subpart_type: str,
+) -> dict[str, Any] | None:
+    return next(
+        (
+            comp
+            for comp in components.values()
+            if comp.get("type") == subpart_type and str(comp.get("attach_to") or "") == wing_id
+        ),
+        None,
+    )
+
+
+def _sync_lifting_surface_envelope(
+    surface: dict[str, Any],
+    components: Mapping[str, dict[str, Any]],
+) -> None:
+    from .engine.envelope import sync_component_envelope
+
+    wing_id = str(surface["id"])
+    root_fairing = _child_wing_subpart(wing_id, components, _ROOT_FAIRING_TYPE)
+    winglet = _child_wing_subpart(wing_id, components, _WINGLET_TYPE)
+    sync_component_envelope(surface, root_fairing=root_fairing, winglet=winglet)
 
 
 def _derive_lifting_surface(
@@ -176,7 +254,17 @@ def _derive_lifting_surface(
     geometry = component["parameters"]["geometry"]
     (_x, y_offset, _z), _rotation = get_local_transform(component)
     derive_profiles(geometry, symmetric=geometry.get("mirror") is True, y_offset=y_offset)
-    _derive_envelope(component, components)
+    _sync_lifting_surface_envelope(component, components)
+
+
+def _derive_wing_geometry_subpart(
+    component: dict[str, Any], components: Mapping[str, dict[str, Any]]
+) -> None:
+    """Refresh parent wing envelope; geometry-only subparts hold no independent envelope."""
+    component.pop("envelope", None)
+    surface = components.get(str(component.get("attach_to")))
+    if surface is not None and surface.get("type") == _LIFTING_SURFACE_TYPE:
+        _sync_lifting_surface_envelope(surface, components)
 
 
 def _derive_control_surface(
