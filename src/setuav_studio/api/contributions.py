@@ -55,6 +55,9 @@ class ComponentTypeContribution:
         include it.
     @param derived_mass Whether the plugin derives the component's mass from its
         parameters with a component deriver. The Mass tab then shows it read-only.
+    @param parameters_only Whether this component is a pure geometric continuation of its
+        parent (e.g. root fairing or winglet) that carries no independent Transform,
+        Envelope, or Mass tabs; its placement and mass belong to its parent component.
     """
 
     id: str
@@ -65,6 +68,7 @@ class ComponentTypeContribution:
     category: str | None = None
     subpart: bool = False
     derived_mass: bool = False
+    parameters_only: bool = False
     # The type label of one component when it depends on its data, e.g. a
     # control surface's kind; without it every component shows ``name``.
     describe: Callable[[dict[str, Any]], str] | None = None

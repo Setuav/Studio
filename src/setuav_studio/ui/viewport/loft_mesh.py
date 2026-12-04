@@ -74,8 +74,9 @@ def _append_loft_feature_wire(
             _append_ring(vertices, loops[0], color)
             _append_ring(vertices, loops[-1], color)
     else:
-        for section in loft.sections:
-            if section.points:
+        last_index = len(loft.sections) - 1
+        for idx, section in enumerate(loft.sections):
+            if section.points and (section.is_station or idx in (0, last_index)):
                 _append_ring(vertices, section.points, color)
 
     for frac in (0.0, 0.25, 0.5, 0.75):
