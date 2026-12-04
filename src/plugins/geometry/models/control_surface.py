@@ -41,7 +41,18 @@ class ControlSurfaceModel(Component):
         return float(self.geometry.get("deflection", 0.0))
 
     @property
+    def hinge_mode(self) -> str:
+        from ..engine.control_surface_geometry import hinge_mode as read_hinge_mode
+
+        return read_hinge_mode(self.geometry)
+
+    @property
     def hinge_sweep(self) -> float:
+        profiles = self._surface_profiles()
+        if profiles is not None:
+            from ..engine.control_surface_geometry import effective_hinge_sweep
+
+            return float(effective_hinge_sweep(dict(self.geometry), profiles))
         return float(self.geometry.get("hinge_sweep", 0.0))
 
     @property
@@ -92,6 +103,7 @@ class ControlSurfaceModel(Component):
                 "chord": self.chord,
                 "chord_fraction": self.chord_fraction,
                 "deflection": self.deflection,
+                "hinge_mode": self.hinge_mode,
                 "hinge_sweep": self.hinge_sweep,
             }
         )

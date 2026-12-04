@@ -201,7 +201,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
                 "sizing_mode": "dimension",
                 "span_start": 100.0,
                 "span_end": 400.0,
-                "chord": 40.0,
+                "chord": 50.0,
                 "hinge_sweep": 0.0,  # Parallel to Y axis (zero sweep)
                 "deflection": 0.0,
             }
@@ -210,11 +210,198 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         lofts = build_lifting_surface_geometry(wing_with_sweep, control_surfaces=cs_list)
         cs_loft = next(loft for loft in lofts if "aileron" in loft.component_id)
         self.assertEqual(len(cs_loft.sections), 2)
-        # Top hinge line X location should be exactly 150.0 mm at both section 0 and section 1
+        # Root-anchored fixed_sweep hinge X is TE(0) - 50.0 = 150.0 mm at both sections
         hinge_sec0_x = cs_loft.sections[0].points[27][0]
         hinge_sec1_x = cs_loft.sections[1].points[27][0]
         self.assertAlmostEqual(hinge_sec0_x, 150.0, delta=0.1)
         self.assertAlmostEqual(hinge_sec1_x, 150.0, delta=0.1)
+
+    def test_adjacent_control_surfaces_align_across_all_hinge_modes(self) -> None:
+        from plugins.geometry.engine.control_surface_geometry import (
+            effective_hinge_sweep,
+            hinge_x_at,
+        )
+
+        # Cranked/tapered wing with a section break right at eta = 0.5.
+        cranked_wing = {
+            "kind": "component",
+            "type": "org.setuav.core:lifting-surface",
+            "id": "cranked-wing",
+            "parameters": {
+                "geometry": {
+                    "profiles": [
+                        {
+                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                            "chord": 230.0,
+                            "airfoil": "0012",
+                        },
+                        {
+                            "position": {"x": 10.0, "y": 298.0, "z": 0.0},
+                            "chord": 200.0,
+                            "airfoil": "0012",
+                        },
+                        {
+                            "position": {"x": 40.0, "y": 596.0, "z": 0.0},
+                            "chord": 130.0,
+                            "airfoil": "0012",
+                        },
+                    ],
+                }
+            },
+        }
+        profiles = cranked_wing["parameters"]["geometry"]["profiles"]
+
+        # 1. Fixed Sweep: Flap (0.1..0.5) and Aileron (0.5..0.9) with identical %c and sweep
+        #    lie on ONE collinear straight line with zero step at eta = 0.5.
+        flap_fixed = {
+            "id": "flap",
+            "type": "flap",
+            "sizing_mode": "ratio",
+            "eta_start": 0.1,
+            "eta_end": 0.5,
+            "chord_fraction": 0.26,
+            "hinge_mode": "fixed_sweep",
+            "hinge_sweep": -0.5,
+            "deflection": 0.0,
+        }
+        aileron_fixed = {
+            "id": "aileron",
+            "type": "aileron",
+            "sizing_mode": "ratio",
+            "eta_start": 0.5,
+            "eta_end": 0.9,
+            "chord_fraction": 0.26,
+            "hinge_mode": "fixed_sweep",
+            "hinge_sweep": -0.5,
+            "deflection": 0.0,
+        }
+        lofts_fixed = build_lifting_surface_geometry(
+            cranked_wing, control_surfaces=[flap_fixed, aileron_fixed]
+        )
+        flap_loft = next(loft for loft in lofts_fixed if loft.component_id.endswith(":flap"))
+        aileron_loft = next(loft for loft in lofts_fixed if loft.component_id.endswith(":aileron"))
+        assert flap_loft.hinge_points and aileron_loft.hinge_points
+        self.assertAlmostEqual(
+            flap_loft.hinge_points[-1][0], aileron_loft.hinge_points[0][0], delta=1e-4
+        )
+        expected_slope = math.tan(math.radians(-0.5))
+        total_dx = aileron_loft.hinge_points[-1][0] - flap_loft.hinge_points[0][0]
+        total_dy = aileron_loft.hinge_points[-1][1] - flap_loft.hinge_points[0][1]
+        self.assertAlmostEqual(total_dx / total_dy, expected_slope, delta=1e-4)
+
+        # 2. Constant %c: zero step at eta = 0.5, follows local 0.26*c at every station.
+        flap_ratio = {**flap_fixed, "hinge_mode": "constant_ratio"}
+        aileron_ratio = {**aileron_fixed, "hinge_mode": "constant_ratio"}
+        self.assertAlmostEqual(
+            hinge_x_at(flap_ratio, profiles, 298.0),
+            hinge_x_at(aileron_ratio, profiles, 298.0),
+            delta=1e-6,
+        )
+        self.assertAlmostEqual(
+            hinge_x_at(aileron_ratio, profiles, 298.0),
+            10.0 + (1.0 - 0.26) * 200.0,
+            delta=1e-6,
+        )
+        # Single-panel tapered wing: constant_ratio produces identical effective sweep on both.
+        single_panel = [profiles[0], profiles[-1]]
+        self.assertAlmostEqual(
+            effective_hinge_sweep(flap_ratio, single_panel),
+            effective_hinge_sweep(aileron_ratio, single_panel),
+            delta=1e-4,
+        )
+
+        # 3. Constant Chord: parallel to TE with zero step at eta = 0.5.
+        flap_const = {
+            "id": "flap",
+            "type": "flap",
+            "sizing_mode": "dimension",
+            "span_start": 60.0,
+            "span_end": 298.0,
+            "chord": 50.0,
+            "hinge_mode": "constant_chord",
+            "deflection": 0.0,
+        }
+        aileron_const = {
+            "id": "aileron",
+            "type": "aileron",
+            "sizing_mode": "dimension",
+            "span_start": 298.0,
+            "span_end": 536.0,
+            "chord": 50.0,
+            "hinge_mode": "constant_chord",
+            "deflection": 0.0,
+        }
+        self.assertAlmostEqual(
+            hinge_x_at(flap_const, profiles, 298.0),
+            hinge_x_at(aileron_const, profiles, 298.0),
+            delta=1e-6,
+        )
+        self.assertAlmostEqual(
+            hinge_x_at(aileron_const, profiles, 298.0),
+            10.0 + 200.0 - 50.0,
+            delta=1e-6,
+        )
+
+    def test_control_surface_editor_hinge_mode_toggles_hinge_sweep_editability(self) -> None:
+        from plugins.geometry.editors.control_surface import ControlSurfaceEditor
+        from plugins.geometry.engine.control_surface_geometry import effective_hinge_sweep
+        from setuav_studio.api import StudioAPI
+        from setuav_studio.ui.widget.table import ExpressionPropertyCell
+
+        wing_comp = {
+            "kind": "component",
+            "id": "main-wing",
+            "type": "org.setuav.core:lifting-surface",
+            "parameters": {
+                "geometry": {
+                    "profiles": [
+                        {"position": {"x": 0.0, "y": 0.0, "z": 0.0}, "chord": 200.0},
+                        {"position": {"x": 20.0, "y": 500.0, "z": 0.0}, "chord": 100.0},
+                    ]
+                }
+            },
+        }
+        cs_comp = {
+            "kind": "component",
+            "id": "aileron",
+            "name": "Aileron",
+            "type": "org.setuav.core:control-surface",
+            "attach_to": "main-wing",
+            "parameters": {
+                "geometry": {
+                    "type": "aileron",
+                    "sizing_mode": "ratio",
+                    "eta_start": 0.5,
+                    "eta_end": 0.9,
+                    "chord_fraction": 0.25,
+                    "hinge_mode": "constant_ratio",
+                    "hinge_sweep": 0.0,
+                }
+            },
+        }
+        api = StudioAPI()
+        api._host.set_project(
+            ProjectDocument(Path("hinge-mode.json"), "json", {"components": [wing_comp, cs_comp]})
+        )
+        editor = ControlSurfaceEditor(api, cs_comp)
+        self.addCleanup(editor.deleteLater)
+
+        # In constant_ratio mode, hinge_sweep is derived (read-only), not an ExpressionPropertyCell.
+        self.assertIsNone(editor._property_cell(editor.properties_table, "hinge_sweep"))
+        expected_sweep = round(
+            effective_hinge_sweep(
+                cs_comp["parameters"]["geometry"], wing_comp["parameters"]["geometry"]["profiles"]
+            ),
+            2,
+        )
+        self.assertNotAlmostEqual(expected_sweep, 0.0)
+
+        # Switching to fixed_sweep seeds hinge_sweep from the current effective sweep and enables editing.
+        editor._on_prop_combo_changed("hinge_mode", "fixed_sweep")
+        self.assertEqual(cs_comp["parameters"]["geometry"]["hinge_mode"], "fixed_sweep")
+        self.assertAlmostEqual(cs_comp["parameters"]["geometry"]["hinge_sweep"], expected_sweep)
+        hs_cell = editor._property_cell(editor.properties_table, "hinge_sweep")
+        self.assertIsInstance(hs_cell, ExpressionPropertyCell)
 
     def test_control_surface_editor(self) -> None:
         from plugins.geometry.editors.control_surface import ControlSurfaceEditor

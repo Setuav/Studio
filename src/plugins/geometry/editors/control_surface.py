@@ -25,8 +25,14 @@ from setuav_studio.ui.style.theme import tokens
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
+from ..engine.control_surface_geometry import (
+    effective_hinge_sweep,
+    surface_span_info,
+)
+from ..engine.control_surface_geometry import (
+    hinge_mode as read_hinge_mode,
+)
 from ..engine.control_surface_geometry import sizing_mode as read_sizing_mode
-from ..engine.control_surface_geometry import surface_span_info
 
 CONTROL_SURFACE_TYPES = [
     ("aileron", "Aileron"),
@@ -42,6 +48,12 @@ SIZING_DRIVER_MODES = [
     ("dimension", "Preserve Dimension (Span & Depth mm)"),
     ("area_chord", "Area + Chord Fraction Driven"),
     ("area_span", "Area + Span Extent Driven"),
+]
+
+HINGE_MODES = [
+    ("constant_ratio", "Constant %c (Follow Wing)"),
+    ("constant_chord", "Constant Chord (TE Parallel)"),
+    ("fixed_sweep", "Fixed Sweep (Straight)"),
 ]
 
 SYMMETRY_MODES = [
@@ -172,6 +184,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
                 ("eta_end", "Eta End"),
                 ("chord_fraction", "Chord Fraction"),
                 ("chord", "Control Chord"),
+                ("hinge_mode", "Hinge Mode"),
                 ("hinge_sweep", "Hinge Sweep"),
                 ("deflection", "Deflection Angle"),
                 ("symmetry_mode", "Symmetry Mode"),
@@ -226,12 +239,14 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
 
             cs_type = str(geom.get("type") or "aileron").lower()
             sizing_mode = read_sizing_mode(geom)
+            h_mode = read_hinge_mode(geom)
 
-            hinge_sweep = float(geom.get("hinge_sweep", 0.0))
             deflection = float(geom.get("deflection", 0.0))
             sym_mode = str(geom.get("symmetry_mode", "auto")).lower()
 
             driver_keys = self._get_driver_keys_for_mode(sizing_mode)
+            if h_mode == "fixed_sweep":
+                driver_keys = driver_keys | {"hinge_sweep"}
 
             self._set_property_combo(
                 self.properties_table,
@@ -324,18 +339,22 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
                 driver_keys,
             )
 
-            self._set_property_expression(
+            self._set_property_combo(
                 self.properties_table,
+                "hinge_mode",
+                h_mode,
+                HINGE_MODES,
+                lambda val: self._on_prop_combo_changed("hinge_mode", val),
+            )
+
+            self._setup_param(
                 "hinge_sweep",
-                get_expression(geom, "hinge_sweep") or hinge_sweep,
-                unit="°",
-                decimals=2,
-                quantity="angle",
-                target_data=geom,
-                raw_callback=True,
-                on_changed=lambda val: self._on_prop_spinbox_changed("hinge_sweep", val),
-                api=self._api,
-                label="Hinge sweep angle",
+                "Hinge sweep angle",
+                metrics["hinge_sweep"],
+                get_expression(geom, "hinge_sweep"),
+                "°",
+                2,
+                driver_keys,
             )
 
             self._set_property_expression(
@@ -486,8 +505,17 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         if self._loading:
             return
         geom = self._geometry()
+        profiles = self._surface_profiles() if key == "hinge_mode" else None
 
         def change() -> None:
+            if (
+                key == "hinge_mode"
+                and value == "fixed_sweep"
+                and read_hinge_mode(geom) != "fixed_sweep"
+                and get_expression(geom, "hinge_sweep") is None
+                and profiles is not None
+            ):
+                geom["hinge_sweep"] = round(effective_hinge_sweep(geom, profiles), 2)
             geom[key] = value
 
         self._edit_component(f"Edit control surface {key}", change)
