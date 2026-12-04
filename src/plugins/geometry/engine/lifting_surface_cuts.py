@@ -39,11 +39,17 @@ def build_lifting_surface_with_control_surfaces(
     apply_shaping_fn: Callable[..., tuple[tuple[float, float], ...]],
     station_section_fn: Callable[..., Section],
     span_reference_profiles: list[dict[str, Any]] | None = None,
+    hinge_interpolate_fn: Callable[
+        ..., tuple[float, dict[str, Any], tuple[tuple[float, float], ...]]
+    ]
+    | None = None,
+    extra_station_spans: tuple[float, ...] = (),
 ) -> tuple[LoftGeometry, ...]:
     """Build spanwise wing partitions with independent control-surface bays."""
     span_values, _, _, _ = profile_span_context(profiles)
     ref_profiles = span_reference_profiles if span_reference_profiles is not None else profiles
     ref_span_values, root, semi_span, span_direction = profile_span_context(ref_profiles)
+    station_span_values = [*ref_span_values, *extra_station_spans]
     root_chord = max(float(ref_profiles[0]["chord"]), 1.0)
     valid_controls = valid_control_surfaces(
         control_surfaces,
@@ -76,7 +82,7 @@ def build_lifting_surface_with_control_surfaces(
                 build_uncut_segment(
                     comp_id,
                     stations,
-                    ref_span_values,
+                    station_span_values,
                     profiles,
                     interpolation,
                     twist_location,
@@ -93,7 +99,7 @@ def build_lifting_surface_with_control_surfaces(
                 build_control_segment(
                     comp_id,
                     stations,
-                    ref_span_values,
+                    station_span_values,
                     profiles,
                     control,
                     interpolation,
@@ -107,6 +113,8 @@ def build_lifting_surface_with_control_surfaces(
                     apply_shaping_fn=apply_shaping_fn,
                     station_section_fn=station_section_fn,
                     hinge_reference_profiles=ref_profiles,
+                    hinge_interpolate_fn=hinge_interpolate_fn,
+                    extra_station_spans=extra_station_spans,
                 )
             )
     return tuple(lofts)
@@ -313,9 +321,17 @@ def build_control_segment(
     apply_shaping_fn: Callable[..., tuple[tuple[float, float], ...]],
     station_section_fn: Callable[..., Section],
     hinge_reference_profiles: list[dict[str, Any]] | None = None,
+    hinge_interpolate_fn: Callable[
+        ..., tuple[float, dict[str, Any], tuple[tuple[float, float], ...]]
+    ]
+    | None = None,
+    extra_station_spans: tuple[float, ...] = (),
 ) -> tuple[LoftGeometry, LoftGeometry]:
     hinge_profs = hinge_reference_profiles if hinge_reference_profiles is not None else profiles
-    hinge_orig = hinge_origin(control, root, span_direction, hinge_profs, interpolate_station_fn)
+    hinge_interp = (
+        hinge_interpolate_fn if hinge_interpolate_fn is not None else interpolate_station_fn
+    )
+    hinge_orig = hinge_origin(control, root, span_direction, hinge_profs, hinge_interp)
     main_sections: list[Section] = []
     flap_sections: list[Section] = []
     hinge_points: list[Point3D] = []
@@ -334,6 +350,7 @@ def build_control_segment(
             interpolate_station_fn=interpolate_station_fn,
             apply_shaping_fn=apply_shaping_fn,
             station_section_fn=station_section_fn,
+            extra_station_spans=extra_station_spans,
         )
         main_sections.append(main)
         flap_sections.append(flap)
@@ -398,6 +415,7 @@ def control_station_sections(
     ],
     apply_shaping_fn: Callable[..., tuple[tuple[float, float], ...]],
     station_section_fn: Callable[..., Section],
+    extra_station_spans: tuple[float, ...] = (),
 ) -> tuple[Section, Section, Point3D]:
     chord, profile, coordinates = interpolate_station_fn(station, profiles)
     coordinates = apply_shaping_fn(
@@ -435,7 +453,8 @@ def control_station_sections(
         matrix,
         chord,
         flap_2d,
-        is_station=False,
+        is_station=bool(extra_station_spans)
+        and is_original_station(station, list(extra_station_spans)),
     )
     hinge_3d = transform_point(
         matrix,

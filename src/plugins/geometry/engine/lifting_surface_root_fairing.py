@@ -392,6 +392,7 @@ class PreparedRootFairing:
         tuple[float, dict[str, Any], tuple[tuple[float, float], ...]],
     ]
     use_linear_interpolation: bool
+    blend_end_y: float | None = None
 
 
 def prepare_root_fairing(
@@ -573,6 +574,7 @@ def prepare_root_fairing(
         effective_profiles=effective_profiles,
         interpolate_station=_blended_interpolate,
         use_linear_interpolation=True,
+        blend_end_y=y_root + span_dir * blend_span,
     )
 
 
