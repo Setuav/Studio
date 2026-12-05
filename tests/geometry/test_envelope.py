@@ -345,6 +345,55 @@ class GeometryEnvelopeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compute_geometry_envelope(fuse)
 
+    def test_fuselage_profile_section_centroids_and_clamped_corner_radius(self) -> None:
+        from plugins.geometry.engine.envelope import (
+            _compute_section_properties,
+            _polygon_area_and_centroid,
+        )
+
+        # Trapezoid (top=100 at +h/2, bottom=20 at -h/2, h=60):
+        # z_c = (h/6)*(top - bot)/(top + bot) = 10 * 80 / 120 = +20/3
+        trap = {
+            "type": "trapezoid",
+            "top_width": 100.0,
+            "bottom_width": 20.0,
+            "height": 60.0,
+            "corner_radius": 0.0,
+        }
+        a_t, _w, _h, cy_t, cz_t = _compute_section_properties(trap)
+        poly_a_t, _, poly_cz_t = _polygon_area_and_centroid(sample_profile(trap))
+        self.assertAlmostEqual(a_t, 3600.0, places=6)
+        self.assertAlmostEqual(cy_t, 0.0, places=6)
+        self.assertAlmostEqual(cz_t, 20.0 / 3.0, places=6)
+        self.assertAlmostEqual(cz_t, poly_cz_t, delta=0.05)
+        self.assertAlmostEqual(a_t, poly_a_t, delta=5.0)
+
+        # Triangle up (base at -h/2, apex at +h/2): z_c = -h/6 = -10.0
+        tri_up = {
+            "type": "triangle",
+            "base_width": 100.0,
+            "height": 60.0,
+            "orientation": "up",
+            "corner_radius": 0.0,
+        }
+        _, _, _, _, cz_up = _compute_section_properties(tri_up)
+        _, _, poly_cz_up = _polygon_area_and_centroid(sample_profile(tri_up))
+        self.assertAlmostEqual(cz_up, -10.0, places=6)
+        self.assertAlmostEqual(cz_up, poly_cz_up, delta=0.05)
+
+        # Triangle down (base at +h/2, apex at -h/2): z_c = +h/6 = +10.0
+        tri_dn = {**tri_up, "orientation": "down"}
+        _, _, _, _, cz_dn = _compute_section_properties(tri_dn)
+        _, _, poly_cz_dn = _polygon_area_and_centroid(sample_profile(tri_dn))
+        self.assertAlmostEqual(cz_dn, 10.0, places=6)
+        self.assertAlmostEqual(cz_dn, poly_cz_dn, delta=0.05)
+
+        # Oversized corner radius clamps to half of the smaller side (30 mm)
+        rect = {"type": "rectangle", "width": 100.0, "height": 60.0, "corner_radius": 50.0}
+        a_r, _, _, _, _ = _compute_section_properties(rect)
+        expected_stadium = 100.0 * 60.0 - (4.0 - math.pi) * (30.0**2)
+        self.assertAlmostEqual(a_r, expected_stadium, places=4)
+
     def test_non_positive_chord_raises(self) -> None:
         wing = _sample_wing()
         wing["parameters"]["geometry"]["profiles"][1]["chord"] = 0.0
