@@ -502,14 +502,37 @@ class SectionsSectionMixin(FuselageEditorHost):
                 on_changed=transform_callback("rotation", axis),
             )
 
+    def _is_end_section(self) -> bool:
+        sections = self._sections()
+        return len(sections) >= 2 and self._section_index in (0, len(sections) - 1)
+
     def _populate_section_properties(self, profile: dict[str, Any]) -> None:
         profile_type = str(profile.get("type") or "circle")
         definitions = [("type", "Profile"), *PROFILE_FIELDS.get(profile_type, [])]
+        section = self._current_section()
+        show_end_fillet = section is not None and self._is_end_section()
+        if show_end_fillet:
+            definitions.append(("fillet_radius", "Edge Fillet"))
         self._configure_property_table(self.section_properties_table, definitions)
         self.vertices_table.setVisible(profile_type == "polygon")
         for key, _label in definitions:
             if key == "type":
                 continue
+            elif key == "fillet_radius" and section is not None:
+                raw_val = get_expression(section, "fillet_radius") or section.get(
+                    "fillet_radius", 0.0
+                )
+                self._set_property_expression(
+                    self.section_properties_table,
+                    "fillet_radius",
+                    raw_val,
+                    target_data=section,
+                    raw_callback=True,
+                    on_changed=self._on_section_fillet_changed,
+                    api=self._api,
+                    label=_label,
+                    unit="mm",
+                )
             elif key == "vertices":
                 value = len(profile.get("vertices") or [])
                 self._set_property_value(
@@ -526,7 +549,6 @@ class SectionsSectionMixin(FuselageEditorHost):
                 "bottom_width",
                 "base_width",
                 "corner_radius",
-                "fillet_radius",
             ):
                 raw_val = get_expression(profile, key) or profile.get(key, 0.0)
                 self._set_property_expression(
@@ -592,6 +614,34 @@ class SectionsSectionMixin(FuselageEditorHost):
         )
         self._refresh_section_row()
         self.vertices_table.setVisible(profile.get("type") == "polygon")
+
+    def _on_section_fillet_changed(self, value: Any) -> None:
+        if self._loading:
+            return
+        section = self._current_section()
+        if section is None:
+            return
+        cell = self._property_cell(self.section_properties_table, "fillet_radius")
+        parsed = evaluate_table_cell_input(value, self._api, cell=cell, label="Edge Fillet")
+        if parsed is None:
+            return
+        num_val, expr_to_store = parsed
+        if num_val < 0:
+            msg = "Invalid Edge Fillet: value must be non-negative"
+            if cell is not None:
+                cell.set_error(msg)
+            if self._api is not None:
+                self._api.show_status(msg, "error")
+            return
+
+        def change() -> None:
+            set_expression(section, "fillet_radius", expr_to_store)
+            if num_val == 0.0 and expr_to_store is None:
+                section.pop("fillet_radius", None)
+            else:
+                section["fillet_radius"] = num_val
+
+        self._edit_component("Change fuselage end fillet", change)
 
     def _populate_vertices(self, profile: dict[str, Any]) -> None:
         is_polygon = profile.get("type") == "polygon"

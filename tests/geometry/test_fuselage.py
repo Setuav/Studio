@@ -416,8 +416,8 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertEqual(table_item(editor.sections_table, 0, 1).text(), "circle")
         self.assertIn("0", table_item(editor.sections_table, 0, 2).text())
 
-        # Section properties for circle: type + diameter
-        self.assertEqual(editor.section_properties_table.rowCount(), 2)
+        # Section properties for first section (circle): type + diameter + end fillet
+        self.assertEqual(editor.section_properties_table.rowCount(), 3)
         self.assertAlmostEqual(
             cell_widget(editor.section_properties_table, 1, 1, ExpressionPropertyCell).value(),
             80.0,
@@ -527,7 +527,9 @@ class FuselageGeometryTests(unittest.TestCase):
         editor._change_profile_type("ellipse")
         profile = comp["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"]
         self.assertEqual(profile["type"], "ellipse")
-        self.assertEqual(editor.section_properties_table.rowCount(), 3)  # type, width, height
+        self.assertEqual(
+            editor.section_properties_table.rowCount(), 4
+        )  # type, width, height, fillet_radius
         cell_widget(editor.section_properties_table, 1, 1, ExpressionPropertyCell).setValue(140.0)
         profile = comp["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"]
         self.assertAlmostEqual(profile["width"], 140.0)
@@ -546,8 +548,8 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertEqual(editor._segment_index, 1)
         editor.sections_table.selectRow(1)  # triangle section
         self.assertEqual(
-            editor.section_properties_table.rowCount(), 5
-        )  # type, base_width, height, orientation, corner_radius
+            editor.section_properties_table.rowCount(), 6
+        )  # type, base_width, height, orientation, corner_radius, fillet_radius
         editor._update_section_choice("orientation", "down")
         tri_profile = comp["parameters"]["geometry"]["segments"][1]["sections"][1]["profile"]
         self.assertEqual(tri_profile["orientation"], "down")
@@ -835,6 +837,130 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(sy2, 0.5, places=3)
         self.assertAlmostEqual(sz2, 0.8, places=3)
         self.assertAlmostEqual(sr2, 0.5, places=3)
+
+    def test_rolling_end_fillets_geometry_clamp_and_editor(self) -> None:
+        from plugins.geometry.editors.fuselage import FuselageEditor
+        from plugins.geometry.engine import build_fuselage_geometry
+        from setuav_studio.api import StudioAPI
+        from setuav_studio.model.expression import get_expression
+
+        cyl = {
+            "id": "cyl-fuse",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {
+                "geometry": {
+                    "segments": [
+                        {
+                            "tag": "main",
+                            "loft": {"method": "ruled"},
+                            "sections": [
+                                {
+                                    "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "circle", "diameter": 60.0},
+                                    "fillet_radius": 10.0,
+                                },
+                                {
+                                    "position": {"x": 200.0, "y": 0.0, "z": 0.0},
+                                    "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "circle", "diameter": 60.0},
+                                    "fillet_radius": 8.0,
+                                },
+                            ],
+                        }
+                    ]
+                }
+            },
+        }
+        lofts = build_fuselage_geometry(cyl)
+        self.assertEqual(len(lofts), 1)
+        loft = lofts[0]
+        self.assertAlmostEqual(loft.sections[0].points[0][0], 0.0, places=3)
+        self.assertAlmostEqual(loft.sections[-1].points[0][0], 200.0, places=3)
+        front_w = max(p[1] for p in loft.sections[0].points) - min(
+            p[1] for p in loft.sections[0].points
+        )
+        rear_w = max(p[1] for p in loft.sections[-1].points) - min(
+            p[1] for p in loft.sections[-1].points
+        )
+        self.assertAlmostEqual(front_w, 40.0, delta=0.5)
+        self.assertAlmostEqual(rear_w, 44.0, delta=0.5)
+        self.assertEqual(sum(1 for s in loft.sections if s.is_station), 2)
+
+        rect = {
+            "id": "rect-fuse",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {
+                "geometry": {
+                    "segments": [
+                        {
+                            "tag": "main",
+                            "loft": {"method": "smooth"},
+                            "sections": [
+                                {
+                                    "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {
+                                        "type": "rectangle",
+                                        "width": 60.0,
+                                        "height": 80.0,
+                                        "corner_radius": 5.0,
+                                    },
+                                    "fillet_radius": 10.0,
+                                },
+                                {
+                                    "position": {"x": 150.0, "y": 0.0, "z": 0.0},
+                                    "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {
+                                        "type": "rectangle",
+                                        "width": 60.0,
+                                        "height": 80.0,
+                                        "corner_radius": 5.0,
+                                    },
+                                    "fillet_radius": 999.0,
+                                },
+                            ],
+                        }
+                    ]
+                }
+            },
+        }
+        r_loft = build_fuselage_geometry(rect)[0]
+        r_front_w = max(p[1] for p in r_loft.sections[0].points) - min(
+            p[1] for p in r_loft.sections[0].points
+        )
+        r_front_h = max(p[2] for p in r_loft.sections[0].points) - min(
+            p[2] for p in r_loft.sections[0].points
+        )
+        self.assertAlmostEqual(r_front_w, 40.0, delta=1.0)
+        self.assertAlmostEqual(r_front_h, 60.0, delta=1.0)
+        r_rear_w = max(p[1] for p in r_loft.sections[-1].points) - min(
+            p[1] for p in r_loft.sections[-1].points
+        )
+        self.assertLess(r_rear_w, 5.0)
+
+        api = StudioAPI()
+        comp = _build_fuselage_component()
+        editor = FuselageEditor(api, comp)
+        self.assertIsNotNone(
+            editor._property_cell(editor.section_properties_table, "fillet_radius")
+        )
+        editor._on_section_fillet_changed("= 6 + 2")
+        sec0 = comp["parameters"]["geometry"]["segments"][0]["sections"][0]
+        self.assertAlmostEqual(sec0["fillet_radius"], 8.0)
+        self.assertEqual(get_expression(sec0, "fillet_radius"), "= 6 + 2")
+
+        editor.sections_table.selectRow(1)
+        self.assertIsNone(editor._property_cell(editor.section_properties_table, "fillet_radius"))
+
+        editor.sections_table.selectRow(2)
+        self.assertIsNotNone(
+            editor._property_cell(editor.section_properties_table, "fillet_radius")
+        )
+        editor._on_section_fillet_changed("0")
+        self.assertNotIn(
+            "fillet_radius", comp["parameters"]["geometry"]["segments"][0]["sections"][2]
+        )
 
 
 if __name__ == "__main__":
