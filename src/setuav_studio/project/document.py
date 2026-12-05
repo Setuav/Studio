@@ -433,7 +433,11 @@ def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | N
             temporary_path = Path(temporary_file.name)
 
         with ZipFile(temporary_path, "w", compression=ZIP_DEFLATED) as destination:
-            _copy_project_files_to_archive(project, destination)
+            _copy_project_files_to_archive(
+                project,
+                destination,
+                exclude_paths={target.resolve(), temporary_path.resolve()},
+            )
             destination.writestr(
                 "project.json",
                 json.dumps(payload, ensure_ascii=False, indent=2, default=_json_default) + "\n",
@@ -447,6 +451,8 @@ def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | N
 def _copy_project_files_to_archive(
     project: ProjectDocument,
     destination: ZipFile,
+    *,
+    exclude_paths: set[Path] | None = None,
 ) -> None:
     if project.kind == "archive" and project.path.exists():
         with ZipFile(project.path) as source:
@@ -458,9 +464,14 @@ def _copy_project_files_to_archive(
     if project.kind != "folder":
         return
 
+    excluded = exclude_paths or set()
     root = project.path.parent
     for source_path in root.rglob("*"):
-        if source_path.is_file() and source_path != project.path:
+        if (
+            source_path.is_file()
+            and source_path != project.path
+            and source_path.resolve() not in excluded
+        ):
             destination.write(source_path, source_path.relative_to(root).as_posix())
 
 
