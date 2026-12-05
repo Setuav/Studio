@@ -444,6 +444,22 @@ def test_delete_components_is_one_undoable_edit() -> None:
     assert [c["id"] for c in project.data["components"]] == ["pod", "tail"]
 
 
+def test_delete_components_clears_stale_anchor_on_detached_children() -> None:
+    studio_api = StudioAPI()
+    project = _deletion_project(studio_api)
+    _component(project, "pod")["anchor"] = {"type": "wing_surface", "eta": 0.4}
+
+    studio_api.delete_components(["wing"], "Delete wing")
+    pod = _component(project, "pod")
+    assert "attach_to" not in pod
+    assert "anchor" not in pod
+
+    studio_api.undo()
+    pod_restored = _component(project, "pod")
+    assert pod_restored["attach_to"] == "wing"
+    assert pod_restored["anchor"] == {"type": "wing_surface", "eta": 0.4}
+
+
 def test_delete_components_needs_a_project() -> None:
     with pytest.raises(RuntimeError):
         StudioAPI().delete_components(["wing"], "Delete wing")
