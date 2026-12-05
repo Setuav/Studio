@@ -332,17 +332,17 @@ def icon_geometry_add_boom():
 
 
 def icon_geometry_add_pod():
-    """Slim single-color light-orange pod with a flat circular front face toward the viewer."""
-    sc = Scene((("z", -18),), body="p")
+    """Compact single-color light-orange pod with a flat circular front face toward the viewer."""
+    sc = Scene((("z", -18),), body="p", fit=20.6)
     n = 36
     stations_y = [
         (0.00, 0.04),
-        (0.38, 0.19),
-        (0.85, 0.33),
-        (1.40, 0.41),
-        (2.05, 0.42),
-        (2.55, 0.39),
-        (2.90, 0.34),
+        (0.32, 0.21),
+        (0.72, 0.36),
+        (1.18, 0.44),
+        (1.62, 0.44),
+        (1.92, 0.40),
+        (2.08, 0.35),
     ]
     body_rings = [ring((0, y, 0), "y", r, n)[::-1] for y, r in stations_y]
     sc.loft(body_rings, "p", caps=(True, True), layer=0)
