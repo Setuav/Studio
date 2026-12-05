@@ -388,6 +388,38 @@ class FuselageGeometryTests(unittest.TestCase):
             "polygon",
         )
 
+    def test_fuselage_section_dialog_profile_type_transitions_keep_valid_fields(self) -> None:
+        from plugins.geometry.editors.fuselage.section_dialog import FuselageSectionDialog
+        from setuav_studio.api import StudioAPI
+
+        api = StudioAPI()
+        comp = _build_fuselage_component()
+        comp["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"] = {
+            "type": "ellipse",
+            "width": 130.0,
+            "height": 70.0,
+        }
+        dlg = FuselageSectionDialog(api, comp, segment_index=0, section_index=0)
+        self.addCleanup(dlg.deleteLater)
+
+        # Switching ellipse -> rectangle must seed corner_radius while preserving width/height.
+        dlg._on_profile_type_changed("rectangle")
+        sec = dlg._current_section()
+        assert sec is not None
+        self.assertEqual(sec["profile"]["type"], "rectangle")
+        self.assertAlmostEqual(sec["profile"]["width"], 130.0)
+        self.assertAlmostEqual(sec["profile"]["height"], 70.0)
+        self.assertIn("corner_radius", sec["profile"])
+
+        # Cycle through every other profile type without missing fields or stale foreign keys.
+        for next_type in ("trapezoid", "triangle", "polygon", "circle", "ellipse", "rectangle"):
+            dlg._on_profile_type_changed(next_type)
+            self.assertEqual(sec["profile"]["type"], next_type)
+            self.assertGreater(len(dlg.canvas._active_points), 0)
+
+        self.assertNotIn("vertices", sec["profile"])
+        self.assertNotIn("diameter", sec["profile"])
+
     def test_fuselage_editor_population(self) -> None:
         """Verify FuselageEditor loads general info, segments, sections, and transforms."""
         from plugins.geometry.editors.fuselage import FuselageEditor

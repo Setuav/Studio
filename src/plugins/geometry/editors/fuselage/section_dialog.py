@@ -987,35 +987,47 @@ class FuselageSectionDialog(QDialog):
         if not sec:
             return
         old_prof = copy.deepcopy(sec.get("profile", {}))
-        new_prof = copy.deepcopy(old_prof)
-        new_prof["type"] = new_type
-
-        if new_type == "circle" and "diameter" not in new_prof:
-            new_prof["diameter"] = 100.0
-        elif new_type in ("ellipse", "rectangle") and (
-            "width" not in new_prof or "height" not in new_prof
-        ):
-            new_prof["width"] = 120.0
-            new_prof["height"] = 80.0
-            if new_type == "rectangle":
-                new_prof["corner_radius"] = 10.0
-        elif new_type == "trapezoid" and "top_width" not in new_prof:
-            new_prof["top_width"] = 80.0
-            new_prof["bottom_width"] = 120.0
-            new_prof["height"] = 80.0
-            new_prof["corner_radius"] = 5.0
-        elif new_type == "triangle" and "base_width" not in new_prof:
-            new_prof["base_width"] = 100.0
-            new_prof["height"] = 80.0
-            new_prof["corner_radius"] = 5.0
-            new_prof["orientation"] = "up"
-        elif new_type == "polygon" and "vertices" not in new_prof:
-            new_prof["vertices"] = [
-                {"y": -50.0, "z": -40.0, "radius": 10.0},
-                {"y": 50.0, "z": -40.0, "radius": 10.0},
-                {"y": 60.0, "z": 40.0, "radius": 15.0},
-                {"y": -60.0, "z": 40.0, "radius": 15.0},
-            ]
+        templates: dict[str, dict[str, Any]] = {
+            "circle": {"type": "circle", "diameter": 100.0},
+            "ellipse": {"type": "ellipse", "width": 120.0, "height": 80.0},
+            "rectangle": {
+                "type": "rectangle",
+                "width": 120.0,
+                "height": 80.0,
+                "corner_radius": 10.0,
+            },
+            "trapezoid": {
+                "type": "trapezoid",
+                "top_width": 80.0,
+                "bottom_width": 120.0,
+                "height": 80.0,
+                "corner_radius": 5.0,
+            },
+            "triangle": {
+                "type": "triangle",
+                "base_width": 100.0,
+                "height": 80.0,
+                "corner_radius": 5.0,
+                "orientation": "up",
+            },
+            "polygon": {
+                "type": "polygon",
+                "vertices": [
+                    {"y": -50.0, "z": -40.0, "radius": 10.0},
+                    {"y": 50.0, "z": -40.0, "radius": 10.0},
+                    {"y": 60.0, "z": 40.0, "radius": 15.0},
+                    {"y": -60.0, "z": 40.0, "radius": 15.0},
+                ],
+            },
+        }
+        template = templates.get(new_type, {"type": new_type})
+        new_prof = copy.deepcopy(template)
+        for key in template:
+            if key != "type" and key in old_prof:
+                new_prof[key] = copy.deepcopy(old_prof[key])
+                old_expr = get_expression(old_prof, key)
+                if old_expr is not None:
+                    set_expression(new_prof, key, old_expr)
 
         cmd = ChangeProfileTypeCommand(self, old_prof, new_prof)
         self.undo_stack.push(cmd)
