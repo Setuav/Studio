@@ -261,6 +261,33 @@ def get_available_symbols_metadata(  # noqa: C901
                             )
                             seen_props.add(axis)
 
+            # D) Attachment anchor numeric parameters & offsets
+            anchor = comp.get("anchor")
+            if isinstance(anchor, dict):
+                for akey, aval in anchor.items():
+                    if akey in ("_expressions", "offset"):
+                        continue
+                    if isinstance(aval, (int, float)) and not isinstance(aval, bool):
+                        props.append(
+                            {
+                                "key": f"anchor.{akey}",
+                                "value": aval,
+                                "expression": f"{symbol}.anchor.{akey}",
+                            }
+                        )
+                offset = anchor.get("offset")
+                if isinstance(offset, dict):
+                    for axis in ("x", "y", "z"):
+                        oval = offset.get(axis)
+                        if isinstance(oval, (int, float)) and not isinstance(oval, bool):
+                            props.append(
+                                {
+                                    "key": f"anchor.offset.{axis}",
+                                    "value": oval,
+                                    "expression": f"{symbol}.anchor.offset.{axis}",
+                                }
+                            )
+
             components_list.append(
                 {
                     "id": cid,

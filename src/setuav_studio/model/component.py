@@ -398,6 +398,14 @@ class Component:
         return self._children
 
     @property
+    def anchor(self) -> Any:
+        """Attachment anchor parameters, readable by attribute (e.g. ``boom.anchor.eta``)."""
+        from setuav_studio.model.scope import to_dot_dict
+
+        raw = self._raw_data.get("anchor")
+        return to_dot_dict(raw) if isinstance(raw, dict) else None
+
+    @property
     def profiles(self) -> list[Any]:
         """The geometry's profile stations, readable by attribute."""
         from setuav_studio.model.scope import to_dot_dict

@@ -145,6 +145,10 @@ class _Pass:
                 tf.get("rotation"), component_id, "transform.rotation", ("roll", "pitch", "yaw")
             )
 
+        anchor = comp.get("anchor")
+        if isinstance(anchor, dict):
+            self.visit_tree(anchor, component_id, "anchor")
+
         params = comp.get("parameters")
         if isinstance(params, dict):
             self.visit_tree(params, component_id, "parameters")
