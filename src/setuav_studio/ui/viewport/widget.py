@@ -100,6 +100,125 @@ void main() {
 }
 """
 
+_AA_LINE_VERTEX_SHADER = """
+#version 330 core
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 color;
+uniform mat4 mvp;
+out vec3 vColor;
+void main() {
+    gl_Position = mvp * vec4(position, 1.0);
+    vColor = color;
+}
+"""
+
+_AA_LINE_GEOMETRY_SHADER = """
+#version 330 core
+layout(lines) in;
+layout(triangle_strip, max_vertices = 4) out;
+
+in vec3 vColor[];
+uniform vec2 viewportSize;
+uniform float lineWidth;
+uniform float feather;
+
+out float gDist;
+out vec3 gColor;
+
+void main() {
+    vec4 p0 = gl_in[0].gl_Position;
+    vec4 p1 = gl_in[1].gl_Position;
+    vec3 c0 = vColor[0];
+    vec3 c1 = vColor[1];
+
+    const float wEps = 0.001;
+    if (p0.w <= wEps && p1.w <= wEps) {
+        return;
+    }
+    if (p0.w <= wEps) {
+        float t = (wEps - p0.w) / (p1.w - p0.w);
+        p0 = mix(p0, p1, t);
+        c0 = mix(c0, c1, t);
+    } else if (p1.w <= wEps) {
+        float t = (wEps - p1.w) / (p0.w - p1.w);
+        p1 = mix(p1, p0, t);
+        c1 = mix(c1, c0, t);
+    }
+
+    vec2 halfVp = max(viewportSize * 0.5, vec2(1.0));
+    vec2 s0 = (p0.xy / p0.w) * halfVp;
+    vec2 s1 = (p1.xy / p1.w) * halfVp;
+    vec2 delta = s1 - s0;
+    float segLen = length(delta);
+    if (segLen < 1e-4) {
+        return;
+    }
+
+    vec2 dir = delta / segLen;
+    vec2 perp = vec2(-dir.y, dir.x);
+    float halfExt = 0.5 * (lineWidth + feather);
+    float capExt = 0.25 * lineWidth;
+
+    vec2 ndcPerp = (perp * halfExt) / halfVp;
+    vec2 ndcCap = (dir * capExt) / halfVp;
+
+    vec4 q0 = p0;
+    q0.xy -= ndcCap * p0.w;
+    vec4 q1 = p1;
+    q1.xy += ndcCap * p1.w;
+
+    vec2 off0 = ndcPerp * q0.w;
+    vec2 off1 = ndcPerp * q1.w;
+
+    gl_Position = vec4(q0.xy - off0, q0.z, q0.w);
+    gDist = -halfExt;
+    gColor = c0;
+    EmitVertex();
+
+    gl_Position = vec4(q0.xy + off0, q0.z, q0.w);
+    gDist = halfExt;
+    gColor = c0;
+    EmitVertex();
+
+    gl_Position = vec4(q1.xy - off1, q1.z, q1.w);
+    gDist = -halfExt;
+    gColor = c1;
+    EmitVertex();
+
+    gl_Position = vec4(q1.xy + off1, q1.z, q1.w);
+    gDist = halfExt;
+    gColor = c1;
+    EmitVertex();
+
+    EndPrimitive();
+}
+"""
+
+_AA_LINE_FRAGMENT_SHADER = """
+#version 330 core
+in float gDist;
+in vec3 gColor;
+uniform float alpha;
+uniform float lineWidth;
+uniform float feather;
+out vec4 fragmentColor;
+void main() {
+    float d = abs(gDist);
+    float halfCore = 0.5 * lineWidth;
+    float halfFeather = 0.5 * feather;
+    float coverage = 1.0 - smoothstep(
+        max(halfCore - halfFeather, 0.0),
+        halfCore + halfFeather,
+        d
+    );
+    float finalAlpha = alpha * coverage;
+    if (finalAlpha < 0.005) {
+        discard;
+    }
+    fragmentColor = vec4(gColor, finalAlpha);
+}
+"""
+
 _SOLID_VERTEX_SHADER = """
 #version 330 core
 layout(location = 0) in vec3 position;
@@ -227,6 +346,29 @@ class _WireShader:
 
 
 @dataclass(frozen=True, slots=True)
+class _AALineShader:
+    """Linked screen-space anti-aliased line shader and its uniform locations."""
+
+    program: QOpenGLShaderProgram
+    mvp: int
+    viewport_size: int
+    line_width: int
+    feather: int
+    alpha: int
+
+    @classmethod
+    def from_program(cls, program: QOpenGLShaderProgram) -> _AALineShader:
+        return cls(
+            program=program,
+            mvp=program.uniformLocation("mvp"),
+            viewport_size=program.uniformLocation("viewportSize"),
+            line_width=program.uniformLocation("lineWidth"),
+            feather=program.uniformLocation("feather"),
+            alpha=program.uniformLocation("alpha"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class _SolidShader:
     """Linked shaded-surface shader and its uniform locations."""
 
@@ -253,6 +395,7 @@ class _GLResources:
 
     functions: QOpenGLFunctions_3_3_Core
     wire: _WireShader
+    aa_line: _AALineShader
     solid: _SolidShader
 
 
@@ -264,7 +407,7 @@ class OpenGLViewer(QOpenGLWidget):
         surface_format.setDepthBufferSize(24)
         surface_format.setStencilBufferSize(8)
         surface_format.setAlphaBufferSize(0)
-        surface_format.setSamples(4)
+        surface_format.setSamples(8)
         super().__init__(parent)
         self.setFormat(surface_format)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -352,6 +495,11 @@ class OpenGLViewer(QOpenGLWidget):
                 _WIRE_VERTEX_SHADER,
                 _WIRE_FRAGMENT_SHADER,
             )
+            aa_line_program = self._create_program(
+                _AA_LINE_VERTEX_SHADER,
+                _AA_LINE_FRAGMENT_SHADER,
+                _AA_LINE_GEOMETRY_SHADER,
+            )
             solid_program = self._create_program(
                 _SOLID_VERTEX_SHADER,
                 _SOLID_FRAGMENT_SHADER,
@@ -378,6 +526,7 @@ class OpenGLViewer(QOpenGLWidget):
             self._gl = _GLResources(
                 functions=functions,
                 wire=_WireShader.from_program(wire_program),
+                aa_line=_AALineShader.from_program(aa_line_program),
                 solid=_SolidShader.from_program(solid_program),
             )
             self._mesh_dirty = False
@@ -445,10 +594,12 @@ class OpenGLViewer(QOpenGLWidget):
             or (self._show_wireframe and self._primitive_wire_count > 0)
             or self._primitive_annotation_count > 0
         )
-        self._draw_grid(gl, mvp)
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        vp_size = (max(1.0, self.width() * dpr), max(1.0, self.height() * dpr))
+        self._draw_grid(gl, mvp, vp_size, dpr)
         self._draw_solid_mesh(gl, mvp, lines_overlay)
-        self._draw_wire_mesh(gl, mvp)
-        self._draw_on_top_lines(gl, mvp)
+        self._draw_wire_mesh(gl, mvp, vp_size, dpr)
+        self._draw_on_top_lines(gl, mvp, vp_size, dpr)
         self._draw_axis_gizmo(gl)
 
     def _draw_solid_mesh(self, gl: _GLResources, mvp: QMatrix4x4, lines_overlay: bool) -> None:
@@ -469,7 +620,7 @@ class OpenGLViewer(QOpenGLWidget):
         shader = gl.solid
         if lines_overlay:
             functions.glEnable(_GL_POLYGON_OFFSET_FILL)
-            functions.glPolygonOffset(1.0, 1.0)
+            functions.glPolygonOffset(1.5, 2.0)
         shader.program.bind()
         shader.program.setUniformValue(shader.mvp, mvp)
         shader.program.setUniformValue(shader.view, self._view())
@@ -492,78 +643,159 @@ class OpenGLViewer(QOpenGLWidget):
         if lines_overlay:
             functions.glDisable(_GL_POLYGON_OFFSET_FILL)
 
-    def _draw_wire_mesh(self, gl: _GLResources, mvp: QMatrix4x4) -> None:
+    def _draw_aa_line_batch(
+        self,
+        gl: _GLResources,
+        vao: QOpenGLVertexArrayObject,
+        count: int,
+        *,
+        line_width: float,
+        feather: float,
+        alpha: float,
+    ) -> None:
         functions = gl.functions
-        program = gl.wire.program
-        alpha_location = gl.wire.alpha
+        shader = gl.aa_line
+        functions.glUniform1f(shader.line_width, line_width)
+        functions.glUniform1f(shader.feather, feather)
+        functions.glUniform1f(shader.alpha, alpha)
+        vao.bind()
+        functions.glDrawArrays(_GL_LINES, 0, count)
+        vao.release()
+
+    def _draw_wire_mesh(
+        self,
+        gl: _GLResources,
+        mvp: QMatrix4x4,
+        vp_size: tuple[float, float],
+        dpr: float,
+    ) -> None:
+        functions = gl.functions
+        shader = gl.aa_line
+        program = shader.program
         program.bind()
-        program.setUniformValue(gl.wire.mvp, mvp)
-        functions.glUniform1f(alpha_location, 1.0)
-        if self._section_ring_count > 0:
-            self._section_ring_vao.bind()
-            functions.glDrawArrays(_GL_LINES, 0, self._section_ring_count)
-            self._section_ring_vao.release()
-        if self._envelope_count > 0:
-            self._envelope_vao.bind()
-            functions.glDrawArrays(_GL_LINES, 0, self._envelope_count)
-            self._envelope_vao.release()
-        if self._primitive_annotation_count > 0:
-            functions.glEnable(_GL_BLEND)
-            functions.glBlendFuncSeparate(_GL_SRC_ALPHA, _GL_ONE_MINUS_SRC_ALPHA, _GL_ZERO, _GL_ONE)
-            functions.glColorMask(True, True, True, False)
-            functions.glUniform1f(alpha_location, 1.0)
-            self._primitive_annotation_vao.bind()
-            functions.glDrawArrays(_GL_LINES, 0, self._primitive_annotation_count)
-            self._primitive_annotation_vao.release()
-            functions.glColorMask(True, True, True, True)
-            functions.glDisable(_GL_BLEND)
+        program.setUniformValue(shader.mvp, mvp)
+        functions.glUniform2f(shader.viewport_size, vp_size[0], vp_size[1])
+        functions.glEnable(_GL_BLEND)
+        functions.glBlendFuncSeparate(
+            _GL_SRC_ALPHA, _GL_ONE_MINUS_SRC_ALPHA, _GL_ONE, _GL_ONE_MINUS_SRC_ALPHA
+        )
+        functions.glDepthMask(False)
+        feather = 0.85 * dpr
         if self._show_wireframe and self._primitive_wire_count > 0:
-            functions.glEnable(_GL_BLEND)
-            functions.glBlendFuncSeparate(_GL_SRC_ALPHA, _GL_ONE_MINUS_SRC_ALPHA, _GL_ZERO, _GL_ONE)
-            functions.glColorMask(True, True, True, False)
-            functions.glUniform1f(alpha_location, 0.9)
-            self._primitive_wire_vao.bind()
-            functions.glDrawArrays(_GL_LINES, 0, self._primitive_wire_count)
-            self._primitive_wire_vao.release()
-            functions.glColorMask(True, True, True, True)
-            functions.glDisable(_GL_BLEND)
+            self._draw_aa_line_batch(
+                gl,
+                self._primitive_wire_vao,
+                self._primitive_wire_count,
+                line_width=0.85 * dpr,
+                feather=feather,
+                alpha=0.85,
+            )
+        if self._primitive_annotation_count > 0:
+            self._draw_aa_line_batch(
+                gl,
+                self._primitive_annotation_vao,
+                self._primitive_annotation_count,
+                line_width=0.95 * dpr,
+                feather=0.9 * dpr,
+                alpha=0.92,
+            )
+        if self._envelope_count > 0:
+            self._draw_aa_line_batch(
+                gl,
+                self._envelope_vao,
+                self._envelope_count,
+                line_width=0.9 * dpr,
+                feather=feather,
+                alpha=0.9,
+            )
         if self._highlight_count > 0:
-            functions.glUniform1f(alpha_location, 1.0)
-            self._highlight_vao.bind()
-            functions.glDrawArrays(_GL_LINES, 0, self._highlight_count)
-            self._highlight_vao.release()
+            self._draw_aa_line_batch(
+                gl,
+                self._highlight_vao,
+                self._highlight_count,
+                line_width=1.15 * dpr,
+                feather=0.9 * dpr,
+                alpha=1.0,
+            )
+        if self._section_ring_count > 0:
+            self._draw_aa_line_batch(
+                gl,
+                self._section_ring_vao,
+                self._section_ring_count,
+                line_width=1.35 * dpr,
+                feather=0.9 * dpr,
+                alpha=1.0,
+            )
+        functions.glDepthMask(True)
+        functions.glDisable(_GL_BLEND)
         program.release()
 
-    def _draw_grid(self, gl: _GLResources, mvp: QMatrix4x4) -> None:
+    def _draw_grid(
+        self,
+        gl: _GLResources,
+        mvp: QMatrix4x4,
+        vp_size: tuple[float, float],
+        dpr: float,
+    ) -> None:
         """Draw the reference grid first and without writing depth, so the model
         always covers it."""
         if not self._show_grid or self._grid_count <= 0:
             return
         functions = gl.functions
-        program = gl.wire.program
+        shader = gl.aa_line
+        program = shader.program
         program.bind()
-        program.setUniformValue(gl.wire.mvp, mvp)
-        functions.glUniform1f(gl.wire.alpha, 1.0)
+        program.setUniformValue(shader.mvp, mvp)
+        functions.glUniform2f(shader.viewport_size, vp_size[0], vp_size[1])
+        functions.glEnable(_GL_BLEND)
+        functions.glBlendFuncSeparate(
+            _GL_SRC_ALPHA, _GL_ONE_MINUS_SRC_ALPHA, _GL_ONE, _GL_ONE_MINUS_SRC_ALPHA
+        )
         functions.glDepthMask(False)
-        self._grid_vao.bind()
-        functions.glDrawArrays(_GL_LINES, 0, self._grid_count)
-        self._grid_vao.release()
+        self._draw_aa_line_batch(
+            gl,
+            self._grid_vao,
+            self._grid_count,
+            line_width=0.8 * dpr,
+            feather=0.8 * dpr,
+            alpha=0.8,
+        )
         functions.glDepthMask(True)
+        functions.glDisable(_GL_BLEND)
         program.release()
 
-    def _draw_on_top_lines(self, gl: _GLResources, mvp: QMatrix4x4) -> None:
+    def _draw_on_top_lines(
+        self,
+        gl: _GLResources,
+        mvp: QMatrix4x4,
+        vp_size: tuple[float, float],
+        dpr: float,
+    ) -> None:
         """Draw the on-top overlay lines without depth testing, over the model."""
         if self._on_top_count <= 0:
             return
         functions = gl.functions
-        program = gl.wire.program
+        shader = gl.aa_line
+        program = shader.program
         program.bind()
-        program.setUniformValue(gl.wire.mvp, mvp)
-        functions.glUniform1f(gl.wire.alpha, 1.0)
+        program.setUniformValue(shader.mvp, mvp)
+        functions.glUniform2f(shader.viewport_size, vp_size[0], vp_size[1])
         functions.glDisable(_GL_DEPTH_TEST)
-        self._on_top_vao.bind()
-        functions.glDrawArrays(_GL_LINES, 0, self._on_top_count)
-        self._on_top_vao.release()
+        functions.glEnable(_GL_BLEND)
+        functions.glBlendFuncSeparate(
+            _GL_SRC_ALPHA, _GL_ONE_MINUS_SRC_ALPHA, _GL_ONE, _GL_ONE_MINUS_SRC_ALPHA
+        )
+        functions.glDepthMask(False)
+        self._draw_aa_line_batch(
+            gl,
+            self._on_top_vao,
+            self._on_top_count,
+            line_width=1.1 * dpr,
+            feather=0.85 * dpr,
+            alpha=1.0,
+        )
+        functions.glDepthMask(True)
+        functions.glDisable(_GL_BLEND)
         functions.glEnable(_GL_DEPTH_TEST)
         program.release()
 
@@ -1126,10 +1358,19 @@ class OpenGLViewer(QOpenGLWidget):
         buffer.release()
         return len(data) // stride
 
-    def _create_program(self, vertex_source: str, fragment_source: str) -> QOpenGLShaderProgram:
+    def _create_program(
+        self,
+        vertex_source: str,
+        fragment_source: str,
+        geometry_source: str | None = None,
+    ) -> QOpenGLShaderProgram:
         program = QOpenGLShaderProgram(self)
         if not program.addShaderFromSourceCode(QOpenGLShader.ShaderTypeBit.Vertex, vertex_source):
             raise RuntimeError(f"Vertex shader failed: {program.log()}")
+        if geometry_source is not None and not program.addShaderFromSourceCode(
+            QOpenGLShader.ShaderTypeBit.Geometry, geometry_source
+        ):
+            raise RuntimeError(f"Geometry shader failed: {program.log()}")
         if not program.addShaderFromSourceCode(
             QOpenGLShader.ShaderTypeBit.Fragment, fragment_source
         ):
@@ -1266,8 +1507,11 @@ class OpenGLViewer(QOpenGLWidget):
             fmt.setAttachment(
                 QOpenGLFramebufferObject.Attachment.CombinedDepthStencil,
             )
-            fmt.setSamples(4)
+            fmt.setSamples(8)
             fbo = QOpenGLFramebufferObject(QSize(width, height), fmt)
+            if not fbo.isValid():
+                fmt.setSamples(4)
+                fbo = QOpenGLFramebufferObject(QSize(width, height), fmt)
             if not fbo.isValid():
                 return None
 
@@ -1303,10 +1547,11 @@ class OpenGLViewer(QOpenGLWidget):
                 or (self._show_wireframe and self._primitive_wire_count > 0)
                 or self._primitive_annotation_count > 0
             )
-            self._draw_grid(gl, mvp)
+            vp_size = (float(max(1, width)), float(max(1, height)))
+            self._draw_grid(gl, mvp, vp_size, 1.0)
             self._draw_solid_mesh(gl, mvp, lines_overlay)
-            self._draw_wire_mesh(gl, mvp)
-            self._draw_on_top_lines(gl, mvp)
+            self._draw_wire_mesh(gl, mvp, vp_size, 1.0)
+            self._draw_on_top_lines(gl, mvp, vp_size, 1.0)
 
             image = fbo.toImage()
             fbo.release()
