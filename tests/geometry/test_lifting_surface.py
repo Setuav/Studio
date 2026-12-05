@@ -1782,6 +1782,62 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             [],
         )
 
+    def test_lifting_surface_editor_control_surface_add_and_duplicate_keep_unique_ids(self) -> None:
+        from plugins.geometry.creation import AirframeCreationController
+        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
+        from plugins.geometry.plugin import AirframeDesignPlugin
+        from setuav_studio.api import StudioAPI
+
+        api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        plugin.activate(api)
+        self.addCleanup(plugin.deactivate, api)
+
+        wing = {
+            "kind": "component",
+            "id": "main-wing",
+            "name": "Main Wing",
+            "type": "org.setuav.core:lifting-surface",
+            "parameters": {
+                "geometry": AirframeCreationController._wing_geometry(
+                    True, 500.0, 200.0, 120.0, "2412"
+                )
+            },
+        }
+        doc = ProjectDocument(Path("cs-ids.json"), "json", {"components": [wing]})
+        api._host.set_project(doc)
+        editor = LiftingSurfaceEditor(api, wing)
+        self.addCleanup(editor.deleteLater)
+
+        # Add two, delete the first, add a third -> IDs must all stay unique.
+        editor._add_control_surface()
+        editor._add_control_surface()
+        editor.control_surfaces_table.selectRow(0)
+        editor._load_control_surface(0)
+        editor._delete_control_surface()
+        editor._add_control_surface()
+        ids = [
+            c["id"]
+            for c in doc.data["components"]
+            if c["type"] == "org.setuav.core:control-surface"
+        ]
+        self.assertEqual(len(ids), len(set(ids)))
+
+        # Duplicate the same control surface twice -> IDs must still be unique.
+        editor.control_surfaces_table.selectRow(0)
+        editor._load_control_surface(0)
+        editor._duplicate_control_surface()
+        editor.control_surfaces_table.selectRow(0)
+        editor._load_control_surface(0)
+        editor._duplicate_control_surface()
+        ids = [
+            c["id"]
+            for c in doc.data["components"]
+            if c["type"] == "org.setuav.core:control-surface"
+        ]
+        self.assertEqual(len(ids), 4)
+        self.assertEqual(len(ids), len(set(ids)))
+
 
 if __name__ == "__main__":
     unittest.main()
