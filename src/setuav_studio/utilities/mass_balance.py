@@ -207,7 +207,7 @@ def resolve_component_intrinsic_mass_properties(
     rx, ry, rz = rotate_vector(cg_local_mm, world_rot_deg)
     cg_body_mm = (world_pos_mm[0] + rx, world_pos_mm[1] + ry, world_pos_mm[2] + rz)
 
-    mirror_frame = _mirror_frame(comp, by_id)
+    mirror_frame = resolve_mirror_frame(comp, by_id)
     if mirror_frame is not None:
         # The mass covers both halves; the mirrored half is reflected in the XZ
         # plane of the frame the surface is attached in, so the pair's CG lies in
@@ -461,13 +461,14 @@ def is_mirrored_component(
 ) -> bool:
     """Return whether the component has a mirrored half.
 
-    A component is mirrored by its own geometry; a control surface follows the
-    lifting surface it attaches to unless its Symmetry Mode is None (Single).
+    A component is mirrored by its own geometry or top-level ``parameters.mirror``;
+    a control surface follows the lifting surface it attaches to unless its Symmetry Mode
+    is None (Single).
     """
-    return _mirror_frame(component, by_id) is not None
+    return resolve_mirror_frame(component, by_id) is not None
 
 
-def _mirror_frame(
+def resolve_mirror_frame(
     component: dict[str, Any],
     by_id: dict[str, dict[str, Any]],
 ) -> tuple[tuple[float, float, float], tuple[float, float, float]] | None:
@@ -504,5 +505,9 @@ def _mirror_frame(
 
 def _geometry_mirror(component: dict[str, Any]) -> bool:
     parameters = component.get("parameters")
-    geometry = parameters.get("geometry") if isinstance(parameters, dict) else None
-    return isinstance(geometry, dict) and bool(geometry.get("mirror"))
+    if not isinstance(parameters, dict):
+        return False
+    geometry = parameters.get("geometry")
+    if isinstance(geometry, dict) and bool(geometry.get("mirror")):
+        return True
+    return bool(parameters.get("mirror"))

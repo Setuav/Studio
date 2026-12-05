@@ -1021,6 +1021,133 @@ class TestElectricalPropulsion(unittest.TestCase):
         api._host.set_project(open_project(TEST_PROJECT_PATH))
         self.assertEqual(enabled(), [True, True, True])
 
+    def test_mirrored_pod_twin_propulsor_symmetry_viewport_mass_and_powertrain(self) -> None:
+        from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
+        from plugins.electrical_propulsion.powertrain import (
+            build_powertrain,
+            find_powertrain_members,
+        )
+        from plugins.electrical_propulsion.scene_controller import (
+            PROPULSION_LAYER,
+            PropulsionSceneController,
+        )
+        from plugins.geometry import AirframeDesignPlugin
+        from plugins.geometry.engine.anchor import new_pod_station_anchor
+        from setuav_studio.ui.viewport import RingPrimitive
+        from setuav_studio.utilities.mass_balance import (
+            resolve_component_intrinsic_mass_properties,
+        )
+
+        class _FakeViewport:
+            def __init__(self) -> None:
+                self.layers: set[str] = set()
+                self.objects: dict[str, Any] = {}
+
+            def has_layer(self, layer: str) -> bool:
+                return layer in self.layers
+
+            def add_layer(self, layer: str, name: str = "", visible: bool = True) -> None:
+                self.layers.add(layer)
+
+            def remove_layer(self, layer: str) -> None:
+                self.layers.discard(layer)
+                self.clear(layer=layer)
+
+            def add_object(self, obj: Any) -> None:
+                self.objects[obj.object_id] = obj
+
+            def remove(self, object_id: str) -> None:
+                self.objects.pop(object_id, None)
+
+            def clear(self, layer: str | None = None) -> None:
+                if layer is None:
+                    self.objects.clear()
+                else:
+                    for key in [k for k, o in self.objects.items() if o.layer == layer]:
+                        del self.objects[key]
+
+            def object_ids(self, layer: str | None = None) -> list[str]:
+                return [k for k, o in self.objects.items() if layer is None or o.layer == layer]
+
+        api = StudioAPI()
+        viewport = _FakeViewport()
+        api._host.bind_viewport(viewport)  # type: ignore[arg-type]
+        airframe = AirframeDesignPlugin()
+        prop_plugin = ElectricalPropulsionPlugin()
+        airframe.activate(api)
+        prop_plugin.activate(api)
+        self.addCleanup(prop_plugin.deactivate, api)
+        self.addCleanup(airframe.deactivate, api)
+
+        doc = open_project(TEST_PROJECT_PATH)
+        api._host.set_project(doc)
+
+        # Legacy propulsor without 'symmetry' stays single (mirror=False).
+        propulsor = next(c for c in doc.data["components"] if c.get("type") == PROPULSOR_TYPE)
+        single_mass = float(propulsor["mass"])
+        self.assertGreater(single_mass, 0.0)
+        self.assertFalse(bool(propulsor["parameters"].get("mirror")))
+
+        members_single = find_powertrain_members(doc.data["components"])
+        assert members_single is not None
+        pt_single = build_powertrain(members_single, state_of_charge=1.0)
+        self.assertEqual(len(pt_single.units), 1)
+        op_single = pt_single.solve(rho=1.225, airspeed_mps=15.0, throttle=0.8)
+
+        # Add a bilateral wing pod and attach the propulsor with symmetry='auto' (Follow Parent).
+        assert airframe._creation_controller is not None
+        airframe._creation_controller.add_pod()
+        pod = doc.get_component("pod")
+        assert pod is not None
+        self.assertIs(pod["parameters"]["geometry"]["mirror"], True)
+
+        propulsor["attach_to"] = pod["id"]
+        propulsor["anchor"] = new_pod_station_anchor(fraction=0.0)
+        propulsor["transform"]["rotation"] = {"roll": 0.0, "pitch": 0.0, "yaw": 5.0}
+        propulsor["parameters"]["symmetry"] = "auto"
+        api.derive_components()
+
+        # 1. Symmetry resolves to mirrored (2 units) and doubles mass with CG on Y=0 symmetry plane.
+        self.assertIs(propulsor["parameters"]["mirror"], True)
+        self.assertAlmostEqual(float(propulsor["mass"]), 2.0 * single_mass, places=4)
+        mass_props = resolve_component_intrinsic_mass_properties(propulsor, doc)
+        self.assertAlmostEqual(mass_props.mass_kg, 2.0 * single_mass / 1000.0, places=6)
+        self.assertAlmostEqual(mass_props.cg_body_m[1], 0.0, places=5)
+
+        # 2. 3D scene draws 2 symmetric propeller disks at +Y and -Y with reflected yaw normals.
+        scene = PropulsionSceneController(api)
+        scene.sync(doc)
+        obj = viewport.objects[propulsor["id"]]
+        self.assertEqual(obj.layer, PROPULSION_LAYER)
+        rings = [p for p in obj.primitives if isinstance(p, RingPrimitive)]
+        self.assertEqual(len(rings), 2)
+        self.assertGreater(abs(rings[0].center[1]), 50.0)
+        self.assertAlmostEqual(rings[0].center[0], rings[1].center[0], places=3)
+        self.assertAlmostEqual(rings[0].center[1], -rings[1].center[1], places=3)
+        self.assertAlmostEqual(rings[0].center[2], rings[1].center[2], places=3)
+        self.assertAlmostEqual(rings[0].normal[0], rings[1].normal[0], places=5)
+        self.assertAlmostEqual(rings[0].normal[1], -rings[1].normal[1], places=5)
+
+        # 3. Powertrain emits 2 parallel units -> ~2x thrust and current draw at same throttle.
+        members_twin = find_powertrain_members(doc.data["components"])
+        assert members_twin is not None
+        pt_twin = build_powertrain(members_twin, state_of_charge=1.0)
+        self.assertEqual(len(pt_twin.units), 2)
+        op_twin = pt_twin.solve(rho=1.225, airspeed_mps=15.0, throttle=0.8)
+        self.assertGreater(op_twin.thrust_n, 1.7 * op_single.thrust_n)
+        self.assertGreater(op_twin.battery_current_a, 1.7 * op_single.battery_current_a)
+
+        # 4. Switching Symmetry in PropulsorEditor to Single drops back to 1 disk & 1× mass.
+        editor = self._page(PropulsorEditor(api, propulsor))
+        editor._on_symmetry_changed("single")
+        self.assertIs(propulsor["parameters"]["mirror"], False)
+        self.assertAlmostEqual(float(propulsor["mass"]), single_mass, places=4)
+        scene.sync(doc)
+        rings_after = [
+            p for p in viewport.objects[propulsor["id"]].primitives if isinstance(p, RingPrimitive)
+        ]
+        self.assertEqual(len(rings_after), 1)
+
     def _drain_events(self, iterations: int = 15) -> None:
         from PySide6.QtCore import QThreadPool
 
