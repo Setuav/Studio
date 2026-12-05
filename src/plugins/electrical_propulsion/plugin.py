@@ -20,7 +20,11 @@ from plugins.electrical_propulsion.editors.propulsor import (
 )
 from plugins.electrical_propulsion.models import BatteryModel, PropulsorModel
 from plugins.electrical_propulsion.models.battery import battery_pack
-from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE, propulsor_mass
+from plugins.electrical_propulsion.models.propulsor import (
+    PROPULSOR_TYPE,
+    propulsor_mass,
+    resolve_propulsor_symmetry,
+)
 from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 from plugins.electrical_propulsion.scene_controller import PropulsionSceneController
 from setuav_studio.api import (
@@ -293,8 +297,12 @@ def _selected_propulsor(api: StudioAPI, selection: dict[str, Any]) -> dict[str, 
     return component
 
 
-def _derive_propulsor_mass(component: dict[str, Any], _components: Mapping[str, Any]) -> None:
-    """Set the propulsor's mass to its motor and propeller masses."""
+def _derive_propulsor_mass(
+    component: dict[str, Any],
+    components: Mapping[str, Any],
+) -> None:
+    """Sync follow-parent symmetry, then set the propulsor's mass (2× when mirrored)."""
+    resolve_propulsor_symmetry(component, components)
     component["mass"] = propulsor_mass(component["parameters"])
 
 

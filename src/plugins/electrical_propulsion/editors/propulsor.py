@@ -19,9 +19,11 @@ from PySide6.QtWidgets import (
 
 from plugins.electrical_propulsion.catalog_dialog import ComponentCatalogDialog
 from plugins.electrical_propulsion.models.propulsor import (
+    PROPULSOR_SYMMETRY_OPTIONS,
     PropulsorModel,
     has_motor,
     has_propeller,
+    is_propulsor_mirrored,
 )
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.model.expression import set_expression
@@ -160,6 +162,7 @@ class PropulsorEditor(_PropulsorPage):
             [
                 ("name", "Name"),
                 ("type", "Type"),
+                ("symmetry", "Symmetry"),
                 ("mass", "Mass [Motor + Propeller]"),
                 ("motor", "Motor"),
                 ("propeller", "Propeller"),
@@ -176,6 +179,19 @@ class PropulsorEditor(_PropulsorPage):
             self._set_property_value(self.general_table, "name", str(component.get("name") or ""))
             self._set_property_value(
                 self.general_table, "type", str(component["type"]), editable=False
+            )
+            raw_sym = params.get("symmetry")
+            sym_val = (
+                str(raw_sym)
+                if raw_sym is not None
+                else ("bilateral" if is_propulsor_mirrored(params) else "single")
+            )
+            self._set_property_combo(
+                self.general_table,
+                "symmetry",
+                sym_val,
+                list(PROPULSOR_SYMMETRY_OPTIONS),
+                self._on_symmetry_changed,
             )
             self._set_property_spinbox(
                 self.general_table,
@@ -207,6 +223,15 @@ class PropulsorEditor(_PropulsorPage):
             self._component["name"] = name
 
         self._api.edit_component(self._component, "Edit name", apply_edit)
+
+    def _on_symmetry_changed(self, symmetry: str) -> None:
+        if self._loading:
+            return
+
+        def apply_edit() -> None:
+            self._component["parameters"]["symmetry"] = symmetry
+
+        self._api.edit_component(self._component, "Change propulsor symmetry", apply_edit)
 
 
 class PropulsorMotorEditor(_PropulsorPage):

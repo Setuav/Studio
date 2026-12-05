@@ -12,6 +12,7 @@ from plugins.electrical_propulsion.models.propulsor import (
     PROPULSOR_TYPE,
     has_motor,
     has_propeller,
+    propulsor_unit_count,
 )
 
 # pythrust's battery and propulsion solvers import scipy, which slows Studio's
@@ -162,7 +163,11 @@ def build_powertrain(members: PowertrainMembers, *, state_of_charge: float) -> P
     return Powertrain(
         network=network,
         network_state=NetworkState.uniform(len(network.packs), soc=state_of_charge),
-        units=tuple(_unit(propulsor) for propulsor in members.propulsors),
+        units=tuple(
+            _unit(propulsor)
+            for propulsor in members.propulsors
+            for _ in range(propulsor_unit_count(propulsor["parameters"]))
+        ),
     )
 
 

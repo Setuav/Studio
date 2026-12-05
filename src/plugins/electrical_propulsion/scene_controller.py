@@ -5,9 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE, has_propeller
-from setuav_studio.ui.viewport import RingPrimitive, SceneObject
+from setuav_studio.ui.viewport import RingPrimitive, SceneObject, VisualPrimitive
+from setuav_studio.utilities.mass_balance import resolve_mirror_frame
 from setuav_studio.utilities.transform import (
     components_by_id,
+    inverse_rotate_vector,
     resolve_world_transform,
     rotate_vector,
 )
@@ -66,20 +68,51 @@ class PropulsionSceneController:
             # Propeller disk normal vector: local axis (1.0, 0.0, 0.0) rotated by world rotation
             normal = rotate_vector((1.0, 0.0, 0.0), world_rot)
 
-            ring = RingPrimitive(
-                center=world_pos,
-                normal=normal,
-                radius=radius,
-                color=(1.0, 1.0, 1.0, 1.0),
-                segments=48,
-            )
+            primitives: list[VisualPrimitive] = [
+                RingPrimitive(
+                    center=world_pos,
+                    normal=normal,
+                    radius=radius,
+                    color=(1.0, 1.0, 1.0, 1.0),
+                    segments=48,
+                )
+            ]
+
+            mirror_frame = resolve_mirror_frame(comp, comps_by_id)
+            if mirror_frame is not None:
+                frame_pos, frame_rot = mirror_frame
+                rel_pos = (
+                    world_pos[0] - frame_pos[0],
+                    world_pos[1] - frame_pos[1],
+                    world_pos[2] - frame_pos[2],
+                )
+                local_pos = inverse_rotate_vector(rel_pos, frame_rot)
+                mirrored_rel = rotate_vector((local_pos[0], -local_pos[1], local_pos[2]), frame_rot)
+                mirrored_pos = (
+                    frame_pos[0] + mirrored_rel[0],
+                    frame_pos[1] + mirrored_rel[1],
+                    frame_pos[2] + mirrored_rel[2],
+                )
+                local_normal = inverse_rotate_vector(normal, frame_rot)
+                mirrored_normal = rotate_vector(
+                    (local_normal[0], -local_normal[1], local_normal[2]), frame_rot
+                )
+                primitives.append(
+                    RingPrimitive(
+                        center=mirrored_pos,
+                        normal=mirrored_normal,
+                        radius=radius,
+                        color=(1.0, 1.0, 1.0, 1.0),
+                        segments=48,
+                    )
+                )
 
             obj = SceneObject(
                 object_id=comp_id,
                 component_id=comp_id,
                 layer=PROPULSION_LAYER,
                 name=comp_name,
-                primitives=[ring],
+                primitives=primitives,
             )
             viewport.add_object(obj)
 
