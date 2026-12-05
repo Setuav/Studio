@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -20,24 +21,33 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.api import StudioAPI
-from setuav_studio.model.expression import set_expression
+from setuav_studio.api import AttachmentAnchorContribution, ParameterField, StudioAPI
+from setuav_studio.model.expression import get_expression, set_expression
 from setuav_studio.ui.style.icons import set_label_icon
 from setuav_studio.ui.widget.button import set_native_button
-from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
+from setuav_studio.ui.widget.spinbox import (
+    NoWheelComboBox,
+    evaluate_table_cell_input,
+    set_table_spinbox,
+)
 from setuav_studio.ui.widget.table import ExpressionPropertyCell, PropertyTableMixin
 from setuav_studio.utilities.transform import attached_component_ids, components_by_id
 
 _VEHICLE_LABEL = "Vehicle"
+_ORIGIN_ANCHOR_LABEL = "Origin"
 
 
 class TransformEditor(PropertyTableMixin, QWidget):
-    """Edit what a component is attached to and its position and rotation relative to it.
+    """Edit what a component is attached to, optional anchor point, and relative transform.
 
-    A subpart's frame is the component it is part of, which its own editor selects, so
-    for a subpart the attach target is shown but not edited here.
+    When a registered attachment anchor is active on the parent component, Position X/Y/Z
+    acts as an offset relative to the resolved anchor point (never locked).
     """
 
+    table_combo_cls = NoWheelComboBox
+    table_scroll_policy_off = True
+    table_max_visible_rows = None
+    table_property_text_spinbox = True
     table_edit_triggers = QAbstractItemView.EditTrigger.NoEditTriggers
     table_value_placeholder = "-"
     table_value_editable_default = False
@@ -59,6 +69,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         )
         self._loading = False
         self._section_icons: list[tuple[QLabel, str]] = []
+        self._reference_row_keys: list[str] = []
 
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(0, 0, 0, 0)
@@ -131,12 +142,12 @@ class TransformEditor(PropertyTableMixin, QWidget):
 
     def _create_reference_section(self) -> None:
         layout = self._create_section("Reference Frame", "transform")
-        self.reference_table = self._property_table(
-            [
-                ("component", "Component"),
-                ("attach_to", "Attached to"),
-            ]
-        )
+        rows = [
+            ("component", "Component"),
+            ("attach_to", "Attached to"),
+        ]
+        self._reference_row_keys = [key for key, _ in rows]
+        self.reference_table = self._property_table(rows)
         layout.addWidget(self.reference_table)
 
     def _create_transform_section(self) -> None:
@@ -251,6 +262,59 @@ class TransformEditor(PropertyTableMixin, QWidget):
             tf["rotation"] = rot
         return rot
 
+    def _anchor_offset(self, anchor: dict[str, Any]) -> dict[str, Any]:
+        raw = anchor.get("offset")
+        if isinstance(raw, dict):
+            return raw
+        if isinstance(raw, (list, tuple)) and len(raw) >= 3:
+            offset: dict[str, Any] = {
+                "x": _number(raw[0]),
+                "y": _number(raw[1]),
+                "z": _number(raw[2]),
+            }
+        else:
+            offset = {
+                "x": _number(anchor.get("x_offset")),
+                "y": _number(anchor.get("y_offset")),
+                "z": _number(anchor.get("z_offset")),
+            }
+        anchor["offset"] = offset
+        return offset
+
+    def _available_anchors(
+        self,
+        component: dict[str, Any],
+        components: dict[str, dict[str, Any]],
+    ) -> tuple[AttachmentAnchorContribution, ...]:
+        if component.get("type") in self._api.subpart_types:
+            return ()
+        target_id = str(component.get("attach_to") or "")
+        target = components.get(target_id) if target_id else None
+        if target is None:
+            return ()
+        return self._api.attachment_anchors_for(str(target.get("type") or ""))
+
+    def _active_anchor(
+        self,
+        component: dict[str, Any],
+        available: Sequence[AttachmentAnchorContribution],
+    ) -> tuple[AttachmentAnchorContribution | None, dict[str, Any] | None]:
+        raw_anchor = component.get("anchor")
+        if not isinstance(raw_anchor, dict):
+            return None, None
+        anchor_id = str(raw_anchor.get("type") or "")
+        for contrib in available:
+            if contrib.id == anchor_id:
+                return contrib, raw_anchor
+        return None, None
+
+    def _anchor_fields(
+        self,
+        contrib: AttachmentAnchorContribution,
+        anchor: dict[str, Any],
+    ) -> tuple[ParameterField, ...]:
+        return contrib.fields(anchor) if callable(contrib.fields) else contrib.fields
+
     def _set_transform_spin(
         self,
         *,
@@ -291,51 +355,153 @@ class TransformEditor(PropertyTableMixin, QWidget):
         self._component = component
         self._loading = True
         try:
-            self._set_property_value(
-                self.reference_table,
-                "component",
-                str(component.get("name") or component.get("id") or ""),
-                editable=False,
-            )
-            self._load_attach_to(component)
+            active_contrib, anchor = self._load_reference_section(component)
             self._load_color(component)
-
-            pos = self._position()
-            rot = self._rotation()
-            for col, axis in enumerate(("x", "y", "z")):
-                self.position_spins[axis] = self._set_transform_spin(
-                    row=0,
-                    column=col,
-                    minimum=-1_000_000_000.0,
-                    maximum=1_000_000_000.0,
-                    step=1.0,
-                    decimals=3,
-                    quantity="length",
-                    suffix="mm",
-                    target_data=pos,
-                    transform_kind="position",
-                    axis=axis,
-                    value=_number(pos.get(axis)),
-                    label=f"Position {axis.upper()}",
-                )
-            for col, axis in enumerate(("roll", "pitch", "yaw")):
-                self.rotation_spins[axis] = self._set_transform_spin(
-                    row=1,
-                    column=col,
-                    minimum=-360.0,
-                    maximum=360.0,
-                    step=1.0,
-                    decimals=3,
-                    quantity="angle",
-                    suffix="°",
-                    target_data=rot,
-                    transform_kind="rotation",
-                    axis=axis,
-                    value=_number(rot.get(axis)),
-                    label=f"Rotation {axis.title()}",
-                )
+            self._load_transform_rows(active_contrib, anchor)
         finally:
             self._loading = False
+
+    def _load_reference_section(
+        self,
+        component: dict[str, Any],
+    ) -> tuple[AttachmentAnchorContribution | None, dict[str, Any] | None]:
+        project = self._api.project
+        assert project is not None
+        components = components_by_id(project)
+        available = self._available_anchors(component, components)
+        active_contrib, anchor = self._active_anchor(component, available)
+        fields = (
+            self._anchor_fields(active_contrib, anchor)
+            if active_contrib is not None and anchor is not None
+            else ()
+        )
+
+        rows: list[tuple[str, str]] = [
+            ("component", "Component"),
+            ("attach_to", "Attached to"),
+        ]
+        if available:
+            rows.append(("anchor_mode", "Anchor"))
+            for field in fields:
+                rows.append((f"anchor:{field.key}", field.label))
+
+        row_keys = [key for key, _ in rows]
+        if row_keys != self._reference_row_keys:
+            self._configure_property_table(self.reference_table, rows)
+            self._reference_row_keys = row_keys
+
+        self._set_property_value(
+            self.reference_table,
+            "component",
+            str(component.get("name") or component.get("id") or ""),
+            editable=False,
+        )
+        self._load_attach_to(component, components)
+
+        if available:
+            options = [("", _ORIGIN_ANCHOR_LABEL)] + [(a.id, a.name) for a in available]
+            current_anchor_id = active_contrib.id if active_contrib is not None else ""
+            self._set_property_combo(
+                self.reference_table,
+                "anchor_mode",
+                current_anchor_id,
+                options,
+                self._on_anchor_mode_changed,
+            )
+
+        if active_contrib is not None and anchor is not None:
+            for field in fields:
+                self._bind_anchor_field(active_contrib, anchor, field)
+
+        return active_contrib, anchor
+
+    def _bind_anchor_field(
+        self,
+        contrib: AttachmentAnchorContribution,
+        anchor: dict[str, Any],
+        field: ParameterField,
+    ) -> None:
+        row_key = f"anchor:{field.key}"
+        if field.options is not None:
+            current = str(anchor.get(field.key, field.default))
+            self._set_property_combo(
+                self.reference_table,
+                row_key,
+                current,
+                field.options,
+                lambda val, c=contrib, k=field.key: self._on_anchor_combo_changed(c, k, val),
+            )
+            return
+
+        val = _number(anchor.get(field.key, field.default))
+        self._set_property_spinbox(
+            self.reference_table,
+            row_key,
+            val,
+            min_val=-1_000_000_000.0 if field.min_value is None else field.min_value,
+            max_val=1_000_000_000.0 if field.max_value is None else field.max_value,
+            step=1.0 if field.step is None else field.step,
+            decimals=field.decimals,
+            quantity=field.quantity,
+            suffix=field.unit,
+            expression=get_expression(anchor, field.key),
+            raw_callback=True,
+            api=self._api,
+            on_changed=lambda text, c=contrib, f=field: self._on_anchor_numeric_changed(c, f, text),
+        )
+
+    def _load_transform_rows(
+        self,
+        active_contrib: AttachmentAnchorContribution | None,
+        anchor: dict[str, Any] | None,
+    ) -> None:
+        using_offset = active_contrib is not None and anchor is not None
+        pos_data = (
+            self._anchor_offset(anchor) if using_offset and anchor is not None else self._position()
+        )
+        rot = self._rotation()
+
+        row0_label = "Offset" if using_offset else "Position"
+        self.transform_table.setVerticalHeaderLabels([row0_label, "Rotation"])
+
+        for col, axis in enumerate(("x", "y", "z")):
+            spin = self._set_transform_spin(
+                row=0,
+                column=col,
+                minimum=-1_000_000_000.0,
+                maximum=1_000_000_000.0,
+                step=1.0,
+                decimals=3,
+                quantity="length",
+                suffix="mm",
+                target_data=pos_data,
+                transform_kind="position",
+                axis=axis,
+                value=_number(pos_data.get(axis)),
+                label=f"{row0_label} {axis.upper()}",
+            )
+            spin.setEnabled(True)
+            spin.setToolTip(
+                "Offset relative to the active Reference Frame anchor point" if using_offset else ""
+            )
+            self.position_spins[axis] = spin
+
+        for col, axis in enumerate(("roll", "pitch", "yaw")):
+            self.rotation_spins[axis] = self._set_transform_spin(
+                row=1,
+                column=col,
+                minimum=-360.0,
+                maximum=360.0,
+                step=1.0,
+                decimals=3,
+                quantity="angle",
+                suffix="°",
+                target_data=rot,
+                transform_kind="rotation",
+                axis=axis,
+                value=_number(rot.get(axis)),
+                label=f"Rotation {axis.title()}",
+            )
 
     def _on_transform_changed(self, kind: str, axis: str, value: Any) -> None:
         if self._loading or self._component is None:
@@ -354,9 +520,17 @@ class TransformEditor(PropertyTableMixin, QWidget):
             return
         num_val, expr_to_store = parsed
         component = self._component
+        project = self._api.project
+        components = components_by_id(project) if project is not None else {}
+        active_contrib, anchor = self._active_anchor(
+            component, self._available_anchors(component, components)
+        )
 
         def change() -> None:
-            target = self._position() if kind == "position" else self._rotation()
+            if kind == "position" and active_contrib is not None and anchor is not None:
+                target = self._anchor_offset(anchor)
+            else:
+                target = self._position() if kind == "position" else self._rotation()
             target[axis] = num_val
             set_expression(target, axis, expr_to_store)
 
@@ -366,10 +540,15 @@ class TransformEditor(PropertyTableMixin, QWidget):
             change,
         )
 
-    def _load_attach_to(self, component: dict[str, Any]) -> None:
-        project = self._api.project
-        assert project is not None
-        components = components_by_id(project)
+    def _is_attachable_target(self, target_type: str) -> bool:
+        contrib = self._api.get_component_type(target_type)
+        return contrib is None or contrib.can_be_attach_target
+
+    def _load_attach_to(
+        self,
+        component: dict[str, Any],
+        components: dict[str, dict[str, Any]],
+    ) -> None:
         current = str(component.get("attach_to") or "")
         if component.get("type") in self._api.subpart_types:
             target = components.get(current)
@@ -378,10 +557,24 @@ class TransformEditor(PropertyTableMixin, QWidget):
             return
         component_id = str(component["id"])
         excluded = {component_id} | attached_component_ids(component_id, components)
+        comp_contrib = self._api.get_component_type(str(component.get("type") or ""))
+        allowed_targets = (
+            set(comp_contrib.attachable_targets)
+            if comp_contrib is not None and comp_contrib.attachable_targets is not None
+            else None
+        )
         options = [("", _VEHICLE_LABEL)] + [
             (other_id, str(other.get("name") or other_id))
             for other_id, other in components.items()
-            if other_id not in excluded and other.get("type") not in self._api.subpart_types
+            if other_id not in excluded
+            and other.get("type") not in self._api.subpart_types
+            and (
+                other_id == current
+                or (
+                    self._is_attachable_target(str(other.get("type") or ""))
+                    and (allowed_targets is None or str(other.get("type") or "") in allowed_targets)
+                )
+            )
         ]
         self._set_property_combo(
             self.reference_table, "attach_to", current, options, self._on_attach_to_changed
@@ -400,6 +593,82 @@ class TransformEditor(PropertyTableMixin, QWidget):
         finally:
             self._loading = False
         self._load_component(self._component)
+
+    def _on_anchor_mode_changed(self, anchor_id: str) -> None:
+        if self._loading or self._component is None:
+            return
+        component = self._component
+        raw_anchor = component.get("anchor")
+        current_id = str(raw_anchor.get("type") or "") if isinstance(raw_anchor, dict) else ""
+        if anchor_id == current_id:
+            return
+
+        contrib = self._api.attachment_anchor(anchor_id) if anchor_id else None
+        comp_name = str(component.get("name") or component.get("id") or "component")
+
+        def change() -> None:
+            if contrib is None:
+                component.pop("anchor", None)
+            else:
+                component["anchor"] = contrib.create_default()
+
+        self._api.edit_component(
+            component,
+            f"Set {comp_name} anchor to {contrib.name if contrib else _ORIGIN_ANCHOR_LABEL}",
+            change,
+        )
+
+    def _on_anchor_combo_changed(
+        self,
+        contrib: AttachmentAnchorContribution,
+        key: str,
+        value: str,
+    ) -> None:
+        if self._loading or self._component is None:
+            return
+        anchor = self._component.get("anchor")
+        if not isinstance(anchor, dict) or str(anchor.get(key, "")) == value:
+            return
+        component = self._component
+
+        def change() -> None:
+            anchor[key] = value
+            if contrib.on_field_changed is not None:
+                contrib.on_field_changed(anchor, key, value)
+
+        self._api.edit_component(component, f"Change anchor {key}", change)
+
+    def _on_anchor_numeric_changed(
+        self,
+        contrib: AttachmentAnchorContribution,
+        field: ParameterField,
+        raw_value: Any,
+    ) -> None:
+        if self._loading or self._component is None:
+            return
+        anchor = self._component.get("anchor")
+        if not isinstance(anchor, dict):
+            return
+        parsed = evaluate_table_cell_input(
+            raw_value,
+            self._api,
+            cell=self._property_cell(self.reference_table, f"anchor:{field.key}"),
+            label=field.label,
+            min_val=-1_000_000_000.0 if field.min_value is None else field.min_value,
+            max_val=1_000_000_000.0 if field.max_value is None else field.max_value,
+        )
+        if parsed is None:
+            return
+        num_val, expr = parsed
+        component = self._component
+
+        def change() -> None:
+            anchor[field.key] = num_val
+            set_expression(anchor, field.key, expr)
+            if contrib.on_field_changed is not None:
+                contrib.on_field_changed(anchor, field.key, num_val)
+
+        self._api.edit_component(component, f"Change anchor {field.key}", change)
 
     def _set_enabled(self, enabled: bool) -> None:
         self.reference_table.setEnabled(enabled)

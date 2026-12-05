@@ -18,6 +18,8 @@ if TYPE_CHECKING:
 
 __all__ = [
     "ActionContribution",
+    "AnchorResolver",
+    "AttachmentAnchorContribution",
     "ComponentDeriver",
     "ComponentMenuItemContribution",
     "ComponentMenuProvider",
@@ -69,6 +71,12 @@ class ComponentTypeContribution:
     subpart: bool = False
     derived_mass: bool = False
     parameters_only: bool = False
+    # Whether other components may attach to components of this type (False for leaf
+    # components like propulsors, batteries, and point masses).
+    can_be_attach_target: bool = True
+    # Optional allowlist of component type IDs this component can attach to (in addition
+    # to the vehicle frame); None allows attaching to any attachable non-subpart component.
+    attachable_targets: tuple[str, ...] | None = None
     # The type label of one component when it depends on its data, e.g. a
     # control surface's kind; without it every component shows ``name``.
     describe: Callable[[dict[str, Any]], str] | None = None
@@ -242,6 +250,30 @@ class ComponentMenuItemContribution:
 #: Callback that updates the data a component derives from its parameters, such as its
 #: envelope, given the component and every component of the project by id.
 ComponentDeriver = Callable[[dict[str, Any], Mapping[str, dict[str, Any]]], None]
+AnchorResolver = Callable[
+    [Mapping[str, Any], Mapping[str, Any], Mapping[str, Any]],
+    tuple[float, float, float] | None,
+]
+
+
+@dataclass(frozen=True)
+class AttachmentAnchorContribution:
+    """Descriptor for a parametric attachment anchor on a target component type.
+
+    Plugins register anchor types for target component types (e.g., ``wing_surface`` on
+    ``org.setuav.core:lifting-surface``). Core's Transform editor displays the anchor's
+    fields under Reference Frame and applies the resolved base point plus ``anchor.offset``
+    into ``component['transform']['position']`` during component derivation.
+    """
+
+    id: str
+    name: str
+    target_type: str
+    fields: tuple[ParameterField, ...] | Callable[[Mapping[str, Any]], tuple[ParameterField, ...]]
+    create_default: Callable[[], dict[str, Any]]
+    resolve: AnchorResolver
+    on_field_changed: Callable[[dict[str, Any], str, Any], None] | None = None
+
 
 #: Callback that contributes virtual nodes beneath a component.
 ComponentTreeProvider = Callable[

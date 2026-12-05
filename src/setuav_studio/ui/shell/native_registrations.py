@@ -214,6 +214,7 @@ def register_native_component_types(api: StudioAPI) -> None:
             icon="point_mass",
             editor=lambda component: BaseComponentEditor(api, component),
             category="Structure",
+            can_be_attach_target=False,
         )
     )
 

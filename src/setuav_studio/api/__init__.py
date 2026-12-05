@@ -8,6 +8,8 @@ from setuav_studio.plugin.plugin import StudioPlugin
 from .api import StudioAPI, UnsubscribeCallable
 from .contributions import (
     ActionContribution,
+    AnchorResolver,
+    AttachmentAnchorContribution,
     ComponentDeriver,
     ComponentMenuItemContribution,
     ComponentMenuProvider,
@@ -30,6 +32,8 @@ from .undo import _ComponentEditCommand, _ProjectEditCommand
 
 __all__ = [
     "ActionContribution",
+    "AnchorResolver",
+    "AttachmentAnchorContribution",
     "Component",
     "ComponentDeriver",
     "ComponentMenuItemContribution",
