@@ -7,16 +7,25 @@ from typing import Any
 
 from setuav_studio.api import ComponentMenuItemContribution, StudioAPI, ToolbarContribution
 
+from .engine.anchor import (
+    new_boom_station_anchor,
+    new_fuselage_tail_anchor,
+    new_wing_surface_anchor,
+)
+from .engine.boom_geometry import BOOM_DEFAULTS, new_boom_geometry
 from .engine.fuselage_geometry import create_default_section
 from .engine.lifting_surface_layout import DEFAULT_ACTIVE_DRIVERS, build_profiles
 from .engine.lifting_surface_root_fairing import new_root_fairing_geometry
 from .engine.lifting_surface_tips import new_winglet_geometry
+from .engine.pod_geometry import new_pod_geometry, pod_extent_mm
 
 _FUSELAGE_TYPE = "org.setuav.core:fuselage"
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _CONTROL_SURFACE_TYPE = "org.setuav.core:control-surface"
 _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
 _WINGLET_TYPE = "org.setuav.core:winglet"
+_BOOM_TYPE = "org.setuav.core:boom"
+_POD_TYPE = "org.setuav.core:pod"
 
 
 class AirframeCreationController:
@@ -26,6 +35,8 @@ class AirframeCreationController:
         "airframe.create-fuselage",
         "airframe.create-lifting-surface",
         "airframe.create-control-surface",
+        "airframe.create-boom",
+        "airframe.create-pod",
     )
 
     def __init__(self, api: StudioAPI) -> None:
@@ -59,6 +70,24 @@ class AirframeCreationController:
                 enabled_when=self._can_add_control_surface,
                 group="model",
                 order=120,
+            ),
+            ToolbarContribution(
+                id=self.toolbar_ids[3],
+                title="Add Boom",
+                callback=self.add_boom,
+                icon="geometry_add_boom",
+                enabled_when=self._can_edit_project,
+                group="model",
+                order=130,
+            ),
+            ToolbarContribution(
+                id=self.toolbar_ids[4],
+                title="Add Pod",
+                callback=self.add_pod,
+                icon="geometry_add_pod",
+                enabled_when=self._can_edit_project,
+                group="model",
+                order=140,
             ),
         )
 
@@ -197,6 +226,136 @@ class AirframeCreationController:
             },
         }
         self._append_component(component, "Add lifting surface")
+
+    def add_boom(self) -> None:
+        """Add a boom anchored to the first lifting surface (twin) or fuselage tail (single)."""
+        if not self._require_editable_project():
+            return
+        project = self._api.project
+        if project is None:
+            return
+        component_id, name = self._unique_identity("boom", "Boom")
+        wing_id = self._first_component_id(_LIFTING_SURFACE_TYPE)
+        fuselage_id = self._first_component_id(_FUSELAGE_TYPE)
+
+        attach_to: str | None = None
+        anchor: dict[str, Any] | None = None
+        symmetry = "bilateral"
+        mirror = True
+        pos_init = {"x": 200.0, "y": 220.0, "z": 0.0}
+        if wing_id is not None:
+            attach_to = wing_id
+            anchor = new_wing_surface_anchor(
+                eta=0.35,
+                chord_ref="chord_fraction",
+                chord_fraction=0.5,
+                side="lower",
+            )
+            symmetry = "auto"
+            mirror = True
+        elif fuselage_id is not None:
+            attach_to = fuselage_id
+            anchor = new_fuselage_tail_anchor(offset=(-50.0, 0.0, 0.0))
+            symmetry = "auto"
+            mirror = False
+            pos_init = {"x": 0.0, "y": 0.0, "z": 0.0}
+
+        boom_geom = new_boom_geometry(symmetry=symmetry, mirror=mirror)
+        component = {
+            "kind": "component",
+            "id": component_id,
+            "name": name,
+            "type": _BOOM_TYPE,
+            **({"attach_to": attach_to} if attach_to else {}),
+            **({"anchor": anchor} if anchor else {}),
+            "mass": 80.0,
+            "transform": {
+                "position": pos_init,
+                "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
+            },
+            "envelope": {
+                "shape": "trapezoid",
+                "size_mm": {
+                    "x": BOOM_DEFAULTS.length,
+                    "y": BOOM_DEFAULTS.diameter,
+                    "z": BOOM_DEFAULTS.diameter,
+                },
+                "offset_mm": {
+                    "x": BOOM_DEFAULTS.length * 0.5 - BOOM_DEFAULTS.forward_extension,
+                    "y": 0.0,
+                    "z": 0.0,
+                },
+            },
+            "parameters": {"geometry": boom_geom},
+        }
+        self._append_component(component, "Add boom")
+
+    def add_pod(self) -> None:
+        """Add an axial pod / nacelle anchored to the first wing, boom, or free at origin."""
+        if not self._require_editable_project():
+            return
+        project = self._api.project
+        if project is None:
+            return
+        component_id, name = self._unique_identity("pod", "Pod")
+        wing_id = self._first_component_id(_LIFTING_SURFACE_TYPE)
+        boom_id = self._first_component_id(_BOOM_TYPE)
+
+        attach_to: str | None = None
+        anchor: dict[str, Any] | None = None
+        symmetry = "single"
+        mirror = False
+        pos_init = {"x": 0.0, "y": 0.0, "z": 0.0}
+        if wing_id is not None:
+            attach_to = wing_id
+            anchor = new_wing_surface_anchor(
+                eta=0.35,
+                chord_ref="leading_edge",
+                side="lower",
+                offset=(-40.0, 0.0, 0.0),
+            )
+            symmetry = "auto"
+            mirror = True
+        elif boom_id is not None:
+            attach_to = boom_id
+            anchor = new_boom_station_anchor(fraction=1.0)
+            symmetry = "auto"
+            boom = self._find_component(boom_id)
+            boom_geom = (
+                boom.get("parameters", {}).get("geometry", {}) if isinstance(boom, dict) else {}
+            )
+            mirror = bool(boom_geom.get("mirror", False))
+
+        pod_geom = new_pod_geometry(symmetry=symmetry, mirror=mirror)
+        length_x, width_y, height_z, center_x = pod_extent_mm(pod_geom)
+        component = {
+            "kind": "component",
+            "id": component_id,
+            "name": name,
+            "type": _POD_TYPE,
+            **({"attach_to": attach_to} if attach_to else {}),
+            **({"anchor": anchor} if anchor else {}),
+            "mass": 90.0,
+            "transform": {
+                "position": pos_init,
+                "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
+            },
+            "envelope": {
+                "shape": "trapezoid",
+                "size_mm": {
+                    "x": round(length_x, 1),
+                    "y": round(width_y, 1),
+                    "z": round(height_z, 1),
+                },
+                "offset_mm": {
+                    "x": round(center_x, 1),
+                    "y": 0.0,
+                    "z": 0.0,
+                },
+            },
+            "parameters": {"geometry": pod_geom},
+        }
+        self._append_component(component, "Add pod")
 
     def add_control_surface(self, surface_id: str | None = None) -> None:
         """Add an aileron to the given or selected lifting surface, to be customized."""

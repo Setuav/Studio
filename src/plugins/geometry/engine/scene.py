@@ -41,6 +41,9 @@ _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _CONTROL_SURFACE_TYPE = "org.setuav.core:control-surface"
 _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
 _WINGLET_TYPE = "org.setuav.core:winglet"
+_BOOM_TYPE = "org.setuav.core:boom"
+_POD_TYPE = "org.setuav.core:pod"
+_BILATERAL_TYPES = frozenset({_LIFTING_SURFACE_TYPE, _BOOM_TYPE, _POD_TYPE})
 
 GeometryProvider = Callable[[dict[str, Any], list[dict[str, Any]]], tuple[LoftGeometry, ...]]
 
@@ -56,6 +59,8 @@ def _attach_target(item: dict[str, Any]) -> str | None:
 def build_project_geometry(
     project: ProjectDocument,
     providers: Mapping[str, GeometryProvider],
+    *,
+    include_root_fillets: bool = False,
 ) -> GeometryData:
     items = _project_items(project)
     if items is None:
@@ -79,6 +84,7 @@ def build_project_geometry(
             controls,
             providers,
             world_matrix,
+            items,
             root_fairing=root_fairing,
             winglet=winglet,
         )
@@ -87,7 +93,7 @@ def build_project_geometry(
         elif item.get("type") == _LIFTING_SURFACE_TYPE:
             pending_fillets.append((item_id, item, root_fairing))
 
-    if pending_fillets and fuselage_raw_lofts:
+    if include_root_fillets and pending_fillets and fuselage_raw_lofts:
         _apply_root_fillets_and_trim(
             lofts,
             meshes,
@@ -254,6 +260,7 @@ def _append_component_geometry(
     controls: list[dict[str, Any]],
     providers: Mapping[str, GeometryProvider],
     world_matrix: Callable[[str], Matrix4],
+    items: Mapping[str, dict[str, Any]],
     *,
     root_fairing: dict[str, Any] | None = None,
     winglet: dict[str, Any] | None = None,
@@ -271,7 +278,7 @@ def _append_component_geometry(
         winglet=winglet,
     )
     lofts.extend(_transform_loft(loft, matrix, item_id, item_id, item_id) for loft in source_lofts)
-    if component_type == _LIFTING_SURFACE_TYPE and _is_bilateral(item):
+    if component_type in _BILATERAL_TYPES and _is_bilateral(item):
         _append_mirrored_geometry(
             lofts,
             item_id,
@@ -279,6 +286,7 @@ def _append_component_geometry(
             controls,
             provider,
             world_matrix,
+            items,
             root_fairing=root_fairing,
             winglet=winglet,
         )
@@ -288,12 +296,30 @@ def _append_component_geometry(
 def _mirrored_world_matrix(
     item: dict[str, Any],
     world_matrix: Callable[[str], Matrix4],
+    items: Mapping[str, dict[str, Any]],
 ) -> Matrix4:
-    target_id = _attach_target(item)
-    target_matrix = world_matrix(target_id) if isinstance(target_id, str) else identity_matrix()
-    local_matrix = transform_matrix(item.get("transform"))
+    """Return the XZ-mirrored world matrix, reflecting across the outermost bilateral ancestor."""
+    chain: list[dict[str, Any]] = [item]
+    seen = {str(item.get("id") or "")}
+    cur = item
+    while True:
+        parent_id = _attach_target(cur)
+        if not parent_id or parent_id in seen:
+            break
+        parent = items.get(parent_id)
+        if parent is None or not _is_bilateral(parent):
+            break
+        seen.add(parent_id)
+        chain.append(parent)
+        cur = parent
+
+    frame_id = _attach_target(cur)
+    frame_matrix = world_matrix(frame_id) if isinstance(frame_id, str) else identity_matrix()
+    chain_local = identity_matrix()
+    for node in reversed(chain):
+        chain_local = multiply_matrix(chain_local, transform_matrix(node.get("transform")))
     mirror = derivation_matrix({"type": "mirror", "plane": "XZ"})
-    return multiply_matrix(target_matrix, multiply_matrix(mirror, local_matrix))
+    return multiply_matrix(frame_matrix, multiply_matrix(mirror, chain_local))
 
 
 def _get_fuselage_surface(
@@ -470,11 +496,12 @@ def _append_mirrored_geometry(
     controls: list[dict[str, Any]],
     provider: GeometryProvider,
     world_matrix: Callable[[str], Matrix4],
+    items: Mapping[str, dict[str, Any]],
     *,
     root_fairing: dict[str, Any] | None = None,
     winglet: dict[str, Any] | None = None,
 ) -> None:
-    mirrored_matrix = _mirrored_world_matrix(item, world_matrix)
+    mirrored_matrix = _mirrored_world_matrix(item, world_matrix, items)
     mirrored_lofts = _invoke_geometry_provider(
         provider,
         item,
@@ -563,21 +590,13 @@ def _build_component_envelope_geometry(
     if component_type == _LIFTING_SURFACE_TYPE:
         _append_lifting_surface_tip_envelope_lines(lines, item, matrix, winglet=attached_winglet)
 
-    if component_type == _LIFTING_SURFACE_TYPE and _is_bilateral(item):
-        target_frame_id = _attach_target(item)
-        target_matrix = (
-            world_matrix(target_frame_id) if isinstance(target_frame_id, str) else identity_matrix()
-        )
-        local_matrix = transform_matrix(item.get("transform"))
-        mirror = derivation_matrix({"type": "mirror", "plane": "XZ"})
-        mirrored_matrix = multiply_matrix(
-            target_matrix,
-            multiply_matrix(mirror, local_matrix),
-        )
+    if component_type in _BILATERAL_TYPES and _is_bilateral(item):
+        mirrored_matrix = _mirrored_world_matrix(item, world_matrix, items)
         _append_envelope_lines(lines, envelope, mirrored_matrix)
-        _append_lifting_surface_tip_envelope_lines(
-            lines, item, mirrored_matrix, winglet=attached_winglet
-        )
+        if component_type == _LIFTING_SURFACE_TYPE:
+            _append_lifting_surface_tip_envelope_lines(
+                lines, item, mirrored_matrix, winglet=attached_winglet
+            )
 
     mirrored_deflection = _mirrored_deflection(cs_geometry)
     if (

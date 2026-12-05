@@ -22,11 +22,13 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         plugin.activate(api)
 
         # Check toolbar items registered (pending since no host bound yet)
-        self.assertEqual(len(api._pending_toolbar_items), 3)
+        self.assertEqual(len(api._pending_toolbar_items), 5)
         toolbar_ids = [item.id for item in api._pending_toolbar_items]
         self.assertIn("airframe.create-fuselage", toolbar_ids)
         self.assertIn("airframe.create-lifting-surface", toolbar_ids)
         self.assertIn("airframe.create-control-surface", toolbar_ids)
+        self.assertIn("airframe.create-boom", toolbar_ids)
+        self.assertIn("airframe.create-pod", toolbar_ids)
 
         # Check component models registered
         self.assertIn("org.setuav.core:lifting-surface", api._component_models)
@@ -34,6 +36,8 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertIn("org.setuav.core:control-surface", api._component_models)
         self.assertIn("org.setuav.core:root-fairing", api._component_models)
         self.assertIn("org.setuav.core:winglet", api._component_models)
+        self.assertIn("org.setuav.core:boom", api._component_models)
+        self.assertIn("org.setuav.core:pod", api._component_models)
 
         # Check component editors registered
         self.assertIn("org.setuav.core:lifting-surface", api._component_editors)
@@ -41,6 +45,8 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertIn("org.setuav.core:control-surface", api._component_editors)
         self.assertIn("org.setuav.core:root-fairing", api._component_editors)
         self.assertIn("org.setuav.core:winglet", api._component_editors)
+        self.assertIn("org.setuav.core:boom", api._component_editors)
+        self.assertIn("org.setuav.core:pod", api._component_editors)
         self.assertEqual(
             api.subpart_types,
             {
@@ -63,9 +69,17 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertIn("org.setuav.core:control-surface", api._component_icons)
         self.assertIn("org.setuav.core:root-fairing", api._component_icons)
         self.assertIn("org.setuav.core:winglet", api._component_icons)
+        self.assertIn("org.setuav.core:boom", api._component_icons)
+        self.assertIn("org.setuav.core:pod", api._component_icons)
 
         # Check settings page registered
         self.assertIn("airframe_design.settings.editor", api._settings_pages)
+
+        # Check attachment anchors registered
+        self.assertIsNotNone(api.attachment_anchor("wing_surface"))
+        self.assertIsNotNone(api.attachment_anchor("fuselage_tail"))
+        self.assertIsNotNone(api.attachment_anchor("boom_station"))
+        self.assertIsNotNone(api.attachment_anchor("between_booms"))
 
         # 2. Deactivate
         plugin.deactivate(api)
@@ -77,12 +91,16 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertNotIn("org.setuav.core:control-surface", api._component_models)
         self.assertNotIn("org.setuav.core:root-fairing", api._component_models)
         self.assertNotIn("org.setuav.core:winglet", api._component_models)
+        self.assertNotIn("org.setuav.core:boom", api._component_models)
+        self.assertNotIn("org.setuav.core:pod", api._component_models)
 
         self.assertNotIn("org.setuav.core:lifting-surface", api._component_editors)
         self.assertNotIn("org.setuav.core:fuselage", api._component_editors)
         self.assertNotIn("org.setuav.core:control-surface", api._component_editors)
         self.assertNotIn("org.setuav.core:root-fairing", api._component_editors)
         self.assertNotIn("org.setuav.core:winglet", api._component_editors)
+        self.assertNotIn("org.setuav.core:boom", api._component_editors)
+        self.assertNotIn("org.setuav.core:pod", api._component_editors)
         self.assertEqual(api.subpart_types, frozenset())
 
         self.assertNotIn("org.setuav.core:lifting-surface", api._component_icons)
@@ -90,8 +108,14 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertNotIn("org.setuav.core:control-surface", api._component_icons)
         self.assertNotIn("org.setuav.core:root-fairing", api._component_icons)
         self.assertNotIn("org.setuav.core:winglet", api._component_icons)
+        self.assertNotIn("org.setuav.core:boom", api._component_icons)
+        self.assertNotIn("org.setuav.core:pod", api._component_icons)
 
         self.assertNotIn("airframe_design.settings.editor", api._settings_pages)
+        self.assertIsNone(api.attachment_anchor("wing_surface"))
+        self.assertIsNone(api.attachment_anchor("fuselage_tail"))
+        self.assertIsNone(api.attachment_anchor("boom_station"))
+        self.assertIsNone(api.attachment_anchor("between_booms"))
 
     def test_plugin_manager_toggle_airframe_design_plugin(self) -> None:
         from setuav_studio.plugin.manager import PluginManager

@@ -26,6 +26,7 @@ COLORS = {
     "l": (0xA6, 0xDA, 0xFF),  # motor light blue
     "s": (0xE6, 0xC8, 0x8C),  # propeller sand
     "o": (0xFF, 0xA0, 0x40),  # folder orange
+    "p": (0xFF, 0xB8, 0x6B),  # pod light orange
     "u": (0xE8, 0xC8, 0x6A),  # point mass light gold
     "x": (0xFF, 0xFF, 0xFF),  # paper white
     "t": (0x00, 0xD1, 0xD1),  # spar tube cyan, as in the 3D view
@@ -320,6 +321,31 @@ def icon_geometry_add_winglet():
             ]
         )
     sc.loft(rings, "a")
+    return sc
+
+
+def icon_geometry_add_boom():
+    """Simple single-color hollow structural boom tube."""
+    sc = Scene((("z", -18),), body="f")
+    tube(sc, 0.30, 0.19, 3.2, "f", n=36)
+    return sc
+
+
+def icon_geometry_add_pod():
+    """Slim single-color light-orange pod with a flat circular front face toward the viewer."""
+    sc = Scene((("z", -18),), body="p")
+    n = 36
+    stations_y = [
+        (0.00, 0.04),
+        (0.38, 0.19),
+        (0.85, 0.33),
+        (1.40, 0.41),
+        (2.05, 0.42),
+        (2.55, 0.39),
+        (2.90, 0.34),
+    ]
+    body_rings = [ring((0, y, 0), "y", r, n)[::-1] for y, r in stations_y]
+    sc.loft(body_rings, "p", caps=(True, True), layer=0)
     return sc
 
 
