@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 
@@ -13,6 +14,9 @@ def format_engineering_value(val: Any, decimals: int | None = 2) -> str:
         f_val = float(val)
     except (ValueError, TypeError):
         return str(val)
+
+    if not math.isfinite(f_val):
+        return str(f_val)
 
     effective_decimals = 2 if decimals is None else decimals
     rounded = round(f_val, effective_decimals)

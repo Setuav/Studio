@@ -230,3 +230,13 @@ def test_display_decimals_carry_the_field_precision_into_the_display_unit() -> N
 
     assert manager.display_decimals("mass", 1) == 1
     assert manager.format_value(0.75, None, 2) == "0.75"
+
+
+def test_format_engineering_value_handles_non_finite_and_negative_zero() -> None:
+    from setuav_studio.units import format_engineering_value
+
+    assert format_engineering_value(-0.0, 2) == "0.0"
+    assert format_engineering_value(-1e-15, 0) == "0"
+    assert format_engineering_value(float("nan"), 2) == "nan"
+    assert format_engineering_value(float("inf"), 2) == "inf"
+    assert format_engineering_value(float("-inf"), 0) == "-inf"
