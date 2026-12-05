@@ -80,6 +80,8 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertIsNotNone(api.attachment_anchor("fuselage_tail"))
         self.assertIsNotNone(api.attachment_anchor("boom_station"))
         self.assertIsNotNone(api.attachment_anchor("between_booms"))
+        self.assertIsNotNone(api.attachment_anchor("pod_station"))
+        self.assertIsNotNone(api.attachment_anchor("between_pods"))
 
         # 2. Deactivate
         plugin.deactivate(api)
@@ -116,6 +118,8 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertIsNone(api.attachment_anchor("fuselage_tail"))
         self.assertIsNone(api.attachment_anchor("boom_station"))
         self.assertIsNone(api.attachment_anchor("between_booms"))
+        self.assertIsNone(api.attachment_anchor("pod_station"))
+        self.assertIsNone(api.attachment_anchor("between_pods"))
 
     def test_plugin_manager_toggle_airframe_design_plugin(self) -> None:
         from setuav_studio.plugin.manager import PluginManager

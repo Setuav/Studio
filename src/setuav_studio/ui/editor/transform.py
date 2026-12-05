@@ -292,7 +292,12 @@ class TransformEditor(PropertyTableMixin, QWidget):
         target = components.get(target_id) if target_id else None
         if target is None:
             return ()
-        return self._api.attachment_anchors_for(str(target.get("type") or ""))
+        all_anchors = self._api.attachment_anchors_for(str(target.get("type") or ""))
+        return tuple(
+            anchor
+            for anchor in all_anchors
+            if anchor.available_when is None or anchor.available_when(target)
+        )
 
     def _active_anchor(
         self,
