@@ -3,6 +3,7 @@ import math
 from typing import Any
 
 from .data import LoftGeometry, Section
+from .end_fillet import apply_rolling_end_fillets
 from .transforms import number_field, section_transform, transform_point
 
 SECTION_SAMPLES = 128
@@ -28,23 +29,46 @@ def build_fuselage_geometry(
         values = segment.get("sections")
         if not isinstance(values, list):
             continue
-        sections = tuple(
-            section for value in values if (section := _build_section(value)) is not None
-        )
-        if len(sections) < 2:
+        built = [
+            (value, section)
+            for value in values
+            if isinstance(value, dict) and (section := _build_section(value)) is not None
+        ]
+        if len(built) < 2:
             continue
+        sections = tuple(section for _val, section in built)
         loft = segment.get("loft")
         loft = loft if isinstance(loft, dict) else {}
+        interp = "linear" if loft.get("method") == "ruled" else "smooth"
+        front_r = _section_fillet_radius(built[0][0])
+        rear_r = _section_fillet_radius(built[-1][0])
+        final_sections, final_interp = apply_rolling_end_fillets(
+            sections,
+            interp,
+            front_radius=front_r,
+            rear_radius=rear_r,
+        )
         lofts.append(
             LoftGeometry(
                 component_id=component_id,
                 owner_id=component_id,
-                sections=sections,
-                interpolation="linear" if loft.get("method") == "ruled" else "smooth",
+                sections=final_sections,
+                interpolation=final_interp,
                 station_spacing=10.0,
             )
         )
     return tuple(lofts)
+
+
+def _section_fillet_radius(section: dict[str, Any]) -> float:
+    raw = section.get("fillet_radius")
+    if raw is None:
+        return 0.0
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return 0.0
+    return val if math.isfinite(val) and val > 0.0 else 0.0
 
 
 def _build_section(value: object) -> Section | None:
@@ -628,5 +652,8 @@ def scale_fuselage_geometry(
         profile = section.get("profile")
         if isinstance(profile, dict):
             _scale_profile(profile, scale_y, scale_z, eff_radius)
+
+        if "fillet_radius" in section:
+            _scale_numeric_field(section, "fillet_radius", min(scale_x, eff_radius))
 
     return True
