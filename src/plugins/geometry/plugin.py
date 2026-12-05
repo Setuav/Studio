@@ -327,12 +327,11 @@ def _derive_lifting_surface(
     component: dict[str, Any], components: Mapping[str, dict[str, Any]]
 ) -> None:
     """Build the profiles from the wing's sections, then derive its envelope."""
-    from setuav_studio.utilities.transform import get_local_transform
-
+    from .engine.anchor import effective_wing_y_offset
     from .engine.lifting_surface_layout import derive_profiles
 
     geometry = component["parameters"]["geometry"]
-    (_x, y_offset, _z), _rotation = get_local_transform(component)
+    y_offset = effective_wing_y_offset(component, components)
     derive_profiles(geometry, symmetric=geometry.get("mirror") is True, y_offset=y_offset)
     _sync_lifting_surface_envelope(component, components)
 

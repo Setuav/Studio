@@ -7,6 +7,7 @@ from typing import Any
 from setuav_studio.model import Component
 
 from ..engine.airfoil import airfoil_label
+from ..engine.anchor import effective_wing_y_offset
 from ..engine.lifting_surface_layout import layout_planform
 
 
@@ -164,13 +165,32 @@ class LiftingSurfaceModel(Component):
     def sweep_location(self) -> float:
         return float(self.geometry.get("sweep_location", 0.25))
 
+    def _planform_y_offset(self) -> float:
+        ancestors: dict[str, dict[str, Any]] = {}
+        cur: Component | None = self
+        while cur is not None:
+            comp_id = cur.id
+            if comp_id and comp_id not in ancestors:
+                ancestors[comp_id] = cur.raw_data
+            cur = cur._attach_target_model
+        if self._attach_target_model is not None:
+            return effective_wing_y_offset(self._raw_data, ancestors)
+        raw_anchor = self._raw_data.get("anchor")
+        if isinstance(raw_anchor, dict) and str(raw_anchor.get("type") or "") in (
+            "between_booms",
+            "between_pods",
+        ):
+            offset = raw_anchor.get("offset")
+            return float(offset.get("y", 0.0)) if isinstance(offset, dict) else 0.0
+        return self.y
+
     @property
     def planform_metrics(self) -> dict[str, float]:
         """The planform values the editor's Planform table shows, area in dm²."""
         geometry = self.geometry
         if not isinstance(geometry.get("root"), dict) or not geometry.get("sections"):
             return {}
-        return layout_planform(geometry, symmetric=self.mirror, y_offset=self.y)
+        return layout_planform(geometry, symmetric=self.mirror, y_offset=self._planform_y_offset())
 
     @property
     def planform_area(self) -> float:

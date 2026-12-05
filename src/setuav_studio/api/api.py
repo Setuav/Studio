@@ -1277,7 +1277,9 @@ class StudioAPI:
         target = by_id.get(target_id) if target_id else None
         if target is None or str(target.get("type") or "") != contrib.target_type:
             return
-        base = contrib.resolve(component, target, anchor)
+        if contrib.available_when is not None and not contrib.available_when(target):
+            return
+        base = contrib.resolve(component, target, anchor, by_id)
         if base is None:
             return
 

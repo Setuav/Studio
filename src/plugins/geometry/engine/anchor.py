@@ -1,9 +1,10 @@
 """Parametric attachment anchor definitions and resolution for Airframe Design components.
 
-Contributes three ``AttachmentAnchorContribution`` types to core's Transform editor:
+Contributes ``AttachmentAnchorContribution`` types to core's Transform editor:
 - ``wing_surface`` on ``org.setuav.core:lifting-surface``
 - ``fuselage_tail`` on ``org.setuav.core:fuselage``
-- ``boom_station`` on ``org.setuav.core:boom``
+- ``boom_station`` and ``between_booms`` (bilateral only) on ``org.setuav.core:boom``
+- ``pod_station`` and ``between_pods`` (bilateral only) on ``org.setuav.core:pod``
 
 Each resolver returns the anchor base point ``(x, y, z)`` in the target component's local
 frame. Core adds ``anchor.offset`` (edited in Transform's Offset X/Y/Z row) and writes the
@@ -23,7 +24,7 @@ from .boom_geometry import boom_parameters
 from .lifting_surface_cuts import profile_span_context
 from .lifting_surface_geometry import _apply_shaping, _interpolate_station_props
 from .lifting_surface_math import interp_branch_z, split_airfoil_upper_lower
-from .pod_geometry import pod_half_height_z
+from .pod_geometry import pod_half_height_z, pod_segment
 from .transforms import section_transform, transform_point
 
 _LIFTING_SURFACE_TYPE: Final = "org.setuav.core:lifting-surface"
@@ -34,6 +35,8 @@ _POD_TYPE: Final = "org.setuav.core:pod"
 WING_ANCHOR_SIDES: Final = ("upper", "mid", "lower")
 WING_CHORD_REFS: Final = ("leading_edge", "chord_fraction", "trailing_edge")
 WING_SPAN_MODES: Final = ("fraction", "length")
+BRIDGE_CHORD_ALIGNS: Final = ("leading_edge", "mid_chord", "trailing_edge")
+_BRIDGE_ANCHOR_TYPES: Final = frozenset({"between_booms", "between_pods"})
 
 _SPAN_MODE_OPTIONS: Final = (
     ("fraction", "Fraction"),
@@ -57,6 +60,12 @@ _SPAN_FIT_OPTIONS: Final = (
     ("manual", "Manual"),
 )
 
+_CHORD_ALIGN_OPTIONS: Final = (
+    ("leading_edge", "Leading Edge"),
+    ("mid_chord", "Mid Chord"),
+    ("trailing_edge", "Trailing Edge"),
+)
+
 
 def _finite(label: str, value: object, default: float = 0.0) -> float:
     if value is None:
@@ -69,7 +78,9 @@ def _finite(label: str, value: object, default: float = 0.0) -> float:
     return num
 
 
-def _offset_dict(offset: tuple[float, float, float] | Mapping[str, Any] | None) -> dict[str, float]:
+def _offset_dict(
+    offset: tuple[float, float, float] | Mapping[str, Any] | None,
+) -> dict[str, float]:
     if offset is None:
         return {"x": 0.0, "y": 0.0, "z": 0.0}
     if isinstance(offset, Mapping):
@@ -79,6 +90,57 @@ def _offset_dict(offset: tuple[float, float, float] | Mapping[str, Any] | None) 
             "z": float(offset.get("z", 0.0)),
         }
     return {"x": float(offset[0]), "y": float(offset[1]), "z": float(offset[2])}
+
+
+def _is_mirrored_target(target: Mapping[str, Any]) -> bool:
+    params = target.get("parameters")
+    geom = params.get("geometry") if isinstance(params, Mapping) else None
+    return bool(isinstance(geom, Mapping) and geom.get("mirror") is True)
+
+
+def mirror_plane_y_offset(
+    component: Mapping[str, Any],
+    components: Mapping[str, Mapping[str, Any]],
+) -> float:
+    """Return ``component``'s Y coordinate relative to its outermost bilateral mirror plane."""
+    chain: list[Mapping[str, Any]] = [component]
+    seen = {str(component.get("id") or "")}
+    cur = component
+    while True:
+        parent_id = str(cur.get("attach_to") or "")
+        if not parent_id or parent_id in seen:
+            break
+        parent = components.get(parent_id)
+        if parent is None or not _is_mirrored_target(parent):
+            break
+        seen.add(parent_id)
+        chain.append(parent)
+        cur = parent
+
+    total_y = 0.0
+    for node in chain:
+        tf = node.get("transform")
+        pos = tf.get("position") if isinstance(tf, Mapping) else None
+        if isinstance(pos, Mapping):
+            total_y += float(pos.get("y", 0.0))
+    return total_y
+
+
+def effective_wing_y_offset(
+    component: Mapping[str, Any],
+    components: Mapping[str, Mapping[str, Any]],
+) -> float:
+    """Return the root Y offset for lifting-surface planform calculations.
+
+    Components bridged between twin booms or pods sit at centerline in world/mirror-plane
+    coordinates even though their local Y relative to the boom/pod is ``-half_spacing``.
+    """
+    anchor = component.get("anchor")
+    if isinstance(anchor, Mapping) and str(anchor.get("type") or "") in _BRIDGE_ANCHOR_TYPES:
+        return mirror_plane_y_offset(component, components)
+    tf = component.get("transform")
+    pos = tf.get("position") if isinstance(tf, Mapping) else None
+    return float(pos.get("y", 0.0)) if isinstance(pos, Mapping) else 0.0
 
 
 def new_wing_surface_anchor(
@@ -143,14 +205,50 @@ def new_between_booms_anchor(
     fraction: float = 1.0,
     fit_span: str = "auto",
     overhang: float = 0.0,
+    chord_align: str = "leading_edge",
     offset: tuple[float, float, float] | Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return a canonical ``between_booms`` anchor payload (bridges twin booms at y = 0)."""
+    align = chord_align if chord_align in BRIDGE_CHORD_ALIGNS else "leading_edge"
     return {
         "type": "between_booms",
         "fraction": max(0.0, min(1.0, float(fraction))),
         "fit_span": "auto" if fit_span == "auto" else "manual",
         "overhang": float(overhang),
+        "chord_align": align,
+        "offset": _offset_dict(offset),
+    }
+
+
+def new_pod_station_anchor(
+    *,
+    fraction: float = 0.5,
+    offset: tuple[float, float, float] | Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return a canonical ``pod_station`` anchor payload."""
+    return {
+        "type": "pod_station",
+        "fraction": max(0.0, min(1.0, float(fraction))),
+        "offset": _offset_dict(offset),
+    }
+
+
+def new_between_pods_anchor(
+    *,
+    fraction: float = 0.5,
+    fit_span: str = "auto",
+    overhang: float = 0.0,
+    chord_align: str = "leading_edge",
+    offset: tuple[float, float, float] | Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return a canonical ``between_pods`` anchor payload (bridges twin pods at y = 0)."""
+    align = chord_align if chord_align in BRIDGE_CHORD_ALIGNS else "leading_edge"
+    return {
+        "type": "between_pods",
+        "fraction": max(0.0, min(1.0, float(fraction))),
+        "fit_span": "auto" if fit_span == "auto" else "manual",
+        "overhang": float(overhang),
+        "chord_align": align,
         "offset": _offset_dict(offset),
     }
 
@@ -177,6 +275,7 @@ def resolve_wing_surface_base(
     component: Mapping[str, Any],
     wing: Mapping[str, Any],
     anchor: Mapping[str, Any],
+    _components: Mapping[str, dict[str, Any]] | None = None,
 ) -> tuple[float, float, float] | None:
     """Resolve the base ``(x, y, z)`` point on a wing station in the wing's local frame."""
     params = wing.get("parameters")
@@ -249,6 +348,7 @@ def resolve_fuselage_tail_base(
     _component: Mapping[str, Any],
     fuselage: Mapping[str, Any],
     _anchor: Mapping[str, Any],
+    _components: Mapping[str, dict[str, Any]] | None = None,
 ) -> tuple[float, float, float] | None:
     """Resolve the aftmost fuselage cross-section center in the fuselage's local frame."""
     params = fuselage.get("parameters")
@@ -283,20 +383,69 @@ def resolve_fuselage_tail_base(
     return (round(aft_pos[0], 3), round(aft_pos[1], 3), round(aft_pos[2], 3))
 
 
-def resolve_boom_station_base(
-    _component: Mapping[str, Any],
-    boom: Mapping[str, Any],
-    anchor: Mapping[str, Any],
-) -> tuple[float, float, float] | None:
-    """Resolve a point along a boom's axis in the boom's local frame."""
+def _boom_station_x(boom: Mapping[str, Any], anchor: Mapping[str, Any]) -> float | None:
     params = boom.get("parameters")
     geom = params.get("geometry") if isinstance(params, Mapping) else None
     if not isinstance(geom, Mapping):
         return None
     bp = boom_parameters(geom)
     fraction = max(0.0, min(1.0, _finite("fraction", anchor.get("fraction"), 1.0)))
-    x_pos = -bp.forward_extension + fraction * bp.length
-    return (round(x_pos, 3), 0.0, 0.0)
+    return -bp.forward_extension + fraction * bp.length
+
+
+def _pod_station_xyz(
+    pod: Mapping[str, Any], anchor: Mapping[str, Any]
+) -> tuple[float, float, float] | None:
+    params = pod.get("parameters")
+    geom = params.get("geometry") if isinstance(params, Mapping) else None
+    if not isinstance(geom, Mapping):
+        return None
+    seg = pod_segment(geom)
+    secs = [s for s in seg["sections"] if isinstance(s, Mapping)]
+    if not secs:
+        return None
+    pts: list[tuple[float, float, float]] = []
+    for sec in secs:
+        pos = sec.get("position")
+        if isinstance(pos, Mapping):
+            pts.append(
+                (float(pos.get("x", 0.0)), float(pos.get("y", 0.0)), float(pos.get("z", 0.0)))
+            )
+    if not pts:
+        return None
+    pts.sort(key=lambda p: p[0])
+    x_min, x_max = pts[0][0], pts[-1][0]
+    fraction = max(0.0, min(1.0, _finite("fraction", anchor.get("fraction"), 0.5)))
+    xq = x_min + fraction * (x_max - x_min)
+    for idx in range(len(pts) - 1):
+        p0, p1 = pts[idx], pts[idx + 1]
+        if p0[0] <= xq <= p1[0]:
+            dx = p1[0] - p0[0]
+            u = (xq - p0[0]) / dx if dx > 1e-9 else 0.0
+            return (xq, p0[1] + u * (p1[1] - p0[1]), p0[2] + u * (p1[2] - p0[2]))
+    return pts[-1]
+
+
+def resolve_boom_station_base(
+    _component: Mapping[str, Any],
+    boom: Mapping[str, Any],
+    anchor: Mapping[str, Any],
+    _components: Mapping[str, dict[str, Any]] | None = None,
+) -> tuple[float, float, float] | None:
+    """Resolve a point along a boom's axis in the boom's local frame."""
+    x_pos = _boom_station_x(boom, anchor)
+    return (round(x_pos, 3), 0.0, 0.0) if x_pos is not None else None
+
+
+def resolve_pod_station_base(
+    _component: Mapping[str, Any],
+    pod: Mapping[str, Any],
+    anchor: Mapping[str, Any],
+    _components: Mapping[str, dict[str, Any]] | None = None,
+) -> tuple[float, float, float] | None:
+    """Resolve a point along a pod's centerline in the pod's local frame."""
+    pt = _pod_station_xyz(pod, anchor)
+    return (round(pt[0], 3), round(pt[1], 3), round(pt[2], 3)) if pt is not None else None
 
 
 def _fit_wing_semi_span(wing_geom: dict[str, Any], target_semi_span: float) -> None:
@@ -320,12 +469,12 @@ def _fit_wing_semi_span(wing_geom: dict[str, Any], target_semi_span: float) -> N
         planform["span"] = round(target_semi_span * factor, 3)
 
 
-def _wing_le_xz_at_y(wing_geom: Mapping[str, Any], target_y: float) -> tuple[float, float]:
-    """Return leading-edge ``(x, z)`` of a lifting surface at span distance ``target_y >= 0``."""
+def _wing_station_at_y(wing_geom: Mapping[str, Any], target_y: float) -> tuple[float, float, float]:
+    """Return ``(x_le, z, chord)`` of a lifting surface at span distance ``target_y >= 0``."""
     sections = wing_geom.get("sections")
     root = wing_geom.get("root")
     if not isinstance(sections, list) or not sections or not isinstance(root, Mapping):
-        return (0.0, 0.0)
+        return (0.0, 0.0, 0.0)
     sweep_loc = float(wing_geom.get("sweep_location", 0.25))
     chord = float(root.get("chord", 0.0))
     x = 0.0
@@ -345,34 +494,26 @@ def _wing_le_xz_at_y(wing_geom: Mapping[str, Any], target_y: float) -> tuple[flo
         dz = span * math.tan(math.radians(float(sec.get("dihedral", 0.0))))
         if y + span >= target_y - 1e-6:
             frac = max(0.0, min(1.0, (target_y - y) / span))
-            return (x + dx * frac, z + dz * frac)
+            return (x + dx * frac, z + dz * frac, chord + (tip_chord - chord) * frac)
         x += dx
         y += span
         z += dz
         chord = tip_chord
-    return (x, z)
+    return (x, z, chord)
 
 
-def resolve_between_booms_base(
+def _resolve_between_pair(
     component: Mapping[str, Any],
-    boom: Mapping[str, Any],
+    target: Mapping[str, Any],
     anchor: Mapping[str, Any],
-) -> tuple[float, float, float] | None:
-    """Resolve centerline bridge position between twin booms, fitting H-tail / inverted V-tail."""
-    params = boom.get("parameters")
-    geom = params.get("geometry") if isinstance(params, Mapping) else None
-    if not isinstance(geom, Mapping):
-        return None
-    bp = boom_parameters(geom)
-    fraction = max(0.0, min(1.0, _finite("fraction", anchor.get("fraction"), 1.0)))
-    x_station = -bp.forward_extension + fraction * bp.length
+    components: Mapping[str, dict[str, Any]] | None,
+    station_x: float,
+    station_z: float = 0.0,
+) -> tuple[float, float, float]:
+    pair_y = mirror_plane_y_offset(target, components or {})
+    half_spacing = abs(pair_y)
 
-    tf = boom.get("transform")
-    pos = tf.get("position") if isinstance(tf, Mapping) else None
-    boom_y = float(pos.get("y", 0.0)) if isinstance(pos, Mapping) else 0.0
-    half_spacing = abs(boom_y)
-
-    x_comp = 0.0
+    x_align = 0.0
     z_comp = 0.0
     if component.get("type") == _LIFTING_SURFACE_TYPE:
         c_params = component.get("parameters")
@@ -384,46 +525,46 @@ def resolve_between_booms_base(
                 target_semi = max(10.0, half_spacing + overhang)
                 _fit_wing_semi_span(wing_geom, target_semi)
             if half_spacing > 1e-3:
-                x_comp, z_comp = _wing_le_xz_at_y(wing_geom, half_spacing)
+                x_le, z_comp, chord = _wing_station_at_y(wing_geom, half_spacing)
+                align = str(anchor.get("chord_align") or "leading_edge")
+                if align == "trailing_edge":
+                    x_align = x_le + chord
+                elif align == "mid_chord":
+                    x_align = x_le + 0.5 * chord
+                else:
+                    x_align = x_le
 
-    return (round(x_station - x_comp, 3), round(-boom_y, 3), round(-z_comp, 3))
+    return (
+        round(station_x - x_align, 3),
+        round(-pair_y, 3),
+        round(station_z - z_comp, 3),
+    )
 
 
-def _between_booms_fields(anchor: Mapping[str, Any]) -> tuple[ParameterField, ...]:
-    fit_span = str(anchor.get("fit_span") or "auto")
-    fields: list[ParameterField] = [
-        ParameterField(
-            key="fraction",
-            label="Boom Fraction",
-            default=1.0,
-            min_value=0.0,
-            max_value=1.0,
-            step=0.05,
-            decimals=2,
-        ),
-        ParameterField(
-            key="fit_span",
-            label="Span Fit",
-            field_type=str,
-            default="auto",
-            options=_SPAN_FIT_OPTIONS,
-        ),
-    ]
-    if fit_span == "auto":
-        fields.append(
-            ParameterField(
-                key="overhang",
-                label="Overhang",
-                unit="mm",
-                quantity="length",
-                default=0.0,
-                min_value=-5000.0,
-                max_value=10000.0,
-                step=5.0,
-                decimals=1,
-            )
-        )
-    return tuple(fields)
+def resolve_between_booms_base(
+    component: Mapping[str, Any],
+    boom: Mapping[str, Any],
+    anchor: Mapping[str, Any],
+    components: Mapping[str, dict[str, Any]] | None = None,
+) -> tuple[float, float, float] | None:
+    """Resolve centerline bridge position between twin booms, fitting H-tail / inverted V-tail."""
+    x_station = _boom_station_x(boom, anchor)
+    if x_station is None:
+        return None
+    return _resolve_between_pair(component, boom, anchor, components, x_station)
+
+
+def resolve_between_pods_base(
+    component: Mapping[str, Any],
+    pod: Mapping[str, Any],
+    anchor: Mapping[str, Any],
+    components: Mapping[str, dict[str, Any]] | None = None,
+) -> tuple[float, float, float] | None:
+    """Resolve centerline bridge position between twin pods, fitting H-tail / inverted V-tail."""
+    pt = _pod_station_xyz(pod, anchor)
+    if pt is None:
+        return None
+    return _resolve_between_pair(component, pod, anchor, components, pt[0], pt[2])
 
 
 def _wing_surface_fields(anchor: Mapping[str, Any]) -> tuple[ParameterField, ...]:
@@ -498,6 +639,57 @@ def _wing_surface_fields(anchor: Mapping[str, Any]) -> tuple[ParameterField, ...
     return tuple(fields)
 
 
+def _between_pair_fields(
+    anchor: Mapping[str, Any],
+    *,
+    fraction_label: str,
+    default_fraction: float,
+) -> tuple[ParameterField, ...]:
+    fit_span = str(anchor.get("fit_span") or "auto")
+    fields: list[ParameterField] = [
+        ParameterField(
+            key="fraction",
+            label=fraction_label,
+            default=default_fraction,
+            min_value=0.0,
+            max_value=1.0,
+            step=0.05,
+            decimals=2,
+        ),
+        ParameterField(
+            key="fit_span",
+            label="Span Fit",
+            field_type=str,
+            default="auto",
+            options=_SPAN_FIT_OPTIONS,
+        ),
+    ]
+    if fit_span == "auto":
+        fields.append(
+            ParameterField(
+                key="overhang",
+                label="Overhang",
+                unit="mm",
+                quantity="length",
+                default=0.0,
+                min_value=-5000.0,
+                max_value=10000.0,
+                step=5.0,
+                decimals=1,
+            )
+        )
+    fields.append(
+        ParameterField(
+            key="chord_align",
+            label="Chord Align",
+            field_type=str,
+            default="leading_edge",
+            options=_CHORD_ALIGN_OPTIONS,
+        )
+    )
+    return tuple(fields)
+
+
 def _on_wing_surface_field_changed(anchor: dict[str, Any], key: str, value: Any) -> None:
     if key != "chord_ref":
         return
@@ -551,9 +743,41 @@ def airframe_anchor_contributions() -> tuple[AttachmentAnchorContribution, ...]:
             id="between_booms",
             name="Between Booms",
             target_type=_BOOM_TYPE,
-            fields=_between_booms_fields,
+            fields=lambda anchor: _between_pair_fields(
+                anchor, fraction_label="Boom Fraction", default_fraction=1.0
+            ),
             create_default=new_between_booms_anchor,
             resolve=resolve_between_booms_base,
+            available_when=_is_mirrored_target,
+        ),
+        AttachmentAnchorContribution(
+            id="pod_station",
+            name="Pod Station",
+            target_type=_POD_TYPE,
+            fields=(
+                ParameterField(
+                    key="fraction",
+                    label="Pod Fraction",
+                    default=0.5,
+                    min_value=0.0,
+                    max_value=1.0,
+                    step=0.05,
+                    decimals=2,
+                ),
+            ),
+            create_default=new_pod_station_anchor,
+            resolve=resolve_pod_station_base,
+        ),
+        AttachmentAnchorContribution(
+            id="between_pods",
+            name="Between Pods",
+            target_type=_POD_TYPE,
+            fields=lambda anchor: _between_pair_fields(
+                anchor, fraction_label="Pod Fraction", default_fraction=0.5
+            ),
+            create_default=new_between_pods_anchor,
+            resolve=resolve_between_pods_base,
+            available_when=_is_mirrored_target,
         ),
     )
 
@@ -576,9 +800,7 @@ def resolve_symmetry(
     elif sym == "auto":
         parent_id = str(component.get("attach_to") or "")
         parent = components.get(parent_id) if parent_id else None
-        parent_params = parent.get("parameters") if isinstance(parent, Mapping) else None
-        parent_geom = parent_params.get("geometry") if isinstance(parent_params, Mapping) else None
-        mirror = bool(isinstance(parent_geom, Mapping) and parent_geom.get("mirror") is True)
+        mirror = bool(parent is not None and _is_mirrored_target(parent))
     else:
         return bool(geom.get("mirror", False))
 
@@ -587,18 +809,25 @@ def resolve_symmetry(
 
 
 __all__ = [
+    "BRIDGE_CHORD_ALIGNS",
     "WING_ANCHOR_SIDES",
     "WING_CHORD_REFS",
     "WING_SPAN_MODES",
     "airframe_anchor_contributions",
     "component_half_height_z",
+    "effective_wing_y_offset",
+    "mirror_plane_y_offset",
     "new_between_booms_anchor",
+    "new_between_pods_anchor",
     "new_boom_station_anchor",
     "new_fuselage_tail_anchor",
+    "new_pod_station_anchor",
     "new_wing_surface_anchor",
     "resolve_between_booms_base",
+    "resolve_between_pods_base",
     "resolve_boom_station_base",
     "resolve_fuselage_tail_base",
+    "resolve_pod_station_base",
     "resolve_symmetry",
     "resolve_wing_surface_base",
 ]

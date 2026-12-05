@@ -8,6 +8,7 @@ from setuav_studio.model.expression import get_expression, set_expression
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.utilities.transform import get_local_transform
 
+from ...engine.anchor import effective_wing_y_offset
 from ...engine.lifting_surface_driver_solver import PLANFORM_PARAM_KEYS
 from ...engine.lifting_surface_layout import (
     layout_planform,
@@ -158,6 +159,14 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
         return self._geometry().get("mirror") is True
 
     def _y_offset(self) -> float:
+        project = self._api.project
+        if project is not None and isinstance(project.data.get("components"), list):
+            components = {
+                str(c["id"]): c
+                for c in project.data["components"]
+                if isinstance(c, dict) and c.get("id")
+            }
+            return effective_wing_y_offset(self._component, components)
         (_x, y_offset, _z), _rotation = get_local_transform(self._component)
         return y_offset
 

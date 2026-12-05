@@ -251,7 +251,12 @@ class ComponentMenuItemContribution:
 #: envelope, given the component and every component of the project by id.
 ComponentDeriver = Callable[[dict[str, Any], Mapping[str, dict[str, Any]]], None]
 AnchorResolver = Callable[
-    [Mapping[str, Any], Mapping[str, Any], Mapping[str, Any]],
+    [
+        Mapping[str, Any],
+        Mapping[str, Any],
+        Mapping[str, Any],
+        Mapping[str, dict[str, Any]],
+    ],
     tuple[float, float, float] | None,
 ]
 
@@ -273,6 +278,7 @@ class AttachmentAnchorContribution:
     create_default: Callable[[], dict[str, Any]]
     resolve: AnchorResolver
     on_field_changed: Callable[[dict[str, Any], str, Any], None] | None = None
+    available_when: Callable[[Mapping[str, Any]], bool] | None = None
 
 
 #: Callback that contributes virtual nodes beneath a component.

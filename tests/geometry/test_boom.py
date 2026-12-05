@@ -561,6 +561,226 @@ class BoomTests(unittest.TestCase):
             prop.deactivate(api)
             airframe.deactivate(api)
 
+    def test_anchor_properties_exposed_to_formulas_and_symbols(self) -> None:
+        from setuav_studio.model.symbol import get_available_symbols_metadata
+
+        api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        plugin.activate(api)
+        try:
+            project = ProjectDocument(
+                Path("anchor-formula.json"),
+                "json",
+                {"components": [], "assemblies": []},
+            )
+            api._host.set_project(project)
+            assert plugin._creation_controller is not None
+            plugin._creation_controller.add_lifting_surface()
+            plugin._creation_controller.add_boom()
+            plugin._creation_controller.add_pod()
+
+            boom = project.get_component("boom")
+            pod = project.get_component("pod")
+            assert boom is not None and pod is not None
+
+            # Verify anchor properties appear in project symbols for autocomplete & formula dialog.
+            symbols = get_available_symbols_metadata(project.data, api=api)
+            boom_entry = next(c for c in symbols["components"] if c["id"] == "boom")
+            exprs = {p["expression"] for p in boom_entry["properties"]}
+            self.assertIn("boom.anchor.eta", exprs)
+            self.assertIn("boom.anchor.chord_fraction", exprs)
+            self.assertIn("boom.anchor.span_position", exprs)
+            self.assertIn("boom.anchor.offset.x", exprs)
+
+            # Bind pod's Span Fraction to =boom.anchor.eta via TransformEditor and change boom's eta.
+            pod_tf = TransformEditor(api, pod)
+            wing_contrib = api.attachment_anchor("wing_surface")
+            assert wing_contrib is not None
+            fields = (
+                wing_contrib.fields(pod["anchor"])
+                if callable(wing_contrib.fields)
+                else wing_contrib.fields
+            )
+            eta_field = next(f for f in fields if f.key == "eta")
+            pod_tf._on_anchor_numeric_changed(wing_contrib, eta_field, "=boom.anchor.eta")
+            self.assertAlmostEqual(pod["anchor"]["eta"], 0.35)
+            self.assertEqual(get_expression(pod["anchor"], "eta"), "=boom.anchor.eta")
+
+            # Moving boom's eta to 0.6 automatically pulls pod's eta and Y position along!
+            boom_tf = TransformEditor(api, boom)
+            boom_tf._on_anchor_numeric_changed(wing_contrib, eta_field, "0.6")
+            self.assertAlmostEqual(pod["anchor"]["eta"], 0.6, places=4)
+            self.assertAlmostEqual(pod["transform"]["position"]["y"], 300.0, delta=1.0)
+        finally:
+            plugin.deactivate(api)
+
+    def test_pod_station_between_pods_chord_align_and_planform_span(self) -> None:
+        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
+        from plugins.geometry.engine.anchor import (
+            new_between_pods_anchor,
+            new_boom_station_anchor,
+            new_pod_station_anchor,
+        )
+
+        api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        plugin.activate(api)
+        try:
+            project = ProjectDocument(
+                Path("between-pods.json"),
+                "json",
+                {"components": [], "assemblies": []},
+            )
+            api._host.set_project(project)
+            assert plugin._creation_controller is not None
+            plugin._creation_controller.add_lifting_surface()
+            plugin._creation_controller.add_boom()
+            plugin._creation_controller.add_pod()
+            plugin._creation_controller.add_lifting_surface()
+
+            boom = project.get_component("boom")
+            pod = project.get_component("pod")
+            vtail = project.get_component("lifting-surface-2")
+            assert boom is not None and pod is not None and vtail is not None
+
+            # Attach pod to boom tail via boom_station (inherits mirror=True via symmetry='auto').
+            pod["attach_to"] = boom["id"]
+            pod["anchor"] = new_boom_station_anchor(fraction=1.0)
+            api.derive_components()
+            self.assertIs(pod["parameters"]["geometry"]["mirror"], True)
+            boom_y = float(boom["transform"]["position"]["y"])
+            self.assertAlmostEqual(boom_y, 175.0, delta=1.0)
+
+            # Pod Station places a component at 0 / 0.5 / 1.0 of pod length.
+            fin = {
+                "kind": "component",
+                "id": "pod-fin",
+                "name": "Pod Fin",
+                "type": "org.setuav.core:generic",
+                "attach_to": pod["id"],
+                "anchor": new_pod_station_anchor(fraction=0.0),
+                "mass": 10.0,
+                "transform": {"position": {"x": 0.0, "y": 0.0, "z": 0.0}, "rotation": {}},
+                "parameters": {},
+            }
+            project.data["components"].append(fin)
+            api.derive_components()
+            x0 = float(fin["transform"]["position"]["x"])
+            fin["anchor"]["fraction"] = 0.5
+            api.derive_components()
+            x_mid = float(fin["transform"]["position"]["x"])
+            fin["anchor"]["fraction"] = 1.0
+            api.derive_components()
+            x1 = float(fin["transform"]["position"]["x"])
+            self.assertGreater(x1, x_mid)
+            self.assertGreater(x_mid, x0)
+            self.assertAlmostEqual(x_mid, 0.5 * (x0 + x1), delta=0.5)
+
+            # Bridge V-Tail between twin pods (Boom -> Pod -> V-Tail): resolves half_spacing through ancestor Boom!
+            vtail["attach_to"] = pod["id"]
+            vtail["anchor"] = new_between_pods_anchor(
+                fraction=0.5,
+                fit_span="auto",
+                overhang=0.0,
+                chord_align="leading_edge",
+            )
+            vtail["parameters"]["geometry"]["sections"][0]["dihedral"] = -35.0
+            vtail["parameters"]["geometry"]["planform"]["dihedral"] = -35.0
+            api.derive_components()
+
+            self.assertAlmostEqual(vtail["transform"]["position"]["y"], -boom_y, delta=0.5)
+            self.assertAlmostEqual(
+                vtail["parameters"]["geometry"]["sections"][0]["span"], boom_y, delta=0.5
+            )
+            # Planform Span must equal 2 * boom_y (350 mm), NOT doubled to 700 mm!
+            expected_span = 2.0 * boom_y
+            root_chord = float(vtail["parameters"]["geometry"]["root"]["chord"])
+            tip_chord = float(vtail["parameters"]["geometry"]["sections"][0]["tip"]["chord"])
+            expected_area_dm2 = 0.5 * (root_chord + tip_chord) * expected_span / 10000.0
+
+            editor = LiftingSurfaceEditor(api, vtail)
+            self.assertAlmostEqual(editor._y_offset(), 0.0, delta=0.1)
+            self.assertAlmostEqual(
+                editor.planform_table._current_values["span"], expected_span, delta=1.0
+            )
+            self.assertAlmostEqual(
+                editor.planform_table._current_values["area"], expected_area_dm2, delta=0.1
+            )
+
+            scope = project.get_scope(api=api)
+            vtail_model = scope["lifting_surface_2"]
+            self.assertAlmostEqual(vtail_model.span, expected_span, delta=1.0)
+            self.assertAlmostEqual(vtail_model.area, expected_area_dm2, delta=0.1)
+
+            # Chord Align shifts V-Tail along pod axis by 0, -0.5 * tip_chord, -tip_chord!
+            x_le = float(vtail["transform"]["position"]["x"])
+            vtail["anchor"]["chord_align"] = "mid_chord"
+            api.derive_components()
+            x_mid_c = float(vtail["transform"]["position"]["x"])
+            self.assertAlmostEqual(x_mid_c, x_le - 0.5 * tip_chord, delta=0.5)
+
+            vtail["anchor"]["chord_align"] = "trailing_edge"
+            api.derive_components()
+            x_te = float(vtail["transform"]["position"]["x"])
+            self.assertAlmostEqual(x_te, x_le - tip_chord, delta=0.5)
+        finally:
+            plugin.deactivate(api)
+
+    def test_between_anchors_hidden_when_target_not_mirrored(self) -> None:
+        api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        plugin.activate(api)
+        try:
+            project = ProjectDocument(
+                Path("mirror-anchors.json"),
+                "json",
+                {"components": [], "assemblies": []},
+            )
+            api._host.set_project(project)
+            assert plugin._creation_controller is not None
+            plugin._creation_controller.add_lifting_surface()
+            plugin._creation_controller.add_boom()
+            plugin._creation_controller.add_pod()
+            plugin._creation_controller.add_lifting_surface()
+
+            boom = project.get_component("boom")
+            pod = project.get_component("pod")
+            tail = project.get_component("lifting-surface-2")
+            assert boom is not None and pod is not None and tail is not None
+
+            def anchor_options_for(target_id: str) -> set[str]:
+                tail["attach_to"] = target_id
+                tail.pop("anchor", None)
+                ed = TransformEditor(api, tail)
+                combo = cell_widget(ed.reference_table, 2, 1, QComboBox)
+                return {str(combo.itemData(i)) for i in range(combo.count())}
+
+            # Bilateral boom & pod expose Between Booms / Between Pods.
+            self.assertIs(boom["parameters"]["geometry"]["mirror"], True)
+            self.assertIn("between_booms", anchor_options_for(boom["id"]))
+            self.assertIn("boom_station", anchor_options_for(boom["id"]))
+
+            self.assertIs(pod["parameters"]["geometry"]["mirror"], True)
+            self.assertIn("between_pods", anchor_options_for(pod["id"]))
+            self.assertIn("pod_station", anchor_options_for(pod["id"]))
+
+            # Single (unmirrored) boom & pod hide Between Booms / Between Pods.
+            boom["parameters"]["geometry"]["symmetry"] = "single"
+            pod["parameters"]["geometry"]["symmetry"] = "single"
+            api.derive_components()
+            self.assertIs(boom["parameters"]["geometry"]["mirror"], False)
+            self.assertIs(pod["parameters"]["geometry"]["mirror"], False)
+
+            boom_opts = anchor_options_for(boom["id"])
+            self.assertIn("boom_station", boom_opts)
+            self.assertNotIn("between_booms", boom_opts)
+
+            pod_opts = anchor_options_for(pod["id"])
+            self.assertIn("pod_station", pod_opts)
+            self.assertNotIn("between_pods", pod_opts)
+        finally:
+            plugin.deactivate(api)
+
 
 if __name__ == "__main__":
     unittest.main()
