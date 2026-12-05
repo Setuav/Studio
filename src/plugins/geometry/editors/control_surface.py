@@ -192,16 +192,17 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         )
         layout.addWidget(self.properties_table)
 
-    def _surface_profiles(self) -> list[dict[str, Any]]:
+    def _surface_profiles(self) -> list[dict[str, Any]] | None:
         """The profile stations of the lifting surface the control surface is cut from."""
         project = self._api.project
-        assert project is not None
-        surface = project.get_component(str(self._component["attach_to"]))
-        if surface is None:
-            raise ValueError(
-                f"Control surface {self._component['id']} is not attached to a surface"
-            )
-        return surface["parameters"]["geometry"]["profiles"]
+        attach_to = self._component.get("attach_to")
+        if project is None or not isinstance(attach_to, str) or not attach_to:
+            return None
+        surface = project.get_component(attach_to)
+        if surface is None or surface.get("type") != "org.setuav.core:lifting-surface":
+            return None
+        profiles = surface.get("parameters", {}).get("geometry", {}).get("profiles")
+        return profiles if isinstance(profiles, list) and len(profiles) >= 2 else None
 
     def _load_general(self) -> None:
         name = str(self._component.get("name") or self._component.get("id") or "")
@@ -234,8 +235,13 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         was_loading = self._loading
         self._loading = True
         try:
+            profiles = self._surface_profiles()
+            if profiles is None:
+                self.properties_table.setEnabled(False)
+                return
+            self.properties_table.setEnabled(True)
             geom = self._geometry()
-            metrics = compute_control_surface_metrics(geom, self._surface_profiles())
+            metrics = compute_control_surface_metrics(geom, profiles)
 
             cs_type = str(geom.get("type") or "aileron").lower()
             sizing_mode = read_sizing_mode(geom)
@@ -384,8 +390,10 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
     def _on_prop_spinbox_changed(self, key: str, value: Any) -> None:
         if self._loading or value is None:
             return
-        geom = self._geometry()
         profiles = self._surface_profiles()
+        if profiles is None:
+            return
+        geom = self._geometry()
 
         cell = self._property_cell(self.properties_table, key)
         parsed = evaluate_table_cell_input(value, self._api, cell=cell, label=key)
@@ -557,6 +565,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
                 self._component.pop("attach_to", None)
 
         self._edit_component("Change control surface lifting surface", change)
+        self._load_properties()
 
     def _edit_component(self, action_name: str, mutation: Callable[[], None]) -> None:
         self._suppress_content_reload = True
