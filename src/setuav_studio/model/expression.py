@@ -351,7 +351,7 @@ def rewrite_project_expression_identifiers(
     return count
 
 
-def find_symbol_usages_in_project(
+def find_symbol_usages_in_project(  # noqa: C901
     project_data: dict[str, Any],
     symbol: str,
 ) -> list[tuple[str, str]]:
@@ -364,28 +364,64 @@ def find_symbol_usages_in_project(
         return []
 
     evaluator = ExpressionEvaluator()
-    clean_sym = symbol.strip().replace("-", "_")
     raw_sym = symbol.strip()
+    clean_sym = raw_sym.replace("-", "_")
+
+    component_ids: set[str] = set()
+    known_roots: set[str] = set()
+    raw_params = project_data.get("parameters")
+    if isinstance(raw_params, dict):
+        for key in raw_params:
+            k = str(key)
+            known_roots.add(k)
+            known_roots.add(k.replace("-", "_"))
+    raw_components = project_data.get("components")
+    if isinstance(raw_components, list):
+        for comp in raw_components:
+            if isinstance(comp, dict) and comp.get("id"):
+                cid = str(comp["id"])
+                clean_cid = cid.replace("-", "_")
+                component_ids.add(cid)
+                component_ids.add(clean_cid)
+                known_roots.add(cid)
+                known_roots.add(clean_cid)
+    is_component = raw_sym in component_ids or clean_sym in component_ids
+
+    def _references_symbol(expr: str) -> bool:
+        for s in evaluator.extract_symbols(expr):
+            root = s.split(".", 1)[0]
+            if root in (clean_sym, raw_sym):
+                return True
+            if is_component and root.startswith(f"{clean_sym}_") and root not in known_roots:
+                return True
+        return False
+
     usages: list[tuple[str, str]] = []
 
     def _inspect(expr: str, loc: str) -> str | None:
-        symbols = evaluator.extract_symbols(expr)
-
-        is_used = False
-        for s in symbols:
-            parts = s.split(".")
-            if clean_sym in parts or raw_sym in parts or s in (clean_sym, raw_sym):
-                is_used = True
-                break
-            if s.startswith(f"{clean_sym}.") or s.startswith(f"{clean_sym}_"):
-                is_used = True
-                break
-
-        if is_used:
+        if _references_symbol(expr):
             usages.append((loc, expr))
         return None
 
     walk_expressions(project_data, _inspect)
+
+    constraints = project_data.get("constraints")
+    if isinstance(constraints, list):
+        for constraint in constraints:
+            if not isinstance(constraint, dict):
+                continue
+            expr = constraint.get("expression")
+            if not isinstance(expr, str) or not expr.strip():
+                continue
+            if ExpressionEvaluator.is_expression(expr):
+                continue
+            local_vars = constraint.get("variables")
+            if isinstance(local_vars, dict) and (raw_sym in local_vars or clean_sym in local_vars):
+                continue
+            if _references_symbol(expr):
+                name_tag = constraint.get("name") or constraint.get("id") or "constraint"
+                usages.append((f"constraints -> {name_tag} -> expression", expr))
+
     return usages
 
 

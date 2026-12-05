@@ -1363,3 +1363,66 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
     # Scope never exposes invalid component type strings as child aliases.
     scope = proj.get_scope(api=api)
     assert not any(":" in k for k in scope)
+
+
+def test_find_symbol_usages_avoids_false_positives_and_checks_constraints() -> None:
+    from setuav_studio.model.expression import find_symbol_usages_in_project
+
+    project_data = {
+        "parameters": {
+            "span": 1000.0,
+            "wing": 1.0,
+            "wing_area": 25.0,
+            "derived_from_area": "= wing_area * 2",
+        },
+        "components": [
+            {
+                "id": "main-wing",
+                "name": "Main Wing",
+                "parameters": {
+                    "span": 1200.0,
+                    "ref_chord": 0.0,
+                    "_expressions": {"ref_chord": "= main_wing.span / 5"},
+                },
+            },
+            {
+                "id": "tail",
+                "name": "Tail",
+                "parameters": {
+                    "area": 0.0,
+                    "_expressions": {"area": "= main_wing_planform_area * 0.2"},
+                },
+            },
+        ],
+        "constraints": [
+            {
+                "id": "c-span",
+                "name": "Max Span",
+                "expression": "span <= 2000",
+            },
+            {
+                "id": "c-shadow",
+                "name": "Local Shadow",
+                "expression": "wing > 0",
+                "variables": {"wing": "components[0].parameters.span"},
+            },
+        ],
+    }
+
+    # Deleting parameter 'span' must report the constraint using root 'span',
+    # NOT '= main_wing.span' where '.span' is a component attribute.
+    span_usages = find_symbol_usages_in_project(project_data, "span")
+    assert len(span_usages) == 1
+    assert span_usages[0][1] == "span <= 2000"
+
+    # Deleting parameter 'wing' must NOT match '= wing_area * 2' (separate parameter)
+    # and must NOT match constraint 'c-shadow' where 'wing' is a local variable.
+    assert find_symbol_usages_in_project(project_data, "wing") == []
+
+    # Deleting component 'main-wing' must match both dotted 'main_wing.span'
+    # and flat alias 'main_wing_planform_area'.
+    wing_comp_usages = find_symbol_usages_in_project(project_data, "main-wing")
+    assert {expr for _, expr in wing_comp_usages} == {
+        "= main_wing.span / 5",
+        "= main_wing_planform_area * 0.2",
+    }
