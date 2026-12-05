@@ -21,8 +21,6 @@ from .data import LoftGeometry, Point3D, SurfaceMeshGeometry
 from .lifting_surface_root_fillet import FuselageFilletHole
 from .transforms import Matrix4, invert_matrix, transform_point
 
-_CREASE_COS = math.cos(math.radians(38.0))
-
 
 def _wrap_pi(angles: NDArray[np.float64]) -> NDArray[np.float64]:
     return (angles + math.pi) % (2.0 * math.pi) - math.pi

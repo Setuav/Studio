@@ -372,41 +372,6 @@ def _build_lifting_surface_with_control_surfaces(
     )
 
 
-def _plain_lifting_surface(
-    comp_id: str,
-    profiles: list[dict[str, Any]],
-    interpolation: Literal["linear", "smooth"],
-    twist_location: float,
-    te_thickness: float,
-    thickness_scale: float,
-    camber_scale: float,
-) -> tuple[LoftGeometry, ...]:
-    sections = tuple(
-        section
-        for profile in profiles
-        if (
-            section := _build_profile_section(
-                profile,
-                twist_location=twist_location,
-                te_thickness=te_thickness,
-                thickness_scale=thickness_scale,
-                camber_scale=camber_scale,
-            )
-        )
-        is not None
-    )
-    return (
-        LoftGeometry(
-            component_id=comp_id,
-            owner_id=comp_id,
-            sections=sections,
-            interpolation=interpolation,
-            station_spacing=15.0,
-            closed_ends=True,
-        ),
-    )
-
-
 def _interpolate_station_props(
     y: float,
     profiles: list[dict[str, Any]],
