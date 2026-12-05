@@ -173,6 +173,18 @@ class AirfoilTests(unittest.TestCase):
         shaped = apply_airfoil_shaping(sample_airfoil_points("0012"), te_thickness=0.01)
         self.assertAlmostEqual(compute_airfoil_metrics(shaped).te_gap, 0.01252, delta=0.0003)
 
+    def test_interpolate_z_at_x_falls_back_to_trailing_edge_endpoint(self) -> None:
+        from plugins.geometry.engine.airfoil import _interpolate_z_at_x, airfoil_surfaces
+
+        surface = [(0.0, 0.0), (0.5, 0.1), (1.0, 0.0)]
+        self.assertAlmostEqual(_interpolate_z_at_x(surface, 1.05), 0.0)
+        self.assertAlmostEqual(_interpolate_z_at_x([(0.5, 0.08)], 0.5), 0.08)
+
+        upper, lower = airfoil_surfaces(naca4("2412"))
+        # Cambered NACA upper TE extends slightly past lower TE in x; clamping should hit lower[-1].
+        self.assertGreater(upper[-1][0], lower[-1][0])
+        self.assertAlmostEqual(_interpolate_z_at_x(lower, upper[-1][0]), lower[-1][1])
+
     def test_split_surfaces_end_at_their_own_trailing_edge(self) -> None:
         from plugins.geometry.engine.lifting_surface_math import split_airfoil_upper_lower
 
@@ -417,10 +429,6 @@ class AirfoilTests(unittest.TestCase):
         dialog._on_apply_all()
         _, apply_all = dialog.get_selected_airfoil()
         self.assertTrue(apply_all)
-
-    # -------------------------------------------------------------------------
-    # FuselageEditor coverage (Faz 3.11)
-    # -------------------------------------------------------------------------
 
 
 if __name__ == "__main__":

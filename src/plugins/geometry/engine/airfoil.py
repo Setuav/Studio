@@ -384,8 +384,8 @@ def _interpolate_z_at_x(
 ) -> float:
     if not points:
         return 0.0
-    best_dist = 1e9
-    best_z = 0.0
+    best_dist = abs(points[-1][0] - x_target)
+    best_z = points[-1][1]
     for i in range(len(points) - 1):
         x0, z0 = points[i]
         x1, z1 = points[i + 1]
