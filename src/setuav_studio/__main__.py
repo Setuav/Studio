@@ -117,14 +117,14 @@ def main() -> int:
     from setuav_studio.ui.style.icons import application_icon
     from setuav_studio.ui.style.theme import apply_theme
 
-    _configure_logging(arguments.verbose)
     _install_qt_message_handler()
     install_log_buffer(logging.DEBUG if arguments.verbose else logging.INFO)
-    logging.getLogger(__name__).info("Setuav Studio starting")
     _configure_opengl()
     app = QApplication([sys.argv[0]])
     app.setOrganizationName("Setware")
     app.setApplicationName("Setuav Studio")
+    _configure_logging(arguments.verbose)
+    logging.getLogger(__name__).info("Setuav Studio starting")
     app.setWindowIcon(application_icon())
     app.setQuitOnLastWindowClosed(True)
     settings = StudioSettings.load()
@@ -151,7 +151,7 @@ def main() -> int:
 
     # Restore the top-level geometry before showing, but defer dock layout
     # restoration until the platform has created and exposed the native
-    # window. VTK and QOpenGLWidget surfaces are unreliable before that point.
+    # window. QOpenGLWidget surfaces are unreliable before that point.
     window.layout_manager.restore_window_geometry()
     window.show()
 
