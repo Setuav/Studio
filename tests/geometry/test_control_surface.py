@@ -464,6 +464,73 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         editor._on_prop_combo_changed("symmetry_mode", "symmetric")
         self.assertEqual(cs_comp["parameters"]["geometry"]["symmetry_mode"], "symmetric")
 
+    def test_control_surface_editor_refreshes_on_surface_switch_and_handles_detach(self) -> None:
+        from plugins.geometry.creation import AirframeCreationController
+        from plugins.geometry.editors.control_surface import ControlSurfaceEditor
+        from plugins.geometry.plugin import AirframeDesignPlugin
+        from setuav_studio.api import StudioAPI
+
+        api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        plugin.activate(api)
+        self.addCleanup(plugin.deactivate, api)
+        wing1 = {
+            "id": "wing-1",
+            "name": "Wing 1",
+            "type": "org.setuav.core:lifting-surface",
+            "parameters": {
+                "geometry": AirframeCreationController._wing_geometry(
+                    True, 500.0, 200.0, 200.0, "0012"
+                )
+            },
+        }
+        wing2 = {
+            "id": "wing-2",
+            "name": "Wing 2",
+            "type": "org.setuav.core:lifting-surface",
+            "parameters": {
+                "geometry": AirframeCreationController._wing_geometry(
+                    True, 1000.0, 400.0, 400.0, "0012"
+                )
+            },
+        }
+        cs_comp = {
+            "kind": "component",
+            "id": "aileron",
+            "name": "Aileron",
+            "type": "org.setuav.core:control-surface",
+            "attach_to": "wing-1",
+            "parameters": {
+                "geometry": {
+                    "type": "aileron",
+                    "sizing_mode": "ratio",
+                    "eta_start": 0.4,
+                    "eta_end": 0.8,
+                    "chord_fraction": 0.25,
+                }
+            },
+        }
+        api._host.set_project(
+            ProjectDocument(Path("switch.json"), "json", {"components": [wing1, wing2, cs_comp]})
+        )
+        editor = ControlSurfaceEditor(api, cs_comp)
+        self.addCleanup(editor.deleteLater)
+        self.assertEqual(editor._property_value(editor.properties_table, "span_start"), "200.0 mm")
+
+        # Switching to wing-2 (semi-span 1000 mm) immediately refreshes derived span_start to 400 mm.
+        editor._update_surface("wing-2")
+        self.assertEqual(cs_comp["attach_to"], "wing-2")
+        self.assertEqual(editor._property_value(editor.properties_table, "span_start"), "400.0 mm")
+
+        # Detaching disables the properties table cleanly instead of raising KeyError.
+        editor._update_surface("")
+        self.assertNotIn("attach_to", cs_comp)
+        self.assertFalse(editor.properties_table.isEnabled())
+        # Re-attaching re-enables it.
+        editor._update_surface("wing-1")
+        self.assertTrue(editor.properties_table.isEnabled())
+        self.assertEqual(editor._property_value(editor.properties_table, "span_start"), "200.0 mm")
+
     def test_derived_control_surface_values_keep_their_precision_in_the_display_unit(self) -> None:
         from plugins.geometry.editors.control_surface import ControlSurfaceEditor
         from setuav_studio.api import StudioAPI
