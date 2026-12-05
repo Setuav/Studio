@@ -1197,3 +1197,59 @@ class TestStudioViewport(unittest.TestCase):
 
         # Setting a new project after viewport destruction must not invoke deleted listeners.
         api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
+
+    def test_component_cg_marker_follows_mirror_frame_and_propulsor_symmetry(self) -> None:
+        from setuav_studio.ui.viewport.cg_marker import build_component_cg_primitives
+        from setuav_studio.ui.viewport.primitives import BoxPrimitive, LineSegmentsPrimitive
+
+        components = [
+            {
+                "id": "fuselage",
+                "type": "org.setuav.core:fuselage",
+                "transform": {"position": {"x": 0.0, "y": 20.0, "z": 0.0}},
+            },
+            {
+                "id": "main-wing",
+                "type": "org.setuav.core:lifting-surface",
+                "attach_to": "fuselage",
+                "mass": 200.0,
+                "transform": {"position": {"x": 100.0, "y": 0.0, "z": 0.0}},
+                "local_cg_mm": {"x": 50.0, "y": 250.0, "z": 0.0},
+                "parameters": {"geometry": {"mirror": True}},
+            },
+            {
+                "id": "twin-motor",
+                "type": "org.setuav.core:propulsor",
+                "attach_to": "fuselage",
+                "mass": 0.0,
+                "transform": {"position": {"x": 80.0, "y": 300.0, "z": 0.0}},
+                "parameters": {"mirror": True},
+            },
+        ]
+
+        wing_prims = build_component_cg_primitives("main-wing", components, set())
+        gold_dots = [
+            p for p in wing_prims if isinstance(p, BoxPrimitive) and p.size == (3.5, 3.5, 3.5)
+        ]
+        self.assertEqual(len(gold_dots), 1)
+        # Wing mirrored in fuselage frame at y=20 mm must place combined CG at y=20, not y=0.
+        self.assertAlmostEqual(gold_dots[0].center[0], 150.0, places=5)
+        self.assertAlmostEqual(gold_dots[0].center[1], 20.0, places=5)
+        # Non-zero half-span offset (250 mm) must also draw the faint mirror tie-line.
+        tie_lines = [
+            p
+            for p in wing_prims
+            if isinstance(p, LineSegmentsPrimitive)
+            and len(p.color) == 4
+            and abs(p.color[3] - 0.30) < 1e-6
+        ]
+        self.assertEqual(len(tie_lines), 1)
+
+        # Bilateral propulsor with parameters.mirror=True and mass=0 must also center on fuselage y=20.
+        prop_prims = build_component_cg_primitives("twin-motor", components, set())
+        prop_dots = [
+            p for p in prop_prims if isinstance(p, BoxPrimitive) and p.size == (3.5, 3.5, 3.5)
+        ]
+        self.assertEqual(len(prop_dots), 1)
+        self.assertAlmostEqual(prop_dots[0].center[0], 80.0, places=5)
+        self.assertAlmostEqual(prop_dots[0].center[1], 20.0, places=5)

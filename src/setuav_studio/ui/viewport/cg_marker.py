@@ -22,9 +22,11 @@ from setuav_studio.ui.viewport.primitives import (
 from setuav_studio.utilities.mass_balance import (
     resolve_component_aggregate_mass_properties,
     resolve_component_local_cg,
+    resolve_mirror_frame,
 )
 from setuav_studio.utilities.transform import (
     components_by_id,
+    inverse_rotate_vector,
     resolve_world_transform,
     rotate_vector,
 )
@@ -81,22 +83,16 @@ def build_component_cg_primitives(
         return []
 
     # 2. CG of the component and its subparts
+    by_id = components_by_id(project_or_components)
+    local_cg_mm = resolve_component_local_cg(comp)
+    world_pos_mm, world_rot_deg = resolve_world_transform(str(comp["id"]), by_id)
+    rx, ry, rz = rotate_vector(local_cg_mm, world_rot_deg)
+    raw_cg_world: Point3D = (world_pos_mm[0] + rx, world_pos_mm[1] + ry, world_pos_mm[2] + rz)
+
     agg = resolve_component_aggregate_mass_properties(
         component_id, project_or_components, subpart_types
     )
-    if agg.mass_kg > 0.0:
-        cg_world: Point3D = (
-            agg.cg_body_m[0] * 1000.0,
-            agg.cg_body_m[1] * 1000.0,
-            agg.cg_body_m[2] * 1000.0,
-        )
-    else:
-        local_cg_mm = resolve_component_local_cg(comp)
-        world_pos_mm, world_rot_deg = resolve_world_transform(
-            str(comp["id"]), components_by_id(project_or_components)
-        )
-        rx, ry, rz = rotate_vector(local_cg_mm, world_rot_deg)
-        cg_world = (world_pos_mm[0] + rx, world_pos_mm[1] + ry, world_pos_mm[2] + rz)
+    mirror_frame = resolve_mirror_frame(comp, by_id)
 
     # 3. Determine clean crosshair length proportional to component scale
     char_len = 0.0
@@ -111,24 +107,40 @@ def build_component_cg_primitives(
             )
     cross_len = max(18.0, min(40.0, char_len * 0.05)) if char_len > 0.0 else 24.0
 
-    # 4. Handle mirror symmetry
-    is_mirror = bool(comp.get("parameters", {}).get("geometry", {}).get("mirror"))
-
+    # 4. Handle mirror symmetry in the component's mirror frame
     primitives: list[VisualPrimitive] = []
 
-    if is_mirror:
-        # Effective combined CG sits strictly on the aircraft symmetry plane (Y=0)
-        center_cg: Point3D = (cg_world[0], 0.0, cg_world[2])
+    if mirror_frame is not None:
+        frame_pos_mm, frame_rot_deg = mirror_frame
+        offset = (
+            raw_cg_world[0] - frame_pos_mm[0],
+            raw_cg_world[1] - frame_pos_mm[1],
+            raw_cg_world[2] - frame_pos_mm[2],
+        )
+        in_frame = inverse_rotate_vector(offset, frame_rot_deg)
+        if agg.mass_kg > 0.0:
+            main_center: Point3D = (
+                agg.cg_body_m[0] * 1000.0,
+                agg.cg_body_m[1] * 1000.0,
+                agg.cg_body_m[2] * 1000.0,
+            )
+        else:
+            mx, my, mz = rotate_vector((in_frame[0], 0.0, in_frame[2]), frame_rot_deg)
+            main_center = (frame_pos_mm[0] + mx, frame_pos_mm[1] + my, frame_pos_mm[2] + mz)
 
-        # If semi-wing has a non-zero Y offset, draw a faint tie line and subtle wing dots
-        y_offset = abs(cg_world[1])
-        if y_offset > 1.0:
-            left_semi: Point3D = (cg_world[0], -y_offset, cg_world[2])
-            right_semi: Point3D = (cg_world[0], y_offset, cg_world[2])
+        # If the single-side CG has a non-zero Y offset in the mirror frame, draw a faint tie line
+        if abs(in_frame[1]) > 1.0:
+            lx, ly, lz = rotate_vector((in_frame[0], -in_frame[1], in_frame[2]), frame_rot_deg)
+            rx_s, ry_s, rz_s = rotate_vector((in_frame[0], in_frame[1], in_frame[2]), frame_rot_deg)
+            left_semi: Point3D = (frame_pos_mm[0] + lx, frame_pos_mm[1] + ly, frame_pos_mm[2] + lz)
+            right_semi: Point3D = (
+                frame_pos_mm[0] + rx_s,
+                frame_pos_mm[1] + ry_s,
+                frame_pos_mm[2] + rz_s,
+            )
             primitives.append(
                 LineSegmentsPrimitive(lines=((left_semi, right_semi),), color=_FAINT_GOLD_COLOR)
             )
-            # Subtle semi-wing markers
             for semi in (left_semi, right_semi):
                 primitives.append(
                     BoxPrimitive(
@@ -139,10 +151,14 @@ def build_component_cg_primitives(
                         wireframe=False,
                     )
                 )
-
-        main_center = center_cg
+    elif agg.mass_kg > 0.0:
+        main_center = (
+            agg.cg_body_m[0] * 1000.0,
+            agg.cg_body_m[1] * 1000.0,
+            agg.cg_body_m[2] * 1000.0,
+        )
     else:
-        main_center = cg_world
+        main_center = raw_cg_world
 
     cx, cy, cz = main_center
 
