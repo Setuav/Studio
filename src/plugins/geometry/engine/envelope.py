@@ -183,7 +183,7 @@ def _compute_section_properties(
     if profile_type == "rectangle":
         w = number_field(profile, "width")
         h = number_field(profile, "height")
-        cr = number_field(profile, "corner_radius")
+        cr = max(0.0, min(number_field(profile, "corner_radius"), min(w, h) * 0.5))
         area = w * h - (4.0 - math.pi) * (cr**2)
         return max(area, 0.0), w, h, 0.0, 0.0
     if profile_type == "trapezoid":
@@ -192,13 +192,13 @@ def _compute_section_properties(
         h = number_field(profile, "height")
         area = 0.5 * (top + bot) * h
         w = max(top, bot)
-        cz = (h / 6.0) * (top - bot) / ((top + bot) * 0.5) if (top + bot) > 0.0 else 0.0
+        cz = (h / 6.0) * (top - bot) / (top + bot) if (top + bot) > 0.0 else 0.0
         return max(area, 0.0), w, h, 0.0, cz
     if profile_type == "triangle":
         bw = number_field(profile, "base_width")
         h = number_field(profile, "height")
         area = 0.5 * bw * h
-        cz = -h / 6.0 if profile.get("orientation") == "down" else h / 6.0
+        cz = h / 6.0 if profile.get("orientation") == "down" else -h / 6.0
         return max(area, 0.0), bw, h, 0.0, cz
 
     pts = sample_profile(profile)
