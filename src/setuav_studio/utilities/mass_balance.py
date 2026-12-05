@@ -486,6 +486,16 @@ def _mirror_frame(
         if surface is None or not _geometry_mirror(surface):
             return None
         mirrored = surface
+    seen = {str(mirrored.get("id") or "")}
+    while True:
+        parent_id = str(mirrored.get("attach_to") or "")
+        if not parent_id or parent_id in seen:
+            break
+        parent = by_id.get(parent_id)
+        if parent is None or not _geometry_mirror(parent):
+            break
+        seen.add(parent_id)
+        mirrored = parent
     frame_id = str(mirrored.get("attach_to") or "")
     if frame_id not in by_id:
         return (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)

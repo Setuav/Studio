@@ -19,6 +19,7 @@ from setuav_studio.utilities.listeners import dispatch_listeners
 
 from .contributions import (
     ActionContribution,
+    AttachmentAnchorContribution,
     ComponentDeriver,
     ComponentMenuItemContribution,
     ComponentMenuProvider,
@@ -131,6 +132,7 @@ class StudioAPI:
         self._component_tree_providers: dict[str, ComponentTreeProvider] = {}
         self._component_menu_providers: dict[str, ComponentMenuProvider] = {}
         self._component_derivers: dict[str, ComponentDeriver] = {}
+        self._attachment_anchors: dict[str, AttachmentAnchorContribution] = {}
         self._project_tree_providers: dict[str, ProjectTreeProvider] = {}
         self._project_requirement_checker: Callable[[dict[str, Any]], list[str]] | None = None
         self._event_subscribers: dict[str, list[Callable[[Any], None]]] = {}
@@ -550,12 +552,15 @@ class StudioAPI:
         cmd_desc = description or f"Attach {comp_name} to {target_id or 'Vehicle'}"
 
         def change() -> None:
+            previous_target = str(component.get("attach_to") or "")
             attach_component(
                 component,
                 target_id,
                 self._project,
                 preserve_world_transform=preserve_world_transform,
             )
+            if previous_target != (target_id or ""):
+                component.pop("anchor", None)
 
         self.edit_component(component, cmd_desc, change)
 
@@ -1230,15 +1235,82 @@ class StudioAPI:
         """Unregister the deriver of a component type."""
         self._component_derivers.pop(type_id, None)
 
+    def register_attachment_anchor(self, contribution: AttachmentAnchorContribution) -> None:
+        """Register a parametric attachment anchor type contributed by a plugin."""
+        if contribution.id in self._attachment_anchors:
+            raise ValueError(f"An attachment anchor is already registered for: {contribution.id}")
+        self._attachment_anchors[contribution.id] = contribution
+
+    def unregister_attachment_anchor(self, anchor_id: str) -> None:
+        """Unregister an attachment anchor type by ID."""
+        self._attachment_anchors.pop(anchor_id, None)
+
+    def attachment_anchor(self, anchor_id: str) -> AttachmentAnchorContribution | None:
+        """Return the registered attachment anchor with ``anchor_id``, or None."""
+        return self._attachment_anchors.get(anchor_id)
+
+    def attachment_anchors_for(self, target_type: str) -> tuple[AttachmentAnchorContribution, ...]:
+        """Return all registered attachment anchors targeting ``target_type``."""
+        if not target_type:
+            return ()
+        return tuple(
+            anchor
+            for anchor in self._attachment_anchors.values()
+            if anchor.target_type == target_type
+        )
+
+    def _apply_registered_anchor(
+        self,
+        component: dict[str, Any],
+        by_id: dict[str, dict[str, Any]],
+    ) -> None:
+        anchor = component.get("anchor")
+        if not isinstance(anchor, dict):
+            return
+        anchor_id = str(anchor.get("type") or "")
+        if not anchor_id:
+            return
+        contrib = self._attachment_anchors.get(anchor_id)
+        if contrib is None:
+            return
+        target_id = str(component.get("attach_to") or "")
+        target = by_id.get(target_id) if target_id else None
+        if target is None or str(target.get("type") or "") != contrib.target_type:
+            return
+        base = contrib.resolve(component, target, anchor)
+        if base is None:
+            return
+
+        ox, oy, oz = _anchor_offset_xyz(anchor)
+        tf = component.setdefault("transform", {})
+        if not isinstance(tf, dict):
+            tf = {}
+            component["transform"] = tf
+        pos = tf.setdefault("position", {})
+        if not isinstance(pos, dict):
+            pos = {}
+            tf["position"] = pos
+
+        nx = round(base[0] + ox, 3)
+        ny = round(base[1] + oy, 3)
+        nz = round(base[2] + oz, 3)
+        if pos.get("x") != nx or pos.get("y") != ny or pos.get("z") != nz:
+            pos["x"] = nx
+            pos["y"] = ny
+            pos["z"] = nz
+            pos.pop("_expressions", None)
+
     def derive_components(
         self,
         project: ProjectDocument | None = None,
         *,
         report_errors: bool = True,
     ) -> list[str]:
-        """Run the registered derivers on the components of ``project`` (or the open project)."""
+        """Run registered attachment anchors and component derivers in parent-first order."""
         target_project = project if project is not None else self._project
-        if target_project is None or not self._component_derivers:
+        if target_project is None or (
+            not self._component_derivers and not self._attachment_anchors
+        ):
             return []
         components = [c for c in target_project.data["components"] if isinstance(c, dict)]
         by_id = {str(c["id"]): c for c in components}
@@ -1259,11 +1331,11 @@ class StudioAPI:
             place(component)
         failures: list[str] = []
         for component in ordered:
-            deriver = self._component_derivers.get(str(component.get("type")))
-            if deriver is None:
-                continue
             try:
-                deriver(component, by_id)
+                self._apply_registered_anchor(component, by_id)
+                deriver = self._component_derivers.get(str(component.get("type")))
+                if deriver is not None:
+                    deriver(component, by_id)
             except ValueError as exc:
                 failures.append(f"{component.get('name') or component['id']}: {exc}")
         if failures and report_errors:
@@ -1408,6 +1480,24 @@ class StudioAPI:
         if listener in self._selection_listeners:
             self._selection_listeners.remove(listener)
         self._unbind_destroyed("selection", listener)
+
+
+def _anchor_offset_xyz(anchor: dict[str, Any]) -> tuple[float, float, float]:
+    """Return ``(ox, oy, oz)`` offset stored on an attachment anchor."""
+    raw = anchor.get("offset")
+    if isinstance(raw, dict):
+        return (
+            float(raw.get("x", 0.0)),
+            float(raw.get("y", 0.0)),
+            float(raw.get("z", 0.0)),
+        )
+    if isinstance(raw, (list, tuple)) and len(raw) >= 3:
+        return (float(raw[0]), float(raw[1]), float(raw[2]))
+    return (
+        float(anchor.get("x_offset", 0.0)),
+        float(anchor.get("y_offset", 0.0)),
+        float(anchor.get("z_offset", 0.0)),
+    )
 
 
 __all__ = ["StudioAPI"]

@@ -78,6 +78,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 editor=lambda comp: PropulsorEditor(api, comp),
                 category="Propulsion",
                 derived_mass=True,
+                can_be_attach_target=False,
             ),
             ComponentTypeContribution(
                 id=BATTERY_TYPE,
@@ -87,6 +88,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 editor=lambda comp: BatteryEditor(api, comp),
                 category="Electrical",
                 derived_mass=True,
+                can_be_attach_target=False,
             ),
         ]
         for ct in self._component_types:
