@@ -14,19 +14,25 @@ from typing import Any
 from setuav_studio.model.expression import set_expression
 
 from .airfoil import apply_airfoil_shaping, sample_airfoil_points
+from .boom_geometry import boom_parameters, boom_to_fuselage_segments, build_boom_geometry
 from .fuselage_geometry import build_fuselage_geometry, sample_profile
 from .lifting_surface_geometry import _build_profile_section, build_lifting_surface_geometry
+from .pod_geometry import build_pod_geometry, pod_to_fuselage_segments
 from .transforms import number_field, section_transform, transform_point
 
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _FUSELAGE_TYPE = "org.setuav.core:fuselage"
 _CONTROL_SURFACE_TYPE = "org.setuav.core:control-surface"
+_BOOM_TYPE = "org.setuav.core:boom"
+_POD_TYPE = "org.setuav.core:pod"
 
 GEOMETRY_COMPONENT_TYPES = frozenset(
     {
         _LIFTING_SURFACE_TYPE,
         _FUSELAGE_TYPE,
         _CONTROL_SURFACE_TYPE,
+        _BOOM_TYPE,
+        _POD_TYPE,
     }
 )
 
@@ -46,6 +52,10 @@ def compute_geometry_envelope(
         )
     if ctype == _FUSELAGE_TYPE:
         return _compute_fuselage_envelope(component)
+    if ctype == _BOOM_TYPE:
+        return _compute_boom_envelope(component)
+    if ctype == _POD_TYPE:
+        return _compute_pod_envelope(component)
     if ctype == _CONTROL_SURFACE_TYPE:
         return _compute_control_surface_envelope(component, surface)
     return None
@@ -886,6 +896,67 @@ def _compute_fuselage_envelope(component: dict[str, Any]) -> dict[str, Any] | No
         "sections": sections,
         "slices": slices,
     }
+
+
+def _compute_segmented_body_envelope(
+    segments: list[dict[str, Any]],
+    lofts: tuple[Any, ...],
+) -> dict[str, Any] | None:
+    sections, slices, total_vol, cg, unit_inertia = _compute_fuselage_trapezoidal_slices(segments)
+    pts = [p for loft in lofts for sec in loft.sections for p in sec.points]
+    if not pts:
+        return None
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    zs = [p[2] for p in pts]
+    center = (
+        (max(xs) + min(xs)) * 0.5,
+        (max(ys) + min(ys)) * 0.5,
+        (max(zs) + min(zs)) * 0.5,
+    )
+    offset = cg if total_vol > 0.0 else center
+    return {
+        "shape": "trapezoid",
+        "size_mm": {
+            "x": round(max(xs) - min(xs), 1),
+            "y": round(max(ys) - min(ys), 1),
+            "z": round(max(zs) - min(zs), 1),
+        },
+        "offset_mm": {
+            "x": round(offset[0], 1),
+            "y": round(offset[1], 1),
+            "z": round(offset[2], 1),
+        },
+        "volume_mm3": round(total_vol, 1),
+        "unit_inertia": unit_inertia,
+        "sections": sections,
+        "slices": slices,
+    }
+
+
+def _compute_boom_envelope(component: dict[str, Any]) -> dict[str, Any] | None:
+    parameters = component.get("parameters")
+    parameters = parameters if isinstance(parameters, dict) else {}
+    geometry = parameters.get("geometry")
+    if not isinstance(geometry, dict):
+        return None
+    params = boom_parameters(geometry)
+    return _compute_segmented_body_envelope(
+        boom_to_fuselage_segments(params),
+        build_boom_geometry(component),
+    )
+
+
+def _compute_pod_envelope(component: dict[str, Any]) -> dict[str, Any] | None:
+    parameters = component.get("parameters")
+    parameters = parameters if isinstance(parameters, dict) else {}
+    geometry = parameters.get("geometry")
+    if not isinstance(geometry, dict):
+        return None
+    return _compute_segmented_body_envelope(
+        pod_to_fuselage_segments(geometry),
+        build_pod_geometry(component),
+    )
 
 
 def _is_mirrored_control_surface(geometry: dict[str, Any], surface: dict[str, Any]) -> bool:

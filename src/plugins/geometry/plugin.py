@@ -10,9 +10,11 @@ from setuav_studio.api import (
 from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
 
 from .creation import AirframeCreationController
+from .editors.boom import BoomEditor
 from .editors.control_surface import ControlSurfaceEditor
 from .editors.fuselage import FuselageEditor
 from .editors.lifting_surface import LiftingSurfaceEditor
+from .editors.pod import PodEditor
 from .editors.root_fairing import RootFairingEditor
 from .editors.winglet import WingletEditor
 from .scene_controller import AirframeSceneController
@@ -32,6 +34,7 @@ class AirframeDesignPlugin:
         self._scene_controller: AirframeSceneController | None = None
         self._unsubscribers: list[Callable[[], None]] = []
         self._component_types: list[ComponentTypeContribution] = []
+        self._anchor_ids: list[str] = []
         self._creation_controller: AirframeCreationController | None = None
 
     def activate(self, api: StudioAPI) -> None:
@@ -63,13 +66,21 @@ class AirframeDesignPlugin:
 
         # Component Types (models, editors, icons)
         from .models import (
+            BoomModel,
             ControlSurfaceModel,
             FuselageModel,
             LiftingSurfaceModel,
+            PodModel,
             RootFairingModel,
             WingletModel,
         )
 
+        structural_targets = (
+            _FUSELAGE_TYPE,
+            _LIFTING_SURFACE_TYPE,
+            _BOOM_TYPE,
+            _POD_TYPE,
+        )
         self._component_types = [
             ComponentTypeContribution(
                 id=_FUSELAGE_TYPE,
@@ -78,6 +89,7 @@ class AirframeDesignPlugin:
                 model=FuselageModel,
                 editor=lambda component: FuselageEditor(api, component),
                 category="Airframe Design",
+                attachable_targets=(),
             ),
             ComponentTypeContribution(
                 id=_LIFTING_SURFACE_TYPE,
@@ -86,6 +98,7 @@ class AirframeDesignPlugin:
                 model=LiftingSurfaceModel,
                 editor=lambda component: LiftingSurfaceEditor(api, component),
                 category="Airframe Design",
+                attachable_targets=structural_targets,
                 describe=_describe_lifting_surface,
             ),
             ComponentTypeContribution(
@@ -120,17 +133,41 @@ class AirframeDesignPlugin:
                 parameters_only=True,
                 describe=_describe_winglet,
             ),
+            ComponentTypeContribution(
+                id=_BOOM_TYPE,
+                name="Boom",
+                icon="geometry_add_boom",
+                model=BoomModel,
+                editor=lambda component: BoomEditor(api, component),
+                category="Airframe Design",
+                attachable_targets=structural_targets,
+                describe=_describe_boom,
+            ),
+            ComponentTypeContribution(
+                id=_POD_TYPE,
+                name="Pod",
+                icon="geometry_add_pod",
+                model=PodModel,
+                editor=lambda component: PodEditor(api, component),
+                category="Airframe Design",
+                attachable_targets=structural_targets,
+                describe=_describe_pod,
+            ),
         ]
         for contrib in self._component_types:
             api.register_component_type(contrib)
 
         # Geometry providers
+        from .engine.boom_geometry import build_boom_geometry
         from .engine.fuselage_geometry import build_fuselage_geometry
         from .engine.lifting_surface_geometry import build_lifting_surface_geometry
+        from .engine.pod_geometry import build_pod_geometry
 
         self._providers = {
             _FUSELAGE_TYPE: build_fuselage_geometry,
             _LIFTING_SURFACE_TYPE: build_lifting_surface_geometry,
+            _BOOM_TYPE: build_boom_geometry,
+            _POD_TYPE: build_pod_geometry,
         }
 
         # Central Viewport Synchronization
@@ -144,12 +181,22 @@ class AirframeDesignPlugin:
         if api.project is not None:
             self._scene_controller.sync(api.project)
 
+        # Attachment anchors contributed to core's Transform editor
+        from .engine.anchor import airframe_anchor_contributions
+
+        self._anchor_ids = []
+        for anchor_contrib in airframe_anchor_contributions():
+            api.register_attachment_anchor(anchor_contrib)
+            self._anchor_ids.append(anchor_contrib.id)
+
         # Data derived from each geometry component's parameters
         api.register_component_deriver(_FUSELAGE_TYPE, _derive_envelope)
         api.register_component_deriver(_LIFTING_SURFACE_TYPE, _derive_lifting_surface)
         api.register_component_deriver(_CONTROL_SURFACE_TYPE, _derive_control_surface)
         api.register_component_deriver(_ROOT_FAIRING_TYPE, _derive_wing_geometry_subpart)
         api.register_component_deriver(_WINGLET_TYPE, _derive_wing_geometry_subpart)
+        api.register_component_deriver(_BOOM_TYPE, _derive_boom)
+        api.register_component_deriver(_POD_TYPE, _derive_pod)
         api.derive_components()
 
     def deactivate(self, api: StudioAPI) -> None:
@@ -161,6 +208,9 @@ class AirframeDesignPlugin:
         for contrib in self._component_types:
             api.unregister_component_type(contrib.id)
         self._component_types = []
+        for anchor_id in self._anchor_ids:
+            api.unregister_attachment_anchor(anchor_id)
+        self._anchor_ids = []
         self._providers = {}
         if self._scene_controller is not None:
             self._scene_controller.dispose()
@@ -196,17 +246,31 @@ def _describe_winglet(component: dict[str, Any]) -> str:
     return f"Winglet ({height:.0f} mm)"
 
 
+def _describe_boom(component: dict[str, Any]) -> str:
+    bilateral = component["parameters"]["geometry"].get("mirror") is True
+    return "Boom (Bilateral)" if bilateral else "Boom"
+
+
+def _describe_pod(component: dict[str, Any]) -> str:
+    bilateral = component["parameters"]["geometry"].get("mirror") is True
+    return "Pod (Bilateral)" if bilateral else "Pod"
+
+
 _FUSELAGE_TYPE = "org.setuav.core:fuselage"
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _CONTROL_SURFACE_TYPE = "org.setuav.core:control-surface"
 _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
 _WINGLET_TYPE = "org.setuav.core:winglet"
+_BOOM_TYPE = "org.setuav.core:boom"
+_POD_TYPE = "org.setuav.core:pod"
 _GEOMETRY_TYPES = (
     _FUSELAGE_TYPE,
     _LIFTING_SURFACE_TYPE,
     _CONTROL_SURFACE_TYPE,
     _ROOT_FAIRING_TYPE,
     _WINGLET_TYPE,
+    _BOOM_TYPE,
+    _POD_TYPE,
 )
 
 
@@ -214,6 +278,22 @@ def _derive_envelope(component: dict[str, Any], components: Mapping[str, dict[st
     from .engine.envelope import sync_component_envelope
 
     sync_component_envelope(component, components.get(str(component.get("attach_to"))))
+
+
+def _derive_boom(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:
+    """Sync follow-parent symmetry, then derive the boom envelope."""
+    from .engine.anchor import resolve_symmetry
+
+    resolve_symmetry(component, components)
+    _derive_envelope(component, components)
+
+
+def _derive_pod(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:
+    """Sync follow-parent symmetry, then derive the pod envelope."""
+    from .engine.anchor import resolve_symmetry
+
+    resolve_symmetry(component, components)
+    _derive_envelope(component, components)
 
 
 def _child_wing_subpart(

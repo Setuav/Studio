@@ -41,16 +41,20 @@ class GeometryCreationTests(unittest.TestCase):
             tuple(c.id for c in contributions),
             AirframeCreationController.toolbar_ids,
         )
-        fuse_act, wing_act, cs_act = contributions
+        fuse_act, wing_act, cs_act, boom_act, pod_act = contributions
 
         self.assertTrue(_enabled(fuse_act))
         self.assertTrue(_enabled(wing_act))
         # A control surface needs a selected lifting surface.
         self.assertFalse(_enabled(cs_act))
+        self.assertTrue(_enabled(boom_act))
+        self.assertTrue(_enabled(pod_act))
 
         self.project.read_only = True
         self.assertFalse(_enabled(fuse_act))
         self.assertFalse(_enabled(wing_act))
+        self.assertFalse(_enabled(boom_act))
+        self.assertFalse(_enabled(pod_act))
 
     def test_add_fuselage_allows_adding_sections_and_updates_table(self) -> None:
         from plugins.geometry.editors.fuselage import FuselageEditor
