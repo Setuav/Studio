@@ -126,6 +126,27 @@ def test_save_folder_as_archive_with_assets(tmp_path: Path) -> None:
         assert zf.read("assets/airfoil.dat") == b"airfoil data"
 
 
+def test_save_folder_as_archive_inside_project_folder_excludes_self(tmp_path: Path) -> None:
+    folder = tmp_path / "uav_folder"
+    folder.mkdir()
+    (folder / "project.json").write_text(
+        json.dumps({"format_version": "1.0", "components": []}), encoding="utf-8"
+    )
+    (folder / "notes.txt").write_text("keep me", encoding="utf-8")
+
+    project = open_project(folder)
+    target_archive = folder / "exported.suav"
+    save_project(project, target_archive)
+    with ZipFile(target_archive, "r") as zf:
+        assert sorted(zf.namelist()) == ["notes.txt", "project.json"]
+
+    # Re-exporting from the folder over the existing archive must not nest the archive either.
+    project2 = open_project(folder)
+    save_project(project2, target_archive)
+    with ZipFile(target_archive, "r") as zf:
+        assert sorted(zf.namelist()) == ["notes.txt", "project.json"]
+
+
 def test_extensions_roundtrip(tmp_path: Path) -> None:
     project = create_project(tmp_path / "ext_test.suav")
     project.data["components"] = [
