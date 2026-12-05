@@ -1220,9 +1220,15 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             self.assertEqual(len(sec.points), pts_per_section)
 
         # Root section (s=0) should be centered on tip profile Y position (y=500)
-        root_ys = [p[1] for p in loft.sections[0].points]
+        root_pts = loft.sections[0].points
+        root_ys = [p[1] for p in root_pts]
         root_mean_y = sum(root_ys) / len(root_ys)
         self.assertAlmostEqual(root_mean_y, 500.0, delta=1.0)
+
+        # Trailing-edge closure wall must walk monotonically from lower TE (index 56) up to upper TE (index 0)
+        wall_zs = [p[2] for p in root_pts[56:]]
+        self.assertEqual(wall_zs, sorted(wall_zs))
+        self.assertAlmostEqual(root_pts[-1][2], root_pts[0][2], places=6)
 
         # Tip section (s=100) fully vertical cant=90° → Y barely changes, Z increases
         tip_zs = [p[2] for p in loft.sections[-1].points]

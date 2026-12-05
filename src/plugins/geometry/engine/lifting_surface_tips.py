@@ -500,10 +500,10 @@ def build_winglet_loft(
         for x_rel, z_val in zip(global_x_lower, global_z_lower, strict=True):
             pts.append(_calc_pt(x_rel, z_val))
 
-        # TE closure
+        # TE closure (lower TE -> upper TE, closing cleanly back to pts[0])
         for j in range(1, n_wall + 1):
             fj = j / n_wall
-            z_wall = z_te_u + fj * (z_te_l - z_te_u)
+            z_wall = z_te_l + fj * (z_te_u - z_te_l)
             pts.append(_calc_pt(1.0, z_wall))
 
         sections.append(Section(tuple(pts)))
