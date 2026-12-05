@@ -42,11 +42,12 @@ def build_fuselage_geometry(
         interp = "linear" if loft.get("method") == "ruled" else "smooth"
         front_r = _section_fillet_radius(built[0][0])
         rear_r = _section_fillet_radius(built[-1][0])
-        final_sections, final_interp = apply_rolling_end_fillets(
+        final_sections, final_interp, final_spacing = apply_rolling_end_fillets(
             sections,
             interp,
             front_radius=front_r,
             rear_radius=rear_r,
+            station_spacing=10.0,
         )
         lofts.append(
             LoftGeometry(
@@ -54,7 +55,7 @@ def build_fuselage_geometry(
                 owner_id=component_id,
                 sections=final_sections,
                 interpolation=final_interp,
-                station_spacing=10.0,
+                station_spacing=final_spacing,
             )
         )
     return tuple(lofts)

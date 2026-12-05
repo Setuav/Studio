@@ -157,8 +157,20 @@ def build_section_ring_vertices(
             target_prim = prims[segment_index]
         else:
             target_prim = prims[0]
-        if 0 <= section_index < len(target_prim.sections):
-            _append_ring(vertices, target_prim.sections[section_index], color)
+        station_loops = (
+            [
+                loop
+                for loop, is_station in zip(
+                    target_prim.sections, target_prim.section_stations, strict=True
+                )
+                if is_station
+            ]
+            if target_prim.section_stations is not None
+            and len(target_prim.section_stations) == len(target_prim.sections)
+            else list(target_prim.sections)
+        )
+        if 0 <= section_index < len(station_loops):
+            _append_ring(vertices, station_loops[section_index], color)
     return vertices
 
 
