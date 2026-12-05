@@ -1,4 +1,4 @@
-"""Control surface handling for the Lifting Surface Editor."""
+"""Control surface list management for the Lifting Surface Editor."""
 
 from __future__ import annotations
 
@@ -6,75 +6,27 @@ from copy import deepcopy
 from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QApplication,
     QHBoxLayout,
     QTableWidgetItem,
 )
 
-from setuav_studio.model.expression import get_expression, set_expression
-from setuav_studio.ui.style.theme import tokens
-from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
-
-from ...engine.control_surface_geometry import (
-    effective_hinge_sweep,
-    surface_span_info,
-)
-from ...engine.control_surface_geometry import (
-    hinge_mode as read_hinge_mode,
-)
-from ...engine.control_surface_geometry import sizing_mode as read_sizing_mode
+from ...engine.control_surface_geometry import surface_span_info
 from .host import LiftingSurfaceEditorHost
 
 
 class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
-    """Control surface listing, properties, and mutation handling."""
-
-    CONTROL_SURFACE_TYPES = (
-        ("aileron", "Aileron"),
-        ("flap", "Flap"),
-        ("elevator", "Elevator"),
-        ("rudder", "Rudder"),
-        ("elevon", "Elevon"),
-        ("ruddervator", "Ruddervator"),
-    )
-
-    SIZING_DRIVER_MODES = (
-        ("ratio", "Preserve Ratio (Eta & %c)"),
-        ("dimension", "Preserve Dimension (Span & Depth mm)"),
-        ("area_chord", "Area + Chord Fraction Driven"),
-        ("area_span", "Area + Span Extent Driven"),
-    )
-
-    HINGE_MODES = (
-        ("constant_ratio", "Constant %c (Follow Wing)"),
-        ("constant_chord", "Constant Chord (TE Parallel)"),
-        ("fixed_sweep", "Fixed Sweep (Straight)"),
-    )
-
-    SYMMETRY_MODES = (
-        ("auto", "Auto (By Type)"),
-        ("antisymmetric", "Antisymmetric (Differential)"),
-        ("symmetric", "Symmetric"),
-        ("none", "None (Single)"),
-    )
+    """Control surface listing and list-action handling inside LiftingSurfaceEditor."""
 
     # -------------------------------------------------------------------------
-    # UI Sections Creation
+    # UI Section Creation
     # -------------------------------------------------------------------------
 
     def _create_control_surfaces_section(self) -> None:
         layout = self._create_section("Control Surfaces", "geometry_add_control_surface")
 
-        self.control_surfaces_table = self._table(
-            [
-                "Name",
-                "Type",
-                "Defl",
-            ]
-        )
+        self.control_surfaces_table = self._table(["Name", "Type", "Defl"])
         self.control_surfaces_table.setEditTriggers(
             QAbstractItemView.EditTrigger.DoubleClicked
             | QAbstractItemView.EditTrigger.EditKeyPressed
@@ -114,42 +66,19 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
         cs_actions.addStretch()
         layout.addLayout(cs_actions)
 
-        self.cs_properties_table = self._property_table(
-            [
-                ("name", "Name"),
-                ("type", "Type"),
-                ("sizing_mode", "Sizing Driver Mode"),
-                ("area", "Area"),
-                ("area_ratio", "Area Ratio"),
-                ("span_start", "Span Start"),
-                ("span_end", "Span End"),
-                ("span_length", "Span Length"),
-                ("eta_start", "Eta Start"),
-                ("eta_end", "Eta End"),
-                ("chord_fraction", "Chord Fraction"),
-                ("chord", "Control Chord"),
-                ("hinge_mode", "Hinge Mode"),
-                ("hinge_sweep", "Hinge Sweep"),
-                ("deflection", "Deflection Angle"),
-                ("symmetry_mode", "Symmetry Mode"),
-            ]
-        )
-        self.cs_properties_table.cellChanged.connect(self._update_cs_property)
-        layout.addWidget(self.cs_properties_table)
-
     def _surface_span_info(self) -> tuple[float, float, float, float]:
         """Return (semi_span, root_chord, tip_chord, parent_wing_area_dm2) for this lifting surface."""
         return surface_span_info(self._profiles())
 
     def _refresh_control_surfaces(self) -> None:
-        """Show the control surfaces as derived for the current surface."""
+        """Refresh the control surfaces list as derived for the current surface."""
         cs_list = self._control_surfaces()
         self._populate_control_surfaces()
         if 0 <= self._control_surface_index < len(cs_list):
             self._load_control_surface(self._control_surface_index)
 
     # -------------------------------------------------------------------------
-    # Control Surface Loading & Populating
+    # Control Surface Listing & Selection
     # -------------------------------------------------------------------------
 
     def _populate_control_surfaces(self) -> None:
@@ -163,10 +92,9 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
                     item = QTableWidgetItem(value)
                     if column in (1, 2):
                         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                     else:
                         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
-                        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                     self.control_surfaces_table.setItem(row, column, item)
 
             self._fit_table_height(
@@ -193,306 +121,20 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
         cs_list = self._control_surfaces()
         if not (0 <= row < len(cs_list)):
             self._control_surface_index = -1
-            self._clear_property_values(self.cs_properties_table)
             self._update_cs_actions()
             self._api.set_section_selection(None)
             return
 
         self._control_surface_index = row
-        cs = cs_list[row]
-        geom = self._cs_geom(cs)
         comp_id = str(self._component["id"])
         self._api.set_section_selection((comp_id, 1, row))
-
-        was_loading = self._loading
-        self._loading = True
-        try:
-            from ...engine.control_surface_geometry import compute_control_surface_metrics
-
-            metrics = compute_control_surface_metrics(geom, self._profiles())
-
-            name_val = str(cs.get("name") or cs.get("id") or "")
-            cs_type = str(geom.get("type") or "aileron").lower()
-            sizing_mode = read_sizing_mode(geom)
-            h_mode = read_hinge_mode(geom)
-
-            deflection = float(geom.get("deflection", 0.0))
-            sym_mode = str(geom.get("symmetry_mode", "auto")).lower()
-
-            driver_keys = self._get_driver_keys_for_mode(sizing_mode)
-            if h_mode == "fixed_sweep":
-                driver_keys = driver_keys | {"hinge_sweep"}
-
-            self._set_property_value(self.cs_properties_table, "name", name_val)
-            self._set_property_combo(
-                self.cs_properties_table,
-                "type",
-                cs_type,
-                self.CONTROL_SURFACE_TYPES,
-                lambda val: self._update_cs_choice("type", val),
-            )
-            self._set_property_combo(
-                self.cs_properties_table,
-                "sizing_mode",
-                sizing_mode,
-                self.SIZING_DRIVER_MODES,
-                lambda val: self._update_cs_choice("sizing_mode", val),
-            )
-
-            self._setup_param(
-                "area",
-                "Area",
-                metrics["area_dm2"],
-                get_expression(geom, "area"),
-                "dm²",
-                3,
-                driver_keys,
-            )
-            self._setup_param(
-                "area_ratio", "Area Ratio", metrics["area_ratio"], None, "%", 1, driver_keys
-            )
-            self._setup_param(
-                "span_start",
-                "Span start",
-                metrics["span_start"],
-                get_expression(geom, "span_start"),
-                "mm",
-                2,
-                driver_keys,
-            )
-            self._setup_param(
-                "span_end",
-                "Span end",
-                metrics["span_end"],
-                get_expression(geom, "span_end"),
-                "mm",
-                2,
-                driver_keys,
-            )
-            self._setup_param(
-                "span_length",
-                "Span length",
-                metrics["span_length"],
-                get_expression(geom, "span_length"),
-                "mm",
-                2,
-                driver_keys,
-            )
-            self._setup_param(
-                "eta_start",
-                "Span start fraction",
-                metrics["eta_start"],
-                get_expression(geom, "eta_start"),
-                "",
-                3,
-                driver_keys,
-            )
-            self._setup_param(
-                "eta_end",
-                "Span end fraction",
-                metrics["eta_end"],
-                get_expression(geom, "eta_end"),
-                "",
-                3,
-                driver_keys,
-            )
-            self._setup_param(
-                "chord_fraction",
-                "Chord fraction",
-                metrics["chord_fraction"],
-                get_expression(geom, "chord_fraction"),
-                "c",
-                3,
-                driver_keys,
-            )
-            self._setup_param(
-                "chord",
-                "Control chord",
-                metrics["chord"],
-                get_expression(geom, "chord"),
-                "mm",
-                2,
-                driver_keys,
-            )
-
-            self._set_property_combo(
-                self.cs_properties_table,
-                "hinge_mode",
-                h_mode,
-                self.HINGE_MODES,
-                lambda val: self._update_cs_choice("hinge_mode", val),
-            )
-
-            self._setup_param(
-                "hinge_sweep",
-                "Hinge sweep angle",
-                metrics["hinge_sweep"],
-                get_expression(geom, "hinge_sweep"),
-                "°",
-                2,
-                driver_keys,
-            )
-
-            def_val = get_expression(geom, "deflection") or deflection
-            self._set_property_expression(
-                self.cs_properties_table,
-                "deflection",
-                def_val,
-                target_data=geom,
-                raw_callback=True,
-                on_changed=lambda val: self._on_cs_prop_spinbox_changed("deflection", val),
-                api=self._api,
-                label="Deflection angle",
-                unit="°",
-                decimals=2,
-            )
-
-            self._set_property_combo(
-                self.cs_properties_table,
-                "symmetry_mode",
-                sym_mode,
-                self.SYMMETRY_MODES,
-                lambda val: self._update_cs_choice("symmetry_mode", val),
-            )
-            self._update_cs_actions()
-        finally:
-            self._loading = was_loading
-
-    def _on_cs_prop_spinbox_changed(self, key: str, value: Any) -> None:
-        if self._loading or self._control_surface_index < 0:
-            return
-        cs_list = self._control_surfaces()
-        if not (0 <= self._control_surface_index < len(cs_list)):
-            return
-        cs = cs_list[self._control_surface_index]
-        geom = self._cs_geom(cs)
-        profiles = self._profiles()
-
-        cell = self._property_cell(self.cs_properties_table, key)
-        parsed = evaluate_table_cell_input(value, self._api, cell=cell, label=key)
-        if parsed is None:
-            return
-        num_val, expr_to_store = parsed
-
-        def change() -> None:
-            set_expression(geom, key, expr_to_store)
-            self._apply_cs_spinbox_change(geom, key, num_val, profiles)
-
-        self._edit_control_surface_item(cs, f"Edit control surface {key}", change)
-        self._refresh_cs_table_row(self._control_surface_index)
-        self._load_control_surface(self._control_surface_index)
-
-    def _apply_cs_spinbox_change(
-        self,
-        geometry: dict[str, Any],
-        key: str,
-        value: float,
-        profiles: list[dict[str, Any]],
-    ) -> None:
-        semi_span, root_chord, *_ = surface_span_info(profiles)
-        from ...engine.control_surface_geometry import solve_control_surface_from_area
-
-        if key == "area":
-            driver_mode = read_sizing_mode(geometry)
-            solve_control_surface_from_area(geometry, float(value), profiles, driver_mode)
-        elif key in {"span_start", "span_end"}:
-            geometry[key] = float(value)
-            geometry[key.replace("span", "eta")] = round(float(value) / semi_span, 4)
-        elif key == "span_length":
-            start = float(geometry.get("span_start", 0.0))
-            end = min(start + float(value), semi_span)
-            geometry["span_end"] = round(end, 1)
-            geometry["eta_end"] = round(end / semi_span, 4)
-        elif key in {"eta_start", "eta_end"}:
-            geometry[key] = float(value)
-            geometry[key.replace("eta", "span")] = round(float(value) * semi_span, 1)
-        elif key == "chord_fraction":
-            geometry[key] = float(value)
-            geometry["chord"] = round(float(value) * root_chord, 1)
-        elif key == "chord":
-            geometry[key] = max(float(value), 1.0)
-            geometry["chord_fraction"] = round(float(value) / root_chord, 3)
-        elif key in {"hinge_sweep", "deflection"}:
-            geometry[key] = float(value)
-
-    # -------------------------------------------------------------------------
-    # Control Surface Actions & Mutation
-    # -------------------------------------------------------------------------
+        self._update_cs_actions()
 
     def _on_cs_selection_changed(self) -> None:
         if not self._loading:
             row = self.control_surfaces_table.currentRow()
             if row >= 0:
                 self._load_control_surface(row)
-
-    @staticmethod
-    def _get_driver_keys_for_mode(sizing_mode: str) -> set[str]:
-        if sizing_mode == "dimension":
-            return {"span_start", "span_end", "chord"}
-        if sizing_mode == "area_chord":
-            return {"area", "span_start", "eta_start", "chord_fraction"}
-        if sizing_mode == "area_span":
-            return {"area", "span_start", "span_end", "eta_start", "eta_end"}
-        return {"eta_start", "eta_end", "chord_fraction"}
-
-    def _setup_param(
-        self,
-        key: str,
-        label_text: str,
-        current_val: float,
-        raw_expr: str | None,
-        unit: str,
-        dec: int,
-        driver_keys: set[str],
-    ) -> None:
-        is_driver = key in driver_keys
-        target_row = -1
-        for r in range(self.cs_properties_table.rowCount()):
-            if self._property_key(self.cs_properties_table, r) == key:
-                target_row = r
-                break
-        if target_row < 0:
-            return
-
-        label_item = self.cs_properties_table.item(target_row, 0)
-        if label_item:
-            font = label_item.font()
-            font.setBold(is_driver)
-            label_item.setFont(font)
-            if is_driver:
-                label_item.setForeground(QApplication.palette().text())
-            else:
-                label_item.setForeground(QColor(tokens()["text_dim"]))
-
-        if is_driver:
-            val_to_pass = raw_expr if raw_expr else current_val
-            geom = self._cs_geom(self._control_surfaces()[self._control_surface_index])
-            self._set_property_expression(
-                self.cs_properties_table,
-                key,
-                val_to_pass,
-                target_data=geom,
-                raw_callback=True,
-                on_changed=lambda val, k=key: self._on_cs_prop_spinbox_changed(k, val),
-                api=self._api,
-                label=label_text,
-                unit=unit,
-                decimals=dec,
-            )
-        else:
-            from setuav_studio.units import get_unit_manager
-
-            self.cs_properties_table.removeCellWidget(target_row, 1)
-            val_str = get_unit_manager().format_value(current_val, unit, dec)
-            val_item = self.cs_properties_table.item(target_row, 1)
-            if not val_item:
-                val_item = QTableWidgetItem(val_str)
-                self.cs_properties_table.setItem(target_row, 1, val_item)
-            else:
-                val_item.setText(val_str)
-            val_item.setForeground(QColor(tokens()["text_dim"]))
-            val_item.setFlags(val_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            val_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
     def _on_control_surface_selected(
         self, row: int, _col: int, _prev_row: int = -1, _prev_col: int = -1
@@ -518,8 +160,10 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
                 geom["type"] = text_val.lower()
 
         self._edit_control_surface_item(cs, "Edit control surface", change)
-        if row == self._control_surface_index:
-            self._load_control_surface(row)
+
+    # -------------------------------------------------------------------------
+    # List Actions
+    # -------------------------------------------------------------------------
 
     def _add_control_surface(self) -> None:
         cs_list = self._control_surfaces()
@@ -688,60 +332,3 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
         self.move_cs_up_button.setEnabled(has_sel and idx > 0)
         self.move_cs_down_button.setEnabled(has_sel and idx < count - 1)
         self.delete_cs_button.setEnabled(has_sel)
-
-    def _refresh_cs_table_row(self, row: int) -> None:
-        cs_list = self._control_surfaces()
-        if not (0 <= row < len(cs_list)):
-            return
-        values = self._cs_table_row_values(row, cs_list[row])
-        was_loading = self._loading
-        self._loading = True
-        try:
-            for column, value in enumerate(values):
-                item = self.control_surfaces_table.item(row, column)
-                if item is not None:
-                    item.setText(value)
-        finally:
-            self._loading = was_loading
-
-    def _update_cs_property(self, row: int, column: int) -> None:
-        if self._loading or column != 1 or self._control_surface_index < 0:
-            return
-        key = self._property_key(self.cs_properties_table, row)
-        val_str = self._property_text(self.cs_properties_table, row)
-        cs_list = self._control_surfaces()
-        if not (0 <= self._control_surface_index < len(cs_list)):
-            return
-        cs = cs_list[self._control_surface_index]
-
-        def change() -> None:
-            if key == "name":
-                cs["name"] = val_str.strip()
-
-        self._edit_control_surface_item(cs, f"Edit control surface {key}", change)
-        self._refresh_cs_table_row(self._control_surface_index)
-
-    def _update_cs_choice(self, key: str, value: str) -> None:
-        if self._loading or self._control_surface_index < 0:
-            return
-        cs_list = self._control_surfaces()
-        if not (0 <= self._control_surface_index < len(cs_list)):
-            return
-        cs = cs_list[self._control_surface_index]
-        geom = self._cs_geom(cs)
-        profiles = self._profiles() if key == "hinge_mode" else None
-
-        def change() -> None:
-            if (
-                key == "hinge_mode"
-                and value == "fixed_sweep"
-                and read_hinge_mode(geom) != "fixed_sweep"
-                and get_expression(geom, "hinge_sweep") is None
-                and profiles is not None
-            ):
-                geom["hinge_sweep"] = round(effective_hinge_sweep(geom, profiles), 2)
-            geom[key] = value
-
-        self._edit_control_surface_item(cs, f"Edit control surface {key}", change)
-        self._refresh_cs_table_row(self._control_surface_index)
-        self._load_control_surface(self._control_surface_index)
