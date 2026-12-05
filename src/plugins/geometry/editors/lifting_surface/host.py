@@ -82,9 +82,6 @@ if TYPE_CHECKING:
         # ControlSurfacesSectionMixin
         def _refresh_control_surfaces(self) -> None: ...
 
-        # RootFilletSectionMixin
-        def _refresh_root_fillet_units(self) -> None: ...
-
         # TipCapsSectionMixin
         def _refresh_tip_caps_units(self) -> None: ...
 

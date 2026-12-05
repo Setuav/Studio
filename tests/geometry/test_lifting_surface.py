@@ -256,44 +256,16 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         editor.planform_table._on_driver_toggled("area", True)
         self.assertEqual(geometry["planform"]["active_drivers"], ["span", "root_chord", "area"])
 
-        # Add control surface
+        # Add control surface (LiftingSurfaceEditor shows list only, no inline property editor)
+        self.assertFalse(hasattr(editor, "cs_properties_table"))
         init_cs = editor.control_surfaces_table.rowCount()
         editor.add_cs_button.click()
         self.assertEqual(editor.control_surfaces_table.rowCount(), init_cs + 1)
-        # Edit control surface via cs_properties_table
         cs_idx = editor._control_surface_index
-
-        def _get_cs_spin(k: str):
-            for r in range(editor.cs_properties_table.rowCount()):
-                if editor._property_key(editor.cs_properties_table, r) == k:
-                    return editor.cs_properties_table.cellWidget(r, 1)
-            return None
-
-        spin_defl = _get_cs_spin("deflection")
-        if isinstance(spin_defl, ExpressionPropertyCell):
-            spin_defl.setValue(18.5)
-        else:
-            editor._on_cs_prop_spinbox_changed("deflection", 18.5)
-        self.assertEqual(editor._cs_geom(editor._control_surfaces()[cs_idx])["deflection"], 18.5)
-
-        spin_chord = _get_cs_spin("chord")
-        if isinstance(spin_chord, ExpressionPropertyCell):
-            spin_chord.setValue(55.0)
-        else:
-            editor._on_cs_prop_spinbox_changed("chord", 55.0)
-        self.assertEqual(editor._cs_geom(editor._control_surfaces()[cs_idx])["chord"], 55.0)
-
-        spin_sweep = _get_cs_spin("hinge_sweep")
-        if isinstance(spin_sweep, ExpressionPropertyCell):
-            spin_sweep.setValue(5.0)
-        else:
-            editor._on_cs_prop_spinbox_changed("hinge_sweep", 5.0)
-        self.assertEqual(editor._cs_geom(editor._control_surfaces()[cs_idx])["hinge_sweep"], 5.0)
 
         # Edit name inline via control_surfaces_table
         table_item(editor.control_surfaces_table, cs_idx, 0).setText("aileron_custom")
         self.assertEqual(editor._control_surfaces()[cs_idx]["name"], "aileron_custom")
-        self.assertEqual(table_item(editor.cs_properties_table, 0, 1).text(), "aileron_custom")
 
         # Section Selection in 3D Viewport
         editor._on_section_selected(0, 0)
@@ -1662,6 +1634,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         bare_scene = build_project_geometry(
             ProjectDocument(Path("bare.json"), "json", {"components": [fuselage, bare_wing]}),
             providers,
+            include_root_fillets=True,
         )
         stbd = next(
             loft
@@ -1735,6 +1708,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                 Path("blend.json"), "json", {"components": [fuselage, bare_wing, fairing]}
             ),
             providers,
+            include_root_fillets=True,
         )
         blend_stbd = next(
             loft
@@ -1751,6 +1725,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         lo_scene = build_project_geometry(
             ProjectDocument(Path("lo.json"), "json", {"components": [fuselage, lower_only_wing]}),
             providers,
+            include_root_fillets=True,
         )
         lo_stbd = next(
             loft
@@ -1769,7 +1744,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # 4. V-tail (45° dihedral) intersecting fuselage produces bilateral stitched fillets
         vtail = make_wing(z=5.0, roll=45.0, upper_r=6.0, lower_r=6.0)
         vt_scene = build_project_geometry(
-            ProjectDocument(Path("vt.json"), "json", {"components": [fuselage, vtail]}), providers
+            ProjectDocument(Path("vt.json"), "json", {"components": [fuselage, vtail]}),
+            providers,
+            include_root_fillets=True,
         )
         vt_fillets = [loft for loft in vt_scene.lofts if loft.start_normals is not None]
         self.assertEqual(len(vt_fillets), 2)
@@ -1780,6 +1757,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         par_scene = build_project_geometry(
             ProjectDocument(Path("par.json"), "json", {"components": [fuselage, parasol]}),
             providers,
+            include_root_fillets=True,
         )
         self.assertEqual(
             [loft for loft in par_scene.lofts if loft.start_normals is not None],
@@ -1787,58 +1765,16 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         )
         self.assertEqual(len(par_scene.meshes), 0)
 
-    def test_lifting_surface_editor_fuselage_fillet_section(self) -> None:
-        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
-        from setuav_studio.api import StudioAPI
-        from setuav_studio.model.expression import get_expression
-
-        fuselage = {
-            "kind": "component",
-            "id": "fuselage",
-            "name": "Main Fuselage",
-            "type": "org.setuav.core:fuselage",
-            "parameters": {"geometry": {"segments": []}},
-        }
-        wing_comp = self._winglet_wing({"type": "flat"})
-        api = StudioAPI()
-        doc = ProjectDocument(
-            Path("/tmp/test_root_fillet_editor.json"), "json", {"components": [fuselage, wing_comp]}
+        # 6. Live viewport default (include_root_fillets=False) skips fillet & trim.
+        default_scene = build_project_geometry(
+            ProjectDocument(Path("default.json"), "json", {"components": [fuselage, bare_wing]}),
+            providers,
         )
-        api._host.set_project(doc)
-
-        editor = LiftingSurfaceEditor(api, wing_comp)
-        self.addCleanup(editor.deleteLater)
-
-        # Always shows Upper Radius and Lower Radius (0.0 mm = disabled)
-        self.assertEqual(editor.root_fillet_table.rowCount(), 2)
-        self.assertNotIn("root_fillet", wing_comp["parameters"]["geometry"])
-        rows = self._table_rows(editor, editor.root_fillet_table)
-        self.assertAlmostEqual(
-            cell_widget(
-                editor.root_fillet_table, rows["upper_radius"], 1, ExpressionPropertyCell
-            ).value(),
-            0.0,
+        self.assertEqual(default_scene.meshes, ())
+        self.assertEqual(
+            [loft for loft in default_scene.lofts if loft.start_normals is not None],
+            [],
         )
-
-        # Edit upper radius with an expression and lower radius with a number
-        editor._on_root_fillet_spinbox_changed("upper_radius", "=10")
-        editor._on_root_fillet_spinbox_changed("lower_radius", "14")
-        rf = wing_comp["parameters"]["geometry"]["root_fillet"]
-        self.assertAlmostEqual(rf["upper_radius"], 10.0)
-        self.assertEqual(get_expression(rf, "upper_radius"), "=10")
-        self.assertAlmostEqual(rf["lower_radius"], 14.0)
-        editor._load_root_fillet()
-        self.assertAlmostEqual(
-            cell_widget(
-                editor.root_fillet_table, rows["upper_radius"], 1, ExpressionPropertyCell
-            ).value(),
-            10.0,
-        )
-
-        # Setting both radii back to 0 removes root_fillet cleanly
-        editor._on_root_fillet_spinbox_changed("upper_radius", "0")
-        editor._on_root_fillet_spinbox_changed("lower_radius", "0")
-        self.assertNotIn("root_fillet", wing_comp["parameters"]["geometry"])
 
 
 if __name__ == "__main__":
