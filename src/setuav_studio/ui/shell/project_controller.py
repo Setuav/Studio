@@ -186,6 +186,8 @@ class ProjectController:
         )
         if not path:
             return False
+        if not Path(path).suffix:
+            path = f"{path}.suav"
         try:
             save_project(self.project, path, api=self._api)
         except ProjectSaveError as exc:

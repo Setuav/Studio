@@ -271,6 +271,31 @@ class TestWorkbenchAndTools(unittest.TestCase):
             finally:
                 os.chdir(cwd)
 
+    def test_save_project_as_appends_suav_extension_when_omitted(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            api = StudioAPI()
+            win = MainWindow(api)
+            self.addCleanup(win.close)
+            win.project_controller.new_untitled_project()
+            target_no_ext = str(Path(tmpdir) / "MyAircraft")
+
+            with (
+                patch(
+                    "setuav_studio.ui.shell.project_controller.QFileDialog.getSaveFileName",
+                    return_value=(target_no_ext, "Setuav Archive (*.suav)"),
+                ),
+                patch("setuav_studio.ui.shell.project_controller.QMessageBox.critical") as crit,
+            ):
+                saved = win.project_controller.save_project_as()
+
+            crit.assert_not_called()
+            self.assertTrue(saved)
+            self.assertTrue((Path(tmpdir) / "MyAircraft.suav").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
