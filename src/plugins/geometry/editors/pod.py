@@ -532,13 +532,14 @@ class PodEditor(PropertyTableMixin, QWidget):
         verts = profile.get("vertices")
         if not isinstance(verts, list):
             verts = []
+        um = get_unit_manager()
         self.vertices_table.setVisible(True)
         self.vertices_table.setRowCount(len(verts))
         for r, v in enumerate(verts):
             if not isinstance(v, dict):
                 continue
             for c, axis in enumerate(("y", "z", "radius")):
-                item = QTableWidgetItem(f"{float(v.get(axis) or 0.0):.2f}")
+                item = QTableWidgetItem(um.format_value(float(v.get(axis) or 0.0), "length", 2))
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self.vertices_table.setItem(r, c, item)
         self._fit_table_height(self.vertices_table, len(verts))

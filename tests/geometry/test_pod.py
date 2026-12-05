@@ -255,6 +255,42 @@ class PodTests(unittest.TestCase):
         finally:
             plugin.deactivate(api)
 
+    def test_pod_editor_polygon_vertices_respect_active_length_unit(self) -> None:
+        from setuav_studio.units import get_unit_manager
+
+        api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        plugin.activate(api)
+        um = get_unit_manager()
+        try:
+            pod = self._pod_component()
+            pod["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"] = {
+                "type": "polygon",
+                "vertices": [
+                    {"y": 25.4, "z": 50.8, "radius": 12.7},
+                    {"y": -25.4, "z": 50.8, "radius": 0.0},
+                    {"y": 0.0, "z": -50.8, "radius": 0.0},
+                ],
+            }
+            project = ProjectDocument(Path("pod-poly.json"), "json", {"components": [pod]})
+            api._host.set_project(project)
+            editor = PodEditor(api, pod)
+            self.addCleanup(editor.deleteLater)
+
+            um.set_display_unit("length", "in")
+            um.units_changed.emit()
+            y_item = editor.vertices_table.item(0, 0)
+            z_item = editor.vertices_table.item(0, 1)
+            r_item = editor.vertices_table.item(0, 2)
+            assert y_item is not None and z_item is not None and r_item is not None
+            self.assertIn("in", y_item.text())
+            self.assertIn("1", y_item.text())
+            self.assertIn("2", z_item.text())
+            self.assertIn("0.5", r_item.text())
+        finally:
+            um.set_active_preset("si")
+            plugin.deactivate(api)
+
     def test_add_pod_fallback_defaults_without_wing(self) -> None:
         api = StudioAPI()
         plugin = AirframeDesignPlugin()
