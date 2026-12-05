@@ -282,7 +282,10 @@ def attach_component(
         for axis in ("roll", "pitch", "yaw"):
             set_expression(rot, axis, None)
 
+    previous_target = str(comp.get("attach_to") or "")
     if target_id is None:
         comp.pop("attach_to", None)
     else:
         comp["attach_to"] = target_id
+    if previous_target != (target_id or ""):
+        comp.pop("anchor", None)

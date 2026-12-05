@@ -552,15 +552,12 @@ class StudioAPI:
         cmd_desc = description or f"Attach {comp_name} to {target_id or 'Vehicle'}"
 
         def change() -> None:
-            previous_target = str(component.get("attach_to") or "")
             attach_component(
                 component,
                 target_id,
                 self._project,
                 preserve_world_transform=preserve_world_transform,
             )
-            if previous_target != (target_id or ""):
-                component.pop("anchor", None)
 
         self.edit_component(component, cmd_desc, change)
 
