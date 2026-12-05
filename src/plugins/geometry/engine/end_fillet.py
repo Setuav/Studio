@@ -11,56 +11,94 @@ from numpy.typing import NDArray
 from .data import Section
 
 _ARC_STEPS: Final = 8
-_SMOOTH_STEP_MM: Final = 8.0
-_LINEAR_STEP_MM: Final = 12.0
+_MIN_STATIONS: Final = 1
+_MAX_STATIONS: Final = 64
 
 
-def _catmull_rom(
-    p0: NDArray[np.float64],
-    p1: NDArray[np.float64],
-    p2: NDArray[np.float64],
-    p3: NDArray[np.float64],
-    t: float,
+def _section_parameters(centroids: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Arc-length spline parameters matching ``loft_mesh._section_parameters`` exactly."""
+    distances = np.linalg.norm(np.diff(centroids, axis=0), axis=1)
+    if bool(np.any(distances < 1e-6)):
+        return np.arange(len(centroids), dtype=np.float64)
+    return np.concatenate(([0.0], np.cumsum(np.maximum(distances, 1e-9))))
+
+
+def _natural_cubic_sigma(
+    params: NDArray[np.float64],
+    ctrl: NDArray[np.float64],
 ) -> NDArray[np.float64]:
-    t2 = t * t
-    t3 = t2 * t
-    return 0.5 * (
-        (2.0 * p1)
-        + (-p0 + p2) * t
-        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+    """Second derivatives for natural cubic spline matching ``loft_mesh._spline_sigma``."""
+    count = len(params)
+    sigma = np.zeros_like(ctrl, dtype=np.float64)
+    if count <= 2:
+        return sigma
+    intervals = np.diff(params)
+    slopes = np.diff(ctrl, axis=0) / intervals[:, None, None]
+    diagonal = np.zeros(count, dtype=np.float64)
+    right = np.zeros_like(ctrl, dtype=np.float64)
+    diagonal[1] = 2.0 * (intervals[0] + intervals[1])
+    right[1] = 6.0 * (slopes[1] - slopes[0])
+    for idx in range(2, count - 1):
+        factor = intervals[idx - 1] / diagonal[idx - 1]
+        diagonal[idx] = 2.0 * (intervals[idx - 1] + intervals[idx]) - intervals[idx - 1] * factor
+        right[idx] = 6.0 * (slopes[idx] - slopes[idx - 1]) - factor * right[idx - 1]
+    for idx in range(count - 2, 0, -1):
+        sigma[idx] = (right[idx] - intervals[idx] * sigma[idx + 1]) / diagonal[idx]
+    return sigma
+
+
+def _eval_ring_at_fraction(
+    ctrl: NDArray[np.float64],
+    params: NDArray[np.float64] | None,
+    sigma: NDArray[np.float64] | None,
+    idx: int,
+    end: float,
+) -> NDArray[np.float64]:
+    start = 1.0 - end
+    if params is None or sigma is None:
+        return ctrl[idx] * start + ctrl[idx + 1] * end
+    h = float(params[idx + 1] - params[idx])
+    h2_6 = (h * h) / 6.0
+    return (
+        start * ctrl[idx]
+        + end * ctrl[idx + 1]
+        + ((start**3 - start) * sigma[idx] + (end**3 - end) * sigma[idx + 1]) * h2_6
     )
 
 
 def _sample_segment_rings(
     sections: tuple[Section, ...],
     interpolation: str,
-) -> tuple[NDArray[np.float64], NDArray[np.float64], list[float]]:
-    """Sample a segment densely into ``(rings, s_coords, station_s)``."""
+    station_spacing: float,
+) -> tuple[
+    NDArray[np.float64],
+    NDArray[np.float64],
+    list[float],
+    NDArray[np.float64],
+    NDArray[np.float64] | None,
+    NDArray[np.float64] | None,
+]:
+    """Sample a segment with the exact loop spacing of ``loft_mesh.tessellated_loops``."""
     ctrl = np.asarray([sec.points for sec in sections], dtype=np.float64)
     k_count = ctrl.shape[0]
     centroids = ctrl.mean(axis=1)
+    use_spline = interpolation == "smooth" and k_count > 2
+    params = _section_parameters(centroids) if use_spline else None
+    sigma = _natural_cubic_sigma(params, ctrl) if (use_spline and params is not None) else None
+    effective_spacing = station_spacing * 0.5 if use_spline else station_spacing
 
     rings_list: list[NDArray[np.float64]] = [ctrl[0]]
     station_indices: list[int] = [0]
 
     for idx in range(k_count - 1):
         span_len = float(np.linalg.norm(centroids[idx + 1] - centroids[idx]))
-        step_mm = _LINEAR_STEP_MM if interpolation == "linear" else _SMOOTH_STEP_MM
-        steps = max(4, min(32, math.ceil(span_len / step_mm)))
-
-        if interpolation == "linear" or k_count < 3:
-            p1, p2 = ctrl[idx], ctrl[idx + 1]
-            for j in range(1, steps + 1):
-                u = j / steps
-                rings_list.append(p1 * (1.0 - u) + p2 * u)
+        if effective_spacing > 0.0:
+            inserted = min(max(round(span_len / effective_spacing), _MIN_STATIONS), _MAX_STATIONS)
         else:
-            p1, p2 = ctrl[idx], ctrl[idx + 1]
-            p0 = ctrl[idx - 1] if idx > 0 else (2.0 * p1 - p2)
-            p3 = ctrl[idx + 2] if idx + 2 < k_count else (2.0 * p2 - p1)
-            for j in range(1, steps + 1):
-                rings_list.append(_catmull_rom(p0, p1, p2, p3, j / steps))
-
+            inserted = 0
+        steps = inserted + 1
+        for j in range(1, steps + 1):
+            rings_list.append(_eval_ring_at_fraction(ctrl, params, sigma, idx, j / steps))
         station_indices.append(len(rings_list) - 1)
 
     rings = np.stack(rings_list, axis=0)
@@ -68,23 +106,42 @@ def _sample_segment_rings(
     diffs = np.linalg.norm(np.diff(ring_centroids, axis=0), axis=1)
     s_coords = np.concatenate(([0.0], np.cumsum(diffs)))
     station_s = [float(s_coords[i]) for i in station_indices]
-    return rings, s_coords, station_s
+    return rings, s_coords, station_s, ctrl, params, sigma
 
 
-def _interp_ring(
-    rings: NDArray[np.float64],
-    s_coords: NDArray[np.float64],
+def _eval_ring_at_s(
+    ctrl: NDArray[np.float64],
+    params: NDArray[np.float64] | None,
+    sigma: NDArray[np.float64] | None,
+    station_s: list[float],
     s_val: float,
 ) -> NDArray[np.float64]:
-    s_clamped = max(float(s_coords[0]), min(float(s_coords[-1]), s_val))
-    idx = int(np.searchsorted(s_coords, s_clamped, side="right")) - 1
-    idx = max(0, min(len(s_coords) - 2, idx))
-    s0 = float(s_coords[idx])
-    s1 = float(s_coords[idx + 1])
-    if s1 - s0 <= 1e-9:
-        return rings[idx].copy()
-    u = (s_clamped - s0) / (s1 - s0)
-    return rings[idx] * (1.0 - u) + rings[idx + 1] * u
+    """Evaluate the exact underlying loft curve at arc-length ``s_val``."""
+    s_arr = np.asarray(station_s, dtype=np.float64)
+    s_clamped = max(float(s_arr[0]), min(float(s_arr[-1]), s_val))
+    idx = int(np.searchsorted(s_arr, s_clamped, side="right")) - 1
+    idx = max(0, min(len(s_arr) - 2, idx))
+    s0 = float(s_arr[idx])
+    s1 = float(s_arr[idx + 1])
+    end = (s_clamped - s0) / (s1 - s0) if (s1 - s0) > 1e-9 else 0.0
+    return _eval_ring_at_fraction(ctrl, params, sigma, idx, end)
+
+
+def _ring_plane_normal(
+    ring: NDArray[np.float64],
+    fallback_axial: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """Return the unit plane normal of a closed 3D ring, oriented along ``fallback_axial``."""
+    rel = ring - ring.mean(axis=0)
+    normal = np.sum(np.cross(rel, np.roll(rel, -1, axis=0)), axis=0)
+    n_len = float(np.linalg.norm(normal))
+    if n_len > 1e-9:
+        normal = normal / n_len
+        if float(np.dot(normal, fallback_axial)) < 0.0:
+            normal = -normal
+        return normal
+    f_len = float(np.linalg.norm(fallback_axial))
+    return fallback_axial / f_len if f_len > 1e-9 else np.array([1.0, 0.0, 0.0])
 
 
 def _plane_basis(axial: NDArray[np.float64]) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
@@ -189,26 +246,32 @@ def apply_rolling_end_fillets(
     *,
     front_radius: float = 0.0,
     rear_radius: float = 0.0,
-) -> tuple[tuple[Section, ...], Literal["linear", "smooth"]]:
+    station_spacing: float = 10.0,
+) -> tuple[tuple[Section, ...], Literal["linear", "smooth"], float]:
     """Apply rolling-ball edge fillets to the front and/or rear faces of a loft segment.
 
     Total segment length is preserved: the flat end face stays at its original axial plane
     while the edge rolls smoothly inward over a quarter-circle arc of radius ``R``.
+    When fillets are applied, the returned sections are already tessellated to match
+    ``loft_mesh``'s exact loop density and ``station_spacing`` is returned as ``0.0`` to
+    prevent a second subdivision pass.
     """
     rf_req = max(0.0, float(front_radius))
     rr_req = max(0.0, float(rear_radius))
     if (rf_req <= 1e-4 and rr_req <= 1e-4) or len(sections) < 2:
-        return sections, interpolation
+        return sections, interpolation, station_spacing
 
-    rings, s_coords, station_s = _sample_segment_rings(sections, interpolation)
+    rings, s_coords, station_s, ctrl, params, sigma = _sample_segment_rings(
+        sections, interpolation, station_spacing
+    )
     total_len = float(s_coords[-1])
     if total_len <= 1e-4:
-        return sections, interpolation
+        return sections, interpolation, station_spacing
 
     c0, c1 = rings[0].mean(axis=0), rings[min(1, len(rings) - 1)].mean(axis=0)
     cn_prev, cn = rings[max(0, len(rings) - 2)].mean(axis=0), rings[-1].mean(axis=0)
-    axial_front = c1 - c0
-    axial_rear = cn - cn_prev
+    axial_front = _ring_plane_normal(rings[0], c1 - c0)
+    axial_rear = _ring_plane_normal(rings[-1], cn - cn_prev)
 
     r_max_front = _ring_inscribed_radius(rings[0], axial_front) * 0.98
     r_max_rear = _ring_inscribed_radius(rings[-1], axial_rear) * 0.98
@@ -221,7 +284,7 @@ def apply_rolling_end_fillets(
         r_rear *= scale
 
     if r_front <= 1e-4 and r_rear <= 1e-4:
-        return sections, interpolation
+        return sections, interpolation, station_spacing
 
     out: list[Section] = []
 
@@ -231,7 +294,7 @@ def apply_rolling_end_fillets(
             theta = (math.pi * 0.5) * (1.0 - k / _ARC_STEPS)
             s_k = r_front * (1.0 - math.sin(theta))
             d_in = r_front * (1.0 - math.cos(theta))
-            base = _interp_ring(rings, s_coords, s_k)
+            base = _eval_ring_at_s(ctrl, params, sigma, station_s, s_k)
             ring_k = _offset_ring_inward(base, axial_front, d_in, r_max_front)
             out.append(_to_section(ring_k, is_station=(k == 0)))
         s_body_start = r_front
@@ -255,13 +318,13 @@ def apply_rolling_end_fillets(
             theta = (math.pi * 0.5) * (k / _ARC_STEPS)
             s_k = total_len - r_rear * (1.0 - math.sin(theta))
             d_in = r_rear * (1.0 - math.cos(theta))
-            base = _interp_ring(rings, s_coords, s_k)
+            base = _eval_ring_at_s(ctrl, params, sigma, station_s, s_k)
             ring_k = _offset_ring_inward(base, axial_rear, d_in, r_max_rear)
             out.append(_to_section(ring_k, is_station=(k == _ARC_STEPS)))
     else:
         out.append(_to_section(rings[-1], is_station=True))
 
-    return tuple(out), "linear"
+    return tuple(out), "linear", 0.0
 
 
 __all__ = ["apply_rolling_end_fillets"]

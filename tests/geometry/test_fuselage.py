@@ -962,6 +962,77 @@ class FuselageGeometryTests(unittest.TestCase):
             "fillet_radius", comp["parameters"]["geometry"]["segments"][0]["sections"][2]
         )
 
+        # 4. Unequally-spaced smooth body: adding a front fillet does NOT alter body spline shape!
+        from setuav_studio.ui.viewport.loft_mesh import tessellated_loops
+
+        def make_unequal(front_r: float) -> dict:
+            return {
+                "id": "unequal",
+                "type": "org.setuav.core:fuselage",
+                "parameters": {
+                    "geometry": {
+                        "segments": [
+                            {
+                                "tag": "main",
+                                "loft": {"method": "smooth"},
+                                "sections": [
+                                    {
+                                        "position": {"x": -30.0, "y": 0.0, "z": -12.0},
+                                        "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                        "profile": {"type": "circle", "diameter": 22.0},
+                                        **({"fillet_radius": front_r} if front_r > 0 else {}),
+                                    },
+                                    {
+                                        "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                        "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                        "profile": {"type": "circle", "diameter": 44.0},
+                                    },
+                                    {
+                                        "position": {"x": 150.0, "y": 0.0, "z": 0.0},
+                                        "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                        "profile": {"type": "circle", "diameter": 16.0},
+                                    },
+                                ],
+                            }
+                        ]
+                    }
+                },
+            }
+
+        unfilleted_loft = build_fuselage_geometry(make_unequal(0.0))[0]
+        filleted_loft = build_fuselage_geometry(make_unequal(4.0))[0]
+        self.assertEqual(filleted_loft.station_spacing, 0.0)
+        # Front cap must remain strictly in its original x=-30 plane despite the z=-12->0 slope.
+        front_xs = [p[0] for p in filleted_loft.sections[0].points]
+        self.assertAlmostEqual(max(front_xs) - min(front_xs), 0.0, places=6)
+        self.assertAlmostEqual(front_xs[0], -30.0, places=6)
+
+        unfilleted_loops = tessellated_loops(unfilleted_loft)
+        filleted_loops = tessellated_loops(filleted_loft)
+
+        # Behind the fillet shoulder (x >= 0), loop density and ring positions match filletsiz 1:1.
+        body_unfilleted_xs = [lp[0][0] for lp in unfilleted_loops if lp[0][0] >= -1e-4]
+        body_filleted_xs = [lp[0][0] for lp in filleted_loops if lp[0][0] >= -1e-4]
+        self.assertEqual(len(body_filleted_xs), len(body_unfilleted_xs))
+        for xf, xu in zip(body_filleted_xs, body_unfilleted_xs, strict=True):
+            self.assertAlmostEqual(xf, xu, delta=1e-4)
+
+        def width_at_x(loops: list, target_x: float) -> float:
+            xs = [lp[0][0] for lp in loops]
+            ws = [max(p[1] for p in lp) - min(p[1] for p in lp) for lp in loops]
+            for i in range(len(xs) - 1):
+                if xs[i] <= target_x <= xs[i + 1]:
+                    u = (target_x - xs[i]) / max(xs[i + 1] - xs[i], 1e-9)
+                    return ws[i] * (1.0 - u) + ws[i + 1] * u
+            return ws[-1]
+
+        for xq in (0.0, 25.0, 75.0, 120.0, 150.0):
+            self.assertAlmostEqual(
+                width_at_x(filleted_loops, xq),
+                width_at_x(unfilleted_loops, xq),
+                delta=0.05,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
