@@ -112,6 +112,63 @@ class MainTests(unittest.TestCase):
             "open",
         )
 
+    def test_main_configures_logging_after_app_identity_is_set(self) -> None:
+        from unittest.mock import MagicMock, patch
+
+        import setuav_studio.__main__ as main_mod
+
+        events: list[str] = []
+
+        class _FakeApp:
+            def __init__(self, _argv: list[str]) -> None:
+                events.append("app_init")
+
+            def setOrganizationName(self, name: str) -> None:
+                events.append(f"org:{name}")
+
+            def setApplicationName(self, name: str) -> None:
+                events.append(f"app:{name}")
+
+            def setWindowIcon(self, _icon: object) -> None:
+                pass
+
+            def setQuitOnLastWindowClosed(self, _flag: bool) -> None:
+                pass
+
+            def exec(self) -> int:
+                return 0
+
+        fake_window = MagicMock()
+        fake_plugin_manager = MagicMock()
+        fake_plugin_manager.discover.return_value = []
+
+        with (
+            patch("sys.argv", ["setuav-studio", "--smoke-test"]),
+            patch.object(
+                main_mod,
+                "_configure_logging",
+                side_effect=lambda _v: events.append("configure_logging"),
+            ),
+            patch.object(main_mod, "_install_qt_message_handler"),
+            patch.object(main_mod, "_configure_opengl"),
+            patch("setuav_studio.ui.dialog.log.install_log_buffer"),
+            patch("PySide6.QtWidgets.QApplication", _FakeApp),
+            patch("PySide6.QtCore.QTimer.singleShot"),
+            patch("setuav_studio.ui.style.icons.application_icon", return_value=None),
+            patch("setuav_studio.ui.style.theme.apply_theme"),
+            patch("setuav_studio.ui.shell.MainWindow", return_value=fake_window),
+            patch("setuav_studio.plugin.PluginManager", return_value=fake_plugin_manager),
+        ):
+            self.assertEqual(main_mod.main(), 0)
+
+        self.assertIn("configure_logging", events)
+        self.assertIn("org:Setware", events)
+        self.assertIn("app:Setuav Studio", events)
+        self.assertGreater(
+            events.index("configure_logging"),
+            events.index("app:Setuav Studio"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
