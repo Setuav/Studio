@@ -165,11 +165,20 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
     # List Actions
     # -------------------------------------------------------------------------
 
+    def _unique_component_id(self, components: list[Any], base_id: str) -> str:
+        existing = {
+            str(comp["id"]) for comp in components if isinstance(comp, dict) and "id" in comp
+        }
+        if base_id not in existing:
+            return base_id
+        suffix = 2
+        while f"{base_id}-{suffix}" in existing:
+            suffix += 1
+        return f"{base_id}-{suffix}"
+
     def _add_control_surface(self) -> None:
         cs_list = self._control_surfaces()
         wing_id = str(self._component["id"])
-        new_slug = f"control_{len(cs_list) + 1}"
-        new_id = f"{wing_id}-{new_slug}"
         project = self._api.project
 
         semi_span, root_chord, *_ = self._surface_span_info()
@@ -180,6 +189,15 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
         span_mid = round((def_start + def_end) / 2.0, 1)
 
         if project and isinstance(project.data.get("components"), list):
+            components = project.data["components"]
+            existing_ids = {
+                str(comp["id"]) for comp in components if isinstance(comp, dict) and "id" in comp
+            }
+            index = len(cs_list) + 1
+            while f"{wing_id}-control_{index}" in existing_ids:
+                index += 1
+            new_slug = f"control_{index}"
+            new_id = f"{wing_id}-{new_slug}"
             new_comp = {
                 "kind": "component",
                 "id": new_id,
@@ -243,7 +261,7 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
 
         if project and isinstance(project.data.get("components"), list):
             base_id = str(target["id"])
-            target["id"] = f"{base_id}-copy"
+            target["id"] = self._unique_component_id(project.data["components"], f"{base_id}-copy")
             target["name"] = f"{target.get('name', base_id)} (Copy)"
 
             def change() -> None:
