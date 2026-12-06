@@ -63,8 +63,8 @@ TIP_CAP_DEFAULTS: Final = TipCapParameters(length=20.0, offset_x=0.0)
 
 RAKED_TIP_DEFAULTS: Final = RakedTipParameters(
     length=30.0,
-    tip_chord_ratio=0.50,
-    le_curvature=0.55,
+    tip_chord_ratio=0.15,
+    le_curvature=0.75,
 )
 
 WINGLET_DEFAULTS: Final = WingletParameters(
@@ -345,8 +345,9 @@ def build_raked_tip_loft(
     if chord <= 0.0:
         return None
 
-    ratio = max(0.05, min(1.0, raked.tip_chord_ratio))
+    ratio = max(0.0, min(1.0, raked.tip_chord_ratio))
     curvature = max(0.0, min(1.0, raked.le_curvature))
+    handle_k = 0.72 * curvature
 
     coords = sample_airfoil_points(tip_profile.get("airfoil"))
     coords = apply_airfoil_shaping(
@@ -359,22 +360,23 @@ def build_raked_tip_loft(
 
     delta_y_end = span_dir * tip_length
     x_te_end = chord + delta_y_end * te_sweep_slope
-    c_tip = ratio * chord
-    x_le_end = x_te_end - c_tip
     x_q = delta_y_end * le_sweep_slope
     min_chord = max(0.02 * chord, 0.5)
+    c_avail = max(x_te_end - x_q, 0.2 * chord)
+    c_tip = max(ratio * c_avail, min_chord)
+    x_le_end = x_te_end - c_tip
 
     sections: list[Section] = []
     for i in range(n_stations):
         t = i / (n_stations - 1)
-        if curvature <= 1e-4:
+        if handle_k <= 1e-4:
             x_le = t * x_le_end
             s_span = t * tip_length
         else:
             u = 1.0 - t
-            p1_x = curvature * x_q
-            p1_s = curvature * tip_length
-            p2_x = x_le_end + curvature * (x_q - x_le_end)
+            p1_x = handle_k * x_q
+            p1_s = handle_k * tip_length
+            p2_x = x_le_end + handle_k * (x_q - x_le_end)
             p2_s = tip_length
             x_le = 3.0 * (u * u) * t * p1_x + 3.0 * u * (t * t) * p2_x + (t * t * t) * x_le_end
             s_span = 3.0 * (u * u) * t * p1_s + 3.0 * u * (t * t) * p2_s + (t * t * t) * tip_length
