@@ -292,6 +292,13 @@ class FlightPerformanceSolverTests(unittest.TestCase):
         with self.assertRaisesRegex(AeroAnalysisError, "does not reach stall"):
             solver.run()
 
+    def test_reversed_polar_alpha_bounds_are_rejected(self) -> None:
+        solver = FlightPerformanceSolver(
+            _config(alpha_min=10.0, alpha_max=5.0), _project_without_propulsion()
+        )
+        with self.assertRaisesRegex(ValueError, "Polar AoA maximum.*must exceed"):
+            solver.run()
+
     def test_aircraft_mass_is_required(self) -> None:
         project = _project_without_propulsion()
         with (
