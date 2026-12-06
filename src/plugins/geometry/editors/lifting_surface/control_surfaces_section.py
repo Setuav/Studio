@@ -122,12 +122,9 @@ class ControlSurfacesSectionMixin(LiftingSurfaceEditorHost):
         if not (0 <= row < len(cs_list)):
             self._control_surface_index = -1
             self._update_cs_actions()
-            self._api.set_section_selection(None)
             return
 
         self._control_surface_index = row
-        comp_id = str(self._component["id"])
-        self._api.set_section_selection((comp_id, 1, row))
         self._update_cs_actions()
 
     def _on_cs_selection_changed(self) -> None:

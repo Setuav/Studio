@@ -988,6 +988,14 @@ class StudioAPI:
     def set_selection(self, selection: Any | None) -> None:
         """Set the application selection and notify listeners."""
         self.current_selection = selection
+        if self.current_section_selection is not None:
+            selected_id = (
+                str(selection.get("id") or "")
+                if isinstance(selection, dict) and selection.get("kind", "") in ("", "component")
+                else ""
+            )
+            if selected_id != self.current_section_selection[0]:
+                self.set_section_selection(None)
         dispatch_listeners(self._selection_listeners, selection)
         self.publish(StudioEvents.SELECTION_CHANGED, selection)
 
