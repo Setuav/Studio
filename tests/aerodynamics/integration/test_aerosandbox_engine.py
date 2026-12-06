@@ -1261,5 +1261,115 @@ class AirfoilResolutionTests(unittest.TestCase):
         self.assertAlmostEqual(float(airfoil.max_thickness()), 0.132, places=2)
 
 
+class BoomAndPodAerodynamicsTests(unittest.TestCase):
+    """Boom and Pod bodies contribute wetted-area drag to AeroSandbox analyses."""
+
+    def _boom(self, *, mirror: bool = True, y_mm: float = 350.0) -> dict[str, Any]:
+        return {
+            "id": "tail-boom",
+            "name": "Tail Boom",
+            "type": "org.setuav.core:boom",
+            "transform": {"position": {"x": 250.0, "y": y_mm, "z": 30.0}},
+            "parameters": {
+                "geometry": {
+                    "length": 700.0,
+                    "outer_diameter": 24.0,
+                    "mirror": mirror,
+                }
+            },
+        }
+
+    def _pod(self, *, mirror: bool = True, y_mm: float = 350.0) -> dict[str, Any]:
+        return {
+            "id": "wing-pod",
+            "name": "Wing Pod",
+            "type": "org.setuav.core:pod",
+            "transform": {"position": {"x": 180.0, "y": y_mm, "z": 20.0}},
+            "parameters": {
+                "geometry": {
+                    "mirror": mirror,
+                    "sections": [
+                        {
+                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                            "profile": {"type": "circle", "diameter": 20.0},
+                        },
+                        {
+                            "position": {"x": 150.0, "y": 0.0, "z": 0.0},
+                            "profile": {"type": "circle", "diameter": 70.0},
+                        },
+                        {
+                            "position": {"x": 350.0, "y": 0.0, "z": 0.0},
+                            "profile": {"type": "circle", "diameter": 20.0},
+                        },
+                    ],
+                }
+            },
+        }
+
+    def test_mirrored_boom_and_pod_build_right_and_left_fuselages(self) -> None:
+        engine = AeroSandboxEngine()
+        components = [*_sample_components(), self._boom(mirror=True), self._pod(mirror=True)]
+        airplane = engine._build_airplane(components)
+
+        names = [f.name for f in airplane.fuselages]
+        self.assertEqual(
+            names,
+            [
+                "Main Fuselage",
+                "Tail Boom (Right)",
+                "Tail Boom (Left)",
+                "Wing Pod (Right)",
+                "Wing Pod (Left)",
+            ],
+        )
+
+        right_boom = next(f for f in airplane.fuselages if f.name == "Tail Boom (Right)")
+        left_boom = next(f for f in airplane.fuselages if f.name == "Tail Boom (Left)")
+        self.assertAlmostEqual(float(right_boom.xsecs[0].xyz_c[1]), 0.35, places=6)
+        self.assertAlmostEqual(float(left_boom.xsecs[0].xyz_c[1]), -0.35, places=6)
+        self.assertAlmostEqual(
+            float(right_boom.xsecs[-1].xyz_c[0]),
+            float(left_boom.xsecs[-1].xyz_c[0]),
+            places=6,
+        )
+
+    def test_unmirrored_and_centerline_bodies_do_not_duplicate(self) -> None:
+        engine = AeroSandboxEngine()
+        components = [
+            *_sample_components(),
+            self._boom(mirror=False, y_mm=350.0),
+            self._pod(mirror=True, y_mm=0.0),
+        ]
+        airplane = engine._build_airplane(components)
+        names = [f.name for f in airplane.fuselages]
+        self.assertEqual(names, ["Main Fuselage", "Tail Boom", "Wing Pod"])
+
+    def test_boom_and_pod_increase_aerobuildup_drag(self) -> None:
+        engine = AeroSandboxEngine()
+        cond = FlightCondition(velocity=20.0, alpha=2.0, sweep_steps=1)
+
+        base = engine.analyze(
+            _sample_components(),
+            cond,
+            method=AnalysisMethod.AERO_BUILDUP,
+            include_stability=False,
+        )
+        with_boom = engine.analyze(
+            [*_sample_components(), self._boom(mirror=True)],
+            cond,
+            method=AnalysisMethod.AERO_BUILDUP,
+            include_stability=False,
+        )
+        with_both = engine.analyze(
+            [*_sample_components(), self._boom(mirror=True), self._pod(mirror=True)],
+            cond,
+            method=AnalysisMethod.AERO_BUILDUP,
+            include_stability=False,
+        )
+
+        self.assertGreater(with_boom.polar_points[0].cd, base.polar_points[0].cd)
+        self.assertGreater(with_both.polar_points[0].cd, with_boom.polar_points[0].cd)
+
+
 if __name__ == "__main__":
     unittest.main()
