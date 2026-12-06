@@ -207,6 +207,7 @@ class StabilityAnalysisEngine:
             cm_ref=cm_0,
             cm_alpha_per_deg=cma_deg,
             elevator=controls_map.get("elevator"),
+            base_delta_e=float(condition.control_deflections.get("elevator", 0.0)),
         )
 
         return StabilityDerivatives(
@@ -278,6 +279,7 @@ class StabilityAnalysisEngine:
         cm_ref: float,
         cm_alpha_per_deg: float,
         elevator: ControlEffectiveness | None,
+        base_delta_e: float = 0.0,
     ) -> tuple[ElevatorTrim | None, tuple[str, ...]]:
         """Return a linear elevator trim only when its inputs and authority are usable."""
         reasons: list[str] = []
@@ -299,10 +301,11 @@ class StabilityAnalysisEngine:
             return None, tuple(reasons)
 
         assert elevator is not None
-        cm_zero_alpha = cm_ref - cm_alpha_per_deg * alpha_ref
-        delta_e_trim = -cm_ref / elevator.c_m_delta
+        cm_zero_alpha = cm_ref - cm_alpha_per_deg * alpha_ref - elevator.c_m_delta * base_delta_e
+        delta_e_change = -cm_ref / elevator.c_m_delta
+        delta_e_trim = base_delta_e + delta_e_change
         alpha_trim_neutral = -cm_zero_alpha / cm_alpha_per_deg
-        cl_trim = cl_ref + elevator.c_L_delta * delta_e_trim
+        cl_trim = cl_ref + elevator.c_L_delta * delta_e_change
         values = (cm_zero_alpha, delta_e_trim, alpha_trim_neutral, cl_trim)
         if not all(math.isfinite(value) for value in values):
             return None, ("trim solution contains non-finite values",)
