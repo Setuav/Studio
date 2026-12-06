@@ -33,6 +33,12 @@ def aerobuildup_model(
     The sweep must reach stall: CLmax is taken from the polar peak, and only the
     converged points up to that peak form the drag polar.
     """
+    if alpha_step <= 0.0:
+        raise ValueError(f"Polar AoA step must be positive (got {alpha_step:g}°).")
+    if alpha_max <= alpha_min:
+        raise ValueError(
+            f"Polar AoA maximum ({alpha_max:g}°) must exceed its minimum ({alpha_min:g}°)."
+        )
     result = AeroSandboxEngine().analyze(
         components=components,
         condition=FlightCondition(
@@ -41,7 +47,7 @@ def aerobuildup_model(
             sweep_variable="alpha",
             sweep_min=alpha_min,
             sweep_max=alpha_max,
-            sweep_steps=round((alpha_max - alpha_min) / alpha_step) + 1,
+            sweep_steps=max(2, round((alpha_max - alpha_min) / alpha_step) + 1),
         ),
         method=AnalysisMethod.AERO_BUILDUP,
         progress_callback=progress_callback,
