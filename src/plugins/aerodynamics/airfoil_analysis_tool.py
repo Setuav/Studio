@@ -363,10 +363,22 @@ class AirfoilAnalysisToolWindow(QDialog):
         self.airfoil_combo.setCurrentIndex(self.airfoil_combo.count() - 1)
 
     def _selected_airfoil_spec(self) -> object:
-        data = self.airfoil_combo.currentData()
-        if self.airfoil_combo.currentIndex() >= 0 and data is not None:
-            return deepcopy(data)
-        return self.airfoil_combo.currentText().strip()
+        text = self.airfoil_combo.currentText().strip()
+        index = self.airfoil_combo.currentIndex()
+        if index >= 0 and self.airfoil_combo.itemText(index).strip() == text:
+            data = self.airfoil_combo.itemData(index)
+            if data is not None:
+                return deepcopy(data)
+        matched = self.airfoil_combo.findText(text, Qt.MatchFlag.MatchFixedString)
+        if matched >= 0:
+            data = self.airfoil_combo.itemData(matched)
+            if data is not None:
+                return deepcopy(data)
+        if text.upper().startswith("NACA"):
+            candidate = text[4:].strip()
+            if candidate.isdigit() and len(candidate) in (4, 5):
+                return candidate
+        return text
 
     def _run_analysis(self) -> None:
         if self._running:
