@@ -110,6 +110,43 @@ def resolve_component_local_inertia(
     return InertiaTensor(**values)
 
 
+def _mirrored_pair_local_inertia(
+    inertia_local: InertiaTensor,
+    mass_kg: float,
+    world_rot_deg: tuple[float, float, float],
+    frame_rot_deg: tuple[float, float, float],
+    y_in_frame_m: float,
+) -> InertiaTensor:
+    """Return the combined inertia tensor of a mirrored pair expressed in the local frame.
+
+    The component's declared or envelope ``inertia_local`` covers a single side scaled to
+    ``mass_kg`` (so each half of mass ``mass_kg / 2`` has half that intrinsic inertia about
+    its own half-CG). Reflecting across the mirror frame's XZ plane cancels ``Ixy`` and
+    ``Iyz`` in the mirror frame, and the symmetric ``±y_in_frame_m`` separation adds the
+    exact parallel-axis (Steiner) contribution ``mass_kg * y_in_frame_m**2`` to ``Ixx``
+    and ``Izz``.
+    """
+    r_world = euler_to_matrix(*world_rot_deg)
+    r_frame = euler_to_matrix(*frame_rot_deg)
+    r_frame_t = transpose_matrix(r_frame)
+    r_rel = _matmul(r_frame_t, r_world)
+    r_rel_t = transpose_matrix(r_rel)
+
+    local_mat = cast(Matrix3x3, inertia_local.as_matrix())
+    in_frame = _matmul(_matmul(r_rel, local_mat), r_rel_t)
+
+    # Average with XZ-plane reflection S = diag(1, -1, 1): keeps xx, yy, zz, xz; zeroes xy, yz.
+    # Add Steiner term m * y^2 for the two half-masses at ±y_in_frame_m.
+    steiner = mass_kg * (y_in_frame_m * y_in_frame_m)
+    pair_frame: Matrix3x3 = (
+        (in_frame[0][0] + steiner, 0.0, in_frame[0][2]),
+        (0.0, in_frame[1][1], 0.0),
+        (in_frame[2][0], 0.0, in_frame[2][2] + steiner),
+    )
+    pair_local = _matmul(_matmul(r_rel_t, pair_frame), r_rel)
+    return InertiaTensor.from_matrix(pair_local)
+
+
 def _mat_vec_mul(matrix: Matrix3 | Matrix3x3, vec: Vector3) -> Vector3:
     return (
         matrix[0][0] * vec[0] + matrix[0][1] * vec[1] + matrix[0][2] * vec[2],
@@ -211,12 +248,19 @@ def resolve_component_intrinsic_mass_properties(
     if mirror_frame is not None:
         # The mass covers both halves; the mirrored half is reflected in the XZ
         # plane of the frame the surface is attached in, so the pair's CG lies in
-        # that plane.
+        # that plane and the ±y_frame separation contributes m·y_frame² to Ixx/Izz.
         frame_pos_mm, frame_rot_deg = mirror_frame
         offset = tuple(cg_body_mm[i] - frame_pos_mm[i] for i in range(3))
         in_frame = inverse_rotate_vector((offset[0], offset[1], offset[2]), frame_rot_deg)
         mx, my, mz = rotate_vector((in_frame[0], 0.0, in_frame[2]), frame_rot_deg)
         cg_body_mm = (frame_pos_mm[0] + mx, frame_pos_mm[1] + my, frame_pos_mm[2] + mz)
+        inertia_local = _mirrored_pair_local_inertia(
+            inertia_local,
+            mass_kg,
+            world_rot_deg,
+            frame_rot_deg,
+            in_frame[1] / 1000.0,
+        )
 
     cg_body_m: Vector3 = (
         cg_body_mm[0] / 1000.0,
