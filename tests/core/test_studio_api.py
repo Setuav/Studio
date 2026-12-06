@@ -242,9 +242,14 @@ def test_selection_changed_dispatch() -> None:
     # Listener was called initially with None, then with comp
     assert selections == [None, comp]
 
-    # Section selection
+    # Section selection clears when deselecting or switching to another component
     studio_api.set_section_selection(("wing", 0, 1))
     assert studio_api.current_section_selection == ("wing", 0, 1)
+    studio_api.set_selection({"id": "fuselage", "name": "Fuselage"})
+    assert studio_api.current_section_selection is None
+    studio_api.set_section_selection(("fuselage", 0, 2))
+    studio_api.set_selection(None)
+    assert studio_api.current_section_selection is None
 
 
 # ==============================================================================

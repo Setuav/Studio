@@ -240,6 +240,8 @@ class PropertiesPanel(QWidget):
 
     def _on_component_tab_changed(self, index: int) -> None:
         self._last_component_tab_index = index
+        if index != 0 and self._api.current_section_selection is not None:
+            self._api.set_section_selection(None)
         if index == 2:  # Envelope tab
             self._set_selected_envelope(self._active_component_id)
             self._clear_selected_cg()
@@ -286,6 +288,11 @@ class PropertiesPanel(QWidget):
             self._layout.removeWidget(self._current_widget)
             self._current_widget.hide()
             self._current_widget.deleteLater()
+        if (
+            self._api.current_section_selection is not None
+            and self._active_component_id != self._api.current_section_selection[0]
+        ):
+            self._api.set_section_selection(None)
         self._current_widget = widget
         if widget is not None:
             self._layout.addWidget(widget)
