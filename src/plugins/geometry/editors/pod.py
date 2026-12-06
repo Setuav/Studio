@@ -43,7 +43,12 @@ from ..engine.fuselage_geometry import (
     get_default_profile,
 )
 from ..engine.pod_geometry import new_pod_geometry, pod_segment
-from .fuselage.profile_editor import PROFILE_FIELDS, format_profile_size
+from .fuselage.profile_editor import (
+    OPTIONAL_PROFILE_KEYS,
+    PROFILE_FIELDS,
+    SUPER_ELLIPSE_EXPONENT_KEYS,
+    format_profile_size,
+)
 from .fuselage.section_dialog import FuselageSectionDialog
 
 _POD_TYPE = "org.setuav.core:pod"
@@ -456,7 +461,7 @@ class PodEditor(PropertyTableMixin, QWidget):
         ptype = str(profile.get("type") or "circle")
         fields = PROFILE_FIELDS.get(ptype, [])
         sec = self._current_section()
-        show_end_fillet = sec is not None and self._is_end_section()
+        show_end_fillet = sec is not None and self._is_end_section() and ptype != "point"
         rows: list[tuple[str, str]] = [("type", "Profile"), *fields]
         if show_end_fillet:
             rows.append(("fillet_radius", "Edge Fillet"))
@@ -466,7 +471,7 @@ class PodEditor(PropertyTableMixin, QWidget):
             self.section_properties_table,
             "type",
             ptype,
-            list(FUSELAGE_PROFILE_TYPES),
+            [(value, value.replace("_", " ").title()) for value in FUSELAGE_PROFILE_TYPES],
             self._on_profile_type_changed,
         )
 
@@ -484,6 +489,32 @@ class PodEditor(PropertyTableMixin, QWidget):
                 count = len(verts) if isinstance(verts, list) else 0
                 self._set_property_value(
                     self.section_properties_table, key, f"{count} vertices", editable=False
+                )
+            elif key in SUPER_ELLIPSE_EXPONENT_KEYS:
+                is_optional = key in OPTIONAL_PROFILE_KEYS
+                raw_val: float | str = (
+                    ""
+                    if (is_optional and profile.get(key) is None)
+                    else float(profile.get(key, 2.0))
+                )
+                self._set_property_spinbox(
+                    self.section_properties_table,
+                    key,
+                    raw_val,
+                    min_val=0.1,
+                    max_val=50.0,
+                    step=0.2,
+                    decimals=2,
+                    quantity=None,
+                    suffix="",
+                    expression=get_expression(profile, key),
+                    raw_callback=True,
+                    allow_empty=is_optional,
+                    api=self._api,
+                    label=label,
+                    on_changed=lambda text, k=key, lbl=label: self._on_profile_field_changed(
+                        k, lbl, text
+                    ),
                 )
             else:
                 val = float(profile.get(key) or 0.0)
@@ -756,13 +787,24 @@ class PodEditor(PropertyTableMixin, QWidget):
         if sec is None:
             return
         profile = self._subdict(sec, "profile")
+        if key in OPTIONAL_PROFILE_KEYS and (text is None or str(text).strip() == ""):
+
+            def clear_opt() -> None:
+                profile.pop(key, None)
+                set_expression(profile, key, None)
+
+            self._edit_component(f"Clear pod section {key}", clear_opt)
+            self._refresh_section_row()
+            return
+
+        is_exp = key in SUPER_ELLIPSE_EXPONENT_KEYS
         parsed = evaluate_table_cell_input(
             text,
             self._api,
             cell=self._property_cell(self.section_properties_table, key),
             label=label,
-            min_val=0.0,
-            max_val=100_000.0,
+            min_val=1e-3 if is_exp else 0.0,
+            max_val=100.0 if is_exp else 100_000.0,
         )
         if parsed is None:
             return

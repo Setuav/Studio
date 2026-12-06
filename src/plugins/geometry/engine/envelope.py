@@ -172,6 +172,8 @@ def _compute_section_properties(
     """Compute (area, width, height, cy_rel, cz_rel) for a fuselage profile."""
     profile_type = profile.get("type")
 
+    if profile_type == "point":
+        return 0.0, 0.0, 0.0, 0.0, 0.0
     if profile_type == "circle":
         d = number_field(profile, "diameter")
         r = d * 0.5
@@ -219,13 +221,17 @@ def _compute_fuselage_section_bbox(
     y_center = 0.0
     z_center = 0.0
 
-    if ptype == "circle":
+    if ptype == "point":
+        top_w, bot_w, h = 0.0, 0.0, 0.0
+        shape = "rectangle"
+        area = 0.0
+    elif ptype == "circle":
         d = number_field(prof, "diameter")
         h = d
         top_w, bot_w = d, d
         shape = "rectangle"
         area = d * d
-    elif ptype in ("ellipse", "rectangle"):
+    elif ptype in ("ellipse", "super_ellipse", "rectangle"):
         w = number_field(prof, "width")
         h = number_field(prof, "height")
         top_w, bot_w = w, w

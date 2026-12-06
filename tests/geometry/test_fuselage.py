@@ -412,7 +412,16 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertIn("corner_radius", sec["profile"])
 
         # Cycle through every other profile type without missing fields or stale foreign keys.
-        for next_type in ("trapezoid", "triangle", "polygon", "circle", "ellipse", "rectangle"):
+        for next_type in (
+            "point",
+            "super_ellipse",
+            "trapezoid",
+            "triangle",
+            "polygon",
+            "circle",
+            "ellipse",
+            "rectangle",
+        ):
             dlg._on_profile_type_changed(next_type)
             self.assertEqual(sec["profile"]["type"], next_type)
             self.assertGreater(len(dlg.canvas._active_points), 0)
@@ -1064,6 +1073,172 @@ class FuselageGeometryTests(unittest.TestCase):
                 width_at_x(unfilleted_loops, xq),
                 delta=0.05,
             )
+
+    def test_point_and_super_ellipse_profiles_geometry_metrics_scaling_and_editors(self) -> None:
+        from plugins.geometry.editors.fuselage import FuselageEditor
+        from plugins.geometry.editors.fuselage.section_dialog import FuselageSectionDialog
+        from plugins.geometry.engine.envelope import compute_geometry_envelope
+        from plugins.geometry.engine.fuselage_geometry import (
+            SECTION_SAMPLES,
+            build_fuselage_geometry,
+            compute_section_metrics,
+            format_profile_size,
+            sample_profile,
+            scale_fuselage_geometry,
+        )
+        from setuav_studio.api import StudioAPI
+        from setuav_studio.model.expression import get_expression
+
+        # 1. Point profile samples to 128 origin points with zero area/dimensions.
+        pt_samples = sample_profile({"type": "point"})
+        self.assertEqual(len(pt_samples), SECTION_SAMPLES)
+        self.assertTrue(all(p == (0.0, 0.0) for p in pt_samples))
+        pt_metrics = compute_section_metrics(pt_samples)
+        self.assertEqual(pt_metrics["area"], 0.0)
+        self.assertEqual(pt_metrics["width"], 0.0)
+        self.assertEqual(pt_metrics["height"], 0.0)
+        self.assertEqual(format_profile_size({"type": "point"}), "Point")
+
+        # 2. Super-ellipse: n=2 matches ellipse, n=1 matches diamond, n=4 matches squircle formula.
+        a, b = 60.0, 40.0
+        ell = sample_profile({"type": "super_ellipse", "width": 2 * a, "height": 2 * b, "n": 2.0})
+        self.assertEqual(len(ell), SECTION_SAMPLES)
+        self.assertAlmostEqual(compute_section_metrics(ell)["area"], math.pi * a * b, delta=25.0)
+
+        dia = sample_profile({"type": "super_ellipse", "width": 2 * a, "height": 2 * b, "n": 1.0})
+        self.assertAlmostEqual(compute_section_metrics(dia)["area"], 2.0 * a * b, delta=5.0)
+        # Cardinal alignment (+a, 0), (0, +b), (-a, 0), (0, -b) matching CCW convention.
+        self.assertAlmostEqual(dia[0][0], a, places=6)
+        self.assertAlmostEqual(dia[0][1], 0.0, places=6)
+        self.assertAlmostEqual(dia[SECTION_SAMPLES // 4][0], 0.0, places=6)
+        self.assertAlmostEqual(dia[SECTION_SAMPLES // 4][1], b, places=6)
+        self.assertAlmostEqual(dia[SECTION_SAMPLES // 2][0], -a, places=6)
+        self.assertAlmostEqual(dia[3 * SECTION_SAMPLES // 4][1], -b, places=6)
+
+        sq = sample_profile({"type": "super_ellipse", "width": 2 * a, "height": 2 * b, "n": 4.0})
+        exact_sq_area = 4.0 * a * b * (math.gamma(1.25) ** 2) / math.gamma(1.5)
+        self.assertAlmostEqual(compute_section_metrics(sq)["area"], exact_sq_area, delta=25.0)
+
+        # Asymmetric top_n / bottom_n shifts vertical centroid toward the fuller half.
+        asym = sample_profile(
+            {
+                "type": "super_ellipse",
+                "width": 2 * a,
+                "height": 2 * b,
+                "n": 2.0,
+                "top_n": 4.0,
+                "bottom_n": 1.0,
+            }
+        )
+        asym_metrics = compute_section_metrics(asym)
+        self.assertAlmostEqual(asym_metrics["y_cg"], 0.0, places=6)
+        self.assertGreater(asym_metrics["z_cg"], 3.0)
+        self.assertAlmostEqual(
+            asym_metrics["area"], 0.5 * (exact_sq_area + 2.0 * a * b), delta=25.0
+        )
+
+        # Non-positive exponents raise ValueError.
+        with self.assertRaises(ValueError):
+            sample_profile({"type": "super_ellipse", "width": 100.0, "height": 80.0, "n": 0.0})
+        with self.assertRaises(ValueError):
+            sample_profile(
+                {"type": "super_ellipse", "width": 100.0, "height": 80.0, "n": 2.0, "top_n": -1.0}
+            )
+
+        # 3. Full Point -> SuperEllipse -> Point spindle loft, envelope & scaling.
+        spindle = {
+            "id": "spindle",
+            "name": "Spindle",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {
+                "geometry": {
+                    "segments": [
+                        {
+                            "tag": "main",
+                            "loft": {"method": "smooth"},
+                            "sections": [
+                                {
+                                    "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "point"},
+                                    "fillet_radius": 8.0,  # Ignored safely on zero-area point
+                                },
+                                {
+                                    "position": {"x": 300.0, "y": 0.0, "z": 0.0},
+                                    "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {
+                                        "type": "super_ellipse",
+                                        "width": 120.0,
+                                        "height": 80.0,
+                                        "n": 3.0,
+                                        "top_n": 4.0,
+                                    },
+                                },
+                                {
+                                    "position": {"x": 600.0, "y": 0.0, "z": 0.0},
+                                    "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "point"},
+                                },
+                            ],
+                        }
+                    ]
+                }
+            },
+        }
+        lofts = build_fuselage_geometry(spindle)
+        self.assertEqual(len(lofts), 1)
+        self.assertEqual(len(lofts[0].sections), 3)
+
+        env = compute_geometry_envelope(spindle)
+        assert env is not None
+        mid_area = compute_section_metrics(
+            sample_profile(
+                spindle["parameters"]["geometry"]["segments"][0]["sections"][1]["profile"]
+            )
+        )["area"]
+        # Two equal-length cones joined at x=300: V = 2 * (300/3) * A = 200 * A, CG_x = 300.
+        self.assertAlmostEqual(env["volume_mm3"], 200.0 * mid_area, delta=50.0)
+        self.assertAlmostEqual(env["offset_mm"]["x"], 300.0, delta=0.5)
+
+        self.assertTrue(scale_fuselage_geometry(spindle, scale_x=1.0, scale_y=1.5, scale_z=2.0))
+        mid_prof = spindle["parameters"]["geometry"]["segments"][0]["sections"][1]["profile"]
+        self.assertAlmostEqual(mid_prof["width"], 180.0)
+        self.assertAlmostEqual(mid_prof["height"], 160.0)
+        self.assertAlmostEqual(mid_prof["n"], 3.0)
+        self.assertAlmostEqual(mid_prof["top_n"], 4.0)
+
+        # 4. FuselageEditor & FuselageSectionDialog support point and super_ellipse editing.
+        api = StudioAPI()
+        editor = FuselageEditor(api, spindle)
+        self.addCleanup(editor.deleteLater)
+        # First section is point -> Edge Fillet is hidden.
+        self.assertIsNone(editor._property_cell(editor.section_properties_table, "fillet_radius"))
+        # Select middle super_ellipse section, edit exponent with formula, clear top_n.
+        editor.sections_table.selectRow(1)
+        editor._on_property_expression_changed("n", "= 2 + 1.5")
+        self.assertAlmostEqual(mid_prof["n"], 3.5)
+        self.assertEqual(get_expression(mid_prof, "n"), "= 2 + 1.5")
+        editor._on_property_expression_changed("top_n", "")
+        self.assertNotIn("top_n", mid_prof)
+
+        dlg = FuselageSectionDialog(api, spindle, segment_index=0, section_index=0)
+        self.addCleanup(dlg.deleteLater)
+        self.assertEqual(dlg.profile_type_combo.currentText(), "point")
+        self.assertTrue(dlg.props_table.isHidden())
+        dlg.canvas.resize(300, 240)
+        dlg.canvas.grab()  # Verify point canvas paint path executes cleanly
+
+        dlg._on_next_section()
+        self.assertEqual(dlg.profile_type_combo.currentText(), "super_ellipse")
+        self.assertFalse(dlg.props_table.isHidden())
+        dlg._on_prop_spin_changed("bottom_n", "1.2")
+        sec1 = dlg._current_section()
+        assert sec1 is not None
+        self.assertAlmostEqual(sec1["profile"]["bottom_n"], 1.2)
+        dlg._on_prop_spin_changed("bottom_n", "")
+        self.assertNotIn("bottom_n", sec1["profile"])
+        dlg.undo_stack.undo()
+        self.assertAlmostEqual(sec1["profile"]["bottom_n"], 1.2)
 
 
 if __name__ == "__main__":

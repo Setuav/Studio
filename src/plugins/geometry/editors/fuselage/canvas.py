@@ -501,7 +501,12 @@ class FuselageCanvasWidget(QWidget):
                 int(cg_pt.x()) + 7, int(cg_pt.y()) + 11, f"CG ({cg_y:.1f}, {cg_z:.1f})"
             )
 
-        if self.show_dimensions and self._active_points:
+        if (
+            self.show_dimensions
+            and self._active_points
+            and self._metrics
+            and (self._metrics["width"] > 1e-6 or self._metrics["height"] > 1e-6)
+        ):
             self._draw_dimension_lines(painter, self._active_points, world_to_screen)
 
         # HUD Header & Legend
@@ -511,6 +516,16 @@ class FuselageCanvasWidget(QWidget):
         if not self._active_points:
             return
         accent = QColor(accent_color())
+        if self._profile.get("type") == "point":
+            pt = world_to_screen(0.0, 0.0)
+            painter.setPen(QPen(accent, 2.0))
+            painter.setBrush(QColor(accent.red(), accent.green(), accent.blue(), 60))
+            painter.drawEllipse(pt, 6.0, 6.0)
+            painter.setBrush(accent)
+            painter.drawEllipse(pt, 2.5, 2.5)
+            painter.setFont(QFont("sans-serif", 8, QFont.Weight.Bold))
+            painter.drawText(int(pt.x()) + 9, int(pt.y()) + 4, "Point (0, 0)")
+            return
         self._draw_profile_outline(
             painter,
             self._active_points,

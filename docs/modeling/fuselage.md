@@ -59,9 +59,13 @@ size.
 
 | Profile | Parameter | Unit | Description |
 |---|---|---|---|
+| Point | — | — | Zero-area point station for pointed nose or tail closures. |
 | Circle | Diameter | mm | Diameter of the circle. Default 100. |
 | Ellipse | Width | mm | Width along Y. Default 100. |
 | Ellipse | Height | mm | Height along Z. Default 100. |
+| Super Ellipse | Width, Height | mm | Outer size along Y and Z. Default 100 × 100. |
+| Super Ellipse | Exponent (n) | — | Shape exponent in `|y/a|^n + |z/b|^n = 1` (1 = diamond, 2 = ellipse, > 2 = squircle). Default 2. |
+| Super Ellipse | Top / Bottom exponent | — | Optional exponents overriding the upper (+Z) or lower (−Z) half. Leave blank to follow `n`. |
 | Rectangle | Width, Height | mm | Outer size. Default 100 × 100. |
 | Rectangle | Corner radius | mm | Radius of the four corners. Default 0. |
 | Trapezoid | Top width | mm | Width of the upper (+Z) edge. Default 80. |

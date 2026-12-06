@@ -325,6 +325,8 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
     def _fuselage_profile_parameters(profile: dict[str, Any]) -> tuple[float, float, float]:
         """Map a Setuav section profile to AeroSandbox width, height and shape."""
         p_type = str(profile.get("type", "circle")).lower()
+        if p_type == "point":
+            return 1e-4, 1e-4, 2.0
         if p_type == "circle":
             diameter = float(profile.get("diameter", 100.0)) / 1000.0
             return max(diameter, 1e-4), max(diameter, 1e-4), 2.0
@@ -334,6 +336,14 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
                 max(float(profile.get("height", 100.0)) / 1000.0, 1e-4),
                 2.0,
             )
+        if p_type == "super_ellipse":
+            width = max(float(profile.get("width", 100.0)) / 1000.0, 1e-4)
+            height = max(float(profile.get("height", 100.0)) / 1000.0, 1e-4)
+            n = float(profile.get("n", 2.0))
+            top_n = float(profile["top_n"]) if profile.get("top_n") is not None else n
+            bot_n = float(profile["bottom_n"]) if profile.get("bottom_n") is not None else n
+            shape = max(0.5 * (top_n + bot_n), 1e-3)
+            return width, height, shape
 
         if p_type == "rectangle":
             width = float(profile.get("width", 100.0))
