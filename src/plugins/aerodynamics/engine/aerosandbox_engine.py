@@ -11,6 +11,9 @@ from plugins.geometry.engine.airfoil import (
     apply_airfoil_shaping,
     sample_airfoil_points,
 )
+from plugins.geometry.engine.boom_geometry import boom_parameters, boom_to_fuselage_segments
+from plugins.geometry.engine.pod_geometry import pod_to_fuselage_segments
+from setuav_studio.utilities.mass_balance import resolve_mirror_frame
 from setuav_studio.utilities.transform import euler_to_matrix, resolve_world_transform
 
 from .aerosandbox_analysis import AeroSandboxAnalysisMixin
@@ -97,6 +100,8 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
                     fuselages.extend(fuselage)
                 elif fuselage is not None:
                     fuselages.append(fuselage)
+            elif comp_type in ("org.setuav.core:boom", "org.setuav.core:pod"):
+                fuselages.extend(self._convert_body_component(comp, comp_by_id=comp_by_id))
 
         if not wings:
             return asb.Airplane(name="Studio Aircraft", wings=[], fuselages=fuselages)
@@ -150,6 +155,30 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
         )
         return area, span, chord
 
+    def _convert_body_component(
+        self,
+        comp: dict[str, Any],
+        comp_by_id: dict[str, dict[str, Any]],
+    ) -> list[Any]:
+        """Convert a Boom or Pod component (including mirrored halves) to AeroSandbox Fuselages."""
+        params = comp.get("parameters")
+        geometry = params.get("geometry") if isinstance(params, dict) else None
+        if not isinstance(geometry, dict):
+            return []
+
+        comp_type = comp.get("type", "")
+        try:
+            if comp_type == "org.setuav.core:boom":
+                segments = boom_to_fuselage_segments(boom_parameters(geometry))
+            else:
+                segments = pod_to_fuselage_segments(geometry)
+        except ValueError:
+            return []
+
+        return self._convert_segments_to_fuselages(
+            comp, segments, comp_by_id=comp_by_id, include_mirror=True
+        )
+
     def _convert_fuselage(
         self,
         comp: dict[str, Any],
@@ -170,14 +199,40 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
         if not isinstance(segments, list) or not segments:
             return None
 
+        fuselages = self._convert_segments_to_fuselages(
+            comp, segments, comp_by_id=comp_by_id, include_mirror=False
+        )
+        if not fuselages:
+            return None
+        return fuselages[0] if len(fuselages) == 1 else fuselages
+
+    def _convert_segments_to_fuselages(
+        self,
+        comp: dict[str, Any],
+        segments: list[dict[str, Any]],
+        *,
+        comp_by_id: dict[str, dict[str, Any]],
+        include_mirror: bool,
+    ) -> list[Any]:
+        """Build AeroSandbox ``Fuselage`` objects from segment dicts, optionally mirroring."""
         base_pos, base_rot = metric_frame(*resolve_world_transform(str(comp["id"]), comp_by_id))
+        mirror_frame = resolve_mirror_frame(comp, comp_by_id) if include_mirror else None
+
+        frame_pos: Any = None
+        frame_rot: Any = None
+        mirror_diag = np.diag([1.0, -1.0, 1.0])
+        if mirror_frame is not None:
+            frame_pos, frame_rot = metric_frame(*mirror_frame)
 
         fuselages: list[Any] = []
+        base_name = self._component_label(comp)
         for segment_index, seg in enumerate(segments):
             if not isinstance(seg, dict):
                 continue
             sections = seg.get("sections", [])
             xsecs: list[Any] = []
+            mirrored_xsecs: list[Any] = []
+            max_mirror_y = 0.0
             for sec in sections:
                 if not isinstance(sec, dict):
                     continue
@@ -199,7 +254,13 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
                 w, h, shape = self._fuselage_profile_parameters(sec_prof)
 
                 xyz_normal = self._fuselage_section_normal(sec, base_rot)
-
+                meta = {
+                    "setuav": {
+                        "profile_type": p_type,
+                        "source_profile": deepcopy(sec_prof),
+                        "loft": deepcopy(seg.get("loft", {})),
+                    }
+                }
                 xsecs.append(
                     asb.FuselageXSec(
                         xyz_c=[float(xyz_c[0]), float(xyz_c[1]), float(xyz_c[2])],
@@ -211,28 +272,40 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
                             float(xyz_normal[1]),
                             float(xyz_normal[2]),
                         ],
-                        analysis_specific_options={
-                            "setuav": {
-                                "profile_type": p_type,
-                                "source_profile": deepcopy(sec_prof),
-                                "loft": deepcopy(seg.get("loft", {})),
-                            }
-                        },
+                        analysis_specific_options=meta,
                     )
                 )
+                if frame_pos is not None and frame_rot is not None:
+                    rel_c = frame_rot.T @ (xyz_c - frame_pos)
+                    max_mirror_y = max(max_mirror_y, abs(float(rel_c[1])))
+                    mir_c = frame_pos + frame_rot @ (mirror_diag @ rel_c)
+                    mir_n = frame_rot @ (mirror_diag @ (frame_rot.T @ xyz_normal))
+                    mirrored_xsecs.append(
+                        asb.FuselageXSec(
+                            xyz_c=[float(mir_c[0]), float(mir_c[1]), float(mir_c[2])],
+                            width=max(w, 1e-4),
+                            height=max(h, 1e-4),
+                            shape=float(shape),
+                            xyz_normal=[float(mir_n[0]), float(mir_n[1]), float(mir_n[2])],
+                            analysis_specific_options=deepcopy(meta),
+                        )
+                    )
 
             if xsecs:
                 segment_tag = str(seg.get("tag") or "").strip()
-                base_name = self._component_label(comp)
                 if len(segments) > 1:
                     segment_name = f"{base_name} - {segment_tag or f'Segment {segment_index + 1}'}"
                 else:
                     segment_name = base_name
-                fuselages.append(asb.Fuselage(name=segment_name, xsecs=xsecs))
+                if mirrored_xsecs and max_mirror_y > 1e-4:
+                    fuselages.append(asb.Fuselage(name=f"{segment_name} (Right)", xsecs=xsecs))
+                    fuselages.append(
+                        asb.Fuselage(name=f"{segment_name} (Left)", xsecs=mirrored_xsecs)
+                    )
+                else:
+                    fuselages.append(asb.Fuselage(name=segment_name, xsecs=xsecs))
 
-        if not fuselages:
-            return None
-        return fuselages[0] if len(fuselages) == 1 else fuselages
+        return fuselages
 
     def _fuselage_section_normal(self, section: dict[str, Any], base_rotation: Any) -> Any:
         rotation = section.get("rotation")
