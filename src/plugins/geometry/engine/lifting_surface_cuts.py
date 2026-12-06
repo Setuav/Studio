@@ -15,6 +15,8 @@ from .control_surface_geometry import (
 )
 from .data import LoftGeometry, Point3D, Section
 from .lifting_surface_math import (
+    FLAP_AIRFOIL_FEATURE_RAILS,
+    STRUCTURED_AIRFOIL_FEATURE_RAILS,
     mapping,
     rotate_section_around_axis,
     sample_structured_airfoil_round,
@@ -295,6 +297,7 @@ def build_uncut_segment(
         component_id=comp_id,
         owner_id=comp_id,
         sections=tuple(sections),
+        feature_rails=STRUCTURED_AIRFOIL_FEATURE_RAILS,
         interpolation=interpolation,
         station_spacing=15.0,
         closed_ends=True,
@@ -365,6 +368,7 @@ def build_control_segment(
             component_id=comp_id,
             owner_id=comp_id,
             sections=tuple(main_sections),
+            feature_rails=STRUCTURED_AIRFOIL_FEATURE_RAILS,
             interpolation=interpolation,
             station_spacing=15.0,
             closed_ends=True,
@@ -373,6 +377,7 @@ def build_control_segment(
             component_id=f"{comp_id}:{control['id']}",
             owner_id=control["id"],
             sections=tuple(flap_sections),
+            feature_rails=FLAP_AIRFOIL_FEATURE_RAILS,
             interpolation=interpolation,
             station_spacing=15.0,
             closed_ends=True,

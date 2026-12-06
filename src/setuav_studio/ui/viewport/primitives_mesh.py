@@ -301,6 +301,7 @@ def build_primitive_wire_vertices(  # noqa: C901
                 station_spacing=prim.station_spacing,
                 closed_ends=prim.closed_ends,
                 feature_wire=prim.feature_wire,
+                feature_rails=prim.feature_rails,
                 start_normals=prim.start_normals,
                 wire_start_section=prim.wire_start_section,
             )
@@ -479,6 +480,7 @@ def build_primitive_highlight_vertices(  # noqa: C901
                 station_spacing=prim.station_spacing,
                 closed_ends=prim.closed_ends,
                 feature_wire=prim.feature_wire,
+                feature_rails=prim.feature_rails,
                 start_normals=prim.start_normals,
                 wire_start_section=prim.wire_start_section,
             )

@@ -12,6 +12,7 @@ from .lifting_surface_cuts import (
     is_original_station,
 )
 from .lifting_surface_math import (
+    STRUCTURED_AIRFOIL_FEATURE_RAILS,
     sample_structured_airfoil_round,
 )
 from .lifting_surface_root_fairing import prepare_root_fairing
@@ -112,6 +113,7 @@ def build_lifting_surface_geometry(
                 component_id=comp_id,
                 owner_id=comp_id,
                 sections=tuple(sections_list),
+                feature_rails=STRUCTURED_AIRFOIL_FEATURE_RAILS,
                 interpolation=active_interp,
                 station_spacing=15.0,
                 closed_ends=True,
@@ -363,6 +365,7 @@ def _build_lifting_surface_with_control_surfaces(
                 component_id=cid,
                 owner_id=cid,
                 sections=tuple(secs),
+                feature_rails=STRUCTURED_AIRFOIL_FEATURE_RAILS,
                 interpolation=interp,
                 station_spacing=15.0,
                 closed_ends=True,

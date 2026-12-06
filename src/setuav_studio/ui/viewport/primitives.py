@@ -93,6 +93,7 @@ class LoftPrimitive:
     wireframe: bool = True
     solid: bool = True
     feature_wire: FeatureWire = "sections"
+    feature_rails: tuple[float, ...] | None = None
     section_stations: tuple[bool, ...] | None = None
     start_normals: tuple[Point3D, ...] | None = None
     wire_start_section: int = 0

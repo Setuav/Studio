@@ -10,6 +10,7 @@ from typing import Any, Final
 from .airfoil import apply_airfoil_shaping, sample_airfoil_points
 from .data import LoftGeometry, Point3D, Section
 from .lifting_surface_math import (
+    STRUCTURED_AIRFOIL_FEATURE_RAILS,
     interp_branch_z,
     split_airfoil_upper_lower,
 )
@@ -623,6 +624,7 @@ def build_winglet_loft(
         component_id=target_id,
         owner_id=comp_id,
         feature_wire="ends",
+        feature_rails=STRUCTURED_AIRFOIL_FEATURE_RAILS,
         sections=tuple(sections),
         interpolation="smooth" if len(sections) > 2 else "linear",
         station_spacing=10.0,

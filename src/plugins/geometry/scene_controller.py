@@ -42,6 +42,7 @@ def _collect_primitives(
                 wireframe=loft.wireframe,
                 solid=loft.solid,
                 feature_wire=loft.feature_wire,
+                feature_rails=loft.feature_rails,
                 section_stations=tuple(section.is_station for section in loft.sections),
                 start_normals=loft.start_normals,
                 wire_start_section=loft.wire_start_section,

@@ -8,6 +8,13 @@ from typing import Any
 from .airfoil import airfoil_surfaces
 from .data import Point3D, Section
 
+# Canonical longitudinal feature-wire rails (TE, upper 50% chord, LE, lower 50% chord)
+# for the 64-point structured airfoil loops produced by ``sample_structured_airfoil_round``.
+# Necessary because the 7 trailing-edge wall/socket points sit at the end of the loop,
+# shifting raw 0/25/50/75% vertex indices off the leading edge and mid-chord.
+STRUCTURED_AIRFOIL_FEATURE_RAILS: tuple[float, ...] = (0.0, 13.5, 28.0, 42.5)
+FLAP_AIRFOIL_FEATURE_RAILS: tuple[float, ...] = (0.0, 13.5, 31.5, 49.0)
+
 
 def mapping(value: object) -> dict[str, Any]:
     """Ensure value is a dictionary."""
@@ -151,6 +158,8 @@ def rotate_section_around_axis(
 
 
 __all__ = [
+    "FLAP_AIRFOIL_FEATURE_RAILS",
+    "STRUCTURED_AIRFOIL_FEATURE_RAILS",
     "interp_branch_z",
     "mapping",
     "rotate_section_around_axis",
