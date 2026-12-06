@@ -147,8 +147,8 @@ Raked caps:
 | Parameter | Unit | Description |
 |---|---|---|
 | Tip Length | mm | How far the cap extends beyond the tip profile. Default 30. |
-| Tip Chord Ratio | — | Outer tip chord as a fraction of the wing tip chord (0.05–1.0). Default 0.50. |
-| LE Curvature | — | Leading-edge curve fullness (0 = straight chamfer, 0.55 = quarter-ellipse, 1.0 = fuller curve). Default 0.55. |
+| Tip Chord Ratio | — | Outer flat tip chord as a fraction of the extrapolated tip width (0.0–1.0). Default 0.15. |
+| LE Curvature | — | Leading-edge curve fullness (0 = straight chamfer, 0.75 = quarter-ellipse, 1.0 = fuller curve). Default 0.75. |
 
 Switching between Round and Sharp keeps the cap values.
 

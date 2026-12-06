@@ -37,7 +37,7 @@ _TIP_CAP_FIELDS = (
 
 _RAKED_TIP_FIELDS = (
     _SpinField("length", "Tip Length", 0.0, 1e6, 2.0, 1, "mm"),
-    _SpinField("tip_chord_ratio", "Tip Chord Ratio", 0.05, 1.0, 0.05, 2, ""),
+    _SpinField("tip_chord_ratio", "Tip Chord Ratio", 0.0, 1.0, 0.05, 2, ""),
     _SpinField("le_curvature", "LE Curvature", 0.0, 1.0, 0.05, 2, ""),
 )
 
