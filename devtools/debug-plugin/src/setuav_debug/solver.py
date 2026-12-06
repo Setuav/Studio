@@ -222,13 +222,11 @@ SECONDARY_UNITS: list[tuple[str, str, str, str]] = [
 def resolve_channel_definitions(col_count: int) -> list[dict[str, Any]]:
     """Build a list of unique channel specifications with distinct units."""
     channels: list[dict[str, Any]] = []
-    used_units: set[str] = set()
 
     for ch in CHANNEL_PALETTE:
         if len(channels) >= col_count:
             break
         channels.append(ch)
-        used_units.add(ch["unit"])
 
     sec_idx = 0
     while len(channels) < col_count:
