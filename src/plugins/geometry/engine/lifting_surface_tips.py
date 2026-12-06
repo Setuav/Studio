@@ -25,6 +25,15 @@ class TipCapParameters:
 
 
 @dataclass(frozen=True, slots=True)
+class RakedTipParameters:
+    """Parameters of a raked (curved-LE, straight-TE) tip cap."""
+
+    length: float
+    tip_chord_ratio: float
+    le_curvature: float
+
+
+@dataclass(frozen=True, slots=True)
 class WingletParameters:
     """Parameters of a winglet tip, keyed as stored in ``tip_treatment``.
 
@@ -52,6 +61,12 @@ class WingletParameters:
 
 TIP_CAP_DEFAULTS: Final = TipCapParameters(length=20.0, offset_x=0.0)
 
+RAKED_TIP_DEFAULTS: Final = RakedTipParameters(
+    length=30.0,
+    tip_chord_ratio=0.50,
+    le_curvature=0.55,
+)
+
 WINGLET_DEFAULTS: Final = WingletParameters(
     winglet_height=130.0,
     match_wing_tangent=True,
@@ -71,12 +86,13 @@ WINGLET_DEFAULTS: Final = WingletParameters(
     tip_thickness_scale=0.7,
 )
 
-TIP_TREATMENT_TYPES: Final = ("flat", "round", "sharp")
+TIP_TREATMENT_TYPES: Final = ("flat", "round", "sharp", "raked")
 
-_TIP_TREATMENT_DEFAULTS: Final[dict[str, TipCapParameters | None]] = {
+_TIP_TREATMENT_DEFAULTS: Final[dict[str, TipCapParameters | RakedTipParameters | None]] = {
     "flat": None,
     "round": TIP_CAP_DEFAULTS,
     "sharp": TIP_CAP_DEFAULTS,
+    "raked": RAKED_TIP_DEFAULTS,
 }
 
 
@@ -154,6 +170,17 @@ def tip_cap_parameters(geometry: Mapping[str, Any]) -> TipCapParameters:
     )
 
 
+def raked_tip_parameters(geometry: Mapping[str, Any]) -> RakedTipParameters:
+    """Return the validated parameters of a lifting surface with a raked tip cap."""
+    tip_type = tip_treatment_type(geometry)
+    if tip_type != "raked":
+        raise ValueError(f"Tip treatment {tip_type!r} is not a raked tip cap")
+    tip_treatment = geometry["tip_treatment"]
+    return RakedTipParameters(
+        **{field.name: float(tip_treatment[field.name]) for field in fields(RakedTipParameters)}
+    )
+
+
 def winglet_parameters(geometry: Mapping[str, Any]) -> WingletParameters:
     """Validate and return ``WingletParameters`` from a ``winglet`` component's geometry."""
     if not isinstance(geometry, Mapping):
@@ -181,7 +208,7 @@ def winglet_parameters(geometry: Mapping[str, Any]) -> WingletParameters:
     return WingletParameters(**values)
 
 
-def _type_defaults(tip_type: object) -> TipCapParameters | None:
+def _type_defaults(tip_type: object) -> TipCapParameters | RakedTipParameters | None:
     if not isinstance(tip_type, str) or tip_type not in _TIP_TREATMENT_DEFAULTS:
         raise ValueError(
             f"Unknown tip treatment type {tip_type!r}; expected one of {TIP_TREATMENT_TYPES}"
@@ -202,7 +229,7 @@ def _check_value_type(
     tip_type: str,
     key: str,
     value: object,
-    defaults: TipCapParameters | WingletParameters,
+    defaults: TipCapParameters | RakedTipParameters | WingletParameters,
 ) -> None:
     if isinstance(getattr(defaults, key), bool):
         if not isinstance(value, bool):
@@ -293,6 +320,87 @@ def build_tip_cap_loft(
         interpolation="linear",
         station_spacing=10.0,
         closed_ends=False,
+    )
+
+
+def build_raked_tip_loft(
+    comp_id: str,
+    tip_profile: dict[str, Any],
+    *,
+    raked: RakedTipParameters,
+    span_dir: float,
+    le_sweep_slope: float,
+    te_sweep_slope: float,
+    twist_location: float,
+    te_thickness: float = 0.0,
+    thickness_scale: float = 1.0,
+    camber_scale: float = 1.0,
+    n_stations: int = 17,
+) -> LoftGeometry | None:
+    """Generate a curved-LE, straight-TE raked tip cap matching ``setuav-cad`` identically."""
+    tip_length = raked.length
+    if tip_length <= 0.0:
+        return None
+    chord = float(tip_profile["chord"])
+    if chord <= 0.0:
+        return None
+
+    ratio = max(0.05, min(1.0, raked.tip_chord_ratio))
+    curvature = max(0.0, min(1.0, raked.le_curvature))
+
+    coords = sample_airfoil_points(tip_profile.get("airfoil"))
+    coords = apply_airfoil_shaping(
+        coords,
+        te_thickness=te_thickness,
+        thickness_scale=thickness_scale,
+        camber_scale=camber_scale,
+    )
+    matrix = section_transform(tip_profile, chord=chord, twist_location=twist_location)
+
+    delta_y_end = span_dir * tip_length
+    x_te_end = chord + delta_y_end * te_sweep_slope
+    c_tip = ratio * chord
+    x_le_end = x_te_end - c_tip
+    x_q = delta_y_end * le_sweep_slope
+    min_chord = max(0.02 * chord, 0.5)
+
+    sections: list[Section] = []
+    for i in range(n_stations):
+        t = i / (n_stations - 1)
+        if curvature <= 1e-4:
+            x_le = t * x_le_end
+            s_span = t * tip_length
+        else:
+            u = 1.0 - t
+            p1_x = curvature * x_q
+            p1_s = curvature * tip_length
+            p2_x = x_le_end + curvature * (x_q - x_le_end)
+            p2_s = tip_length
+            x_le = 3.0 * (u * u) * t * p1_x + 3.0 * u * (t * t) * p2_x + (t * t * t) * x_le_end
+            s_span = 3.0 * (u * u) * t * p1_s + 3.0 * u * (t * t) * p2_s + (t * t * t) * tip_length
+
+        y_local = span_dir * s_span
+        x_te = chord + y_local * te_sweep_slope
+        local_chord = max(x_te - x_le, min_chord)
+        x_le_safe = x_te - local_chord
+
+        pts = tuple(
+            transform_point(
+                matrix,
+                (x_le_safe + ax * local_chord, y_local, az * local_chord),
+            )
+            for ax, az in coords
+        )
+        sections.append(Section(pts, is_station=(i in (0, n_stations - 1))))
+
+    return LoftGeometry(
+        component_id=f"{comp_id}:tip-cap",
+        owner_id=comp_id,
+        feature_wire="ends",
+        sections=tuple(sections),
+        interpolation="linear",
+        station_spacing=0.0,
+        closed_ends=True,
     )
 
 
@@ -565,16 +673,20 @@ def winglet_cant_angles(
 
 
 __all__ = [
+    "RAKED_TIP_DEFAULTS",
     "TIP_CAP_DEFAULTS",
     "TIP_TREATMENT_TYPES",
     "WINGLET_DEFAULTS",
+    "RakedTipParameters",
     "TipCapParameters",
     "WingletParameters",
+    "build_raked_tip_loft",
     "build_tip_cap_loft",
     "build_winglet_loft",
     "compute_winglet_projected_dimensions",
     "new_tip_treatment",
     "new_winglet_geometry",
+    "raked_tip_parameters",
     "tip_cap_parameters",
     "tip_treatment_type",
     "winglet_cant_angles",

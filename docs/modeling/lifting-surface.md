@@ -133,6 +133,7 @@ the tip is edited on the winglet instead.
 | Flat | The surface ends at the tip profile. |
 | Round (Dome) | A rounded cap beyond the tip profile. |
 | Sharp (Bevel) | A beveled cap beyond the tip profile. |
+| Raked (Curved LE) | A tapered tip cap with a curved leading edge and a straight trailing edge. |
 
 Round and sharp caps:
 
@@ -140,6 +141,14 @@ Round and sharp caps:
 |---|---|---|
 | Tip Length | mm | How far the cap extends beyond the tip profile. Default 20. |
 | Tip Sweep Offset | mm | Shift of the cap's outer end along X. Default 0. |
+
+Raked caps:
+
+| Parameter | Unit | Description |
+|---|---|---|
+| Tip Length | mm | How far the cap extends beyond the tip profile. Default 30. |
+| Tip Chord Ratio | — | Outer tip chord as a fraction of the wing tip chord (0.05–1.0). Default 0.50. |
+| LE Curvature | — | Leading-edge curve fullness (0 = straight chamfer, 0.55 = quarter-ellipse, 1.0 = fuller curve). Default 0.55. |
 
 Switching between Round and Sharp keeps the cap values.
 
