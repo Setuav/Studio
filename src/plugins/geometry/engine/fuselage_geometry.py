@@ -91,6 +91,8 @@ def sample_profile(profile: dict[str, Any]) -> tuple[tuple[float, float], ...]:
     three vertices.
     """
     profile_type = profile.get("type")
+    if profile_type == "point":
+        return ((0.0, 0.0),) * SECTION_SAMPLES
     if profile_type == "circle":
         radius = number_field(profile, "diameter") * 0.5
         return _ellipse(radius, radius)
@@ -99,6 +101,11 @@ def sample_profile(profile: dict[str, Any]) -> tuple[tuple[float, float], ...]:
             number_field(profile, "width") * 0.5,
             number_field(profile, "height") * 0.5,
         )
+    if profile_type == "super_ellipse":
+        half_width = number_field(profile, "width") * 0.5
+        half_height = number_field(profile, "height") * 0.5
+        top_n, bottom_n = _super_ellipse_exponents(profile)
+        return _super_ellipse(half_width, half_height, top_n, bottom_n)
 
     vertices: list[tuple[float, float, float]]
     if profile_type == "rectangle":
@@ -169,6 +176,95 @@ def _ellipse(radius_y: float, radius_z: float) -> tuple[tuple[float, float], ...
         )
         for index in range(SECTION_SAMPLES)
     )
+
+
+def _super_ellipse_exponents(profile: dict[str, Any]) -> tuple[float, float]:
+    """Resolve ``(top_n, bottom_n)`` super-ellipse exponents, validating positivity."""
+    raw_n = profile.get("n")
+    n = 2.0 if raw_n is None else number_field(profile, "n")
+    raw_top = profile.get("top_n")
+    raw_bot = profile.get("bottom_n")
+    top_n = n if raw_top is None else number_field(profile, "top_n")
+    bottom_n = n if raw_bot is None else number_field(profile, "bottom_n")
+    if top_n <= 0.0 or bottom_n <= 0.0:
+        raise ValueError(
+            f"Super-ellipse exponents must be positive, got top_n={top_n!r}, bottom_n={bottom_n!r}"
+        )
+    return top_n, bottom_n
+
+
+def _sample_super_ellipse_quadrant(
+    radius_y: float,
+    radius_z: float,
+    exponent: float,
+    segments: int,
+) -> list[tuple[float, float]]:
+    """Sample positive first-quadrant ``(y/a)^n + (z/b)^n = 1`` arc-length uniformly."""
+    half_dense = 64
+    inv_n = 1.0 / exponent
+    diag = 0.5**inv_n
+
+    dense: list[tuple[float, float]] = []
+    for i in range(half_dense + 1):
+        u = diag * (i / half_dense)
+        y = radius_y * (max(1.0 - (u**exponent), 0.0) ** inv_n)
+        z = radius_z * u
+        dense.append((y, z))
+    for i in range(1, half_dense + 1):
+        u = diag * (1.0 - i / half_dense)
+        y = radius_y * u
+        z = radius_z * (max(1.0 - (u**exponent), 0.0) ** inv_n)
+        dense.append((y, z))
+    dense[0] = (radius_y, 0.0)
+    dense[-1] = (0.0, radius_z)
+
+    cum = [0.0]
+    for prev, curr in itertools.pairwise(dense):
+        cum.append(cum[-1] + math.hypot(curr[0] - prev[0], curr[1] - prev[1]))
+    total_len = cum[-1]
+    if total_len <= 1e-12:
+        return [(0.0, 0.0)] * (segments + 1)
+
+    out: list[tuple[float, float]] = [(radius_y, 0.0)]
+    cursor = 0
+    last_idx = len(dense) - 1
+    for k in range(1, segments):
+        target = total_len * (k / segments)
+        while cursor + 1 < last_idx and cum[cursor + 1] < target:
+            cursor += 1
+        seg_len = max(cum[cursor + 1] - cum[cursor], 1e-15)
+        t = max(0.0, min(1.0, (target - cum[cursor]) / seg_len))
+        p0, p1 = dense[cursor], dense[cursor + 1]
+        out.append((p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1])))
+    out.append((0.0, radius_z))
+    return out
+
+
+def _super_ellipse(
+    radius_y: float,
+    radius_z: float,
+    top_n: float,
+    bottom_n: float,
+) -> tuple[tuple[float, float], ...]:
+    """Sample a symmetric or top/bottom asymmetric super-ellipse CCW from ``(+a, 0)``."""
+    if radius_y <= 0.0 and radius_z <= 0.0:
+        return ((0.0, 0.0),) * SECTION_SAMPLES
+    if abs(top_n - 2.0) <= 1e-9 and abs(bottom_n - 2.0) <= 1e-9:
+        return _ellipse(radius_y, radius_z)
+
+    q_segs = SECTION_SAMPLES // 4
+    q_top = _sample_super_ellipse_quadrant(radius_y, radius_z, top_n, q_segs)
+    q_bot = _sample_super_ellipse_quadrant(radius_y, radius_z, bottom_n, q_segs)
+    points: list[tuple[float, float]] = []
+    # Quadrant 1: +Y -> +Z (top_n)
+    points.extend(q_top[:-1])
+    # Quadrant 2: +Z -> -Y (top_n)
+    points.extend((-y, z) for y, z in reversed(q_top[1:]))
+    # Quadrant 3: -Y -> -Z (bottom_n)
+    points.extend((-y, -z) for y, z in q_bot[:-1])
+    # Quadrant 4: -Z -> +Y (bottom_n)
+    points.extend((y, -z) for y, z in reversed(q_bot[1:]))
+    return tuple(points)
 
 
 def _rounded_outline(
@@ -310,8 +406,10 @@ def _cross2(left: tuple[float, float], right: tuple[float, float]) -> float:
 
 
 FUSELAGE_PROFILE_TYPES: tuple[str, ...] = (
+    "point",
     "circle",
     "ellipse",
+    "super_ellipse",
     "rectangle",
     "trapezoid",
     "triangle",
@@ -319,8 +417,15 @@ FUSELAGE_PROFILE_TYPES: tuple[str, ...] = (
 )
 
 DEFAULT_PROFILES: dict[str, dict[str, Any]] = {
+    "point": {"type": "point"},
     "circle": {"type": "circle", "diameter": 100.0},
     "ellipse": {"type": "ellipse", "width": 100.0, "height": 100.0},
+    "super_ellipse": {
+        "type": "super_ellipse",
+        "width": 100.0,
+        "height": 100.0,
+        "n": 2.0,
+    },
     "rectangle": {
         "type": "rectangle",
         "width": 100.0,
@@ -389,10 +494,22 @@ def create_default_segment(
 def format_profile_size(profile: dict[str, Any]) -> str:
     """Format human-readable profile dimensions."""
     profile_type = profile.get("type")
+    if profile_type == "point":
+        return "Point"
     if profile_type == "circle":
         return f"D {profile.get('diameter', 0)}"
     if profile_type in {"ellipse", "rectangle"}:
         return f"{profile.get('width', 0)} × {profile.get('height', 0)}"
+    if profile_type == "super_ellipse":
+        n = profile.get("n", 2.0)
+        top_n = profile.get("top_n")
+        bot_n = profile.get("bottom_n")
+        exp = (
+            f"n={top_n if top_n is not None else n}/{bot_n if bot_n is not None else n}"
+            if (top_n is not None or bot_n is not None)
+            else f"n={n}"
+        )
+        return f"{profile.get('width', 0)} × {profile.get('height', 0)} ({exp})"
     if profile_type == "trapezoid":
         return f"{profile.get('top_width', 0)} / {profile.get('bottom_width', 0)}"
     if profile_type == "triangle":
@@ -550,9 +667,11 @@ def _scale_profile(
                     else f"={inner}"
                 )
                 set_expression(profile, key, expr)
-    elif ptype == "ellipse":
+    elif ptype in ("ellipse", "super_ellipse"):
         _scale_numeric_field(profile, "width", scale_y, min_value=1e-3)
         _scale_numeric_field(profile, "height", scale_z, min_value=1e-3)
+    elif ptype == "point":
+        return
     elif ptype == "rectangle":
         new_w = _scale_numeric_field(profile, "width", scale_y, min_value=1e-3)
         new_h = _scale_numeric_field(profile, "height", scale_z, min_value=1e-3)

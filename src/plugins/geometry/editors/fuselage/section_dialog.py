@@ -54,6 +54,11 @@ from .commands import (
     DeleteVertexCommand,
     MoveVertexCommand,
 )
+from .profile_editor import (
+    FUSELAGE_PROFILE_TYPES,
+    OPTIONAL_PROFILE_KEYS,
+    SUPER_ELLIPSE_EXPONENT_KEYS,
+)
 
 
 class FuselageSectionDialog(QDialog):
@@ -145,16 +150,7 @@ class FuselageSectionDialog(QDialog):
         type_layout = QHBoxLayout()
         type_layout.addWidget(QLabel("Profile Type:"))
         self.profile_type_combo = NoWheelComboBox()
-        self.profile_type_combo.addItems(
-            [
-                "circle",
-                "ellipse",
-                "rectangle",
-                "trapezoid",
-                "triangle",
-                "polygon",
-            ]
-        )
+        self.profile_type_combo.addItems(list(FUSELAGE_PROFILE_TYPES))
         self.profile_type_combo.currentTextChanged.connect(self._on_profile_type_changed)
         type_layout.addWidget(self.profile_type_combo)
         prof_layout.addLayout(type_layout)
@@ -480,18 +476,34 @@ class FuselageSectionDialog(QDialog):
         self.props_table.setRowCount(0)
 
         is_polygon = prof_type == "polygon"
+        is_point = prof_type == "point"
         self.poly_box.setVisible(is_polygon)
-        self.props_table.setVisible(not is_polygon)
+        self.props_table.setVisible(not is_polygon and not is_point)
 
         def _raw(key: str, default: float) -> Any:
             """Return the expression string if set, otherwise the numeric value."""
             return get_expression(profile, key) or profile.get(key, default)
 
+        def _raw_optional(key: str) -> Any:
+            expr = get_expression(profile, key)
+            if expr is not None:
+                return expr
+            val = profile.get(key)
+            return "" if val is None else val
+
+        if prof_type == "point":
+            return
         if prof_type == "circle":
             self._add_prop_row("Diameter", _raw("diameter", 100.0), "diameter", profile)
         elif prof_type == "ellipse":
             self._add_prop_row("Width", _raw("width", 120.0), "width", profile)
             self._add_prop_row("Height", _raw("height", 80.0), "height", profile)
+        elif prof_type == "super_ellipse":
+            self._add_prop_row("Width", _raw("width", 120.0), "width", profile)
+            self._add_prop_row("Height", _raw("height", 80.0), "height", profile)
+            self._add_prop_row("Exponent (n)", _raw("n", 2.0), "n", profile)
+            self._add_prop_row("Top Exponent", _raw_optional("top_n"), "top_n", profile)
+            self._add_prop_row("Bottom Exponent", _raw_optional("bottom_n"), "bottom_n", profile)
         elif prof_type == "rectangle":
             self._add_prop_row("Width", _raw("width", 120.0), "width", profile)
             self._add_prop_row("Height", _raw("height", 80.0), "height", profile)
@@ -534,6 +546,26 @@ class FuselageSectionDialog(QDialog):
             combo.setCurrentText(str(value))
             combo.currentTextChanged.connect(lambda txt, k=key: self._on_prop_spin_changed(k, txt))
             self.props_table.setCellWidget(row, 1, combo)
+        elif key in SUPER_ELLIPSE_EXPONENT_KEYS:
+            set_table_spinbox(
+                self.props_table,
+                row,
+                1,
+                value,
+                min_val=0.1,
+                max_val=50.0,
+                step=0.2,
+                decimals=2,
+                quantity=None,
+                suffix="",
+                target_data=profile,
+                raw_callback=True,
+                allow_empty=key in OPTIONAL_PROFILE_KEYS,
+                api=self._api,
+                label=label,
+                property_key=key,
+                on_changed=lambda _v, k=key: self._on_prop_spin_changed(k, _v),
+            )
         else:
             step_val = (
                 5.0 if any(sub in key for sub in ("width", "height", "diameter", "radius")) else 1.0
@@ -582,6 +614,15 @@ class FuselageSectionDialog(QDialog):
             self.undo_stack.push(cmd)
             return
 
+        if key in OPTIONAL_PROFILE_KEYS and (new_val is None or str(new_val).strip() == ""):
+            old_expr = get_expression(prof, key)
+            old_val = old_expr if old_expr is not None else prof.get(key)
+            if old_val is None:
+                return
+            cmd = ChangePropertyCommand(self, key, old_val, None)
+            self.undo_stack.push(cmd)
+            return
+
         cell = self._find_prop_cell(key)
         parsed = evaluate_table_cell_input(
             new_val,
@@ -592,8 +633,10 @@ class FuselageSectionDialog(QDialog):
         if parsed is None:
             return
         num_val, expr_to_store = parsed
-        if num_val < 0.0:
-            msg = f"Invalid {key}: must be non-negative"
+        is_exp = key in SUPER_ELLIPSE_EXPONENT_KEYS
+        if (is_exp and num_val <= 0.0) or (not is_exp and num_val < 0.0):
+            bound_msg = "positive" if is_exp else "non-negative"
+            msg = f"Invalid {key}: must be {bound_msg}"
             if cell is not None:
                 cell.set_error(msg)
             if self._api is not None:
@@ -988,8 +1031,15 @@ class FuselageSectionDialog(QDialog):
             return
         old_prof = copy.deepcopy(sec.get("profile", {}))
         templates: dict[str, dict[str, Any]] = {
+            "point": {"type": "point"},
             "circle": {"type": "circle", "diameter": 100.0},
             "ellipse": {"type": "ellipse", "width": 120.0, "height": 80.0},
+            "super_ellipse": {
+                "type": "super_ellipse",
+                "width": 120.0,
+                "height": 80.0,
+                "n": 2.0,
+            },
             "rectangle": {
                 "type": "rectangle",
                 "width": 120.0,

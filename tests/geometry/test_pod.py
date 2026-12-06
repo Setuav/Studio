@@ -242,6 +242,25 @@ class PodTests(unittest.TestCase):
             self.assertEqual(len(filleted_lofts), 1)
             self.assertGreater(len(filleted_lofts[0].sections), 15)
 
+            # Switch end section to point -> hides Edge Fillet; switch interior to super_ellipse.
+            editor.sections_table.selectRow(0)
+            editor._on_profile_type_changed("point")
+            self.assertEqual(editor._sections()[0]["profile"], {"type": "point"})
+            self.assertIsNone(
+                editor._property_cell(editor.section_properties_table, "fillet_radius")
+            )
+            editor.sections_table.selectRow(1)
+            editor._on_profile_type_changed("super_ellipse")
+            editor._on_profile_field_changed("n", "Exponent (n)", "= 2 + 1")
+            editor._on_profile_field_changed("top_n", "Top exponent", "4.5")
+            sec1 = editor._sections()[1]
+            self.assertAlmostEqual(sec1["profile"]["n"], 3.0)
+            self.assertEqual(get_expression(sec1["profile"], "n"), "= 2 + 1")
+            self.assertAlmostEqual(sec1["profile"]["top_n"], 4.5)
+            editor._on_profile_field_changed("top_n", "Top exponent", "")
+            self.assertNotIn("top_n", sec1["profile"])
+            self.assertEqual(len(build_pod_geometry(pod)), 1)
+
             # Attach to boom via core TransformEditor + boom_station anchor + Offset Z.
             tf_editor = TransformEditor(api, pod)
             tf_editor._on_attach_to_changed("boom")

@@ -1260,6 +1260,49 @@ class AirfoilResolutionTests(unittest.TestCase):
         airfoil = AeroSandboxEngine()._resolve_airfoil("2412", {"thickness_scale": 1.1})
         self.assertAlmostEqual(float(airfoil.max_thickness()), 0.132, places=2)
 
+    def test_point_and_super_ellipse_fuselage_profiles_convert_and_solve(self) -> None:
+        engine = AeroSandboxEngine()
+        self.assertEqual(
+            engine._fuselage_profile_parameters({"type": "point"}),
+            (1e-4, 1e-4, 2.0),
+        )
+        w, h, shape = engine._fuselage_profile_parameters(
+            {"type": "super_ellipse", "width": 120.0, "height": 80.0, "n": 3.5}
+        )
+        self.assertAlmostEqual(w, 0.12, places=6)
+        self.assertAlmostEqual(h, 0.08, places=6)
+        self.assertAlmostEqual(shape, 3.5, places=6)
+
+        _, _, asym_shape = engine._fuselage_profile_parameters(
+            {
+                "type": "super_ellipse",
+                "width": 120.0,
+                "height": 80.0,
+                "n": 2.0,
+                "top_n": 4.0,
+                "bottom_n": 1.0,
+            }
+        )
+        self.assertAlmostEqual(asym_shape, 2.5, places=6)
+
+        components = _sample_components()
+        components[0]["parameters"]["geometry"]["segments"][0]["sections"] = [
+            {"position": {"x": 0.0, "y": 0.0, "z": 0.0}, "profile": {"type": "point"}},
+            {
+                "position": {"x": 350.0, "y": 0.0, "z": 0.0},
+                "profile": {"type": "super_ellipse", "width": 100.0, "height": 80.0, "n": 3.0},
+            },
+            {"position": {"x": 800.0, "y": 0.0, "z": 0.0}, "profile": {"type": "point"}},
+        ]
+        result = engine.analyze(
+            components,
+            FlightCondition(velocity=20.0, alpha=2.0, sweep_steps=1),
+            method=AnalysisMethod.AERO_BUILDUP,
+            include_stability=False,
+        )
+        self.assertTrue(result.polar_points[0].converged)
+        self.assertGreater(result.polar_points[0].cd, 0.0)
+
 
 class BoomAndPodAerodynamicsTests(unittest.TestCase):
     """Boom and Pod bodies contribute wetted-area drag to AeroSandbox analyses."""

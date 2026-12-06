@@ -28,7 +28,9 @@ from ...engine.fuselage_geometry import (
 )
 from .host import FuselageEditorHost
 from .profile_editor import (
+    OPTIONAL_PROFILE_KEYS,
     PROFILE_FIELDS,
+    SUPER_ELLIPSE_EXPONENT_KEYS,
     format_profile_size,
 )
 from .section_dialog import FuselageSectionDialog
@@ -510,7 +512,7 @@ class SectionsSectionMixin(FuselageEditorHost):
         profile_type = str(profile.get("type") or "circle")
         definitions = [("type", "Profile"), *PROFILE_FIELDS.get(profile_type, [])]
         section = self._current_section()
-        show_end_fillet = section is not None and self._is_end_section()
+        show_end_fillet = section is not None and self._is_end_section() and profile_type != "point"
         if show_end_fillet:
             definitions.append(("fillet_radius", "Edge Fillet"))
         self._configure_property_table(self.section_properties_table, definitions)
@@ -540,6 +542,32 @@ class SectionsSectionMixin(FuselageEditorHost):
                     key,
                     str(value),
                     editable=False,
+                )
+            elif key in SUPER_ELLIPSE_EXPONENT_KEYS:
+                is_optional = key in OPTIONAL_PROFILE_KEYS
+                raw_expr = get_expression(profile, key)
+                if raw_expr is not None:
+                    raw_val: float | str = raw_expr
+                elif is_optional and profile.get(key) is None:
+                    raw_val = ""
+                else:
+                    raw_val = float(profile.get(key, 2.0))
+                self._set_property_spinbox(
+                    self.section_properties_table,
+                    key,
+                    raw_val,
+                    min_val=0.1,
+                    max_val=50.0,
+                    step=0.2,
+                    decimals=2,
+                    quantity=None,
+                    unit="",
+                    target_data=profile,
+                    raw_callback=True,
+                    allow_empty=is_optional,
+                    on_changed=lambda v, k=key: self._on_property_expression_changed(k, v),
+                    api=self._api,
+                    label=_label,
                 )
             elif key in (
                 "diameter",
@@ -591,13 +619,25 @@ class SectionsSectionMixin(FuselageEditorHost):
         if section is None:
             return
         profile = self._object(section, "profile")
+        if key in OPTIONAL_PROFILE_KEYS and (value is None or str(value).strip() == ""):
+
+            def clear_opt() -> None:
+                profile.pop(key, None)
+                set_expression(profile, key, None)
+
+            self._edit_component(f"Clear fuselage section {key}", clear_opt)
+            self._refresh_section_row()
+            return
+
         cell = self._property_cell(self.section_properties_table, key)
         parsed = evaluate_table_cell_input(value, self._api, cell=cell, label=key)
         if parsed is None:
             return
         num_val, expr_to_store = parsed
-        if num_val < 0:
-            msg = f"Invalid {key}: value must be non-negative"
+        is_exp = key in SUPER_ELLIPSE_EXPONENT_KEYS
+        if (is_exp and num_val <= 0) or (not is_exp and num_val < 0):
+            bound_msg = "positive" if is_exp else "non-negative"
+            msg = f"Invalid {key}: value must be {bound_msg}"
             if cell is not None:
                 cell.set_error(msg)
             if self._api is not None:
