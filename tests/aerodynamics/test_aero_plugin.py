@@ -337,6 +337,24 @@ class AerodynamicsPluginTests(unittest.TestCase):
         self.assertEqual(first_cell.text(), "2")
         tool.close()
 
+    def test_airfoil_analysis_tool_uses_typed_airfoil_spec(self) -> None:
+        tool = AirfoilAnalysisToolWindow(self.api)
+        self.addCleanup(tool.close)
+
+        self.assertEqual(tool._selected_airfoil_spec(), "2412")
+
+        tool.airfoil_combo.setEditText("2418")
+        self.assertEqual(tool._selected_airfoil_spec(), "2418")
+
+        tool.airfoil_combo.setEditText("NACA 23015")
+        self.assertEqual(tool._selected_airfoil_spec(), "23015")
+
+        tool.airfoil_combo.setEditText("clark-y")
+        spec = tool._selected_airfoil_spec()
+        self.assertIsInstance(spec, dict)
+        assert isinstance(spec, dict)
+        self.assertEqual(spec["name"], "Clark-Y")
+
     def test_airfoil_analysis_runs_as_a_studio_task(self) -> None:
         from unittest import mock
 
