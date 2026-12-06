@@ -139,6 +139,37 @@ class TestStabilityModels(unittest.TestCase):
         self.assertIsNone(trim)
         self.assertEqual(reasons, ("required elevator deflection exceeds ±45°",))
 
+    def test_trim_accounts_for_baseline_elevator_deflection(self) -> None:
+        # Exact linear model:
+        #   Cm(alpha, delta_e) = 0.05 - 0.02 * alpha - 0.01 * delta_e
+        #   CL(alpha, delta_e) = 0.20 + 0.08 * alpha + 0.01 * delta_e
+        # At alpha_ref = 4.0 deg, base_delta_e = 2.0 deg:
+        #   Cm_ref = 0.05 - 0.08 - 0.02 = -0.05
+        #   CL_ref = 0.20 + 0.32 + 0.02 = 0.54
+        # Expected:
+        #   cm_0 = 0.05, delta_e_trim = -3.0 deg, alpha_trim_neutral = 2.5 deg, cl_trim = 0.49
+        trim, reasons = StabilityAnalysisEngine._validated_elevator_trim(
+            cg_source="mass_balance",
+            cg_xyz=(0.1, 0.0, 0.0),
+            alpha_ref=4.0,
+            cl_ref=0.54,
+            cm_ref=-0.05,
+            cm_alpha_per_deg=-0.02,
+            elevator=ControlEffectiveness(
+                control_tag="elevator",
+                c_m_delta=-0.01,
+                c_L_delta=0.01,
+            ),
+            base_delta_e=2.0,
+        )
+        self.assertEqual(reasons, ())
+        self.assertIsNotNone(trim)
+        assert trim is not None
+        self.assertAlmostEqual(trim.cm_0, 0.05, places=9)
+        self.assertAlmostEqual(trim.delta_e_trim, -3.0, places=9)
+        self.assertAlmostEqual(trim.alpha_trim_neutral, 2.5, places=9)
+        self.assertAlmostEqual(trim.cl_trim, 0.49, places=9)
+
 
 class TestStabilityAnalysisEngine(unittest.TestCase):
     """Test full 6-DoF stability and trim analysis engine."""
