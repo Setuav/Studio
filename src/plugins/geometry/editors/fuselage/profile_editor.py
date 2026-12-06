@@ -39,6 +39,10 @@ PROFILE_FIELDS: dict[str, list[tuple[str, str]]] = {
 
 SUPER_ELLIPSE_EXPONENT_KEYS: frozenset[str] = frozenset({"n", "top_n", "bottom_n"})
 OPTIONAL_PROFILE_KEYS: frozenset[str] = frozenset({"top_n", "bottom_n"})
+POINT_END_CONDITION_OPTIONS: list[tuple[str, str]] = [
+    ("free", "Free (Sharp)"),
+    ("point_tangent", "Point Tangent (Dome)"),
+]
 
 
 def format_profile_size(profile: dict[str, Any]) -> str:
@@ -93,6 +97,7 @@ def format_profile_size(profile: dict[str, Any]) -> str:
 __all__ = [
     "FUSELAGE_PROFILE_TYPES",
     "OPTIONAL_PROFILE_KEYS",
+    "POINT_END_CONDITION_OPTIONS",
     "PROFILE_FIELDS",
     "SUPER_ELLIPSE_EXPONENT_KEYS",
     "format_profile_size",

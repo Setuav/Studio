@@ -242,13 +242,21 @@ class PodTests(unittest.TestCase):
             self.assertEqual(len(filleted_lofts), 1)
             self.assertGreater(len(filleted_lofts[0].sections), 15)
 
-            # Switch end section to point -> hides Edge Fillet; switch interior to super_ellipse.
+            # Switch end section to point -> hides Edge Fillet and exposes End Condition.
             editor.sections_table.selectRow(0)
             editor._on_profile_type_changed("point")
             self.assertEqual(editor._sections()[0]["profile"], {"type": "point"})
             self.assertIsNone(
                 editor._property_cell(editor.section_properties_table, "fillet_radius")
             )
+            editor._on_end_condition_changed("point_tangent")
+            pod_loft = pod_segment(pod["parameters"]["geometry"])["loft"]
+            self.assertEqual(pod_loft["start_condition"], {"type": "point_tangent", "weight": 1.0})
+            editor._on_end_condition_weight_changed("= 1 + 0.5")
+            self.assertAlmostEqual(pod_loft["start_condition"]["weight"], 1.5)
+            self.assertEqual(get_expression(pod_loft["start_condition"], "weight"), "= 1 + 0.5")
+            editor._on_end_condition_changed("free")
+            self.assertNotIn("start_condition", pod_loft)
             editor.sections_table.selectRow(1)
             editor._on_profile_type_changed("super_ellipse")
             editor._on_profile_field_changed("n", "Exponent (n)", "= 2 + 1")

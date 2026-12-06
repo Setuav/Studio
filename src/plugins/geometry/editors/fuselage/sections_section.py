@@ -29,6 +29,7 @@ from ...engine.fuselage_geometry import (
 from .host import FuselageEditorHost
 from .profile_editor import (
     OPTIONAL_PROFILE_KEYS,
+    POINT_END_CONDITION_OPTIONS,
     PROFILE_FIELDS,
     SUPER_ELLIPSE_EXPONENT_KEYS,
     format_profile_size,
@@ -508,18 +509,65 @@ class SectionsSectionMixin(FuselageEditorHost):
         sections = self._sections()
         return len(sections) >= 2 and self._section_index in (0, len(sections) - 1)
 
+    def _end_condition_key(self) -> str | None:
+        sections = self._sections()
+        if len(sections) < 2:
+            return None
+        if self._section_index == 0:
+            return "start_condition"
+        if self._section_index == len(sections) - 1:
+            return "end_condition"
+        return None
+
     def _populate_section_properties(self, profile: dict[str, Any]) -> None:
         profile_type = str(profile.get("type") or "circle")
         definitions = [("type", "Profile"), *PROFILE_FIELDS.get(profile_type, [])]
         section = self._current_section()
-        show_end_fillet = section is not None and self._is_end_section() and profile_type != "point"
+        end_cond_key = self._end_condition_key()
+        show_end_fillet = (
+            section is not None and end_cond_key is not None and profile_type != "point"
+        )
+        show_point_cond = (
+            section is not None and end_cond_key is not None and profile_type == "point"
+        )
+        segment = self._current_segment()
+        loft_cfg = segment.get("loft") if isinstance(segment, dict) else None
+        raw_cond = (
+            loft_cfg.get(end_cond_key)
+            if isinstance(loft_cfg, dict) and end_cond_key is not None
+            else None
+        )
+        cond_dict: dict[str, Any] = raw_cond if isinstance(raw_cond, dict) else {}
+        cond_type = str(cond_dict.get("type") or "free").lower()
         if show_end_fillet:
             definitions.append(("fillet_radius", "Edge Fillet"))
+        elif show_point_cond:
+            definitions.append(("end_condition", "End Condition"))
+            if cond_type == "point_tangent":
+                definitions.append(("end_condition_weight", "Tangent Weight"))
         self._configure_property_table(self.section_properties_table, definitions)
         self.vertices_table.setVisible(profile_type == "polygon")
         for key, _label in definitions:
-            if key == "type":
+            if key in ("type", "end_condition"):
                 continue
+            elif key == "end_condition_weight":
+                raw_w = get_expression(cond_dict, "weight") or float(cond_dict.get("weight", 1.0))
+                self._set_property_spinbox(
+                    self.section_properties_table,
+                    "end_condition_weight",
+                    raw_w,
+                    min_val=0.05,
+                    max_val=10.0,
+                    step=0.1,
+                    decimals=2,
+                    quantity=None,
+                    unit="",
+                    target_data=cond_dict,
+                    raw_callback=True,
+                    on_changed=self._on_end_condition_weight_changed,
+                    api=self._api,
+                    label=_label,
+                )
             elif key == "fillet_radius" and section is not None:
                 raw_val = get_expression(section, "fillet_radius") or section.get(
                     "fillet_radius", 0.0
@@ -611,6 +659,68 @@ class SectionsSectionMixin(FuselageEditorHost):
                 [("up", "Up"), ("down", "Down")],
                 lambda value: self._update_section_choice("orientation", value),
             )
+        if show_point_cond:
+            self._set_property_combo(
+                self.section_properties_table,
+                "end_condition",
+                cond_type,
+                POINT_END_CONDITION_OPTIONS,
+                self._on_end_condition_changed,
+            )
+
+    def _on_end_condition_changed(self, cond_type: str) -> None:
+        if self._loading:
+            return
+        segment = self._current_segment()
+        end_cond_key = self._end_condition_key()
+        if segment is None or end_cond_key is None:
+            return
+        loft = self._object(segment, "loft")
+        current = loft.get(end_cond_key)
+        cur_type = (
+            str(current.get("type") or "free").lower() if isinstance(current, dict) else "free"
+        )
+        if cur_type == cond_type:
+            return
+
+        def change() -> None:
+            if cond_type == "point_tangent":
+                existing_w = float(current.get("weight", 1.0)) if isinstance(current, dict) else 1.0
+                loft[end_cond_key] = {"type": "point_tangent", "weight": existing_w}
+            else:
+                loft.pop(end_cond_key, None)
+
+        self._edit_component("Change fuselage end condition", change)
+        self._load_section(self._section_index)
+
+    def _on_end_condition_weight_changed(self, value: Any) -> None:
+        if self._loading:
+            return
+        segment = self._current_segment()
+        end_cond_key = self._end_condition_key()
+        if segment is None or end_cond_key is None:
+            return
+        loft = self._object(segment, "loft")
+        cond = self._object(loft, end_cond_key)
+        cell = self._property_cell(self.section_properties_table, "end_condition_weight")
+        parsed = evaluate_table_cell_input(
+            value,
+            self._api,
+            cell=cell,
+            label="Tangent Weight",
+            min_val=0.05,
+            max_val=10.0,
+        )
+        if parsed is None:
+            return
+        num_val, expr_to_store = parsed
+
+        def change() -> None:
+            cond["type"] = "point_tangent"
+            cond["weight"] = num_val
+            set_expression(cond, "weight", expr_to_store)
+
+        self._edit_component("Change fuselage tangent weight", change)
 
     def _on_property_expression_changed(self, key: str, value: Any) -> None:
         if self._loading:

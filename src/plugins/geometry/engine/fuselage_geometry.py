@@ -42,11 +42,15 @@ def build_fuselage_geometry(
         interp = "linear" if loft.get("method") == "ruled" else "smooth"
         front_r = _section_fillet_radius(built[0][0])
         rear_r = _section_fillet_radius(built[-1][0])
+        start_cond = loft.get("start_condition")
+        end_cond = loft.get("end_condition")
         final_sections, final_interp, final_spacing = apply_rolling_end_fillets(
             sections,
             interp,
             front_radius=front_r,
             rear_radius=rear_r,
+            start_condition=start_cond if isinstance(start_cond, dict) else None,
+            end_condition=end_cond if isinstance(end_cond, dict) else None,
             station_spacing=10.0,
         )
         lofts.append(
