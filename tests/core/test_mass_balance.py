@@ -187,3 +187,120 @@ class MirroredMassTests(unittest.TestCase):
         fuselage.setdefault("transform", {}).setdefault("position", {})["y"] = 20.0
         wing = resolve_component_intrinsic_mass_properties("main-wing", components)
         self.assertAlmostEqual(wing.cg_body_m[1], 0.020, places=9)
+
+    def test_mirrored_twin_components_add_parallel_axis_inertia(self) -> None:
+        unit_inertia = {
+            "ixx": 0.01,
+            "iyy": 0.02,
+            "izz": 0.03,
+            "ixy": 0.004,
+            "ixz": 0.005,
+            "iyz": 0.006,
+        }
+        cases = [
+            (
+                "boom",
+                {
+                    "id": "boom-1",
+                    "type": "org.setuav.core:boom",
+                    "mass": 500.0,
+                    "transform": {"position": {"x": 200.0, "y": 400.0, "z": 50.0}},
+                    "parameters": {"geometry": {"mirror": True}},
+                    "envelope": {"unit_inertia": unit_inertia},
+                },
+                0.5,
+                0.4,
+            ),
+            (
+                "pod",
+                {
+                    "id": "pod-1",
+                    "type": "org.setuav.core:pod",
+                    "mass": 600.0,
+                    "transform": {"position": {"x": 150.0, "y": 300.0, "z": -20.0}},
+                    "parameters": {"geometry": {"mirror": True}},
+                    "envelope": {"unit_inertia": unit_inertia},
+                },
+                0.6,
+                0.3,
+            ),
+            (
+                "propulsor",
+                {
+                    "id": "propulsor-1",
+                    "type": "org.setuav.core:propulsor",
+                    "mass": 800.0,
+                    "transform": {"position": {"x": 100.0, "y": 500.0, "z": 0.0}},
+                    "parameters": {"mirror": True},
+                    "envelope": {"unit_inertia": unit_inertia},
+                },
+                0.8,
+                0.5,
+            ),
+        ]
+        for label, comp, total_mass_kg, y_m in cases:
+            with self.subTest(component=label):
+                props = resolve_component_intrinsic_mass_properties(str(comp["id"]), [comp])
+                steiner = total_mass_kg * (y_m**2)
+                self.assertAlmostEqual(props.mass_kg, total_mass_kg, places=9)
+                self.assertAlmostEqual(props.cg_body_m[1], 0.0, places=9)
+                self.assertAlmostEqual(
+                    props.inertia_local_kg_m2.ixx,
+                    total_mass_kg * unit_inertia["ixx"] + steiner,
+                    places=9,
+                )
+                self.assertAlmostEqual(
+                    props.inertia_local_kg_m2.iyy,
+                    total_mass_kg * unit_inertia["iyy"],
+                    places=9,
+                )
+                self.assertAlmostEqual(
+                    props.inertia_local_kg_m2.izz,
+                    total_mass_kg * unit_inertia["izz"] + steiner,
+                    places=9,
+                )
+                self.assertAlmostEqual(
+                    props.inertia_local_kg_m2.ixz,
+                    total_mass_kg * unit_inertia["ixz"],
+                    places=9,
+                )
+                self.assertAlmostEqual(props.inertia_local_kg_m2.ixy, 0.0, places=9)
+                self.assertAlmostEqual(props.inertia_local_kg_m2.iyz, 0.0, places=9)
+
+    def test_mirrored_inertia_in_rolled_attach_frame(self) -> None:
+        # Attach frame rolled 90 deg around X: its local Y axis aligns with world +Z.
+        parent = {
+            "id": "frame",
+            "type": "org.setuav.core:fuselage",
+            "mass": 0.0,
+            "transform": {
+                "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                "rotation": {"roll": 90.0, "pitch": 0.0, "yaw": 0.0},
+            },
+        }
+        boom = {
+            "id": "boom-rolled",
+            "type": "org.setuav.core:boom",
+            "attach_to": "frame",
+            "mass": 2000.0,  # 2.0 kg
+            "transform": {"position": {"x": 0.0, "y": 500.0, "z": 0.0}},
+            "parameters": {"geometry": {"mirror": True}},
+        }
+        props = resolve_component_intrinsic_mass_properties("boom-rolled", [parent, boom])
+        aircraft = resolve_aircraft_mass_properties([parent, boom])
+        # In the boom's local frame (aligned with the rolled frame), masses are at local y = ±0.5 m:
+        # Ixx = 0.5, Iyy = 0.0, Izz = 0.5.
+        self.assertAlmostEqual(props.inertia_local_kg_m2.ixx, 0.5, places=9)
+        self.assertAlmostEqual(props.inertia_local_kg_m2.iyy, 0.0, places=9)
+        self.assertAlmostEqual(props.inertia_local_kg_m2.izz, 0.5, places=9)
+        # In world/body coordinates, the two 1 kg halves sit at z = ±0.5 m:
+        # Ixx = m * z^2 = 0.5, Iyy = m * z^2 = 0.5, Izz = 0.0.
+        self.assertAlmostEqual(aircraft.cg_body_m[0], 0.0, places=9)
+        self.assertAlmostEqual(aircraft.cg_body_m[1], 0.0, places=9)
+        self.assertAlmostEqual(aircraft.cg_body_m[2], 0.0, places=9)
+        self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.ixx, 0.5, places=9)
+        self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.iyy, 0.5, places=9)
+        self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.izz, 0.0, places=9)
+        self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.ixy, 0.0, places=9)
+        self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.ixz, 0.0, places=9)
+        self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.iyz, 0.0, places=9)
