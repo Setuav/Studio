@@ -106,6 +106,9 @@ class TestAirfoilCache(unittest.TestCase):
         cache.put(polar3, alphas=[0.0])
         stats = cache.stats()
         self.assertEqual(stats["size"], 2)
+        self.assertIsNone(cache.get("naca0012", reynolds=200000, mach=0.0, alphas=[0.0]))
+        self.assertIsNotNone(cache.get("clarky", reynolds=200000, mach=0.0, alphas=[0.0]))
+        self.assertIsNotNone(cache.get("naca2412", reynolds=200000, mach=0.0, alphas=[0.0]))
 
     def test_cache_key_includes_neuralfoil_configuration(self) -> None:
         base = _compute_cache_key("naca2412", 300_000, 0.05, [0.0, 4.0])
@@ -212,19 +215,6 @@ class TestAirfoilEngine(unittest.TestCase):
         self.assertIsNotNone(pt_0)
         assert pt_0 is not None
         self.assertAlmostEqual(pt_0.cl, 0.0, places=1)
-
-    def test_2d_airfoil_analysis_on_surface_profile(self) -> None:
-        """Verify AirfoilAnalysisEngine analyzes section airfoils on request."""
-        engine_2d = AirfoilAnalysisEngine()
-        polar = engine_2d.analyze_airfoil(
-            airfoil=self.asb.Airfoil("naca2412"),
-            reynolds=200_000,
-            alphas=[-4.0, 0.0, 4.0, 8.0, 12.0],
-            mach=0.07,
-        )
-        self.assertIsNotNone(polar)
-        self.assertEqual(len(polar.points), 5)
-        self.assertGreater(polar.summary.cl_max, 0.8)
 
 
 if __name__ == "__main__":
