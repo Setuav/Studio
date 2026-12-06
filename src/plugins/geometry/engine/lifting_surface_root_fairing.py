@@ -19,7 +19,10 @@ from typing import Any, Final
 
 from .data import LoftGeometry, Section
 from .lifting_surface_cuts import profile_span_context
-from .lifting_surface_math import sample_structured_airfoil_round
+from .lifting_surface_math import (
+    STRUCTURED_AIRFOIL_FEATURE_RAILS,
+    sample_structured_airfoil_round,
+)
 from .transforms import (
     Matrix4,
     multiply_matrix,
@@ -460,6 +463,7 @@ def prepare_root_fairing(
             station_spacing=10.0,
             closed_ends=not flush_mirror_center,
             feature_wire="ends",
+            feature_rails=STRUCTURED_AIRFOIL_FEATURE_RAILS,
         )
         return PreparedRootFairing(loft, profiles, base_interpolate_fn, False)
 
@@ -510,6 +514,7 @@ def prepare_root_fairing(
             station_spacing=10.0,
             closed_ends=not flush_mirror_center,
             feature_wire="ends",
+            feature_rails=STRUCTURED_AIRFOIL_FEATURE_RAILS,
         )
 
     def _blended_interpolate(

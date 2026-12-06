@@ -35,6 +35,7 @@ class LoftGeometry:
     sections: tuple[Section, ...]
     owner_id: str = ""
     feature_wire: FeatureWire = "sections"
+    feature_rails: tuple[float, ...] | None = None
     interpolation: Literal["linear", "smooth"] = "smooth"
     station_spacing: float = 10.0
     closed_ends: bool = True

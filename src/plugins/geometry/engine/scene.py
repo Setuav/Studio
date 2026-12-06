@@ -539,6 +539,7 @@ def _transform_loft(
         closed_ends=loft.closed_ends,
         owner_id=owner_id,
         feature_wire=loft.feature_wire,
+        feature_rails=loft.feature_rails,
     )
 
 

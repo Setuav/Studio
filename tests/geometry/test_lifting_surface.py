@@ -1034,7 +1034,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "tip_chord_ratio": 0.15,
             "le_curvature": 1.0,
         }
-        fin_loft = build_lifting_surface_geometry(fin_raked)[1]
+        fin_lofts = build_lifting_surface_geometry(fin_raked)
+        fin_main_loft, fin_loft = fin_lofts[0], fin_lofts[1]
         fin_outer_pts = fin_loft.sections[-1].points
         fin_outer_chord = max(p[0] for p in fin_outer_pts) - min(p[0] for p in fin_outer_pts)
         # Tapered fin extrapolates to c_avail = 32 mm, so ratio=0.15 gives ~4.8 mm outer chord.
@@ -1043,6 +1044,21 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # With handle_k = 0.72 * 1.0, midpoint stays well below the sharp corner at y = 180 mm.
         self.assertLess(fin_mid_y, 175.0)
         self.assertGreater(fin_mid_y, 165.0)
+        # Feature rails on the 64-point main fin must align cleanly with the raked tip cap at the
+        # shared tip section (TE, upper 50%, LE, lower 50% — zero jump across the boundary).
+        from setuav_studio.ui.viewport.loft_mesh import _sample_loop_point
+
+        self.assertIsNotNone(fin_main_loft.feature_rails)
+        main_tip_loop = fin_main_loft.sections[-1].points
+        cap_root_loop = fin_loft.sections[0].points
+        cap_n = len(cap_root_loop)
+        cap_rails = tuple(float(int(f * cap_n) % cap_n) for f in (0.0, 0.25, 0.5, 0.75))
+        for main_rail, cap_rail in zip(fin_main_loft.feature_rails or (), cap_rails, strict=True):
+            p_main = _sample_loop_point(main_tip_loop, main_rail)
+            p_cap = _sample_loop_point(cap_root_loop, cap_rail)
+            self.assertAlmostEqual(p_main[0], p_cap[0], delta=0.05)
+            self.assertAlmostEqual(p_main[1], p_cap[1], delta=0.05)
+            self.assertAlmostEqual(p_main[2], p_cap[2], delta=0.05)
 
         # 5. Round/sharp tip caps must honor airfoil_shaping to stay flush with tip section
         wing_shaped = deepcopy(wing_round)

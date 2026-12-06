@@ -96,10 +96,31 @@ def _append_loft_feature_wire(
                 long_loops = loops[loop_idx:]
                 break
 
-    for frac in (0.0, 0.25, 0.5, 0.75):
-        pt_idx = int(frac * point_count) % point_count
+    rails: tuple[float, ...] = (
+        loft.feature_rails
+        if loft.feature_rails is not None
+        else tuple(float(int(frac * point_count) % point_count) for frac in (0.0, 0.25, 0.5, 0.75))
+    )
+    for rail in rails:
         for current, following in pairwise(long_loops):
-            _add_line(vertices, current[pt_idx], following[pt_idx], color)
+            _add_line(
+                vertices,
+                _sample_loop_point(current, rail),
+                _sample_loop_point(following, rail),
+                color,
+            )
+
+
+def _sample_loop_point(loop: tuple[Point3D, ...], rail: float) -> Point3D:
+    """Sample a closed section loop at an integer or fractional vertex index."""
+    point_count = len(loop)
+    wrapped = rail % point_count
+    idx0 = math.floor(wrapped) % point_count
+    frac = wrapped - math.floor(wrapped)
+    if frac <= 1e-9:
+        return loop[idx0]
+    idx1 = (idx0 + 1) % point_count
+    return _lerp(loop[idx0], loop[idx1], frac)
 
 
 def _append_tip_cap_feature_wire(
