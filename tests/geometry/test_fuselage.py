@@ -1240,6 +1240,134 @@ class FuselageGeometryTests(unittest.TestCase):
         dlg.undo_stack.undo()
         self.assertAlmostEqual(sec1["profile"]["bottom_n"], 1.2)
 
+    def test_point_tangent_end_condition_geometry_and_editor(self) -> None:
+        from plugins.geometry.editors.fuselage import FuselageEditor
+        from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
+        from setuav_studio.api import StudioAPI
+        from setuav_studio.model.expression import get_expression
+
+        def make_nose(
+            *,
+            method: str = "smooth",
+            start_cond: dict | None = None,
+            end_cond: dict | None = None,
+            rear_point: bool = False,
+            rear_fillet: float = 0.0,
+            two_section: bool = False,
+        ) -> dict:
+            loft: dict = {"method": method}
+            if start_cond is not None:
+                loft["start_condition"] = start_cond
+            if end_cond is not None:
+                loft["end_condition"] = end_cond
+            sections: list[dict] = [
+                {
+                    "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                    "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                    "profile": {"type": "point"},
+                },
+                {
+                    "position": {"x": 120.0, "y": 0.0, "z": 0.0},
+                    "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                    "profile": {"type": "circle", "diameter": 100.0},
+                },
+            ]
+            if not two_section:
+                sections.append(
+                    {
+                        "position": {"x": 400.0, "y": 0.0, "z": 0.0},
+                        "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                        "profile": (
+                            {"type": "point"}
+                            if rear_point
+                            else {"type": "circle", "diameter": 60.0}
+                        ),
+                        **({"fillet_radius": rear_fillet} if rear_fillet > 0 else {}),
+                    }
+                )
+            return {
+                "id": "dome-fuse",
+                "name": "Dome Fuselage",
+                "type": "org.setuav.core:fuselage",
+                "parameters": {
+                    "geometry": {"segments": [{"tag": "main", "loft": loft, "sections": sections}]}
+                },
+            }
+
+        # 1. 2-section Point -> Circle with point_tangent produces a smooth rounded dome.
+        two_sec = build_fuselage_geometry(
+            make_nose(start_cond={"type": "point_tangent", "weight": 1.0}, two_section=True)
+        )[0]
+        self.assertEqual(two_sec.station_spacing, 0.0)
+        self.assertGreaterEqual(len(two_sec.sections), 14)
+        self.assertEqual(
+            [i for i, s in enumerate(two_sec.sections) if s.is_station],
+            [0, len(two_sec.sections) - 1],
+        )
+        first_ring = two_sec.sections[1].points
+        first_x = first_ring[0][0]
+        first_r = abs(first_ring[0][1])
+        # Near the apex, dr >> dx (dome leaves perpendicular to X axis).
+        self.assertGreater(first_x, 0.0)
+        self.assertLess(first_x / first_r, 0.25)
+
+        # 2. Larger weight makes the dome fuller at the same station index.
+        slim = build_fuselage_geometry(
+            make_nose(start_cond={"type": "point_tangent", "weight": 0.6}, rear_point=True)
+        )[0]
+        full = build_fuselage_geometry(
+            make_nose(
+                start_cond={"type": "point_tangent", "weight": 1.6},
+                end_cond={"type": "point_tangent", "weight": 1.0},
+                rear_point=True,
+            )
+        )[0]
+        self.assertGreater(abs(full.sections[2].points[0][1]), abs(slim.sections[2].points[0][1]))
+        # Rear point_tangent end also curves perpendicular to X at the tail apex.
+        tail_dx = 400.0 - full.sections[-2].points[0][0]
+        tail_r = abs(full.sections[-2].points[0][1])
+        self.assertGreater(tail_dx, 0.0)
+        self.assertLess(tail_dx / tail_r, 0.35)
+
+        # 3. PointTangent nose combines cleanly with a rolling-ball rear end fillet.
+        combo = build_fuselage_geometry(
+            make_nose(start_cond={"type": "point_tangent", "weight": 1.0}, rear_fillet=8.0)
+        )[0]
+        self.assertAlmostEqual(combo.sections[0].points[0][0], 0.0, places=6)
+        self.assertAlmostEqual(combo.sections[-1].points[0][0], 400.0, places=6)
+        self.assertLess(combo.sections[1].points[0][0] / abs(combo.sections[1].points[0][1]), 0.35)
+
+        # 4. Ruled loft ignores point_tangent and keeps the raw control sections.
+        ruled = build_fuselage_geometry(
+            make_nose(method="ruled", start_cond={"type": "point_tangent", "weight": 1.0})
+        )[0]
+        self.assertEqual(ruled.interpolation, "linear")
+        self.assertEqual(len(ruled.sections), 3)
+
+        # 5. FuselageEditor exposes End Condition + Tangent Weight on point end sections.
+        comp = make_nose(rear_point=True)
+        api = StudioAPI()
+        editor = FuselageEditor(api, comp)
+        self.addCleanup(editor.deleteLater)
+        # First section is point -> End Condition present, Tangent Weight hidden while Free.
+        self.assertEqual(
+            cell_widget(editor.section_properties_table, 1, 1, QComboBox).currentData(), "free"
+        )
+        self.assertIsNone(
+            editor._property_cell(editor.section_properties_table, "end_condition_weight")
+        )
+        editor._on_end_condition_changed("point_tangent")
+        loft_cfg = comp["parameters"]["geometry"]["segments"][0]["loft"]
+        self.assertEqual(loft_cfg["start_condition"], {"type": "point_tangent", "weight": 1.0})
+        self.assertIsNotNone(
+            editor._property_cell(editor.section_properties_table, "end_condition_weight")
+        )
+        editor._on_end_condition_weight_changed("= 0.8 + 0.4")
+        self.assertAlmostEqual(loft_cfg["start_condition"]["weight"], 1.2)
+        self.assertEqual(get_expression(loft_cfg["start_condition"], "weight"), "= 0.8 + 0.4")
+        editor._on_end_condition_changed("free")
+        self.assertNotIn("start_condition", loft_cfg)
+
 
 if __name__ == "__main__":
     unittest.main()

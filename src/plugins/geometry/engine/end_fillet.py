@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -13,6 +13,9 @@ from .data import Section
 _ARC_STEPS: Final = 8
 _MIN_STATIONS: Final = 1
 _MAX_STATIONS: Final = 64
+_MIN_POINT_TANGENT_STATIONS: Final = 12
+_POINT_RING_TOL: Final = 1e-4
+_POINT_TANGENT_FACTOR: Final = 1.65
 
 
 def _section_parameters(centroids: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -23,27 +26,103 @@ def _section_parameters(centroids: NDArray[np.float64]) -> NDArray[np.float64]:
     return np.concatenate(([0.0], np.cumsum(np.maximum(distances, 1e-9))))
 
 
-def _natural_cubic_sigma(
+def _is_point_ring(ring: NDArray[np.float64]) -> bool:
+    """Return True when all vertices of ``ring`` collapse to a single point."""
+    centroid = ring.mean(axis=0)
+    return float(np.max(np.linalg.norm(ring - centroid, axis=1))) <= _POINT_RING_TOL
+
+
+def _point_tangent_weight(condition: dict[str, Any] | None) -> float | None:
+    """Extract the clamped ``point_tangent`` weight, or ``None`` if not a point_tangent condition."""
+    if not isinstance(condition, dict):
+        return None
+    if str(condition.get("type") or "").lower() != "point_tangent":
+        return None
+    raw = condition.get("weight", 1.0)
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return 1.0
+    if not math.isfinite(val):
+        return 1.0
+    return max(0.05, val)
+
+
+def _point_tangent_vectors(
+    apex_ring: NDArray[np.float64],
+    neighbor_ring: NDArray[np.float64],
+    span_h: float,
+    weight: float,
+    *,
+    is_start: bool,
+) -> NDArray[np.float64] | None:
+    """Compute per-vertex G1 transverse tangents at a ``Point`` apex matching ``setuav-geom``."""
+    if span_h <= 1e-9:
+        return None
+    apex = apex_ring.mean(axis=0)
+    neighbor_centroid = neighbor_ring.mean(axis=0)
+    axis = neighbor_centroid - apex
+    axis_len = float(np.linalg.norm(axis))
+    if axis_len <= 1e-9:
+        return None
+    axis_unit = axis / axis_len
+    d = neighbor_ring - apex[None, :]
+    radial = d - (d @ axis_unit)[:, None] * axis_unit[None, :]
+    sign = 1.0 if is_start else -1.0
+    scale = sign * (_POINT_TANGENT_FACTOR * max(0.05, weight) / span_h)
+    return radial * scale
+
+
+def _cubic_spline_sigma(
     params: NDArray[np.float64],
     ctrl: NDArray[np.float64],
+    *,
+    start_tangent: NDArray[np.float64] | None = None,
+    end_tangent: NDArray[np.float64] | None = None,
 ) -> NDArray[np.float64]:
-    """Second derivatives for natural cubic spline matching ``loft_mesh._spline_sigma``."""
+    """Second derivatives for a natural or clamped cubic spline across ``ctrl (K, N, 3)``."""
     count = len(params)
     sigma = np.zeros_like(ctrl, dtype=np.float64)
-    if count <= 2:
+    if count < 2:
         return sigma
+    if count == 2 and start_tangent is None and end_tangent is None:
+        return sigma
+
     intervals = np.diff(params)
     slopes = np.diff(ctrl, axis=0) / intervals[:, None, None]
-    diagonal = np.zeros(count, dtype=np.float64)
-    right = np.zeros_like(ctrl, dtype=np.float64)
-    diagonal[1] = 2.0 * (intervals[0] + intervals[1])
-    right[1] = 6.0 * (slopes[1] - slopes[0])
-    for idx in range(2, count - 1):
-        factor = intervals[idx - 1] / diagonal[idx - 1]
-        diagonal[idx] = 2.0 * (intervals[idx - 1] + intervals[idx]) - intervals[idx - 1] * factor
-        right[idx] = 6.0 * (slopes[idx] - slopes[idx - 1]) - factor * right[idx - 1]
-    for idx in range(count - 2, 0, -1):
-        sigma[idx] = (right[idx] - intervals[idx] * sigma[idx + 1]) / diagonal[idx]
+
+    lower = np.zeros(count, dtype=np.float64)
+    diag = np.ones(count, dtype=np.float64)
+    upper = np.zeros(count, dtype=np.float64)
+    rhs = np.zeros_like(ctrl, dtype=np.float64)
+
+    if start_tangent is not None:
+        diag[0] = 2.0 * intervals[0]
+        upper[0] = intervals[0]
+        rhs[0] = 6.0 * (slopes[0] - start_tangent)
+
+    for idx in range(1, count - 1):
+        lower[idx] = intervals[idx - 1]
+        diag[idx] = 2.0 * (intervals[idx - 1] + intervals[idx])
+        upper[idx] = intervals[idx]
+        rhs[idx] = 6.0 * (slopes[idx] - slopes[idx - 1])
+
+    if end_tangent is not None:
+        lower[count - 1] = intervals[count - 2]
+        diag[count - 1] = 2.0 * intervals[count - 2]
+        rhs[count - 1] = 6.0 * (end_tangent - slopes[count - 2])
+
+    # Thomas tridiagonal elimination
+    for idx in range(1, count):
+        if lower[idx] == 0.0:
+            continue
+        factor = lower[idx] / diag[idx - 1]
+        diag[idx] -= factor * upper[idx - 1]
+        rhs[idx] -= factor * rhs[idx - 1]
+
+    sigma[count - 1] = rhs[count - 1] / diag[count - 1]
+    for idx in range(count - 2, -1, -1):
+        sigma[idx] = (rhs[idx] - upper[idx] * sigma[idx + 1]) / diag[idx]
     return sigma
 
 
@@ -70,6 +149,9 @@ def _sample_segment_rings(
     sections: tuple[Section, ...],
     interpolation: str,
     station_spacing: float,
+    *,
+    start_point_weight: float | None = None,
+    end_point_weight: float | None = None,
 ) -> tuple[
     NDArray[np.float64],
     NDArray[np.float64],
@@ -77,14 +159,42 @@ def _sample_segment_rings(
     NDArray[np.float64],
     NDArray[np.float64] | None,
     NDArray[np.float64] | None,
+    list[int],
 ]:
     """Sample a segment with the exact loop spacing of ``loft_mesh.tessellated_loops``."""
     ctrl = np.asarray([sec.points for sec in sections], dtype=np.float64)
     k_count = ctrl.shape[0]
     centroids = ctrl.mean(axis=1)
-    use_spline = interpolation == "smooth" and k_count > 2
-    params = _section_parameters(centroids) if use_spline else None
-    sigma = _natural_cubic_sigma(params, ctrl) if (use_spline and params is not None) else None
+    params = _section_parameters(centroids)
+
+    start_tangent = (
+        _point_tangent_vectors(
+            ctrl[0], ctrl[1], float(params[1] - params[0]), start_point_weight, is_start=True
+        )
+        if interpolation == "smooth" and start_point_weight is not None and _is_point_ring(ctrl[0])
+        else None
+    )
+    end_tangent = (
+        _point_tangent_vectors(
+            ctrl[-1],
+            ctrl[-2],
+            float(params[-1] - params[-2]),
+            end_point_weight,
+            is_start=False,
+        )
+        if interpolation == "smooth" and end_point_weight is not None and _is_point_ring(ctrl[-1])
+        else None
+    )
+
+    use_spline = interpolation == "smooth" and (
+        k_count > 2 or start_tangent is not None or end_tangent is not None
+    )
+    spline_params = params if use_spline else None
+    sigma = (
+        _cubic_spline_sigma(params, ctrl, start_tangent=start_tangent, end_tangent=end_tangent)
+        if use_spline
+        else None
+    )
     effective_spacing = station_spacing * 0.5 if use_spline else station_spacing
 
     rings_list: list[NDArray[np.float64]] = [ctrl[0]]
@@ -96,9 +206,13 @@ def _sample_segment_rings(
             inserted = min(max(round(span_len / effective_spacing), _MIN_STATIONS), _MAX_STATIONS)
         else:
             inserted = 0
+        if (idx == 0 and start_tangent is not None) or (
+            idx == k_count - 2 and end_tangent is not None
+        ):
+            inserted = min(max(inserted, _MIN_POINT_TANGENT_STATIONS), _MAX_STATIONS)
         steps = inserted + 1
         for j in range(1, steps + 1):
-            rings_list.append(_eval_ring_at_fraction(ctrl, params, sigma, idx, j / steps))
+            rings_list.append(_eval_ring_at_fraction(ctrl, spline_params, sigma, idx, j / steps))
         station_indices.append(len(rings_list) - 1)
 
     rings = np.stack(rings_list, axis=0)
@@ -106,7 +220,7 @@ def _sample_segment_rings(
     diffs = np.linalg.norm(np.diff(ring_centroids, axis=0), axis=1)
     s_coords = np.concatenate(([0.0], np.cumsum(diffs)))
     station_s = [float(s_coords[i]) for i in station_indices]
-    return rings, s_coords, station_s, ctrl, params, sigma
+    return rings, s_coords, station_s, ctrl, spline_params, sigma, station_indices
 
 
 def _eval_ring_at_s(
@@ -246,23 +360,42 @@ def apply_rolling_end_fillets(
     *,
     front_radius: float = 0.0,
     rear_radius: float = 0.0,
+    start_condition: dict[str, Any] | None = None,
+    end_condition: dict[str, Any] | None = None,
     station_spacing: float = 10.0,
 ) -> tuple[tuple[Section, ...], Literal["linear", "smooth"], float]:
-    """Apply rolling-ball edge fillets to the front and/or rear faces of a loft segment.
+    """Apply rolling-ball end fillets and/or ``point_tangent`` end conditions to a loft segment.
 
-    Total segment length is preserved: the flat end face stays at its original axial plane
-    while the edge rolls smoothly inward over a quarter-circle arc of radius ``R``.
-    When fillets are applied, the returned sections are already tessellated to match
-    ``loft_mesh``'s exact loop density and ``station_spacing`` is returned as ``0.0`` to
-    prevent a second subdivision pass.
+    Total segment length is preserved: flat end faces stay at their original axial planes
+    while edges roll smoothly inward over a quarter-circle arc of radius ``R``, and
+    ``point_tangent`` ends clamp the smooth spline tangent perpendicular to the loft axis
+    for a G1-smooth dome/ogive closure. When either is active, the returned sections are
+    already tessellated to match ``loft_mesh``'s loop density and ``station_spacing`` is
+    returned as ``0.0`` to prevent a second subdivision pass.
     """
     rf_req = max(0.0, float(front_radius))
     rr_req = max(0.0, float(rear_radius))
-    if (rf_req <= 1e-4 and rr_req <= 1e-4) or len(sections) < 2:
+    if len(sections) < 2:
         return sections, interpolation, station_spacing
 
-    rings, s_coords, station_s, ctrl, params, sigma = _sample_segment_rings(
-        sections, interpolation, station_spacing
+    start_pt_w = _point_tangent_weight(start_condition) if interpolation == "smooth" else None
+    end_pt_w = _point_tangent_weight(end_condition) if interpolation == "smooth" else None
+    has_start_pt = start_pt_w is not None and _is_point_ring(
+        np.asarray(sections[0].points, dtype=np.float64)
+    )
+    has_end_pt = end_pt_w is not None and _is_point_ring(
+        np.asarray(sections[-1].points, dtype=np.float64)
+    )
+
+    if rf_req <= 1e-4 and rr_req <= 1e-4 and not has_start_pt and not has_end_pt:
+        return sections, interpolation, station_spacing
+
+    rings, s_coords, station_s, ctrl, params, sigma, station_indices = _sample_segment_rings(
+        sections,
+        interpolation,
+        station_spacing,
+        start_point_weight=start_pt_w if has_start_pt else None,
+        end_point_weight=end_pt_w if has_end_pt else None,
     )
     total_len = float(s_coords[-1])
     if total_len <= 1e-4:
@@ -284,7 +417,14 @@ def apply_rolling_end_fillets(
         r_rear *= scale
 
     if r_front <= 1e-4 and r_rear <= 1e-4:
-        return sections, interpolation, station_spacing
+        if not has_start_pt and not has_end_pt:
+            return sections, interpolation, station_spacing
+        station_set = set(station_indices)
+        return (
+            tuple(_to_section(rings[i], is_station=(i in station_set)) for i in range(len(rings))),
+            "linear",
+            0.0,
+        )
 
     out: list[Section] = []
 
