@@ -13,6 +13,7 @@ from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 
 from ...engine.lifting_surface_tips import (
     new_tip_treatment,
+    raked_tip_parameters,
     tip_cap_parameters,
     tip_treatment_type,
 )
@@ -34,13 +35,20 @@ _TIP_CAP_FIELDS = (
     _SpinField("offset_x", "Tip Sweep Offset", -1e6, 1e6, 2.0, 1, "mm"),
 )
 
+_RAKED_TIP_FIELDS = (
+    _SpinField("length", "Tip Length", 0.0, 1e6, 2.0, 1, "mm"),
+    _SpinField("tip_chord_ratio", "Tip Chord Ratio", 0.05, 1.0, 0.05, 2, ""),
+    _SpinField("le_curvature", "LE Curvature", 0.0, 1.0, 0.05, 2, ""),
+)
+
 _TIP_TYPE_OPTIONS = [
     ("flat", "Flat"),
     ("round", "Round (Dome)"),
     ("sharp", "Sharp (Bevel)"),
+    ("raked", "Raked (Curved LE)"),
 ]
 
-_SPIN_FIELDS = {field.key: field for field in _TIP_CAP_FIELDS}
+_SPIN_FIELDS = {field.key: field for field in (*_TIP_CAP_FIELDS, *_RAKED_TIP_FIELDS)}
 
 
 class TipCapsSectionMixin(LiftingSurfaceEditorHost):
@@ -88,6 +96,9 @@ class TipCapsSectionMixin(LiftingSurfaceEditorHost):
         if tip_type in ("round", "sharp"):
             values = asdict(tip_cap_parameters(geom))
             spin_fields = _TIP_CAP_FIELDS
+        elif tip_type == "raked":
+            values = asdict(raked_tip_parameters(geom))
+            spin_fields = _RAKED_TIP_FIELDS
 
         definitions = [("tip_type", "Tip Cap Type")]
         for field in spin_fields:
@@ -120,6 +131,7 @@ class TipCapsSectionMixin(LiftingSurfaceEditorHost):
                     max_val=field.max_val,
                     step=field.step,
                     decimals=field.decimals,
+                    quantity="length" if field.suffix == "mm" else None,
                     suffix=field.suffix,
                     target_data=geom.get("tip_treatment"),
                     raw_callback=True,

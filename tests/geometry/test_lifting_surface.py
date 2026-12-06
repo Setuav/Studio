@@ -992,7 +992,37 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(min(all_sharp_y), 500.0, places=2)
         self.assertAlmostEqual(max(all_sharp_y), 515.0, places=2)
 
-        # 4. Round/sharp tip caps must honor airfoil_shaping to stay flush with tip section
+        # 4. Raked tip cap: straight TE, curved LE, exact outer chord ratio and span extension
+        wing_raked = deepcopy(wing_comp)
+        wing_raked["parameters"]["geometry"]["tip_treatment"] = {
+            "type": "raked",
+            "length": 30.0,
+            "tip_chord_ratio": 0.5,
+            "le_curvature": 0.55,
+        }
+        lofts_raked = build_lifting_surface_geometry(wing_raked)
+        self.assertEqual(len(lofts_raked), 2)
+        raked_loft = lofts_raked[1]
+        self.assertEqual(raked_loft.component_id, "wing-test:tip-cap")
+        self.assertEqual(len(raked_loft.sections), 17)
+        self.assertTrue(raked_loft.closed_ends)
+        root_pts = raked_loft.sections[0].points
+        outer_pts = raked_loft.sections[-1].points
+        self.assertAlmostEqual(root_pts[0][1], 500.0, places=2)
+        self.assertAlmostEqual(outer_pts[0][1], 530.0, places=2)
+        tip_chord = max(p[0] for p in root_pts) - min(p[0] for p in root_pts)
+        outer_chord = max(p[0] for p in outer_pts) - min(p[0] for p in outer_pts)
+        self.assertAlmostEqual(outer_chord, 0.5 * tip_chord, delta=0.5)
+        # Midpoint leading edge stays ahead of straight chord-line chamfer due to convex curvature.
+        mid_pts = raked_loft.sections[8].points
+        mid_y = mid_pts[0][1]
+        mid_le_x = min(p[0] for p in mid_pts)
+        root_le_x = min(p[0] for p in root_pts)
+        outer_le_x = min(p[0] for p in outer_pts)
+        linear_le_x = root_le_x + ((mid_y - 500.0) / 30.0) * (outer_le_x - root_le_x)
+        self.assertLess(mid_le_x, linear_le_x)
+
+        # 5. Round/sharp tip caps must honor airfoil_shaping to stay flush with tip section
         wing_shaped = deepcopy(wing_round)
         wing_shaped["parameters"]["geometry"]["airfoil_shaping"] = {
             "thickness_scale": 2.0,
@@ -1540,6 +1570,20 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(
             cell_widget(editor.tip_caps_table, length_row, 1, ExpressionPropertyCell).value(),
             30.0,
+        )
+
+        # Switch to raked tip cap, verify all 3 fields, edit tip_chord_ratio with formula.
+        editor._on_tip_cap_type_changed("raked")
+        self.assertEqual(
+            wing_comp["parameters"]["geometry"]["tip_treatment"],
+            {"type": "raked", "length": 30.0, "tip_chord_ratio": 0.5, "le_curvature": 0.55},
+        )
+        raked_rows = self._tip_caps_rows(editor)
+        self.assertIn("tip_chord_ratio", raked_rows)
+        self.assertIn("le_curvature", raked_rows)
+        editor._on_tip_cap_spinbox_changed("tip_chord_ratio", "= 0.25 + 0.15")
+        self.assertAlmostEqual(
+            wing_comp["parameters"]["geometry"]["tip_treatment"]["tip_chord_ratio"], 0.4
         )
 
     def test_wing_fuselage_root_fillet_bare_fairing_asymmetric_vtail_and_detached(self) -> None:

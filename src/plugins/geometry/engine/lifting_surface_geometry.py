@@ -16,8 +16,10 @@ from .lifting_surface_math import (
 )
 from .lifting_surface_root_fairing import prepare_root_fairing
 from .lifting_surface_tips import (
+    build_raked_tip_loft,
     build_tip_cap_loft,
     build_winglet_loft,
+    raked_tip_parameters,
     tip_cap_parameters,
     tip_treatment_type,
     winglet_parameters,
@@ -214,7 +216,7 @@ def _build_tip_loft(
         )
 
     tip_type = tip_treatment_type(geometry)
-    if tip_type not in ("round", "sharp"):
+    if tip_type not in ("round", "sharp", "raked"):
         return None
     if abs(dy) > 1e-4:
         dx_le = float(tip_pos.get("x", 0.0)) - float(prev_pos.get("x", 0.0))
@@ -226,6 +228,20 @@ def _build_tip_loft(
     else:
         le_sweep_slope = 0.0
         te_sweep_slope = 0.0
+
+    if tip_type == "raked":
+        return build_raked_tip_loft(
+            comp_id=comp_id,
+            tip_profile=profiles[-1],
+            raked=raked_tip_parameters(geometry),
+            span_dir=span_dir,
+            le_sweep_slope=le_sweep_slope,
+            te_sweep_slope=te_sweep_slope,
+            twist_location=twist_location,
+            te_thickness=te_thickness,
+            thickness_scale=thickness_scale,
+            camber_scale=camber_scale,
+        )
 
     return build_tip_cap_loft(
         comp_id=comp_id,
