@@ -25,9 +25,10 @@ The **Segments** table has one row per segment.
 | Method | **Smooth** lofts a smooth surface through the sections. **Ruled** joins neighbouring sections with straight lines. |
 
 The buttons under the table add a segment after the selected one, duplicate,
-move up, move down, and delete the selected segment. A new segment has two
-circular sections of 100 mm diameter at X = 0 and X = 100 mm. The last segment
-cannot be deleted.
+move up, move down, delete the selected segment, and open **Scale fuselage…**
+to scale the whole fuselage's length, width, height, and corner radii. A new
+segment has two circular sections of 100 mm diameter at X = 0 and X = 100 mm.
+The last segment cannot be deleted.
 
 ## Sections
 

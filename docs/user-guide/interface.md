@@ -14,17 +14,18 @@ The toolbar is grouped from left to right:
 - **File** — New Project, Open Project, and Save.
 - **Edit** — Undo and Redo.
 - **Parameters** — Add Constant, Formula Assistant, and Add Constraint.
-- **Model** — Add Fuselage, Lifting Surface, Control Surface, Propulsor,
-  Battery, and Point Mass. New parts start from a default shape; change it in
-  the Properties panel.
+- **Model** — Add Fuselage, Lifting Surface, Control Surface, Boom, Pod,
+  Propulsor, Battery, and Point Mass. New parts start from a default shape;
+  change it in the Properties panel.
 - **Analysis** — one button per analysis type, followed by **Run Analysis**.
 
 ## Project Explorer
 
 The tree holds these groups:
 
-- **Vehicle** — the components of the aircraft. Control surfaces appear under
-  their lifting surface, and the motor and propeller under their propulsor.
+- **Vehicle** — the components of the aircraft. Control surfaces, root
+  fairings, and winglets appear under their lifting surface, and the motor and
+  propeller under their propulsor.
 - **Constants** — named values that fields and formulas can reference.
   Constraints, when the project has any, are listed in their own group.
 - **Analyses** — each analysis with its **Tables** and **Plots** after it runs.

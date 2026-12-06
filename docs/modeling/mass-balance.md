@@ -12,7 +12,7 @@ mass, or a mass of zero, does not count.
 
 | Component | Mass |
 |---|---|
-| Fuselage, Lifting Surface, Control Surface | **Mass** on the component's **Mass** tab. New parts start with 350 g, 250 g, and 25 g. |
+| Fuselage, Lifting Surface, Control Surface, Boom, Pod | **Mass** on the component's **Mass** tab. New fuselages, lifting surfaces, control surfaces, booms, and pods start with 350 g, 250 g, 25 g, 80 g, and 90 g. |
 | Propulsor | **Mass [Motor + Propeller]**: the motor **Mass** plus the propeller **Mass**. Picking a motor from the catalog fills in its mass. The catalog has no propeller masses, so enter the propeller's own. The sum is updated whenever a value changes, also when a formula changes it. |
 | Battery | **Mass [Pack Mass]**: the **Pack Mass** field. When **Pack Mass** is empty, the mass follows from the chemistry, the series and parallel counts, and the cell capacity. It is updated whenever one of these changes, also through a formula. |
 | Point Mass | **Mass** in the **General** section. New point masses start with 50 g. |
@@ -62,12 +62,12 @@ The tab shows the values in use:
   the envelope's inertia per unit mass times the component mass, otherwise
   zero.
 
-The envelope of a fuselage, lifting surface, or control surface is computed
-from its geometry, so its CG and inertia follow the shape. When you edit a
-field on the **Mass** tab, Studio stores that one value on the component; it
-replaces the envelope's value for that field only, and the other fields keep
-following the shape. Every field accepts a formula, which is kept and
-evaluated again when the constants it uses change.
+The envelope of a fuselage, lifting surface, control surface, boom, or pod is
+computed from its geometry, so its CG and inertia follow the shape. When you
+edit a field on the **Mass** tab, Studio stores that one value on the
+component; it replaces the envelope's value for that field only, and the other
+fields keep following the shape. Every field accepts a formula, which is kept
+and evaluated again when the constants it uses change.
 
 The mass of a propulsor or a battery is derived from its parameters, so its
 **Mass** field on this tab is read-only. Change the motor, propeller, or pack

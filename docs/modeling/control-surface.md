@@ -35,7 +35,8 @@ profile of one side. Fractions of the span are "eta" values: \(\eta = y / s\).
 | Eta End | — | Span End as a fraction of \(s\). |
 | Chord Fraction | c | Control Chord as a fraction of the lifting surface's root chord. |
 | Control Chord | mm | Depth of the control surface, from the hinge to the trailing edge, at Span Start. |
-| Hinge Sweep | ° | Sweep of the hinge line. 0° gives a hinge parallel to the Y axis. |
+| Hinge Mode | — | How the hinge line runs along the span: **Constant %c (Follow Wing)**, **Constant Chord (TE Parallel)**, or **Fixed Sweep (Straight)**. |
+| Hinge Sweep | ° | Sweep of the hinge line. Editable in **Fixed Sweep (Straight)** mode; calculated otherwise. 0° gives a hinge parallel to the Y axis. |
 | Deflection Angle | ° | Deflection, from −90° to 90°. Positive moves the trailing edge down (−Z) on an unrotated surface. |
 | Symmetry Mode | — | How the mirrored side deflects: **Auto (By Type)**, **Antisymmetric (Differential)**, **Symmetric**, or **None (Single)**. |
 
@@ -49,8 +50,11 @@ calculated and shown dimmed.
 | Area + Chord Fraction Driven | Area, Span Start, Eta Start, Chord Fraction | Span positions in mm and chord fraction. Typing an Area moves Span End. |
 | Area + Span Extent Driven | Area, Span Start, Span End, Eta Start, Eta End | Span positions in mm and chord fraction. Typing an Area changes Chord Fraction, between 0.02 and 0.95. |
 
-The hinge line starts **Control Chord** ahead of the trailing edge at Span
-Start and runs outboard at **Hinge Sweep**. Along the span, the hinge stays
+In **Constant %c (Follow Wing)** mode the hinge keeps **Chord Fraction** of the
+local chord across the span. In **Constant Chord (TE Parallel)** mode it keeps a
+constant depth ahead of the local trailing edge. In **Fixed Sweep (Straight)**
+mode the hinge line starts **Control Chord** ahead of the trailing edge at Span
+Start and runs outboard at **Hinge Sweep**. In all modes the hinge stays
 between 5 % and 95 % of the local chord.
 
 ## Mirrored side and channels
@@ -93,6 +97,7 @@ The button is enabled when a lifting surface is selected.
 | Sizing Driver Mode | Preserve Ratio (Eta & %c) |
 | Eta Start, Eta End | 0.40, 0.85 |
 | Chord Fraction | 0.25 |
+| Hinge Mode | Constant %c (Follow Wing) |
 | Hinge Sweep, Deflection Angle | 0° |
 | Symmetry Mode | Auto (By Type) |
 

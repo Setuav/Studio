@@ -24,7 +24,7 @@ See [Interface](../user-guide/interface.md) for the panels and the Result
 area.
 
 The project needs at least one lifting surface. Otherwise the analysis stops
-with "Project contains no lifting surfaces."
+with "Add a lifting surface to the design first."
 
 The units in the tables below are the defaults. Values that carry a quantity,
 such as angles, lengths, and forces, are shown in the units chosen in the unit
@@ -488,8 +488,8 @@ in pitch. When AeroSandbox returns no neutral point, Studio uses
 uses NeuralFoil, a neural-network model of airfoil aerodynamics that is
 installed with AeroSandbox.
 
-1. Choose an airfoil in **Profile**, or click **Import .dat** to load a
-   coordinate file (`.dat`, `.txt`, `.cor`, or `.af`).
+1. Choose a preset or type a NACA 4- or 5-digit code in **Profile**, or click
+   **Import .dat** to load a coordinate file (`.dat`, `.txt`, `.cor`, or `.af`).
 2. Choose the **Model** and set the **Analysis Range**.
 3. Click **Run Analysis**. The window cannot be closed while it runs.
 
@@ -497,7 +497,7 @@ installed with AeroSandbox.
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
-| Profile | — | NACA 2412 | A built-in airfoil or an imported one. See [Airfoils](../modeling/airfoils.md). |
+| Profile | — | NACA 2412 | A built-in airfoil, a typed NACA 4- or 5-digit code, or an imported coordinate file. See [Airfoils](../modeling/airfoils.md). |
 | Model | — | large | NeuralFoil model size: small, medium, large, or xlarge. |
 | α minimum | ° | −8 | First angle of attack. Range −30 to 30. |
 | α maximum | ° | 18 | Last angle of attack. Must be greater than α minimum. Range −30 to 30. |

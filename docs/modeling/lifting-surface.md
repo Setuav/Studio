@@ -124,14 +124,15 @@ Changing it keeps the section sweep values, so the shape of the surface changes.
 
 ## End Caps
 
-**Tip Cap Type** sets the shape of the outer tip.
+**Tip Cap Type** sets the shape of the outer tip. When a **Winglet** subpart is
+attached to the surface, **Tip Cap Type** shows `Controlled by <Winglet>` and
+the tip is edited on the winglet instead.
 
 | Type | Description |
 |---|---|
 | Flat | The surface ends at the tip profile. |
 | Round (Dome) | A rounded cap beyond the tip profile. |
 | Sharp (Bevel) | A beveled cap beyond the tip profile. |
-| Winglet | A winglet that continues from the tip profile. |
 
 Round and sharp caps:
 
@@ -140,7 +141,15 @@ Round and sharp caps:
 | Tip Length | mm | How far the cap extends beyond the tip profile. Default 20. |
 | Tip Sweep Offset | mm | Shift of the cap's outer end along X. Default 0. |
 
-Winglets:
+Switching between Round and Sharp keeps the cap values.
+
+## Winglet and Root Fairing
+
+Right-click a lifting surface in the Project Explorer to add a **Winglet** or a
+**Root Fairing** subpart. Each appears under the lifting surface in the tree
+and opens its own editor.
+
+**Winglet** parameters:
 
 | Parameter | Unit | Description |
 |---|---|---|
@@ -158,8 +167,9 @@ Winglets:
 | Tip Chord Scale | × | Winglet tip chord as a multiple of the wing tip chord. Default 0.45. |
 | Tip Thickness Scale | × | Airfoil thickness at the winglet tip as a multiple of the wing tip airfoil. Default 0.7. |
 
-Switching between Round and Sharp keeps the cap values. Any other change of type
-starts from the defaults of the new type.
+**Root Fairing** supports **Root Blend (LERX / Fillet)** to flare the root
+chord and thickness into the fuselage and **Carry-Through (Centerline)** to
+bridge an offset root across the center plane.
 
 ## Airfoil Shaping
 
