@@ -127,7 +127,6 @@ def add_cylinder_to_viewport(
     )
 
 
-# Component-frame axis of each axis of the X-aligned cylinder envelope, per cylinder axis.
 def cylinder_envelope(params: dict[str, Any]) -> dict[str, Any]:
     """Exact envelope of the solid cylinder, centred on the component origin."""
     cyl = CylinderComponent(params)
