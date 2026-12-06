@@ -146,10 +146,6 @@ class GeometrySceneTests(unittest.TestCase):
         self.assertTrue(res)
         self.assertFalse(wheel_ev.isAccepted())
 
-    # -------------------------------------------------------------------------
-    # AirfoilDialog coverage (Faz 3.11)
-    # -------------------------------------------------------------------------
-
     def test_3d_section_selection_highlight(self) -> None:
         """A selected wing section is ringed on the wing's scene object."""
         from plugins.geometry.scene_controller import _collect_primitives
@@ -172,72 +168,6 @@ class GeometrySceneTests(unittest.TestCase):
         ring = build_section_ring_vertices(scene_objects, "main-wing", 0, 0)
         self.assertGreater(len(ring), 0)
         self.assertEqual(build_section_ring_vertices(scene_objects, "main-wing", 0, 99), [])
-
-
-def _build_fuselage_component() -> dict:
-    """Build a two-segment fuselage component for editor tests."""
-    return {
-        "id": "fuselage-1",
-        "name": "Main Fuselage",
-        "type": "org.setuav.core:fuselage",
-        "mass": 500.0,
-        "parameters": {
-            "geometry": {
-                "segments": [
-                    {
-                        "tag": "nose",
-                        "loft": {"method": "smooth"},
-                        "sections": [
-                            {
-                                "position": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                "profile": {"type": "circle", "diameter": 80.0},
-                            },
-                            {
-                                "position": {"x": 300.0, "y": 0.0, "z": 0.0},
-                                "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                "profile": {"type": "circle", "diameter": 120.0},
-                            },
-                            {
-                                "position": {"x": 700.0, "y": 0.0, "z": 0.0},
-                                "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                "profile": {"type": "circle", "diameter": 60.0},
-                            },
-                        ],
-                    },
-                    {
-                        "tag": "tail",
-                        "loft": {"method": "ruled"},
-                        "sections": [
-                            {
-                                "position": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                "profile": {
-                                    "type": "polygon",
-                                    "vertices": [
-                                        {"y": -50.0, "z": -50.0, "radius": 0.0},
-                                        {"y": 50.0, "z": -50.0, "radius": 0.0},
-                                        {"y": 0.0, "z": 50.0, "radius": 0.0},
-                                    ],
-                                },
-                            },
-                            {
-                                "position": {"x": 100.0, "y": 0.0, "z": 0.0},
-                                "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                "profile": {
-                                    "type": "triangle",
-                                    "base_width": 60.0,
-                                    "height": 40.0,
-                                    "orientation": "up",
-                                    "corner_radius": 2.0,
-                                },
-                            },
-                        ],
-                    },
-                ]
-            },
-        },
-    }
 
     def test_geometry_screenshot_transparent_background(self) -> None:
         """Verify screenshot transparent background action and capture parameter."""
