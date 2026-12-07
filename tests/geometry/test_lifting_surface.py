@@ -2161,6 +2161,127 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertEqual(len(ids), 4)
         self.assertEqual(len(ids), len(set(ids)))
 
+    def test_root_fillet_overlay_curves_and_cad_strips_wrap_leading_edge(self) -> None:
+        from plugins.geometry.engine.data import LoftGeometry, Section
+        from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
+        from plugins.geometry.engine.lifting_surface_geometry import (
+            build_lifting_surface_geometry,
+        )
+        from plugins.geometry.engine.lifting_surface_root_fairing import (
+            new_root_fairing_geometry,
+        )
+        from plugins.geometry.engine.lifting_surface_root_fillet import (
+            FuselageSurface,
+            compute_root_fillet_overlay_curves,
+        )
+        from plugins.geometry.engine.transforms import (
+            identity_matrix,
+            transform_matrix,
+            transform_point,
+        )
+
+        fuselage = {
+            "id": "fuse-1",
+            "name": "Fuselage",
+            "type": "org.setuav.core:fuselage",
+            "transform": {"position": {"x": 0.0, "y": 0.0, "z": 0.0}},
+            "parameters": {
+                "geometry": {
+                    "segments": [
+                        {
+                            "tag": "main",
+                            "interpolation": "linear",
+                            "sections": [
+                                {
+                                    "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "circle", "diameter": 100.0},
+                                },
+                                {
+                                    "position": {"x": 600.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "circle", "diameter": 100.0},
+                                },
+                            ],
+                        }
+                    ]
+                }
+            },
+        }
+        wing = {
+            "id": "wing-1",
+            "name": "Wing",
+            "type": "org.setuav.core:lifting-surface",
+            "attach_to": "fuse-1",
+            "transform": {"position": {"x": 200.0, "y": 70.0, "z": 10.0}},
+            "parameters": {
+                "geometry": {
+                    "mirror": True,
+                    "profiles": [
+                        {
+                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                            "chord": 180.0,
+                            "airfoil": "2412",
+                        },
+                        {
+                            "position": {"x": 10.0, "y": 500.0, "z": 0.0},
+                            "chord": 140.0,
+                            "airfoil": "2412",
+                        },
+                    ],
+                }
+            },
+        }
+        fuse_lofts = build_fuselage_geometry(fuselage)
+        surface = FuselageSurface([(loft, identity_matrix()) for loft in fuse_lofts])
+        wing_mat = transform_matrix(wing["transform"])
+
+        for mode in ("straight", "continue_wing", "fairing"):
+            fairing = {
+                "id": "rf-1",
+                "name": "Root Extension",
+                "type": "org.setuav.core:root-fairing",
+                "attach_to": "wing-1",
+                "parameters": {"geometry": new_root_fairing_geometry(mode)},
+            }
+            wing_lofts = build_lifting_surface_geometry(
+                wing,
+                root_fairing=fairing,
+                parent_body=fuselage,
+                wing_world_matrix=wing_mat,
+            )
+            inboard = [
+                LoftGeometry(
+                    component_id=loft.component_id,
+                    owner_id=loft.owner_id,
+                    sections=tuple(
+                        Section(
+                            tuple(transform_point(wing_mat, pt) for pt in sec.points),
+                            is_station=sec.is_station,
+                        )
+                        for sec in loft.sections
+                    ),
+                )
+                for loft in wing_lofts
+                if loft.component_id in ("wing-1:rf-1", "wing-1")
+            ]
+            curves = compute_root_fillet_overlay_curves(
+                inboard_lofts=inboard,
+                fuselage=surface,
+                radius=10.0,
+            )
+            self.assertIsNotNone(curves, msg=f"Missing overlay curves for {mode}")
+            assert curves is not None
+            self.assertGreaterEqual(len(curves["fuselage_loop"]), 32)
+            self.assertEqual(len(curves["fuselage_loop"]), len(curves["wing_loop"]))
+            self.assertGreaterEqual(len(curves["arc_ribs"]), 4)
+            # Leading edge fuselage contact must never collapse rearward past the wing LE.
+            min_wing_x = min(pt[0] for pt in curves["wing_loop"])
+            min_fuse_x = min(pt[0] for pt in curves["fuselage_loop"])
+            self.assertLessEqual(
+                min_fuse_x,
+                min_wing_x + 0.5,
+                msg=f"Leading-edge fillet collapsed rearward in mode={mode}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

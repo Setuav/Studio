@@ -248,6 +248,7 @@ class StatusBarManager:
 
         self._host.bind_progress_handler(self.show_progress)
         self._host.bind_status_handler(self.show_status_message)
+        self._host.bind_problems_handler(self.evaluate_problems)
         self._api.show_status("Ready", "info", 0)
         install_log_buffer()
 
@@ -376,6 +377,9 @@ class StatusBarManager:
                         source="Expression",
                     )
                 )
+
+        # 4. Plugin-reported runtime problems (e.g. 3D Print generation failures)
+        problems.extend(self._api.plugin_problems())
 
         self._problems = problems
         self._update_problems_badge()

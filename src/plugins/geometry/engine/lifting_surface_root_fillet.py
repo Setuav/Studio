@@ -376,6 +376,8 @@ class FuselageSurface:
 
 def _stitch_and_resample_wing(
     wing_lofts: Sequence[LoftGeometry],
+    *,
+    half_samples: int = _PERIMETER_HALF_SAMPLES,
 ) -> tuple[NDArray[np.float64], list[bool], list[float], list[bool]] | None:
     """Stitch root-to-tip wing lofts and resample to a clean, duplicate-free dense airfoil loop.
 
@@ -417,10 +419,10 @@ def _stitch_and_resample_wing(
             [0.5 * (1.0 - math.cos(math.pi * i / (n_src - 1))) for i in range(n_src)]
         )
 
-        n_half = _PERIMETER_HALF_SAMPLES
+        n_half = max(8, int(half_samples))
         fracs = np.linspace(0.0, 1.0, n_half + 1)
-        u_xc_target = 0.55 * (1.0 - fracs) + 0.45 * (0.5 * (1.0 + np.cos(np.pi * fracs)))
-        l_xc_target = 0.55 * fracs[1:-1] + 0.45 * (0.5 * (1.0 - np.cos(np.pi * fracs[1:-1])))
+        u_xc_target = 0.15 * (1.0 - fracs) + 0.85 * (0.5 * (1.0 + np.cos(np.pi * fracs)))
+        l_xc_target = 0.15 * fracs[1:-1] + 0.85 * (0.5 * (1.0 - np.cos(np.pi * fracs[1:-1])))
 
         def _interp_branch(
             branch: NDArray[np.float64],
@@ -647,9 +649,13 @@ def _wing_intersection_frame(
         p0 = _eval_wing_point(wing_pts, s_coords, s0, u)
         p0_list.append(p0)
 
-        pa = _eval_wing_point(wing_pts, s_coords, max(0.0, s0 - ds_eps), u)
-        pb = _eval_wing_point(wing_pts, s_coords, min(s_total, s0 + ds_eps), u)
-        tw = _normalize(_sub(pb, pa))
+        s_out = min(s_total, s0 + ds_eps)
+        if s_out - s0 > 1e-4:
+            pb = _eval_wing_point(wing_pts, s_coords, s_out, u)
+            tw = _normalize(_sub(pb, p0))
+        else:
+            pa = _eval_wing_point(wing_pts, s_coords, max(0.0, s0 - ds_eps), u)
+            tw = _normalize(_sub(p0, pa))
         tw_list.append(tw)
 
         sec = _eval_wing_section(wing_pts, s_coords, s0)
@@ -791,11 +797,13 @@ def build_stitched_wing_fillet(
     fuselage: FuselageSurface,
     params: RootFilletParameters,
     stitch_wing: bool = True,
+    half_samples: int = _PERIMETER_HALF_SAMPLES,
+    arc_segments: int = _FILLET_ARC_SEGMENTS,
 ) -> StitchedWingFillet | None:
     """Build a wing-fuselage fillet stitched seamlessly onto the trimmed inboard wing loft."""
     if not fuselage.valid or not inboard_lofts:
         return None
-    prepared = _stitch_and_resample_wing(inboard_lofts)
+    prepared = _stitch_and_resample_wing(inboard_lofts, half_samples=half_samples)
     if prepared is None:
         return None
     wing_pts, station_flags, chord_fracs, is_upper = prepared
@@ -871,7 +879,8 @@ def build_stitched_wing_fillet(
 
     # Rings order: ring[0] = P_f (on fuselage) -> ... -> ring[N_arc] = P_w (on wing skin)
     # Matching the wing's root-to-tip span direction so normals never flip across P_w!
-    n_rings = _FILLET_ARC_SEGMENTS + 1
+    n_arc = max(4, int(arc_segments))
+    n_rings = n_arc + 1
     fillet_rings: list[list[Point3D]] = [[] for _ in range(n_rings)]
     hole_pts: list[Point3D] = []
     hole_normals: list[Point3D] = []
@@ -894,7 +903,7 @@ def build_stitched_wing_fillet(
         hole_normals.append(n_f)
 
         for k in range(n_rings):
-            tau = k / _FILLET_ARC_SEGMENTS  # 0 at fuselage P_f -> 1 at wing P_w
+            tau = k / n_arc  # 0 at fuselage P_f -> 1 at wing P_w
             om = 1.0 - tau
             b0 = om * om
             b1 = 2.0 * tau * om * w
@@ -925,7 +934,7 @@ def build_stitched_wing_fillet(
             closed_ends=last_inboard.closed_ends,
             feature_wire=last_inboard.feature_wire,
             start_normals=tuple(hole_normals),
-            wire_start_section=_FILLET_ARC_SEGMENTS,
+            wire_start_section=n_arc,
         )
         replaces_inboard = True
     else:
@@ -958,6 +967,8 @@ def build_wing_fuselage_fillet_loft(
     wing_lofts: Sequence[LoftGeometry],
     fuselage: FuselageSurface,
     params: RootFilletParameters,
+    half_samples: int = _PERIMETER_HALF_SAMPLES,
+    arc_segments: int = _FILLET_ARC_SEGMENTS,
 ) -> LoftGeometry | None:
     """Build a standalone wing-fuselage fillet loft (without replacing the wing loft)."""
     result = build_stitched_wing_fillet(
@@ -967,8 +978,404 @@ def build_wing_fuselage_fillet_loft(
         fuselage=fuselage,
         params=params,
         stitch_wing=False,
+        half_samples=half_samples,
+        arc_segments=arc_segments,
     )
     return result.loft if result is not None else None
+
+
+@dataclass(frozen=True, slots=True)
+class _SolvedFilletStation:
+    """Resolved G1 fillet cross-section frame at one perimeter sample."""
+
+    p_f: Point3D
+    n_f: Point3D
+    q_ctrl: Point3D
+    p_w: Point3D
+    n_w: Point3D
+    p0: Point3D
+    weight: float
+    active: bool
+
+
+def _tangent_plane_corner(
+    p_f: Point3D,
+    n_f: Point3D,
+    p_w: Point3D,
+    n_w: Point3D,
+    fallback: Point3D,
+) -> Point3D:
+    """Point on intersection of tangent planes at ``p_f`` and ``p_w`` closest to ``fallback``."""
+    dot_nn = _dot(n_f, n_w)
+    det = 1.0 - dot_nn * dot_nn
+    if det < 1e-4:
+        return fallback
+    r0 = _dot(n_f, _sub(p_f, fallback))
+    r1 = _dot(n_w, _sub(p_w, fallback))
+    c0 = (r0 - dot_nn * r1) / det
+    c1 = (r1 - dot_nn * r0) / det
+    q = (
+        fallback[0] + c0 * n_f[0] + c1 * n_w[0],
+        fallback[1] + c0 * n_f[1] + c1 * n_w[1],
+        fallback[2] + c0 * n_f[2] + c1 * n_w[2],
+    )
+    if math.dist(q, fallback) > max(2.0 * math.dist(p_w, p_f), 1.0):
+        return fallback
+    return q
+
+
+def _project_le_rail(
+    wing_pts: NDArray[np.float64],
+    s_coords: NDArray[np.float64],
+    *,
+    s0: float,
+    s_limit: float,
+    u: int,
+    target: Point3D,
+    p0: Point3D,
+    nw_hint: Point3D,
+) -> tuple[Point3D, Point3D, bool]:
+    """Walk exact 3D arc length along the leading-edge rail and return ``(pt, normal, False)``."""
+    m = int(wing_pts.shape[1])
+    leg = math.dist(target, p0)
+    lo, hi = s0, s_limit
+    if math.dist(_eval_wing_point(wing_pts, s_coords, hi, u), p0) <= leg:
+        s_hit = hi
+    else:
+        for _ in range(14):
+            mid = 0.5 * (lo + hi)
+            if math.dist(_eval_wing_point(wing_pts, s_coords, mid, u), p0) < leg:
+                lo = mid
+            else:
+                hi = mid
+        s_hit = 0.5 * (lo + hi)
+    pt = _eval_wing_point(wing_pts, s_coords, s_hit, u)
+    pa = _eval_wing_point(wing_pts, s_coords, max(s0, s_hit - 0.5), u)
+    pb = _eval_wing_point(wing_pts, s_coords, min(s_limit, s_hit + 0.5), u)
+    tw = _normalize(_sub(pb, pa))
+    sec = _eval_wing_section(wing_pts, s_coords, s_hit)
+    u_prev = (u - 1) % m
+    u_next = (u + 1) % m
+    tu = _normalize(
+        (
+            float(sec[u_next, 0] - sec[u_prev, 0]),
+            float(sec[u_next, 1] - sec[u_prev, 1]),
+            float(sec[u_next, 2] - sec[u_prev, 2]),
+        )
+    )
+    nw = _normalize(_cross(tw, tu))
+    if _dot(nw, nw_hint) < 0.0:
+        nw = (-nw[0], -nw[1], -nw[2])
+    if _dot(nw, nw) <= 1e-6:
+        nw = nw_hint
+    return pt, nw, False
+
+
+def _project_wing_same_side(
+    wing_pts: NDArray[np.float64],
+    s_coords: NDArray[np.float64],
+    *,
+    s0: float,
+    s_limit: float,
+    u: int,
+    u_le: int,
+    is_upper: bool,
+    target: Point3D,
+    p0: Point3D,
+    nw_hint: Point3D,
+) -> tuple[Point3D, Point3D, bool]:
+    """Project ``target`` onto the outboard wing skin staying on the same airfoil side."""
+    if u == u_le:
+        return _project_le_rail(
+            wing_pts, s_coords, s0=s0, s_limit=s_limit, u=u, target=target, p0=p0, nw_hint=nw_hint
+        )
+
+    m = int(wing_pts.shape[1])
+    if is_upper:
+        u_min = max(0, u - 10)
+        u_max = min(u_le - 1, u + 10)
+        if u_max <= u_min:
+            u_min = max(0, u_le - 2)
+            u_max = max(u_min + 1, u_le - 1)
+    else:
+        u_min = max(u_le + 1, u - 10)
+        u_max = min(m - 1, u + 10)
+        if u_max <= u_min:
+            u_min = min(u_le + 1, m - 2)
+            u_max = min(m - 1, u_min + 1)
+    u_indices = list(range(u_min, u_max + 1))
+
+    s_lo_idx = max(0, int(np.searchsorted(s_coords, s0, side="right")) - 1)
+    s_end = min(s_limit, s0 + max(math.dist(target, p0) * 2.5, 25.0))
+    if s_end <= s0 + 1e-4:
+        return p0, nw_hint, False
+    s_hi_idx = min(len(s_coords) - 1, int(np.searchsorted(s_coords, s_end, side="left")) + 1)
+    mid_slices = [
+        si for si in range(s_lo_idx + 1, s_hi_idx + 1) if s0 < float(s_coords[si]) <= s_end
+    ]
+    rows: list[NDArray[np.float64]] = [_eval_wing_section(wing_pts, s_coords, s0)[u_indices][None]]
+    if mid_slices:
+        rows.append(wing_pts[mid_slices][:, u_indices, :])
+    if not mid_slices or float(s_coords[mid_slices[-1]]) < s_end - 1e-3:
+        rows.append(_eval_wing_section(wing_pts, s_coords, s_end)[u_indices][None])
+    grid = np.concatenate(rows, axis=0)
+
+    tgt = np.array(target, dtype=np.float64)
+    p00 = grid[:-1, :-1].reshape(-1, 3)
+    p10 = grid[1:, :-1].reshape(-1, 3)
+    p01 = grid[:-1, 1:].reshape(-1, 3)
+    p11 = grid[1:, 1:].reshape(-1, 3)
+    n_u_seg = len(u_indices) - 1
+
+    best_d2 = float("inf")
+    best_pt = np.array(p0, dtype=np.float64)
+    best_n = np.array(nw_hint, dtype=np.float64)
+    best_u_seg = 0
+    for a, b, c in ((p00, p10, p11), (p00, p11, p01)):
+        ab = b - a
+        ac = c - a
+        ap = tgt - a
+        d00 = np.einsum("ij,ij->i", ab, ab)
+        d01 = np.einsum("ij,ij->i", ab, ac)
+        d11 = np.einsum("ij,ij->i", ac, ac)
+        r0 = np.einsum("ij,ij->i", ap, ab)
+        r1 = np.einsum("ij,ij->i", ap, ac)
+        det = d00 * d11 - d01 * d01
+        valid = det > 1e-12
+        safe = np.where(valid, det, 1.0)
+        bu = np.maximum(np.where(valid, (d11 * r0 - d01 * r1) / safe, 0.0), 0.0)
+        bv = np.maximum(np.where(valid, (d00 * r1 - d01 * r0) / safe, 0.0), 0.0)
+        s_uv = bu + bv
+        over = s_uv > 1.0
+        scale = np.where(over, s_uv, 1.0)
+        bu = np.where(over, bu / scale, bu)
+        bv = np.where(over, bv / scale, bv)
+        pts = a + bu[:, None] * ab + bv[:, None] * ac
+        d2 = np.sum((pts - tgt) ** 2, axis=1)
+        idx = int(np.argmin(d2))
+        if float(d2[idx]) < best_d2:
+            best_d2 = float(d2[idx])
+            best_pt = pts[idx]
+            best_u_seg = idx % n_u_seg
+            n_tri = np.cross(ab[idx], ac[idx])
+            n_len = float(np.linalg.norm(n_tri))
+            if n_len > 1e-12:
+                best_n = n_tri / n_len
+
+    nw_out = (float(best_n[0]), float(best_n[1]), float(best_n[2]))
+    if _dot(nw_out, nw_hint) < 0.0:
+        nw_out = (-nw_out[0], -nw_out[1], -nw_out[2])
+    hit_le = (is_upper and u_indices[-1] == u_le - 1 and best_u_seg == n_u_seg - 1) or (
+        not is_upper and u_indices[0] == u_le + 1 and best_u_seg == 0
+    )
+    return (float(best_pt[0]), float(best_pt[1]), float(best_pt[2])), nw_out, hit_le
+
+
+def _solve_single_fillet_station(
+    *,
+    u: int,
+    u_le: int,
+    is_upper: bool,
+    r_target: float,
+    s0: float,
+    s_limit: float,
+    p0: Point3D,
+    tw: Point3D,
+    nw: Point3D,
+    y_side_sign: float,
+    wing_pts: NDArray[np.float64],
+    s_coords: NDArray[np.float64],
+    fuselage: FuselageSurface,
+) -> _SolvedFilletStation:
+    qf, nf = fuselage.project_and_normal(p0, y_side_sign=y_side_sign)
+    dot_nn = _dot(nw, nf)
+    if r_target <= 1e-4 or dot_nn > 0.985 or s0 >= s_limit - 1e-3:
+        return _SolvedFilletStation(qf, nf, qf, qf, nw, p0, 0.7071, False)
+
+    tf = _normalize((nw[0] - dot_nn * nf[0], nw[1] - dot_nn * nf[1], nw[2] - dot_nn * nf[2]))
+    tw_perp = _normalize((nf[0] - dot_nn * nw[0], nf[1] - dot_nn * nw[1], nf[2] - dot_nn * nw[2]))
+    if _dot(tw_perp, tw) < 0.0:
+        tw_perp = tw
+    if _dot(tf, tf) <= 1e-6 or _dot(tw_perp, tw_perp) <= 1e-6:
+        return _SolvedFilletStation(qf, nf, qf, qf, nw, p0, 0.7071, False)
+
+    cos_theta = max(-0.985, min(0.88, _dot(tf, tw_perp)))
+    half_theta = 0.5 * math.acos(cos_theta)
+    tan_half = max(math.tan(half_theta), 0.45)
+    leg_d = min(r_target / tan_half, r_target * 2.0, max(s_limit - s0, 0.0) * 0.95)
+    if leg_d <= 1e-4:
+        return _SolvedFilletStation(qf, nf, qf, qf, nw, p0, 0.7071, False)
+
+    p_w, n_w, hit_le = _project_wing_same_side(
+        wing_pts,
+        s_coords,
+        s0=s0,
+        s_limit=s_limit,
+        u=u,
+        u_le=u_le,
+        is_upper=is_upper,
+        target=_add_scaled(p0, tw_perp, leg_d),
+        p0=p0,
+        nw_hint=nw,
+    )
+    d_pw = math.dist(p0, p_w)
+    if d_pw <= 1e-4:
+        return _SolvedFilletStation(qf, nf, qf, qf, nw, p0, 0.7071, False)
+
+    leg_f = min(leg_d, d_pw) if hit_le else leg_d
+    p_mid, nf_mid = fuselage.project_and_normal(
+        _add_scaled(qf, tf, leg_f * 0.5), y_side_sign=y_side_sign
+    )
+    dot_mid = _dot(tf, nf_mid)
+    tf_mid = _normalize(
+        (
+            tf[0] - dot_mid * nf_mid[0],
+            tf[1] - dot_mid * nf_mid[1],
+            tf[2] - dot_mid * nf_mid[2],
+        )
+    )
+    if _dot(tf_mid, tf_mid) <= 1e-6:
+        tf_mid = tf
+    p_f, n_f = fuselage.project_and_normal(
+        _add_scaled(p_mid, tf_mid, leg_f * 0.5), y_side_sign=y_side_sign
+    )
+    q_ctrl = _tangent_plane_corner(p_f, n_f, p_w, n_w, qf)
+    weight = max(0.35, min(0.96, math.sin(half_theta)))
+    return _SolvedFilletStation(p_f, n_f, q_ctrl, p_w, n_w, p0, weight, True)
+
+
+def _solve_root_fillet_stations(
+    *,
+    inboard_lofts: Sequence[LoftGeometry],
+    fuselage: FuselageSurface,
+    radius: float,
+    max_span_y: float | None = None,
+    half_samples: int = 32,
+) -> tuple[list[_SolvedFilletStation], list[float], list[bool]] | None:
+    """Solve G1 wing-fuselage fillet stations around the airfoil without LE collapse."""
+    if radius <= 1e-6 or not fuselage.valid or not inboard_lofts:
+        return None
+    prepared = _stitch_and_resample_wing(inboard_lofts, half_samples=half_samples)
+    if prepared is None:
+        return None
+    wing_pts, _station_flags, chord_fracs, is_upper = prepared
+    centroids = wing_pts.mean(axis=1)
+    s_coords = np.concatenate(
+        ([0.0], np.cumsum(np.linalg.norm(np.diff(centroids, axis=0), axis=1)))
+    )
+    s_bay_end = float(s_coords[-1])
+    if s_bay_end <= 1e-4:
+        return None
+
+    m = int(wing_pts.shape[1])
+    u_le = min(range(m), key=lambda idx: chord_fracs[idx])
+    s_hits: list[float | None] = [
+        _find_intersection_span(wing_pts, s_coords, u, fuselage) for u in range(m)
+    ]
+    if sum(hit is not None for hit in s_hits) < max(8, m // 4):
+        return None
+
+    filled_s = _smooth_cyclic_scalars(_fill_missing_hits(s_hits), passes=2)
+    p0_list, tw_list, nw_list = _wing_intersection_frame(wing_pts, s_coords, filled_s)
+    mean_local_y = sum(fuselage.local_y(p) for p in p0_list) / m
+    y_side_sign = 1.0 if mean_local_y > 1.0 else (-1.0 if mean_local_y < -1.0 else 0.0)
+
+    s_limit = s_bay_end
+    if max_span_y is not None:
+        for idx_s, c_pt in enumerate(centroids):
+            if abs(float(c_pt[1])) >= max_span_y - 0.5:
+                s_limit = min(s_limit, float(s_coords[idx_s]))
+                break
+
+    stations = [
+        _solve_single_fillet_station(
+            u=u,
+            u_le=u_le,
+            is_upper=is_upper[u],
+            r_target=(
+                _radius_for_station(chord_fracs[u], is_upper[u], radius, radius)
+                if s_hits[u] is not None
+                else 0.0
+            ),
+            s0=filled_s[u],
+            s_limit=s_limit,
+            p0=p0_list[u],
+            tw=tw_list[u],
+            nw=nw_list[u],
+            y_side_sign=y_side_sign,
+            wing_pts=wing_pts,
+            s_coords=s_coords,
+            fuselage=fuselage,
+        )
+        for u in range(m)
+    ]
+    if not any(st.active for st in stations):
+        return None
+    return stations, chord_fracs, is_upper
+
+
+def _eval_fillet_arc_point(st: _SolvedFilletStation, tau: float) -> Point3D:
+    om = 1.0 - tau
+    b0 = om * om
+    b1 = 2.0 * tau * om * st.weight
+    b2 = tau * tau
+    denom = b0 + b1 + b2
+    return (
+        (b0 * st.p_f[0] + b1 * st.q_ctrl[0] + b2 * st.p_w[0]) / denom,
+        (b0 * st.p_f[1] + b1 * st.q_ctrl[1] + b2 * st.p_w[1]) / denom,
+        (b0 * st.p_f[2] + b1 * st.q_ctrl[2] + b2 * st.p_w[2]) / denom,
+    )
+
+
+def compute_root_fillet_overlay_curves(
+    *,
+    inboard_lofts: Sequence[LoftGeometry],
+    fuselage: FuselageSurface,
+    radius: float,
+    max_span_y: float | None = None,
+    rib_stride: int = 4,
+    arc_segments: int = 6,
+    offset_mm: float = 0.15,
+) -> dict[str, Any] | None:
+    """Return 3D contact boundary loops and arc ribs for lightweight viewport overlay rendering."""
+    solved = _solve_root_fillet_stations(
+        inboard_lofts=inboard_lofts,
+        fuselage=fuselage,
+        radius=radius,
+        max_span_y=max_span_y,
+        half_samples=32,
+    )
+    if solved is None:
+        return None
+    stations, _chord_fracs, _is_upper = solved
+    fuselage_loop = [_add_scaled(st.p_f, st.n_f, offset_mm) for st in stations]
+    wing_loop = [_add_scaled(st.p_w, st.n_w, offset_mm) for st in stations]
+    arc_ribs: list[list[Point3D]] = []
+    stride = max(1, int(rib_stride))
+    n_arc = max(3, int(arc_segments))
+    for u, st in enumerate(stations):
+        if not st.active or (u % stride != 0):
+            continue
+        if math.dist(st.p_f, st.p_w) < 0.5:
+            continue
+        rib: list[Point3D] = []
+        for k in range(n_arc + 1):
+            tau = k / n_arc
+            om = 1.0 - tau
+            n_blend = _normalize(
+                (
+                    om * st.n_f[0] + tau * st.n_w[0],
+                    om * st.n_f[1] + tau * st.n_w[1],
+                    om * st.n_f[2] + tau * st.n_w[2],
+                )
+            )
+            rib.append(_add_scaled(_eval_fillet_arc_point(st, tau), n_blend, offset_mm))
+        arc_ribs.append(rib)
+    return {
+        "fuselage_loop": fuselage_loop,
+        "wing_loop": wing_loop,
+        "arc_ribs": arc_ribs,
+    }
 
 
 __all__ = [
@@ -979,6 +1386,7 @@ __all__ = [
     "StitchedWingFillet",
     "build_stitched_wing_fillet",
     "build_wing_fuselage_fillet_loft",
+    "compute_root_fillet_overlay_curves",
     "new_root_fillet",
     "root_fillet_parameters",
 ]

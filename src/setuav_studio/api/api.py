@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import weakref
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
@@ -14,6 +14,7 @@ from PySide6.QtGui import QIcon, QUndoStack
 from PySide6.QtWidgets import QWidget
 
 from setuav_studio.project import ProjectDocument
+from setuav_studio.ui.dialog.problems import Problem
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.utilities.listeners import dispatch_listeners
 
@@ -107,6 +108,8 @@ class StudioAPI:
         self._status_handler: Callable[[str, str, int], None] | None = None
         self._pending_status: list[tuple[str, str, int]] = []
         self._progress_handler: Callable[[int, int, str], None] | None = None
+        self._plugin_problems: dict[str, list[Problem]] = {}
+        self._problems_changed_handler: Callable[[], Any] | None = None
         self._project_listeners: list[Callable[[ProjectDocument], None]] = []
         self._solver_icons: dict[str, str] = {}
         self._project_content_listeners: list[Callable[[ProjectDocument], None]] = []
@@ -758,6 +761,27 @@ class StudioAPI:
         diagnostics = recompute_project_expressions(self._project, api=self)
         self._show_expression_diagnostics()
         return diagnostics
+
+    def set_problems(self, source_id: str, problems: Sequence[Problem]) -> None:
+        """Replace the active problems reported by ``source_id`` in the Problems center."""
+        items = list(problems)
+        if items:
+            self._plugin_problems[source_id] = items
+        else:
+            self._plugin_problems.pop(source_id, None)
+        if self._problems_changed_handler is not None:
+            self._problems_changed_handler()
+
+    def clear_problems(self, source_id: str) -> None:
+        """Clear any problems previously reported by ``source_id``."""
+        self.set_problems(source_id, ())
+
+    def plugin_problems(self) -> list[Problem]:
+        """Return all problems currently reported by plugins."""
+        result: list[Problem] = []
+        for items in self._plugin_problems.values():
+            result.extend(items)
+        return result
 
     def register_solver(self, solver_id: str, solver_cls: Any, icon: str | None = None) -> None:
         """Register a solver class by solver ID.
