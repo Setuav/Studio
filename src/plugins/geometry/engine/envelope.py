@@ -486,9 +486,9 @@ def _compute_fuselage_trapezoidal_slices(
         ixx_total += ixx_s + vol * (dy**2 + dz**2)
         iyy_total += iyy_s + vol * (dx**2 + dz**2)
         izz_total += izz_s + vol * (dx**2 + dy**2)
-        ixy_total -= vol * dx * dy
-        ixz_total -= vol * dx * dz
-        iyz_total -= vol * dy * dz
+        ixy_total += vol * dx * dy
+        ixz_total += vol * dx * dz
+        iyz_total += vol * dy * dz
 
     # Convert mm^5 / mm^3 (mm^2) to unit inertia in m^2 (divide by 1e6)
     scale = total_vol * 1e6
@@ -776,15 +776,15 @@ def _combine_panels(
             ixx_total += 2.0 * (ixx_p + vol * (dy**2 + dz**2))
             iyy_total += 2.0 * (iyy_p + vol * (dx**2 + dz**2))
             izz_total += 2.0 * (izz_p + vol * (dx**2 + dy**2))
-            ixz_total -= 2.0 * (vol * dx * dz)
+            ixz_total += 2.0 * (vol * dx * dz)
         else:
             dy = cy - cg_y
             ixx_total += ixx_p + vol * (dy**2 + dz**2)
             iyy_total += iyy_p + vol * (dx**2 + dz**2)
             izz_total += izz_p + vol * (dx**2 + dy**2)
-            ixy_total -= vol * dx * dy
-            ixz_total -= vol * dx * dz
-            iyz_total -= vol * dy * dz
+            ixy_total += vol * dx * dy
+            ixz_total += vol * dx * dz
+            iyz_total += vol * dy * dz
 
     scale = total_vol * 1e6
     unit_inertia = {
