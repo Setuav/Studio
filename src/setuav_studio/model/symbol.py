@@ -173,8 +173,6 @@ def get_available_symbols_metadata(  # noqa: C901
     raw_params = p_dict.get("parameters", {})
     for k, v in raw_params.items():
         curr_val = context.get(k, v)
-        if hasattr(curr_val, "unwrap"):
-            curr_val = curr_val.unwrap()
         quantity = ""
         unit = ""
         if isinstance(v, dict):
@@ -212,8 +210,7 @@ def get_available_symbols_metadata(  # noqa: C901
             target_raw = str(comp.get("attach_to") or "")
             is_subpart = api is not None and comp.get("type") in api.subpart_types
             parent_id = target_raw.replace("-", "_") if target_raw and is_subpart else None
-            proxy_or_model = context.get(cid)
-            model = getattr(proxy_or_model, "_target", proxy_or_model)
+            model = context.get(cid)
 
             props: list[dict[str, Any]] = []
             seen_props: set[str] = set()
