@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import weakref
 from collections.abc import Callable
-from typing import Any, NamedTuple
+from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -13,63 +13,142 @@ from PySide6.QtWidgets import (
     QLabel,
     QScrollArea,
     QSizePolicy,
+    QTableWidget,
     QVBoxLayout,
     QWidget,
 )
 from shiboken6 import isValid
 
-from setuav_studio.api import StudioAPI, StudioEvents
+from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
 from setuav_studio.model.expression import set_expression
 from setuav_studio.ui.style.icons import set_label_icon
-from setuav_studio.ui.widget.spinbox import NoWheelComboBox, evaluate_table_cell_input
+from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin
-from setuav_studio.units import get_unit_manager
 
-from ..engine.boom_geometry import boom_parameters, new_boom_geometry
+from ..engine.boom_geometry import BOOM_DEFAULTS, boom_parameters, new_boom_geometry
 
 _BOOM_TYPE = "org.setuav.core:boom"
 
-_SYMMETRY_OPTIONS = [
+_SYMMETRY_OPTIONS = (
     ("auto", "Follow Parent"),
     ("bilateral", "Bilateral"),
     ("single", "Single"),
-]
+)
 
-_CONSTRUCTION_OPTIONS = [
+_CONSTRUCTION_OPTIONS = (
     ("tube", "Tube"),
     ("lofted", "Lofted"),
-]
+)
 
-_CROSS_SECTION_OPTIONS = [
+_CROSS_SECTION_OPTIONS = (
     ("circle", "Round"),
     ("square", "Square"),
-]
-
-
-class _NumericField(NamedTuple):
-    key: str
-    label: str
-    min_val: float
-    max_val: float
-    step: float
-    decimals: int
-    suffix: str
-
-
-_LENGTH_FIELDS = (
-    _NumericField("length", "Length", 1.0, 20000.0, 10.0, 1, "mm"),
-    _NumericField("forward_extension", "Forward Extension", 0.0, 20000.0, 10.0, 1, "mm"),
 )
 
-_TUBE_FIELDS = (_NumericField("diameter", "Diameter", 1.0, 5000.0, 1.0, 1, "mm"),)
-
-_LOFTED_FIELDS = (
-    _NumericField("root_diameter", "Root Diameter", 1.0, 5000.0, 1.0, 1, "mm"),
-    _NumericField("tip_diameter", "Tip Diameter", 1.0, 5000.0, 1.0, 1, "mm"),
-    _NumericField("aspect_ratio", "Height / Width Ratio", 0.2, 5.0, 0.05, 2, "x"),
+_DIMENSION_FIELDS: tuple[ParameterField, ...] = (
+    ParameterField(
+        key="construction",
+        label="Construction",
+        field_type=str,
+        default=BOOM_DEFAULTS.construction,
+        options=_CONSTRUCTION_OPTIONS,
+    ),
+    ParameterField(
+        key="length",
+        label="Length",
+        quantity="length",
+        default=BOOM_DEFAULTS.length,
+        min_value=1.0,
+        max_value=20000.0,
+        step=10.0,
+        decimals=1,
+    ),
+    ParameterField(
+        key="forward_extension",
+        label="Forward Extension",
+        quantity="length",
+        default=BOOM_DEFAULTS.forward_extension,
+        min_value=0.0,
+        max_value=20000.0,
+        step=10.0,
+        decimals=1,
+    ),
+    ParameterField(
+        key="aft_length",
+        label="Aft Length",
+        quantity="length",
+        default=BOOM_DEFAULTS.aft_length,
+        decimals=1,
+        readonly=True,
+    ),
 )
 
-_BOOM_FIELD_MAP = {field.key: field for field in (*_LENGTH_FIELDS, *_TUBE_FIELDS, *_LOFTED_FIELDS)}
+_TUBE_ROUND_FIELDS: tuple[ParameterField, ...] = (
+    ParameterField(
+        key="cross_section",
+        label="Profile",
+        field_type=str,
+        default=BOOM_DEFAULTS.cross_section,
+        options=_CROSS_SECTION_OPTIONS,
+    ),
+    ParameterField(
+        key="diameter",
+        label="Diameter",
+        quantity="length",
+        default=BOOM_DEFAULTS.diameter,
+        min_value=1.0,
+        max_value=5000.0,
+        step=1.0,
+        decimals=1,
+    ),
+)
+
+_TUBE_SQUARE_FIELDS: tuple[ParameterField, ...] = (
+    _TUBE_ROUND_FIELDS[0],
+    ParameterField(
+        key="diameter",
+        label="Width",
+        quantity="length",
+        default=BOOM_DEFAULTS.diameter,
+        min_value=1.0,
+        max_value=5000.0,
+        step=1.0,
+        decimals=1,
+    ),
+)
+
+_LOFTED_FIELDS: tuple[ParameterField, ...] = (
+    ParameterField(
+        key="root_diameter",
+        label="Root Diameter",
+        quantity="length",
+        default=BOOM_DEFAULTS.root_diameter,
+        min_value=1.0,
+        max_value=5000.0,
+        step=1.0,
+        decimals=1,
+    ),
+    ParameterField(
+        key="tip_diameter",
+        label="Tip Diameter",
+        quantity="length",
+        default=BOOM_DEFAULTS.tip_diameter,
+        min_value=1.0,
+        max_value=5000.0,
+        step=1.0,
+        decimals=1,
+    ),
+    ParameterField(
+        key="aspect_ratio",
+        label="Height / Width Ratio",
+        unit="x",
+        default=BOOM_DEFAULTS.aspect_ratio,
+        min_value=0.2,
+        max_value=5.0,
+        step=0.05,
+        decimals=2,
+    ),
+)
 
 
 class BoomEditor(PropertyTableMixin, QWidget):
@@ -86,7 +165,6 @@ class BoomEditor(PropertyTableMixin, QWidget):
         self._component = component
         self._loading = False
         self._suppress_content_reload = False
-        self._geom_row_keys: list[str] = []
 
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
@@ -98,7 +176,7 @@ class BoomEditor(PropertyTableMixin, QWidget):
         self._content_layout.setSpacing(10)
 
         self._create_general_section()
-        self._create_geometry_section()
+        self._create_geometry_sections()
         self._content_layout.addStretch(1)
 
         scroll.setWidget(content)
@@ -123,6 +201,11 @@ class BoomEditor(PropertyTableMixin, QWidget):
         )
 
         self.load_component(component)
+
+    @property
+    def property_tables(self) -> tuple[QTableWidget, ...]:
+        """All grouped geometry tables in display order."""
+        return (self.geometry_table, self.cross_section_table)
 
     def _on_project_content_changed(self) -> None:
         if self._loading or self._suppress_content_reload:
@@ -181,12 +264,16 @@ class BoomEditor(PropertyTableMixin, QWidget):
         self.general_table.cellChanged.connect(self._on_general_edited)
         layout.addWidget(self.general_table)
 
-    def _create_geometry_section(self) -> None:
-        layout = self._create_section("Geometry", "geometry_add_boom")
-        rows = [("construction", "Construction")]
-        self._geom_row_keys = ["construction"]
-        self.geometry_table = self._property_table(rows)
-        layout.addWidget(self.geometry_table)
+    def _create_geometry_sections(self) -> None:
+        dim_layout = self._create_section("Dimensions", "geometry_add_boom")
+        self.geometry_table = self._property_table([(f.key, f.label) for f in _DIMENSION_FIELDS])
+        dim_layout.addWidget(self.geometry_table)
+
+        xs_layout = self._create_section("Cross-Section", "fa6s.shapes")
+        self.cross_section_table = self._property_table(
+            [(f.key, f.label) for f in _TUBE_ROUND_FIELDS]
+        )
+        xs_layout.addWidget(self.cross_section_table)
 
     def _geometry(self) -> dict[str, Any]:
         params = self._component.setdefault("parameters", {})
@@ -201,98 +288,61 @@ class BoomEditor(PropertyTableMixin, QWidget):
             return
         name = str(self._component.get("name") or self._component.get("id") or "")
         ctype = str(self._component.get("type") or _BOOM_TYPE)
-        params = boom_parameters(self._geometry())
+        try:
+            symmetry = boom_parameters(self._geometry()).symmetry
+        except ValueError:
+            symmetry = str(self._geometry().get("symmetry") or BOOM_DEFAULTS.symmetry)
         self._set_property_value(self.general_table, "name", name, editable=True)
         self._set_property_value(self.general_table, "type", ctype, editable=False)
         self._set_property_combo(
             self.general_table,
             "symmetry",
-            params.symmetry,
-            _SYMMETRY_OPTIONS,
+            symmetry,
+            list(_SYMMETRY_OPTIONS),
             self._on_symmetry_changed,
         )
 
     def _load_geometry(self) -> None:
-        if not isValid(self.geometry_table):
+        if not isValid(self.geometry_table) or not isValid(self.cross_section_table):
             return
         geom = self._geometry()
-        params = boom_parameters(geom)
+        try:
+            params = boom_parameters(geom)
+        except ValueError as exc:
+            self._api.show_status(f"Invalid boom parameters: {exc}", "warning", 4000)
+            return
+
         is_tube = params.construction == "tube"
         is_square = params.cross_section == "square"
-
-        rows: list[tuple[str, str]] = [("construction", "Construction")]
-        rows.extend((field.key, field.label) for field in _LENGTH_FIELDS)
-        if is_tube:
-            rows.append(("cross_section", "Cross-Section"))
-            rows.append(("diameter", "Width" if is_square else "Diameter"))
-        else:
-            rows.extend((field.key, field.label) for field in _LOFTED_FIELDS)
-        rows.append(("aft_length", "Aft Length"))
-
-        values = {
+        xs_fields = (
+            (_TUBE_SQUARE_FIELDS if is_square else _TUBE_ROUND_FIELDS)
+            if is_tube
+            else _LOFTED_FIELDS
+        )
+        dim_view: dict[str, Any] = {
+            **geom,
+            "construction": params.construction,
             "length": params.length,
             "forward_extension": params.forward_extension,
-            "diameter": params.diameter,
-            "root_diameter": params.root_diameter,
-            "tip_diameter": params.tip_diameter,
-            "aspect_ratio": params.aspect_ratio,
+            "aft_length": params.aft_length,
         }
 
         was_loading = self._loading
         self._loading = True
         try:
-            row_keys = [key for key, _ in rows]
-            if row_keys != self._geom_row_keys:
-                self._configure_property_table(self.geometry_table, rows)
-                self._geom_row_keys = row_keys
-            else:
-                for r, (_key, label) in enumerate(rows):
-                    item = self.geometry_table.item(r, 0)
-                    if item is not None and item.text() != label:
-                        item.setText(label)
-
-            self._set_property_combo(
+            self.bind_parametric_properties(
                 self.geometry_table,
-                "construction",
-                params.construction,
-                _CONSTRUCTION_OPTIONS,
-                self._on_construction_changed,
+                dim_view,
+                _DIMENSION_FIELDS,
+                on_changed=self._on_parameter_changed,
+                api=self._api,
             )
-
-            active_numeric: tuple[_NumericField, ...] = (
-                (*_LENGTH_FIELDS, *_TUBE_FIELDS) if is_tube else (*_LENGTH_FIELDS, *_LOFTED_FIELDS)
-            )
-            if is_tube:
-                self._set_property_combo(
-                    self.geometry_table,
-                    "cross_section",
-                    params.cross_section,
-                    _CROSS_SECTION_OPTIONS,
-                    self._on_cross_section_changed,
-                )
-
-            for field in active_numeric:
-                self._set_property_spinbox(
-                    self.geometry_table,
-                    field.key,
-                    values[field.key],
-                    min_val=field.min_val,
-                    max_val=field.max_val,
-                    step=field.step,
-                    decimals=field.decimals,
-                    suffix=field.suffix,
-                    target_data=geom,
-                    raw_callback=True,
-                    api=self._api,
-                    on_changed=lambda text, key=field.key: self._on_field_changed(key, text),
-                )
-
-            um = get_unit_manager()
-            self._set_property_value(
-                self.geometry_table,
-                "aft_length",
-                um.format_value(params.aft_length, "length", 1),
-                editable=False,
+            self.bind_parametric_properties(
+                self.cross_section_table,
+                geom,
+                xs_fields,
+                on_changed=self._on_parameter_changed,
+                api=self._api,
             )
         finally:
             self._loading = was_loading
@@ -334,49 +384,24 @@ class BoomEditor(PropertyTableMixin, QWidget):
 
         self._edit_component("Set boom symmetry", change)
 
-    def _on_construction_changed(self, value: str) -> None:
+    def _on_parameter_changed(self, key: str, value: Any, expression: str | None) -> None:
         if self._loading:
             return
         geom = self._geometry()
-        if boom_parameters(geom).construction == value:
+        if key in ("construction", "cross_section"):
+            new_str = str(value)
+            if geom.get(key) == new_str:
+                return
+            self._edit_component(
+                f"Set boom {key} to {new_str}",
+                lambda: geom.__setitem__(key, new_str),
+            )
+            self._load_geometry()
             return
-        self._edit_component(
-            f"Set boom construction to {value}",
-            lambda: geom.__setitem__("construction", value),
-        )
-        self._load_geometry()
 
-    def _on_cross_section_changed(self, value: str) -> None:
-        if self._loading:
-            return
-        geom = self._geometry()
-        if boom_parameters(geom).cross_section == value:
-            return
-        self._edit_component(
-            f"Set boom cross-section to {value}",
-            lambda: geom.__setitem__("cross_section", value),
-        )
-        self._load_geometry()
-
-    def _on_field_changed(self, key: str, text: object) -> None:
-        if self._loading:
-            return
-        field = _BOOM_FIELD_MAP[key]
-        parsed = evaluate_table_cell_input(
-            text,
-            self._api,
-            cell=self._property_cell(self.geometry_table, key),
-            label=field.label,
-            min_val=field.min_val,
-            max_val=field.max_val,
-        )
-        if parsed is None:
-            return
-        value, expression = parsed
-        geom = self._geometry()
-
+        num_val = float(value)
         trial = dict(geom)
-        trial[key] = value
+        trial[key] = num_val
         try:
             boom_parameters(trial)
         except ValueError as exc:
@@ -385,7 +410,7 @@ class BoomEditor(PropertyTableMixin, QWidget):
             return
 
         def change() -> None:
-            geom[key] = value
+            geom[key] = num_val
             set_expression(geom, key, expression)
 
         self._edit_component(f"Change boom {key}", change)

@@ -962,6 +962,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         from setuav_studio.project import ProjectDocument
 
         wing = _sample_wing(mirror=True)
+        wing["transform"] = {"position": {"x": 0.0, "y": 100.0, "z": 0.0}}
         winglet: dict[str, Any] = {
             "id": "wing-wl",
             "name": "Winglet",
@@ -980,7 +981,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
             "name": "Root Fairing",
             "type": "org.setuav.core:root-fairing",
             "attach_to": wing["id"],
-            "parameters": {"geometry": new_root_fairing_geometry("blend")},
+            "parameters": {"geometry": new_root_fairing_geometry("fairing")},
         }
 
         # Pure geometry subparts hold no independent envelope; their geometry rolls into the wing.

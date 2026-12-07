@@ -268,28 +268,31 @@ class LiftingSurfaceModel(Component):
 
     def get_exposed_properties(self) -> dict[str, Any]:
         props = super().get_exposed_properties()
-        props.update(
-            {
-                "planform_area": self.planform_area,
-                "span": self.span,
-                "wingspan": self.wingspan,
-                "aspect_ratio": self.aspect_ratio,
-                "taper_ratio": self.taper_ratio,
-                "root_chord": self.root_chord,
-                "tip_chord": self.tip_chord,
-                "average_chord": self.average_chord,
-                "mac": self.mac,
-                "sweep_angle": self.sweep_angle,
-                "dihedral_angle": self.dihedral_angle,
-                "twist": self.twist,
-                "root_fillet_upper_radius": self.root_fillet_upper_radius,
-                "root_fillet_lower_radius": self.root_fillet_lower_radius,
-            }
-        )
-        for prefix, models in (("profile", self.profile_models), ("section", self.sections)):
-            for i, model in enumerate(models):
-                for sp_k, sp_v in model.get_exposed_properties().items():
-                    props[f"{prefix}_{i}_{sp_k}"] = sp_v
+        try:
+            props.update(
+                {
+                    "planform_area": self.planform_area,
+                    "span": self.span,
+                    "wingspan": self.wingspan,
+                    "aspect_ratio": self.aspect_ratio,
+                    "taper_ratio": self.taper_ratio,
+                    "root_chord": self.root_chord,
+                    "tip_chord": self.tip_chord,
+                    "average_chord": self.average_chord,
+                    "mac": self.mac,
+                    "sweep_angle": self.sweep_angle,
+                    "dihedral_angle": self.dihedral_angle,
+                    "twist": self.twist,
+                    "root_fillet_upper_radius": self.root_fillet_upper_radius,
+                    "root_fillet_lower_radius": self.root_fillet_lower_radius,
+                }
+            )
+            for prefix, models in (("profile", self.profile_models), ("section", self.sections)):
+                for i, model in enumerate(models):
+                    for sp_k, sp_v in model.get_exposed_properties().items():
+                        props[f"{prefix}_{i}_{sp_k}"] = sp_v
+        except ValueError:
+            pass
         return props
 
     def __getattr__(self, name: str) -> Any:

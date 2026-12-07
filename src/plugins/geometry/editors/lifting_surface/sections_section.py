@@ -315,8 +315,8 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
             "section_align",
             str(geom.get("section_align", "xz")).lower(),
             [
-                ("xz", "Planform Parallel (XZ)"),
-                ("normal", "Dihedral Normal (Perpendicular)"),
+                ("xz", "Planform Parallel"),
+                ("normal", "Dihedral Normal"),
             ],
             self._on_section_align_changed,
         )

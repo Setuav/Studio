@@ -4,86 +4,137 @@ from __future__ import annotations
 
 import weakref
 from collections.abc import Callable
-from typing import Any, NamedTuple
+from typing import Any
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
     QScrollArea,
     QSizePolicy,
-    QTableWidgetItem,
+    QTableWidget,
     QVBoxLayout,
     QWidget,
 )
+from shiboken6 import isValid
 
-from setuav_studio.api import StudioAPI, StudioEvents
-from setuav_studio.model.expression import get_expression, set_expression
+from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
+from setuav_studio.model.expression import set_expression
 from setuav_studio.ui.style.icons import set_label_icon
-from setuav_studio.ui.widget.spinbox import NoWheelComboBox, evaluate_table_cell_input
+from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 from ..engine.lifting_surface_root_fairing import (
+    CARRY_THROUGH_DEFAULTS,
+    ROOT_BLEND_DEFAULTS,
     carry_through_parameters,
+    is_attached_to_body,
     new_root_fairing_geometry,
+    resolve_parent_body,
     root_blend_parameters,
+    root_fairing_exposed_span,
     root_fairing_type,
 )
 
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
 
-_FAIRING_TYPE_OPTIONS = [
-    ("blend", "Root Blend (LERX / Fillet)"),
-    ("carry_through", "Carry-Through (Centerline)"),
-]
-
-_CARRY_THROUGH_DIRECTION_OPTIONS = [
-    ("horizontal", "Horizontal (Flat Center Box)"),
-    ("follow_dihedral", "Follow Dihedral"),
-]
-
-
-class _FairingField(NamedTuple):
-    key: str
-    label: str
-    section: str | None
-    field_key: str
-    min_val: float
-    max_val: float
-    step: float
-    decimals: int
-    suffix: str
-
-
-_BLEND_FIELDS = (
-    _FairingField("blend_span", "Blend Span", None, "blend_span", 0.0, 5000.0, 5.0, 1, "mm"),
-    _FairingField("le_extension", "LE Extension", "le", "extension", 0.0, 3.0, 0.05, 2, "x"),
-    _FairingField("le_angle_deg", "LE Takeoff Angle", "le", "angle_deg", 0.0, 90.0, 2.0, 1, "°"),
-    _FairingField("le_fullness", "LE Fullness", "le", "fullness", 0.0, 1.0, 0.05, 2, ""),
-    _FairingField("te_extension", "TE Extension", "te", "extension", 0.0, 3.0, 0.05, 2, "x"),
-    _FairingField("te_angle_deg", "TE Takeoff Angle", "te", "angle_deg", 0.0, 90.0, 2.0, 1, "°"),
-    _FairingField("te_fullness", "TE Fullness", "te", "fullness", 0.0, 1.0, 0.05, 2, ""),
-    _FairingField(
-        "thickness_scale",
-        "Root Thickness Scale",
-        None,
-        "thickness_scale",
-        0.1,
-        4.0,
-        0.05,
-        2,
-        "x",
-    ),
-    _FairingField("z_offset", "Root Z Offset", None, "z_offset", -1000.0, 1000.0, 1.0, 1, "mm"),
+_FAIRING_TYPE_OPTIONS = (
+    ("straight", "Straight"),
+    ("continue_wing", "Continuous"),
+    ("fairing", "Blend"),
 )
 
-_BLEND_FIELD_MAP = {field.key: field for field in _BLEND_FIELDS}
+_DIRECTION_OPTIONS = (
+    ("horizontal", "Horizontal"),
+    ("follow_dihedral", "Follow Dihedral"),
+)
+
+_MODE_FIELD = ParameterField(
+    key="fairing_type",
+    label="Mode",
+    field_type=str,
+    default="fairing",
+    options=_FAIRING_TYPE_OPTIONS,
+)
+
+_DIRECTION_FIELD = ParameterField(
+    key="direction",
+    label="Direction",
+    field_type=str,
+    default=CARRY_THROUGH_DEFAULTS.direction,
+    options=_DIRECTION_OPTIONS,
+)
+
+_BLEND_SPAN_FIELD = ParameterField(
+    key="blend_span",
+    label="Span",
+    quantity="length",
+    default=ROOT_BLEND_DEFAULTS.blend_span,
+    min_value=0.0,
+    max_value=2000.0,
+    step=1.0,
+    decimals=1,
+)
+
+_EDGE_FIELDS: tuple[ParameterField, ...] = (
+    ParameterField(
+        key="extension",
+        label="Extension",
+        unit="x",
+        default=ROOT_BLEND_DEFAULTS.le.extension,
+        min_value=0.0,
+        max_value=3.0,
+        step=0.05,
+        decimals=2,
+    ),
+    ParameterField(
+        key="angle_deg",
+        label="Takeoff Angle",
+        quantity="angle",
+        default=ROOT_BLEND_DEFAULTS.le.angle_deg,
+        min_value=0.0,
+        max_value=90.0,
+        step=2.0,
+        decimals=1,
+    ),
+    ParameterField(
+        key="fullness",
+        label="Fullness",
+        default=ROOT_BLEND_DEFAULTS.le.fullness,
+        min_value=0.0,
+        max_value=1.0,
+        step=0.05,
+        decimals=2,
+    ),
+    ParameterField(
+        key="z_offset",
+        label="Z Offset",
+        quantity="length",
+        default=ROOT_BLEND_DEFAULTS.le.z_offset,
+        min_value=-1000.0,
+        max_value=1000.0,
+        step=1.0,
+        decimals=1,
+    ),
+)
+
+_ROOT_PROFILE_FIELDS: tuple[ParameterField, ...] = (
+    ParameterField(
+        key="thickness_scale",
+        label="Thickness Scale",
+        unit="x",
+        default=ROOT_BLEND_DEFAULTS.thickness_scale,
+        min_value=0.1,
+        max_value=4.0,
+        step=0.05,
+        decimals=2,
+    ),
+)
 
 
 class RootFairingEditor(PropertyTableMixin, QWidget):
-    """Property editor for a lifting-surface Root Fairing subpart."""
+    """Property editor for a lifting-surface Root Transition / Fairing subpart."""
 
     table_combo_cls = NoWheelComboBox
     table_scroll_policy_off = True
@@ -107,7 +158,7 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         self._content_layout.setSpacing(10)
 
         self._create_general_section()
-        self._create_properties_section()
+        self._create_properties_sections()
         self._content_layout.addStretch(1)
 
         scroll.setWidget(content)
@@ -133,6 +184,16 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
 
         self.load_component(component)
 
+    @property
+    def property_tables(self) -> tuple[QTableWidget, ...]:
+        """All grouped parameter tables in display order."""
+        return (
+            self.properties_table,
+            self.le_table,
+            self.te_table,
+            self.root_table,
+        )
+
     def _on_project_content_changed(self) -> None:
         if self._loading or self._suppress_content_reload:
             return
@@ -150,7 +211,9 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         finally:
             self._loading = False
 
-    def _create_section(self, title: str, icon_name: str | None = None) -> QVBoxLayout:
+    def _create_section(
+        self, title: str, icon_name: str | None = None
+    ) -> tuple[QWidget, QVBoxLayout]:
         section = QWidget()
         section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         layout = QVBoxLayout(section)
@@ -176,10 +239,10 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
-        return layout
+        return section, layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "fa6s.circle-info")
+        _sec, layout = self._create_section("General", "fa6s.circle-info")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -190,16 +253,34 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         self.general_table.cellChanged.connect(self._update_general)
         layout.addWidget(self.general_table)
 
-    def _create_properties_section(self) -> None:
-        layout = self._create_section("Root Fairing", "geometry_add_root_fairing")
-        self.properties_table = self._property_table([("fairing_type", "Fairing Type")])
+    def _create_properties_sections(self) -> None:
+        _sec, layout = self._create_section("Root Extension", "geometry_add_root_fairing")
+        self.properties_table = self._property_table([("fairing_type", "Mode")])
         layout.addWidget(self.properties_table)
+        self.notice_label = QLabel("")
+        self.notice_label.setWordWrap(True)
+        self.notice_label.setVisible(False)
+        layout.addWidget(self.notice_label)
+
+        self._le_section, le_layout = self._create_section("Leading Edge", "fa6s.bezier-curve")
+        self.le_table = self._property_table([(f.key, f.label) for f in _EDGE_FIELDS])
+        le_layout.addWidget(self.le_table)
+
+        self._te_section, te_layout = self._create_section("Trailing Edge", "fa6s.bezier-curve")
+        self.te_table = self._property_table([(f.key, f.label) for f in _EDGE_FIELDS])
+        te_layout.addWidget(self.te_table)
+
+        self._root_section, root_layout = self._create_section(
+            "Root Profile", "fa6s.arrows-left-right"
+        )
+        self.root_table = self._property_table([(f.key, f.label) for f in _ROOT_PROFILE_FIELDS])
+        root_layout.addWidget(self.root_table)
 
     def _geometry(self) -> dict[str, Any]:
         params = self._component.setdefault("parameters", {})
         geom = params.get("geometry")
         if not isinstance(geom, dict):
-            geom = new_root_fairing_geometry("blend")
+            geom = new_root_fairing_geometry("fairing")
             params["geometry"] = geom
         return geom
 
@@ -210,7 +291,23 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         finally:
             self._suppress_content_reload = False
 
+    def _parent_surface_and_body(
+        self,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        project = self._api.project
+        surface_id = str(self._component.get("attach_to") or "")
+        if project is None or not surface_id:
+            return None, None
+        surface = project.get_component(surface_id)
+        if not isinstance(surface, dict) or surface.get("type") != _LIFTING_SURFACE_TYPE:
+            return None, None
+        comps = project.data.get("components", [])
+        body = resolve_parent_body(surface, comps if isinstance(comps, list) else None)
+        return surface, (dict(body) if body is not None else None)
+
     def _load_general(self) -> None:
+        if not isValid(self.general_table):
+            return
         name = str(self._component.get("name") or self._component.get("id") or "")
         comp_type = str(self._component.get("type") or _ROOT_FAIRING_TYPE)
         surface_id = str(self._component.get("attach_to") or "")
@@ -223,7 +320,8 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         self_id = str(self._component.get("id") or "")
         occupied: set[str] = set()
         if project and isinstance(project.data.get("components"), list):
-            for c in project.data["components"]:
+            components = project.data["components"]
+            for c in components:
                 if (
                     isinstance(c, dict)
                     and c.get("type") == _ROOT_FAIRING_TYPE
@@ -231,10 +329,12 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
                     and c.get("attach_to")
                 ):
                     occupied.add(str(c["attach_to"]))
-            for c in project.data["components"]:
+            for c in components:
                 if isinstance(c, dict) and c.get("type") == _LIFTING_SURFACE_TYPE:
                     cid = str(c["id"])
                     if cid in occupied and cid != surface_id:
+                        continue
+                    if not is_attached_to_body(c, components) and cid != surface_id:
                         continue
                     cname = str(c.get("name") or cid)
                     options.append((cid, cname))
@@ -248,78 +348,104 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         )
 
     def _load_properties(self) -> None:
+        if not isValid(self.properties_table):
+            return
         geom = self._geometry()
-        ftype = root_fairing_type(geom)
+        try:
+            ftype = root_fairing_type(geom)
+        except ValueError as exc:
+            self._api.show_status(f"Invalid root extension: {exc}", "warning", 4000)
+            return
 
-        definitions: list[tuple[str, str]] = [("fairing_type", "Fairing Type")]
-        if ftype == "carry_through":
-            ct = carry_through_parameters(geom)
-            definitions.append(("direction", "Direction"))
-            blend = None
-        else:
-            blend = root_blend_parameters(geom)
-            ct = None
-            for field in _BLEND_FIELDS:
-                definitions.append((field.key, field.label))
+        surface, body = self._parent_surface_and_body()
+        profiles = (
+            surface.get("parameters", {}).get("geometry", {}).get("profiles", [])
+            if surface is not None
+            else []
+        )
+        y_root_abs, _exposed_span = (
+            root_fairing_exposed_span(surface, profiles, body)
+            if surface is not None and isinstance(profiles, list) and profiles
+            else (0.0, 0.0)
+        )
+
+        transition_fields: list[ParameterField] = [_MODE_FIELD]
+        transition_view: dict[str, Any] = {"fairing_type": ftype}
+
+        if ftype == "straight":
+            try:
+                ct = carry_through_parameters(geom)
+            except ValueError as exc:
+                self._api.show_status(f"Invalid straight transition: {exc}", "warning", 4000)
+                return
+            transition_fields.append(_DIRECTION_FIELD)
+            transition_view["direction"] = ct.direction
+        elif ftype == "fairing":
+            transition_fields.append(_BLEND_SPAN_FIELD)
+            raw_span = geom.get("blend_span")
+            if isinstance(raw_span, (int, float)) and not isinstance(raw_span, bool):
+                transition_view["blend_span"] = (
+                    float(raw_span) if float(raw_span) > 0.0 else y_root_abs
+                )
+            else:
+                transition_view["blend_span"] = y_root_abs
+            geom_exprs = geom.get("_expressions")
+            if isinstance(geom_exprs, dict) and "blend_span" in geom_exprs:
+                transition_view["_expressions"] = {"blend_span": geom_exprs["blend_span"]}
+
+        is_fairing = ftype == "fairing"
+        self._le_section.setVisible(is_fairing)
+        self._te_section.setVisible(is_fairing)
+        self._root_section.setVisible(is_fairing)
+
+        notice = ""
+        if surface is not None and body is None:
+            notice = "Attach the lifting surface to a fuselage to enable root transitions."
+        self.notice_label.setText(notice)
+        self.notice_label.setVisible(bool(notice))
 
         was_loading = self._loading
         self._loading = True
         try:
-            self.properties_table.setRowCount(len(definitions))
-            for row, (key, label) in enumerate(definitions):
-                item = QTableWidgetItem(label)
-                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                item.setData(Qt.ItemDataRole.UserRole, key)
-                self.properties_table.setItem(row, 0, item)
-
-            self._set_property_combo(
+            self.bind_parametric_properties(
                 self.properties_table,
-                "fairing_type",
-                ftype,
-                _FAIRING_TYPE_OPTIONS,
-                self._on_fairing_type_changed,
+                transition_view,
+                transition_fields,
+                on_changed=self._on_transition_changed,
+                api=self._api,
             )
 
-            if ct is not None:
-                self._set_property_combo(
-                    self.properties_table,
-                    "direction",
-                    ct.direction,
-                    _CARRY_THROUGH_DIRECTION_OPTIONS,
-                    self._on_direction_changed,
+            if is_fairing:
+                try:
+                    blend_params = root_blend_parameters(geom)
+                except ValueError as exc:
+                    self._api.show_status(f"Invalid fairing parameters: {exc}", "warning", 4000)
+                    return
+                le_data = dict(geom.get("le") or {})
+                te_data = dict(geom.get("te") or {})
+                le_data.setdefault("z_offset", blend_params.le.z_offset)
+                te_data.setdefault("z_offset", blend_params.te.z_offset)
+                self.bind_parametric_properties(
+                    self.le_table,
+                    le_data,
+                    _EDGE_FIELDS,
+                    on_changed=lambda k, v, e: self._on_edge_changed("le", k, v, e),
+                    api=self._api,
                 )
-            elif blend is not None:
-                values = {
-                    "blend_span": blend.blend_span,
-                    "le_extension": blend.le.extension,
-                    "le_angle_deg": blend.le.angle_deg,
-                    "le_fullness": blend.le.fullness,
-                    "te_extension": blend.te.extension,
-                    "te_angle_deg": blend.te.angle_deg,
-                    "te_fullness": blend.te.fullness,
-                    "thickness_scale": blend.thickness_scale,
-                    "z_offset": blend.z_offset,
-                }
-                for field in _BLEND_FIELDS:
-                    target = geom[field.section] if field.section else geom
-                    self._set_property_spinbox(
-                        self.properties_table,
-                        field.key,
-                        values[field.key],
-                        min_val=field.min_val,
-                        max_val=field.max_val,
-                        step=field.step,
-                        decimals=field.decimals,
-                        suffix=field.suffix,
-                        expression=get_expression(target, field.field_key),
-                        raw_callback=True,
-                        api=self._api,
-                        on_changed=lambda text, k=field.key: self._on_blend_spinbox_changed(
-                            k, text
-                        ),
-                    )
-
-            self._fit_table_height(self.properties_table, len(definitions))
+                self.bind_parametric_properties(
+                    self.te_table,
+                    te_data,
+                    _EDGE_FIELDS,
+                    on_changed=lambda k, v, e: self._on_edge_changed("te", k, v, e),
+                    api=self._api,
+                )
+                self.bind_parametric_properties(
+                    self.root_table,
+                    geom,
+                    _ROOT_PROFILE_FIELDS,
+                    on_changed=self._on_root_profile_changed,
+                    api=self._api,
+                )
         finally:
             self._loading = was_loading
 
@@ -339,7 +465,7 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         def change() -> None:
             self._component["name"] = new_name
 
-        self._edit_component("Rename root fairing", change)
+        self._edit_component("Rename root extension", change)
 
     def _update_surface(self, surface_id: str) -> None:
         if self._loading:
@@ -354,7 +480,8 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
             else:
                 self._component.pop("attach_to", None)
 
-        self._edit_component("Attach root fairing to lifting surface", change)
+        self._edit_component("Attach root extension to lifting surface", change)
+        self._load_properties()
 
     def _on_fairing_type_changed(self, new_type: str) -> None:
         if self._loading:
@@ -365,7 +492,7 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         def change() -> None:
             params["geometry"] = new_root_fairing_geometry(new_type, current)
 
-        self._edit_component(f"Set root fairing type to {new_type}", change)
+        self._edit_component(f"Set root transition mode to {new_type}", change)
         self._load_properties()
 
     def _on_direction_changed(self, new_dir: str) -> None:
@@ -376,28 +503,43 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         def change() -> None:
             geom["direction"] = new_dir
 
-        self._edit_component(f"Set carry-through direction to {new_dir}", change)
+        self._edit_component(f"Set straight transition direction to {new_dir}", change)
 
-    def _on_blend_spinbox_changed(self, key: str, text: object) -> None:
+    def _on_transition_changed(self, key: str, value: Any, expression: str | None) -> None:
         if self._loading:
             return
-        field = _BLEND_FIELD_MAP[key]
-        parsed = evaluate_table_cell_input(
-            text,
-            self._api,
-            cell=self._property_cell(self.properties_table, key),
-            label=field.label,
-            min_val=field.min_val,
-            max_val=field.max_val,
-        )
-        if parsed is None:
+        if key == "fairing_type":
+            self._on_fairing_type_changed(str(value))
+        elif key == "direction":
+            self._on_direction_changed(str(value))
+        elif key == "blend_span":
+            geom = self._geometry()
+
+            def change() -> None:
+                geom["blend_span"] = float(value)
+                set_expression(geom, "blend_span", expression)
+
+            self._edit_component("Change root extension span", change)
+
+    def _on_edge_changed(self, edge: str, key: str, value: Any, expression: str | None) -> None:
+        if self._loading:
             return
-        value, expression = parsed
         geom = self._geometry()
-        target = geom[field.section] if field.section else geom
+        target = geom.setdefault(edge, {})
 
         def change() -> None:
-            target[field.field_key] = value
-            set_expression(target, field.field_key, expression)
+            target[key] = float(value)
+            set_expression(target, key, expression)
 
-        self._edit_component(f"Change root fairing {field.label}", change)
+        self._edit_component(f"Change root extension {edge}.{key}", change)
+
+    def _on_root_profile_changed(self, key: str, value: Any, expression: str | None) -> None:
+        if self._loading:
+            return
+        geom = self._geometry()
+
+        def change() -> None:
+            geom[key] = float(value)
+            set_expression(geom, key, expression)
+
+        self._edit_component(f"Change root extension {key}", change)

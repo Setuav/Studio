@@ -102,9 +102,12 @@ class AirframeCreationController:
             return ()
         comp_type = component.get("type")
         if comp_type == _LIFTING_SURFACE_TYPE:
+            from .engine.lifting_surface_root_fairing import is_attached_to_body
+
             editable = self._can_edit_project()
             has_fairing = self._has_child_subpart(comp_id, _ROOT_FAIRING_TYPE)
             has_winglet = self._has_child_subpart(comp_id, _WINGLET_TYPE)
+            on_body = is_attached_to_body(component, self._components())
             return (
                 ComponentMenuItemContribution(
                     title="Add Control Surface",
@@ -113,10 +116,10 @@ class AirframeCreationController:
                     enabled=editable,
                 ),
                 ComponentMenuItemContribution(
-                    title="Add Root Fairing",
+                    title="Add Root Extension",
                     icon="geometry_add_root_fairing",
                     callback=lambda: self.add_root_fairing(comp_id),
-                    enabled=editable and not has_fairing,
+                    enabled=editable and on_body and not has_fairing,
                 ),
                 ComponentMenuItemContribution(
                     title="Add Winglet",
@@ -429,9 +432,11 @@ class AirframeCreationController:
     def add_root_fairing(
         self,
         surface_id: str | None = None,
-        fairing_type: str = "blend",
+        fairing_type: str = "fairing",
     ) -> None:
-        """Add a Root Fairing subpart attached to the given or selected lifting surface."""
+        """Add a Root Extension subpart attached to the given or selected lifting surface."""
+        from .engine.lifting_surface_root_fairing import is_attached_to_body
+
         if not self._require_editable_project():
             return
         surface = (
@@ -441,7 +446,14 @@ class AirframeCreationController:
         )
         if surface is None:
             self._api.show_status(
-                "Select a lifting surface before adding a root fairing",
+                "Select a lifting surface before adding a root extension",
+                "warning",
+                4000,
+            )
+            return
+        if not is_attached_to_body(surface, self._components()):
+            self._api.show_status(
+                "Attach the lifting surface to a fuselage before adding a root extension",
                 "warning",
                 4000,
             )
@@ -450,15 +462,15 @@ class AirframeCreationController:
         target_id = str(surface["id"])
         if self._has_child_subpart(target_id, _ROOT_FAIRING_TYPE):
             self._api.show_status(
-                "This lifting surface already has a root fairing",
+                "This lifting surface already has a root extension",
                 "warning",
                 4000,
             )
             return
 
         component_id, name = self._unique_identity(
-            f"{target_id}-root-fairing",
-            "Root Fairing",
+            f"{target_id}-root-extension",
+            "Root Extension",
         )
         component = {
             "kind": "component",
@@ -470,7 +482,7 @@ class AirframeCreationController:
                 "geometry": new_root_fairing_geometry(fairing_type),
             },
         }
-        self._append_component(component, "Add root fairing")
+        self._append_component(component, "Add root extension")
 
     def add_winglet(self, surface_id: str | None = None) -> None:
         """Add a Winglet subpart attached to the given or selected lifting surface."""

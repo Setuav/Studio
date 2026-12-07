@@ -95,27 +95,31 @@ class WingletModel(Component):
         return float(span)
 
     def get_exposed_properties(self) -> dict[str, Any]:
-        props = super().get_exposed_properties()
-        height, span = compute_winglet_projected_dimensions(winglet_parameters(self.geometry))
-        props.update(
-            {
-                "winglet_height": self.winglet_height,
-                "projected_height": float(height),
-                "projected_span": float(span),
-                "cant_root": self.cant_root,
-                "cant_tip": self.cant_tip,
-                "blend_radius": self.blend_radius,
-                "le_sweep_root": self.le_sweep_root,
-                "le_sweep_tip": self.le_sweep_tip,
-                "le_curvature": self.le_curvature,
-                "te_sweep_root": self.te_sweep_root,
-                "te_sweep_tip": self.te_sweep_tip,
-                "te_curvature": self.te_curvature,
-                "toe_root": self.toe_root,
-                "toe_tip": self.toe_tip,
-                "root_chord_scale": self.root_chord_scale,
-                "tip_chord_scale": self.tip_chord_scale,
-                "tip_thickness_scale": self.tip_thickness_scale,
-            }
-        )
+        props: dict[str, Any] = {
+            "id": self.id,
+            "name": self.name,
+            "type": self.type,
+            "match_wing_tangent": self.match_wing_tangent,
+            "winglet_height": self.winglet_height,
+            "cant_root": self.cant_root,
+            "cant_tip": self.cant_tip,
+            "blend_radius": self.blend_radius,
+            "le_sweep_root": self.le_sweep_root,
+            "le_sweep_tip": self.le_sweep_tip,
+            "le_curvature": self.le_curvature,
+            "te_sweep_root": self.te_sweep_root,
+            "te_sweep_tip": self.te_sweep_tip,
+            "te_curvature": self.te_curvature,
+            "toe_root": self.toe_root,
+            "toe_tip": self.toe_tip,
+            "root_chord_scale": self.root_chord_scale,
+            "tip_chord_scale": self.tip_chord_scale,
+            "tip_thickness_scale": self.tip_thickness_scale,
+        }
+        try:
+            height, span = compute_winglet_projected_dimensions(winglet_parameters(self.geometry))
+            props["projected_height"] = float(height)
+            props["projected_span"] = float(span)
+        except ValueError:
+            pass
         return props

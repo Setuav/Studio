@@ -2,64 +2,100 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
-from typing import NamedTuple
+from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QTableWidgetItem
 
+from setuav_studio.api import ParameterField
 from setuav_studio.model.expression import set_expression
-from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 
 from ...engine.lifting_surface_tips import (
+    RAKED_TIP_DEFAULTS,
+    TIP_CAP_DEFAULTS,
     new_tip_treatment,
-    raked_tip_parameters,
-    tip_cap_parameters,
     tip_treatment_type,
 )
 from .host import LiftingSurfaceEditorHost
 
-
-class _SpinField(NamedTuple):
-    key: str
-    label: str
-    min_val: float
-    max_val: float
-    step: float
-    decimals: int
-    suffix: str
-
-
-_TIP_CAP_FIELDS = (
-    _SpinField("length", "Tip Length", 0.0, 1e6, 2.0, 1, "mm"),
-    _SpinField("offset_x", "Tip Sweep Offset", -1e6, 1e6, 2.0, 1, "mm"),
-)
-
-_RAKED_TIP_FIELDS = (
-    _SpinField("length", "Tip Length", 0.0, 1e6, 2.0, 1, "mm"),
-    _SpinField("tip_chord_ratio", "Tip Chord Ratio", 0.0, 1.0, 0.05, 2, ""),
-    _SpinField("le_curvature", "LE Curvature", 0.0, 1.0, 0.05, 2, ""),
-)
-
-_TIP_TYPE_OPTIONS = [
+_TIP_TYPE_OPTIONS = (
     ("flat", "Flat"),
-    ("round", "Round (Dome)"),
-    ("sharp", "Sharp (Bevel)"),
-    ("raked", "Raked (Curved LE)"),
-]
+    ("round", "Round"),
+    ("sharp", "Sharp"),
+    ("raked", "Raked"),
+)
 
-_SPIN_FIELDS = {field.key: field for field in (*_TIP_CAP_FIELDS, *_RAKED_TIP_FIELDS)}
+_TIP_TYPE_FIELD = ParameterField(
+    key="tip_type",
+    label="Type",
+    field_type=str,
+    default="flat",
+    options=_TIP_TYPE_OPTIONS,
+)
+
+_TIP_CAP_FIELDS: tuple[ParameterField, ...] = (
+    ParameterField(
+        key="length",
+        label="Length",
+        quantity="length",
+        default=TIP_CAP_DEFAULTS.length,
+        min_value=0.0,
+        max_value=1e6,
+        step=2.0,
+        decimals=1,
+    ),
+    ParameterField(
+        key="offset_x",
+        label="Sweep Offset",
+        quantity="length",
+        default=TIP_CAP_DEFAULTS.offset_x,
+        min_value=-1e6,
+        max_value=1e6,
+        step=2.0,
+        decimals=1,
+    ),
+)
+
+_RAKED_TIP_FIELDS: tuple[ParameterField, ...] = (
+    ParameterField(
+        key="length",
+        label="Length",
+        quantity="length",
+        default=RAKED_TIP_DEFAULTS.length,
+        min_value=0.0,
+        max_value=1e6,
+        step=2.0,
+        decimals=1,
+    ),
+    ParameterField(
+        key="tip_chord_ratio",
+        label="Chord Ratio",
+        default=RAKED_TIP_DEFAULTS.tip_chord_ratio,
+        min_value=0.0,
+        max_value=1.0,
+        step=0.05,
+        decimals=2,
+    ),
+    ParameterField(
+        key="le_curvature",
+        label="LE Curvature",
+        default=RAKED_TIP_DEFAULTS.le_curvature,
+        min_value=0.0,
+        max_value=1.0,
+        step=0.05,
+        decimals=2,
+    ),
+)
 
 
 class TipCapsSectionMixin(LiftingSurfaceEditorHost):
-    """End caps / tip cap configuration handling (flat, round, sharp)."""
+    """End caps / tip cap configuration handling (flat, round, sharp, raked)."""
 
     def _create_tip_caps_section(self) -> None:
         """End Caps configuration section."""
         layout = self._create_section("End Caps", "fa6s.shapes")
 
-        self.tip_caps_table = self._property_table([("tip_type", "Tip Cap Type")])
-        self.tip_caps_table.cellChanged.connect(self._on_tip_cap_cell_edited)
+        self.tip_caps_table = self._property_table([("tip_type", "Type")])
         layout.addWidget(self.tip_caps_table)
 
     def _load_tip_caps(self) -> None:
@@ -72,7 +108,7 @@ class TipCapsSectionMixin(LiftingSurfaceEditorHost):
             self._loading = True
             try:
                 self.tip_caps_table.setRowCount(1)
-                item = QTableWidgetItem("Tip Cap Type")
+                item = QTableWidgetItem("Type")
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 item.setData(Qt.ItemDataRole.UserRole, "tip_type")
                 self.tip_caps_table.setItem(0, 0, item)
@@ -89,59 +125,36 @@ class TipCapsSectionMixin(LiftingSurfaceEditorHost):
             return
 
         geom = self._geometry()
-        tip_type = tip_treatment_type(geom)
+        try:
+            tip_type = tip_treatment_type(geom)
+        except ValueError as exc:
+            self._api.show_status(f"Invalid tip cap: {exc}", "warning", 4000)
+            return
 
-        values: dict[str, float] = {}
-        spin_fields: tuple[_SpinField, ...] = ()
         if tip_type in ("round", "sharp"):
-            values = asdict(tip_cap_parameters(geom))
-            spin_fields = _TIP_CAP_FIELDS
+            fields = (_TIP_TYPE_FIELD, *_TIP_CAP_FIELDS)
         elif tip_type == "raked":
-            values = asdict(raked_tip_parameters(geom))
-            spin_fields = _RAKED_TIP_FIELDS
+            fields = (_TIP_TYPE_FIELD, *_RAKED_TIP_FIELDS)
+        else:
+            fields = (_TIP_TYPE_FIELD,)
 
-        definitions = [("tip_type", "Tip Cap Type")]
-        for field in spin_fields:
-            definitions.append((field.key, field.label))
+        tip_data = geom.get("tip_treatment")
+        target: dict[str, Any] = (
+            {**tip_data, "tip_type": tip_type}
+            if isinstance(tip_data, dict)
+            else {"tip_type": tip_type}
+        )
 
         was_loading = self._loading
         self._loading = True
         try:
-            self.tip_caps_table.setRowCount(len(definitions))
-            for r, (key, label) in enumerate(definitions):
-                item = QTableWidgetItem(label)
-                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                item.setData(Qt.ItemDataRole.UserRole, key)
-                self.tip_caps_table.setItem(r, 0, item)
-
-            self._set_property_combo(
+            self.bind_parametric_properties(
                 self.tip_caps_table,
-                "tip_type",
-                tip_type,
-                _TIP_TYPE_OPTIONS,
-                self._on_tip_cap_type_changed,
+                target,
+                fields,
+                on_changed=self._on_tip_cap_changed,
+                api=self._api,
             )
-
-            for field in spin_fields:
-                self._set_property_spinbox(
-                    self.tip_caps_table,
-                    field.key,
-                    values[field.key],
-                    min_val=field.min_val,
-                    max_val=field.max_val,
-                    step=field.step,
-                    decimals=field.decimals,
-                    quantity="length" if field.suffix == "mm" else None,
-                    suffix=field.suffix,
-                    target_data=geom.get("tip_treatment"),
-                    raw_callback=True,
-                    api=self._api,
-                    on_changed=lambda text, key=field.key: self._on_tip_cap_spinbox_changed(
-                        key, text
-                    ),
-                )
-
-            self._fit_table_height(self.tip_caps_table, len(definitions))
         finally:
             self._loading = was_loading
 
@@ -160,29 +173,17 @@ class TipCapsSectionMixin(LiftingSurfaceEditorHost):
         self._edit_component(f"Set tip cap to {new_type}", change)
         self._load_tip_caps()
 
-    def _on_tip_cap_spinbox_changed(self, key: str, text: object) -> None:
+    def _on_tip_cap_changed(self, key: str, value: Any, expression: str | None) -> None:
         if self._loading:
             return
-        field = _SPIN_FIELDS[key]
-        parsed = evaluate_table_cell_input(
-            text,
-            self._api,
-            cell=self._property_cell(self.tip_caps_table, key),
-            label=field.label,
-            min_val=field.min_val,
-            max_val=field.max_val,
-        )
-        if parsed is None:
+        if key == "tip_type":
+            self._on_tip_cap_type_changed(str(value))
             return
-        value, expression = parsed
         geom = self._geometry()
         tip_treatment = geom["tip_treatment"]
 
         def change() -> None:
-            tip_treatment[key] = value
+            tip_treatment[key] = float(value)
             set_expression(tip_treatment, key, expression)
 
         self._edit_component(f"Change tip cap {key}", change)
-
-    def _on_tip_cap_cell_edited(self, row: int, column: int) -> None:
-        pass

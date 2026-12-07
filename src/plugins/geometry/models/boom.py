@@ -62,7 +62,10 @@ class BoomModel(Component):
 
     def get_exposed_properties(self) -> dict[str, Any]:
         props = super().get_exposed_properties()
-        params = boom_parameters(self.geometry)
+        try:
+            params = boom_parameters(self.geometry)
+        except ValueError:
+            return props
         props.update(
             {
                 "length": params.length,

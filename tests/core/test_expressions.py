@@ -1426,3 +1426,74 @@ def test_find_symbol_usages_avoids_false_positives_and_checks_constraints() -> N
         "= main_wing.span / 5",
         "= main_wing_planform_area * 0.2",
     }
+
+
+def test_subpart_symbols_and_indexed_paths_in_fx_metadata(tmp_path: Path) -> None:
+    """Root Fairing and Winglet expose valid fx expressions, clean child aliases, and dotted indexed paths."""
+    from plugins.geometry import AirframeDesignPlugin
+    from setuav_studio.api import StudioAPI
+
+    api = StudioAPI()
+    plugin = AirframeDesignPlugin()
+    plugin.activate(api)
+    try:
+        proj = create_project(tmp_path / "subparts_fx.suav")
+        proj.data["components"] = []
+        api._host.set_project(proj)
+        assert plugin._creation_controller is not None
+        ctrl = plugin._creation_controller
+        ctrl.add_fuselage()
+        ctrl.add_lifting_surface()
+        wing = next(
+            c for c in proj.data["components"] if c["type"] == "org.setuav.core:lifting-surface"
+        )
+        wing["transform"]["position"]["y"] = 100.0
+        wing_id = str(wing["id"])
+        ctrl.add_root_fairing(wing_id)
+        ctrl.add_winglet(wing_id)
+
+        meta = get_available_symbols_metadata(proj.data, api=api)
+        by_id = {c["id"]: c for c in meta["components"]}
+        wing_cid = wing_id.replace("-", "_")
+        wing_sym = by_id[wing_cid]["symbol"]
+
+        # Indexed wing profiles emit dotted expression paths (never invalid profile_0_chord).
+        wing_exprs = {p["expression"] for p in by_id[wing_cid]["properties"]}
+        assert f"{wing_sym}.profile_0.chord" in wing_exprs
+        assert f"{wing_sym}.profile_0_chord" not in wing_exprs
+
+        # Root Fairing & Winglet expose real geometry properties without bogus zero mass/transform fields.
+        rf_meta = next(c for c in meta["components"] if c["type"] == "org.setuav.core:root-fairing")
+        rf_keys = {p["key"] for p in rf_meta["properties"]}
+        assert "le_extension" in rf_keys
+        assert "te_extension" in rf_keys
+        assert "mass" not in rf_keys
+        assert "x" not in rf_keys
+        assert "root_extension" in rf_meta["child_aliases"]
+        assert "extension" not in rf_meta["child_aliases"]
+
+        wl_meta = next(c for c in meta["components"] if c["type"] == "org.setuav.core:winglet")
+        wl_keys = {p["key"] for p in wl_meta["properties"]}
+        assert "winglet_height" in wl_keys
+        assert "projected_span" in wl_keys
+        assert "mass" not in wl_keys
+        assert "winglet" in wl_meta["child_aliases"]
+
+        # Formulas referencing root_extension and winglet evaluate cleanly in project scope!
+        evaluator = ExpressionEvaluator()
+        scope = meta["context"]
+        expected_chord = float(wing["parameters"]["geometry"]["profiles"][0]["chord"])
+        assert math.isclose(
+            evaluator.evaluate(
+                f"= root_extension.le_extension * {wing_sym}.profile_0.chord", scope
+            ),
+            0.30 * expected_chord,
+        )
+        assert math.isclose(
+            evaluator.evaluate(
+                f"= {wing_sym}.root_extension.le_extension + winglet.tip_chord_scale", scope
+            ),
+            0.30 + 0.45,
+        )
+    finally:
+        plugin.deactivate(api)

@@ -44,23 +44,23 @@ CONTROL_SURFACE_TYPES = [
 ]
 
 SIZING_DRIVER_MODES = [
-    ("ratio", "Preserve Ratio (Eta & %c)"),
-    ("dimension", "Preserve Dimension (Span & Depth mm)"),
-    ("area_chord", "Area + Chord Fraction Driven"),
-    ("area_span", "Area + Span Extent Driven"),
+    ("ratio", "Ratio"),
+    ("dimension", "Dimension"),
+    ("area_chord", "Area + Chord"),
+    ("area_span", "Area + Span"),
 ]
 
 HINGE_MODES = [
-    ("constant_ratio", "Constant %c (Follow Wing)"),
-    ("constant_chord", "Constant Chord (TE Parallel)"),
-    ("fixed_sweep", "Fixed Sweep (Straight)"),
+    ("constant_ratio", "Constant %c"),
+    ("constant_chord", "Constant Chord"),
+    ("fixed_sweep", "Fixed Sweep"),
 ]
 
 SYMMETRY_MODES = [
-    ("auto", "Auto (By Type)"),
-    ("antisymmetric", "Antisymmetric (Differential)"),
+    ("auto", "Auto"),
+    ("antisymmetric", "Antisymmetric"),
     ("symmetric", "Symmetric"),
-    ("none", "None (Single)"),
+    ("none", "None"),
 ]
 
 
@@ -170,7 +170,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.general_table)
 
     def _create_properties_section(self) -> None:
-        layout = self._create_section("Control Surfaces", "geometry_add_control_surface")
+        layout = self._create_section("Control Surface", "geometry_add_control_surface")
         self.properties_table = self._property_table(
             [
                 ("type", "Type"),
@@ -420,24 +420,33 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
 
         if key == "area":
             driver_mode = read_sizing_mode(geometry)
+            geometry["area"] = float(value)
             solve_control_surface_from_area(geometry, float(value), profiles, driver_mode)
         elif key in {"span_start", "span_end"}:
             geometry[key] = float(value)
-            geometry[key.replace("span", "eta")] = round(float(value) / semi_span, 4)
+            paired = key.replace("span", "eta")
+            geometry[paired] = round(float(value) / semi_span, 4)
+            set_expression(geometry, paired, None)
         elif key == "span_length":
             start = float(geometry.get("span_start", 0.0))
             end = min(start + float(value), semi_span)
             geometry["span_end"] = round(end, 1)
             geometry["eta_end"] = round(end / semi_span, 4)
+            set_expression(geometry, "span_end", None)
+            set_expression(geometry, "eta_end", None)
         elif key in {"eta_start", "eta_end"}:
             geometry[key] = float(value)
-            geometry[key.replace("eta", "span")] = round(float(value) * semi_span, 1)
+            paired = key.replace("eta", "span")
+            geometry[paired] = round(float(value) * semi_span, 1)
+            set_expression(geometry, paired, None)
         elif key == "chord_fraction":
             geometry[key] = float(value)
             geometry["chord"] = round(float(value) * root_chord, 1)
+            set_expression(geometry, "chord", None)
         elif key == "chord":
             geometry[key] = max(float(value), 1.0)
             geometry["chord_fraction"] = round(float(value) / root_chord, 3)
+            set_expression(geometry, "chord_fraction", None)
         elif key in {"hinge_sweep", "deflection"}:
             geometry[key] = float(value)
 
@@ -446,9 +455,9 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         if sizing_mode == "dimension":
             return {"span_start", "span_end", "chord"}
         if sizing_mode == "area_chord":
-            return {"area", "span_start", "eta_start", "chord_fraction"}
+            return {"area", "span_start", "chord_fraction"}
         if sizing_mode == "area_span":
-            return {"area", "span_start", "span_end", "eta_start", "eta_end"}
+            return {"area", "span_start", "span_end"}
         return {"eta_start", "eta_end", "chord_fraction"}
 
     def _setup_param(
@@ -480,12 +489,15 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
             else:
                 label_item.setForeground(QColor(tokens()["text_dim"]))
 
+        _unit_quantity = {"mm": "length", "°": "angle", "dm²": "area"}
+        quantity = _unit_quantity.get(unit)
         if is_driver:
             val_to_pass = raw_expr if raw_expr else current_val
             self._set_property_expression(
                 self.properties_table,
                 key,
                 val_to_pass,
+                quantity=quantity,
                 unit=unit,
                 decimals=dec,
                 target_data=self._geometry(),
@@ -516,14 +528,29 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         profiles = self._surface_profiles() if key == "hinge_mode" else None
 
         def change() -> None:
-            if (
-                key == "hinge_mode"
-                and value == "fixed_sweep"
-                and read_hinge_mode(geom) != "fixed_sweep"
-                and get_expression(geom, "hinge_sweep") is None
-                and profiles is not None
-            ):
-                geom["hinge_sweep"] = round(effective_hinge_sweep(geom, profiles), 2)
+            if key == "sizing_mode":
+                active_drivers = self._get_driver_keys_for_mode(value)
+                for stale_key in (
+                    "area",
+                    "span_start",
+                    "span_end",
+                    "span_length",
+                    "eta_start",
+                    "eta_end",
+                    "chord_fraction",
+                    "chord",
+                ):
+                    if stale_key not in active_drivers:
+                        set_expression(geom, stale_key, None)
+            elif key == "hinge_mode":
+                if value != "fixed_sweep":
+                    set_expression(geom, "hinge_sweep", None)
+                elif (
+                    read_hinge_mode(geom) != "fixed_sweep"
+                    and get_expression(geom, "hinge_sweep") is None
+                    and profiles is not None
+                ):
+                    geom["hinge_sweep"] = round(effective_hinge_sweep(geom, profiles), 2)
             geom[key] = value
 
         self._edit_component(f"Edit control surface {key}", change)

@@ -879,6 +879,8 @@ class FuselageSectionDialog(QDialog):
         if isinstance(verts, list) and 0 <= vertex_idx < len(verts):
             verts[vertex_idx]["y"] = y
             verts[vertex_idx]["z"] = z
+            set_expression(verts[vertex_idx], "y", None)
+            set_expression(verts[vertex_idx], "z", None)
             self._loading = True
             if vertex_idx < self.vertices_table.rowCount():
                 wy = self.vertices_table.cellWidget(vertex_idx, 0)

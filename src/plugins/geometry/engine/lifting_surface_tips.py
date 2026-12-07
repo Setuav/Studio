@@ -112,7 +112,14 @@ def new_tip_treatment(tip_type: str, current: Mapping[str, Any] | None = None) -
         and current["type"] in _TIP_TREATMENT_DEFAULTS
         and _type_defaults(current["type"]) is defaults
     ):
-        return {"type": tip_type, **{key: current[key] for key in asdict(defaults)}}
+        result: dict[str, Any] = {
+            "type": tip_type,
+            **{key: current[key] for key in asdict(defaults)},
+        }
+        exprs = current.get("_expressions")
+        if isinstance(exprs, Mapping) and exprs:
+            result["_expressions"] = {k: v for k, v in exprs.items() if k in asdict(defaults)}
+        return result
     return {"type": tip_type, **asdict(defaults)}
 
 

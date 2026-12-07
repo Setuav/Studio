@@ -277,8 +277,20 @@ def solve_control_surface_from_area(
     apply(0.5 * (low + high))
 
 
-def sync_sizing_values(geometry: dict[str, Any], semi_span: float, root_chord: float) -> None:
-    """Synchronize span/chord units between ratio and absolute values."""
+def sync_sizing_values(
+    geometry: dict[str, Any],
+    semi_span: float,
+    root_chord: float,
+    profiles: list[dict[str, Any]] | None = None,
+) -> None:
+    """Synchronize span/chord units between ratio, absolute, and area-driven values."""
+    mode = sizing_mode(geometry)
+    if mode in ("area_chord", "area_span") and profiles is not None and "area" in geometry:
+        raw_area = geometry.get("area")
+        if isinstance(raw_area, (int, float)) and float(raw_area) > 0.0:
+            solve_control_surface_from_area(geometry, float(raw_area), profiles, mode)
+            return
+
     if span_follows_ratio(geometry):
         _span_start, eta_start, _span_end, eta_end = resolve_span_values(geometry, semi_span)
         geometry["span_start"] = round(eta_start * semi_span, 1)

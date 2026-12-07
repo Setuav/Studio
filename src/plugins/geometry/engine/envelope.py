@@ -43,12 +43,13 @@ def compute_geometry_envelope(
     *,
     root_fairing: dict[str, Any] | None = None,
     winglet: dict[str, Any] | None = None,
+    parent_body: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Compute local 3D physical envelope (with trapezoidal slices) from CAD geometry."""
     ctype = str(component.get("type") or "")
     if ctype == _LIFTING_SURFACE_TYPE:
         return _compute_lifting_surface_envelope(
-            component, root_fairing=root_fairing, winglet=winglet
+            component, root_fairing=root_fairing, winglet=winglet, parent_body=parent_body
         )
     if ctype == _FUSELAGE_TYPE:
         return _compute_fuselage_envelope(component)
@@ -67,12 +68,19 @@ def sync_component_envelope(
     *,
     root_fairing: dict[str, Any] | None = None,
     winglet: dict[str, Any] | None = None,
+    parent_body: dict[str, Any] | None = None,
 ) -> bool:
     """Compute and update the envelope on the component if applicable.
 
     Returns True if the component envelope was changed.
     """
-    env = compute_geometry_envelope(component, surface, root_fairing=root_fairing, winglet=winglet)
+    env = compute_geometry_envelope(
+        component,
+        surface,
+        root_fairing=root_fairing,
+        winglet=winglet,
+        parent_body=parent_body,
+    )
     if env is None:
         return False
     if component.get("envelope") == env:
@@ -808,6 +816,7 @@ def _compute_lifting_surface_envelope(
     *,
     root_fairing: dict[str, Any] | None = None,
     winglet: dict[str, Any] | None = None,
+    parent_body: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     parameters = component.get("parameters")
     parameters = parameters if isinstance(parameters, dict) else {}
@@ -823,7 +832,12 @@ def _compute_lifting_surface_envelope(
     )
 
     # Outer bounding dimensions from the 3D loft mesh (including attached root fairing & winglet)
-    lofts = build_lifting_surface_geometry(component, root_fairing=root_fairing, winglet=winglet)
+    lofts = build_lifting_surface_geometry(
+        component,
+        root_fairing=root_fairing,
+        winglet=winglet,
+        parent_body=parent_body,
+    )
     pts = [p for loft in lofts for sec in loft.sections for p in sec.points]
     if not pts:
         return None

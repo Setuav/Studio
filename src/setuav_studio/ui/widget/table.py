@@ -1316,7 +1316,8 @@ class PropertyTableMixin:
         field gives ``(key, None, None)``. The cells show the formulas stored in
         ``target_data['_expressions']``.
         """
-        if table.rowCount() != len(fields):
+        current_keys = [self._property_key(table, r) for r in range(table.rowCount())]
+        if current_keys != [f.key for f in fields]:
             self._configure_property_table(table, [(f.key, f.label) for f in fields])
 
         resolved_api = api or getattr(self, "_api", None)

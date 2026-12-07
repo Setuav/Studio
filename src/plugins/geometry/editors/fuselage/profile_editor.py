@@ -13,7 +13,7 @@ PROFILE_FIELDS: dict[str, list[tuple[str, str]]] = {
     "super_ellipse": [
         ("width", "Width"),
         ("height", "Height"),
-        ("n", "Exponent (n)"),
+        ("n", "Exponent"),
         ("top_n", "Top exponent"),
         ("bottom_n", "Bottom exponent"),
     ],
@@ -40,8 +40,8 @@ PROFILE_FIELDS: dict[str, list[tuple[str, str]]] = {
 SUPER_ELLIPSE_EXPONENT_KEYS: frozenset[str] = frozenset({"n", "top_n", "bottom_n"})
 OPTIONAL_PROFILE_KEYS: frozenset[str] = frozenset({"top_n", "bottom_n"})
 POINT_END_CONDITION_OPTIONS: list[tuple[str, str]] = [
-    ("free", "Free (Sharp)"),
-    ("point_tangent", "Point Tangent (Dome)"),
+    ("free", "Sharp"),
+    ("point_tangent", "Dome"),
 ]
 
 

@@ -4,30 +4,28 @@ from __future__ import annotations
 
 import weakref
 from collections.abc import Callable
-from dataclasses import asdict
-from typing import Any, NamedTuple
+from typing import Any
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
     QScrollArea,
     QSizePolicy,
-    QTableWidgetItem,
+    QTableWidget,
     QVBoxLayout,
     QWidget,
 )
 from shiboken6 import isValid
 
-from setuav_studio.api import StudioAPI, StudioEvents
+from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
 from setuav_studio.model.expression import set_expression
 from setuav_studio.ui.style.icons import set_label_icon
-from setuav_studio.ui.widget.spinbox import NoWheelComboBox, evaluate_table_cell_input
+from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 from ..engine.lifting_surface_tips import (
-    WingletParameters,
+    WINGLET_DEFAULTS,
     compute_winglet_projected_dimensions,
     new_winglet_geometry,
     winglet_parameters,
@@ -36,37 +34,200 @@ from ..engine.lifting_surface_tips import (
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _WINGLET_TYPE = "org.setuav.core:winglet"
 
-
-class _WingletField(NamedTuple):
-    key: str
-    label: str
-    min_val: float
-    max_val: float
-    step: float
-    decimals: int
-    suffix: str
-
-
-_WINGLET_FIELDS = (
-    _WingletField("winglet_height", "Arc Span", 0.0, 5000.0, 10.0, 1, "mm"),
-    _WingletField("cant_root", "Cant Root", -90.0, 90.0, 5.0, 1, "°"),
-    _WingletField("cant_tip", "Cant Tip", -90.0, 90.0, 5.0, 1, "°"),
-    _WingletField("blend_radius", "Blend Radius", 0.0, 1000.0, 5.0, 1, "mm"),
-    _WingletField("le_sweep_root", "LE Sweep Root", -85.0, 85.0, 5.0, 1, "°"),
-    _WingletField("le_sweep_tip", "LE Sweep Tip", -85.0, 85.0, 5.0, 1, "°"),
-    _WingletField("le_curvature", "LE Curvature", -500.0, 500.0, 5.0, 1, "mm"),
-    _WingletField("te_sweep_root", "TE Sweep Root", -85.0, 85.0, 5.0, 1, "°"),
-    _WingletField("te_sweep_tip", "TE Sweep Tip", -85.0, 85.0, 5.0, 1, "°"),
-    _WingletField("te_curvature", "TE Curvature", -500.0, 500.0, 5.0, 1, "mm"),
-    _WingletField("toe_root", "Toe Root", -45.0, 45.0, 0.5, 1, "°"),
-    _WingletField("toe_tip", "Toe Tip", -45.0, 45.0, 0.5, 1, "°"),
-    _WingletField("root_chord_scale", "Root Chord Scale", 0.01, 5.0, 0.05, 2, "x"),
-    _WingletField("tip_chord_scale", "Tip Chord Scale", 0.01, 5.0, 0.05, 2, "x"),
-    _WingletField("tip_thickness_scale", "Tip Thickness Scale", 0.01, 5.0, 0.05, 2, "x"),
+_MATCH_TANGENT_OPTIONS = (
+    ("true", "Continuous"),
+    ("false", "Manual"),
 )
 
-_TANGENT_ROOT_SWEEPS = frozenset({"le_sweep_root", "te_sweep_root"})
-_WINGLET_FIELD_MAP = {field.key: field for field in _WINGLET_FIELDS}
+_GEOMETRY_FIELDS: tuple[ParameterField, ...] = (
+    ParameterField(
+        key="match_wing_tangent",
+        label="Match Tangent",
+        field_type=str,
+        default="true",
+        options=_MATCH_TANGENT_OPTIONS,
+    ),
+    ParameterField(
+        key="winglet_height",
+        label="Arc Span",
+        quantity="length",
+        default=WINGLET_DEFAULTS.winglet_height,
+        min_value=0.0,
+        max_value=5000.0,
+        step=10.0,
+        decimals=1,
+    ),
+    ParameterField(
+        key="projected_height",
+        label="Projected Height",
+        quantity="length",
+        default=0.0,
+        decimals=1,
+        readonly=True,
+    ),
+    ParameterField(
+        key="projected_span",
+        label="Projected Span",
+        quantity="length",
+        default=0.0,
+        decimals=1,
+        readonly=True,
+    ),
+    ParameterField(
+        key="blend_radius",
+        label="Blend Radius",
+        quantity="length",
+        default=WINGLET_DEFAULTS.blend_radius,
+        min_value=0.0,
+        max_value=1000.0,
+        step=5.0,
+        decimals=1,
+    ),
+)
+
+_LE_ROOT_FIELD = ParameterField(
+    key="le_sweep_root",
+    label="Sweep Root",
+    quantity="angle",
+    default=WINGLET_DEFAULTS.le_sweep_root,
+    min_value=-85.0,
+    max_value=85.0,
+    step=5.0,
+    decimals=1,
+)
+
+_LE_COMMON_FIELDS: tuple[ParameterField, ...] = (
+    ParameterField(
+        key="le_sweep_tip",
+        label="Sweep Tip",
+        quantity="angle",
+        default=WINGLET_DEFAULTS.le_sweep_tip,
+        min_value=-85.0,
+        max_value=85.0,
+        step=5.0,
+        decimals=1,
+    ),
+    ParameterField(
+        key="le_curvature",
+        label="Curvature",
+        quantity="length",
+        default=WINGLET_DEFAULTS.le_curvature,
+        min_value=-500.0,
+        max_value=500.0,
+        step=5.0,
+        decimals=1,
+    ),
+)
+
+_TE_ROOT_FIELD = ParameterField(
+    key="te_sweep_root",
+    label="Sweep Root",
+    quantity="angle",
+    default=WINGLET_DEFAULTS.te_sweep_root,
+    min_value=-85.0,
+    max_value=85.0,
+    step=5.0,
+    decimals=1,
+)
+
+_TE_COMMON_FIELDS: tuple[ParameterField, ...] = (
+    ParameterField(
+        key="te_sweep_tip",
+        label="Sweep Tip",
+        quantity="angle",
+        default=WINGLET_DEFAULTS.te_sweep_tip,
+        min_value=-85.0,
+        max_value=85.0,
+        step=5.0,
+        decimals=1,
+    ),
+    ParameterField(
+        key="te_curvature",
+        label="Curvature",
+        quantity="length",
+        default=WINGLET_DEFAULTS.te_curvature,
+        min_value=-500.0,
+        max_value=500.0,
+        step=5.0,
+        decimals=1,
+    ),
+)
+
+_CANT_TOE_FIELDS: tuple[ParameterField, ...] = (
+    ParameterField(
+        key="cant_root",
+        label="Cant Root",
+        quantity="angle",
+        default=WINGLET_DEFAULTS.cant_root,
+        min_value=-90.0,
+        max_value=90.0,
+        step=5.0,
+        decimals=1,
+    ),
+    ParameterField(
+        key="cant_tip",
+        label="Cant Tip",
+        quantity="angle",
+        default=WINGLET_DEFAULTS.cant_tip,
+        min_value=-90.0,
+        max_value=90.0,
+        step=5.0,
+        decimals=1,
+    ),
+    ParameterField(
+        key="toe_root",
+        label="Toe Root",
+        quantity="angle",
+        default=WINGLET_DEFAULTS.toe_root,
+        min_value=-45.0,
+        max_value=45.0,
+        step=0.5,
+        decimals=1,
+    ),
+    ParameterField(
+        key="toe_tip",
+        label="Toe Tip",
+        quantity="angle",
+        default=WINGLET_DEFAULTS.toe_tip,
+        min_value=-45.0,
+        max_value=45.0,
+        step=0.5,
+        decimals=1,
+    ),
+)
+
+_CHORD_FIELDS: tuple[ParameterField, ...] = (
+    ParameterField(
+        key="root_chord_scale",
+        label="Root Chord Scale",
+        unit="x",
+        default=WINGLET_DEFAULTS.root_chord_scale,
+        min_value=0.01,
+        max_value=5.0,
+        step=0.05,
+        decimals=2,
+    ),
+    ParameterField(
+        key="tip_chord_scale",
+        label="Tip Chord Scale",
+        unit="x",
+        default=WINGLET_DEFAULTS.tip_chord_scale,
+        min_value=0.01,
+        max_value=5.0,
+        step=0.05,
+        decimals=2,
+    ),
+    ParameterField(
+        key="tip_thickness_scale",
+        label="Tip Thickness Scale",
+        unit="x",
+        default=WINGLET_DEFAULTS.tip_thickness_scale,
+        min_value=0.01,
+        max_value=5.0,
+        step=0.05,
+        decimals=2,
+    ),
+)
 
 
 class WingletEditor(PropertyTableMixin, QWidget):
@@ -83,8 +244,6 @@ class WingletEditor(PropertyTableMixin, QWidget):
         self._component = component
         self._loading = False
         self._suppress_content_reload = False
-        self.metric_height_val: QLabel | None = None
-        self.metric_span_val: QLabel | None = None
 
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
@@ -96,7 +255,7 @@ class WingletEditor(PropertyTableMixin, QWidget):
         self._content_layout.setSpacing(10)
 
         self._create_general_section()
-        self._create_properties_section()
+        self._create_properties_sections()
         self._content_layout.addStretch(1)
 
         scroll.setWidget(content)
@@ -121,6 +280,17 @@ class WingletEditor(PropertyTableMixin, QWidget):
         )
 
         self.load_component(component)
+
+    @property
+    def property_tables(self) -> tuple[QTableWidget, ...]:
+        """All grouped parameter tables in display order."""
+        return (
+            self.geometry_table,
+            self.le_table,
+            self.te_table,
+            self.cant_toe_table,
+            self.chord_table,
+        )
 
     def _on_project_content_changed(self) -> None:
         if self._loading or self._suppress_content_reload:
@@ -179,10 +349,26 @@ class WingletEditor(PropertyTableMixin, QWidget):
         self.general_table.cellChanged.connect(self._update_general)
         layout.addWidget(self.general_table)
 
-    def _create_properties_section(self) -> None:
-        layout = self._create_section("Winglet", "geometry_add_winglet")
-        self.properties_table = self._property_table([("match_wing_tangent", "Match Tangent")])
-        layout.addWidget(self.properties_table)
+    def _create_properties_sections(self) -> None:
+        geom_layout = self._create_section("Geometry", "geometry_add_winglet")
+        self.geometry_table = self._property_table([(f.key, f.label) for f in _GEOMETRY_FIELDS])
+        geom_layout.addWidget(self.geometry_table)
+
+        le_layout = self._create_section("Leading Edge", "fa6s.bezier-curve")
+        self.le_table = self._property_table([(f.key, f.label) for f in _LE_COMMON_FIELDS])
+        le_layout.addWidget(self.le_table)
+
+        te_layout = self._create_section("Trailing Edge", "fa6s.bezier-curve")
+        self.te_table = self._property_table([(f.key, f.label) for f in _TE_COMMON_FIELDS])
+        te_layout.addWidget(self.te_table)
+
+        cant_layout = self._create_section("Cant & Toe", "fa6s.compass-drafting")
+        self.cant_toe_table = self._property_table([(f.key, f.label) for f in _CANT_TOE_FIELDS])
+        cant_layout.addWidget(self.cant_toe_table)
+
+        chord_layout = self._create_section("Chord & Thickness", "fa6s.arrows-left-right")
+        self.chord_table = self._property_table([(f.key, f.label) for f in _CHORD_FIELDS])
+        chord_layout.addWidget(self.chord_table)
 
     def _geometry(self) -> dict[str, Any]:
         params = self._component.setdefault("parameters", {})
@@ -200,6 +386,8 @@ class WingletEditor(PropertyTableMixin, QWidget):
             self._suppress_content_reload = False
 
     def _load_general(self) -> None:
+        if not isValid(self.general_table):
+            return
         name = str(self._component.get("name") or self._component.get("id") or "")
         comp_type = str(self._component.get("type") or _WINGLET_TYPE)
         surface_id = str(self._component.get("attach_to") or "")
@@ -237,116 +425,75 @@ class WingletEditor(PropertyTableMixin, QWidget):
         )
 
     def _load_properties(self) -> None:
-        self.metric_height_val = None
-        self.metric_span_val = None
-
+        if not isValid(self.geometry_table):
+            return
         geom = self._geometry()
-        winglet = winglet_parameters(geom)
-        values = asdict(winglet)
-        spin_fields = tuple(
-            field
-            for field in _WINGLET_FIELDS
-            if not (winglet.match_wing_tangent and field.key in _TANGENT_ROOT_SWEEPS)
-        )
+        try:
+            winglet = winglet_parameters(geom)
+        except ValueError as exc:
+            self._api.show_status(f"Invalid winglet parameters: {exc}", "warning", 4000)
+            return
 
-        definitions: list[tuple[str, str]] = [("match_wing_tangent", "Match Tangent")]
-        for field in spin_fields:
-            definitions.append((field.key, field.label))
-            if field.key == "winglet_height":
-                definitions.append(("winglet_projected_metrics", ""))
+        h_proj, s_proj = compute_winglet_projected_dimensions(winglet)
+        geom_view: dict[str, Any] = {
+            **geom,
+            "match_wing_tangent": "true" if winglet.match_wing_tangent else "false",
+            "winglet_height": winglet.winglet_height,
+            "projected_height": h_proj,
+            "projected_span": s_proj,
+            "blend_radius": winglet.blend_radius,
+        }
+        le_fields = (
+            _LE_COMMON_FIELDS
+            if winglet.match_wing_tangent
+            else (_LE_ROOT_FIELD, *_LE_COMMON_FIELDS)
+        )
+        te_fields = (
+            _TE_COMMON_FIELDS
+            if winglet.match_wing_tangent
+            else (_TE_ROOT_FIELD, *_TE_COMMON_FIELDS)
+        )
 
         was_loading = self._loading
         self._loading = True
         try:
-            self.properties_table.setRowCount(len(definitions))
-            for row, (key, label) in enumerate(definitions):
-                item = QTableWidgetItem(label)
-                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                item.setData(Qt.ItemDataRole.UserRole, key)
-                self.properties_table.setItem(row, 0, item)
-
-            self._set_property_combo(
-                self.properties_table,
-                "match_wing_tangent",
-                "true" if winglet.match_wing_tangent else "false",
-                [
-                    ("true", "Yes (Continuous Tangent)"),
-                    ("false", "No (Manual Angle)"),
-                ],
-                self._on_match_wing_tangent_changed,
+            self.bind_parametric_properties(
+                self.geometry_table,
+                geom_view,
+                _GEOMETRY_FIELDS,
+                on_changed=self._on_parameter_changed,
+                api=self._api,
             )
-
-            for field in spin_fields:
-                self._set_property_spinbox(
-                    self.properties_table,
-                    field.key,
-                    values[field.key],
-                    min_val=field.min_val,
-                    max_val=field.max_val,
-                    step=field.step,
-                    decimals=field.decimals,
-                    suffix=field.suffix,
-                    target_data=geom,
-                    raw_callback=True,
-                    api=self._api,
-                    on_changed=lambda text, k=field.key: self._on_spinbox_changed(k, text),
-                )
-
-            self._create_winglet_metrics_row()
-            self._update_projected_display(winglet)
-            self._fit_table_height(self.properties_table, len(definitions))
+            self.bind_parametric_properties(
+                self.le_table,
+                geom,
+                le_fields,
+                on_changed=self._on_parameter_changed,
+                api=self._api,
+            )
+            self.bind_parametric_properties(
+                self.te_table,
+                geom,
+                te_fields,
+                on_changed=self._on_parameter_changed,
+                api=self._api,
+            )
+            self.bind_parametric_properties(
+                self.cant_toe_table,
+                geom,
+                _CANT_TOE_FIELDS,
+                on_changed=self._on_parameter_changed,
+                api=self._api,
+            )
+            self.bind_parametric_properties(
+                self.chord_table,
+                geom,
+                _CHORD_FIELDS,
+                on_changed=self._on_parameter_changed,
+                api=self._api,
+            )
         finally:
             self._loading = was_loading
-
-    def _create_winglet_metrics_row(self) -> None:
-        metrics_row = -1
-        for r in range(self.properties_table.rowCount()):
-            if self._property_key(self.properties_table, r) == "winglet_projected_metrics":
-                metrics_row = r
-                break
-        if metrics_row < 0:
-            return
-
-        height_widget = QFrame()
-        h_layout = QHBoxLayout(height_widget)
-        h_layout.setContentsMargins(6, 0, 6, 0)
-        h_layout.setSpacing(6)
-        h_layout.addWidget(QLabel("Height:"))
-        self.metric_height_val = QLabel("")
-        h_layout.addWidget(self.metric_height_val)
-        h_layout.addStretch()
-
-        span_widget = QFrame()
-        s_layout = QHBoxLayout(span_widget)
-        s_layout.setContentsMargins(6, 0, 6, 0)
-        s_layout.setSpacing(6)
-        s_layout.addWidget(QLabel("Span:"))
-        self.metric_span_val = QLabel("")
-        s_layout.addWidget(self.metric_span_val)
-        s_layout.addStretch()
-
-        val_item = QTableWidgetItem("")
-        val_item.setFlags(val_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        self.properties_table.setItem(metrics_row, 1, val_item)
-        self.properties_table.setCellWidget(metrics_row, 0, height_widget)
-        self.properties_table.setCellWidget(metrics_row, 1, span_widget)
-
-    def _update_projected_display(self, winglet: WingletParameters) -> None:
-        height_label = self.metric_height_val
-        span_label = self.metric_span_val
-        if (
-            height_label is None
-            or span_label is None
-            or not isValid(height_label)
-            or not isValid(span_label)
-        ):
-            return
-        from setuav_studio.units import get_unit_manager
-
-        um = get_unit_manager()
-        h_proj, s_proj = compute_winglet_projected_dimensions(winglet)
-        height_label.setText(um.format_value(h_proj, "length", 1))
-        span_label.setText(um.format_value(s_proj, "length", 1))
 
     def _update_general(self, row: int, column: int) -> None:
         if self._loading or column != 1:
@@ -393,26 +540,17 @@ class WingletEditor(PropertyTableMixin, QWidget):
         self._edit_component("Toggle winglet match wing tangent", change)
         self._load_properties()
 
-    def _on_spinbox_changed(self, key: str, text: object) -> None:
+    def _on_parameter_changed(self, key: str, value: Any, expression: str | None) -> None:
         if self._loading:
             return
-        field = _WINGLET_FIELD_MAP[key]
-        parsed = evaluate_table_cell_input(
-            text,
-            self._api,
-            cell=self._property_cell(self.properties_table, key),
-            label=field.label,
-            min_val=field.min_val,
-            max_val=field.max_val,
-        )
-        if parsed is None:
+        if key == "match_wing_tangent":
+            self._on_match_wing_tangent_changed(str(value))
             return
-        value, expression = parsed
         geom = self._geometry()
 
         def change() -> None:
-            geom[key] = value
+            geom[key] = float(value)
             set_expression(geom, key, expression)
 
-        self._edit_component(f"Change winglet {field.label}", change)
-        self._update_projected_display(winglet_parameters(geom))
+        self._edit_component(f"Change winglet {key}", change)
+        self._load_properties()

@@ -497,7 +497,39 @@ class AeroSandboxGeometryMixin:
             return None
         mirror = bool(geometry.get("mirror", False))
         frames = self._lifting_surface_frames(comp, comp_by_id)
-        station_raw = self._lifting_surface_stations(profiles, geometry, frames)
+
+        # Include inboard root transition stations (straight / continue_wing / fairing) when present.
+        effective_profiles = list(profiles)
+        wing_id = str(comp.get("id") or "")
+        fairing = next(
+            (
+                other
+                for other in comp_by_id.values()
+                if isinstance(other, dict)
+                and other.get("type") == "org.setuav.core:root-fairing"
+                and str(other.get("attach_to") or "") == wing_id
+            ),
+            None,
+        )
+        if fairing is not None:
+            from plugins.geometry.engine.lifting_surface_root_fairing import (
+                compute_root_transition_stations,
+                resolve_parent_body,
+            )
+
+            parent_body = resolve_parent_body(comp, comp_by_id)
+            inboard = compute_root_transition_stations(
+                comp,
+                profiles,
+                fairing,
+                parent_body=parent_body,
+                twist_location=float(geometry.get("twist_location", 0.25)),
+            )
+            if len(inboard) >= 2:
+                # Drop trailing duplicate of profiles[0] and keep clean monotonic inboard stations.
+                effective_profiles = [*inboard[:-1], *profiles]
+
+        station_raw = self._lifting_surface_stations(effective_profiles, geometry, frames)
         if len(station_raw) < 2:
             return None
 
