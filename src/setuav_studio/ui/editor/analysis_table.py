@@ -19,6 +19,7 @@ from setuav_studio.api import StudioEvents
 from setuav_studio.solver.results import SolverResult, TableDefinition
 from setuav_studio.ui.style.icons import get_icon, set_label_icon
 from setuav_studio.ui.widget.table import PropertyTableMixin
+from setuav_studio.units import get_unit_manager
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -172,8 +173,10 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
         # 2. Columns summary
         col_fields = [(c.key, c.header_text(use_display_units=True)) for c in table.columns]
         self._configure_property_table(self.columns_table, col_fields)
+        um = get_unit_manager()
         for c in table.columns:
-            val_text = f"Unit: {c.unit or '—'}"
+            active_unit = um.get_unit_symbol(c.quantity_id) if c.quantity_id else c.unit
+            val_text = f"Unit: {active_unit or '—'}"
             if c.quantity_id:
                 val_text += f" ({c.quantity_id})"
             self._set_property_value(self.columns_table, c.key, val_text, editable=False)

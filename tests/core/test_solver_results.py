@@ -335,6 +335,62 @@ def test_solver_config_editor_refreshes_summary_units_when_units_change() -> Non
         units.units_changed.emit()
 
 
+def test_analysis_table_and_plot_editors_reflect_active_display_units() -> None:
+    from PySide6.QtWidgets import QComboBox
+
+    from setuav_studio.ui.editor.analysis_plot import AnalysisPlotPropertyEditor
+    from setuav_studio.ui.editor.analysis_table import AnalysisTablePropertyEditor
+    from setuav_studio.units import get_unit_manager
+
+    units = get_unit_manager()
+    units.set_active_preset("si")
+    try:
+        studio_api = StudioAPI()
+        studio_api._host.set_project(ProjectDocument(Path("at.json"), "json", {"components": []}))
+        config = SolverConfig(solver_id="org.setuav.aero", name="Sweep")
+        studio_api.add_solver_config(config)
+        result = SolverResult(
+            solver_id="org.setuav.aero",
+            config=config,
+            status=SolverStatus.COMPLETED,
+            tables={
+                "t1": TableDefinition(
+                    id="t1",
+                    title="Velocity Sweep",
+                    columns=[
+                        TableColumn(key="v", label="Airspeed", unit="m/s"),
+                        TableColumn(key="cl", label="CL"),
+                    ],
+                    data={"v": [15.0, 20.0], "cl": [0.5, 0.3]},
+                )
+            },
+        )
+        result.add_plot("p1", "t1", x_column="v", y_columns=["cl"], title="CL vs V")
+        studio_api.add_solver_result(result)
+
+        table_ed = AnalysisTablePropertyEditor(
+            studio_api, {"result_id": result.id, "table_id": "t1"}
+        )
+        plot_ed = AnalysisPlotPropertyEditor(studio_api, {"result_id": result.id, "plot_id": "p1"})
+
+        units.set_display_unit("velocity", "kts")
+        units.units_changed.emit()
+
+        val_item = table_ed.columns_table.item(0, 1)
+        assert val_item is not None
+        assert val_item.text() == "Unit: kts (velocity)"
+
+        x_combo = plot_ed.axes_table.cellWidget(0, 1)
+        assert isinstance(x_combo, QComboBox)
+        assert x_combo.currentText() == "Airspeed [kts]"
+
+        table_ed.deleteLater()
+        plot_ed.deleteLater()
+    finally:
+        units.set_active_preset("si")
+        units.units_changed.emit()
+
+
 def test_result_panel_and_child_views() -> None:
     studio_api = StudioAPI()
     config = SolverConfig(solver_id="org.setuav.aero", name="Case A")
