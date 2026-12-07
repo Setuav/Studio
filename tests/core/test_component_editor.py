@@ -817,6 +817,61 @@ class TestComponentEditor(unittest.TestCase):
             get_expression(comp["parameters"]["sections"][1], "chord"), "=wing_1.span / 2"
         )
 
+    def test_properties_panel_clears_selected_envelope_on_deselect_and_non_component(self) -> None:
+        from PySide6.QtWidgets import QTabWidget
+
+        from setuav_studio.ui.panels.properties import PropertiesPanel
+
+        class _ViewportStub:
+            def __init__(self) -> None:
+                self.envelope_id: str | None = None
+                self.cg_id: str | None = None
+
+            def set_selected_envelope(self, comp_id: str | None) -> None:
+                self.envelope_id = comp_id
+
+            def set_selected_cg(self, comp_id: str | None) -> None:
+                self.cg_id = comp_id
+
+            def get_object(self, _comp_id: str) -> None:
+                return None
+
+        api = StudioAPI()
+        viewport = _ViewportStub()
+        api._host.bind_viewport(viewport)
+        doc = ProjectDocument(
+            path=Path("/tmp/test-envelope-clear.json"),
+            kind="json",
+            data={
+                "parameters": {"span": 1000.0},
+                "components": [
+                    {"id": "c1", "type": "test:comp", "name": "C", "parameters": {}},
+                ],
+            },
+        )
+        api._host.set_project(doc)
+        api.register_component_editor("test:comp", lambda c: BaseComponentEditor(api, c))
+        panel = PropertiesPanel(api)
+        self.addCleanup(panel.deleteLater)
+
+        comp = doc.get_component("c1")
+        assert comp is not None
+        api.set_selection(comp)
+        tabs = panel._current_widget
+        assert isinstance(tabs, QTabWidget)
+        tabs.setCurrentIndex(2)  # Envelope tab
+        self.assertEqual(viewport.envelope_id, "c1")
+
+        # Selecting a non-component (parameter) must clear the envelope highlight.
+        api.set_selection({"kind": "parameter", "id": "param_span", "key": "span", "value": 1000.0})
+        self.assertIsNone(viewport.envelope_id)
+
+        # Returning to the component restores the Envelope tab; clearing selection clears it.
+        api.set_selection(comp)
+        self.assertEqual(viewport.envelope_id, "c1")
+        api.set_selection(None)
+        self.assertIsNone(viewport.envelope_id)
+
 
 if __name__ == "__main__":
     unittest.main()

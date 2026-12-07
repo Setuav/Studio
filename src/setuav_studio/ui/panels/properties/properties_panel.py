@@ -82,6 +82,7 @@ class PropertiesPanel(QWidget):
             self._current_selection_key = None
             self._current_component = None
             self._active_component_id = None
+            self._clear_selected_envelope()
             self._clear_selected_cg()
             self._replace_widget(self._message("Select a component, parameter, or constraint"))
             return
@@ -145,6 +146,7 @@ class PropertiesPanel(QWidget):
 
         # Non-component selections (parameter, constraint, analysis, solver)
         self._active_component_id = None
+        self._clear_selected_envelope()
         self._clear_selected_cg()
 
         editor = self._api.create_component_editor(live_selection)
