@@ -8,7 +8,6 @@ objects organised by layers.  Plugins should never touch the underlying
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Sequence
 from typing import Any, Literal, Protocol
 
@@ -44,9 +43,6 @@ from .primitives import (
 from .scene_object import SceneObject
 from .types import EnvelopeWireGeometry
 from .widget import OpenGLViewer
-
-logger = logging.getLogger(__name__)
-
 
 _SETTING_PREFIX = "studio_viewport"
 _SETTING_ORTHO = f"{_SETTING_PREFIX}_orthographic"
