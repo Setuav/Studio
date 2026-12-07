@@ -322,7 +322,12 @@ def test_plugin_missing_disabled_and_cyclic_dependencies_are_isolated() -> None:
     assert "Missing required plugin" in by_src["org.test.missing"]
 
 
-def test_bundled_plugins_discover_in_dependency_order_and_protect_deactivate() -> None:
+def test_bundled_plugins_discover_in_dependency_order_and_protect_deactivate(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("setuav_studio.plugin.manager.metadata.entry_points", lambda **_: ())
+    monkeypatch.setattr("setuav_studio.plugin.manager.get_user_plugins_dir", lambda: tmp_path)
     api = StudioAPI()
     manager = PluginManager(api)
     issues = manager.discover()
