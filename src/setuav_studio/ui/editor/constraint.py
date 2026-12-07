@@ -376,7 +376,9 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
 
         if key == "name":
             clean_name = val_text.strip()
-            if clean_name and clean_name != c.get("name"):
+            if not clean_name:
+                self._load_data()
+            elif clean_name != c.get("name"):
 
                 def _apply() -> None:
                     c["name"] = clean_name

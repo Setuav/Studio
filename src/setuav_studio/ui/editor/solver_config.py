@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api import StudioEvents
 from setuav_studio.model.expression import set_expression
+from setuav_studio.solver.base import SolverConfig
 from setuav_studio.ui.style.icons import get_icon, set_label_icon
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
@@ -24,7 +25,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from setuav_studio.api import ParameterField, StudioAPI
-    from setuav_studio.solver.base import SolverConfig
     from setuav_studio.solver.results import SolverResult
 
 
@@ -166,7 +166,7 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         if self._result_id:
             res = self._api.get_solver_result(self._result_id)
             if res is not None:
-                return res.config
+                return SolverConfig.from_dict(res.config.to_dict())
         if self._api.project is None or not self._config_id:
             return None
         return self._api.project.get_solver_config(self._config_id)
@@ -265,9 +265,13 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         if config is None:
             return
 
-        if key == "name" and val_text.strip():
-            config.name = val_text.strip()
-            self._api.add_solver_config(config)
+        if key == "name":
+            clean_name = val_text.strip()
+            if not clean_name:
+                self._load_data()
+            elif clean_name != config.name:
+                config.name = clean_name
+                self._api.add_solver_config(config)
 
     def _parameter_fields(self, config: SolverConfig) -> Sequence[ParameterField]:
         solver_cls = self._api.get_solver_class(config.solver_id)

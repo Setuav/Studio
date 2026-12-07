@@ -296,6 +296,8 @@ def test_solver_config_property_editor(tmp_path: Path) -> None:
     assert cfg is not None and cfg.name == "Aero Run 2"
     studio_api.undo()
     assert name_item.text() == "Aero Run 1"
+    name_item.setText("   ")
+    assert name_item.text() == "Aero Run 1"
     editor.deleteLater()
 
 

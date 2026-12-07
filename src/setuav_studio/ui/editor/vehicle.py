@@ -65,7 +65,8 @@ class VehicleSummaryEditor(PropertyTableMixin, QWidget):
 
     def _load(self) -> None:
         project = self._api.project
-        assert project is not None
+        if project is None:
+            return
         components = project.data["components"]
         mass = resolve_aircraft_mass_properties(components)
         self._set_property_value(
