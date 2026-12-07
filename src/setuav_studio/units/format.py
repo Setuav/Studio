@@ -20,12 +20,10 @@ def format_engineering_value(val: Any, decimals: int | None = 2) -> str:
 
     effective_decimals = 2 if decimals is None else decimals
     rounded = round(f_val, effective_decimals)
-    if abs(rounded) < 1e-12:
+    if rounded == 0.0:
         return "0" if effective_decimals == 0 else "0.0"
     if effective_decimals == 0:
         return str(int(rounded))
-    if abs(rounded - int(rounded)) < 1e-9:
-        return f"{rounded:.1f}"
     formatted = f"{rounded:.{effective_decimals}f}".rstrip("0")
     if formatted.endswith("."):
         formatted += "0"
