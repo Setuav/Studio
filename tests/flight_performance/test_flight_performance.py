@@ -186,6 +186,10 @@ class LevelFlightComputationTests(unittest.TestCase):
         self.assertEqual(sweep[-1], 11.5)
         with self.assertRaisesRegex(ValueError, "Velocity sweep is empty"):
             velocity_sweep(v_min=5.0, v_max=12.0, v_step=1.0, minimum_speed=13.0)
+        with self.assertRaisesRegex(ValueError, "Speed step must be positive"):
+            velocity_sweep(v_min=5.0, v_max=12.0, v_step=0.0, minimum_speed=8.5)
+        with self.assertRaisesRegex(ValueError, "Speed step must be positive"):
+            velocity_sweep(v_min=5.0, v_max=12.0, v_step=-1.0, minimum_speed=8.5)
 
     def test_envelope_with_powertrain(self) -> None:
         velocities = np.arange(9.0, 30.0, 1.0)

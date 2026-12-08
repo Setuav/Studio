@@ -267,6 +267,8 @@ def velocity_sweep(
     *, v_min: float, v_max: float, v_step: float, minimum_speed: float
 ) -> np.ndarray:
     """Return the swept velocities from ``max(v_min, minimum_speed)`` to ``v_max``."""
+    if v_step <= 0.0:
+        raise ValueError(f"Speed step must be positive (got {v_step:g} m/s).")
     start = max(v_min, minimum_speed)
     if start >= v_max:
         raise ValueError(
