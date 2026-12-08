@@ -1209,8 +1209,6 @@ class OpenGLViewer(QOpenGLWidget):
         highlight_values = self._build_highlight_vertices()
         ring_values = []
         if self._section_selection is not None:
-            from setuav_studio.ui.style.theme import chart_color
-
             component_id, segment_index, section_index = self._section_selection
             wire_col: tuple[float, float, float]
             if isinstance(self._section_color, str):

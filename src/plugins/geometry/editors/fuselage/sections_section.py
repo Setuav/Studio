@@ -56,7 +56,6 @@ class SectionsSectionMixin(FuselageEditorHost):
         self.inspect_section_button = self._action_button(
             "mdi6.eye-outline", "Inspect & Edit 2D Cross-Section...", self._inspect_section
         )
-        set_native_button(self.inspect_section_button, "mdi6.eye-outline")
         self.add_section_button = self._action_button("add", "Add section", self._add_section)
         self.duplicate_section_button = self._action_button(
             "instance", "Duplicate section", self._duplicate_section
@@ -303,7 +302,7 @@ class SectionsSectionMixin(FuselageEditorHost):
             parent=self,
         )
         if dlg.exec():
-            self._load_component()
+            self._load_component(preserve_selection=True)
 
     @classmethod
     def _new_section(

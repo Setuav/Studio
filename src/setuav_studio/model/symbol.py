@@ -173,8 +173,6 @@ def get_available_symbols_metadata(  # noqa: C901
     raw_params = p_dict.get("parameters", {})
     for k, v in raw_params.items():
         curr_val = context.get(k, v)
-        if hasattr(curr_val, "unwrap"):
-            curr_val = curr_val.unwrap()
         quantity = ""
         unit = ""
         if isinstance(v, dict):
@@ -200,6 +198,20 @@ def get_available_symbols_metadata(  # noqa: C901
     # 2. Components and their properties
     symbol_map = build_component_symbol_map(p_dict)
     components = p_dict.get("components", [])
+    models_by_id: dict[str, Component] = {}
+    if isinstance(components, list):
+        for built_model in build_component_models(components, api):
+            if built_model.id:
+                models_by_id[built_model.id.replace("-", "_")] = built_model
+
+    _indexed_kinds = frozenset({"profile", "section", "station", "segment"})
+
+    def _property_expression(sym: str, prop_key: str) -> str:
+        kind, index, subprop = [*prop_key.split("_", 2), "", ""][:3]
+        if kind in _indexed_kinds and index.isdigit() and subprop:
+            return f"{sym}.{kind}_{index}.{subprop}"
+        return f"{sym}.{prop_key}"
+
     if isinstance(components, list):
         for comp in components:
             if not isinstance(comp, dict):
@@ -212,8 +224,9 @@ def get_available_symbols_metadata(  # noqa: C901
             target_raw = str(comp.get("attach_to") or "")
             is_subpart = api is not None and comp.get("type") in api.subpart_types
             parent_id = target_raw.replace("-", "_") if target_raw and is_subpart else None
-            proxy_or_model = context.get(cid)
-            model = getattr(proxy_or_model, "_target", proxy_or_model)
+            model: Any = models_by_id.get(cid)
+            if model is None:
+                model = context.get(cid)
 
             props: list[dict[str, Any]] = []
             seen_props: set[str] = set()
@@ -226,7 +239,7 @@ def get_available_symbols_metadata(  # noqa: C901
                             {
                                 "key": pkey,
                                 "value": pval,
-                                "expression": f"{symbol}.{pkey}",
+                                "expression": _property_expression(symbol, pkey),
                             }
                         )
                         seen_props.add(pkey)
@@ -288,6 +301,13 @@ def get_available_symbols_metadata(  # noqa: C901
                                 }
                             )
 
+            child_aliases: list[str] = []
+            if parent_id and parent_id in models_by_id:
+                parent_model = models_by_id[parent_id]
+                for alias, child_model in parent_model.children.items():
+                    if getattr(child_model, "id", None) == raw_id and alias.isidentifier():
+                        child_aliases.append(alias)
+
             components_list.append(
                 {
                     "id": cid,
@@ -296,6 +316,7 @@ def get_available_symbols_metadata(  # noqa: C901
                     "name": cname,
                     "type": comp.get("type", ""),
                     "parent_id": parent_id,
+                    "child_aliases": child_aliases,
                     "properties": props,
                 }
             )

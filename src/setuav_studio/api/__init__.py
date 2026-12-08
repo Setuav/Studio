@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from setuav_studio.model.component import Component
 from setuav_studio.plugin.plugin import StudioPlugin
+from setuav_studio.ui.dialog.problems import Problem
 
 from .api import StudioAPI, UnsubscribeCallable
 from .contributions import (
@@ -43,6 +44,7 @@ __all__ = [
     "ComponentTypeContribution",
     "PanelContribution",
     "ParameterField",
+    "Problem",
     "ProjectTreeNodeContribution",
     "ProjectTreeProvider",
     "SettingsPageContribution",

@@ -113,7 +113,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_ROOT_FAIRING_TYPE,
-                name="Root Fairing",
+                name="Root Extension",
                 icon="geometry_add_root_fairing",
                 model=RootFairingModel,
                 editor=lambda component: RootFairingEditor(api, component),
@@ -236,14 +236,27 @@ def _describe_control_surface(component: dict[str, Any]) -> str:
 
 
 def _describe_root_fairing(component: dict[str, Any]) -> str:
-    kind = str(component["parameters"]["geometry"].get("type", "blend"))
-    label = "Carry-Through" if kind == "carry_through" else "Blend"
-    return f"Root Fairing ({label})"
+    from .engine.lifting_surface_root_fairing import normalize_root_fairing_type
+
+    try:
+        kind = normalize_root_fairing_type(
+            component["parameters"]["geometry"].get("type", "fairing")
+        )
+    except ValueError:
+        kind = "fairing"
+    labels = {
+        "straight": "Straight",
+        "continue_wing": "Continuous",
+        "fairing": "Blend",
+    }
+    return f"Root Extension ({labels[kind]})"
 
 
 def _describe_winglet(component: dict[str, Any]) -> str:
+    from setuav_studio.units import get_unit_manager
+
     height = float(component["parameters"]["geometry"].get("winglet_height", 0.0))
-    return f"Winglet ({height:.0f} mm)"
+    return f"Winglet ({get_unit_manager().format_value(height, 'length', 0)})"
 
 
 def _describe_boom(component: dict[str, Any]) -> str:
@@ -316,11 +329,18 @@ def _sync_lifting_surface_envelope(
     components: Mapping[str, dict[str, Any]],
 ) -> None:
     from .engine.envelope import sync_component_envelope
+    from .engine.lifting_surface_root_fairing import resolve_parent_body
 
     wing_id = str(surface["id"])
     root_fairing = _child_wing_subpart(wing_id, components, _ROOT_FAIRING_TYPE)
     winglet = _child_wing_subpart(wing_id, components, _WINGLET_TYPE)
-    sync_component_envelope(surface, root_fairing=root_fairing, winglet=winglet)
+    body = resolve_parent_body(surface, components)
+    sync_component_envelope(
+        surface,
+        root_fairing=root_fairing,
+        winglet=winglet,
+        parent_body=dict(body) if body is not None else None,
+    )
 
 
 def _derive_lifting_surface(
@@ -354,8 +374,9 @@ def _derive_control_surface(
 
     surface = components.get(str(component.get("attach_to")))
     if surface is not None and surface.get("type") == _LIFTING_SURFACE_TYPE:
-        semi_span, root_chord, _tip_chord, _area = surface_span_info(
-            surface["parameters"]["geometry"]["profiles"]
+        profiles = surface["parameters"]["geometry"]["profiles"]
+        semi_span, root_chord, _tip_chord, _area = surface_span_info(profiles)
+        sync_sizing_values(
+            component["parameters"]["geometry"], semi_span, root_chord, profiles=profiles
         )
-        sync_sizing_values(component["parameters"]["geometry"], semi_span, root_chord)
     _derive_envelope(component, components)

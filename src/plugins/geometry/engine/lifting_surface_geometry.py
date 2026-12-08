@@ -34,6 +34,8 @@ def build_lifting_surface_geometry(
     *,
     root_fairing: dict[str, Any] | None = None,
     winglet: dict[str, Any] | None = None,
+    parent_body: dict[str, Any] | None = None,
+    wing_world_matrix: Matrix4 | None = None,
 ) -> tuple[LoftGeometry, ...]:
     """Generate loft geometries for a lifting surface and its attached subparts."""
     parameters = component.get("parameters")
@@ -67,6 +69,8 @@ def build_lifting_surface_geometry(
             component,
             profiles,
             root_fairing,
+            parent_body=parent_body,
+            wing_world_matrix=wing_world_matrix,
             twist_location=twist_location,
             te_thickness=te_thickness,
             thickness_scale=thickness_scale,

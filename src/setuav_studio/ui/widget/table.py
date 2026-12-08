@@ -20,6 +20,7 @@ via class attributes instead of reimplementing table plumbing:
 from __future__ import annotations
 
 import math
+import re
 import weakref
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
@@ -432,8 +433,6 @@ class FocusAwareLineEdit(QLineEdit):
         text = self.text()
         cursor_pos = self.cursorPosition()
         left_text = text[:cursor_pos]
-        import re
-
         match = re.search(r"([A-Za-z_][A-Za-z_0-9\.\-]*)$", left_text)
         if not match:
             return "", cursor_pos, cursor_pos
@@ -1316,7 +1315,8 @@ class PropertyTableMixin:
         field gives ``(key, None, None)``. The cells show the formulas stored in
         ``target_data['_expressions']``.
         """
-        if table.rowCount() != len(fields):
+        current_keys = [self._property_key(table, r) for r in range(table.rowCount())]
+        if current_keys != [f.key for f in fields]:
             self._configure_property_table(table, [(f.key, f.label) for f in fields])
 
         resolved_api = api or getattr(self, "_api", None)
@@ -1342,7 +1342,7 @@ class PropertyTableMixin:
             table,
             key,
             value if isinstance(value, (int, float, str)) else str(value or ""),
-            decimals=decimals or 2,
+            decimals=2 if decimals is None else decimals,
             quantity=quantity,
             unit=unit,
             target_data=target_data,

@@ -236,9 +236,10 @@ class BoomTests(unittest.TestCase):
 
             def geom_keys() -> list[str]:
                 keys: list[str] = []
-                for r in range(editor.geometry_table.rowCount()):
-                    if (item := editor.geometry_table.item(r, 0)) is not None:
-                        keys.append(str(item.data(Qt.ItemDataRole.UserRole)))
+                for tbl in editor.property_tables:
+                    for r in range(tbl.rowCount()):
+                        if (item := tbl.item(r, 0)) is not None:
+                            keys.append(str(item.data(Qt.ItemDataRole.UserRole)))
                 return keys
 
             self.assertIn("diameter", geom_keys())
@@ -248,18 +249,18 @@ class BoomTests(unittest.TestCase):
 
             length_cell = cell_widget(editor.geometry_table, 1, 1, ExpressionPropertyCell)
             length_cell.setText("= 500 + 200")
-            editor._on_field_changed("length", "= 500 + 200")
+            editor._on_parameter_changed("length", 700.0, "= 500 + 200")
             self.assertAlmostEqual(boom["parameters"]["geometry"]["length"], 700.0)
             self.assertEqual(
                 get_expression(boom["parameters"]["geometry"], "length"), "= 500 + 200"
             )
 
             # Forward extension > length is rejected with a warning.
-            editor._on_field_changed("forward_extension", "850")
+            editor._on_parameter_changed("forward_extension", 850.0, None)
             self.assertAlmostEqual(boom["parameters"]["geometry"]["forward_extension"], 0.0)
             self.assertTrue(any(level == "warning" for _, level, _ in statuses))
 
-            editor._on_construction_changed("lofted")
+            editor._on_parameter_changed("construction", "lofted", None)
             self.assertIn("root_diameter", geom_keys())
             self.assertIn("tip_diameter", geom_keys())
             self.assertNotIn("diameter", geom_keys())

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import dataclasses
 import weakref
-from collections.abc import Callable, Generator, Iterable
-from contextlib import contextmanager
+from collections.abc import Callable, Generator, Iterable, Sequence
+from contextlib import contextmanager, suppress
 from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
@@ -14,6 +14,7 @@ from PySide6.QtGui import QIcon, QUndoStack
 from PySide6.QtWidgets import QWidget
 
 from setuav_studio.project import ProjectDocument
+from setuav_studio.ui.dialog.problems import Problem
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.utilities.listeners import dispatch_listeners
 
@@ -107,6 +108,8 @@ class StudioAPI:
         self._status_handler: Callable[[str, str, int], None] | None = None
         self._pending_status: list[tuple[str, str, int]] = []
         self._progress_handler: Callable[[int, int, str], None] | None = None
+        self._plugin_problems: dict[str, list[Problem]] = {}
+        self._problems_changed_handler: Callable[[], Any] | None = None
         self._project_listeners: list[Callable[[ProjectDocument], None]] = []
         self._solver_icons: dict[str, str] = {}
         self._project_content_listeners: list[Callable[[ProjectDocument], None]] = []
@@ -283,14 +286,9 @@ class StudioAPI:
 
         def _disconnect() -> None:
             o = owner_ref()
-            if o is not None:
-                import contextlib
-
-                import shiboken6
-
-                if shiboken6.isValid(o):
-                    with contextlib.suppress(RuntimeError, TypeError):
-                        o.destroyed.disconnect(_on_destroyed)
+            if o is not None and shiboken6.isValid(o):
+                with suppress(RuntimeError, TypeError):
+                    o.destroyed.disconnect(_on_destroyed)
 
         self._destroyed_hooks[key] = _disconnect
 
@@ -454,8 +452,7 @@ class StudioAPI:
     def component_color(self, component_id: str) -> str:
         """The ``#RRGGBB`` color component ``component_id`` is drawn in.
 
-        A component without a color of its own is drawn in the default gray, and an
-        instance in its source's color.
+        A component without a color of its own is drawn in the default gray.
         """
         from setuav_studio.model.appearance import component_color
 
@@ -759,6 +756,27 @@ class StudioAPI:
         self._show_expression_diagnostics()
         return diagnostics
 
+    def set_problems(self, source_id: str, problems: Sequence[Problem]) -> None:
+        """Replace the active problems reported by ``source_id`` in the Problems center."""
+        items = list(problems)
+        if items:
+            self._plugin_problems[source_id] = items
+        else:
+            self._plugin_problems.pop(source_id, None)
+        if self._problems_changed_handler is not None:
+            self._problems_changed_handler()
+
+    def clear_problems(self, source_id: str) -> None:
+        """Clear any problems previously reported by ``source_id``."""
+        self.set_problems(source_id, ())
+
+    def plugin_problems(self) -> list[Problem]:
+        """Return all problems currently reported by plugins."""
+        result: list[Problem] = []
+        for items in self._plugin_problems.values():
+            result.extend(items)
+        return result
+
     def register_solver(self, solver_id: str, solver_cls: Any, icon: str | None = None) -> None:
         """Register a solver class by solver ID.
 
@@ -960,8 +978,6 @@ class StudioAPI:
         force_notify: bool = False,
     ) -> None:
         if clean is None:
-            import shiboken6
-
             clean = self._undo_stack.isClean() if shiboken6.isValid(self._undo_stack) else True
         modified = (not clean) or self._dirty_outside_undo
         if self._project is not None:

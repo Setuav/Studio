@@ -125,6 +125,14 @@ class UnitDisplayTests(unittest.TestCase):
         column = ParameterField(key="x", unit="mm", decimals=1)
         self.assertEqual(_format_table_cell_value(255.0, column), "0.255")
 
+    def test_winglet_description_uses_active_length_unit(self) -> None:
+        from plugins.geometry.plugin import _describe_winglet
+
+        winglet = {"parameters": {"geometry": {"winglet_height": 130.0}}}
+        self.assertEqual(_describe_winglet(winglet), "Winglet (0.13 m)")
+        get_unit_manager().set_display_unit("length", "mm")
+        self.assertEqual(_describe_winglet(winglet), "Winglet (130 mm)")
+
     def test_geometry_editors_subscribe_and_clean_up_units_event(self) -> None:
         from PySide6.QtWidgets import QApplication
 

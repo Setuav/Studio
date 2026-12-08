@@ -32,7 +32,7 @@ class GeneralSectionMixin(LiftingSurfaceEditorHost):
             self.general_table,
             "mirror",
             is_mirror,
-            [("false", "Single (No Mirror)"), ("true", "Bilateral (Mirror XZ)")],
+            [("false", "Single"), ("true", "Bilateral")],
             lambda val: self._update_mirror(val == "true"),
         )
 

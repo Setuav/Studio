@@ -32,6 +32,7 @@ from setuav_studio.model.expression import (
     normalize_equation_input,
     set_expression,
 )
+from setuav_studio.model.symbol import build_component_symbol_map
 from setuav_studio.ui.style.icons import get_icon, set_label_icon
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.ui.widget.table import (
@@ -80,10 +81,9 @@ class _TableCellAssistantAdapter:
     def set_expression(self, expr: str) -> None:
         if isValid(self._edit):
             self._edit.setText(expr)
-        if self._table is not None:
+        if self._table is not None and isValid(self._table):
             item = self._table.item(self._row, self._col)
             if item is not None:
-                item.setData(Qt.ItemDataRole.UserRole, expr)
                 item.setText(expr)
 
     def get_label(self) -> str:
@@ -128,7 +128,17 @@ class TableExpressionDelegate(QStyledItemDelegate):
         # column and read-only columns are created without ItemIsEditable.
         col_field = self._tf.columns[index.column() - 1]
         line_edit = FocusAwareLineEdit(parent, api=self._api)
-        table_widget = parent if isinstance(parent, QTableWidget) else None
+        parent_owner = self.parent()
+        grandparent = parent.parentWidget()
+        table_widget = (
+            parent
+            if isinstance(parent, QTableWidget)
+            else (
+                parent_owner
+                if isinstance(parent_owner, QTableWidget)
+                else (grandparent if isinstance(grandparent, QTableWidget) else None)
+            )
+        )
 
         adapter = _TableCellAssistantAdapter(
             line_edit,
@@ -155,7 +165,12 @@ class TableExpressionDelegate(QStyledItemDelegate):
         if isinstance(editor, QLineEdit):
             raw = index.data(Qt.ItemDataRole.UserRole)
             if raw is not None and ExpressionEvaluator.is_expression(str(raw)):
-                editor.setText(str(raw))
+                expr_text = str(raw)
+                if self._api is not None and self._api.project is not None:
+                    expr_text = build_component_symbol_map(self._api.project.data).to_display(
+                        expr_text
+                    )
+                editor.setText(expr_text)
             else:
                 editor.setText(str(index.data(Qt.ItemDataRole.DisplayRole) or ""))
 
@@ -490,7 +505,12 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
                     # The delegate edits the formula when the cell has one.
                     cell_item.setData(Qt.ItemDataRole.UserRole, formula or val)
                     if formula:
-                        cell_item.setToolTip(f"Formula: {formula}\nCalculated: {display_text}")
+                        disp_formula = (
+                            build_component_symbol_map(self._api.project.data).to_display(formula)
+                            if self._api is not None and self._api.project is not None
+                            else formula
+                        )
+                        cell_item.setToolTip(f"Formula: {disp_formula}\nCalculated: {display_text}")
                     if col_field.field_type in (float, int):
                         cell_item.setTextAlignment(
                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
@@ -581,15 +601,20 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         if col_field.field_type in (float, int):
             quantity = _column_quantity(col_field)
             is_formula = ExpressionEvaluator.is_expression(raw_text)
+            eval_input = (
+                build_component_symbol_map(self._api.project.data).to_storage(raw_text)
+                if is_formula and self._api is not None and self._api.project is not None
+                else raw_text
+            )
             if quantity and not is_formula:
                 parsed = evaluate_table_cell_input(
-                    raw_text,
+                    eval_input,
                     self._api,
                     label=f"{tf.label} {col_field.label}",
                 )
             else:
                 parsed = evaluate_table_cell_input(
-                    raw_text,
+                    eval_input,
                     self._api,
                     label=f"{tf.label} {col_field.label}",
                     min_val=col_field.min_value,
@@ -730,14 +755,15 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             return
 
         key = self._property_key(self.general_table, row)
+        if key != "name":
+            return
         val_text = self._property_text(self.general_table, row)
+        if val_text == self._committed_name:
+            return
 
         def apply_edit() -> None:
-            if key == "name":
-                self._component["name"] = val_text
-            elif key == "mass":
-                num = self._parse_number(val_text) or 0.0
-                self._component["mass"] = num
+            self._component["name"] = val_text
+            self._committed_name = val_text
 
         self._api.edit_component(
             self._component,
@@ -760,6 +786,6 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         key = self._property_key(self.parameters_table, row)
         field = next((f for f in self._scalar_fields if f.key == key), None)
         item = self.parameters_table.item(row, column)
-        if field is None or field.readonly or item is None or not item.text():
+        if field is None or field.readonly or item is None:
             return
         self._on_param_changed(key, item.text(), None)

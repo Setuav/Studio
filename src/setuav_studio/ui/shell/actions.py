@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING
 
 import shiboken6
@@ -18,8 +17,6 @@ if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
     from setuav_studio.plugin import PluginManager
     from setuav_studio.ui.shell.window import MainWindow
-
-logger = logging.getLogger(__name__)
 
 
 class ActionManager:

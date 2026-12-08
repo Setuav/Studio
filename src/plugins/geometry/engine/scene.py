@@ -242,6 +242,8 @@ def _invoke_geometry_provider(
     *,
     root_fairing: dict[str, Any] | None = None,
     winglet: dict[str, Any] | None = None,
+    parent_body: dict[str, Any] | None = None,
+    wing_world_matrix: Matrix4 | None = None,
 ) -> tuple[LoftGeometry, ...]:
     if provider is build_lifting_surface_geometry:
         return build_lifting_surface_geometry(
@@ -249,6 +251,8 @@ def _invoke_geometry_provider(
             controls,
             root_fairing=root_fairing,
             winglet=winglet,
+            parent_body=parent_body,
+            wing_world_matrix=wing_world_matrix,
         )
     return provider(item, controls)
 
@@ -270,12 +274,21 @@ def _append_component_geometry(
     if provider is None:
         return ()
     matrix = world_matrix(item_id)
+    parent_body: dict[str, Any] | None = None
+    if component_type == _LIFTING_SURFACE_TYPE:
+        from .lifting_surface_root_fairing import resolve_parent_body
+
+        resolved = resolve_parent_body(item, items)
+        if isinstance(resolved, dict):
+            parent_body = resolved
     source_lofts = _invoke_geometry_provider(
         provider,
         item,
         controls,
         root_fairing=root_fairing,
         winglet=winglet,
+        parent_body=parent_body,
+        wing_world_matrix=matrix if component_type == _LIFTING_SURFACE_TYPE else None,
     )
     lofts.extend(_transform_loft(loft, matrix, item_id, item_id, item_id) for loft in source_lofts)
     if component_type in _BILATERAL_TYPES and _is_bilateral(item):
@@ -502,12 +515,23 @@ def _append_mirrored_geometry(
     winglet: dict[str, Any] | None = None,
 ) -> None:
     mirrored_matrix = _mirrored_world_matrix(item, world_matrix, items)
+    parent_body: dict[str, Any] | None = None
+    if item.get("type") == _LIFTING_SURFACE_TYPE:
+        from .lifting_surface_root_fairing import resolve_parent_body
+
+        resolved = resolve_parent_body(item, items)
+        if isinstance(resolved, dict):
+            parent_body = resolved
     mirrored_lofts = _invoke_geometry_provider(
         provider,
         item,
         _mirrored_controls(controls),
         root_fairing=root_fairing,
         winglet=winglet,
+        parent_body=parent_body,
+        wing_world_matrix=world_matrix(item_id)
+        if item.get("type") == _LIFTING_SURFACE_TYPE
+        else None,
     )
     lofts.extend(
         _transform_loft(loft, mirrored_matrix, f"{item_id}:mirror", item_id, item_id)

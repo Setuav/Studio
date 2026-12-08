@@ -64,6 +64,11 @@ class _StudioHost:
     def bind_progress_handler(self, handler: Callable[[int, int, str], None]) -> None:
         self._api._progress_handler = handler
 
+    def bind_problems_handler(self, handler: Callable[[], Any]) -> None:
+        self._api._problems_changed_handler = handler
+        if self._api._plugin_problems:
+            handler()
+
     def bind_toolbar_handlers(
         self,
         register_handler: Callable[[ToolbarContribution], None],
@@ -91,6 +96,7 @@ class _StudioHost:
     def set_project(self, project: ProjectDocument) -> None:
         api = self._api
         api._project = project
+        api._plugin_problems.clear()
         # Opening evaluated the formulas without the plugins' component models;
         # run the convergent evaluate + derive pipeline with plugins active.
         api.recompute_project_expressions()

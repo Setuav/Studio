@@ -97,6 +97,7 @@ class ProblemsDialog(QDialog):
             self.problem_table.setItem(row, 1, source_item)
             self.problem_table.setItem(row, 2, title_item)
             self.problem_table.setItem(row, 3, desc_item)
+        self.problem_table.resizeRowsToContents()
 
 
 __all__ = ["Problem", "ProblemsDialog"]

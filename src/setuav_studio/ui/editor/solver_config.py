@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api import StudioEvents
 from setuav_studio.model.expression import set_expression
+from setuav_studio.solver.base import SolverConfig
 from setuav_studio.ui.style.icons import get_icon, set_label_icon
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
@@ -24,7 +26,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from setuav_studio.api import ParameterField, StudioAPI
-    from setuav_studio.solver.base import SolverConfig
     from setuav_studio.solver.results import SolverResult
 
 
@@ -162,24 +163,34 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         parent_widget = layout.parentWidget()
         self._results_section_widget = parent_widget if parent_widget is not None else btn_bar
 
+    def _has_live_config(self) -> bool:
+        return (
+            self._api.project is not None
+            and bool(self._config_id)
+            and self._api.project.get_solver_config(self._config_id) is not None
+        )
+
     def _get_config(self) -> SolverConfig | None:
+        if self._api.project is not None and self._config_id:
+            live = self._api.project.get_solver_config(self._config_id)
+            if live is not None:
+                return SolverConfig.from_dict(live.to_dict())
         if self._result_id:
             res = self._api.get_solver_result(self._result_id)
             if res is not None:
-                return res.config
-        if self._api.project is None or not self._config_id:
-            return None
-        return self._api.project.get_solver_config(self._config_id)
+                return SolverConfig.from_dict(res.config.to_dict())
+        return None
 
     def _load_data(self) -> None:
         config = self._get_config()
         if config is None:
             return
+        is_live = self._has_live_config()
 
         self._loading = True
         try:
             # 1. General Details
-            self._set_property_value(self.general_table, "name", config.name)
+            self._set_property_value(self.general_table, "name", config.name, editable=is_live)
             self._set_property_value(
                 self.general_table, "solver_id", config.solver_id, editable=False
             )
@@ -190,10 +201,13 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             # 2. Analysis Parameters
             fields = self._parameter_fields(config)
             if fields:
+                bound_fields = (
+                    fields if is_live else [dataclasses.replace(f, readonly=True) for f in fields]
+                )
                 self.bind_parametric_properties(
                     self.parameters_table,
                     config.parameters,
-                    fields,
+                    bound_fields,
                     on_changed=self._on_schema_parameter_changed,
                     api=self._api,
                 )
@@ -257,7 +271,7 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             self._api.show_status(f"Exported {len(exported)} files to {target_dir}", "success")
 
     def _on_general_cell_changed(self, row: int, column: int) -> None:
-        if self._loading or column != 1:
+        if self._loading or column != 1 or not self._has_live_config():
             return
         key = self._property_key(self.general_table, row)
         val_text = self._property_text(self.general_table, row)
@@ -265,9 +279,13 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         if config is None:
             return
 
-        if key == "name" and val_text.strip():
-            config.name = val_text.strip()
-            self._api.add_solver_config(config)
+        if key == "name":
+            clean_name = val_text.strip()
+            if not clean_name:
+                self._load_data()
+            elif clean_name != config.name:
+                config.name = clean_name
+                self._api.add_solver_config(config)
 
     def _parameter_fields(self, config: SolverConfig) -> Sequence[ParameterField]:
         solver_cls = self._api.get_solver_class(config.solver_id)
@@ -296,7 +314,7 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         self._on_schema_parameter_changed(key, item.text(), None)
 
     def _on_schema_parameter_changed(self, key: str, new_val: Any, expression: str | None) -> None:
-        if self._loading:
+        if self._loading or not self._has_live_config():
             return
         config = self._get_config()
         if config is None:

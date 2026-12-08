@@ -73,6 +73,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
 
         self._load_data()
         self._api.on_project_content_changed(self._on_project_content_changed)
+        self._api.subscribe(str(StudioEvents.UNITS_CHANGED), self._on_project_content_changed)
 
     def _on_project_content_changed(self, _project: Any = None) -> None:
         if not self._loading and not self._editing:

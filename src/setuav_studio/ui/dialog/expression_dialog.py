@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
@@ -82,6 +83,7 @@ class ExpressionLineEdit(QLineEdit):
     ) -> None:
         self._all_symbols = list(constants) + list(math_funcs)
         self._component_props = {}
+        self._child_subparts: dict[str, dict[str, list[str]]] = {}
 
         symbol_by_id: dict[str, str] = {}
         for comp in components:
@@ -93,15 +95,17 @@ class ExpressionLineEdit(QLineEdit):
         for comp in components:
             raw_cid = comp["id"]
             clean_cid = comp.get("symbol") or raw_cid.replace("-", "_")
-            props = [p["key"] for p in comp.get("properties", [])]
+            prop_entries = comp.get("properties", [])
+            props = [p["key"] for p in prop_entries]
 
             self._component_props[raw_cid] = props
             self._component_props[clean_cid] = props
 
             self._all_symbols.append(clean_cid)
 
-            for p in props:
-                self._all_symbols.append(f"{clean_cid}.{p}")
+            for prop in prop_entries:
+                expr = str(prop.get("expression") or f"{clean_cid}.{prop['key']}")
+                self._all_symbols.append(expr)
 
             parent_id = comp.get("parent_id")
             if parent_id:
@@ -111,20 +115,23 @@ class ExpressionLineEdit(QLineEdit):
                         str(parent_id).replace("-", "_"), str(parent_id).replace("-", "_")
                     ),
                 )
-                short_name = clean_cid
-                if clean_cid.startswith(f"{clean_parent}_"):
-                    short_name = clean_cid[len(clean_parent) + 1 :]
-                elif "_" in clean_cid:
-                    short_name = clean_cid.split("_")[-1]
+                aliases = [
+                    str(a)
+                    for a in comp.get("child_aliases", [])
+                    if isinstance(a, str) and a.isidentifier()
+                ]
+                if not aliases:
+                    aliases = [clean_cid] if clean_cid.isidentifier() else []
 
-                self._all_symbols.append(f"{clean_parent}.{clean_cid}")
-                if short_name != clean_cid:
-                    self._all_symbols.append(f"{clean_parent}.{short_name}")
-
-                for p in props:
-                    self._all_symbols.append(f"{clean_parent}.{clean_cid}.{p}")
-                    if short_name != clean_cid:
-                        self._all_symbols.append(f"{clean_parent}.{short_name}.{p}")
+                parent_children = self._child_subparts.setdefault(clean_parent, {})
+                for alias in aliases:
+                    parent_children[alias] = props
+                    self._all_symbols.append(f"{clean_parent}.{alias}")
+                    for prop in prop_entries:
+                        suffix = str(prop.get("expression") or prop["key"])
+                        if "." in suffix:
+                            suffix = suffix.split(".", 1)[1]
+                        self._all_symbols.append(f"{clean_parent}.{alias}.{suffix}")
 
         self._all_symbols = sorted(set(self._all_symbols))
         self._update_completer_model(self._all_symbols)
@@ -183,24 +190,39 @@ class ExpressionLineEdit(QLineEdit):
             comp_part, prop_prefix = parts[0], parts[1]
             comp_clean = comp_part.replace("-", "_")
             props = self._component_props.get(comp_part) or self._component_props.get(comp_clean)
-            if props:
+            child_map = self._child_subparts.get(comp_part) or self._child_subparts.get(
+                comp_clean, {}
+            )
+            if props or child_map:
                 clean_props = []
-                seen = set()
-                for p in props:
+                seen: set[str] = set()
+                for alias in child_map:
+                    if alias not in seen:
+                        clean_props.append(alias)
+                        seen.add(alias)
+                for p in props or ():
                     kind, index, *_rest = [*p.split("_", 2), ""]
                     if kind in _INDEXED_ELEMENTS and index.isdigit():
                         element = f"{kind}_{index}"
                         if element not in seen:
                             clean_props.append(element)
                             seen.add(element)
-                    else:
+                    elif p not in seen:
                         clean_props.append(p)
+                        seen.add(p)
                 self._update_completer_model(clean_props)
                 self._completer.setCompletionPrefix(prop_prefix)
                 return
         elif len(parts) == 3:
             comp_part, sec_part, prop_prefix = parts[0], parts[1], parts[2]
             comp_clean = comp_part.replace("-", "_")
+            child_map = self._child_subparts.get(comp_part) or self._child_subparts.get(
+                comp_clean, {}
+            )
+            if sec_part in child_map:
+                self._update_completer_model(child_map[sec_part])
+                self._completer.setCompletionPrefix(prop_prefix)
+                return
             props = self._component_props.get(comp_part) or self._component_props.get(comp_clean)
             if props:
                 prefix_match = f"{sec_part}_"
@@ -572,16 +594,19 @@ class AdvancedExpressionDialog(QDialog):
             val = self._evaluator.evaluate(storage_eval_expr, self._context)
             used_symbols = self._evaluator.extract_symbols(eval_expr)
 
+            dotted_prefixes = {sym.rsplit(".", 1)[0] for sym in used_symbols if "." in sym}
             breakdowns: list[str] = []
             for sym in sorted(used_symbols):
+                if sym in dotted_prefixes:
+                    continue
                 sym_val = self._resolve_symbol_value(self._symbol_map.to_storage(sym))
                 if sym_val is not None:
                     sym_str = (
                         f"{sym_val:.4g}"
                         if isinstance(sym_val, (int, float)) and not isinstance(sym_val, bool)
-                        else str(sym_val)
+                        else html.escape(str(sym_val))
                     )
-                    breakdowns.append(f"<b>{sym}</b> = {sym_str}")
+                    breakdowns.append(f"<b>{html.escape(sym)}</b> = {sym_str}")
 
             if breakdowns:
                 self.breakdown_label.setText("<b>Variables:</b> " + ", ".join(breakdowns))
