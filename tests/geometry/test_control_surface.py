@@ -1000,6 +1000,58 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(def_cell_after_undo.value(), 10.0)
         self.assertEqual(def_cell_after_undo._raw_expression, "=5 + 5")
 
+    def test_control_surface_editor_clamps_chord_fraction_and_rejects_blank_name(self) -> None:
+        from plugins.geometry.editors.control_surface import ControlSurfaceEditor
+        from setuav_studio.api import StudioAPI
+
+        wing_comp = {
+            "id": "main-wing",
+            "type": "org.setuav.core:lifting-surface",
+            "parameters": {
+                "geometry": {
+                    "profiles": [
+                        {"position": {"x": 0.0, "y": 0.0, "z": 0.0}, "chord": 200.0},
+                        {"position": {"x": 0.0, "y": 800.0, "z": 0.0}, "chord": 200.0},
+                    ]
+                }
+            },
+        }
+        cs_comp = {
+            "kind": "component",
+            "id": "aileron",
+            "name": "Aileron",
+            "type": "org.setuav.core:control-surface",
+            "attach_to": "main-wing",
+            "parameters": {
+                "geometry": {
+                    "type": "aileron",
+                    "sizing_mode": "dimension",
+                    "span_start": 250.0,
+                    "span_end": 500.0,
+                    "chord": 50.0,
+                }
+            },
+        }
+        api = StudioAPI()
+        api._host.set_project(
+            ProjectDocument(Path("cs-clamp.json"), "json", {"components": [wing_comp, cs_comp]})
+        )
+        editor = ControlSurfaceEditor(api, cs_comp)
+        self.addCleanup(editor.deleteLater)
+
+        # Negative chord clamps to 1.0 mm, and derived chord_fraction must match the clamped value.
+        editor._on_prop_spinbox_changed("chord", -10.0)
+        geom = cs_comp["parameters"]["geometry"]
+        self.assertEqual(geom["chord"], 1.0)
+        self.assertAlmostEqual(geom["chord_fraction"], round(1.0 / 200.0, 3))
+
+        # Blank name is ignored and the displayed table cell restores the stored name.
+        name_item = editor.general_table.item(0, 1)
+        assert name_item is not None
+        name_item.setText("   ")
+        self.assertEqual(cs_comp["name"], "Aileron")
+        self.assertEqual(editor._property_text(editor.general_table, 0), "Aileron")
+
 
 if __name__ == "__main__":
     unittest.main()
