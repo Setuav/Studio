@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from plugins.aerodynamics.engine.aerosandbox_analysis import DEFAULT_SOLVER_SETTINGS
@@ -27,8 +26,6 @@ from setuav_studio.task.types import TaskCancelledError
 
 if TYPE_CHECKING:
     from setuav_studio.project import ProjectDocument
-
-logger = logging.getLogger(__name__)
 
 SOLVER_ID_ALPHA_SWEEP = "org.setuav.aerodynamics.alpha_sweep"
 SOLVER_ID_BETA_SWEEP = "org.setuav.aerodynamics.beta_sweep"
