@@ -59,7 +59,6 @@ class TipCapsSectionMixin(LiftingSurfaceEditorHost):
         layout = self._create_section("End Caps", "fa6s.shapes")
 
         self.tip_caps_table = self._property_table([("tip_type", "Tip Cap Type")])
-        self.tip_caps_table.cellChanged.connect(self._on_tip_cap_cell_edited)
         layout.addWidget(self.tip_caps_table)
 
     def _load_tip_caps(self) -> None:
@@ -183,6 +182,3 @@ class TipCapsSectionMixin(LiftingSurfaceEditorHost):
             set_expression(tip_treatment, key, expression)
 
         self._edit_component(f"Change tip cap {key}", change)
-
-    def _on_tip_cap_cell_edited(self, row: int, column: int) -> None:
-        pass

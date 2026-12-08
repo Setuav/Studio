@@ -14,7 +14,6 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
-    QPolygonF,
 )
 from PySide6.QtWidgets import (
     QComboBox,
@@ -39,7 +38,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.ui.style.theme import tokens
+from setuav_studio.ui.style.theme import chart_color, tokens
 from setuav_studio.ui.widget.button import set_button_role, set_native_button
 
 from ...engine.airfoil import (
@@ -60,7 +59,6 @@ class AirfoilCanvasWidget(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._tokens = tokens()
         self._points: tuple[tuple[float, float], ...] = ()
         self._airfoil_name: str = "NACA 2412"
         self._metrics: AirfoilMetrics | None = None
@@ -121,11 +119,9 @@ class AirfoilCanvasWidget(QWidget):
 
         # Build airfoil polygon path
         path = QPainterPath()
-        poly = QPolygonF()
         for i, (x, z) in enumerate(self._points):
             px = margin_x + x * scale
             py = center_y - z * scale
-            poly.append(QPointF(px, py))
             if i == 0:
                 path.moveTo(px, py)
             else:
@@ -133,8 +129,6 @@ class AirfoilCanvasWidget(QWidget):
         path.closeSubpath()
 
         # Fill & Stroke Airfoil
-        from setuav_studio.ui.style.theme import chart_color
-
         series_color = QColor(chart_color("blue"))
         fill_color = QColor(series_color)
         fill_color.setAlpha(35)
@@ -171,7 +165,6 @@ class AirfoilDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._tokens = tokens()
         self.setWindowTitle("Airfoil Selector & Manager")
         self.setMinimumSize(780, 520)
         self.resize(840, 560)
