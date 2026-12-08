@@ -94,7 +94,12 @@ class SingleChartWidget(StudioChartWidget):
         y_title: str = "",
     ) -> None:
         self.clear()
-        if not x_vals or not y_vals:
+        points = [
+            (float(x), float(y))
+            for x, y in zip(x_vals, y_vals, strict=True)
+            if math.isfinite(x) and math.isfinite(y)
+        ]
+        if not points:
             return
         self.chart.legend().setVisible(False)
 
@@ -105,16 +110,16 @@ class SingleChartWidget(StudioChartWidget):
         pen = QPen(QColor(chart_color(color_role)), 2.5)
         series.setPen(pen)
 
-        for x, y in zip(x_vals, y_vals, strict=True):
+        for x, y in points:
             series.append(QPointF(x, y))
 
         self.chart.addSeries(series)
 
         axis_x = self._create_axis(x_title)
-        axis_x.setRange(*self._padded_range(x_vals))
+        axis_x.setRange(*self._padded_range([x for x, _ in points]))
 
         axis_y = self._create_axis(y_title)
-        axis_y.setRange(*self._padded_range(y_vals))
+        axis_y.setRange(*self._padded_range([y for _, y in points]))
 
         self.chart.addAxis(axis_x, Qt.AlignmentFlag.AlignBottom)
         self.chart.addAxis(axis_y, Qt.AlignmentFlag.AlignLeft)

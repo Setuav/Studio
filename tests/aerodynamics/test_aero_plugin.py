@@ -824,3 +824,34 @@ class AerodynamicsPluginTests(unittest.TestCase):
         self.api._host.mark_project_saved()
         config_item = explorer._item_map[config.config_id]
         self.assertNotEqual(config_item.foreground(0).color().name().lower(), warning)
+
+    def test_airfoil_chart_ignores_non_finite_points(self) -> None:
+        import math
+
+        from PySide6.QtCharts import QLineSeries, QValueAxis
+
+        from plugins.aerodynamics.airfoil_analysis_tool import SingleChartWidget
+
+        chart_widget = SingleChartWidget("L/D")
+        try:
+            chart_widget.plot_single(
+                [0.0, 2.0, 4.0],
+                [math.nan, 12.0, 24.0],
+                "L/D",
+                "magenta",
+                "α (°)",
+                "L/D",
+            )
+            series = chart_widget.chart.series()
+            self.assertEqual(len(series), 1)
+            line = series[0]
+            assert isinstance(line, QLineSeries)
+            self.assertEqual(line.count(), 2)
+            axes = [a for a in chart_widget.chart.axes() if isinstance(a, QValueAxis)]
+            self.assertEqual(len(axes), 2)
+            axis_x, axis_y = axes
+            self.assertGreater(axis_x.min(), 1.0)
+            self.assertLess(axis_y.min(), 12.0)
+            self.assertGreater(axis_y.max(), 24.0)
+        finally:
+            chart_widget.deleteLater()
