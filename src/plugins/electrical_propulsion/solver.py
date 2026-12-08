@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from plugins.electrical_propulsion.powertrain import (
@@ -28,8 +27,6 @@ from setuav_studio.task.types import TaskCancelledError
 
 if TYPE_CHECKING:
     from setuav_studio.project import ProjectDocument
-
-logger = logging.getLogger(__name__)
 
 SOLVER_ID_THROTTLE_SWEEP = "org.setuav.propulsion.throttle_sweep"
 SOLVER_ID_AIRSPEED_SWEEP = "org.setuav.propulsion.airspeed_sweep"

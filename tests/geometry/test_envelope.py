@@ -479,6 +479,85 @@ class GeometryEnvelopeTests(unittest.TestCase):
         self.assertEqual(wing["envelope"]["size_mm"], wing_size)
         self.assertEqual(cs["envelope"]["size_mm"], cs_size)
 
+    def test_products_of_inertia_follow_positive_integral_convention(self) -> None:
+        # InertiaTensor stores Ixy = +int(x*y dm), Ixz = +int(x*z dm), Iyz = +int(y*z dm)
+        # (with minus signs applied in InertiaTensor.as_matrix()).
+        # 1. Two equal-volume fuselage slices sloping upward along +X/+Z:
+        #    centroids (50, 0, 0) and (150, 0, 50) -> CG (100, 0, 25) -> dx=±50, dz=±25
+        #    unit_ixz = (+50 * 25) / 1e6 = +0.00125 m^2.
+        sloped_fuse = {
+            "id": "sloped-fuse",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {
+                "geometry": {
+                    "segments": [
+                        {
+                            "tag": "main",
+                            "sections": [
+                                {
+                                    "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "circle", "diameter": 100.0},
+                                },
+                                {
+                                    "position": {"x": 100.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "circle", "diameter": 100.0},
+                                },
+                                {
+                                    "position": {"x": 200.0, "y": 0.0, "z": 100.0},
+                                    "profile": {"type": "circle", "diameter": 100.0},
+                                },
+                            ],
+                        }
+                    ]
+                }
+            },
+        }
+        fuse_env = compute_geometry_envelope(sloped_fuse)
+        assert fuse_env is not None
+        self.assertAlmostEqual(fuse_env["unit_inertia"]["ixz"], 0.00125, places=6)
+
+        # 2. Two equal-volume wing panels swept aft (+X) with positive dihedral (+Z):
+        #    panel centroids have dx=±50, dy=±250, dz=±25 (all same sign).
+        def swept_wing(mirror: bool) -> dict[str, Any]:
+            return {
+                "id": "swept-wing",
+                "type": "org.setuav.core:lifting-surface",
+                "parameters": {
+                    "geometry": {
+                        "mirror": mirror,
+                        "profiles": [
+                            {
+                                "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                "chord": 100.0,
+                                "airfoil": "0012",
+                            },
+                            {
+                                "position": {"x": 100.0, "y": 500.0, "z": 50.0},
+                                "chord": 100.0,
+                                "airfoil": "0012",
+                            },
+                            {
+                                "position": {"x": 200.0, "y": 1000.0, "z": 100.0},
+                                "chord": 100.0,
+                                "airfoil": "0012",
+                            },
+                        ],
+                    }
+                },
+            }
+
+        single_env = compute_geometry_envelope(swept_wing(mirror=False))
+        assert single_env is not None
+        self.assertAlmostEqual(single_env["unit_inertia"]["ixy"], 0.0125, places=6)
+        self.assertAlmostEqual(single_env["unit_inertia"]["ixz"], 0.00125, places=6)
+        self.assertAlmostEqual(single_env["unit_inertia"]["iyz"], 0.00625, places=6)
+
+        mirrored_env = compute_geometry_envelope(swept_wing(mirror=True))
+        assert mirrored_env is not None
+        self.assertAlmostEqual(mirrored_env["unit_inertia"]["ixy"], 0.0, places=8)
+        self.assertAlmostEqual(mirrored_env["unit_inertia"]["ixz"], 0.00125, places=6)
+        self.assertAlmostEqual(mirrored_env["unit_inertia"]["iyz"], 0.0, places=8)
+
 
 class EnvelopeEditorUiTests(unittest.TestCase):
     @classmethod

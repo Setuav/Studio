@@ -730,6 +730,148 @@ class TestComponentEditor(unittest.TestCase):
         finally:
             units.set_active_preset("si")
 
+    def test_table_delegate_assistant_and_component_symbol_storage(self) -> None:
+        from PySide6.QtWidgets import QLineEdit, QStyleOptionViewItem
+
+        from setuav_studio.ui.editor.component import (
+            TableExpressionDelegate,
+            _TableCellAssistantAdapter,
+        )
+        from setuav_studio.ui.widget.table import ExpressionFocusTracker
+
+        api = StudioAPI()
+        doc = ProjectDocument(
+            path=Path("/tmp/test-table-symbols.json"),
+            kind="json",
+            data={
+                "components": [
+                    {
+                        "id": "wing-1",
+                        "type": "test:wing",
+                        "name": "Main Wing",
+                        "parameters": {"span": 1000.0},
+                    },
+                    {
+                        "id": "loft-1",
+                        "type": "test:loft",
+                        "name": "Loft",
+                        "parameters": {
+                            "sections": [
+                                {"offset": 0.0, "chord": 200.0},
+                                {"offset": 300.0, "chord": 100.0},
+                            ]
+                        },
+                    },
+                ]
+            },
+        )
+        api._host.set_project(doc)
+        comp = doc.data["components"][1]
+        fields = [
+            TableParameterField(
+                key="sections",
+                label="Stations",
+                columns=(
+                    ParameterField(key="offset", label="Offset", unit="mm", field_type=float),
+                    ParameterField(key="chord", label="Chord", unit="mm", field_type=float),
+                ),
+            )
+        ]
+        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        self.addCleanup(editor.deleteLater)
+        table = editor._table_widgets["sections"]
+
+        # 1. Entering a formula with a display symbol stores the stable component ID.
+        chord_item = table.item(2, 2)
+        assert chord_item is not None
+        chord_item.setText("=main_wing.span / 4")
+        station = comp["parameters"]["sections"][1]
+        self.assertAlmostEqual(station["chord"], 250.0, places=6)
+        self.assertEqual(get_expression(station, "chord"), "=wing_1.span / 4")
+
+        # 2. Delegate editor shows the human display symbol and binds the table widget
+        # even when Qt passes table.viewport() as createEditor's parent.
+        delegate = table.itemDelegate()
+        assert isinstance(delegate, TableExpressionDelegate)
+        index = table.model().index(2, 2)
+        edit_widget = delegate.createEditor(table.viewport(), QStyleOptionViewItem(), index)
+        assert isinstance(edit_widget, QLineEdit)
+        delegate.setEditorData(edit_widget, index)
+        self.assertEqual(edit_widget.text(), "=main_wing.span / 4")
+
+        # Focus in registers the assistant adapter; closing the editor still lets
+        # the assistant read and write through the underlying QTableWidget.
+        from PySide6.QtCore import QCoreApplication, QEvent
+        from shiboken6 import isValid
+
+        edit_widget.focused_in.emit()  # type: ignore[attr-defined]
+        adapter = ExpressionFocusTracker.get_active_editor()
+        assert isinstance(adapter, _TableCellAssistantAdapter)
+        edit_widget.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertFalse(isValid(edit_widget))
+        self.assertEqual(adapter.get_expression(), "=wing_1.span / 4")
+        adapter.set_expression("=wing_1.span / 2")
+        self.assertAlmostEqual(comp["parameters"]["sections"][1]["chord"], 500.0, places=6)
+        self.assertEqual(
+            get_expression(comp["parameters"]["sections"][1], "chord"), "=wing_1.span / 2"
+        )
+
+    def test_properties_panel_clears_selected_envelope_on_deselect_and_non_component(self) -> None:
+        from PySide6.QtWidgets import QTabWidget
+
+        from setuav_studio.ui.panels.properties import PropertiesPanel
+
+        class _ViewportStub:
+            def __init__(self) -> None:
+                self.envelope_id: str | None = None
+                self.cg_id: str | None = None
+
+            def set_selected_envelope(self, comp_id: str | None) -> None:
+                self.envelope_id = comp_id
+
+            def set_selected_cg(self, comp_id: str | None) -> None:
+                self.cg_id = comp_id
+
+            def get_object(self, _comp_id: str) -> None:
+                return None
+
+        api = StudioAPI()
+        viewport = _ViewportStub()
+        api._host.bind_viewport(viewport)
+        doc = ProjectDocument(
+            path=Path("/tmp/test-envelope-clear.json"),
+            kind="json",
+            data={
+                "parameters": {"span": 1000.0},
+                "components": [
+                    {"id": "c1", "type": "test:comp", "name": "C", "parameters": {}},
+                ],
+            },
+        )
+        api._host.set_project(doc)
+        api.register_component_editor("test:comp", lambda c: BaseComponentEditor(api, c))
+        panel = PropertiesPanel(api)
+        self.addCleanup(panel.deleteLater)
+
+        comp = doc.get_component("c1")
+        assert comp is not None
+        api.set_selection(comp)
+        tabs = panel._current_widget
+        assert isinstance(tabs, QTabWidget)
+        tabs.setCurrentIndex(2)  # Envelope tab
+        self.assertEqual(viewport.envelope_id, "c1")
+
+        # Selecting a non-component (parameter) must clear the envelope highlight.
+        api.set_selection({"kind": "parameter", "id": "param_span", "key": "span", "value": 1000.0})
+        self.assertIsNone(viewport.envelope_id)
+
+        # Returning to the component restores the Envelope tab; clearing selection clears it.
+        api.set_selection(comp)
+        self.assertEqual(viewport.envelope_id, "c1")
+        api.set_selection(None)
+        self.assertIsNone(viewport.envelope_id)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,7 +3,7 @@ from __future__ import annotations
 import dataclasses
 import weakref
 from collections.abc import Callable, Generator, Iterable, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
@@ -286,14 +286,9 @@ class StudioAPI:
 
         def _disconnect() -> None:
             o = owner_ref()
-            if o is not None:
-                import contextlib
-
-                import shiboken6
-
-                if shiboken6.isValid(o):
-                    with contextlib.suppress(RuntimeError, TypeError):
-                        o.destroyed.disconnect(_on_destroyed)
+            if o is not None and shiboken6.isValid(o):
+                with suppress(RuntimeError, TypeError):
+                    o.destroyed.disconnect(_on_destroyed)
 
         self._destroyed_hooks[key] = _disconnect
 
@@ -457,8 +452,7 @@ class StudioAPI:
     def component_color(self, component_id: str) -> str:
         """The ``#RRGGBB`` color component ``component_id`` is drawn in.
 
-        A component without a color of its own is drawn in the default gray, and an
-        instance in its source's color.
+        A component without a color of its own is drawn in the default gray.
         """
         from setuav_studio.model.appearance import component_color
 
@@ -984,8 +978,6 @@ class StudioAPI:
         force_notify: bool = False,
     ) -> None:
         if clean is None:
-            import shiboken6
-
             clean = self._undo_stack.isClean() if shiboken6.isValid(self._undo_stack) else True
         modified = (not clean) or self._dirty_outside_undo
         if self._project is not None:

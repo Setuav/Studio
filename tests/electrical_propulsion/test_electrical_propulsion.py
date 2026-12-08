@@ -290,6 +290,43 @@ class TestElectricalPropulsion(unittest.TestCase):
         cell = editor._property_cell(editor.config_table, "parallel_count")
         self.assertIsNotNone(cell)
 
+        # Toggling an override checkbox while configuration is invalid must report, not crash.
+        from PySide6.QtCore import Qt
+
+        statuses.clear()
+        with patch.object(
+            api, "show_status", side_effect=lambda message, *a: statuses.append(message)
+        ):
+            editor._label_item(editor.cell_table, "pack_mass").setCheckState(Qt.CheckState.Checked)
+        self.assertTrue(any("Parallel Count (P)" in message for message in statuses))
+        self.assertIsNone(battery["parameters"]["pack_mass"])
+        self.assertEqual(
+            editor._label_item(editor.cell_table, "pack_mass").checkState(),
+            Qt.CheckState.Unchecked,
+        )
+
+    def test_propulsion_editors_reject_blank_names(self) -> None:
+        _api, battery_comp, bat_editor = self._battery_editor()
+        orig_bat_name = battery_comp["name"]
+        bat_item = bat_editor.general_table.item(0, 1)
+        assert bat_item is not None
+        bat_item.setText("   ")
+        self.assertEqual(battery_comp["name"], orig_bat_name)
+        self.assertEqual(
+            bat_editor._property_value(bat_editor.general_table, "name"), orig_bat_name
+        )
+
+        api_p, propulsor = self._propulsor()
+        orig_prop_name = propulsor["name"]
+        prop_editor = self._page(PropulsorEditor(api_p, propulsor))
+        prop_item = prop_editor.general_table.item(0, 1)
+        assert prop_item is not None
+        prop_item.setText("   ")
+        self.assertEqual(propulsor["name"], orig_prop_name)
+        self.assertEqual(
+            prop_editor._property_value(prop_editor.general_table, "name"), orig_prop_name
+        )
+
     def test_component_mass_follows_a_formula_in_the_propeller_mass(self) -> None:
         from setuav_studio.model.expression import set_expression
 

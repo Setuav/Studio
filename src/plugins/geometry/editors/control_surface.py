@@ -444,8 +444,9 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
             geometry["chord"] = round(float(value) * root_chord, 1)
             set_expression(geometry, "chord", None)
         elif key == "chord":
-            geometry[key] = max(float(value), 1.0)
-            geometry["chord_fraction"] = round(float(value) / root_chord, 3)
+            clamped = max(float(value), 1.0)
+            geometry[key] = clamped
+            geometry["chord_fraction"] = round(clamped / root_chord, 3)
             set_expression(geometry, "chord_fraction", None)
         elif key in {"hinge_sweep", "deflection"}:
             geometry[key] = float(value)
@@ -573,6 +574,16 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         key = self._property_key(self.general_table, row)
         val_str = self._property_text(self.general_table, row).strip()
         if key == "name":
+            if not val_str:
+                was_loading = self._loading
+                self._loading = True
+                try:
+                    self._load_general()
+                finally:
+                    self._loading = was_loading
+                return
+            if val_str == str(self._component.get("name") or ""):
+                return
 
             def change() -> None:
                 self._component["name"] = val_str

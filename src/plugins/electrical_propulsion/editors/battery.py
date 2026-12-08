@@ -312,7 +312,18 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         if self._loading or column != 1:
             return
         key = self._property_key(self.general_table, row)
-        val_text = self._property_text(self.general_table, row)
+        val_text = self._property_text(self.general_table, row).strip()
+        if key == "name":
+            if not val_text:
+                was_loading = self._loading
+                self._loading = True
+                try:
+                    self._load_general()
+                finally:
+                    self._loading = was_loading
+                return
+            if val_text == str(self._component.get("name") or ""):
+                return
 
         def apply_edit() -> None:
             if key == "name":
@@ -350,7 +361,19 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         overridden = item.checkState() == Qt.CheckState.Checked
         if overridden == (params[key] is not None):
             return
-        pack = battery_pack(params)
+        try:
+            pack = battery_pack(params)
+        except ValueError as exc:
+            self._api.show_status(f"{self._component.get('name')}: {exc}", "error", 8000)
+            was_loading = self._loading
+            self._loading = True
+            try:
+                item.setCheckState(
+                    Qt.CheckState.Checked if params[key] is not None else Qt.CheckState.Unchecked
+                )
+            finally:
+                self._loading = was_loading
+            return
         current = {
             "charge_voltage": pack.charge_voltage_v,
             "cell_resistance": pack.cell_resistance_ohm,

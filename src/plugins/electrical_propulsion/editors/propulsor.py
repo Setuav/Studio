@@ -217,7 +217,12 @@ class PropulsorEditor(_PropulsorPage):
             return
         if self._property_key(self.general_table, row) != "name":
             return
-        name = self._property_text(self.general_table, row)
+        name = self._property_text(self.general_table, row).strip()
+        if not name:
+            self._load()
+            return
+        if name == str(self._component.get("name") or ""):
+            return
 
         def apply_edit() -> None:
             self._component["name"] = name

@@ -1,4 +1,3 @@
-import logging
 from pathlib import Path
 from typing import Any
 
@@ -6,8 +5,6 @@ import qtawesome as qta
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QIcon, QIconEngine, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel
-
-logger = logging.getLogger(__name__)
 
 _ASSETS = Path(__file__).resolve().parent.parent.parent / "assets"
 # Each icon is ``<name>.svg`` in this folder; ``get_icon("<name>")`` finds it.
@@ -275,4 +272,5 @@ __all__ = [
     "register_icon",
     "register_plugin_icons",
     "set_label_icon",
+    "unregister_plugin_icons",
 ]

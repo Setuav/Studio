@@ -824,3 +824,66 @@ class AerodynamicsPluginTests(unittest.TestCase):
         self.api._host.mark_project_saved()
         config_item = explorer._item_map[config.config_id]
         self.assertNotEqual(config_item.foreground(0).color().name().lower(), warning)
+
+    def test_airfoil_chart_ignores_non_finite_points(self) -> None:
+        import math
+
+        from PySide6.QtCharts import QLineSeries, QValueAxis
+
+        from plugins.aerodynamics.airfoil_analysis_tool import SingleChartWidget
+
+        chart_widget = SingleChartWidget("L/D")
+        try:
+            chart_widget.plot_single(
+                [0.0, 2.0, 4.0],
+                [math.nan, 12.0, 24.0],
+                "L/D",
+                "magenta",
+                "α (°)",
+                "L/D",
+            )
+            series = chart_widget.chart.series()
+            self.assertEqual(len(series), 1)
+            line = series[0]
+            assert isinstance(line, QLineSeries)
+            self.assertEqual(line.count(), 2)
+            axes = [a for a in chart_widget.chart.axes() if isinstance(a, QValueAxis)]
+            self.assertEqual(len(axes), 2)
+            axis_x, axis_y = axes
+            self.assertGreater(axis_x.min(), 1.0)
+            self.assertLess(axis_y.min(), 12.0)
+            self.assertGreater(axis_y.max(), 24.0)
+        finally:
+            chart_widget.deleteLater()
+
+    def test_alpha_sweep_drag_breakdown_series_use_dashed_pen_style(self) -> None:
+        from PySide6.QtCharts import QLineSeries
+
+        from setuav_studio.ui.panels.results.chart_panel import AnalysisChartPanel
+
+        aero_result = AeroResult(
+            method=AnalysisMethod.AERO_BUILDUP,
+            engine_name="AeroSandbox",
+            polar_points=[_point(0.0), _point(4.0)],
+        )
+        result, _call = self._run_solver(
+            AlphaSweepSolver,
+            {"alpha_min": 0.0, "alpha_max": 4.0, "alpha_step": 4.0},
+            aero_result,
+        )
+        cd_plot = result.plots["cd_alpha"]
+        self.assertEqual(
+            [s.style for s in cd_plot.series],
+            ["solid", "dashed", "dashed"],
+        )
+
+        panel = AnalysisChartPanel(self.api)
+        try:
+            panel.load_plot(cd_plot, result.tables[cd_plot.table_id], result)
+            series = [s for s in panel._chart_widget.chart.series() if isinstance(s, QLineSeries)]
+            self.assertEqual(len(series), 3)
+            self.assertEqual(series[0].pen().style(), Qt.PenStyle.SolidLine)
+            self.assertEqual(series[1].pen().style(), Qt.PenStyle.DashLine)
+            self.assertEqual(series[2].pen().style(), Qt.PenStyle.DashLine)
+        finally:
+            panel.deleteLater()

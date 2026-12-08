@@ -1368,6 +1368,48 @@ class FuselageGeometryTests(unittest.TestCase):
         editor._on_end_condition_changed("free")
         self.assertNotIn("start_condition", loft_cfg)
 
+    def test_fuselage_section_dialog_undo_targets_edited_section_and_updates_label(self) -> None:
+        from plugins.geometry.editors.fuselage import FuselageSectionDialog
+        from setuav_studio.api import StudioAPI
+        from setuav_studio.model.expression import get_expression, set_expression
+
+        api = StudioAPI()
+        comp = _build_fuselage_component()
+        poly_vertex = comp["parameters"]["geometry"]["segments"][1]["sections"][0]["profile"][
+            "vertices"
+        ][0]
+        set_expression(poly_vertex, "y", "=-50")
+
+        dlg = FuselageSectionDialog(api, comp, segment_index=0, section_index=0)
+        self.addCleanup(dlg.deleteLater)
+
+        # 1. Edit section 0 diameter, navigate to section 1, then undo.
+        dlg._on_prop_spin_changed("diameter", "120.0")
+        sec0 = dlg._component["parameters"]["geometry"]["segments"][0]["sections"][0]
+        sec1 = dlg._component["parameters"]["geometry"]["segments"][0]["sections"][1]
+        self.assertAlmostEqual(sec0["profile"]["diameter"], 120.0)
+        sec1_orig_diam = sec1["profile"]["diameter"]
+
+        dlg._on_next_section()
+        self.assertEqual(dlg._section_index, 1)
+        dlg.undo_stack.undo()
+        self.assertAlmostEqual(sec0["profile"]["diameter"], 80.0)
+        self.assertAlmostEqual(sec1["profile"]["diameter"], sec1_orig_diam)
+
+        # 2. Editing position X updates the section navigator label.
+        dlg._on_transform_expression_changed("position", "x", "45.0")
+        self.assertIn("45.0 mm", dlg.section_label.text())
+
+        # 3. Dragging a formula-driven polygon vertex clears the stale formula, and undo restores it.
+        dlg._on_segment_combo_changed(1)
+        poly_sec = dlg._component["parameters"]["geometry"]["segments"][1]["sections"][0]
+        dlg._on_canvas_vertex_drag_finished(0, -50.0, -30.0, -20.0, -10.0)
+        self.assertAlmostEqual(poly_sec["profile"]["vertices"][0]["y"], -20.0)
+        self.assertIsNone(get_expression(poly_sec["profile"]["vertices"][0], "y"))
+        dlg.undo_stack.undo()
+        self.assertAlmostEqual(poly_sec["profile"]["vertices"][0]["y"], -50.0)
+        self.assertEqual(get_expression(poly_sec["profile"]["vertices"][0], "y"), "=-50")
+
 
 if __name__ == "__main__":
     unittest.main()

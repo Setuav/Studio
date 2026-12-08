@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
@@ -17,8 +16,6 @@ from setuav_studio.ui.style.icons import get_icon
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
     from setuav_studio.ui.shell.window import MainWindow
-
-logger = logging.getLogger(__name__)
 
 
 class ToolbarManager:
@@ -191,7 +188,7 @@ class ToolbarManager:
 
     def remove_unregistered_toolbars(self) -> None:
         registered_groups = {
-            contribution.group for contribution in self.toolbar_contributions.values()
+            contribution.group or "tools" for contribution in self.toolbar_contributions.values()
         }
         for group, toolbar in list(self.toolset_bars.items()):
             if group not in registered_groups:

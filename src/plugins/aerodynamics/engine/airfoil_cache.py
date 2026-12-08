@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 import hashlib
-import logging
 import math
 import threading
 from collections import OrderedDict
 from collections.abc import Sequence
 
 from .airfoil_models import AirfoilPolar
-
-logger = logging.getLogger(__name__)
 
 
 def _compute_cache_key(

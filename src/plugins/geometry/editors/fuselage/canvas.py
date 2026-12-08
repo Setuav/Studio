@@ -15,7 +15,6 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
-    QPolygonF,
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
@@ -24,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.ui.style.theme import accent_color, chart_color, tokens
+from setuav_studio.units import get_unit_manager
 
 from ...engine.fuselage_geometry import compute_section_metrics, sample_profile
 
@@ -57,7 +57,6 @@ class FuselageCanvasWidget(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._tokens = tokens()
         self._profile: dict[str, Any] = {}
         self._prev_profile: dict[str, Any] | None = None
         self._next_profile: dict[str, Any] | None = None
@@ -439,8 +438,6 @@ class FuselageCanvasWidget(QWidget):
         height = self.height()
 
         # Canvas background
-        from setuav_studio.ui.style.theme import tokens
-
         tok = tokens()
         bg_color = QColor(tok["elevated"])
         painter.fillRect(0, 0, width, height, bg_color)
@@ -497,8 +494,11 @@ class FuselageCanvasWidget(QWidget):
 
             painter.setFont(QFont("sans-serif", 7))
             painter.setPen(QColor(chart_color("orange")))
+            um = get_unit_manager()
             painter.drawText(
-                int(cg_pt.x()) + 7, int(cg_pt.y()) + 11, f"CG ({cg_y:.1f}, {cg_z:.1f})"
+                int(cg_pt.x()) + 7,
+                int(cg_pt.y()) + 11,
+                f"CG ({um.format_number(cg_y, 'length', 1)}, {um.format_number(cg_z, 'length', 1)})",
             )
 
         if (
@@ -547,18 +547,18 @@ class FuselageCanvasWidget(QWidget):
             painter.drawEllipse(screen_point, 6.0, 6.0)
             painter.setPen(QColor(chart_color("green")))
             painter.setFont(QFont("sans-serif", 8, QFont.Weight.Bold))
+            um = get_unit_manager()
             painter.drawText(
                 int(screen_point.x()) + 8,
                 int(screen_point.y()) - 4,
-                f"+ Add ({world_y:.1f}, {world_z:.1f})",
+                f"+ Add ({um.format_number(world_y, 'length', 1)}, {um.format_number(world_z, 'length', 1)})",
             )
         if self._profile.get("type") == "polygon":
             self._draw_polygon_handles(painter, world_to_screen)
 
     def _draw_polygon_handles(self, painter: QPainter, to_screen: Any) -> None:
-        from setuav_studio.ui.style.theme import tokens
-
         tok = tokens()
+        um = get_unit_manager()
         text_color = QColor(tok["text"])
         surface_color = QColor(tok["surface"])
         border_color = QColor(tok["border_strong"])
@@ -587,7 +587,10 @@ class FuselageCanvasWidget(QWidget):
                 painter.drawEllipse(pt, 6.5, 6.5)
 
                 # Coordinate badge for selected vertex
-                badge_text = f"P{idx + 1}: ({vy:.1f}, {vz:.1f}) r={vr:.1f}"
+                badge_text = (
+                    f"P{idx + 1}: ({um.format_number(vy, 'length', 1)}, "
+                    f"{um.format_number(vz, 'length', 1)}) r={um.format_number(vr, 'length', 1)}"
+                )
                 painter.setPen(text_color)
                 painter.setBrush(surface_color)
                 text_rect = QRectF(pt.x() + 8, pt.y() - 18, len(badge_text) * 6.5 + 8, 16)
@@ -621,10 +624,8 @@ class FuselageCanvasWidget(QWidget):
         if not points:
             return
         path = QPainterPath()
-        poly = QPolygonF()
         for i, (y, z) in enumerate(points):
             pt = to_screen(y, z)
-            poly.append(pt)
             if i == 0:
                 path.moveTo(pt)
             else:
@@ -642,8 +643,6 @@ class FuselageCanvasWidget(QWidget):
         ox: float,
         oy: float,
     ) -> None:
-        from setuav_studio.ui.style.theme import tokens
-
         tok = tokens()
         grid_color = QColor(tok["grid"])
         dim_text = QColor(tok["text_dim"])
@@ -688,8 +687,6 @@ class FuselageCanvasWidget(QWidget):
         ox: float,
         oy: float,
     ) -> None:
-        from setuav_studio.ui.style.theme import tokens
-
         tok = tokens()
         axis_color = QColor(tok["border_strong"])
         dim_text = QColor(tok["text_dim"])
@@ -722,8 +719,7 @@ class FuselageCanvasWidget(QWidget):
         w_mm = max_y - min_y
         h_mm = max_z - min_z
 
-        from setuav_studio.ui.style.theme import tokens
-
+        um = get_unit_manager()
         dim_pen = QPen(QColor(tokens()["text_dim"]), 1.0, Qt.PenStyle.SolidLine)
         painter.setPen(dim_pen)
         painter.setFont(QFont("sans-serif", 8))
@@ -739,7 +735,7 @@ class FuselageCanvasWidget(QWidget):
         painter.drawText(
             QRectF(p_left.x(), dim_y + 2, p_right.x() - p_left.x(), 16),
             Qt.AlignmentFlag.AlignCenter,
-            f"W = {w_mm:.1f} mm",
+            f"W = {um.format_value(w_mm, 'length', 1)}",
         )
 
         offset_right = 18.0
@@ -751,12 +747,12 @@ class FuselageCanvasWidget(QWidget):
         painter.drawLine(int(dim_x - 4), int(p_top.y()), int(dim_x + 4), int(p_top.y()))
         painter.drawLine(int(dim_x), int(p_bot.y()), int(dim_x), int(p_top.y()))
         painter.drawText(
-            int(dim_x + 6), int((p_bot.y() + p_top.y()) / 2.0 + 4), f"H = {h_mm:.1f} mm"
+            int(dim_x + 6),
+            int((p_bot.y() + p_top.y()) / 2.0 + 4),
+            f"H = {um.format_value(h_mm, 'length', 1)}",
         )
 
     def _draw_hud(self, painter: QPainter, width: int, _height: int) -> None:
-        from setuav_studio.ui.style.theme import chart_color, tokens
-
         tok = tokens()
         painter.setPen(QColor(tok["text"]))
         painter.setFont(QFont("sans-serif", 9, QFont.Weight.Bold))

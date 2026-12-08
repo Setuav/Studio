@@ -296,7 +296,71 @@ def test_solver_config_property_editor(tmp_path: Path) -> None:
     assert cfg is not None and cfg.name == "Aero Run 2"
     studio_api.undo()
     assert name_item.text() == "Aero Run 1"
+    name_item.setText("   ")
+    assert name_item.text() == "Aero Run 1"
     editor.deleteLater()
+
+
+def test_solver_config_editor_prefers_live_config_and_keeps_snapshot_readonly(
+    tmp_path: Path,
+) -> None:
+    from PySide6.QtCore import Qt
+
+    studio_api = StudioAPI()
+    project = create_project(tmp_path / "live_vs_snapshot.suav")
+    studio_api._host.set_project(project)
+
+    config = SolverConfig(
+        solver_id="vlm_solver",
+        name="Sweep 1",
+        parameters={"alpha": 2.0, "speed": 30.0},
+    )
+    studio_api.add_solver_config(config)
+    result = SolverResult(
+        solver_id="vlm_solver",
+        config=SolverConfig.from_dict(config.to_dict()),
+        status=SolverStatus.COMPLETED,
+    )
+    studio_api.add_solver_result(result)
+
+    # 1. Selection carrying both config_id and result_id (as emitted by ProjectExplorer)
+    #    must edit and display the live project config without mutating result.config.
+    editor = SolverConfigPropertyEditor(
+        studio_api,
+        {
+            "kind": "analysis_config",
+            "config_id": config.config_id,
+            "result_id": result.id,
+        },
+    )
+    editor._on_schema_parameter_changed("alpha", 6.0, None)
+    editor._on_schema_parameter_changed("speed", 42.0, None)
+    live = studio_api.get_solver_config(config.config_id)
+    assert live is not None
+    assert live.parameters["alpha"] == 6.0
+    assert live.parameters["speed"] == 42.0
+    assert result.config.parameters["alpha"] == 2.0
+    assert result.config.parameters["speed"] == 30.0
+    editor.deleteLater()
+
+    # 2. Orphaned result snapshot (live config removed) must be read-only and never
+    #    write back into project.solver_configs.
+    studio_api.remove_solver_config(config.config_id)
+    snap_editor = SolverConfigPropertyEditor(
+        studio_api,
+        {
+            "kind": "analysis_config",
+            "config_id": config.config_id,
+            "result_id": result.id,
+        },
+    )
+    snap_name = snap_editor.general_table.item(0, 1)
+    assert snap_name is not None
+    assert not bool(snap_name.flags() & Qt.ItemFlag.ItemIsEditable)
+    snap_editor._on_schema_parameter_changed("alpha", 9.0, None)
+    assert studio_api.get_solver_config(config.config_id) is None
+    assert result.config.parameters["alpha"] == 2.0
+    snap_editor.deleteLater()
 
 
 def test_solver_config_editor_refreshes_summary_units_when_units_change() -> None:
@@ -330,6 +394,62 @@ def test_solver_config_editor_refreshes_summary_units_when_units_change() -> Non
         assert item_after is not None
         assert item_after.text() == "0.2500 m"
         editor.deleteLater()
+    finally:
+        units.set_active_preset("si")
+        units.units_changed.emit()
+
+
+def test_analysis_table_and_plot_editors_reflect_active_display_units() -> None:
+    from PySide6.QtWidgets import QComboBox
+
+    from setuav_studio.ui.editor.analysis_plot import AnalysisPlotPropertyEditor
+    from setuav_studio.ui.editor.analysis_table import AnalysisTablePropertyEditor
+    from setuav_studio.units import get_unit_manager
+
+    units = get_unit_manager()
+    units.set_active_preset("si")
+    try:
+        studio_api = StudioAPI()
+        studio_api._host.set_project(ProjectDocument(Path("at.json"), "json", {"components": []}))
+        config = SolverConfig(solver_id="org.setuav.aero", name="Sweep")
+        studio_api.add_solver_config(config)
+        result = SolverResult(
+            solver_id="org.setuav.aero",
+            config=config,
+            status=SolverStatus.COMPLETED,
+            tables={
+                "t1": TableDefinition(
+                    id="t1",
+                    title="Velocity Sweep",
+                    columns=[
+                        TableColumn(key="v", label="Airspeed", unit="m/s"),
+                        TableColumn(key="cl", label="CL"),
+                    ],
+                    data={"v": [15.0, 20.0], "cl": [0.5, 0.3]},
+                )
+            },
+        )
+        result.add_plot("p1", "t1", x_column="v", y_columns=["cl"], title="CL vs V")
+        studio_api.add_solver_result(result)
+
+        table_ed = AnalysisTablePropertyEditor(
+            studio_api, {"result_id": result.id, "table_id": "t1"}
+        )
+        plot_ed = AnalysisPlotPropertyEditor(studio_api, {"result_id": result.id, "plot_id": "p1"})
+
+        units.set_display_unit("velocity", "kts")
+        units.units_changed.emit()
+
+        val_item = table_ed.columns_table.item(0, 1)
+        assert val_item is not None
+        assert val_item.text() == "Unit: kts (velocity)"
+
+        x_combo = plot_ed.axes_table.cellWidget(0, 1)
+        assert isinstance(x_combo, QComboBox)
+        assert x_combo.currentText() == "Airspeed [kts]"
+
+        table_ed.deleteLater()
+        plot_ed.deleteLater()
     finally:
         units.set_active_preset("si")
         units.units_changed.emit()

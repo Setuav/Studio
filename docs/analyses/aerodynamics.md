@@ -47,10 +47,10 @@ Panels use cosine spacing. AeroBuildup does not use the panel settings.
 ### Geometry conversion
 
 The analysis converts the Studio vehicle into one AeroSandbox airplane. Only
-lifting surfaces, their control surfaces, and fuselages are converted.
-Propulsors, batteries, and point masses enter only through the center of
-gravity. Positions are converted from millimeters to meters and placed with
-the attachment transforms of the components. See
+lifting surfaces, their control surfaces, fuselages, booms, and pods are
+converted. Propulsors, batteries, and point masses enter only through the
+center of gravity. Positions are converted from millimeters to meters and
+placed with the attachment transforms of the components. See
 [Placement and Attachment](../modeling/placement.md) for the frames and the
 Modeling pages for the component parameters.
 
@@ -114,9 +114,9 @@ With AeroBuildup and Lifting Line, deflections are passed to AeroSandbox as
 control surfaces. With VLM, each deflection is applied to the section
 airfoils.
 
-**Fuselages.** Each fuselage segment becomes one AeroSandbox fuselage. Each
-section becomes a superellipse cross-section with the section's width, height,
-and orientation:
+**Fuselages, booms, and pods.** Each fuselage segment, boom, or pod becomes
+one AeroSandbox fuselage (two for a mirrored boom or pod). Each section becomes
+a superellipse cross-section with the section's width, height, and orientation:
 
 | Section profile | Cross-section |
 |---|---|

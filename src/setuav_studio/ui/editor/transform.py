@@ -524,6 +524,8 @@ class TransformEditor(PropertyTableMixin, QWidget):
         if parsed is None:
             return
         num_val, expr_to_store = parsed
+        if spin is not None and expr_to_store is None and spin.value() != num_val:
+            spin.setText(str(num_val))
         component = self._component
         project = self._api.project
         components = components_by_id(project) if project is not None else {}
@@ -654,10 +656,11 @@ class TransformEditor(PropertyTableMixin, QWidget):
         anchor = self._component.get("anchor")
         if not isinstance(anchor, dict):
             return
+        cell = self._property_cell(self.reference_table, f"anchor:{field.key}")
         parsed = evaluate_table_cell_input(
             raw_value,
             self._api,
-            cell=self._property_cell(self.reference_table, f"anchor:{field.key}"),
+            cell=cell,
             label=field.label,
             min_val=-1_000_000_000.0 if field.min_value is None else field.min_value,
             max_val=1_000_000_000.0 if field.max_value is None else field.max_value,
@@ -665,6 +668,8 @@ class TransformEditor(PropertyTableMixin, QWidget):
         if parsed is None:
             return
         num_val, expr = parsed
+        if cell is not None and expr is None and cell.value() != num_val:
+            cell.setText(str(num_val))
         component = self._component
 
         def change() -> None:

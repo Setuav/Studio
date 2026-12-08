@@ -64,20 +64,23 @@ def test_quantity_conversions() -> None:
 
 def test_unit_manager_signals_and_presets() -> None:
     manager = get_unit_manager()
-    manager.set_active_preset("si")
-    assert manager.get_display_unit("velocity") == "m/s"
+    try:
+        manager.set_active_preset("si")
+        assert manager.get_display_unit("velocity") == "m/s"
 
-    manager.set_active_preset("aviation")
-    assert manager.get_display_unit("velocity") == "kts"
-    assert manager.get_unit_symbol("velocity") == "kts"
+        manager.set_active_preset("aviation")
+        assert manager.get_display_unit("velocity") == "kts"
+        assert manager.get_unit_symbol("velocity") == "kts"
 
-    # Conversion to display (10 m/s in knots)
-    disp_val = manager.to_display(10.0, "velocity")
-    assert math.isclose(disp_val, 19.4384, abs_tol=0.01)
+        # Conversion to display (10 m/s in knots)
+        disp_val = manager.to_display(10.0, "velocity")
+        assert math.isclose(disp_val, 19.4384, abs_tol=0.01)
 
-    # Convert back from display
-    base_val = manager.to_base(disp_val, "velocity")
-    assert math.isclose(base_val, 10.0, abs_tol=0.01)
+        # Convert back from display
+        base_val = manager.to_base(disp_val, "velocity")
+        assert math.isclose(base_val, 10.0, abs_tol=0.01)
+    finally:
+        manager.set_active_preset("si")
 
 
 def test_schema_unit_lookup() -> None:
@@ -237,6 +240,9 @@ def test_format_engineering_value_handles_non_finite_and_negative_zero() -> None
 
     assert format_engineering_value(-0.0, 2) == "0.0"
     assert format_engineering_value(-1e-15, 0) == "0"
+    assert format_engineering_value(5.0, 2) == "5.0"
+    assert format_engineering_value(1e-10, 10) == "0.0000000001"
+    assert format_engineering_value(1.0 + 1e-10, 10) == "1.0000000001"
     assert format_engineering_value(float("nan"), 2) == "nan"
     assert format_engineering_value(float("inf"), 2) == "inf"
     assert format_engineering_value(float("-inf"), 0) == "-inf"
