@@ -20,18 +20,30 @@ class MoveVertexCommand(QUndoCommand):
         vertex_idx: int,
         old_pos: tuple[float, float],
         new_pos: tuple[float, float],
+        old_exprs: tuple[str | None, str | None] = (None, None),
     ) -> None:
         super().__init__(f"Move Vertex P{vertex_idx + 1}")
         self.dialog = dialog
+        self.segment_index = dialog._segment_index
+        self.section_index = dialog._section_index
         self.vertex_idx = vertex_idx
         self.old_pos = old_pos
         self.new_pos = new_pos
+        self.old_exprs = old_exprs
 
     def redo(self) -> None:
+        self.dialog._select_section_for_undo(self.segment_index, self.section_index)
         self.dialog._apply_vertex_pos(self.vertex_idx, self.new_pos[0], self.new_pos[1])
 
     def undo(self) -> None:
-        self.dialog._apply_vertex_pos(self.vertex_idx, self.old_pos[0], self.old_pos[1])
+        self.dialog._select_section_for_undo(self.segment_index, self.section_index)
+        self.dialog._apply_vertex_pos(
+            self.vertex_idx,
+            self.old_pos[0],
+            self.old_pos[1],
+            y_expr=self.old_exprs[0],
+            z_expr=self.old_exprs[1],
+        )
 
 
 class AddVertexCommand(QUndoCommand):
@@ -45,13 +57,17 @@ class AddVertexCommand(QUndoCommand):
     ) -> None:
         super().__init__(f"Add Vertex P{insert_idx + 1}")
         self.dialog = dialog
+        self.segment_index = dialog._segment_index
+        self.section_index = dialog._section_index
         self.insert_idx = insert_idx
         self.vertex_data = copy.deepcopy(vertex_data)
 
     def redo(self) -> None:
+        self.dialog._select_section_for_undo(self.segment_index, self.section_index)
         self.dialog._insert_vertex_internal(self.insert_idx, self.vertex_data)
 
     def undo(self) -> None:
+        self.dialog._select_section_for_undo(self.segment_index, self.section_index)
         self.dialog._remove_vertex_internal(self.insert_idx)
 
 
@@ -66,13 +82,17 @@ class DeleteVertexCommand(QUndoCommand):
     ) -> None:
         super().__init__(f"Delete Vertex P{delete_idx + 1}")
         self.dialog = dialog
+        self.segment_index = dialog._segment_index
+        self.section_index = dialog._section_index
         self.delete_idx = delete_idx
         self.vertex_data = copy.deepcopy(vertex_data)
 
     def redo(self) -> None:
+        self.dialog._select_section_for_undo(self.segment_index, self.section_index)
         self.dialog._remove_vertex_internal(self.delete_idx)
 
     def undo(self) -> None:
+        self.dialog._select_section_for_undo(self.segment_index, self.section_index)
         self.dialog._insert_vertex_internal(self.delete_idx, self.vertex_data)
 
 
@@ -88,14 +108,18 @@ class ChangePropertyCommand(QUndoCommand):
     ) -> None:
         super().__init__(f"Edit {key}")
         self.dialog = dialog
+        self.segment_index = dialog._segment_index
+        self.section_index = dialog._section_index
         self.key = key
         self.old_val = old_val
         self.new_val = new_val
 
     def redo(self) -> None:
+        self.dialog._select_section_for_undo(self.segment_index, self.section_index)
         self.dialog._apply_profile_property(self.key, self.new_val)
 
     def undo(self) -> None:
+        self.dialog._select_section_for_undo(self.segment_index, self.section_index)
         self.dialog._apply_profile_property(self.key, self.old_val)
 
 
@@ -110,13 +134,17 @@ class ChangeProfileTypeCommand(QUndoCommand):
     ) -> None:
         super().__init__(f"Change Profile to {new_profile.get('type')}")
         self.dialog = dialog
+        self.segment_index = dialog._segment_index
+        self.section_index = dialog._section_index
         self.old_profile = copy.deepcopy(old_profile)
         self.new_profile = copy.deepcopy(new_profile)
 
     def redo(self) -> None:
+        self.dialog._select_section_for_undo(self.segment_index, self.section_index)
         self.dialog._apply_full_profile(self.new_profile)
 
     def undo(self) -> None:
+        self.dialog._select_section_for_undo(self.segment_index, self.section_index)
         self.dialog._apply_full_profile(self.old_profile)
 
 

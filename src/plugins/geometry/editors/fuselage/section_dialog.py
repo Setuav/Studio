@@ -432,15 +432,7 @@ class FuselageSectionDialog(QDialog):
 
         self._section_index = max(0, min(self._section_index, num_secs - 1))
         sec = secs[self._section_index]
-
-        from setuav_studio.units import get_unit_manager
-
-        um = get_unit_manager()
-        pos = sec.get("position", {}) if isinstance(sec.get("position"), dict) else {}
-        x_text = um.format_value(float(pos.get("x", 0.0)), "length", 1)
-        self.section_label.setText(
-            f"Section {self._section_index + 1} of {num_secs} (X = {x_text})"
-        )
+        self._update_section_label(sec, num_secs)
 
         self.prev_btn.setEnabled(self._section_index > 0)
         self.next_btn.setEnabled(self._section_index < num_secs - 1)
@@ -829,7 +821,33 @@ class FuselageSectionDialog(QDialog):
         set_expression(target, axis, expr_to_store)
         target[axis] = num_val
 
+        if transform_type == "position" and axis == "x":
+            self._update_section_label(sec, len(self._sections()))
         self._refresh_canvas_and_metrics()
+
+    def _update_section_label(self, sec: dict[str, Any], num_secs: int) -> None:
+        from setuav_studio.units import get_unit_manager
+
+        um = get_unit_manager()
+        pos = sec.get("position", {}) if isinstance(sec.get("position"), dict) else {}
+        x_text = um.format_value(float(pos.get("x", 0.0)), "length", 1)
+        self.section_label.setText(
+            f"Section {self._section_index + 1} of {num_secs} (X = {x_text})"
+        )
+
+    def _select_section_for_undo(self, segment_index: int, section_index: int) -> None:
+        if self._segment_index == segment_index and self._section_index == section_index:
+            return
+        self._segment_index = segment_index
+        self._section_index = section_index
+        was_loading = self._loading
+        self._loading = True
+        try:
+            if 0 <= segment_index < self.segment_combo.count():
+                self.segment_combo.setCurrentIndex(segment_index)
+        finally:
+            self._loading = was_loading
+        self._load_section(auto_fit=False)
 
     def _update_metrics_labels(self) -> None:
         from setuav_studio.units import get_unit_manager
@@ -868,7 +886,15 @@ class FuselageSectionDialog(QDialog):
     # -------------------------------------------------------------------------
     # Undo / Redo Internal Application Methods
     # -------------------------------------------------------------------------
-    def _apply_vertex_pos(self, vertex_idx: int, y: float, z: float) -> None:
+    def _apply_vertex_pos(
+        self,
+        vertex_idx: int,
+        y: float,
+        z: float,
+        *,
+        y_expr: str | None = None,
+        z_expr: str | None = None,
+    ) -> None:
         sec = self._current_section()
         if not sec:
             return
@@ -879,13 +905,19 @@ class FuselageSectionDialog(QDialog):
         if isinstance(verts, list) and 0 <= vertex_idx < len(verts):
             verts[vertex_idx]["y"] = y
             verts[vertex_idx]["z"] = z
+            set_expression(verts[vertex_idx], "y", y_expr)
+            set_expression(verts[vertex_idx], "z", z_expr)
             self._loading = True
             if vertex_idx < self.vertices_table.rowCount():
                 wy = self.vertices_table.cellWidget(vertex_idx, 0)
-                if isinstance(wy, (QDoubleSpinBox, ExpressionPropertyCell)):
+                if isinstance(wy, ExpressionPropertyCell):
+                    wy.setValue(y_expr if y_expr is not None else y)
+                elif isinstance(wy, QDoubleSpinBox):
                     wy.setValue(y)
                 wz = self.vertices_table.cellWidget(vertex_idx, 1)
-                if isinstance(wz, (QDoubleSpinBox, ExpressionPropertyCell)):
+                if isinstance(wz, ExpressionPropertyCell):
+                    wz.setValue(z_expr if z_expr is not None else z)
+                elif isinstance(wz, QDoubleSpinBox):
                     wz.setValue(z)
             self._loading = False
             self._refresh_canvas_and_metrics()
@@ -956,13 +988,14 @@ class FuselageSectionDialog(QDialog):
         sec = self._current_section()
         if not sec:
             return
-        sec["profile"] = copy.deepcopy(profile)
-        prof_type = str(profile.get("type", "circle")).lower()
+        copied = copy.deepcopy(profile)
+        sec["profile"] = copied
+        prof_type = str(copied.get("type", "circle")).lower()
         idx = self.profile_type_combo.findText(prof_type)
         self._loading = True
         if idx >= 0:
             self.profile_type_combo.setCurrentIndex(idx)
-        self._populate_props_table(profile)
+        self._populate_props_table(copied)
         self._loading = False
         self._refresh_canvas_and_metrics()
 
@@ -990,7 +1023,13 @@ class FuselageSectionDialog(QDialog):
     def _on_canvas_vertex_drag_finished(
         self, index: int, old_y: float, old_z: float, new_y: float, new_z: float
     ) -> None:
-        cmd = MoveVertexCommand(self, index, (old_y, old_z), (new_y, new_z))
+        old_exprs: tuple[str | None, str | None] = (None, None)
+        sec = self._current_section()
+        prof = sec.get("profile") if sec else None
+        verts = prof.get("vertices") if isinstance(prof, dict) else None
+        if isinstance(verts, list) and 0 <= index < len(verts) and isinstance(verts[index], dict):
+            old_exprs = (get_expression(verts[index], "y"), get_expression(verts[index], "z"))
+        cmd = MoveVertexCommand(self, index, (old_y, old_z), (new_y, new_z), old_exprs=old_exprs)
         self.undo_stack.push(cmd)
 
     def _on_canvas_vertex_inserted(self, insert_idx: int, y: float, z: float) -> None:
