@@ -301,6 +301,68 @@ def test_solver_config_property_editor(tmp_path: Path) -> None:
     editor.deleteLater()
 
 
+def test_solver_config_editor_prefers_live_config_and_keeps_snapshot_readonly(
+    tmp_path: Path,
+) -> None:
+    from PySide6.QtCore import Qt
+
+    studio_api = StudioAPI()
+    project = create_project(tmp_path / "live_vs_snapshot.suav")
+    studio_api._host.set_project(project)
+
+    config = SolverConfig(
+        solver_id="vlm_solver",
+        name="Sweep 1",
+        parameters={"alpha": 2.0, "speed": 30.0},
+    )
+    studio_api.add_solver_config(config)
+    result = SolverResult(
+        solver_id="vlm_solver",
+        config=SolverConfig.from_dict(config.to_dict()),
+        status=SolverStatus.COMPLETED,
+    )
+    studio_api.add_solver_result(result)
+
+    # 1. Selection carrying both config_id and result_id (as emitted by ProjectExplorer)
+    #    must edit and display the live project config without mutating result.config.
+    editor = SolverConfigPropertyEditor(
+        studio_api,
+        {
+            "kind": "analysis_config",
+            "config_id": config.config_id,
+            "result_id": result.id,
+        },
+    )
+    editor._on_schema_parameter_changed("alpha", 6.0, None)
+    editor._on_schema_parameter_changed("speed", 42.0, None)
+    live = studio_api.get_solver_config(config.config_id)
+    assert live is not None
+    assert live.parameters["alpha"] == 6.0
+    assert live.parameters["speed"] == 42.0
+    assert result.config.parameters["alpha"] == 2.0
+    assert result.config.parameters["speed"] == 30.0
+    editor.deleteLater()
+
+    # 2. Orphaned result snapshot (live config removed) must be read-only and never
+    #    write back into project.solver_configs.
+    studio_api.remove_solver_config(config.config_id)
+    snap_editor = SolverConfigPropertyEditor(
+        studio_api,
+        {
+            "kind": "analysis_config",
+            "config_id": config.config_id,
+            "result_id": result.id,
+        },
+    )
+    snap_name = snap_editor.general_table.item(0, 1)
+    assert snap_name is not None
+    assert not bool(snap_name.flags() & Qt.ItemFlag.ItemIsEditable)
+    snap_editor._on_schema_parameter_changed("alpha", 9.0, None)
+    assert studio_api.get_solver_config(config.config_id) is None
+    assert result.config.parameters["alpha"] == 2.0
+    snap_editor.deleteLater()
+
+
 def test_solver_config_editor_refreshes_summary_units_when_units_change() -> None:
     from setuav_studio.units import get_unit_manager
 
