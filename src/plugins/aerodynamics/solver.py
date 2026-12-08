@@ -318,8 +318,8 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
                 x_column="alpha",
                 series=[
                     PlotSeriesDef("cd", "Total CD", color="#ef4444"),
-                    PlotSeriesDef("cd_induced", "Induced CDi", color="#8b5cf6", style="dash"),
-                    PlotSeriesDef("cd_profile", "Profile CDp", color="#f97316", style="dash"),
+                    PlotSeriesDef("cd_induced", "Induced CDi", color="#8b5cf6", style="dashed"),
+                    PlotSeriesDef("cd_profile", "Profile CDp", color="#f97316", style="dashed"),
                 ],
                 x_label="Angle of Attack α",
                 y_label="Drag Coefficient CD",
