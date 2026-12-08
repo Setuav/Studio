@@ -242,8 +242,10 @@ def _describe_root_fairing(component: dict[str, Any]) -> str:
 
 
 def _describe_winglet(component: dict[str, Any]) -> str:
+    from setuav_studio.units import get_unit_manager
+
     height = float(component["parameters"]["geometry"].get("winglet_height", 0.0))
-    return f"Winglet ({height:.0f} mm)"
+    return f"Winglet ({get_unit_manager().format_value(height, 'length', 0)})"
 
 
 def _describe_boom(component: dict[str, Any]) -> str:
