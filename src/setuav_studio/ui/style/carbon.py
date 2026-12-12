@@ -35,6 +35,7 @@ from PySide6.QtGui import (
     QFontMetrics,
     QFontMetricsF,
     QIcon,
+    QImage,
     QPainter,
     QPalette,
     QPen,
@@ -403,9 +404,38 @@ def _is_ghost_button(option: QStyleOptionButton, widget: QWidget | None) -> bool
     )
 
 
+def _is_glyph(pixmap: QPixmap) -> bool:
+    """Whether ``pixmap`` is drawn in one color, as a glyph icon is; a
+    multicolored illustration is not."""
+    image = pixmap.toImage().convertToFormat(QImage.Format.Format_ARGB32)
+    step = max(1, min(image.width(), image.height()) // 16)
+    seen: QColor | None = None
+    for y in range(0, image.height(), step):
+        for x in range(0, image.width(), step):
+            pixel = image.pixelColor(x, y)
+            if pixel.alpha() < 128:
+                continue
+            if seen is None:
+                seen = pixel
+            elif (
+                abs(pixel.red() - seen.red())
+                + abs(pixel.green() - seen.green())
+                + abs(pixel.blue() - seen.blue())
+                > _GLYPH_TOLERANCE
+            ):
+                return False
+    return True
+
+
+# How far, summed over red, green and blue, a glyph's pixels may stray from
+# one color (antialiasing).
+_GLYPH_TOLERANCE = 48
+
+
 def _on_color_label(option: QStyleOptionButton) -> QStyleOptionButton:
     """A filled (primary or secondary) button's label: ``text-on-color``, or
-    ``text-on-color-disabled``, in every theme, its icon tinted to match."""
+    ``text-on-color-disabled``, in every theme. A glyph icon is tinted to
+    match; a multicolored icon keeps its colors."""
     label = QStyleOptionButton(option)
     enabled = bool(option.state & QStyle.StateFlag.State_Enabled)
     text = color("text-on-color" if enabled else "text-on-color-disabled")
@@ -419,6 +449,8 @@ def _on_color_label(option: QStyleOptionButton) -> QStyleOptionButton:
             pixmap = option.icon.pixmap(size, scale)
             if pixmap.isNull():
                 continue
+            if not _is_glyph(pixmap):
+                return label
             painter = QPainter(pixmap)
             painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
             painter.fillRect(pixmap.rect(), text)

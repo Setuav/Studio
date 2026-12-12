@@ -125,6 +125,33 @@ class CarbonThemeTests(unittest.TestCase):
         text = disabled.palette.color(QPalette.ColorRole.ButtonText).name()
         self.assertEqual(text, THEMES["white"]["text-on-color-disabled"])
 
+    def test_filled_buttons_tint_glyph_icons_but_keep_multicolored_ones(self) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+        from PySide6.QtWidgets import QStyleOptionButton
+
+        apply_theme(self.app, "g100")
+
+        def icon(*colors: str) -> QIcon:
+            pixmap = QPixmap(16, 16)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pixmap)
+            for index, name in enumerate(colors):
+                painter.fillRect(index * 16 // len(colors), 0, 16 // len(colors), 16, QColor(name))
+            painter.end()
+            return QIcon(pixmap)
+
+        def label_colors(source: QIcon) -> set[str]:
+            option = QStyleOptionButton()
+            option.state |= QStyle.StateFlag.State_Enabled
+            option.icon = source
+            label = carbon._on_color_label(option)
+            image = label.icon.pixmap(16, 16).toImage()
+            return {image.pixelColor(x, 8).name() for x in (2, 13)}
+
+        self.assertEqual(label_colors(icon("#161616")), {THEMES["g100"]["text-on-color"]})
+        self.assertEqual(label_colors(icon("#da1e28", "#0f62fe")), {"#da1e28", "#0f62fe"})
+
     def test_menu_bar_has_no_access_key_underlines(self) -> None:
         bar = QMenuBar()
         self.addCleanup(bar.deleteLater)
