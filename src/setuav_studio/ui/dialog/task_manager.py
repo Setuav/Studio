@@ -38,6 +38,8 @@ if TYPE_CHECKING:
 # Carbon data tables: text cells left-aligned, numbers right-aligned, all in
 # the body text.
 _NUMBER_ALIGNMENT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+# The progress column: the cell padding, a track and its percentage.
+_PROGRESS_COLUMN_WIDTH = 200
 _STATUSES = {
     "success": ("Succeeded", "success"),
     "cancelled": ("Cancelled", "warning"),
@@ -103,8 +105,10 @@ class TaskManagerDialog(QDialog):
         self._refresh_timer.stop()
 
     def _create_active_table(self) -> QTableWidget:
-        table = QTableWidget(0, 5)
-        table.setHorizontalHeaderLabels(["Task Name", "Priority", "Progress", "Duration", "Action"])
+        table = QTableWidget(0, 6)
+        table.setHorizontalHeaderLabels(
+            ["Task Name", "Priority", "Step", "Progress", "Duration", "Action"]
+        )
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -113,8 +117,11 @@ class TaskManagerDialog(QDialog):
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        # The bar keeps one width whatever the step or value.
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
+        table.setColumnWidth(3, _PROGRESS_COLUMN_WIDTH)
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
         return table
 
     def _create_history_table(self) -> QTableWidget:
@@ -156,40 +163,40 @@ class TaskManagerDialog(QDialog):
             prio_item = QTableWidgetItem(handle.priority.name.capitalize())
             self._active_table.setItem(row, 1, prio_item)
 
-            # 2: Progress: Carbon's inline progress bar, at the cell padding.
-            prog_widget = self._active_table.cellWidget(row, 2)
+            # 3: Progress: Carbon's inline progress bar and its percentage.
+            prog_widget = self._active_table.cellWidget(row, 3)
             if not isinstance(prog_widget, ProgressBar):
                 prog_widget = ProgressBar(inline=True, size="small")
                 prog_widget.setContentsMargins(PADDING, 0, PADDING, 0)
-                self._active_table.setCellWidget(row, 2, prog_widget)
+                self._active_table.setCellWidget(row, 3, prog_widget)
 
+            # 2: Step: what the task is doing now.
             if handle.is_cancelled:
                 prog_widget.setRange(0, 0)
-                prog_widget.setLabel("Cancelling…")
+                step = "Cancelling…"
             elif handle.progress is not None and handle.progress.total > 0:
                 prog_widget.setRange(0, handle.progress.total)
                 prog_widget.setValue(handle.progress.current)
-                percent = f"{round(100 * prog_widget.fraction())}%"
-                msg = handle.progress.message
-                prog_widget.setLabel(f"{msg} {percent}" if msg else percent)
+                step = handle.progress.message
             else:
                 prog_widget.setRange(0, 0)  # indeterminate
-                prog_widget.setLabel("Running…")
+                step = "Running…"
+            self._active_table.setItem(row, 2, QTableWidgetItem(step))
 
-            # 3: Duration
+            # 4: Duration
             dur_item = QTableWidgetItem(f"{handle.duration_seconds:.1f} s")
             dur_item.setTextAlignment(_NUMBER_ALIGNMENT)
-            self._active_table.setItem(row, 3, dur_item)
+            self._active_table.setItem(row, 4, dur_item)
 
-            # 4: Cancel Button
-            cancel_btn = self._active_table.cellWidget(row, 4)
+            # 5: Cancel Button
+            cancel_btn = self._active_table.cellWidget(row, 5)
             if not isinstance(cancel_btn, QToolButton):
                 cancel_btn = QToolButton()
                 set_native_button(cancel_btn, "fa6s.xmark")
                 cancel_btn.setAutoRaise(True)
                 cancel_btn.setToolTip("Cancel task")
                 cancel_btn.clicked.connect(self._on_cancel_row_clicked)
-                self._active_table.setCellWidget(row, 4, cancel_btn)
+                self._active_table.setCellWidget(row, 5, cancel_btn)
             cancel_btn.setProperty("task_id", handle.id)
             cancel_btn.setEnabled(not handle.is_cancelled)
 

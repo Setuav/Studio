@@ -27,6 +27,10 @@ if TYPE_CHECKING:
     from setuav_studio.project import ProjectDocument
     from setuav_studio.ui.shell.window import MainWindow
 
+# The task step before the progress bar, and the bar with its percentage.
+PROGRESS_STEP_WIDTH = 200
+PROGRESS_BAR_WIDTH = 140
+
 
 class ProblemsBadge(QFrame):
     """Clickable status bar badge displaying error.svg and warning.svg icons with live counts."""
@@ -188,10 +192,17 @@ class StatusBarManager:
         status_bar.addWidget(self.status_label, 1)
 
         # 2. Right side permanent widgets: Progress, Cancel, Command Palette, Tasks, and Log rightmost
-        # Carbon's inline progress bar: the task's label, then a small track.
+        # The task's current step, then Carbon's inline progress bar with its
+        # percentage; both keep their width as the step and value change.
+        self.progress_step = ElidedStatusLabel(self._window)
+        self.progress_step.setObjectName("studioStatusProgressStep")
+        self.progress_step.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.progress_step.setFixedWidth(PROGRESS_STEP_WIDTH)
+        self.progress_step.hide()
+        status_bar.addPermanentWidget(self.progress_step)
         self.progress_bar = ProgressBar(inline=True, size="small", parent=self._window)
         self.progress_bar.setObjectName("studioStatusProgress")
-        self.progress_bar.setFixedWidth(260)
+        self.progress_bar.setFixedWidth(PROGRESS_BAR_WIDTH)
         self.progress_bar.hide()
         status_bar.addPermanentWidget(self.progress_bar)
 
@@ -271,14 +282,14 @@ class StatusBarManager:
     def _check_hide_cancel_button(self) -> None:
         if not any(not h.is_cancelled for h in self._api.tasks.active_tasks):
             self.cancel_button.hide()
-            self.progress_bar.hide()
+            self._hide_progress()
         else:
             self.cancel_button.show()
 
     def _on_cancel_tasks_clicked(self) -> None:
         self._api.tasks.cancel_all()
         self.cancel_button.hide()
-        self.progress_bar.hide()
+        self._hide_progress()
         self.show_status_message("Background task cancelled", "warning", 3000)
 
     def show_status_message(
@@ -293,13 +304,17 @@ class StatusBarManager:
 
     def show_progress(self, completed: int, total: int, label: str = "") -> None:
         if total <= 0 or completed >= total:
-            self.progress_bar.hide()
+            self._hide_progress()
             return
         self.progress_bar.setRange(0, total)
         self.progress_bar.setValue(completed)
-        percent = f"{round(100 * completed / total)}%"
-        self.progress_bar.setLabel(f"{label} {percent}" if label else percent)
         self.progress_bar.show()
+        self.progress_step.setText(label)
+        self.progress_step.setVisible(bool(label))
+
+    def _hide_progress(self) -> None:
+        self.progress_bar.hide()
+        self.progress_step.hide()
 
     def clear_status_message(self) -> None:
         self._status_timer.stop()

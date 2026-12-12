@@ -202,10 +202,18 @@ class TestWorkbenchAndTools(unittest.TestCase):
         self.assertFalse(bar.isHidden())
         self.assertEqual(bar.maximum(), 10)
         self.assertEqual(bar.value(), 2)
-        self.assertEqual(bar.label(), "Analyzing 20%")
+        step = win.status_manager.progress_step
+        self.assertEqual((step.text(), bar.percent_text()), ("Analyzing", "20%"))
+        self.assertFalse(step.isHidden())
+        # The step and the bar keep their widths whatever the step says.
+        width = bar.width()
+        api.report_progress(3, 10, "Meshing the fuselage integration and its many parts")
+        self.assertEqual((bar.width(), step.width()), (width, step.width()))
+        self.assertEqual(step.width(), step.minimumWidth())
 
         api.report_progress(10, 10, "Analyzing")
         self.assertTrue(bar.isHidden())
+        self.assertTrue(step.isHidden())
 
     def test_tool_registration_in_tools_menu(self) -> None:
         api = StudioAPI()

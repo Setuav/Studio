@@ -4,7 +4,9 @@
 The bar is indeterminate while its range is empty (``setRange(0, 0)``, as
 with ``QProgressBar``): a segment then slides along the track. The inline
 type puts the label on the track's row and drops the helper text, for tight
-places such as the status bar and table cells.
+places such as the status bar and table cells; it writes the percentage
+after the track, in a space as wide as "100%", so the track keeps its length
+as the value changes.
 """
 
 from __future__ import annotations
@@ -81,6 +83,10 @@ class ProgressBar(QWidget):
         self._helper = QLabel(helper_text, self)
         set_text_style(self._helper, color="text-secondary", point_size=LABEL_POINT_SIZE)
         self._track = _Track(self, TRACK_HEIGHTS[size])
+        self._percent = QLabel(self)
+        self._percent.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._percent.setFixedWidth(self._percent.fontMetrics().horizontalAdvance("100%"))
+        self._percent.hide()
 
         layout: QBoxLayout
         if inline:
@@ -88,6 +94,7 @@ class ProgressBar(QWidget):
             layout.setSpacing(GAP)
             layout.addWidget(self._label)
             layout.addWidget(self._track, 1, Qt.AlignmentFlag.AlignVCenter)
+            layout.addWidget(self._percent)
             self._helper.hide()
         else:
             layout = QVBoxLayout(self)
@@ -106,6 +113,7 @@ class ProgressBar(QWidget):
         self._animation.setLoopCount(-1)
         self._animation.setEasingCurve(QEasingCurve.Type.InOutSine)
         self._animation.valueChanged.connect(self._track.update)
+        self._sync_percent()
 
     # Values -----------------------------------------------------------------
 
@@ -113,11 +121,22 @@ class ProgressBar(QWidget):
         self._minimum, self._maximum = minimum, max(minimum, maximum)
         self._value = min(max(self._value, self._minimum), self._maximum)
         self._sync_animation()
+        self._sync_percent()
         self._track.update()
 
     def setValue(self, value: int) -> None:
         self._value = min(max(value, self._minimum), self._maximum)
+        self._sync_percent()
         self._track.update()
+
+    def percent_text(self) -> str:
+        """The percentage the inline type shows, e.g. "33%"; "" while indeterminate."""
+        return "" if self.is_indeterminate() else f"{round(100 * self.fraction())}%"
+
+    def _sync_percent(self) -> None:
+        text = self.percent_text()
+        self._percent.setText(text)
+        self._percent.setVisible(self._inline and bool(text))
 
     def minimum(self) -> int:
         return self._minimum

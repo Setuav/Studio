@@ -196,7 +196,7 @@ class TestTaskManager(unittest.TestCase):
             dlg._refresh_all()
             self.assertEqual(dlg._active_table.rowCount(), 1)
 
-            btn = dlg._active_table.cellWidget(0, 4)
+            btn = dlg._active_table.cellWidget(0, 5)
             assert isinstance(btn, QToolButton)
             btn.click()
             self.assertTrue(second.is_cancelled)

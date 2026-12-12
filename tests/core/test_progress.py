@@ -68,6 +68,23 @@ class ProgressBarTests(unittest.TestCase):
         self.assertLess(bar._label.geometry().right(), bar._track.geometry().left())
         self.assertEqual(bar._label.font().pointSizeF(), QApplication.font().pointSizeF())
 
+    def test_inline_writes_the_percentage_in_a_fixed_space_after_the_track(self) -> None:
+        bar = self._show(ProgressBar(inline=True, size="small"))
+        bar.setFixedWidth(200)
+        bar.setRange(0, 3)
+        bar.setValue(1)
+        self.app.processEvents()
+        self.assertEqual(bar._percent.text(), "33%")
+        self.assertLess(bar._track.geometry().right(), bar._percent.geometry().left())
+        track = bar._track.width()
+        bar.setValue(3)
+        self.app.processEvents()
+        self.assertEqual((bar._percent.text(), bar._track.width()), ("100%", track))
+        bar.setRange(0, 0)
+        self.assertFalse(bar._percent.isVisible())
+        # The stacked type shows no percentage.
+        self.assertFalse(self._show(ProgressBar("Saving"))._percent.isVisible())
+
     def test_the_track_takes_the_layer_above_its_surface(self) -> None:
         bar = self._show(ProgressBar())
         self.assertEqual(
@@ -98,12 +115,19 @@ class TaskProgressTests(unittest.TestCase):
         self.addCleanup(dialog.deleteLater)
         dialog._refresh_all()
         table = dialog._active_table
-        bar = table.cellWidget(0, 2)
+        bar = table.cellWidget(0, 3)
         self.assertIsInstance(bar, ProgressBar)
         assert isinstance(bar, ProgressBar)
         self.assertEqual(bar.contentsMargins().left(), carbon.PADDING)
+        # The step has its own column; the bar column keeps one width.
+        step = table.item(0, 2)
+        assert step is not None
+        self.assertEqual(step.text(), "Running…")
+        self.assertEqual(bar.label(), "")
+        header = table.horizontalHeader()
+        self.assertEqual(header.sectionResizeMode(3), header.ResizeMode.Fixed)
         body = QApplication.font()
-        for column in (0, 1, 3):
+        for column in (0, 1, 2, 4):
             item = table.item(0, column)
             assert item is not None
             # Carbon table cells are body text: no small bold label font.
