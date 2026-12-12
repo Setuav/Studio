@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt
 from PySide6.QtGui import QIcon, QKeyEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QDialog,
@@ -74,6 +74,11 @@ class _CommandItemWidget(QWidget):
         set_text_style(self.shortcut_label, color="text-secondary")
         self.shortcut_label.setVisible(bool(command.shortcut))
         layout.addWidget(self.shortcut_label)
+
+    def sizeHint(self) -> QSize:
+        # The list sizes the row from this hint, so it carries the fixed
+        # height; the layout's own hint is only as tall as the text.
+        return QSize(super().sizeHint().width(), CONTROL_HEIGHT)
 
 
 class CommandPaletteDialog(QDialog):
