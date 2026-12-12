@@ -1389,6 +1389,30 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
     assert not any(":" in k for k in scope)
 
 
+def test_component_symbol_map_avoids_other_components_canonical_ids() -> None:
+    from setuav_studio.model.scope import build_universal_scope
+    from setuav_studio.model.symbol import build_component_symbol_map
+
+    project_data = {
+        "parameters": {},
+        "components": [
+            {"id": "wing", "name": "Main Wing", "type": "x", "mass": 100.0},
+            {"id": "comp-2", "name": "Wing", "type": "x", "mass": 200.0},
+            {"id": "tail", "name": "Tail", "type": "x", "mass": 50.0},
+        ],
+    }
+    smap = build_component_symbol_map(project_data)
+    scope = build_universal_scope(project_data)
+
+    # Own ID matching own name keeps the clean name.
+    assert smap.id_to_symbol["tail"] == "tail"
+    # Second component's display symbol must not steal the first component's canonical ID.
+    assert smap.id_to_symbol["wing"] == "main_wing"
+    assert smap.id_to_symbol["comp_2"] == "wing_2"
+    assert scope[smap.id_to_symbol["comp_2"]].mass == 200.0
+    assert scope["wing"].mass == 100.0
+
+
 def test_find_symbol_usages_avoids_false_positives_and_checks_constraints() -> None:
     from setuav_studio.model.expression import find_symbol_usages_in_project
 
