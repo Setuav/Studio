@@ -416,7 +416,6 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         self.sections_table.selectRow(index)
         self._load_section(index)
         self._refresh_planform_table()
-        self._refresh_control_surfaces()
 
     def _split_section(self) -> None:
         idx = self._section_index

@@ -19,7 +19,7 @@ from .transforms import section_transform, transform_point
 
 @dataclass(frozen=True, slots=True)
 class TipCapParameters:
-    """Parameters of a round or sharp tip cap, keyed as stored in ``tip_treatment``."""
+    """Parameters of a round or sharp tip cap, keyed as stored in its geometry."""
 
     length: float
     offset_x: float
@@ -36,7 +36,7 @@ class RakedTipParameters:
 
 @dataclass(frozen=True, slots=True)
 class WingletParameters:
-    """Parameters of a winglet tip, keyed as stored in ``tip_treatment``.
+    """Parameters of a winglet tip cap, keyed as stored in its geometry.
 
     With ``match_wing_tangent`` the winglet root continues the wing's leading and trailing
     edge sweep, and ``le_sweep_root`` and ``te_sweep_root`` are not used.
@@ -87,145 +87,110 @@ WINGLET_DEFAULTS: Final = WingletParameters(
     tip_thickness_scale=0.7,
 )
 
-TIP_TREATMENT_TYPES: Final = ("flat", "round", "sharp", "raked")
+TIP_CAP_TYPES: Final = ("round", "sharp", "raked", "winglet")
 
-_TIP_TREATMENT_DEFAULTS: Final[dict[str, TipCapParameters | RakedTipParameters | None]] = {
-    "flat": None,
+_TIP_CAP_DEFAULTS: Final[dict[str, TipCapParameters | RakedTipParameters | WingletParameters]] = {
     "round": TIP_CAP_DEFAULTS,
     "sharp": TIP_CAP_DEFAULTS,
     "raked": RAKED_TIP_DEFAULTS,
+    "winglet": WINGLET_DEFAULTS,
 }
 
+# Keys of a tip cap geometry that are not parameters of its type.
+_TIP_CAP_KEYS: Final = ("anchor", "type")
 
-def new_tip_treatment(tip_type: str, current: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Return a complete ``tip_treatment`` of ``tip_type`` with every parameter explicit.
+
+def new_tip_cap_geometry(
+    tip_type: str = "round", current: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """Return a complete ``parameters.geometry`` of a tip cap of ``tip_type``.
 
     Switching between tip types that share their parameters (round and sharp) keeps the
-    values of ``current``; any other switch writes the new type's defaults.
+    values and formulas of ``current``; any other switch writes the new type's defaults.
     """
     defaults = _type_defaults(tip_type)
-    if defaults is None:
-        return {"type": tip_type}
+    result: dict[str, Any] = {"anchor": "wing_tip", "type": tip_type, **asdict(defaults)}
     if (
         isinstance(current, Mapping)
-        and isinstance(current.get("type"), str)
-        and current["type"] in _TIP_TREATMENT_DEFAULTS
+        and current.get("type") in _TIP_CAP_DEFAULTS
         and _type_defaults(current["type"]) is defaults
     ):
-        result: dict[str, Any] = {
-            "type": tip_type,
-            **{key: current[key] for key in asdict(defaults)},
-        }
+        for key in asdict(defaults):
+            if key in current:
+                result[key] = current[key]
         exprs = current.get("_expressions")
         if isinstance(exprs, Mapping) and exprs:
             result["_expressions"] = {k: v for k, v in exprs.items() if k in asdict(defaults)}
-        return result
-    return {"type": tip_type, **asdict(defaults)}
-
-
-def new_winglet_geometry(current: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Return a complete ``parameters.geometry`` payload for a ``winglet`` component."""
-    result: dict[str, Any] = {"anchor": "wing_tip", **asdict(WINGLET_DEFAULTS)}
-    if isinstance(current, Mapping):
-        for field in fields(WingletParameters):
-            if field.name in current:
-                value = current[field.name]
-                if isinstance(getattr(WINGLET_DEFAULTS, field.name), bool):
-                    if isinstance(value, bool):
-                        result[field.name] = value
-                elif not isinstance(value, bool) and isinstance(value, (int, float)):
-                    result[field.name] = float(value)
     return result
 
 
-def tip_treatment_type(geometry: Mapping[str, Any]) -> str:
-    """Return the validated tip type of a lifting surface geometry.
+def tip_cap_type(geometry: Mapping[str, Any]) -> str:
+    """Return the validated type of a tip cap geometry.
 
-    A geometry without ``tip_treatment`` has a flat tip. A present ``tip_treatment`` must
-    hold exactly the parameters of its type.
+    The geometry must hold exactly the parameters of its type, each of the right kind.
     """
-    tip_treatment = geometry.get("tip_treatment")
-    if tip_treatment is None:
-        return "flat"
-    if not isinstance(tip_treatment, Mapping):
-        raise ValueError(f"Tip treatment must be an object, got {tip_treatment!r}")
-    if "type" not in tip_treatment:
-        raise ValueError("Tip treatment is missing 'type'")
-    tip_type = tip_treatment["type"]
+    if not isinstance(geometry, Mapping):
+        raise ValueError(f"Tip cap geometry must be an object, got {geometry!r}")
+    anchor = geometry.get("anchor")
+    if anchor is not None and anchor != "wing_tip":
+        raise ValueError(f"Tip cap anchor must be 'wing_tip', got {anchor!r}")
+    if "type" not in geometry:
+        raise ValueError("Tip cap is missing 'type'")
+    tip_type = geometry["type"]
     defaults = _type_defaults(tip_type)
-    expected = set(asdict(defaults)) if defaults is not None else set()
-    present = _parameter_keys(tip_treatment)
+    expected = set(asdict(defaults))
+    present = {
+        str(key) for key in geometry if key not in _TIP_CAP_KEYS and not str(key).startswith("_")
+    }
     missing = sorted(expected - present)
     if missing:
-        raise ValueError(f"{tip_type.capitalize()} tip treatment is missing {_key_list(missing)}")
+        raise ValueError(f"{tip_type.capitalize()} tip cap is missing {_key_list(missing)}")
     unknown = sorted(present - expected)
     if unknown:
-        raise ValueError(f"{tip_type.capitalize()} tip treatment has unknown {_key_list(unknown)}")
-    if defaults is not None:
-        for field in fields(defaults):
-            _check_value_type(tip_type, field.name, tip_treatment[field.name], defaults)
+        raise ValueError(f"{tip_type.capitalize()} tip cap has unknown {_key_list(unknown)}")
+    for field in fields(defaults):
+        _check_value_type(tip_type, field.name, geometry[field.name], defaults)
     return tip_type
 
 
 def tip_cap_parameters(geometry: Mapping[str, Any]) -> TipCapParameters:
-    """Return the tip cap parameters of a lifting surface with a round or sharp tip."""
-    tip_type = tip_treatment_type(geometry)
+    """Return the parameters of a round or sharp tip cap geometry."""
+    tip_type = tip_cap_type(geometry)
     if tip_type not in ("round", "sharp"):
-        raise ValueError(f"Tip treatment {tip_type!r} is not a round or sharp tip cap")
-    tip_treatment = geometry["tip_treatment"]
+        raise ValueError(f"Tip cap {tip_type!r} is not a round or sharp tip cap")
     return TipCapParameters(
-        **{field.name: float(tip_treatment[field.name]) for field in fields(TipCapParameters)}
+        **{field.name: float(geometry[field.name]) for field in fields(TipCapParameters)}
     )
 
 
 def raked_tip_parameters(geometry: Mapping[str, Any]) -> RakedTipParameters:
-    """Return the validated parameters of a lifting surface with a raked tip cap."""
-    tip_type = tip_treatment_type(geometry)
+    """Return the parameters of a raked tip cap geometry."""
+    tip_type = tip_cap_type(geometry)
     if tip_type != "raked":
-        raise ValueError(f"Tip treatment {tip_type!r} is not a raked tip cap")
-    tip_treatment = geometry["tip_treatment"]
+        raise ValueError(f"Tip cap {tip_type!r} is not a raked tip cap")
     return RakedTipParameters(
-        **{field.name: float(tip_treatment[field.name]) for field in fields(RakedTipParameters)}
+        **{field.name: float(geometry[field.name]) for field in fields(RakedTipParameters)}
     )
 
 
 def winglet_parameters(geometry: Mapping[str, Any]) -> WingletParameters:
-    """Validate and return ``WingletParameters`` from a ``winglet`` component's geometry."""
-    if not isinstance(geometry, Mapping):
-        raise ValueError(f"Winglet geometry must be an object, got {geometry!r}")
-    anchor = geometry.get("anchor")
-    if anchor is not None and anchor != "wing_tip":
-        raise ValueError(f"Winglet anchor must be 'wing_tip', got {anchor!r}")
-    expected = {field.name for field in fields(WingletParameters)}
-    present = {
-        str(key)
-        for key in geometry
-        if key not in ("anchor", "type") and not str(key).startswith("_")
-    }
-    missing = sorted(expected - present)
-    if missing:
-        raise ValueError(f"Winglet geometry is missing {_key_list(missing)}")
-    unknown = sorted(present - expected)
-    if unknown:
-        raise ValueError(f"Winglet geometry has unknown {_key_list(unknown)}")
+    """Return the parameters of a winglet tip cap geometry."""
+    tip_type = tip_cap_type(geometry)
+    if tip_type != "winglet":
+        raise ValueError(f"Tip cap {tip_type!r} is not a winglet")
     values: dict[str, Any] = {}
     for field in fields(WingletParameters):
         value = geometry[field.name]
-        _check_value_type("winglet", field.name, value, WINGLET_DEFAULTS)
         values[field.name] = value if isinstance(value, bool) else float(value)
     return WingletParameters(**values)
 
 
-def _type_defaults(tip_type: object) -> TipCapParameters | RakedTipParameters | None:
-    if not isinstance(tip_type, str) or tip_type not in _TIP_TREATMENT_DEFAULTS:
-        raise ValueError(
-            f"Unknown tip treatment type {tip_type!r}; expected one of {TIP_TREATMENT_TYPES}"
-        )
-    return _TIP_TREATMENT_DEFAULTS[tip_type]
-
-
-def _parameter_keys(tip_treatment: Mapping[str, Any]) -> set[str]:
-    return {str(key) for key in tip_treatment if key != "type" and not str(key).startswith("_")}
+def _type_defaults(
+    tip_type: object,
+) -> TipCapParameters | RakedTipParameters | WingletParameters:
+    if not isinstance(tip_type, str) or tip_type not in _TIP_CAP_DEFAULTS:
+        raise ValueError(f"Unknown tip cap type {tip_type!r}; expected one of {TIP_CAP_TYPES}")
+    return _TIP_CAP_DEFAULTS[tip_type]
 
 
 def _key_list(keys: list[str]) -> str:
@@ -242,17 +207,15 @@ def _check_value_type(
     if isinstance(getattr(defaults, key), bool):
         if not isinstance(value, bool):
             raise ValueError(
-                f"{tip_type.capitalize()} tip treatment {key!r} must be true or false, "
-                f"got {value!r}"
+                f"{tip_type.capitalize()} tip cap {key!r} must be true or false, got {value!r}"
             )
     elif isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(
-            f"{tip_type.capitalize()} tip treatment {key!r} must be a number, got {value!r}"
-        )
+        raise ValueError(f"{tip_type.capitalize()} tip cap {key!r} must be a number, got {value!r}")
 
 
 def build_tip_cap_loft(
     comp_id: str,
+    loft_id: str,
     tip_profile: dict[str, Any],
     *,
     tip_type: str,
@@ -321,7 +284,7 @@ def build_tip_cap_loft(
         cap_sections.append(Section(tuple(pts)))
 
     return LoftGeometry(
-        component_id=f"{comp_id}:tip-cap",
+        component_id=loft_id,
         owner_id=comp_id,
         feature_wire="chords",
         sections=tuple(cap_sections),
@@ -333,6 +296,7 @@ def build_tip_cap_loft(
 
 def build_raked_tip_loft(
     comp_id: str,
+    loft_id: str,
     tip_profile: dict[str, Any],
     *,
     raked: RakedTipParameters,
@@ -404,7 +368,7 @@ def build_raked_tip_loft(
         sections.append(Section(pts, is_station=(i in (0, n_stations - 1))))
 
     return LoftGeometry(
-        component_id=f"{comp_id}:tip-cap",
+        component_id=loft_id,
         owner_id=comp_id,
         feature_wire="ends",
         sections=tuple(sections),
@@ -457,8 +421,8 @@ def build_winglet_loft(
     te_thickness: float,
     thickness_scale: float,
     camber_scale: float,
+    loft_id: str,
     n_stations: int = 24,
-    winglet_id: str | None = None,
 ) -> LoftGeometry | None:
     """Generate a parametric curved winglet loft with G1 tangency and independent LE/TE curves."""
     winglet_height = winglet.winglet_height
@@ -626,9 +590,8 @@ def build_winglet_loft(
 
         sections.append(Section(tuple(pts)))
 
-    target_id = f"{comp_id}:{winglet_id}" if winglet_id else f"{comp_id}:winglet"
     return LoftGeometry(
-        component_id=target_id,
+        component_id=loft_id,
         owner_id=comp_id,
         feature_wire="ends",
         feature_rails=STRUCTURED_AIRFOIL_FEATURE_RAILS,
@@ -686,7 +649,7 @@ def winglet_cant_angles(
 __all__ = [
     "RAKED_TIP_DEFAULTS",
     "TIP_CAP_DEFAULTS",
-    "TIP_TREATMENT_TYPES",
+    "TIP_CAP_TYPES",
     "WINGLET_DEFAULTS",
     "RakedTipParameters",
     "TipCapParameters",
@@ -695,11 +658,10 @@ __all__ = [
     "build_tip_cap_loft",
     "build_winglet_loft",
     "compute_winglet_projected_dimensions",
-    "new_tip_treatment",
-    "new_winglet_geometry",
+    "new_tip_cap_geometry",
     "raked_tip_parameters",
     "tip_cap_parameters",
-    "tip_treatment_type",
+    "tip_cap_type",
     "winglet_cant_angles",
     "winglet_parameters",
     "winglet_sweep_angles",

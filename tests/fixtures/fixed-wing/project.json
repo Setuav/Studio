@@ -2121,9 +2121,6 @@
               }
             }
           ],
-          "tip_treatment": {
-            "type": "flat"
-          },
           "profiles": [
             {
               "position": {
@@ -3324,7 +3321,7 @@
       "kind": "component",
       "id": "main-wing-winglet",
       "name": "Winglet",
-      "type": "org.setuav.core:winglet",
+      "type": "org.setuav.core:tip-cap",
       "attach_to": "main-wing",
       "parameters": {
         "geometry": {
@@ -3344,7 +3341,8 @@
           "toe_tip": -1.5,
           "root_chord_scale": 1.0,
           "tip_chord_scale": 0.25,
-          "tip_thickness_scale": 0.2
+          "tip_thickness_scale": 0.2,
+          "type": "winglet"
         }
       }
     },
@@ -3557,11 +3555,6 @@
               }
             }
           ],
-          "tip_treatment": {
-            "type": "round",
-            "length": 20.0,
-            "offset_x": 0.0
-          },
           "profiles": [
             {
               "position": {
@@ -4162,6 +4155,21 @@
         ]
       },
       "attach_to": "main-wing"
+    },
+    {
+      "kind": "component",
+      "id": "v-tail-tip-cap",
+      "name": "Tip Cap",
+      "type": "org.setuav.core:tip-cap",
+      "attach_to": "v-tail",
+      "parameters": {
+        "geometry": {
+          "anchor": "wing_tip",
+          "type": "round",
+          "length": 20.0,
+          "offset_x": 0.0
+        }
+      }
     }
   ],
   "parameter_relations": [

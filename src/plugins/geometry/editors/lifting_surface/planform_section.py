@@ -132,7 +132,6 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
         self._refresh_planform_table()
         if 0 <= self._section_index < len(self._get_sections()):
             self._load_section(self._section_index)
-        self._refresh_control_surfaces()
 
     def _on_sweep_loc_changed(self, loc_val_str: str) -> None:
         if self._loading:

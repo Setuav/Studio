@@ -24,7 +24,6 @@ if TYPE_CHECKING:
         _component: dict[str, Any]
         _loading: bool
         _section_index: int
-        _control_surface_index: int
 
         # SectionsSectionMixin
         sections_table: QTableWidget
@@ -39,10 +38,6 @@ if TYPE_CHECKING:
             callback: Callable[[], None],
         ) -> QToolButton: ...
 
-        def _edit_control_surface_item(
-            self, cs: dict[str, Any], description: str, change_fn: Callable[[], None]
-        ) -> None: ...
-
         def _edit_component(self, description: str, change_fn: Callable[[], None]) -> None: ...
 
         def _edit_layout(
@@ -52,12 +47,6 @@ if TYPE_CHECKING:
         def _geometry(self) -> dict[str, Any]: ...
 
         def _profiles(self) -> list[dict[str, Any]]: ...
-
-        def _cs_geom(self, cs: dict[str, Any]) -> dict[str, Any]: ...
-
-        def _control_surfaces(self) -> list[dict[str, Any]]: ...
-
-        def _attached_winglet(self) -> dict[str, Any] | None: ...
 
         @staticmethod
         def _format_airfoil_label(value: object) -> str: ...
@@ -78,12 +67,6 @@ if TYPE_CHECKING:
         def _populate_sections(self) -> None: ...
 
         def _load_section(self, idx: int) -> None: ...
-
-        # ControlSurfacesSectionMixin
-        def _refresh_control_surfaces(self) -> None: ...
-
-        # TipCapsSectionMixin
-        def _refresh_tip_caps_units(self) -> None: ...
 
 else:
     LiftingSurfaceEditorHost = object

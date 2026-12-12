@@ -30,6 +30,7 @@ __all__ = [
     "ParameterField",
     "ProjectTreeNodeContribution",
     "ProjectTreeProvider",
+    "ProjectUpgrader",
     "SettingsPageContribution",
     "TableParameterField",
     "ToolContribution",
@@ -250,6 +251,11 @@ class ComponentMenuItemContribution:
 #: Callback that updates the data a component derives from its parameters, such as its
 #: envelope, given the component and every component of the project by id.
 ComponentDeriver = Callable[[dict[str, Any], Mapping[str, dict[str, Any]]], None]
+
+#: Callback that rewrites project data saved in an older layout of a plugin's
+#: components into the current one, in place. It returns whether it changed anything,
+#: and changes nothing in data already in the current layout.
+ProjectUpgrader = Callable[[dict[str, Any]], bool]
 AnchorResolver = Callable[
     [
         Mapping[str, Any],

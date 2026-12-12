@@ -110,10 +110,12 @@ from .lifting_surface_root_fillet import (
     root_fillet_parameters,
 )
 from .lifting_surface_tips import (
+    TIP_CAP_TYPES,
     WINGLET_DEFAULTS,
     WingletParameters,
     compute_winglet_projected_dimensions,
-    new_winglet_geometry,
+    new_tip_cap_geometry,
+    tip_cap_type,
     winglet_parameters,
 )
 from .pod_geometry import (
@@ -160,6 +162,7 @@ __all__ = [
     "ROOT_FILLET_DEFAULT_RADIUS",
     "SECTION_SAMPLES",
     "SWEEP_LOCATIONS",
+    "TIP_CAP_TYPES",
     "TWIST_LOCATIONS",
     "WINGLET_DEFAULTS",
     "WING_ANCHOR_SIDES",
@@ -227,8 +230,8 @@ __all__ = [
     "new_pod_station_anchor",
     "new_root_fairing_geometry",
     "new_root_fillet",
+    "new_tip_cap_geometry",
     "new_wing_surface_anchor",
-    "new_winglet_geometry",
     "parse_airfoil_dat",
     "pod_extent_mm",
     "pod_half_height_z",
@@ -254,6 +257,7 @@ __all__ = [
     "solve_control_surface_from_area",
     "sync_component_envelope",
     "sync_sizing_values",
+    "tip_cap_type",
     "transform_matrix",
     "transform_point",
     "winglet_parameters",

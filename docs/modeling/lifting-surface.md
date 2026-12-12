@@ -9,7 +9,8 @@ measured from it.
 
 Select the surface to edit it in the **Parameters** tab. The editor has the
 sections **General**, **Planform**, **Angles**, **Sections**, **Section
-Profiles**, **End Caps**, **Control Surfaces**, and **Airfoil Shaping**. An
+Profiles**, and **Airfoil Shaping**. The tip cap and the control surfaces are
+components of their own under the surface in the Project Explorer. An
 edit that would give a section a span or chord of zero or less is refused, and
 the status bar says why. Its airfoils are described in [Airfoils](airfoils.md),
 and the control surfaces cut into it in [Control Surface](control-surface.md).
@@ -130,48 +131,49 @@ planform drivers.
 **Sweep Location** also sets the line each section's **Sweep** is measured on.
 Changing it keeps the section sweep values, so the shape of the surface changes.
 
-## End Caps
+## Tip Cap and Root Fairing
 
-**Tip Cap Type** sets the shape of the outer tip. When a **Winglet** subpart is
-attached to the surface, **Tip Cap Type** shows `Controlled by <Winglet>` and
-the tip is edited on the winglet instead.
+Right-click a lifting surface in the Project Explorer to add a **Tip Cap** or a
+**Root Fairing** subpart. Each appears under the lifting surface in the tree
+and opens its own editor. A surface without a tip cap ends flat at its tip
+profile; it can have one tip cap.
 
-| Type | Description |
+The tip cap's **General** section holds its **Name**, **Type**, the **Lifting
+Surface** it closes, and its **Shape**. The sections below it show the
+parameters of that shape.
+
+| Shape | Description |
 |---|---|
-| Flat | The surface ends at the tip profile. |
-| Round (Dome) | A rounded cap beyond the tip profile. |
-| Sharp (Bevel) | A beveled cap beyond the tip profile. |
-| Raked (Curved LE) | A tapered tip cap with a curved leading edge and a straight trailing edge. |
+| Round | A rounded cap beyond the tip profile. The default. |
+| Sharp | A beveled cap beyond the tip profile. |
+| Raked | A tapered cap with a curved leading edge and a straight trailing edge. |
+| Winglet | A winglet curving up from the tip. |
 
-Round and sharp caps:
-
-| Parameter | Unit | Description |
-|---|---|---|
-| Tip Length | mm | How far the cap extends beyond the tip profile. Default 20. |
-| Tip Sweep Offset | mm | Shift of the cap's outer end along X. Default 0. |
-
-Raked caps:
+Round and sharp caps (**Cap** section):
 
 | Parameter | Unit | Description |
 |---|---|---|
-| Tip Length | mm | How far the cap extends beyond the tip profile. Default 30. |
-| Tip Chord Ratio | — | Outer flat tip chord as a fraction of the extrapolated tip width (0.0–1.0). Default 0.15. |
+| Length | mm | How far the cap extends beyond the tip profile. Default 20. |
+| Sweep Offset | mm | Shift of the cap's outer end along X. Default 0. |
+
+Raked caps (**Cap** section):
+
+| Parameter | Unit | Description |
+|---|---|---|
+| Length | mm | How far the cap extends beyond the tip profile. Default 30. |
+| Chord Ratio | — | Outer flat tip chord as a fraction of the extrapolated tip width (0.0–1.0). Default 0.15. |
 | LE Curvature | — | Leading-edge curve fullness (0 = straight chamfer, 0.75 = quarter-ellipse, 1.0 = fuller curve). Default 0.75. |
 
-Switching between Round and Sharp keeps the cap values.
+Switching between Round and Sharp keeps the cap values; any other switch
+starts from the new shape's defaults.
 
-## Winglet and Root Fairing
-
-Right-click a lifting surface in the Project Explorer to add a **Winglet** or a
-**Root Fairing** subpart. Each appears under the lifting surface in the tree
-and opens its own editor.
-
-**Winglet** parameters:
+Winglets (**Geometry**, **Leading Edge**, **Trailing Edge**, **Orientation**
+and **Scaling** sections):
 
 | Parameter | Unit | Description |
 |---|---|---|
-| Match Tangent | — | **Yes (Continuous Tangent)** continues the wing's leading- and trailing-edge sweep at the winglet root and hides **LE Sweep Root** and **TE Sweep Root**. **No (Manual Angle)** uses those two values. |
-| Arc Span | mm | Length of the winglet along its curve. Default 130. The row below shows the resulting **Height** (along Z) and **Span** (along Y). |
+| Match Tangent | — | **Continuous** continues the wing's leading- and trailing-edge sweep at the winglet root and hides the two root sweeps. **Manual** uses them. |
+| Arc Span | mm | Length of the winglet along its curve. Default 130. The rows below show the resulting **Projected Height** (along Z) and **Projected Span** (along Y). |
 | Cant Root | ° | Cant angle at the winglet root. 0° continues along the span; 90° is vertical. Default 0. |
 | Cant Tip | ° | Cant angle at the winglet tip. Default 80. |
 | Blend Radius | mm | Length along the winglet over which the cant changes from Cant Root to Cant Tip; beyond it the cant stays at Cant Tip. With 0 the cant changes evenly over the whole winglet. Default 0. |
@@ -183,6 +185,9 @@ and opens its own editor.
 | Root Chord Scale | × | Winglet root chord as a multiple of the wing tip chord. Default 1.0. |
 | Tip Chord Scale | × | Winglet tip chord as a multiple of the wing tip chord. Default 0.45. |
 | Tip Thickness Scale | × | Airfoil thickness at the winglet tip as a multiple of the wing tip airfoil. Default 0.7. |
+
+Projects saved with a wing **End Caps** setting or a **Winglet** component open
+with a Tip Cap in their place; save them to keep the new layout.
 
 **Root Fairing** supports **Root Blend (LERX / Fillet)** to flare the root
 chord and thickness into the fuselage and **Carry-Through (Centerline)** to
@@ -198,13 +203,6 @@ bridge an offset root across the center plane.
 | Camber Scale | × | Multiplier on the camber of every airfoil. |
 
 The last three are described in [Airfoils](airfoils.md#airfoil-shaping).
-
-## Control Surfaces
-
-This section lists the control surfaces attached to the surface, with **Name**,
-**Type**, and deflection (**Defl**). The buttons add, duplicate, move up, move
-down, and delete a control surface. The table below the list edits the selected
-control surface; its rows are the same as in the control surface's own editor.
 
 ## Default shape
 

@@ -24,7 +24,7 @@ The toolbar is grouped from left to right:
 The tree holds these groups:
 
 - **Vehicle** — the components of the aircraft. Control surfaces, root
-  fairings, and winglets appear under their lifting surface, and the motor and
+  fairings, and tip caps appear under their lifting surface, and the motor and
   propeller under their propulsor.
 - **Constants** — named values that fields and formulas can reference.
   Constraints, when the project has any, are listed in their own group.

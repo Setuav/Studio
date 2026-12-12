@@ -1,0 +1,71 @@
+"""Rewrites of geometry project data saved in older layouts."""
+
+from __future__ import annotations
+
+from typing import Any
+
+_LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
+_TIP_CAP_TYPE = "org.setuav.core:tip-cap"
+_WINGLET_TYPE = "org.setuav.core:winglet"
+
+
+def upgrade_tip_caps(data: dict[str, Any]) -> bool:
+    """Turn winglets and wing tip treatments into tip caps.
+
+    A winglet component becomes a tip cap of type winglet. A wing's round, sharp or
+    raked ``tip_treatment`` becomes a tip cap attached to the wing, unless the wing has
+    one already; a flat tip treatment is dropped, since a wing without a tip cap ends
+    flat. Returns whether ``data`` changed.
+    """
+    components = data.get("components")
+    if not isinstance(components, list):
+        return False
+    changed = False
+    for component in components:
+        if isinstance(component, dict) and component.get("type") == _WINGLET_TYPE:
+            component["type"] = _TIP_CAP_TYPE
+            component.setdefault("parameters", {}).setdefault("geometry", {})["type"] = "winglet"
+            changed = True
+
+    capped = {
+        str(c.get("attach_to"))
+        for c in components
+        if isinstance(c, dict) and c.get("type") == _TIP_CAP_TYPE
+    }
+    ids = {str(c.get("id")) for c in components if isinstance(c, dict)}
+    names = {str(c.get("name") or "") for c in components if isinstance(c, dict)}
+    for wing in list(components):
+        if not isinstance(wing, dict) or wing.get("type") != _LIFTING_SURFACE_TYPE:
+            continue
+        parameters = wing.get("parameters")
+        geometry = parameters.get("geometry") if isinstance(parameters, dict) else None
+        if not isinstance(geometry, dict) or "tip_treatment" not in geometry:
+            continue
+        tip = geometry.pop("tip_treatment")
+        changed = True
+        wing_id = str(wing["id"])
+        if not isinstance(tip, dict) or tip.get("type") == "flat" or wing_id in capped:
+            continue
+        cap_id, name = _unique(f"{wing_id}-tip-cap", "Tip Cap", ids, names)
+        ids.add(cap_id)
+        names.add(name)
+        components.append(
+            {
+                "kind": "component",
+                "id": cap_id,
+                "name": name,
+                "type": _TIP_CAP_TYPE,
+                "attach_to": wing_id,
+                "parameters": {"geometry": {"anchor": "wing_tip", **tip}},
+            }
+        )
+    return changed
+
+
+def _unique(base_id: str, base_name: str, ids: set[str], names: set[str]) -> tuple[str, str]:
+    if base_id not in ids and base_name not in names:
+        return base_id, base_name
+    suffix = 2
+    while f"{base_id}-{suffix}" in ids or f"{base_name} {suffix}" in names:
+        suffix += 1
+    return f"{base_id}-{suffix}", f"{base_name} {suffix}"

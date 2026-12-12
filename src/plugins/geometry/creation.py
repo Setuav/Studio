@@ -16,14 +16,14 @@ from .engine.boom_geometry import BOOM_DEFAULTS, new_boom_geometry
 from .engine.fuselage_geometry import create_default_section
 from .engine.lifting_surface_layout import DEFAULT_ACTIVE_DRIVERS, build_profiles
 from .engine.lifting_surface_root_fairing import new_root_fairing_geometry
-from .engine.lifting_surface_tips import new_winglet_geometry
+from .engine.lifting_surface_tips import new_tip_cap_geometry
 from .engine.pod_geometry import new_pod_geometry, pod_extent_mm
 
 _FUSELAGE_TYPE = "org.setuav.core:fuselage"
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _CONTROL_SURFACE_TYPE = "org.setuav.core:control-surface"
 _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
-_WINGLET_TYPE = "org.setuav.core:winglet"
+_TIP_CAP_TYPE = "org.setuav.core:tip-cap"
 _BOOM_TYPE = "org.setuav.core:boom"
 _POD_TYPE = "org.setuav.core:pod"
 
@@ -106,7 +106,7 @@ class AirframeCreationController:
 
             editable = self._can_edit_project()
             has_fairing = self._has_child_subpart(comp_id, _ROOT_FAIRING_TYPE)
-            has_winglet = self._has_child_subpart(comp_id, _WINGLET_TYPE)
+            has_tip_cap = self._has_child_subpart(comp_id, _TIP_CAP_TYPE)
             on_body = is_attached_to_body(component, self._components())
             return (
                 ComponentMenuItemContribution(
@@ -122,10 +122,10 @@ class AirframeCreationController:
                     enabled=editable and on_body and not has_fairing,
                 ),
                 ComponentMenuItemContribution(
-                    title="Add Winglet",
+                    title="Add Tip Cap",
                     icon="geometry_add_winglet",
-                    callback=lambda: self.add_winglet(comp_id),
-                    enabled=editable and not has_winglet,
+                    callback=lambda: self.add_tip_cap(comp_id),
+                    enabled=editable and not has_tip_cap,
                 ),
             )
         if comp_type == _FUSELAGE_TYPE:
@@ -484,8 +484,8 @@ class AirframeCreationController:
         }
         self._append_component(component, "Add root extension")
 
-    def add_winglet(self, surface_id: str | None = None) -> None:
-        """Add a Winglet subpart attached to the given or selected lifting surface."""
+    def add_tip_cap(self, surface_id: str | None = None) -> None:
+        """Add a Tip Cap subpart attached to the given or selected lifting surface."""
         if not self._require_editable_project():
             return
         surface = (
@@ -495,36 +495,36 @@ class AirframeCreationController:
         )
         if surface is None:
             self._api.show_status(
-                "Select a lifting surface before adding a winglet",
+                "Select a lifting surface before adding a tip cap",
                 "warning",
                 4000,
             )
             return
 
         target_id = str(surface["id"])
-        if self._has_child_subpart(target_id, _WINGLET_TYPE):
+        if self._has_child_subpart(target_id, _TIP_CAP_TYPE):
             self._api.show_status(
-                "This lifting surface already has a winglet",
+                "This lifting surface already has a tip cap",
                 "warning",
                 4000,
             )
             return
 
         component_id, name = self._unique_identity(
-            f"{target_id}-winglet",
-            "Winglet",
+            f"{target_id}-tip-cap",
+            "Tip Cap",
         )
         component = {
             "kind": "component",
             "id": component_id,
             "name": name,
-            "type": _WINGLET_TYPE,
+            "type": _TIP_CAP_TYPE,
             "attach_to": target_id,
             "parameters": {
-                "geometry": new_winglet_geometry(),
+                "geometry": new_tip_cap_geometry(),
             },
         }
-        self._append_component(component, "Add winglet")
+        self._append_component(component, "Add tip cap")
 
     def _has_child_subpart(self, surface_id: str, subpart_type: str) -> bool:
         return any(
@@ -653,7 +653,6 @@ class AirframeCreationController:
             "planform": {"active_drivers": list(DEFAULT_ACTIVE_DRIVERS)},
             "root": root,
             "sections": sections,
-            "tip_treatment": {"type": "flat"},
             "profiles": build_profiles(root, sections, sweep_location, "xz"),
         }
 

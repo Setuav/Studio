@@ -42,14 +42,14 @@ def compute_geometry_envelope(
     surface: dict[str, Any] | None = None,
     *,
     root_fairing: dict[str, Any] | None = None,
-    winglet: dict[str, Any] | None = None,
+    tip_cap: dict[str, Any] | None = None,
     parent_body: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Compute local 3D physical envelope (with trapezoidal slices) from CAD geometry."""
     ctype = str(component.get("type") or "")
     if ctype == _LIFTING_SURFACE_TYPE:
         return _compute_lifting_surface_envelope(
-            component, root_fairing=root_fairing, winglet=winglet, parent_body=parent_body
+            component, root_fairing=root_fairing, tip_cap=tip_cap, parent_body=parent_body
         )
     if ctype == _FUSELAGE_TYPE:
         return _compute_fuselage_envelope(component)
@@ -67,7 +67,7 @@ def sync_component_envelope(
     surface: dict[str, Any] | None = None,
     *,
     root_fairing: dict[str, Any] | None = None,
-    winglet: dict[str, Any] | None = None,
+    tip_cap: dict[str, Any] | None = None,
     parent_body: dict[str, Any] | None = None,
 ) -> bool:
     """Compute and update the envelope on the component if applicable.
@@ -78,7 +78,7 @@ def sync_component_envelope(
         component,
         surface,
         root_fairing=root_fairing,
-        winglet=winglet,
+        tip_cap=tip_cap,
         parent_body=parent_body,
     )
     if env is None:
@@ -815,7 +815,7 @@ def _compute_lifting_surface_envelope(
     component: dict[str, Any],
     *,
     root_fairing: dict[str, Any] | None = None,
-    winglet: dict[str, Any] | None = None,
+    tip_cap: dict[str, Any] | None = None,
     parent_body: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     parameters = component.get("parameters")
@@ -831,11 +831,11 @@ def _compute_lifting_surface_envelope(
         geometry, profiles
     )
 
-    # Outer bounding dimensions from the 3D loft mesh (including attached root fairing & winglet)
+    # Outer bounding dimensions from the 3D loft mesh (including the attached root extension and tip cap)
     lofts = build_lifting_surface_geometry(
         component,
         root_fairing=root_fairing,
-        winglet=winglet,
+        tip_cap=tip_cap,
         parent_body=parent_body,
     )
     pts = [p for loft in lofts for sec in loft.sections for p in sec.points]

@@ -44,7 +44,6 @@ GEOMETRY_KEY_ORDER = (
     "root",
     "sections",
     "airfoil_shaping",
-    "tip_treatment",
     "profiles",
 )
 _PLANFORM_KEY_ORDER = ("active_drivers", *PLANFORM_PARAM_KEYS, *ANGLE_KEYS)

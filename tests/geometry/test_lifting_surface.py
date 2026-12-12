@@ -36,7 +36,18 @@ from setuav_studio.ui.viewport.mesh import (
     build_primitive_wire_vertices,
 )
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
-from tests._common import TEST_PROJECT_PATH, cell_widget, get_qapp, table_item
+from tests._common import TEST_PROJECT_PATH, cell_widget, get_qapp
+
+
+def _tip_cap(wing_id: str, geometry: dict[str, Any], cap_id: str = "tip-cap") -> dict[str, Any]:
+    """A tip cap component on ``wing_id`` with the given shape and parameters."""
+    return {
+        "id": cap_id,
+        "name": "Tip Cap",
+        "type": "org.setuav.core:tip-cap",
+        "attach_to": wing_id,
+        "parameters": {"geometry": {"anchor": "wing_tip", **geometry}},
+    }
 
 
 def _scene_solid(lofts: Any) -> list[float]:
@@ -296,16 +307,10 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         editor.planform_table._on_driver_toggled("area", True)
         self.assertEqual(geometry["planform"]["active_drivers"], ["span", "root_chord", "area"])
 
-        # Add control surface (LiftingSurfaceEditor shows list only, no inline property editor)
-        self.assertFalse(hasattr(editor, "cs_properties_table"))
-        init_cs = editor.control_surfaces_table.rowCount()
-        editor.add_cs_button.click()
-        self.assertEqual(editor.control_surfaces_table.rowCount(), init_cs + 1)
-        cs_idx = editor._control_surface_index
-
-        # Edit name inline via control_surfaces_table
-        table_item(editor.control_surfaces_table, cs_idx, 0).setText("aileron_custom")
-        self.assertEqual(editor._control_surfaces()[cs_idx]["name"], "aileron_custom")
+        # Control surfaces and the tip cap are components of their own, added from the
+        # explorer; the wing editor lists neither.
+        self.assertFalse(hasattr(editor, "control_surfaces_table"))
+        self.assertFalse(hasattr(editor, "tip_caps_table"))
 
         # Section Selection in 3D Viewport
         editor._on_section_selected(0, 0)
@@ -490,15 +495,11 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                                 "airfoil": "0012",
                             },
                         ],
-                        "tip_treatment": {
-                            "type": tip_t,
-                            "length": 30.0,
-                            "offset_x": 0.0,
-                        },
                     }
                 },
             }
-            cap_lofts = build_lifting_surface_geometry(wing_with_cap)
+            cap = _tip_cap("wing", {"type": tip_t, "length": 30.0, "offset_x": 0.0})
+            cap_lofts = build_lifting_surface_geometry(wing_with_cap, tip_cap=cap)
             cap_wire_feature = _scene_wire(cap_lofts, WIRE_FEATURE)
             self.assertGreater(len(cap_wire_feature), 0)
 
@@ -1191,12 +1192,15 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # 2. Round tip cap with length 25 mm: returns main wing + dedicated bullnose tip cap loft
         wing_round = deepcopy(wing_comp)
-        wing_round["parameters"]["geometry"]["tip_treatment"] = {
-            "type": "round",
-            "length": 25.0,
-            "offset_x": 0.0,
-        }
-        lofts_round = build_lifting_surface_geometry(wing_round)
+        cap_round = _tip_cap(
+            "wing-test",
+            {
+                "type": "round",
+                "length": 25.0,
+                "offset_x": 0.0,
+            },
+        )
+        lofts_round = build_lifting_surface_geometry(wing_round, tip_cap=cap_round)
         self.assertEqual(len(lofts_round), 2)
         tip_cap_loft = lofts_round[1]
         self.assertEqual(tip_cap_loft.component_id, "wing-test:tip-cap")
@@ -1207,12 +1211,15 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # 3. Sharp tip cap with length 15 mm: returns main wing + dedicated sharp beveled tip cap loft
         wing_sharp = deepcopy(wing_comp)
-        wing_sharp["parameters"]["geometry"]["tip_treatment"] = {
-            "type": "sharp",
-            "length": 15.0,
-            "offset_x": 5.0,
-        }
-        lofts_sharp = build_lifting_surface_geometry(wing_sharp)
+        cap_sharp = _tip_cap(
+            "wing-test",
+            {
+                "type": "sharp",
+                "length": 15.0,
+                "offset_x": 5.0,
+            },
+        )
+        lofts_sharp = build_lifting_surface_geometry(wing_sharp, tip_cap=cap_sharp)
         self.assertEqual(len(lofts_sharp), 2)
         sharp_cap_loft = lofts_sharp[1]
         self.assertEqual(sharp_cap_loft.component_id, "wing-test:tip-cap")
@@ -1223,13 +1230,16 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # 4. Raked tip cap: straight TE, curved LE, tapered-fin & full-curvature smoothness
         wing_raked = deepcopy(wing_comp)
-        wing_raked["parameters"]["geometry"]["tip_treatment"] = {
-            "type": "raked",
-            "length": 30.0,
-            "tip_chord_ratio": 0.15,
-            "le_curvature": 0.75,
-        }
-        lofts_raked = build_lifting_surface_geometry(wing_raked)
+        cap_raked = _tip_cap(
+            "wing-test",
+            {
+                "type": "raked",
+                "length": 30.0,
+                "tip_chord_ratio": 0.15,
+                "le_curvature": 0.75,
+            },
+        )
+        lofts_raked = build_lifting_surface_geometry(wing_raked, tip_cap=cap_raked)
         self.assertEqual(len(lofts_raked), 2)
         raked_loft = lofts_raked[1]
         self.assertEqual(raked_loft.component_id, "wing-test:tip-cap")
@@ -1257,13 +1267,16 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             {"position": {"x": 0.0, "y": 0.0, "z": 0.0}, "chord": 200.0, "airfoil": "0012"},
             {"position": {"x": 48.1233, "y": 150.0, "z": 0.0}, "chord": 60.0, "airfoil": "0012"},
         ]
-        fin_raked["parameters"]["geometry"]["tip_treatment"] = {
-            "type": "raked",
-            "length": 30.0,
-            "tip_chord_ratio": 0.15,
-            "le_curvature": 1.0,
-        }
-        fin_lofts = build_lifting_surface_geometry(fin_raked)
+        cap_fin = _tip_cap(
+            "wing-test",
+            {
+                "type": "raked",
+                "length": 30.0,
+                "tip_chord_ratio": 0.15,
+                "le_curvature": 1.0,
+            },
+        )
+        fin_lofts = build_lifting_surface_geometry(fin_raked, tip_cap=cap_fin)
         fin_main_loft, fin_loft = fin_lofts[0], fin_lofts[1]
         fin_outer_pts = fin_loft.sections[-1].points
         fin_outer_chord = max(p[0] for p in fin_outer_pts) - min(p[0] for p in fin_outer_pts)
@@ -1296,109 +1309,55 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "camber_scale": 1.0,
             "te_thickness": 0.0,
         }
-        lofts_shaped = build_lifting_surface_geometry(wing_shaped)
+        lofts_shaped = build_lifting_surface_geometry(wing_shaped, tip_cap=cap_round)
         wing_tip_zs = [p[2] for p in lofts_shaped[0].sections[-1].points]
         cap_upper_zs = [p[2] for p in lofts_shaped[1].sections[0].points]
         cap_lower_zs = [p[2] for p in lofts_shaped[1].sections[-1].points]
         self.assertAlmostEqual(max(cap_upper_zs), max(wing_tip_zs), places=2)
         self.assertAlmostEqual(min(cap_lower_zs), min(wing_tip_zs), places=2)
 
-    def test_lifting_surface_editor_tip_caps_ui(self) -> None:
-        """Verify LiftingSurfaceEditor tip caps table interactions and project mutation."""
-        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
+    def test_tip_cap_editor_switches_shapes(self) -> None:
+        """The shape in General picks the parameters the Tip Cap editor shows and stores."""
+        from plugins.geometry.editors.tip_cap import TipCapEditor
+        from plugins.geometry.engine.lifting_surface_tips import new_tip_cap_geometry
         from setuav_studio.api import StudioAPI
 
+        wing_comp = self._winglet_wing()
+        cap = _tip_cap("main-wing", new_tip_cap_geometry("round"), "main-wing-tip-cap")
         api = StudioAPI()
-        wing_comp = {
-            "id": "main-wing",
-            "name": "Main Wing",
-            "type": "org.setuav.core:lifting-surface",
-            "parameters": {
-                "geometry": {
-                    "sweep_location": 0.0,
-                    "twist_location": 0.25,
-                    "section_align": "xz",
-                    "planform": {"active_drivers": ["span", "root_chord", "tip_chord"]},
-                    "root": {"chord": 200.0, "airfoil": "0012"},
-                    "sections": [
-                        {
-                            "span": 500.0,
-                            "sweep": 0.0,
-                            "dihedral": 0.0,
-                            "twist": 0.0,
-                            "tip": {"chord": 100.0, "airfoil": "0012"},
-                        },
-                    ],
-                    "profiles": [
-                        {
-                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
-                            "chord": 200.0,
-                            "airfoil": "0012",
-                        },
-                        {
-                            "position": {"x": 0.0, "y": 500.0, "z": 0.0},
-                            "chord": 100.0,
-                            "airfoil": "0012",
-                        },
-                    ],
-                }
-            },
-        }
-        doc = ProjectDocument(Path("/tmp/test_tip_caps.json"), "json", {"components": [wing_comp]})
+        doc = ProjectDocument(
+            Path("/tmp/test_tip_caps.json"), "json", {"components": [wing_comp, cap]}
+        )
         api._host.set_project(doc)
-
-        editor = LiftingSurfaceEditor(api, wing_comp)
+        editor = TipCapEditor(api, cap)
         self.addCleanup(editor.deleteLater)
-        # A wing without tip treatment has a flat tip — table has 1 row: tip_type
-        self.assertEqual(editor.tip_caps_table.rowCount(), 1)
-        self.assertNotIn("tip_treatment", wing_comp["parameters"]["geometry"])
-
-        # Change tip cap type to round via UI (expands to 3 rows, writes every cap parameter)
-        editor._on_tip_cap_type_changed("round")
-        self.assertEqual(editor.tip_caps_table.rowCount(), 3)
+        geometry = cap["parameters"]["geometry"]
+        self.assertIn("shape", self._table_rows(editor, editor.general_table))
+        self.assertEqual(set(self._table_rows(editor, editor.cap_table)), {"length", "offset_x"})
         self.assertEqual(
-            wing_comp["parameters"]["geometry"]["tip_treatment"],
-            {"type": "round", **asdict(TIP_CAP_DEFAULTS)},
+            geometry, {"anchor": "wing_tip", "type": "round", **asdict(TIP_CAP_DEFAULTS)}
         )
 
-        # Edit tip length
-        length_row = self._tip_caps_rows(editor)["length"]
-        cell_widget(editor.tip_caps_table, length_row, 1, ExpressionPropertyCell).setValue(35.0)
-        self.assertAlmostEqual(wing_comp["parameters"]["geometry"]["tip_treatment"]["length"], 35.0)
+        length_row = self._table_rows(editor, editor.cap_table)["length"]
+        cell_widget(editor.cap_table, length_row, 1, ExpressionPropertyCell).setValue(35.0)
+        self.assertAlmostEqual(geometry["length"], 35.0)
 
         # Round and sharp share their parameters, so switching keeps the edited length
-        editor._on_tip_cap_type_changed("sharp")
+        editor._on_shape_changed("sharp")
         self.assertEqual(
-            wing_comp["parameters"]["geometry"]["tip_treatment"],
-            {"type": "sharp", "length": 35.0, "offset_x": 0.0},
+            geometry, {"anchor": "wing_tip", "type": "sharp", "length": 35.0, "offset_x": 0.0}
         )
 
-        # Attaching a child Winglet takes over the tip in both geometry and UI
-        from plugins.geometry.engine.lifting_surface_tips import new_winglet_geometry
+        # A winglet shows the winglet sections in place of the cap's
+        editor._on_shape_changed("winglet")
+        self.assertEqual(winglet_parameters(geometry), WINGLET_DEFAULTS)
+        self.assertTrue(editor._sections["Cap"].isHidden())
+        self.assertFalse(editor._sections["Geometry"].isHidden())
+        lofts = build_lifting_surface_geometry(wing_comp, tip_cap=cap)
+        self.assertEqual(lofts[-1].component_id, "main-wing:main-wing-tip-cap")
 
-        winglet_comp = {
-            "id": "main-wing-winglet",
-            "name": "Scimitar Winglet",
-            "type": "org.setuav.core:winglet",
-            "attach_to": "main-wing",
-            "parameters": {"geometry": new_winglet_geometry()},
-        }
-        doc.data["components"].append(winglet_comp)
-        editor._load_tip_caps()
-        self.assertEqual(editor.tip_caps_table.rowCount(), 1)
-        tip_item = editor.tip_caps_table.item(0, 1)
-        assert tip_item is not None
-        self.assertIn("Scimitar Winglet", tip_item.text())
-
-        # Geometry yields tip cap to attached winglet (no :tip-cap loft emitted)
-        lofts = build_lifting_surface_geometry(wing_comp, winglet=winglet_comp)
-        self.assertFalse(any(":tip-cap" in loft.component_id for loft in lofts))
-        self.assertTrue(any(loft.component_id == "main-wing:main-wing-winglet" for loft in lofts))
-
-    @staticmethod
-    def _tip_caps_rows(editor: Any) -> dict[str, int]:
-        table = editor.tip_caps_table
-        return {editor._property_key(table, row): row for row in range(table.rowCount())}
+        api.undo()
+        self.assertEqual(geometry["type"], "sharp")
 
     @staticmethod
     def _table_rows(editor: Any, table: Any) -> dict[str, int]:
@@ -1408,21 +1367,10 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
     def _winglet_component(
         winglet: WingletParameters, wing_id: str = "main-wing"
     ) -> dict[str, Any]:
-        return {
-            "id": f"{wing_id}-winglet",
-            "name": "Winglet",
-            "type": "org.setuav.core:winglet",
-            "attach_to": wing_id,
-            "parameters": {
-                "geometry": {
-                    "anchor": "wing_tip",
-                    **asdict(winglet),
-                }
-            },
-        }
+        return _tip_cap(wing_id, {"type": "winglet", **asdict(winglet)}, f"{wing_id}-winglet")
 
     @staticmethod
-    def _winglet_wing(tip_treatment: dict[str, Any]) -> dict[str, Any]:
+    def _winglet_wing() -> dict[str, Any]:
         return {
             "id": "main-wing",
             "name": "Main Wing",
@@ -1455,7 +1403,6 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                             "airfoil": "0012",
                         },
                     ],
-                    "tip_treatment": tip_treatment,
                 }
             },
         }
@@ -1469,6 +1416,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
     ) -> LoftGeometry | None:
         return build_winglet_loft(
             comp_id="wing",
+            loft_id="wing:winglet",
             tip_profile=tip_profile,
             winglet=winglet,
             span_dir=1.0,
@@ -1575,8 +1523,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertGreater(root_thickness_z, 5.0)
 
     def test_winglet_editor_shows_the_values_the_preview_draws(self) -> None:
-        """Every winglet value WingletEditor displays is the one the preview builds from."""
-        from plugins.geometry.editors.winglet import WingletEditor
+        """Every winglet value TipCapEditor displays is the one the preview builds from."""
+        from plugins.geometry.editors.tip_cap import TipCapEditor
         from setuav_studio.api import StudioAPI
         from setuav_studio.units import get_unit_manager
 
@@ -1598,14 +1546,14 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             tip_chord_scale=0.4,
             tip_thickness_scale=0.65,
         )
-        wing_comp = self._winglet_wing({"type": "flat"})
+        wing_comp = self._winglet_wing()
         wl_comp = self._winglet_component(winglet)
         api = StudioAPI()
         doc = ProjectDocument(
             Path("/tmp/test_winglet.json"), "json", {"components": [wing_comp, wl_comp]}
         )
         api._host.set_project(doc)
-        editor = WingletEditor(api, wl_comp)
+        editor = TipCapEditor(api, wl_comp)
         self.addCleanup(editor.deleteLater)
 
         all_rows: dict[str, tuple[Any, int]] = {}
@@ -1630,7 +1578,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertEqual(shown, winglet_parameters(wl_comp["parameters"]["geometry"]))
 
         # The preview loft is exactly the winglet built from the displayed values
-        preview = build_lifting_surface_geometry(wing_comp, winglet=wl_comp)[-1]
+        preview = build_lifting_surface_geometry(wing_comp, tip_cap=wl_comp)[-1]
         tip_profile = wing_comp["parameters"]["geometry"]["profiles"][-1]
         from_editor = self._winglet_loft(tip_profile, shown)
         assert from_editor is not None
@@ -1656,7 +1604,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         """Context menu creation requires body attachment for root fairing, enforces max 1, and editors undo cleanly."""
         from plugins.geometry.creation import AirframeCreationController
         from plugins.geometry.editors.root_fairing import RootFairingEditor
-        from plugins.geometry.models import RootFairingModel, WingletModel
+        from plugins.geometry.models import RootFairingModel, TipCapModel
         from setuav_studio.api import StudioAPI
 
         fuselage = {
@@ -1683,7 +1631,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                 }
             },
         }
-        wing_comp = self._winglet_wing({"type": "flat"})
+        wing_comp = self._winglet_wing()
         api = StudioAPI()
         doc = ProjectDocument(
             Path("/tmp/test_subparts.json"), "json", {"components": [fuselage, wing_comp]}
@@ -1701,22 +1649,22 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         wing_comp["attach_to"] = "fuselage"
         wing_comp["transform"] = {"position": {"x": 200.0, "y": 100.0, "z": 0.0}}
         ctrl.add_root_fairing("main-wing")
-        ctrl.add_winglet("main-wing")
+        ctrl.add_tip_cap("main-wing")
         self.assertEqual(len(doc.data["components"]), 4)
 
         # Second creation on same lifting surface is rejected (max 1 of each).
         ctrl.add_root_fairing("main-wing")
-        ctrl.add_winglet("main-wing")
+        ctrl.add_tip_cap("main-wing")
         self.assertEqual(len(doc.data["components"]), 4)
 
         menu_items = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
         self.assertFalse(menu_items["Add Root Extension"].enabled)
-        self.assertFalse(menu_items["Add Winglet"].enabled)
+        self.assertFalse(menu_items["Add Tip Cap"].enabled)
 
         rf_comp = next(
             c for c in doc.data["components"] if c["type"] == "org.setuav.core:root-fairing"
         )
-        wl_comp = next(c for c in doc.data["components"] if c["type"] == "org.setuav.core:winglet")
+        wl_comp = next(c for c in doc.data["components"] if c["type"] == "org.setuav.core:tip-cap")
         # Pure geometry continuations carry no independent transform, mass, or envelope.
         for subpart in (rf_comp, wl_comp):
             self.assertNotIn("transform", subpart)
@@ -1724,11 +1672,11 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             self.assertNotIn("envelope", subpart)
 
         # PropertiesPanel renders parameters-only editor (no Transform/Envelope/Mass tabs) for
-        # Root Fairing and Winglet, while keeping full tabs for Lifting Surface.
+        # Root Fairing and Tip Cap, while keeping full tabs for Lifting Surface.
         from PySide6.QtWidgets import QTabWidget
 
         from plugins.geometry import AirframeDesignPlugin
-        from plugins.geometry.editors.winglet import WingletEditor
+        from plugins.geometry.editors.tip_cap import TipCapEditor
         from setuav_studio.ui.panels.properties import PropertiesPanel
 
         plugin = AirframeDesignPlugin()
@@ -1741,15 +1689,15 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         panel.set_selection(rf_comp)
         self.assertIsInstance(panel._current_widget, RootFairingEditor)
         panel.set_selection(wl_comp)
-        self.assertIsInstance(panel._current_widget, WingletEditor)
+        self.assertIsInstance(panel._current_widget, TipCapEditor)
 
         rf_model = RootFairingModel(rf_comp)
         self.assertEqual(rf_model.fairing_type, "fairing")
         self.assertIn("le_extension", rf_model.get_exposed_properties())
         self.assertNotIn("mass", rf_model.get_exposed_properties())
-        wl_model = WingletModel(wl_comp)
-        self.assertGreater(wl_model.projected_height, 0.0)
-        self.assertIn("projected_span", wl_model.get_exposed_properties())
+        wl_model = TipCapModel(wl_comp)
+        self.assertEqual(wl_model.tip_type, "round")
+        self.assertIn("length", wl_model.get_exposed_properties())
         self.assertNotIn("mass", wl_model.get_exposed_properties())
 
         # RootFairingEditor switches between fairing, straight, and continue_wing with undo/redo.
@@ -1769,7 +1717,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_winglet_match_wing_tangent(self) -> None:
         """Matched winglets continue the wing edges; unmatched ones use their root sweeps."""
-        from plugins.geometry.editors.winglet import WingletEditor
+        from plugins.geometry.editors.tip_cap import TipCapEditor
         from setuav_studio.api import StudioAPI
 
         winglet = replace(
@@ -1797,9 +1745,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                     te_sweep_root=te_root,
                 )
             )
-            return build_lifting_surface_geometry(self._winglet_wing({"type": "flat"}), winglet=wl)[
-                -1
-            ].sections
+            return build_lifting_surface_geometry(self._winglet_wing(), tip_cap=wl)[-1].sections
 
         # Matched: the root sweeps are not used
         self.assertEqual(winglet_sections(True, 30.0, -10.0), winglet_sections(True, 0.0, 15.0))
@@ -1808,15 +1754,15 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             winglet_sections(False, 30.0, -10.0), winglet_sections(False, 0.0, 15.0)
         )
 
-        # WingletEditor hides the root sweeps while matching the wing tangent
-        wing_comp = self._winglet_wing({"type": "flat"})
+        # TipCapEditor hides the root sweeps while matching the wing tangent
+        wing_comp = self._winglet_wing()
         wl_comp = self._winglet_component(winglet)
         api = StudioAPI()
         doc = ProjectDocument(
             Path("/tmp/test_winglet.json"), "json", {"components": [wing_comp, wl_comp]}
         )
         api._host.set_project(doc)
-        editor = WingletEditor(api, wl_comp)
+        editor = TipCapEditor(api, wl_comp)
         self.addCleanup(editor.deleteLater)
         self.assertNotIn("le_sweep_root", self._table_rows(editor, editor.le_table))
         self.assertNotIn("te_sweep_root", self._table_rows(editor, editor.te_table))
@@ -1838,70 +1784,74 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             -10.0,
         )
 
-    def test_tip_treatment_and_winglet_must_hold_exactly_their_parameters(self) -> None:
-        winglet = {"anchor": "wing_tip", **asdict(WINGLET_DEFAULTS)}
+    def test_tip_caps_must_hold_exactly_their_parameters(self) -> None:
+        winglet = {"anchor": "wing_tip", "type": "winglet", **asdict(WINGLET_DEFAULTS)}
 
         missing = {key: value for key, value in winglet.items() if key != "toe_tip"}
-        with self.assertRaisesRegex(ValueError, "Winglet geometry is missing key 'toe_tip'"):
+        with self.assertRaisesRegex(ValueError, "Winglet tip cap is missing key 'toe_tip'"):
             winglet_parameters(missing)
 
-        with self.assertRaisesRegex(ValueError, "Winglet geometry has unknown key 'cant_angle'"):
+        with self.assertRaisesRegex(ValueError, "Winglet tip cap has unknown key 'cant_angle'"):
             winglet_parameters({**winglet, "cant_angle": 50.0})
 
         with self.assertRaisesRegex(ValueError, "'match_wing_tangent' must be true or false"):
             winglet_parameters({**winglet, "match_wing_tangent": 1})
 
-        with self.assertRaisesRegex(ValueError, "Round tip treatment is missing key 'offset_x'"):
-            build_lifting_surface_geometry(self._winglet_wing({"type": "round", "length": 20.0}))
+        wing = self._winglet_wing()
+        with self.assertRaisesRegex(ValueError, "Round tip cap is missing key 'offset_x'"):
+            build_lifting_surface_geometry(
+                wing, tip_cap=_tip_cap("main-wing", {"type": "round", "length": 20.0})
+            )
 
-        with self.assertRaisesRegex(ValueError, "Unknown tip treatment type 'winglet'"):
-            build_lifting_surface_geometry(self._winglet_wing({"type": "winglet"}))
+        with self.assertRaisesRegex(ValueError, "Unknown tip cap type 'bevel'"):
+            build_lifting_surface_geometry(wing, tip_cap=_tip_cap("main-wing", {"type": "bevel"}))
 
-        with self.assertRaisesRegex(ValueError, "Unknown tip treatment type 'bevel'"):
-            build_lifting_surface_geometry(self._winglet_wing({"type": "bevel"}))
-
-    def test_lifting_surface_editor_refreshes_on_undo_redo(self) -> None:
-        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
+    def test_tip_cap_editor_refreshes_on_undo_redo(self) -> None:
+        from plugins.geometry.editors.tip_cap import TipCapEditor
         from setuav_studio.api import StudioAPI
 
-        wing_comp = self._winglet_wing({"type": "round", "length": 30.0, "offset_x": 0.0})
+        wing_comp = self._winglet_wing()
+        cap = _tip_cap("main-wing", {"type": "round", "length": 30.0, "offset_x": 0.0})
+        geometry = cap["parameters"]["geometry"]
         api = StudioAPI()
         doc = ProjectDocument(
-            Path("/tmp/test_undo_refresh.json"), "json", {"components": [wing_comp]}
+            Path("/tmp/test_undo_refresh.json"), "json", {"components": [wing_comp, cap]}
         )
         api._host.set_project(doc)
 
-        editor = LiftingSurfaceEditor(api, wing_comp)
+        editor = TipCapEditor(api, cap)
         self.addCleanup(editor.deleteLater)
 
-        length_row = self._tip_caps_rows(editor)["length"]
-        self.assertAlmostEqual(
-            cell_widget(editor.tip_caps_table, length_row, 1, ExpressionPropertyCell).value(),
-            30.0,
-        )
+        length_row = self._table_rows(editor, editor.cap_table)["length"]
+        length_cell = cell_widget(editor.cap_table, length_row, 1, ExpressionPropertyCell)
+        self.assertAlmostEqual(length_cell.value(), 30.0)
 
-        cell_widget(editor.tip_caps_table, length_row, 1, ExpressionPropertyCell).setValue(45.0)
-        self.assertAlmostEqual(wing_comp["parameters"]["geometry"]["tip_treatment"]["length"], 45.0)
+        length_cell.setValue(45.0)
+        self.assertAlmostEqual(geometry["length"], 45.0)
 
         api.undo()
         self.assertAlmostEqual(
-            cell_widget(editor.tip_caps_table, length_row, 1, ExpressionPropertyCell).value(),
+            cell_widget(editor.cap_table, length_row, 1, ExpressionPropertyCell).value(),
             30.0,
         )
 
-        # Switch to raked tip cap, verify all 3 fields, edit tip_chord_ratio with formula.
-        editor._on_tip_cap_type_changed("raked")
+        # Switch to a raked tip cap, verify its 3 fields, edit tip_chord_ratio with a formula.
+        editor._on_shape_changed("raked")
         self.assertEqual(
-            wing_comp["parameters"]["geometry"]["tip_treatment"],
-            {"type": "raked", "length": 30.0, "tip_chord_ratio": 0.15, "le_curvature": 0.75},
+            geometry,
+            {
+                "anchor": "wing_tip",
+                "type": "raked",
+                "length": 30.0,
+                "tip_chord_ratio": 0.15,
+                "le_curvature": 0.75,
+            },
         )
-        raked_rows = self._tip_caps_rows(editor)
+        raked_rows = self._table_rows(editor, editor.cap_table)
         self.assertIn("tip_chord_ratio", raked_rows)
         self.assertIn("le_curvature", raked_rows)
-        editor._on_tip_cap_changed("tip_chord_ratio", 0.40, "= 0.25 + 0.15")
-        self.assertAlmostEqual(
-            wing_comp["parameters"]["geometry"]["tip_treatment"]["tip_chord_ratio"], 0.4
-        )
+        editor._on_parameter_changed("tip_chord_ratio", 0.40, "= 0.25 + 0.15")
+        self.assertAlmostEqual(geometry["tip_chord_ratio"], 0.4)
 
     def test_wing_fuselage_root_fillet_bare_fairing_asymmetric_vtail_and_detached(self) -> None:
         """Wing-fuselage intersection fillet works for bare, blended, asymmetric, and V-tail wings."""
@@ -2145,9 +2095,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             [],
         )
 
-    def test_lifting_surface_editor_control_surface_add_and_duplicate_keep_unique_ids(self) -> None:
+    def test_added_control_surfaces_keep_unique_ids(self) -> None:
         from plugins.geometry.creation import AirframeCreationController
-        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
         from plugins.geometry.plugin import AirframeDesignPlugin
         from setuav_studio.api import StudioAPI
 
@@ -2169,36 +2118,22 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         }
         doc = ProjectDocument(Path("cs-ids.json"), "json", {"components": [wing]})
         api._host.set_project(doc)
-        editor = LiftingSurfaceEditor(api, wing)
-        self.addCleanup(editor.deleteLater)
+        ctrl = AirframeCreationController(api)
+
+        def control_surface_ids() -> list[str]:
+            return [
+                c["id"]
+                for c in doc.data["components"]
+                if c["type"] == "org.setuav.core:control-surface"
+            ]
 
         # Add two, delete the first, add a third -> IDs must all stay unique.
-        editor._add_control_surface()
-        editor._add_control_surface()
-        editor.control_surfaces_table.selectRow(0)
-        editor._load_control_surface(0)
-        editor._delete_control_surface()
-        editor._add_control_surface()
-        ids = [
-            c["id"]
-            for c in doc.data["components"]
-            if c["type"] == "org.setuav.core:control-surface"
-        ]
-        self.assertEqual(len(ids), len(set(ids)))
-
-        # Duplicate the same control surface twice -> IDs must still be unique.
-        editor.control_surfaces_table.selectRow(0)
-        editor._load_control_surface(0)
-        editor._duplicate_control_surface()
-        editor.control_surfaces_table.selectRow(0)
-        editor._load_control_surface(0)
-        editor._duplicate_control_surface()
-        ids = [
-            c["id"]
-            for c in doc.data["components"]
-            if c["type"] == "org.setuav.core:control-surface"
-        ]
-        self.assertEqual(len(ids), 4)
+        ctrl.add_control_surface("main-wing")
+        ctrl.add_control_surface("main-wing")
+        api.delete_components([control_surface_ids()[0]], "Delete control surface")
+        ctrl.add_control_surface("main-wing")
+        ids = control_surface_ids()
+        self.assertEqual(len(ids), 2)
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_root_fillet_overlay_curves_and_cad_strips_wrap_leading_edge(self) -> None:

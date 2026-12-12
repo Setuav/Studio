@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 from setuav_studio.api import ParameterField, StudioAPI
@@ -98,35 +97,17 @@ class UnitDisplayTests(unittest.TestCase):
         assert item is not None
         self.assertEqual(item.text(), "0.255 m")
 
-    def test_control_surface_list_deflection(self) -> None:
-        from plugins.geometry.editors.lifting_surface.control_surfaces_section import (
-            ControlSurfacesSectionMixin,
-        )
-
-        get_unit_manager().set_display_unit("angle", "rad")
-        host = SimpleNamespace(_cs_geom=lambda cs: cs["parameters"]["geometry"])
-        cs = {"name": "Aileron", "parameters": {"geometry": {"deflection": 12.5}}}
-        _, _, deflection = ControlSurfacesSectionMixin._cs_table_row_values(host, 0, cs)  # type: ignore[arg-type]
-        self.assertEqual(deflection, "+0.218 rad")
-        get_unit_manager().set_display_unit("angle", "deg")
-        for value, expected in ((0.5, "+0.5 °"), (0.0, "0.0 °"), (-3.0, "-3.0 °")):
-            cs["parameters"]["geometry"]["deflection"] = value
-            _, _, deflection = ControlSurfacesSectionMixin._cs_table_row_values(host, 0, cs)  # type: ignore[arg-type]
-            self.assertEqual(deflection, expected)
-
     def test_table_parameter_cells(self) -> None:
         from setuav_studio.ui.editor.component import _format_table_cell_value
 
         column = ParameterField(key="x", unit="mm", decimals=1)
         self.assertEqual(_format_table_cell_value(255.0, column), "0.255")
 
-    def test_winglet_description_uses_active_length_unit(self) -> None:
-        from plugins.geometry.plugin import _describe_winglet
+    def test_tip_cap_description_names_its_shape(self) -> None:
+        from plugins.geometry.plugin import _describe_tip_cap
 
-        winglet = {"parameters": {"geometry": {"winglet_height": 130.0}}}
-        self.assertEqual(_describe_winglet(winglet), "Winglet (0.13 m)")
-        get_unit_manager().set_display_unit("length", "mm")
-        self.assertEqual(_describe_winglet(winglet), "Winglet (130 mm)")
+        cap = {"parameters": {"geometry": {"type": "winglet"}}}
+        self.assertEqual(_describe_tip_cap(cap), "Tip Cap (Winglet)")
 
     def test_geometry_editors_subscribe_and_clean_up_units_event(self) -> None:
         from PySide6.QtWidgets import QApplication
@@ -135,9 +116,9 @@ class UnitDisplayTests(unittest.TestCase):
         from plugins.geometry.editors.fuselage import FuselageEditor
         from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
         from plugins.geometry.editors.root_fairing import RootFairingEditor
-        from plugins.geometry.editors.winglet import WingletEditor
+        from plugins.geometry.editors.tip_cap import TipCapEditor
         from plugins.geometry.engine.lifting_surface_root_fairing import new_root_fairing_geometry
-        from plugins.geometry.engine.lifting_surface_tips import new_winglet_geometry
+        from plugins.geometry.engine.lifting_surface_tips import new_tip_cap_geometry
         from setuav_studio.api import StudioEvents
         from setuav_studio.project import open_project
         from tests._common import TEST_PROJECT_PATH
@@ -170,10 +151,10 @@ class UnitDisplayTests(unittest.TestCase):
         }
         wl: dict[str, Any] = {
             "id": "wl-1",
-            "name": "Winglet",
-            "type": "org.setuav.core:winglet",
+            "name": "Tip Cap",
+            "type": "org.setuav.core:tip-cap",
             "attach_to": "main-wing",
-            "parameters": {"geometry": new_winglet_geometry()},
+            "parameters": {"geometry": new_tip_cap_geometry("winglet")},
         }
         api = StudioAPI()
         api._host.set_project(
@@ -185,10 +166,10 @@ class UnitDisplayTests(unittest.TestCase):
         wing_editor = LiftingSurfaceEditor(api, wing)
         cs_editor = ControlSurfaceEditor(api, cs)
         rf_editor = RootFairingEditor(api, rf)
-        wl_editor = WingletEditor(api, wl)
+        wl_editor = TipCapEditor(api, wl)
 
         # FuselageEditor, LiftingSurfaceEditor, DriverPlanformTable, ControlSurfaceEditor,
-        # RootFairingEditor, WingletEditor.
+        # RootFairingEditor, TipCapEditor.
         during = len(api._event_subscribers.get(StudioEvents.UNITS_CHANGED, []))
         self.assertEqual(during - before, 6)
 

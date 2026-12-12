@@ -108,7 +108,7 @@ class ProjectExplorerLayoutTests(unittest.TestCase):
         self.assertIsInstance(editor, VehicleSummaryEditor)
         assert isinstance(editor, VehicleSummaryEditor)
         self.addCleanup(editor.deleteLater)
-        self.assertEqual(editor._property_value(editor.summary_table, "components"), "11")
+        self.assertEqual(editor._property_value(editor.summary_table, "components"), "12")
 
 
 class ProjectExplorerComponentMenuTests(unittest.TestCase):

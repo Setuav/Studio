@@ -5,8 +5,7 @@ elevator, rudder, elevon, or ruddervator. It is cut from its lifting surface
 between two spanwise positions and hinged at a chordwise line. On a mirrored
 surface it is built on both sides.
 
-Select the control surface in the Project Explorer to edit it, or select its
-row in the lifting surface's **Control Surfaces** section.
+Select the control surface in the Project Explorer to edit it.
 
 ## General
 
@@ -101,5 +100,5 @@ The button is enabled when a lifting surface is selected.
 | Hinge Sweep, Deflection Angle | 0° |
 | Symmetry Mode | Auto (By Type) |
 
-The add button in the lifting surface's **Control Surfaces** section creates
-a similar aileron, named **Control 1**, **Control 2**, and so on.
+**Add Control Surface** in a lifting surface's right-click menu creates such
+an aileron, named **Control Surface**, **Control Surface 2**, and so on.

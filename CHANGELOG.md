@@ -47,6 +47,12 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   NACA 4- or 5-digit code (`2412` or `NACA 2412`) into the airfoil cell, or
   click **Load .dat…** to load coordinates from a file. Each section's tip
   chord is edited in a new **Chord** column of the **Sections** table.
+- The **Winglet** component is now a **Tip Cap**, whose **Shape** in General
+  is Round, Sharp, Raked or Winglet. Add it from a lifting surface's
+  right-click menu (**Add Tip Cap**); a surface without one ends flat. Projects
+  with a winglet or a wing tip cap setting open with a Tip Cap in its place and
+  are marked modified. Plugins can register such rewrites of older project
+  data with `StudioAPI.register_project_upgrader`.
 
 ### Removed
 
@@ -58,6 +64,9 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The **Root Chord** and **Tip Chord** rows of the lifting surface **Section
   Profiles** table; the wing's root and tip chords are in the **Planform**
   table and kink chords in the **Sections** table's **Chord** column.
+- The lifting surface editor's **End Caps** and **Control Surfaces** sections.
+  The tip is shaped on the Tip Cap component and control surfaces are edited
+  and added from the Project Explorer.
 
 ## [0.2.1] - 2026-11-29
 

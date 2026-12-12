@@ -247,7 +247,6 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
                 "planform",
                 "root",
                 "sections",
-                "tip_treatment",
                 "profiles",
             ],
         )

@@ -30,6 +30,7 @@ from .contributions import (
     PanelContribution,
     ProjectTreeNodeContribution,
     ProjectTreeProvider,
+    ProjectUpgrader,
     SettingsPageContribution,
     ToolbarContribution,
     ToolContribution,
@@ -135,6 +136,7 @@ class StudioAPI:
         self._component_tree_providers: dict[str, ComponentTreeProvider] = {}
         self._component_menu_providers: dict[str, ComponentMenuProvider] = {}
         self._component_derivers: dict[str, ComponentDeriver] = {}
+        self._project_upgraders: dict[str, ProjectUpgrader] = {}
         self._attachment_anchors: dict[str, AttachmentAnchorContribution] = {}
         self._project_tree_providers: dict[str, ProjectTreeProvider] = {}
         self._project_requirement_checker: Callable[[dict[str, Any]], list[str]] | None = None
@@ -1255,6 +1257,29 @@ class StudioAPI:
     def unregister_component_deriver(self, type_id: str) -> None:
         """Unregister the deriver of a component type."""
         self._component_derivers.pop(type_id, None)
+
+    def register_project_upgrader(self, upgrader_id: str, upgrader: ProjectUpgrader) -> None:
+        """Register how a plugin rewrites project data saved in an older layout.
+
+        Studio runs every upgrader on a project when it opens, before formulas are
+        evaluated, and once on the open project when the upgrader is registered. A project
+        an upgrader changed is marked modified, so saving it stores the current layout.
+        """
+        if upgrader_id in self._project_upgraders:
+            raise ValueError(f"A project upgrader is already registered for: {upgrader_id}")
+        self._project_upgraders[upgrader_id] = upgrader
+        if self._project is not None and upgrader(self._project.data):
+            self._dirty_outside_undo = True
+            self._sync_modified_state(force_notify=True)
+
+    def unregister_project_upgrader(self, upgrader_id: str) -> None:
+        """Unregister a project upgrader by ID."""
+        self._project_upgraders.pop(upgrader_id, None)
+
+    def _upgrade_project_data(self, data: dict[str, Any]) -> bool:
+        """Run every registered project upgrader on ``data``; return whether any changed it."""
+        changed = [upgrader(data) for upgrader in self._project_upgraders.values()]
+        return any(changed)
 
     def register_attachment_anchor(self, contribution: AttachmentAnchorContribution) -> None:
         """Register a parametric attachment anchor type contributed by a plugin."""

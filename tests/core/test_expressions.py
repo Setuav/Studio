@@ -1450,7 +1450,11 @@ def test_subpart_symbols_and_indexed_paths_in_fx_metadata(tmp_path: Path) -> Non
         wing["transform"]["position"]["y"] = 100.0
         wing_id = str(wing["id"])
         ctrl.add_root_fairing(wing_id)
-        ctrl.add_winglet(wing_id)
+        ctrl.add_tip_cap(wing_id)
+        from plugins.geometry.engine.lifting_surface_tips import new_tip_cap_geometry
+
+        tip_cap = next(c for c in proj.data["components"] if c["type"] == "org.setuav.core:tip-cap")
+        tip_cap["parameters"]["geometry"] = new_tip_cap_geometry("winglet")
 
         meta = get_available_symbols_metadata(proj.data, api=api)
         by_id = {c["id"]: c for c in meta["components"]}
@@ -1472,14 +1476,14 @@ def test_subpart_symbols_and_indexed_paths_in_fx_metadata(tmp_path: Path) -> Non
         assert "root_extension" in rf_meta["child_aliases"]
         assert "extension" not in rf_meta["child_aliases"]
 
-        wl_meta = next(c for c in meta["components"] if c["type"] == "org.setuav.core:winglet")
+        wl_meta = next(c for c in meta["components"] if c["type"] == "org.setuav.core:tip-cap")
         wl_keys = {p["key"] for p in wl_meta["properties"]}
         assert "winglet_height" in wl_keys
         assert "projected_span" in wl_keys
         assert "mass" not in wl_keys
-        assert "winglet" in wl_meta["child_aliases"]
+        assert "tip_cap" in wl_meta["child_aliases"]
 
-        # Formulas referencing root_extension and winglet evaluate cleanly in project scope!
+        # Formulas referencing root_extension and tip_cap evaluate cleanly in project scope!
         evaluator = ExpressionEvaluator()
         scope = meta["context"]
         expected_chord = float(wing["parameters"]["geometry"]["profiles"][0]["chord"])
@@ -1491,7 +1495,7 @@ def test_subpart_symbols_and_indexed_paths_in_fx_metadata(tmp_path: Path) -> Non
         )
         assert math.isclose(
             evaluator.evaluate(
-                f"= {wing_sym}.root_extension.le_extension + winglet.tip_chord_scale", scope
+                f"= {wing_sym}.root_extension.le_extension + tip_cap.tip_chord_scale", scope
             ),
             0.30 + 0.45,
         )

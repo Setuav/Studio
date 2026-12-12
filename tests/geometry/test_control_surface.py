@@ -807,7 +807,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertIsNone(get_expression(cs_geom, "eta_start"))
 
     def test_control_surface_add_delete_no_duplication(self) -> None:
-        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
+        from plugins.geometry.creation import AirframeCreationController
         from plugins.geometry.engine.lifting_surface_geometry import (
             build_lifting_surface_geometry,
         )
@@ -884,20 +884,15 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         api = StudioAPI()
         api._host.set_project(doc)
 
-        wing_comp = doc.data["components"][1]
-        editor = LiftingSurfaceEditor(api, wing_comp)
-
-        self.assertEqual(editor.control_surfaces_table.rowCount(), 1)
+        creation = AirframeCreationController(api)
         self.assertEqual(len(doc.data["components"]), 3)
 
         # 1. Add 1st new control surface
-        editor.add_cs_button.click()
-        self.assertEqual(editor.control_surfaces_table.rowCount(), 2)
+        creation.add_control_surface("wing")
         self.assertEqual(len(doc.data["components"]), 4)
 
         # 2. Add 2nd new control surface
-        editor.add_cs_button.click()
-        self.assertEqual(editor.control_surfaces_table.rowCount(), 3)
+        creation.add_control_surface("wing")
         self.assertEqual(len(doc.data["components"]), 5)
 
         # 3. Verify scene generation produces exact lofts without duplicating in memory
@@ -912,13 +907,10 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
 
         # 4. Verify components in project remained exactly 5 (no exponential growth)
         self.assertEqual(len(doc.data["components"]), 5)
-        self.assertEqual(editor.control_surfaces_table.rowCount(), 3)
 
         # 5. Delete one control surface
         deleted_id = doc.data["components"][4]["id"]
-        editor._control_surface_index = 2
-        editor.delete_cs_button.click()
-        self.assertEqual(editor.control_surfaces_table.rowCount(), 2)
+        api.delete_components([deleted_id], "Delete control surface")
         self.assertEqual(len(doc.data["components"]), 4)
         self.assertIsNone(doc.get_component(deleted_id))
 
