@@ -24,7 +24,7 @@ from setuav_studio.api import AttachmentAnchorContribution, ParameterField, Stud
 from setuav_studio.model.expression import get_expression, set_expression
 from setuav_studio.ui.style.icons import create_color_badge_icon
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
-from setuav_studio.ui.widget.button import set_native_button
+from setuav_studio.ui.widget.button import set_native_button, set_swatch_button
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import (
     NoWheelComboBox,
@@ -187,6 +187,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         cell_layout.setContentsMargins(2, 1, 2, 1)
         cell_layout.setSpacing(4)
         self.color_button = QPushButton(cell)
+        set_swatch_button(self.color_button)
         self.color_button.setToolTip("Choose the color the component is drawn in")
         self.color_button.clicked.connect(self._choose_color)
         self.default_color_button = QPushButton("Default", cell)

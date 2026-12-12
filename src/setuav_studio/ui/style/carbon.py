@@ -125,6 +125,7 @@ _NUMBER_CELL = "ExpressionPropertyCell"
 _ROLE_PROPERTY = "setuavButtonRole"
 _VARIANT_PROPERTY = "setuavButtonVariant"
 _LAYER_PROPERTY = "carbonLayer"
+_SWATCH_PROPERTY = "setuavColorSwatch"
 
 
 def set_theme(name: str) -> None:
@@ -402,16 +403,17 @@ def _is_ghost_button(option: QStyleOptionButton, widget: QWidget | None) -> bool
     )
 
 
-def _on_color_label(option: QStyleOptionButton) -> QStyleOptionButton:
+def _on_color_label(option: QStyleOptionButton, tint_icon: bool = True) -> QStyleOptionButton:
     """A filled (primary or secondary) button's label: ``text-on-color``, or
-    ``text-on-color-disabled``, in every theme, its icon tinted to match."""
+    ``text-on-color-disabled``, in every theme, its icon tinted to match
+    unless ``tint_icon`` is off (a color swatch shows its own color)."""
     label = QStyleOptionButton(option)
     enabled = bool(option.state & QStyle.StateFlag.State_Enabled)
     text = color("text-on-color" if enabled else "text-on-color-disabled")
     for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
         label.palette.setColor(group, QPalette.ColorRole.ButtonText, text)
     label.palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, text)
-    if not option.icon.isNull():
+    if tint_icon and not option.icon.isNull():
         size = option.iconSize if option.iconSize.isValid() else QSize(ICON_SIZE, ICON_SIZE)
         tinted = QIcon()
         for scale in (1, 2):
@@ -979,7 +981,10 @@ class CarbonStyle(QProxyStyle):
         if element == QStyle.ControlElement.CE_PushButtonLabel and not _is_ghost_button(
             option, widget
         ):
-            super().drawControl(element, _on_color_label(option), painter, widget)
+            swatch = widget is not None and widget.property(_SWATCH_PROPERTY) is True
+            super().drawControl(
+                element, _on_color_label(option, tint_icon=not swatch), painter, widget
+            )
             return True
         return False
 

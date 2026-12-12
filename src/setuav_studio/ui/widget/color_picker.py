@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.ui.style.icons import create_color_badge_icon
 from setuav_studio.ui.style.theme import set_text_style
+from setuav_studio.ui.widget.button import set_swatch_button
 from setuav_studio.ui.widget.table import FocusAwareLineEdit
 
 
@@ -139,6 +140,7 @@ class ColorPickerWidget(QWidget):
         layout.setSpacing(3)
 
         self.swatch_button = QPushButton(self)
+        set_swatch_button(self.swatch_button)
         self.swatch_button.setFixedSize(22, 18)
         self.swatch_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.swatch_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)

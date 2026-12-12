@@ -10,6 +10,7 @@ from setuav_studio.ui.style.icons import get_icon
 _ROLE_PROPERTY = "setuavButtonRole"
 _VARIANT_PROPERTY = "setuavButtonVariant"
 _ICON_PROPERTY = "setuavButtonIconSource"
+_SWATCH_PROPERTY = "setuavColorSwatch"
 
 
 def set_button_role(
@@ -42,6 +43,12 @@ def set_native_button(
     if icon_source:
         button.setProperty(_ICON_PROPERTY, icon_source)
     refresh_button_role(button)
+
+
+def set_swatch_button(button: QAbstractButton) -> None:
+    """Mark a button whose icon is a color swatch: the style keeps the icon's
+    own colors instead of tinting it like a glyph."""
+    button.setProperty(_SWATCH_PROPERTY, True)
 
 
 def refresh_button_role(button: QAbstractButton) -> None:
