@@ -25,6 +25,7 @@ from ...engine.fuselage_geometry import (
     get_default_profile,
 )
 from .host import FuselageEditorHost
+from .polygon_rows import POLYGON_ROW_KEYS, PolygonRowsMixin
 from .profile_editor import (
     OPTIONAL_PROFILE_KEYS,
     POINT_END_CONDITION_OPTIONS,
@@ -36,7 +37,7 @@ from .profile_editor import (
 )
 
 
-class SectionsSectionMixin(FuselageEditorHost):
+class SectionsSectionMixin(PolygonRowsMixin, FuselageEditorHost):
     """Manages fuselage cross-section stations, transforms, and profiles."""
 
     def _create_sections_section(self) -> None:
@@ -103,10 +104,6 @@ class SectionsSectionMixin(FuselageEditorHost):
         self.section_properties_table.cellChanged.connect(self._update_section_property)
         properties_layout.addWidget(self.section_properties_table)
 
-        self.vertices_table = self._table(["Y", "Z", "Radius"])
-        self.vertices_table.setVisible(False)
-        properties_layout.addWidget(self.vertices_table)
-
     def _populate_sections(self) -> None:
         sections = self._sections()
         self.sections_table.setHorizontalHeaderLabels(section_list_headers())
@@ -120,7 +117,6 @@ class SectionsSectionMixin(FuselageEditorHost):
         sections = self._sections()
         if not 0 <= index < len(sections):
             self._section_index = -1
-            self.vertices_table.setVisible(False)
             return
 
         self._loading = True
@@ -135,7 +131,6 @@ class SectionsSectionMixin(FuselageEditorHost):
             rotation,
         )
         self._populate_section_properties(profile)
-        self._populate_vertices(profile)
         self._loading = False
 
     def _on_section_selected(self, row: int, _column: int, *_previous: int) -> None:
@@ -354,8 +349,6 @@ class SectionsSectionMixin(FuselageEditorHost):
                 self._load_section(self._section_index)
                 return
             converted: str | float = value
-        elif key == "vertices":
-            return
         else:
             number = self._parse_number(value)
             if number is None or number < 0:
@@ -493,9 +486,13 @@ class SectionsSectionMixin(FuselageEditorHost):
             if cond_type == "point_tangent":
                 definitions.append(("end_condition_weight", "Tangent Weight"))
         self._configure_property_table(self.section_properties_table, definitions)
-        self.vertices_table.setVisible(profile_type == "polygon")
+        if profile_type == "polygon":
+            self._load_polygon_rows(profile)
         for key, _label in definitions:
-            if key in ("type", "end_condition"):
+            # The polygon rows are loaded together above.
+            if key in ("type", "end_condition") or (
+                profile_type == "polygon" and key in POLYGON_ROW_KEYS
+            ):
                 continue
             elif key == "end_condition_weight":
                 raw_w = get_expression(cond_dict, "weight") or float(cond_dict.get("weight", 1.0))
@@ -529,14 +526,6 @@ class SectionsSectionMixin(FuselageEditorHost):
                     api=self._api,
                     label=_label,
                     unit="mm",
-                )
-            elif key == "vertices":
-                value = len(profile.get("vertices") or [])
-                self._set_property_value(
-                    self.section_properties_table,
-                    key,
-                    str(value),
-                    editable=False,
                 )
             elif key in SUPER_ELLIPSE_EXPONENT_KEYS:
                 is_optional = key in OPTIONAL_PROFILE_KEYS
@@ -710,7 +699,6 @@ class SectionsSectionMixin(FuselageEditorHost):
             change,
         )
         self._refresh_section_row()
-        self.vertices_table.setVisible(profile.get("type") == "polygon")
 
     def _on_section_fillet_changed(self, value: Any) -> None:
         if self._loading:
@@ -740,106 +728,9 @@ class SectionsSectionMixin(FuselageEditorHost):
 
         self._edit_component("Change fuselage end fillet", change)
 
-    def _populate_vertices(self, profile: dict[str, Any]) -> None:
-        is_polygon = profile.get("type") == "polygon"
-        self.vertices_table.setVisible(is_polygon)
-        if not is_polygon:
-            self.vertices_table.setRowCount(0)
-            return
-        self_ref = weakref.ref(self)
-
-        def vertex_callback(row: int, column: int) -> Callable[[Any], None]:
-            def on_changed(value: Any) -> None:
-                editor = self_ref()
-                if editor is not None:
-                    editor._on_vertex_spin_changed(row, column, value)
-
-            return on_changed
-
-        vertices = profile.get("vertices")
-        if not isinstance(vertices, list):
-            vertices = []
-        self.vertices_table.setRowCount(len(vertices))
-        for row, vertex in enumerate(vertices):
-            if not isinstance(vertex, dict):
-                continue
-            set_table_spinbox(
-                self.vertices_table,
-                row,
-                0,
-                float(vertex.get("y") or 0.0),
-                step=1.0,
-                decimals=2,
-                suffix="mm",
-                target_data=vertex,
-                property_key="y",
-                raw_callback=True,
-                on_changed=vertex_callback(row, 0),
-                api=self._api,
-            )
-            set_table_spinbox(
-                self.vertices_table,
-                row,
-                1,
-                float(vertex.get("z") or 0.0),
-                step=1.0,
-                decimals=2,
-                suffix="mm",
-                target_data=vertex,
-                property_key="z",
-                raw_callback=True,
-                on_changed=vertex_callback(row, 1),
-                api=self._api,
-            )
-            set_table_spinbox(
-                self.vertices_table,
-                row,
-                2,
-                float(vertex.get("radius") or 0.0),
-                min_val=0.0,
-                step=0.5,
-                decimals=2,
-                suffix="mm",
-                target_data=vertex,
-                property_key="radius",
-                raw_callback=True,
-                on_changed=vertex_callback(row, 2),
-                api=self._api,
-            )
-        self._fit_table_height(self.vertices_table, len(vertices))
-
-    def _on_vertex_spin_changed(self, row: int, column: int, text: object) -> None:
-        if self._loading:
-            return
-        section = self._current_section()
-        if section is None:
-            return
-        profile = self._object(section, "profile")
-        vertices = profile.get("vertices")
-        if not isinstance(vertices, list) or not 0 <= row < len(vertices):
-            return
-        key = ("y", "z", "radius")[column]
-        vertex = vertices[row]
-        if not isinstance(vertex, dict):
-            return
-        cell = self.vertices_table.cellWidget(row, column)
-        parsed = evaluate_table_cell_input(
-            text,
-            self._api,
-            cell=cell if isinstance(cell, ExpressionPropertyCell) else None,
-            label=f"Vertex {row + 1} {key}",
-            min_val=0.0 if key == "radius" else -1e6,
-            max_val=1e6,
-        )
-        if parsed is None:
-            return
-        value, expression = parsed
-
-        def change() -> None:
-            vertex[key] = value
-            set_expression(vertex, key, expression)
-
-        self._edit_component("Edit polygon vertex", change)
+    def _after_polygon_edit(self) -> None:
+        self._load_section(self._section_index)
+        self._refresh_section_row()
 
     def _refresh_section_row(self) -> None:
         section = self._current_section()

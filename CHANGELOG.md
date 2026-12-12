@@ -54,6 +54,13 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   **Width** and **Height** columns, with the length unit in the headers,
   instead of a combined size such as "94.7 × 98.6 mm". A point profile shows
   "—" and profile names are capitalized ("Super Ellipse").
+- Fuselage and pod **Polygon** profiles are regular polygons of 3 to 12
+  **Sides** with a vertex or a flat edge up (**Orientation**), sized by linked
+  **Diameter**, **Edge Length**, **Width** and **Height**, and a **Corner
+  Radius**. The vertex table is gone; Studio builds the corner points the
+  engine receives. Polygons saved as corner points open as a regular polygon
+  with as many corners (3 to 12) and the same outer size, and the project is
+  marked modified.
 - The **Winglet** component is now a **Tip Cap**, whose **Shape** in General
   is Round, Sharp, Raked or Winglet. Add it from a lifting surface's
   right-click menu (**Add Tip Cap**); a surface without one ends flat. Projects

@@ -80,12 +80,21 @@ size.
 | Triangle | Height | mm | Height along Z. Default 100. |
 | Triangle | Orientation | — | **Up** puts the apex at the top, **Down** at the bottom. |
 | Triangle | Corner radius | mm | Radius of the three corners. Default 0. |
-| Polygon | Vertices | — | Number of vertices. Edit them in the vertex table. |
+| Polygon | Sides | — | Number of sides of the regular polygon, 3 to 12. Default 6. |
+| Polygon | Orientation | — | **Vertex Up** puts a corner at the top, **Flat Up** an edge. Default Flat Up. |
+| Polygon | Diameter | mm | Diameter of the circle through the corners of the regular polygon with this width. Default 100. |
+| Polygon | Edge Length | mm | Edge length of the regular polygon with this width. |
+| Polygon | Width, Height | mm | Outer size along Y and Z. Default 100 × 86.6. |
+| Polygon | Corner radius | mm | Radius of every corner. Default 0. |
 
-A polygon profile has a vertex table with **Y**, **Z**, and **Radius** (all in
-mm) for each vertex. Radius rounds that corner. A polygon needs at least three
-vertices; the default is a triangle with vertices at (−50, −50), (50, −50), and
-(0, 50).
+A polygon profile is a regular polygon centred on its outer size. Typing a
+**Diameter** or **Edge Length** makes it regular and sets **Width** and
+**Height**; Diameter and Edge Length take a number only. Typing **Width** or **Height**
+stretches the polygon along that axis, and both take formulas. Changing
+**Sides** or **Orientation** keeps the diameter and the stretch. Studio builds
+the corner points from these values. Projects saved with polygons given by
+their corner points open with a regular polygon of the same number of corners
+(3 to 12) and the same outer size; save them to keep it.
 
 Dimensions must not be negative. Each corner radius is limited so that it fits
 on the edges next to it.

@@ -18,6 +18,23 @@ from setuav_studio.ui.widget.table import ExpressionPropertyCell
 from tests._common import TEST_PROJECT_PATH, cell_widget, get_qapp, table_item
 
 
+def _polygon(
+    sides: int, orientation: str, width: float, height: float, corner_radius: float
+) -> dict[str, Any]:
+    from plugins.geometry.engine.polygon_profile import sync_polygon_vertices
+
+    profile: dict[str, Any] = {
+        "type": "polygon",
+        "sides": sides,
+        "orientation": orientation,
+        "width": width,
+        "height": height,
+        "corner_radius": corner_radius,
+    }
+    sync_polygon_vertices(profile)
+    return profile
+
+
 def _build_fuselage_component() -> dict[str, Any]:
     """Build a two-segment fuselage component for editor tests."""
     return {
@@ -56,14 +73,7 @@ def _build_fuselage_component() -> dict[str, Any]:
                             {
                                 "position": {"x": 0.0, "y": 0.0, "z": 0.0},
                                 "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                "profile": {
-                                    "type": "polygon",
-                                    "vertices": [
-                                        {"y": -50.0, "z": -50.0, "radius": 0.0},
-                                        {"y": 50.0, "z": -50.0, "radius": 0.0},
-                                        {"y": 0.0, "z": 50.0, "radius": 0.0},
-                                    ],
-                                },
+                                "profile": _polygon(3, "vertex", 100.0, 100.0, 0.0),
                             },
                             {
                                 "position": {"x": 100.0, "y": 0.0, "z": 0.0},
@@ -399,19 +409,38 @@ class FuselageGeometryTests(unittest.TestCase):
         tri_profile = comp["parameters"]["geometry"]["segments"][1]["sections"][1]["profile"]
         self.assertEqual(tri_profile["orientation"], "down")
 
-        # Polygon vertices
+        # Polygon: sides, orientation and size; the vertices follow.
         editor.sections_table.selectRow(0)
-        self.assertEqual(editor.vertices_table.rowCount(), 3)
-        self.assertAlmostEqual(
-            cell_widget(editor.vertices_table, 0, 0, ExpressionPropertyCell).value(), -50.0
-        )
-        editor._on_vertex_spin_changed(0, 0, 60.0)
-        self.assertAlmostEqual(
-            comp["parameters"]["geometry"]["segments"][1]["sections"][0]["profile"]["vertices"][0][
-                "y"
+        poly = comp["parameters"]["geometry"]["segments"][1]["sections"][0]["profile"]
+        table = editor.section_properties_table
+        self.assertEqual(
+            [editor._property_key(table, row) for row in range(1, 8)],
+            [
+                "sides",
+                "orientation",
+                "diameter",
+                "edge_length",
+                "width",
+                "height",
+                "corner_radius",
             ],
-            60.0,
         )
+        self.assertFalse(hasattr(editor, "vertices_table"))
+        editor._on_polygon_shape_changed("sides", "4")
+        self.assertEqual(len(poly["vertices"]), 4)
+        editor._on_polygon_regular_size_changed("diameter", "120")
+        self.assertAlmostEqual(poly["width"], 120.0)
+        self.assertAlmostEqual(poly["height"], 120.0)
+        self.assertAlmostEqual(max(v["z"] for v in poly["vertices"]), 60.0)
+        editor._on_polygon_regular_size_changed("edge_length", "50")
+        self.assertAlmostEqual(
+            cell_widget(table, 4, 1, ExpressionPropertyCell).value(), 50.0, places=6
+        )
+        editor._on_polygon_value_changed("width", "200")
+        self.assertAlmostEqual(max(v["y"] for v in poly["vertices"]), 100.0)
+        # A diameter formula is refused: formulas go on Width or Height.
+        editor._on_polygon_regular_size_changed("diameter", "=2*50")
+        self.assertAlmostEqual(poly["width"], 200.0)
 
     def test_fuselage_editor_general_and_segment_edits(self) -> None:
         """Verify general name/mass edits and segment tag/loft choice edits."""
@@ -572,14 +601,7 @@ class FuselageGeometryTests(unittest.TestCase):
                                 {
                                     "position": {"x": 210.0, "y": 0.0, "z": 0.0},
                                     "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                    "profile": {
-                                        "type": "polygon",
-                                        "vertices": [
-                                            {"y": -40.0, "z": -20.0, "radius": 6.0},
-                                            {"y": 40.0, "z": -20.0, "radius": 6.0},
-                                            {"y": 0.0, "z": 30.0, "radius": 4.0},
-                                        ],
-                                    },
+                                    "profile": _polygon(3, "vertex", 80.0, 50.0, 6.0),
                                 },
                             ],
                         }
@@ -619,11 +641,13 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(sections[1]["profile"]["corner_radius"], 10.0)
         self.assertEqual(get_expression(sections[1]["profile"], "width"), "=(base_w) * 0.5")
 
-        # Polygon vertices and vertex radii scale cleanly.
-        verts = sections[2]["profile"]["vertices"]
-        self.assertAlmostEqual(verts[0]["y"], -20.0)
-        self.assertAlmostEqual(verts[0]["z"], -15.0)
-        self.assertAlmostEqual(verts[0]["radius"], 3.0)
+        # Polygon size and corner radius scale, and the vertices follow.
+        polygon = sections[2]["profile"]
+        self.assertAlmostEqual(polygon["width"], 40.0)
+        self.assertAlmostEqual(polygon["height"], 37.5)
+        self.assertAlmostEqual(polygon["corner_radius"], 3.0)
+        self.assertAlmostEqual(polygon["vertices"][0]["z"], 18.75)
+        self.assertAlmostEqual(polygon["vertices"][0]["radius"], 3.0)
 
     def test_scale_fuselage_dialog_syncs_scale_and_target_dimensions(self) -> None:
         from plugins.geometry.editors.fuselage.scale_dialog import ScaleFuselageDialog

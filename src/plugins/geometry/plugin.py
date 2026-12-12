@@ -42,9 +42,10 @@ class AirframeDesignPlugin:
             "org.setuav.studio.airframe_design", Path(__file__).parent / "assets" / "icons"
         )
         self._api = api
-        from .upgrade import upgrade_tip_caps
+        from .upgrade import upgrade_polygon_profiles, upgrade_tip_caps
 
         api.register_project_upgrader(_TIP_CAP_TYPE, upgrade_tip_caps)
+        api.register_project_upgrader(_POLYGON_PROFILE_UPGRADE, upgrade_polygon_profiles)
         self._creation_controller = AirframeCreationController(api)
         for contribution in self._creation_controller.contributions():
             api.register_toolbar_item(contribution)
@@ -193,7 +194,7 @@ class AirframeDesignPlugin:
             self._anchor_ids.append(anchor_contrib.id)
 
         # Data derived from each geometry component's parameters
-        api.register_component_deriver(_FUSELAGE_TYPE, _derive_envelope)
+        api.register_component_deriver(_FUSELAGE_TYPE, _derive_fuselage)
         api.register_component_deriver(_LIFTING_SURFACE_TYPE, _derive_lifting_surface)
         api.register_component_deriver(_CONTROL_SURFACE_TYPE, _derive_control_surface)
         api.register_component_deriver(_ROOT_FAIRING_TYPE, _derive_wing_geometry_subpart)
@@ -226,6 +227,7 @@ class AirframeDesignPlugin:
         for type_id in _GEOMETRY_TYPES:
             api.unregister_component_deriver(type_id)
         api.unregister_project_upgrader(_TIP_CAP_TYPE)
+        api.unregister_project_upgrader(_POLYGON_PROFILE_UPGRADE)
         unregister_plugin_icons("org.setuav.studio.airframe_design")
 
 
@@ -278,6 +280,8 @@ _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
 _TIP_CAP_TYPE = "org.setuav.core:tip-cap"
 _BOOM_TYPE = "org.setuav.core:boom"
 _POD_TYPE = "org.setuav.core:pod"
+# The project upgrader id of the polygon profiles given by their vertices.
+_POLYGON_PROFILE_UPGRADE = "org.setuav.core:polygon-profile"
 _GEOMETRY_TYPES = (
     _FUSELAGE_TYPE,
     _LIFTING_SURFACE_TYPE,
@@ -295,6 +299,22 @@ def _derive_envelope(component: dict[str, Any], components: Mapping[str, dict[st
     sync_component_envelope(component, components.get(str(component.get("attach_to"))))
 
 
+def _sync_polygon_profiles(component: dict[str, Any]) -> None:
+    """Rebuild the vertices of the component's polygon profiles from their sizes."""
+    from .engine.polygon_profile import section_profiles, sync_polygon_vertices
+
+    geometry = (component.get("parameters") or {}).get("geometry")
+    if isinstance(geometry, dict):
+        for profile in section_profiles(geometry):
+            sync_polygon_vertices(profile)
+
+
+def _derive_fuselage(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:
+    """Rebuild the polygon profiles, then derive the fuselage envelope."""
+    _sync_polygon_profiles(component)
+    _derive_envelope(component, components)
+
+
 def _derive_boom(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:
     """Sync follow-parent symmetry, then derive the boom envelope."""
     from .engine.anchor import resolve_symmetry
@@ -304,10 +324,12 @@ def _derive_boom(component: dict[str, Any], components: Mapping[str, dict[str, A
 
 
 def _derive_pod(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:
-    """Sync follow-parent symmetry, then derive the pod envelope."""
+    """Sync follow-parent symmetry, rebuild the polygon profiles, then derive the pod
+    envelope."""
     from .engine.anchor import resolve_symmetry
 
     resolve_symmetry(component, components)
+    _sync_polygon_profiles(component)
     _derive_envelope(component, components)
 
 

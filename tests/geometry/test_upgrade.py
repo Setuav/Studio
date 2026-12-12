@@ -71,5 +71,54 @@ class TipCapUpgradeTests(unittest.TestCase):
         self.assertTrue(project.modified)
 
 
+class PolygonProfileUpgradeTests(unittest.TestCase):
+    def test_vertex_polygons_become_regular_polygons_with_their_box(self) -> None:
+        from plugins.geometry.upgrade import upgrade_polygon_profiles
+
+        def section(profile: dict) -> dict:
+            return {"position": {"x": 0.0, "y": 0.0, "z": 0.0}, "profile": profile}
+
+        square = {
+            "type": "polygon",
+            "vertices": [
+                {"y": -60.0, "z": -40.0, "radius": 5.0},
+                {"y": 60.0, "z": -40.0, "radius": 5.0},
+                {"y": 60.0, "z": 40.0, "radius": 2.0},
+                {"y": -60.0, "z": 40.0, "radius": 2.0},
+            ],
+        }
+        triangle = {
+            "type": "polygon",
+            "vertices": [
+                {"y": -50.0, "z": -50.0, "radius": 0.0},
+                {"y": 50.0, "z": -50.0, "radius": 0.0},
+                {"y": 0.0, "z": 50.0, "radius": 0.0},
+            ],
+        }
+        data = {
+            "components": [
+                {
+                    "id": "fuselage",
+                    "type": "org.setuav.core:fuselage",
+                    "parameters": {"geometry": {"segments": [{"sections": [section(square)]}]}},
+                },
+                {
+                    "id": "pod",
+                    "type": "org.setuav.core:pod",
+                    "parameters": {"geometry": {"sections": [section(triangle)]}},
+                },
+            ]
+        }
+        self.assertTrue(upgrade_polygon_profiles(data))
+        self.assertEqual(
+            {key: square[key] for key in ("sides", "orientation", "width", "height")},
+            {"sides": 4, "orientation": "flat", "width": 120.0, "height": 80.0},
+        )
+        self.assertEqual(square["corner_radius"], 5.0)
+        self.assertEqual((triangle["sides"], triangle["orientation"]), (3, "vertex"))
+        self.assertEqual(max(v["z"] for v in triangle["vertices"]), 50.0)
+        self.assertFalse(upgrade_polygon_profiles(data), "upgraded data stays as it is")
+
+
 if __name__ == "__main__":
     unittest.main()

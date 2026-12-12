@@ -135,25 +135,21 @@ class EditorFormulaTests(unittest.TestCase):
             wing["parameters"]["geometry"]["airfoil_shaping"]["thickness_scale"], 1.5
         )
 
-    def test_polygon_vertex_keeps_its_formula(self) -> None:
+    def test_polygon_width_keeps_its_formula_and_its_vertices_follow(self) -> None:
         from plugins.geometry.editors.fuselage.editor import FuselageEditor
+        from plugins.geometry.engine.polygon_profile import new_polygon_profile
 
         fuselage = self._component("fuselage")
         section = fuselage["parameters"]["geometry"]["segments"][0]["sections"][0]
-        section["profile"] = {
-            "type": "polygon",
-            "vertices": [
-                {"y": 10.0, "z": 0.0, "radius": 0.0},
-                {"y": 0.0, "z": 10.0, "radius": 0.0},
-                {"y": -10.0, "z": 0.0, "radius": 0.0},
-            ],
-        }
+        section["profile"] = new_polygon_profile()
         editor = FuselageEditor(self.api, fuselage)
         self.addCleanup(editor.deleteLater)
         editor._load_section(0)
-        editor._on_vertex_spin_changed(0, 0, "=k*10")
+        editor._on_polygon_value_changed("width", "=k*10")
         self._set_k(4.0)
-        self.assertAlmostEqual(section["profile"]["vertices"][0]["y"], 40.0)
+        profile = section["profile"]
+        self.assertAlmostEqual(profile["width"], 40.0)
+        self.assertAlmostEqual(max(v["y"] for v in profile["vertices"]), 20.0)
 
     def test_inline_completion_offers_measured_values(self) -> None:
         from setuav_studio.ui.widget.table import ExpressionPropertyCell

@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QTableWidget,
-    QTableWidgetItem,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -34,7 +33,6 @@ from setuav_studio.ui.widget.spinbox import (
     set_table_spinbox,
 )
 from setuav_studio.ui.widget.table import ExpressionPropertyCell, PropertyTableMixin
-from setuav_studio.units import get_unit_manager
 
 from ..engine.fuselage_geometry import (
     FUSELAGE_PROFILE_TYPES,
@@ -42,6 +40,7 @@ from ..engine.fuselage_geometry import (
     get_default_profile,
 )
 from ..engine.pod_geometry import new_pod_geometry, pod_segment
+from .fuselage.polygon_rows import POLYGON_ROW_KEYS, PolygonRowsMixin
 from .fuselage.profile_editor import (
     OPTIONAL_PROFILE_KEYS,
     POINT_END_CONDITION_OPTIONS,
@@ -71,7 +70,7 @@ _ORIENTATION_OPTIONS = [
 ]
 
 
-class PodEditor(PropertyTableMixin, QWidget):
+class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
     """Standalone single-segment cross-section editor for ``org.setuav.core:pod``."""
 
     table_combo_cls = NoWheelComboBox
@@ -238,10 +237,6 @@ class PodEditor(PropertyTableMixin, QWidget):
         self.section_properties_table = self._property_table([])
         layout.addWidget(self.section_properties_table)
 
-        self.vertices_table = self._table(["Y", "Z", "Radius"])
-        self.vertices_table.setVisible(False)
-        layout.addWidget(self.vertices_table)
-
     # ------------------------------------------------------------------
     # Data Accessors
     # ------------------------------------------------------------------
@@ -349,7 +344,6 @@ class PodEditor(PropertyTableMixin, QWidget):
         sections = self._sections()
         if not 0 <= index < len(sections):
             self._section_index = -1
-            self.vertices_table.setVisible(False)
             return
 
         self._loading = True
@@ -361,7 +355,6 @@ class PodEditor(PropertyTableMixin, QWidget):
             profile = self._subdict(sec, "profile")
             self._load_section_transform(pos, rot)
             self._load_section_properties(profile)
-            self._load_polygon_vertices(profile)
         finally:
             self._loading = False
 
@@ -455,7 +448,11 @@ class PodEditor(PropertyTableMixin, QWidget):
             self._on_profile_type_changed,
         )
 
+        if ptype == "polygon":
+            self._load_polygon_rows(profile)
         for key, label in fields:
+            if ptype == "polygon" and key in POLYGON_ROW_KEYS:
+                continue
             if key == "orientation":
                 self._set_property_combo(
                     self.section_properties_table,
@@ -463,12 +460,6 @@ class PodEditor(PropertyTableMixin, QWidget):
                     str(profile.get(key) or "up"),
                     _ORIENTATION_OPTIONS,
                     self._on_orientation_changed,
-                )
-            elif key == "vertices":
-                verts = profile.get("vertices")
-                count = len(verts) if isinstance(verts, list) else 0
-                self._set_property_value(
-                    self.section_properties_table, key, f"{count} vertices", editable=False
                 )
             elif key in SUPER_ELLIPSE_EXPONENT_KEYS:
                 is_optional = key in OPTIONAL_PROFILE_KEYS
@@ -561,24 +552,9 @@ class PodEditor(PropertyTableMixin, QWidget):
                     on_changed=self._on_end_condition_weight_changed,
                 )
 
-    def _load_polygon_vertices(self, profile: dict[str, Any]) -> None:
-        if profile.get("type") != "polygon":
-            self.vertices_table.setVisible(False)
-            return
-        verts = profile.get("vertices")
-        if not isinstance(verts, list):
-            verts = []
-        um = get_unit_manager()
-        self.vertices_table.setVisible(True)
-        self.vertices_table.setRowCount(len(verts))
-        for r, v in enumerate(verts):
-            if not isinstance(v, dict):
-                continue
-            for c, axis in enumerate(("y", "z", "radius")):
-                item = QTableWidgetItem(um.format_value(float(v.get(axis) or 0.0), "length", 2))
-                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                self.vertices_table.setItem(r, c, item)
-        self._fit_table_height(self.vertices_table, len(verts))
+    def _after_polygon_edit(self) -> None:
+        self._load_section(self._section_index)
+        self._refresh_section_row()
 
     def _update_section_actions(self) -> None:
         secs = self._sections()

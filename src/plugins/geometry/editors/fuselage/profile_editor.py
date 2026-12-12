@@ -37,7 +37,15 @@ PROFILE_FIELDS: dict[str, list[tuple[str, str]]] = {
         ("orientation", "Orientation"),
         ("corner_radius", "Corner radius"),
     ],
-    "polygon": [("vertices", "Vertices")],
+    "polygon": [
+        ("sides", "Sides"),
+        ("orientation", "Orientation"),
+        ("diameter", "Diameter"),
+        ("edge_length", "Edge Length"),
+        ("width", "Width"),
+        ("height", "Height"),
+        ("corner_radius", "Corner Radius"),
+    ],
 }
 
 SUPER_ELLIPSE_EXPONENT_KEYS: frozenset[str] = frozenset({"n", "top_n", "bottom_n"})

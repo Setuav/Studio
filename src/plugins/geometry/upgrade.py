@@ -7,6 +7,7 @@ from typing import Any
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _TIP_CAP_TYPE = "org.setuav.core:tip-cap"
 _WINGLET_TYPE = "org.setuav.core:winglet"
+_PROFILED_TYPES = ("org.setuav.core:fuselage", "org.setuav.core:pod")
 
 
 def upgrade_tip_caps(data: dict[str, Any]) -> bool:
@@ -69,3 +70,20 @@ def _unique(base_id: str, base_name: str, ids: set[str], names: set[str]) -> tup
     while f"{base_id}-{suffix}" in ids or f"{base_name} {suffix}" in names:
         suffix += 1
     return f"{base_id}-{suffix}", f"{base_name} {suffix}"
+
+
+def upgrade_polygon_profiles(data: dict[str, Any]) -> bool:
+    """Turn fuselage and pod polygons given by their vertices into regular polygons
+    with as many sides (3 to 12) and the same bounding box. Returns whether ``data``
+    changed."""
+    from .engine.polygon_profile import section_profiles, upgrade_polygon_profile
+
+    changed = False
+    for component in data.get("components") or []:
+        if not isinstance(component, dict) or component.get("type") not in _PROFILED_TYPES:
+            continue
+        geometry = (component.get("parameters") or {}).get("geometry")
+        if isinstance(geometry, dict):
+            for profile in section_profiles(geometry):
+                changed = upgrade_polygon_profile(profile) or changed
+    return changed
