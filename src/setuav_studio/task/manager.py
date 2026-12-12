@@ -377,8 +377,6 @@ class TaskManager(QObject):
                 "percent": prog.percentage,
             },
         )
-        if self._api is not None:
-            self._api.report_progress(current, total, message)
         cb = self._callbacks.get(task_id, {}).get("progress")
         if cb is not None:
             cb(prog)
@@ -406,8 +404,6 @@ class TaskManager(QObject):
                 {"task_id": task_id, "name": handle.name, "result": result},
             )
             self.tasks_count_changed.emit(len(self.active_tasks))
-            if self._api is not None and not self.active_tasks:
-                self._api.clear_progress()
             cb = self._callbacks.get(task_id, {}).get("finished")
             if cb is not None:
                 cb(result)
@@ -436,8 +432,6 @@ class TaskManager(QObject):
                 {"task_id": task_id, "name": handle.name, "error": str(exc)},
             )
             self.tasks_count_changed.emit(len(self.active_tasks))
-            if self._api is not None and not self.active_tasks:
-                self._api.clear_progress()
             cb = self._callbacks.get(task_id, {}).get("error")
             if cb is not None:
                 cb(exc)
@@ -461,8 +455,6 @@ class TaskManager(QObject):
                 {"task_id": task_id, "name": handle.name},
             )
             self.tasks_count_changed.emit(len(self.active_tasks))
-            if self._api is not None and not self.active_tasks:
-                self._api.clear_progress()
             cb = self._callbacks.get(task_id, {}).get("cancelled")
             if cb is not None:
                 cb()

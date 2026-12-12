@@ -20,6 +20,7 @@ from setuav_studio.ui.dialog.log import install_log_buffer
 from setuav_studio.ui.dialog.problems import Problem, ProblemsDialog
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import status_color
+from setuav_studio.ui.widget.button import set_native_button
 from setuav_studio.ui.widget.progress import ProgressBar
 
 if TYPE_CHECKING:
@@ -206,15 +207,25 @@ class StatusBarManager:
         self.progress_bar.hide()
         status_bar.addPermanentWidget(self.progress_bar)
 
+        # How many more tasks run besides the one shown; opens the Task Manager.
+        self.more_tasks_button = QToolButton(self._window)
+        self.more_tasks_button.setObjectName("studioStatusMoreTasks")
+        self.more_tasks_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.more_tasks_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.more_tasks_button.setAutoRaise(True)
+        self.more_tasks_button.hide()
+        self.more_tasks_button.clicked.connect(self.open_task_manager_window)
+        status_bar.addPermanentWidget(self.more_tasks_button)
+
+        # Carbon's close glyph as a ghost icon button: cancels the shown task.
         self.cancel_button = QToolButton(self._window)
         self.cancel_button.setObjectName("studioStatusCancelTask")
-        self.cancel_button.setIcon(get_icon("cancel"))
-        self.cancel_button.setToolTip("Cancel background task")
+        set_native_button(self.cancel_button, "fa6s.xmark")
         self.cancel_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cancel_button.setAutoRaise(True)
-        self.cancel_button.setFixedSize(18, 18)
+        self.cancel_button.setFixedSize(22, 22)
         self.cancel_button.hide()
-        self.cancel_button.clicked.connect(self._on_cancel_tasks_clicked)
+        self.cancel_button.clicked.connect(self._on_cancel_task_clicked)
         status_bar.addPermanentWidget(self.cancel_button)
 
         self.command_palette_button = QToolButton(self._window)
@@ -257,40 +268,68 @@ class StatusBarManager:
         self._api.show_status("Ready", "info", 0)
         install_log_buffer()
 
+        self._shown_task_id: str | None = None
         self._connect_task_manager()
 
     def _connect_task_manager(self) -> None:
         tm = self._api.tasks
-        tm.task_started.connect(self._on_task_started)
-        tm.task_finished.connect(self._on_task_finished)
-        tm.task_cancelled.connect(self._on_task_cancelled)
-        tm.task_error.connect(self._on_task_failed)
-        tm.tasks_count_changed.connect(lambda _count: self._check_hide_cancel_button())
+        for signal in (
+            tm.task_started,
+            tm.task_progress,
+            tm.task_finished,
+            tm.task_cancelled,
+            tm.task_error,
+            tm.tasks_count_changed,
+        ):
+            signal.connect(lambda *_args: self._show_tasks())
 
-    def _on_task_started(self, task: object, *args: object) -> None:
+    def _show_tasks(self) -> None:
+        """Show the earliest started running task, with how many more run.
+
+        The shown task stays until it ends, whatever the others report; then
+        the next earliest takes its place with its own last progress.
+        """
+        running = [h for h in self._api.tasks.active_tasks if not h.is_cancelled]
+        if not running:
+            self._shown_task_id = None
+            self.cancel_button.hide()
+            self.more_tasks_button.hide()
+            self._hide_progress()
+            return
+        shown = next((h for h in running if h.id == self._shown_task_id), None)
+        if shown is None:
+            shown = min(
+                running,
+                key=lambda h: (h.started_at is None, h.started_at or 0.0),
+            )
+        self._shown_task_id = shown.id
+        progress = shown.progress
+        if progress is not None and progress.total > 0:
+            self.progress_bar.setRange(0, progress.total)
+            self.progress_bar.setValue(progress.current)
+            step = progress.message or shown.name
+        else:
+            self.progress_bar.setRange(0, 0)
+            step = shown.name
+        self.progress_bar.show()
+        self.progress_step.setText(step)
+        self.progress_step.show()
+        more = len(running) - 1
+        self.more_tasks_button.setText(f"+{more}")
+        self.more_tasks_button.setToolTip(
+            f"{more} more task{'s' if more > 1 else ''} running: open the Task Manager"
+        )
+        self.more_tasks_button.setVisible(more > 0)
+        self.cancel_button.setToolTip(f"Cancel {shown.name}")
         self.cancel_button.show()
 
-    def _on_task_finished(self, task: object, *args: object) -> None:
-        self._check_hide_cancel_button()
-
-    def _on_task_cancelled(self, task: object, *args: object) -> None:
-        self._check_hide_cancel_button()
-
-    def _on_task_failed(self, task: object, *args: object) -> None:
-        self._check_hide_cancel_button()
-
-    def _check_hide_cancel_button(self) -> None:
-        if not any(not h.is_cancelled for h in self._api.tasks.active_tasks):
-            self.cancel_button.hide()
-            self._hide_progress()
-        else:
-            self.cancel_button.show()
-
-    def _on_cancel_tasks_clicked(self) -> None:
-        self._api.tasks.cancel_all()
-        self.cancel_button.hide()
-        self._hide_progress()
-        self.show_status_message("Background task cancelled", "warning", 3000)
+    def _on_cancel_task_clicked(self) -> None:
+        handle = self._api.tasks.get_task(self._shown_task_id or "")
+        if handle is None:
+            return
+        handle.cancel()
+        self.show_status_message(f"Cancelled {handle.name}", "warning", 3000)
+        self._show_tasks()
 
     def show_status_message(
         self, message: str, level: str = "info", timeout_ms: int = 5000
