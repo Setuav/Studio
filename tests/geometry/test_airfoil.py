@@ -284,32 +284,29 @@ class AirfoilTests(unittest.TestCase):
 
     @staticmethod
     def _airfoil_cell(editor: Any, row: int) -> _AirfoilCell:
-        return cell_widget(editor.section_properties_table, row, 1, _AirfoilCell)
+        return cell_widget(editor.section_airfoil_table, row, 1, _AirfoilCell)
 
     @staticmethod
     def _enter(cell: _AirfoilCell, text: str) -> None:
         cell.line_edit.setText(text)
         cell.line_edit.editingFinished.emit()
 
-    def test_section_profiles_has_only_the_airfoil_rows(self) -> None:
+    def test_section_airfoils_show_the_root_only_for_section_one(self) -> None:
         _api, editor, _geometry = self._wing_editor()
-        table = editor.section_properties_table
+        table = editor.section_airfoil_table
         self.assertEqual(
             [editor._property_key(table, row) for row in range(table.rowCount())],
             ["root_airfoil", "tip_airfoil"],
         )
-        self.assertEqual(self._airfoil_cell(editor, 0).line_edit.text(), "Clark-Y")
+        # Section 2 starts from section 1's tip airfoil, edited on section 1.
+        self.assertTrue(table.isRowHidden(0))
+        editor.sections_table.selectRow(0)
+        self.assertFalse(table.isRowHidden(0))
+        self.assertEqual(self._airfoil_cell(editor, 1).line_edit.text(), "Clark-Y")
 
     def test_airfoil_cell_naca_entry_stores_the_code_and_undoes(self) -> None:
         api, editor, geometry = self._wing_editor()
         kink_airfoil = deepcopy(geometry["sections"][0]["tip"]["airfoil"])
-
-        # Section 2's root is section 1's tip: station 1.
-        root_cell = self._airfoil_cell(editor, 0)
-        self._enter(root_cell, "naca 23012")
-        self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], "23012")
-        self.assertEqual(root_cell.line_edit.text(), "NACA 23012")
-        self.assertEqual(api.current_section_selection, ("main-wing", 0, 1))
 
         tip_cell = self._airfoil_cell(editor, 1)
         self._enter(tip_cell, "4415")
@@ -319,11 +316,20 @@ class AirfoilTests(unittest.TestCase):
 
         # The same code again is not an edit: one undo per stored code.
         self._enter(tip_cell, "NACA 4415")
-        api.undo()
-        self.assertEqual(geometry["sections"][1]["tip"]["airfoil"], kink_airfoil)
+
+        # The kink airfoil is section 1's tip: station 1.
+        editor.sections_table.selectRow(0)
+        kink_cell = self._airfoil_cell(editor, 1)
+        self._enter(kink_cell, "naca 23012")
+        self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], "23012")
+        self.assertEqual(kink_cell.line_edit.text(), "NACA 23012")
+        self.assertEqual(api.current_section_selection, ("main-wing", 0, 1))
+
         api.undo()
         self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], kink_airfoil)
-        self.assertEqual(self._airfoil_cell(editor, 0).line_edit.text(), "Clark-Y")
+        self.assertEqual(self._airfoil_cell(editor, 1).line_edit.text(), "Clark-Y")
+        api.undo()
+        self.assertEqual(geometry["sections"][1]["tip"]["airfoil"], kink_airfoil)
 
     def test_airfoil_cell_invalid_entry_does_not_change_the_project(self) -> None:
         api, editor, geometry = self._wing_editor()
@@ -351,7 +357,8 @@ class AirfoilTests(unittest.TestCase):
     def test_airfoil_cell_loads_a_dat_file(self) -> None:
         api, editor, geometry = self._wing_editor()
         kink_airfoil = deepcopy(geometry["sections"][0]["tip"]["airfoil"])
-        cell = self._airfoil_cell(editor, 0)
+        editor.sections_table.selectRow(0)
+        cell = self._airfoil_cell(editor, 1)
         module = "plugins.geometry.editors.lifting_surface.sections_section"
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -394,8 +401,9 @@ class AirfoilTests(unittest.TestCase):
 
     def test_airfoil_cell_focus_highlights_its_station(self) -> None:
         api, editor, _geometry = self._wing_editor()
-        for row, station in ((1, 2), (0, 1)):
-            with self.subTest(row=row):
+        for section, row, station in ((1, 1, 2), (0, 0, 0), (0, 1, 1)):
+            with self.subTest(section=section, row=row):
+                editor.sections_table.selectRow(section)
                 QApplication.sendEvent(
                     self._airfoil_cell(editor, row).line_edit,
                     QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.MouseFocusReason),

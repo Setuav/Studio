@@ -1,8 +1,9 @@
-"""The lifting surface's planform table: eight values, three of them drivers.
+"""A planform driver table: the wing's eight values with three drivers, or a
+section's five values with two.
 
 Each row is a value of the planform. Column 0 holds its name behind a check
-box that makes it a driver; at most three are checked, and while three are,
-the others cannot be checked. Column 1 holds the value: an editable number
+box that makes it a driver; once the drivers are complete, and for a value
+that sets the same thing as a driver, the box cannot be checked. Column 1 holds the value: an editable number
 cell (number or formula) for a driver, a read-only one for a value
 calculated from the drivers, so every value and unit lines up.
 
@@ -34,12 +35,9 @@ from ...engine.lifting_surface_driver_solver import (
     PLANFORM_PARAM_UNITS,
 )
 
-_MAX_DRIVERS = 3
-_DRIVER_LIMIT_TIP = "Three values set the planform: uncheck one of them first."
-
 
 class DriverPlanformTable(QTableWidget):
-    """The 8 planform values; checking a value's box makes it one of up to 3 drivers."""
+    """Planform values; checking a value's box makes it one of ``max_drivers`` drivers."""
 
     def __init__(
         self,
@@ -48,8 +46,21 @@ class DriverPlanformTable(QTableWidget):
         on_drivers_changed: Callable[[list[str]], None],
         api: Any,
         parent: QWidget | None = None,
+        *,
+        keys: tuple[str, ...] | list[str] = tuple(PLANFORM_PARAM_KEYS),
+        labels: dict[str, str] = PLANFORM_PARAM_LABELS,
+        units: dict[str, str] = PLANFORM_PARAM_UNITS,
+        max_drivers: int = 3,
+        dependent: frozenset[str] = frozenset(),
     ) -> None:
-        super().__init__(len(PLANFORM_PARAM_KEYS), 2, parent)
+        """``dependent`` holds two values that set the same thing and so
+        cannot both be drivers."""
+        self._keys = tuple(keys)
+        self._labels = labels
+        self._units = units
+        self._max_drivers = max_drivers
+        self._dependent = dependent
+        super().__init__(len(self._keys), 2, parent)
         self._api = api
         self._active_drivers = list(active_drivers)
         self._on_driver_changed = on_driver_changed
@@ -72,10 +83,10 @@ class DriverPlanformTable(QTableWidget):
         self.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setFixedHeight(table_row_height() * len(PLANFORM_PARAM_KEYS) + 2)
+        self.setFixedHeight(table_row_height() * len(self._keys) + 2)
 
-        for row, key in enumerate(PLANFORM_PARAM_KEYS):
-            label_item = QTableWidgetItem(PLANFORM_PARAM_LABELS[key])
+        for row, key in enumerate(self._keys):
+            label_item = QTableWidgetItem(self._labels[key])
             label_item.setData(Qt.ItemDataRole.UserRole, key)
             self.setItem(row, 0, label_item)
         self.itemChanged.connect(self._on_item_changed)
@@ -107,8 +118,8 @@ class DriverPlanformTable(QTableWidget):
         active_drivers: list[str],
         expressions: dict[str, str],
     ) -> None:
-        """Show the 8 planform values, the active drivers and the drivers' formulas."""
-        self._current_values = {key: values[key] for key in PLANFORM_PARAM_KEYS}
+        """Show the planform values, the active drivers and the drivers' formulas."""
+        self._current_values = {key: values[key] for key in self._keys}
         self._active_drivers = list(active_drivers)
         self._driver_expressions = dict(expressions)
         self._refresh_table_widgets()
@@ -129,7 +140,7 @@ class DriverPlanformTable(QTableWidget):
         if checked:
             if key in self._active_drivers:
                 return
-            if len(self._active_drivers) >= _MAX_DRIVERS:
+            if not self._can_check(key):
                 self._update_checkbox_states()
                 return
             self._active_drivers.append(key)
@@ -141,24 +152,36 @@ class DriverPlanformTable(QTableWidget):
         self._refresh_table_widgets()
         self._on_drivers_changed(list(self._active_drivers))
 
+    def _blocking_reason(self, key: str) -> str:
+        """Why ``key`` cannot become a driver now; empty when it can."""
+        if len(self._active_drivers) >= self._max_drivers:
+            return f"{self._max_drivers} values set the planform: uncheck one of them first."
+        if key in self._dependent:
+            other = next(iter(self._dependent - {key}))
+            if other in self._active_drivers:
+                return f"{self._labels[other]} sets the same value: uncheck it first."
+        return ""
+
+    def _can_check(self, key: str) -> bool:
+        return not self._blocking_reason(key)
+
     def _update_checkbox_states(self) -> None:
-        """Check the drivers; while three are checked, the others cannot be."""
-        full = len(self._active_drivers) >= _MAX_DRIVERS
+        """Check the drivers; a value that cannot become a driver cannot be checked."""
         was = self._updating
         self._updating = True
         try:
-            for row, key in enumerate(PLANFORM_PARAM_KEYS):
+            for row, key in enumerate(self._keys):
                 item = self.item(row, 0)
                 if item is None:
                     continue
                 is_active = key in self._active_drivers
-                checkable = is_active or not full
+                reason = "" if is_active else self._blocking_reason(key)
                 flags = Qt.ItemFlag.ItemIsEnabled
-                if checkable:
+                if not reason:
                     flags |= Qt.ItemFlag.ItemIsUserCheckable
                 item.setFlags(flags)
                 item.setCheckState(Qt.CheckState.Checked if is_active else Qt.CheckState.Unchecked)
-                item.setToolTip("" if checkable else _DRIVER_LIMIT_TIP)
+                item.setToolTip(reason)
         finally:
             self._updating = was
 
@@ -169,9 +192,9 @@ class DriverPlanformTable(QTableWidget):
             self._update_checkbox_states()
             from setuav_studio.units import get_quantity_for_unit
 
-            for row, key in enumerate(PLANFORM_PARAM_KEYS):
+            for row, key in enumerate(self._keys):
                 is_driver = key in self._active_drivers
-                unit = PLANFORM_PARAM_UNITS[key]
+                unit = self._units[key]
                 val = self._current_values.get(key, 0.0)
                 raw_expr = self._driver_expressions.get(key) if is_driver else None
                 cell = ExpressionPropertyCell(
@@ -182,7 +205,7 @@ class DriverPlanformTable(QTableWidget):
                         else None
                     ),
                     api=self._api,
-                    label=PLANFORM_PARAM_LABELS[key],
+                    label=self._labels[key],
                     decimals=3 if key in ("area", "taper_ratio", "aspect_ratio") else 2,
                     quantity=get_quantity_for_unit(unit),
                     unit=unit,
@@ -200,13 +223,13 @@ class DriverPlanformTable(QTableWidget):
         if not clean:
             return
 
-        row = PLANFORM_PARAM_KEYS.index(edited_key)
+        row = self._keys.index(edited_key)
         cell = self.cellWidget(row, 1)
         parsed = evaluate_table_cell_input(
             clean,
             self._api,
             cell=cell if isinstance(cell, ExpressionPropertyCell) else None,
-            label=PLANFORM_PARAM_LABELS[edited_key],
+            label=self._labels[edited_key],
         )
         if parsed is None:
             return

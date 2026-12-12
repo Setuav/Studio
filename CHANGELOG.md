@@ -43,10 +43,13 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Editor sections share one title, written as a Carbon data table title above
   the section's tables; section titles and the component property tabs show no
   icons.
-- Lifting surface airfoils are set in the **Section Profiles** table: type a
-  NACA 4- or 5-digit code (`2412` or `NACA 2412`) into the airfoil cell, or
-  click **Load .dat…** to load coordinates from a file. Each section's tip
-  chord is edited in a new **Chord** column of the **Sections** table.
+- Lifting surface airfoils are typed in as a NACA 4- or 5-digit code (`2412`
+  or `NACA 2412`), or loaded from a .dat coordinates file with **Load .dat…**.
+- The lifting surface **Sections** table lists only each section's **Span**
+  and **Chord**. The selected section is edited below it: its own planform
+  table, where two of Span, Tip Chord, Area, Taper Ratio and Aspect Ratio are
+  drivers (formulas included), its Sweep, Dihedral and Twist, and its tip
+  airfoil, plus the root airfoil on section 1.
 - The **Winglet** component is now a **Tip Cap**, whose **Shape** in General
   is Round, Sharp, Raked or Winglet. Add it from a lifting surface's
   right-click menu (**Add Tip Cap**); a surface without one ends flat. Projects
@@ -67,9 +70,8 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The lifting surface **Airfoil Selector & Manager** dialog, with its preset
   library, NACA generator and **Apply to All Stations**, and the airfoil
   presets' categories, which only that dialog used.
-- The **Root Chord** and **Tip Chord** rows of the lifting surface **Section
-  Profiles** table; the wing's root and tip chords are in the **Planform**
-  table and kink chords in the **Sections** table's **Chord** column.
+- The lifting surface **Section Profiles** section; the selected section's
+  block holds its airfoils.
 - The lifting surface editor's **End Caps** and **Control Surfaces** sections.
   The tip is shaped on the Tip Cap component and control surfaces are edited
   and added from the Project Explorer.

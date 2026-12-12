@@ -168,10 +168,10 @@ class UnitDisplayTests(unittest.TestCase):
         rf_editor = RootFairingEditor(api, rf)
         wl_editor = TipCapEditor(api, wl)
 
-        # FuselageEditor, LiftingSurfaceEditor, DriverPlanformTable, ControlSurfaceEditor,
-        # RootFairingEditor, TipCapEditor.
+        # FuselageEditor, LiftingSurfaceEditor, its wing and section DriverPlanformTables,
+        # ControlSurfaceEditor, RootFairingEditor, TipCapEditor.
         during = len(api._event_subscribers.get(StudioEvents.UNITS_CHANGED, []))
-        self.assertEqual(during - before, 6)
+        self.assertEqual(during - before, 7)
 
         # Live unit switch updates displayed units via StudioEvents.UNITS_CHANGED.
         get_unit_manager().set_display_unit("length", "mm")

@@ -8,8 +8,8 @@ of the surface from this chain; the planform values and overall angles are
 measured from it.
 
 Select the surface to edit it in the **Parameters** tab. The editor has the
-sections **General**, **Planform**, **Angles**, **Sections**, **Section
-Profiles**, and **Airfoil Shaping**. The tip cap and the control surfaces are
+sections **General**, **Planform**, **Angles**, **Sections**, the selected
+section (**Section 1**, **Section 2**, …), and **Airfoil Shaping**. The tip cap and the control surfaces are
 components of their own under the surface in the Project Explorer. An
 edit that would give a section a span or chord of zero or less is refused, and
 the status bar says why. Its airfoils are described in [Airfoils](airfoils.md),
@@ -32,43 +32,67 @@ area (see [Planform](#planform)).
 
 ## Sections
 
-The **Sections** table has one row per section, from root to tip. The units in
-the column headers follow the display units.
-
-| Parameter | Unit | Description |
-|---|---|---|
-| Span | mm | Length of the section along Y, not along the dihedral slope. |
-| Chord | mm | Chord of the section's tip profile. |
-| Sweep | ° | Sweep of the section, measured on the line at **Sweep Location**. Positive moves the tip aft. |
-| Dihedral | ° | Dihedral of the section. Positive raises the tip. |
-| Twist | ° | Change of incidence from the section's root to its tip. Positive raises the leading edge. The twists add up from root to tip. |
+The **Sections** table lists the sections from root to tip: **#**, **Span**
+(length along Y, not along the dihedral slope) and **Chord** (the chord of the
+section's tip profile). The units in the column headers follow the display
+units. Select a row to edit that section below the table.
 
 The buttons under the table:
 
 - **Split** divides the selected section into two at half its span. Each half
   gets half the twist. The new station between them gets the mean of the two
-  chords and the section's root airfoil. A section whose span or twist is a
-  formula cannot be split.
+  chords and the section's root airfoil. A section whose span, twist, area,
+  taper ratio or aspect ratio is a formula cannot be split.
 - **Add** appends a section at the tip. It continues the tip section's sweep,
   dihedral, twist, and airfoil, with 0.8 × its span and 0.7 × its tip chord.
 - **Remove** deletes the selected section. The sections after it move inboard.
   The last section cannot be deleted.
 
-The root chord of each section is the **Chord** of the section before it. The
+The root chord of each section is the tip chord of the section before it. The
 root chord of section 1 is **Root Chord** in the [Planform](#planform) table.
 
 The selected section is highlighted in the 3D Viewer.
 
-## Section Profiles
+## Selected section
 
-**Section Profiles** shows the airfoils of the selected section.
+The section below the table is titled with the selected section's number. Its
+first table is the section's own planform, laid out as the wing's
+[Planform](#planform) table. The root chord is fixed by the section before, so
+two values set the section: check the box before a value's name to make it a
+driver. **Tip Chord** and **Taper Ratio** both set the tip chord and cannot
+both be drivers. The default drivers are **Span** and **Tip Chord**.
 
 | Parameter | Unit | Description |
 |---|---|---|
-| Root Airfoil | — | Airfoil of the section's root profile. |
+| Span | mm | Length of the section along Y. |
+| Tip Chord | mm | Chord of the section's tip profile. |
+| Area | dm² | Area of the section on one side, \(b_s (c_r + c_t)/2\). |
+| Taper Ratio | — | Tip chord divided by the section's root chord. |
+| Aspect Ratio | — | \(b_s^2\) divided by the section's area. |
+
+A value typed into a driver changes the section's span or tip chord at once,
+keeping the other driver. A formula on **Span** or **Tip Chord** is stored on
+that value; a formula on **Area**, **Taper Ratio** or **Aspect Ratio** is stored
+on the section and changes its span or tip chord whenever its value changes.
+Unchecking a driver removes its formula; a driver change is stored once two
+values are checked.
+
+The second table holds the section's angles:
+
+| Parameter | Unit | Description |
+|---|---|---|
+| Sweep | ° | Sweep of the section, measured on the line at **Sweep Location**. Positive moves the tip aft. |
+| Dihedral | ° | Dihedral of the section. Positive raises the tip. |
+| Twist | ° | Change of incidence from the section's root to its tip. Positive raises the leading edge. The twists add up from root to tip. |
+
+The third table holds the airfoils:
+
+| Parameter | Unit | Description |
+|---|---|---|
+| Root Airfoil | — | Airfoil of the wing's root profile. Shown for section 1 only; the root airfoil of every other section is the tip airfoil of the section before it. |
 | Tip Airfoil | — | Airfoil of the section's tip profile. |
 
-Each value cell shows the airfoil's name. Type a NACA 4- or 5-digit code, such
+Each airfoil cell shows the airfoil's name. Type a NACA 4- or 5-digit code, such
 as `2412` or `NACA 2412`, and press Enter or leave the field to set it, or click
 **Load .dat…** to import a coordinate file. A code the generator cannot build
 is rejected with an error on the cell, and the project does not change. Each

@@ -11,9 +11,9 @@ Surface](lifting-surface.md).
 
 1. Select a lifting surface and open its **Parameters** tab.
 2. Select a section in the **Sections** table.
-3. In **Section Profiles**, go to the **Root Airfoil** or **Tip Airfoil** row.
-   The value cell shows the name of the station's airfoil and has a **Load
-   .dat…** button.
+3. Below the table, go to the selected section's **Tip Airfoil** row, or for
+   section 1 its **Root Airfoil** row. The value cell shows the name of the
+   station's airfoil and has a **Load .dat…** button.
 4. Type a NACA code into the cell and press Enter or leave the field, or click
    **Load .dat…** to import a coordinate file (see [Importing a coordinate
    file](#importing-a-coordinate-file)).
@@ -191,8 +191,8 @@ x_l = x + y_t \sin\theta, \quad z_l = y_c - y_t \cos\theta
 ## Importing a coordinate file
 
 1. Select the section in the **Sections** table.
-2. In **Section Profiles**, click **Load .dat…** in the **Root Airfoil** or
-   **Tip Airfoil** row.
+2. Below the table, click **Load .dat…** in the section's **Tip Airfoil** row,
+   or for section 1 its **Root Airfoil** row.
 3. Pick the file. The file dialog lists `*.dat`, `*.txt`, `*.cor`, and `*.af`
    files.
 

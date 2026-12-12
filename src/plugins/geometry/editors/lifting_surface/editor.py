@@ -72,7 +72,6 @@ class LiftingSurfaceEditor(
         self._create_planform_section()
         self._create_angles_section()
         self._create_sections_section()
-        self._create_section_properties_section()
         self._create_airfoil_shaping_section()
         self._content_layout.addStretch()
 

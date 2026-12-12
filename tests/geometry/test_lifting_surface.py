@@ -17,6 +17,7 @@ from plugins.geometry.engine.lifting_surface_driver_solver import PLANFORM_PARAM
 from plugins.geometry.engine.lifting_surface_geometry import (
     build_lifting_surface_geometry,
 )
+from plugins.geometry.engine.lifting_surface_layout import SECTION_PARAM_KEYS
 from plugins.geometry.engine.lifting_surface_tips import (
     TIP_CAP_DEFAULTS,
     WINGLET_DEFAULTS,
@@ -151,7 +152,14 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         cell.line_edit.setText(text)
         cell._commit_line_edit(force=True)
 
-    def test_sections_table_cells_are_numbers_in_display_units(self) -> None:
+    @staticmethod
+    def _section_cell(editor: Any, key: str) -> ExpressionPropertyCell:
+        """The selected section's planform value cell for ``key``."""
+        return cell_widget(
+            editor.section_planform_table, SECTION_PARAM_KEYS.index(key), 1, ExpressionPropertyCell
+        )
+
+    def test_sections_table_lists_span_and_chord_in_display_units(self) -> None:
         from setuav_studio.units import get_unit_manager
 
         _api, editor, _wing = self._fixture_wing_editor()
@@ -160,40 +168,40 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         try:
             um.set_display_unit("length", "in")
             editor._populate_sections()
-            header = editor.sections_table.horizontalHeaderItem(1)
-            assert header is not None
-            self.assertEqual(header.text(), "Span [in]")
+            headers = [
+                item.text()
+                for column in range(editor.sections_table.columnCount())
+                if (item := editor.sections_table.horizontalHeaderItem(column)) is not None
+            ]
+            self.assertEqual(headers, ["#", "Span [in]", "Chord [in]"])
+            span = editor._get_sections()[0]["span"]
+            item = editor.sections_table.item(0, 1)
+            assert item is not None
+            self.assertEqual(item.text(), um.format_number(span, "mm", 1))
 
-            self._type_into(cell_widget(editor.sections_table, 0, 1, ExpressionPropertyCell), "10")
+            self._type_into(self._section_cell(editor, "span"), "10")
             self.assertAlmostEqual(editor._get_sections()[0]["span"], 254.0, places=3)
-
-            self._type_into(
-                cell_widget(editor.sections_table, 0, 1, ExpressionPropertyCell), "=wide"
-            )
+            self._type_into(self._section_cell(editor, "span"), "=wide")
             self.assertAlmostEqual(editor._get_sections()[0]["span"], 254.0, places=3)
         finally:
             um.set_display_unit("length", length_unit)
 
-    def test_sections_chord_column_edits_each_section_tip_chord(self) -> None:
-        from setuav_studio.units import get_unit_manager
-
+    def test_section_drivers_set_each_section_tip_chord(self) -> None:
         api, editor, wing = self._fixture_wing_editor()
         geometry = wing["parameters"]["geometry"]
         editor._insert_section()
-        header = editor.sections_table.horizontalHeaderItem(2)
-        assert header is not None
-        self.assertEqual(header.text(), f"Chord [{get_unit_manager().get_unit_symbol('length')}]")
+        self.assertEqual(editor.section_title.label.text(), "Section 2")
 
         # The kink chord: section 1's tip, station 1.
+        editor.sections_table.selectRow(0)
+        self.assertEqual(editor.section_title.label.text(), "Section 1")
         kink_chord = geometry["sections"][0]["tip"]["chord"]
-        self._type_into(cell_widget(editor.sections_table, 0, 2, ExpressionPropertyCell), "150")
+        self._type_into(self._section_cell(editor, "tip_chord"), "150")
         self.assertEqual(geometry["sections"][0]["tip"]["chord"], 150.0)
         self.assertAlmostEqual(geometry["profiles"][1]["chord"], 150.0)
         api.undo()
         self.assertEqual(geometry["sections"][0]["tip"]["chord"], kink_chord)
-        self.assertAlmostEqual(
-            cell_widget(editor.sections_table, 0, 2, ExpressionPropertyCell).value(), kink_chord
-        )
+        self.assertAlmostEqual(self._section_cell(editor, "tip_chord").value(), kink_chord)
 
         def set_parameter(value: float) -> None:
             api.edit_project(
@@ -202,7 +210,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             )
 
         set_parameter(90.0)
-        self._type_into(cell_widget(editor.sections_table, 1, 2, ExpressionPropertyCell), "=tip_c")
+        editor.sections_table.selectRow(1)
+        self._type_into(self._section_cell(editor, "tip_chord"), "=tip_c")
         tip = geometry["sections"][1]["tip"]
         self.assertEqual(get_expression(tip, "chord"), "=tip_c")
         self.assertAlmostEqual(tip["chord"], 90.0)
@@ -213,6 +222,28 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         api.undo()  # the parameter change
         api.undo()  # the tip chord formula
         self.assertIsNone(get_expression(geometry["sections"][1]["tip"], "chord"))
+
+    def test_section_area_driver_keeps_the_tip_chord(self) -> None:
+        _api, editor, wing = self._fixture_wing_editor()
+        section = wing["parameters"]["geometry"]["sections"][0]
+        editor.sections_table.selectRow(0)
+        table = editor.section_planform_table
+        area_label = table.item(SECTION_PARAM_KEYS.index("area"), 0)
+        span_label = table.item(SECTION_PARAM_KEYS.index("span"), 0)
+        assert area_label is not None and span_label is not None
+        from PySide6.QtCore import Qt
+
+        # Swap the span driver for area: uncheck span, then check area.
+        span_label.setCheckState(Qt.CheckState.Unchecked)
+        area_label.setCheckState(Qt.CheckState.Checked)
+        self.assertEqual(section["active_drivers"], ["tip_chord", "area"])
+        self.assertTrue(self._section_cell(editor, "span").isReadOnly())
+
+        tip_chord = section["tip"]["chord"]
+        root_chord = wing["parameters"]["geometry"]["root"]["chord"]
+        self._type_into(self._section_cell(editor, "area"), "20")
+        self.assertAlmostEqual(section["tip"]["chord"], tip_chord)
+        self.assertAlmostEqual(section["span"], 2 * 200_000.0 / (root_chord + tip_chord))
 
     def test_planform_driver_cell_does_not_double_convert_display_units(self) -> None:
         from setuav_studio.units import get_unit_manager
@@ -247,9 +278,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             )
 
         set_parameter(600.0)
-        self._type_into(
-            cell_widget(editor.sections_table, 0, 1, ExpressionPropertyCell), "=panel_span"
-        )
+        editor.sections_table.selectRow(0)
+        self._type_into(self._section_cell(editor, "span"), "=panel_span")
         self.assertEqual(get_expression(geometry["sections"][0], "span"), "=panel_span")
         self.assertAlmostEqual(geometry["profiles"][-1]["position"]["y"], 600.0)
 
@@ -290,11 +320,11 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # Sections and the profiles of the selected one
         self.assertGreaterEqual(editor.sections_table.rowCount(), 1)
         editor._load_section(0)
-        self.assertEqual(editor.section_properties_table.rowCount(), 2)
+        self.assertEqual(editor.section_airfoil_table.rowCount(), 2)
         self.assertTrue(editor.insert_section_button.isEnabled())
         self.assertTrue(editor.split_section_button.isEnabled())
 
-        self._type_into(cell_widget(editor.sections_table, 0, 1, ExpressionPropertyCell), "600")
+        self._type_into(self._section_cell(editor, "span"), "600")
         self.assertAlmostEqual(editor._get_sections()[0]["span"], 600.0)
 
         # The planform table allows three drivers: a fourth is blocked until one is freed.
@@ -328,8 +358,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertTrue(wing_comp["parameters"]["geometry"]["mirror"])
         self.assertTrue(editor._is_symmetric())
 
-        # A section's Chord column is its tip chord, the next station's chord.
-        self._type_into(cell_widget(editor.sections_table, 0, 2, ExpressionPropertyCell), "180")
+        # A section's tip chord is the next station's chord.
+        editor.sections_table.selectRow(0)
+        self._type_into(self._section_cell(editor, "tip_chord"), "180")
         self.assertEqual(geometry["profiles"][1]["chord"], 180.0)
 
         # Split section

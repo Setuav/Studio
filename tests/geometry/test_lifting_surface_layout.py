@@ -314,3 +314,97 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SectionDriverTests(unittest.TestCase):
+    ROOT_CHORD = 200.0
+
+    def _geometry(self) -> dict:
+        return {
+            "root": {"chord": self.ROOT_CHORD, "airfoil": "2412"},
+            "sections": [
+                {
+                    "span": 500.0,
+                    "sweep": 0.0,
+                    "dihedral": 0.0,
+                    "twist": 0.0,
+                    "tip": {"chord": 100.0, "airfoil": "2412"},
+                }
+            ],
+        }
+
+    def test_any_two_independent_drivers_give_back_the_section(self) -> None:
+        from itertools import combinations
+
+        from plugins.geometry.engine.lifting_surface_layout import (
+            SECTION_DEPENDENT_DRIVERS,
+            SECTION_PARAM_KEYS,
+            section_parameters,
+            solve_section,
+        )
+
+        values = section_parameters(self.ROOT_CHORD, self._geometry()["sections"][0])
+        self.assertAlmostEqual(values["area"], 7.5)
+        self.assertAlmostEqual(values["taper_ratio"], 0.5)
+        self.assertAlmostEqual(values["aspect_ratio"], 500.0**2 / 75_000.0)
+        for pair in combinations(SECTION_PARAM_KEYS, 2):
+            with self.subTest(pair=pair):
+                drivers = {key: values[key] for key in pair}
+                if set(pair) == SECTION_DEPENDENT_DRIVERS:
+                    with self.assertRaises(ValueError):
+                        solve_section(self.ROOT_CHORD, drivers, "Section 1")
+                    continue
+                span, tip = solve_section(self.ROOT_CHORD, drivers, "Section 1")
+                self.assertAlmostEqual(span, 500.0)
+                self.assertAlmostEqual(tip, 100.0)
+
+    def test_a_driver_edit_keeps_the_other_driver(self) -> None:
+        from plugins.geometry.engine.lifting_surface_layout import (
+            section_parameters,
+            set_section_drivers,
+            set_section_value,
+        )
+
+        geometry = self._geometry()
+        section = geometry["sections"][0]
+        set_section_drivers(geometry, 0, ["area", "tip_chord"])
+        set_section_value(geometry, 0, "area", 15.0, None)
+        self.assertAlmostEqual(section["tip"]["chord"], 100.0)
+        self.assertAlmostEqual(section["span"], 1000.0)
+        self.assertNotIn("area", section)
+        # An area this small would need a negative tip chord.
+        with self.assertRaises(ValueError):
+            set_section_drivers(geometry, 0, ["area", "span"])
+            set_section_value(geometry, 0, "area", 0.5, None)
+        # Only drivers are edited, and tip chord and taper cannot both drive.
+        with self.assertRaises(ValueError):
+            set_section_value(geometry, 0, "aspect_ratio", 9.0, None)
+        with self.assertRaises(ValueError):
+            set_section_drivers(geometry, 0, ["tip_chord", "taper_ratio"])
+        self.assertAlmostEqual(section_parameters(self.ROOT_CHORD, section)["area"], 15.0)
+
+    def test_section_formulas_drive_the_section_and_drop_with_their_driver(self) -> None:
+        from plugins.geometry.engine.lifting_surface_layout import (
+            apply_wing_formulas,
+            set_section_drivers,
+            set_section_value,
+        )
+        from setuav_studio.model.expression import get_expression, set_expression
+
+        geometry = self._geometry()
+        geometry["planform"] = {"active_drivers": ["span", "root_chord", "tip_chord"]}
+        section = geometry["sections"][0]
+        set_expression(section, "span", "=500")
+        set_section_drivers(geometry, 0, ["span", "taper_ratio"])
+        set_section_value(geometry, 0, "taper_ratio", 0.25, "=0.25")
+        self.assertAlmostEqual(section["tip"]["chord"], 50.0)
+        # The evaluated formula carries into the tip chord.
+        section["taper_ratio"] = 0.75
+        apply_wing_formulas(geometry, symmetric=True, y_offset=0.0)
+        self.assertAlmostEqual(section["tip"]["chord"], 150.0)
+        self.assertEqual(get_expression(section, "span"), "=500")
+        # Neither the taper formula nor the span formula outlives its driver.
+        set_section_drivers(geometry, 0, ["area", "tip_chord"])
+        self.assertNotIn("taper_ratio", section)
+        self.assertIsNone(get_expression(section, "taper_ratio"))
+        self.assertIsNone(get_expression(section, "span"))

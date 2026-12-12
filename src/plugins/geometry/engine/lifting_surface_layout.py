@@ -6,6 +6,11 @@ profile (chord and airfoil); a section's root profile is the tip of the section 
 The profile stations that the geometry and aerodynamics read are always
 built from this layout.
 
+Each section's own planform is set by two drivers out of its span, tip chord, area,
+taper ratio and aspect ratio; its root chord is the tip chord of the section before it.
+A section's area, taper ratio or aspect ratio formula is stored on the section and
+changes its span or tip chord.
+
 The planform of the whole wing (span, chords, area and the other driver values) and its
 overall sweep, dihedral and twist are measured from the layout. A formula on one of them
 changes the sections: span and chords proportionally, angles by the same amount on every
@@ -19,7 +24,7 @@ from copy import deepcopy
 from itertools import pairwise
 from typing import Any
 
-from setuav_studio.model.expression import get_expression
+from setuav_studio.model.expression import get_expression, set_expression
 
 from .lifting_surface_driver_solver import (
     PLANFORM_PARAM_KEYS,
@@ -32,8 +37,32 @@ ANGLE_KEYS = ("sweep", "dihedral", "twist")
 SECTION_ALIGNS = ("xz", "normal")
 DEFAULT_ACTIVE_DRIVERS = ("span", "root_chord", "tip_chord")
 
+# A section's planform values, two of which drive it. Area is in dm², one side.
+SECTION_PARAM_KEYS = ("span", "tip_chord", "area", "taper_ratio", "aspect_ratio")
+SECTION_PARAM_LABELS = {
+    "span": "Span",
+    "tip_chord": "Tip Chord",
+    "area": "Area",
+    "taper_ratio": "Taper Ratio",
+    "aspect_ratio": "Aspect Ratio",
+}
+SECTION_PARAM_UNITS = {
+    "span": "mm",
+    "tip_chord": "mm",
+    "area": "dm²",
+    "taper_ratio": "",
+    "aspect_ratio": "",
+}
+DEFAULT_SECTION_DRIVERS = ("span", "tip_chord")
+# Both set the tip chord, so they cannot be the two drivers.
+SECTION_DEPENDENT_DRIVERS = frozenset({"tip_chord", "taper_ratio"})
+# The section drivers whose formula is stored on the section itself; span and tip chord
+# formulas stay on the span and the tip profile's chord.
+_SECTION_FORMULA_KEYS = ("area", "taper_ratio", "aspect_ratio")
+_MM2_PER_DM2 = 10_000.0
+
 # The order a wing's geometry is stored in: the wing-wide settings, the planform drivers,
-# the layout from root to tip, the shaping of its airfoils and tip, and last the profile
+# the layout from root to tip, the shaping of its airfoils, and last the profile
 # stations built from all of it.
 GEOMETRY_KEY_ORDER = (
     "mirror",
@@ -47,7 +76,7 @@ GEOMETRY_KEY_ORDER = (
     "profiles",
 )
 _PLANFORM_KEY_ORDER = ("active_drivers", *PLANFORM_PARAM_KEYS, *ANGLE_KEYS)
-_SECTION_KEY_ORDER = ("span", *ANGLE_KEYS, "tip")
+_SECTION_KEY_ORDER = ("active_drivers", "span", *_SECTION_FORMULA_KEYS, *ANGLE_KEYS, "tip")
 _PROFILE_KEY_ORDER = ("chord", "airfoil")
 
 # Span of a section appended at the tip relative to the current tip section, and its
@@ -106,6 +135,112 @@ def section_root(
 ) -> dict[str, Any]:
     """The root profile (chord and airfoil) of section ``index``."""
     return root if index == 0 else sections[index - 1]["tip"]
+
+
+def section_drivers(section: dict[str, Any]) -> list[str]:
+    """The two values that drive a section's planform."""
+    return list(section.get("active_drivers", DEFAULT_SECTION_DRIVERS))
+
+
+def section_parameters(root_chord: float, section: dict[str, Any]) -> dict[str, float]:
+    """A section's span, tip chord, area (dm², one side), taper ratio and aspect ratio."""
+    span = float(section["span"])
+    tip_chord = float(section["tip"]["chord"])
+    area_mm2 = span * (root_chord + tip_chord) / 2.0
+    return {
+        "span": span,
+        "tip_chord": tip_chord,
+        "area": area_mm2 / _MM2_PER_DM2,
+        "taper_ratio": tip_chord / root_chord,
+        "aspect_ratio": span * span / area_mm2,
+    }
+
+
+def solve_section(root_chord: float, values: dict[str, float], label: str) -> tuple[float, float]:
+    """The span and tip chord a section with ``root_chord`` gets from two driver values."""
+    keys = set(values)
+    if len(keys) != 2 or not keys <= set(SECTION_PARAM_KEYS):
+        raise ValueError(
+            f"{label} needs two of {', '.join(SECTION_PARAM_KEYS)}, got {sorted(keys)}"
+        )
+    if keys == SECTION_DEPENDENT_DRIVERS:
+        raise ValueError(f"{label} tip chord and taper ratio both set the tip chord")
+    for key, value in values.items():
+        _positive(value, f"{label} {SECTION_PARAM_LABELS[key].lower()}")
+    span = values.get("span")
+    tip = values.get("tip_chord")
+    if "taper_ratio" in values:
+        tip = values["taper_ratio"] * root_chord
+    area = values["area"] * _MM2_PER_DM2 if "area" in values else None
+    aspect_ratio = values.get("aspect_ratio")
+    if span is None:
+        if tip is not None and area is not None:
+            span = 2.0 * area / (root_chord + tip)
+        elif tip is not None and aspect_ratio is not None:
+            span = aspect_ratio * (root_chord + tip) / 2.0
+        else:
+            assert area is not None and aspect_ratio is not None
+            span = math.sqrt(aspect_ratio * area)
+    if tip is None:
+        if area is not None:
+            tip = 2.0 * area / span - root_chord
+        else:
+            assert aspect_ratio is not None
+            tip = 2.0 * span / aspect_ratio - root_chord
+    return _positive(span, f"{label} span"), _positive(tip, f"{label} tip chord")
+
+
+def set_section_drivers(geometry: dict[str, Any], index: int, drivers: list[str]) -> None:
+    """Make ``drivers`` the two values that drive section ``index``.
+
+    A value that stops being a driver loses its formula.
+    """
+    label = f"Section {index + 1}"
+    if len(set(drivers)) != 2 or not set(drivers) <= set(SECTION_PARAM_KEYS):
+        raise ValueError(f"{label} needs two drivers out of {', '.join(SECTION_PARAM_KEYS)}")
+    if set(drivers) == SECTION_DEPENDENT_DRIVERS:
+        raise ValueError(f"{label} tip chord and taper ratio both set the tip chord")
+    section = geometry["sections"][index]
+    section["active_drivers"] = list(drivers)
+    if "span" not in drivers:
+        set_expression(section, "span", None)
+    if "tip_chord" not in drivers:
+        set_expression(section["tip"], "chord", None)
+    for key in _SECTION_FORMULA_KEYS:
+        if key not in drivers:
+            set_expression(section, key, None)
+            section.pop(key, None)
+
+
+def set_section_value(
+    geometry: dict[str, Any], index: int, key: str, value: float, expression: str | None
+) -> None:
+    """Set driver ``key`` of section ``index`` to ``value`` or its ``expression``.
+
+    The section's other driver keeps its value; its span and tip chord follow.
+    """
+    section = geometry["sections"][index]
+    label = f"Section {index + 1}"
+    drivers = section_drivers(section)
+    if key not in drivers:
+        raise ValueError(f"{label} {SECTION_PARAM_LABELS[key].lower()} is not one of its drivers")
+    root_chord = float(section_root(geometry["root"], geometry["sections"], index)["chord"])
+    current = section_parameters(root_chord, section)
+    span, tip_chord = solve_section(
+        root_chord, {driver: current[driver] for driver in drivers} | {key: value}, label
+    )
+    section["span"] = span
+    section["tip"]["chord"] = tip_chord
+    if key == "span":
+        set_expression(section, "span", expression)
+    elif key == "tip_chord":
+        set_expression(section["tip"], "chord", expression)
+    else:
+        set_expression(section, key, expression)
+        if expression is None:
+            section.pop(key, None)
+        else:
+            section[key] = value
 
 
 def layout_planform(
@@ -187,6 +322,10 @@ def apply_wing_formulas(geometry: dict[str, Any], *, symmetric: bool, y_offset: 
     A wing formula may not change a value that has its own formula on the root or a
     section; that would leave two formulas for one value.
     """
+    for index, section in enumerate(geometry["sections"]):
+        for key in _SECTION_FORMULA_KEYS:
+            if (expression := get_expression(section, key)) is not None:
+                set_section_value(geometry, index, key, float(section[key]), expression)
     planform = geometry["planform"]
     targets = {
         key: float(planform[key])
@@ -203,6 +342,24 @@ def apply_wing_formulas(geometry: dict[str, Any], *, symmetric: bool, y_offset: 
         before = _formula_values(geometry)
         set_overall_angle(geometry, key, float(planform[key]))
         _check_unchanged(before, geometry, (key,), key)
+    _check_section_formulas(geometry)
+
+
+def _check_section_formulas(geometry: dict[str, Any]) -> None:
+    """Refuse a wing formula that changed a section's area, taper or aspect ratio formula."""
+    for index, section in enumerate(geometry["sections"]):
+        root_chord = float(section_root(geometry["root"], geometry["sections"], index)["chord"])
+        values = section_parameters(root_chord, section)
+        for key in _SECTION_FORMULA_KEYS:
+            if get_expression(section, key) is None:
+                continue
+            stored = float(section[key])
+            if not math.isclose(values[key], stored, rel_tol=1e-6):
+                raise ValueError(
+                    f"A wing formula would change the section {index + 1} "
+                    f"{SECTION_PARAM_LABELS[key].lower()} formula; keep the formula on only "
+                    "one of them"
+                )
 
 
 def derive_profiles(geometry: dict[str, Any], *, symmetric: bool, y_offset: float) -> None:
@@ -228,7 +385,7 @@ def derive_profiles(geometry: dict[str, Any], *, symmetric: bool, y_offset: floa
 def split_section(root: dict[str, Any], sections: list[dict[str, Any]], index: int) -> None:
     """Split section ``index`` into two halves meeting at its mean chord."""
     section = sections[index]
-    for key in ("span", "twist"):
+    for key in ("span", "twist", *_SECTION_FORMULA_KEYS):
         if get_expression(section, key) is not None:
             raise ValueError(
                 f"Section {index + 1} {key} is a formula; remove it before splitting the section"
