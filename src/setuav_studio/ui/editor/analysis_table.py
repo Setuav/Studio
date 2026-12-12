@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
     QFileDialog,
-    QHBoxLayout,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -17,6 +16,7 @@ from PySide6.QtWidgets import (
 from setuav_studio.api import StudioEvents
 from setuav_studio.solver.results import SolverResult, TableDefinition
 from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.widget.button import button_bar
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
 from setuav_studio.units import get_unit_manager
@@ -123,23 +123,17 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
     def _create_actions_section(self) -> None:
         layout = self._create_section("Actions", "fa6s.wrench")
 
-        btn_bar = QWidget()
-        btn_layout = QHBoxLayout(btn_bar)
-        btn_layout.setContentsMargins(0, 2, 0, 0)
-        btn_layout.setSpacing(6)
-
         self._view_table_btn = QPushButton("View Table")
         self._view_table_btn.setIcon(get_icon("fa6s.table"))
         self._view_table_btn.setToolTip("Open table in Result panel")
         self._view_table_btn.clicked.connect(self._on_view_table_clicked)
-        btn_layout.addWidget(self._view_table_btn)
 
         self._export_csv_btn = QPushButton("Export CSV")
         self._export_csv_btn.setIcon(get_icon("fa6s.file-csv"))
         self._export_csv_btn.setToolTip("Export entire table to RFC 4180 CSV")
         self._export_csv_btn.clicked.connect(self._on_export_csv_clicked)
-        btn_layout.addWidget(self._export_csv_btn)
 
+        btn_bar = button_bar((self._view_table_btn, self._export_csv_btn))
         layout.addWidget(btn_bar)
 
     def _load_data(self) -> None:

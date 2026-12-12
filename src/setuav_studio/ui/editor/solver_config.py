@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
     QFileDialog,
-    QHBoxLayout,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -21,6 +20,7 @@ from setuav_studio.model.expression import set_expression
 from setuav_studio.solver.base import SolverConfig
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import group_title_style
+from setuav_studio.ui.widget.button import button_bar
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
@@ -131,26 +131,19 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         self.result_tables: dict[str, QTableWidget] = {}
         self._result_layout: list[tuple[str, list[str]]] = []
 
-        btn_bar = QWidget()
-        btn_layout = QHBoxLayout(btn_bar)
-        btn_layout.setContentsMargins(0, 4, 0, 0)
-        btn_layout.setSpacing(6)
-
         self._open_chart_btn = QPushButton("View Plot")
         self._open_chart_btn.setIcon(get_icon("fa6s.chart-line"))
         self._open_chart_btn.clicked.connect(self._on_open_chart_clicked)
-        btn_layout.addWidget(self._open_chart_btn)
 
         self._open_table_btn = QPushButton("View Table")
         self._open_table_btn.setIcon(get_icon("fa6s.table"))
         self._open_table_btn.clicked.connect(self._on_open_table_clicked)
-        btn_layout.addWidget(self._open_table_btn)
 
         self._export_btn = QPushButton("Export All")
         self._export_btn.setIcon(get_icon("fa6s.file-export"))
         self._export_btn.clicked.connect(self._on_export_results_clicked)
-        btn_layout.addWidget(self._export_btn)
 
+        btn_bar = button_bar((self._open_chart_btn, self._open_table_btn, self._export_btn))
         layout.addWidget(btn_bar)
         parent_widget = layout.parentWidget()
         self._results_section_widget = parent_widget if parent_widget is not None else btn_bar

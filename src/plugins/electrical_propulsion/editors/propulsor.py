@@ -25,7 +25,7 @@ from plugins.electrical_propulsion.models.propulsor import (
 )
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.model.expression import set_expression
-from setuav_studio.ui.widget.button import set_button_role
+from setuav_studio.ui.widget.button import button_bar, set_button_role
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
@@ -101,7 +101,7 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
             button = QPushButton(f"Choose {title} from Catalog…", self)
             set_button_role(button, "primary")
             button.clicked.connect(on_catalog)
-            layout.addWidget(button)
+            layout.addWidget(button_bar(button))
         self._content_layout.addWidget(section)
         return table
 

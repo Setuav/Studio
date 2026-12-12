@@ -26,6 +26,7 @@ from setuav_studio.solver.results import (
     TableDefinition,
 )
 from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.widget.button import button_bar
 from setuav_studio.ui.widget.color_picker import ColorPickerWidget
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
@@ -173,29 +174,22 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
     def _create_actions_section(self) -> None:
         layout = self._create_section("Actions", "fa6s.wrench")
 
-        btn_bar = QWidget()
-        btn_layout = QHBoxLayout(btn_bar)
-        btn_layout.setContentsMargins(0, 2, 0, 0)
-        btn_layout.setSpacing(6)
-
         self._reset_btn = QPushButton("Reset Plot")
         self._reset_btn.setIcon(get_icon("fa6s.rotate-left"))
         self._reset_btn.setToolTip("Reset plot configuration to initial analysis output")
         self._reset_btn.clicked.connect(self._on_reset_plot_clicked)
-        btn_layout.addWidget(self._reset_btn)
 
         self._export_png_btn = QPushButton("Export PNG")
         self._export_png_btn.setIcon(get_icon("fa6s.image"))
         self._export_png_btn.setToolTip("Export chart as a high-resolution PNG image")
         self._export_png_btn.clicked.connect(self._on_export_png_clicked)
-        btn_layout.addWidget(self._export_png_btn)
 
         self._export_csv_btn = QPushButton("Export CSV")
         self._export_csv_btn.setIcon(get_icon("fa6s.file-csv"))
         self._export_csv_btn.setToolTip("Export underlying table data to CSV")
         self._export_csv_btn.clicked.connect(self._on_export_csv_clicked)
-        btn_layout.addWidget(self._export_csv_btn)
 
+        btn_bar = button_bar((self._reset_btn, self._export_png_btn, self._export_csv_btn))
         layout.addWidget(btn_bar)
 
     def _load_data(self) -> None:

@@ -35,7 +35,7 @@ from setuav_studio.ui.style.theme import (
     table_row_height,
     tokens,
 )
-from setuav_studio.ui.widget.button import set_button_role, set_swatch_button
+from setuav_studio.ui.widget.button import button_bar, set_button_role, set_swatch_button
 from setuav_studio.ui.widget.table import ExpressionPropertyCell, PropertyTableMixin
 from tests._common import get_qapp
 
@@ -109,6 +109,21 @@ class CarbonStyleTests(unittest.TestCase):
         for x, y in ((0, 0), (side - 1, 0), (0, side - 1), (side - 1, side - 1)):
             self.assertEqual(image.pixelColor(x, y).name(), swatch.name(), (x, y))
         self.assertNotEqual(image.pixelColor(side + 1, side // 2).name(), swatch.name())
+
+    def test_buttons_in_a_button_bar_never_touch(self) -> None:
+        from PySide6.QtWidgets import QPushButton
+
+        top, left, right, bottom = (QPushButton(text) for text in "ABCD")
+        bar = button_bar(top, (left, right), bottom)
+        self.addCleanup(bar.deleteLater)
+        bar.resize(400, bar.sizeHint().height())
+        bar.show()
+        get_qapp().processEvents()
+        self.assertEqual(top.y(), carbon.GAP)
+        self.assertEqual(left.y() - top.geometry().bottom() - 1, carbon.GAP)
+        self.assertEqual(right.x() - left.geometry().right() - 1, carbon.GAP)
+        self.assertEqual(left.width(), right.width())
+        self.assertEqual(bottom.y() - left.geometry().bottom() - 1, carbon.GAP)
 
     def test_tables_draw_no_grid(self) -> None:
         app = get_qapp()
