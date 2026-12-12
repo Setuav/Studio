@@ -182,7 +182,7 @@ class DebugPanel(PropertyTableMixin, QWidget):
         layout.setSpacing(10)
 
         # 1. Active Selection Section
-        sel_layout = self._create_section(layout, "Active Selection", "fa6s.magnifying-glass")
+        sel_layout = self._create_section(layout, "Active Selection", "search")
         self.selection_table = self._property_table(
             [
                 ("kind", "Kind"),
@@ -207,7 +207,7 @@ class DebugPanel(PropertyTableMixin, QWidget):
         comp_layout.addWidget(self.component_table)
 
         # 3. Component Parameters Section
-        params_layout = self._create_section(layout, "Component Parameters", "fa6s.sliders")
+        params_layout = self._create_section(layout, "Component Parameters", "settings--adjust")
         self.params_table = self._property_table([("empty", "Parameters")])
         params_layout.addWidget(self.params_table)
 

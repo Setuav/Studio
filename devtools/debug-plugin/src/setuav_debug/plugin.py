@@ -132,36 +132,36 @@ class DebugPlugin:
     def _register_component_types(self, api: StudioAPI) -> None:
         """Register the primitive component types with their editors and models."""
         types: list[tuple[str, str, str, Any, Any]] = [
-            (TYPE_DEBUG_BOX, "Box", "fa6s.cube", BoxComponent, BoxComponentEditor),
+            (TYPE_DEBUG_BOX, "Box", "cube", BoxComponent, BoxComponentEditor),
             (
                 TYPE_DEBUG_CYLINDER,
                 "Cylinder",
-                "fa6s.database",
+                "data--base",
                 CylinderComponent,
                 CylinderComponentEditor,
             ),
-            (TYPE_DEBUG_RING, "Ring", "fa6s.circle-notch", RingComponent, RingComponentEditor),
-            (TYPE_DEBUG_PLANE, "Plane", "fa6s.square", PlaneComponent, PlaneComponentEditor),
+            (TYPE_DEBUG_RING, "Ring", "circle-dash", RingComponent, RingComponentEditor),
+            (TYPE_DEBUG_PLANE, "Plane", "checkbox", PlaneComponent, PlaneComponentEditor),
             (
                 TYPE_DEBUG_LINE,
                 "Line",
-                "fa6s.arrows-up-down-left-right",
+                "move",
                 LineComponent,
                 LineComponentEditor,
             ),
             (
                 TYPE_DEBUG_TRIANGLE,
                 "Triangle",
-                "fa6s.draw-polygon",
+                "draw",
                 TriangleComponent,
                 TriangleComponentEditor,
             ),
-            (TYPE_DEBUG_LOFT, "Loft", "fa6s.plane", LoftComponent, LoftComponentEditor),
-            (TYPE_DEBUG_POINT, "Point", "mdi6.dots-hexagon", PointComponent, PointComponentEditor),
+            (TYPE_DEBUG_LOFT, "Loft", "plane", LoftComponent, LoftComponentEditor),
+            (TYPE_DEBUG_POINT, "Point", "hexagon--outline", PointComponent, PointComponentEditor),
             (
                 TYPE_DEBUG_ARROW,
                 "Arrow",
-                "fa6s.location-arrow",
+                "location--current",
                 ArrowComponent,
                 ArrowComponentEditor,
             ),
@@ -230,63 +230,63 @@ class DebugPlugin:
             ToolbarMenuItemContribution(
                 title="Box",
                 callback=lambda: self._add_component(create_box_component, "box", "Box"),
-                icon="fa6s.cube",
+                icon="cube",
             ),
             ToolbarMenuItemContribution(
                 title="Cylinder",
                 callback=lambda: self._add_component(
                     create_cylinder_component, "cylinder", "Cylinder"
                 ),
-                icon="fa6s.database",
+                icon="data--base",
             ),
             ToolbarMenuItemContribution(
                 title="Ring",
                 callback=lambda: self._add_component(create_ring_component, "ring", "Ring"),
-                icon="fa6s.circle-notch",
+                icon="circle-dash",
             ),
             ToolbarMenuItemContribution(
                 title="Plane",
                 callback=lambda: self._add_component(create_plane_component, "plane", "Plane"),
-                icon="fa6s.square",
+                icon="checkbox",
             ),
             ToolbarMenuItemContribution(
                 title="Line",
                 callback=lambda: self._add_component(create_line_component, "line", "Line"),
-                icon="fa6s.arrows-up-down-left-right",
+                icon="move",
             ),
             ToolbarMenuItemContribution(
                 title="Triangle",
                 callback=lambda: self._add_component(
                     create_triangle_component, "triangle", "Triangle"
                 ),
-                icon="fa6s.draw-polygon",
+                icon="draw",
             ),
             ToolbarMenuItemContribution(
                 title="Loft",
                 callback=lambda: self._add_component(create_loft_component, "loft", "Loft"),
-                icon="fa6s.plane",
+                icon="plane",
             ),
             ToolbarMenuItemContribution(
                 title="Point",
                 callback=lambda: self._add_component(create_point_component, "point", "Point"),
-                icon="mdi6.dots-hexagon",
+                icon="hexagon--outline",
             ),
             ToolbarMenuItemContribution(
                 title="Arrow",
                 callback=lambda: self._add_component(create_arrow_component, "arrow", "Arrow"),
-                icon="fa6s.location-arrow",
+                icon="location--current",
             ),
             ToolbarMenuItemContribution(
                 title="Clear All",
                 callback=lambda: clear_debug_components(api),
-                icon="fa6s.trash-can",
+                icon="trash-can",
             ),
         )
 
         contribution = ToolbarContribution(
             id=TOOLBAR_ADD_PRIMITIVE_ID,
             title="Primitives",
-            icon="fa6s.cube",
+            icon="cube",
             menu_items=menu_items,
             group="debug",
             order=10,
@@ -299,7 +299,7 @@ class DebugPlugin:
                 id=TOOLBAR_MOCK_ANALYSIS_ID,
                 title="Add Mock Analysis",
                 callback=self._add_mock_analysis_config,
-                icon="fa6s.chart-line",
+                icon="chart--line",
                 group="debug",
                 order=20,
             )
