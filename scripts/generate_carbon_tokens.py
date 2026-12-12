@@ -27,7 +27,7 @@ PACKAGES = {
     "@carbon/layout": "11.64.0",
 }
 # Carbon's themes in the order Studio offers them, with their display names.
-THEMES = {"white": "White", "g10": "Gray 10", "g90": "Gray 90", "g100": "Gray 100"}
+THEMES = {"white": "Light", "g10": "Light Gray", "g90": "Dark Gray", "g100": "Dark"}
 OUTPUT = (
     Path(__file__).resolve().parent.parent
     / "src"

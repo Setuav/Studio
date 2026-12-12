@@ -90,6 +90,15 @@ CONTROL_HEIGHT = SIZES["sm"]
 ROW_HEIGHT = SIZES["xs"]
 # heading-compact-02: 16 px.
 TITLE_POINT_SIZE = 12.0
+# Studio's text sizes by id, with their display names and body-compact-01 in
+# px; the other text sizes keep their ratio to the body. Large text still
+# fits Carbon's 24 px rows.
+FONT_SIZES: dict[str, tuple[str, int]] = {
+    "small": ("Small", 13),
+    "default": ("Default", 14),
+    "large": ("Large", 16),
+}
+DEFAULT_FONT_SIZE = "default"
 TITLE_PADDING_TOP = SPACING["spacing-04"]
 TITLE_PADDING_BOTTOM = SPACING["spacing-03"]
 TAB_HEIGHT = SIZES["md"]
@@ -185,11 +194,32 @@ def load_fonts() -> str:
     return SANS_FAMILY
 
 
+_font_size = DEFAULT_FONT_SIZE
+
+
+def set_font_size(name: str) -> None:
+    """Write text at the size ``name`` from now on (an id of FONT_SIZES)."""
+    global _font_size
+    if name not in FONT_SIZES:
+        raise ValueError(f"Unknown font size {name!r}; expected one of {', '.join(FONT_SIZES)}")
+    _font_size = name
+
+
+def font_size() -> str:
+    """The id of the text size in effect."""
+    return _font_size
+
+
+def scaled_point_size(point_size: float) -> float:
+    """``point_size``, one of Carbon's text sizes, at the text size in effect."""
+    return point_size * FONT_SIZES[_font_size][1] / FONT_SIZES[DEFAULT_FONT_SIZE][1]
+
+
 def application_font(base: QFont) -> QFont:
     """``base`` in IBM Plex Sans at Carbon's body-compact-01 size."""
     font = QFont(base)
     font.setFamily(load_fonts())
-    font.setPointSizeF(BODY_POINT_SIZE)
+    font.setPointSizeF(scaled_point_size(BODY_POINT_SIZE))
     return font
 
 
@@ -264,7 +294,7 @@ def panel_title_font(base: QFont) -> QFont:
 def section_title_font(base: QFont) -> QFont:
     """The font of a section title: Carbon's heading-compact-02."""
     font = QFont(base)
-    font.setPointSizeF(TITLE_POINT_SIZE)
+    font.setPointSizeF(scaled_point_size(TITLE_POINT_SIZE))
     font.setWeight(QFont.Weight.DemiBold)
     return font
 
@@ -1247,6 +1277,8 @@ class CarbonStyle(QProxyStyle):
 __all__ = [
     "BODY_POINT_SIZE",
     "CONTROL_HEIGHT",
+    "DEFAULT_FONT_SIZE",
+    "FONT_SIZES",
     "LABEL_POINT_SIZE",
     "MONO_FAMILY",
     "ROW_HEIGHT",
@@ -1256,9 +1288,12 @@ __all__ = [
     "CarbonStyle",
     "application_font",
     "color",
+    "font_size",
     "item_view_palette",
     "load_fonts",
     "menu_palette",
     "palette",
+    "scaled_point_size",
     "section_title_font",
+    "set_font_size",
 ]

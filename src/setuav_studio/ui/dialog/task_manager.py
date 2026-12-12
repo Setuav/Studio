@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.style.carbon import LABEL_POINT_SIZE, scaled_point_size
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import status_color
 from setuav_studio.ui.widget.button import set_native_button
@@ -29,6 +30,14 @@ from setuav_studio.ui.widget.window_frame import apply_window_frame
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
     from setuav_studio.task.manager import TaskManager
+
+
+def _label_font() -> QFont:
+    """Carbon's label size in semibold, at the text size in effect."""
+    font = QFont(QApplication.font())
+    font.setPointSizeF(scaled_point_size(LABEL_POINT_SIZE))
+    font.setWeight(QFont.Weight.DemiBold)
+    return font
 
 
 class TaskManagerDialog(QDialog):
@@ -131,7 +140,7 @@ class TaskManagerDialog(QDialog):
         for row, handle in enumerate(active):
             # 0: Name
             name_item = QTableWidgetItem(handle.name)
-            name_item.setFont(QFont(QApplication.font().family(), 9, QFont.Weight.DemiBold))
+            name_item.setFont(_label_font())
             self._active_table.setItem(row, 0, name_item)
 
             # 1: Priority
@@ -209,7 +218,7 @@ class TaskManagerDialog(QDialog):
                 "success" if st == "success" else ("warning" if st == "cancelled" else "error")
             )
             status_item.setForeground(QBrush(QColor(status_color(color_name))))
-            status_item.setFont(QFont(QApplication.font().family(), 9, QFont.Weight.DemiBold))
+            status_item.setFont(_label_font())
             status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self._history_table.setItem(row, 2, status_item)
 

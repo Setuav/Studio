@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout, QWidget
 
+from setuav_studio.ui.style.carbon import scaled_point_size
 from setuav_studio.ui.style.icons import application_icon
 from setuav_studio.ui.widget.window_frame import apply_window_frame
 
@@ -42,7 +43,7 @@ class AboutDialog(QDialog):
         title.setObjectName("aboutTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title_font = title.font()
-        title_font.setPointSize(18)
+        title_font.setPointSizeF(scaled_point_size(18))
         title_font.setWeight(QFont.Weight.DemiBold)
         title.setFont(title_font)
         layout.addWidget(title)

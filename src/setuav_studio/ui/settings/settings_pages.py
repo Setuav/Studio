@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api import SettingsPageContribution
 from setuav_studio.ui.style import carbon
+from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import set_button_role
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
@@ -49,7 +50,7 @@ def page_heading(title: str, parent: QWidget | None = None) -> QLabel:
     heading = QLabel(title, parent)
     heading.setObjectName("settingsPageTitle")
     font = QFont(heading.font())
-    font.setPointSizeF(_PAGE_TITLE_POINT_SIZE)
+    font.setPointSizeF(carbon.scaled_point_size(_PAGE_TITLE_POINT_SIZE))
     font.setWeight(QFont.Weight.Normal)
     heading.setFont(font)
     heading.setContentsMargins(carbon.PADDING, 0, carbon.PADDING, 0)
@@ -74,6 +75,7 @@ class StudioSettings:
     recent_project_limit: int = 10
     validation_strictness: str = "strict"
     theme: str = carbon.DEFAULT_THEME
+    font_size: str = carbon.DEFAULT_FONT_SIZE
 
     @classmethod
     def load(cls) -> "StudioSettings":
@@ -86,11 +88,15 @@ class StudioSettings:
         theme = str(settings.value("appearance/theme", carbon.DEFAULT_THEME))
         if theme not in carbon.theme_names():
             theme = carbon.DEFAULT_THEME
+        font_size = str(settings.value("appearance/font_size", carbon.DEFAULT_FONT_SIZE))
+        if font_size not in carbon.FONT_SIZES:
+            font_size = carbon.DEFAULT_FONT_SIZE
         return cls(
             reopen_last_project=_as_bool(settings.value("general/reopen_last_project", False)),
             recent_project_limit=int(str(settings.value("general/recent_project_limit", 10))),
             validation_strictness=strictness,
             theme=theme,
+            font_size=font_size,
         )
 
     def save(self) -> None:
@@ -101,6 +107,7 @@ class StudioSettings:
         settings.setValue("general/recent_project_limit", self.recent_project_limit)
         settings.setValue("general/validation_strictness", self.validation_strictness)
         settings.setValue("appearance/theme", self.theme)
+        settings.setValue("appearance/font_size", self.font_size)
 
 
 class SettingsDialog(PropertyTableMixin, QDialog):
@@ -323,15 +330,27 @@ class SettingsDialog(PropertyTableMixin, QDialog):
     def _build_appearance_page(self, values: StudioSettings) -> None:
         page, layout = self._page_container("Appearance Settings")
         _, section_layout = self._create_section("Theme", "settings_appearance", layout)
-        table = self._create_settings_table([("theme", "Color Theme")])
+        table = self._create_settings_table([("theme", "Color Theme"), ("font_size", "Font Size")])
         self.theme_combo = QComboBox()
         for theme, name in carbon.theme_names().items():
             self.theme_combo.addItem(name, theme)
         index = self.theme_combo.findData(values.theme)
         self.theme_combo.setCurrentIndex(index if index >= 0 else 0)
         table.setCellWidget(0, 1, self.theme_combo)
-        self._fit_table_height(table, 1)
+        self.font_size_combo = QComboBox()
+        for size, (name, _pixels) in carbon.FONT_SIZES.items():
+            self.font_size_combo.addItem(name, size)
+        self.font_size_combo.setCurrentIndex(self.font_size_combo.findData(values.font_size))
+        table.setCellWidget(1, 1, self.font_size_combo)
+        self._fit_table_height(table, 2)
         section_layout.addWidget(table)
+        # Fonts copied into open widgets keep their size, so a new size waits
+        # for a restart rather than showing two sizes at once.
+        self.font_size_note = QLabel("The font size takes effect when Studio restarts.")
+        set_text_style(
+            self.font_size_note, color="text-secondary", point_size=carbon.LABEL_POINT_SIZE
+        )
+        section_layout.addWidget(self.font_size_note)
         layout.addStretch(1)
         self._add_page("appearance", "Appearance", page, "settings_appearance", group="Application")
 
@@ -464,6 +483,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
             recent_project_limit=self.recent_limit_spin.value(),
             validation_strictness=str(self.validation_strictness_combo.currentData()),
             theme=str(self.theme_combo.currentData()),
+            font_size=str(self.font_size_combo.currentData()),
         )
 
     def apply_plugin_pages(self) -> None:

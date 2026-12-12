@@ -29,7 +29,7 @@ class CarbonThemeTests(unittest.TestCase):
     def test_four_themes_are_offered_lightest_first(self) -> None:
         self.assertEqual(
             carbon.theme_names(),
-            {"white": "White", "g10": "Gray 10", "g90": "Gray 90", "g100": "Gray 100"},
+            {"white": "Light", "g10": "Light Gray", "g90": "Dark Gray", "g100": "Dark"},
         )
         with self.assertRaises(ValueError):
             carbon.set_theme("solarized")
@@ -84,6 +84,29 @@ class CarbonThemeTests(unittest.TestCase):
         for index, label in enumerate(labels):
             needed = QFontMetricsF(font).horizontalAdvance(label) + 2 * carbon.PADDING
             self.assertGreaterEqual(header.sectionSizeFromContents(index).width(), needed)
+
+    def test_every_font_size_scales_all_text_and_fits_a_row(self) -> None:
+        from PySide6.QtGui import QFont, QFontMetrics
+
+        self.addCleanup(carbon.set_font_size, carbon.DEFAULT_FONT_SIZE)
+        for size, (_name, pixels) in carbon.FONT_SIZES.items():
+            with self.subTest(size=size):
+                carbon.set_font_size(size)
+                body = carbon.application_font(QFont())
+                # body-compact-01 at 96 dpi: a point is 4/3 px.
+                self.assertAlmostEqual(body.pointSizeF() * 4 / 3, pixels)
+                ratio = pixels / carbon.FONT_SIZES[carbon.DEFAULT_FONT_SIZE][1]
+                title = carbon.section_title_font(body)
+                self.assertAlmostEqual(title.pointSizeF(), carbon.TITLE_POINT_SIZE * ratio)
+                label = QLabel()
+                self.addCleanup(label.deleteLater)
+                set_text_style(label, point_size=carbon.LABEL_POINT_SIZE)
+                self.assertAlmostEqual(
+                    label.font().pointSizeF(), carbon.LABEL_POINT_SIZE * ratio, places=2
+                )
+                self.assertLessEqual(QFontMetrics(body).height(), carbon.ROW_HEIGHT)
+        with self.assertRaises(ValueError):
+            carbon.set_font_size("huge")
 
     def test_filled_buttons_write_on_color_text_in_light_themes(self) -> None:
         from PySide6.QtWidgets import QPushButton, QStyleOptionButton

@@ -47,6 +47,7 @@ class CoreSettingsTests(unittest.TestCase):
             "general/recent_project_limit": "14",
             "general/validation_strictness": "warn",
             "appearance/theme": "g10",
+            "appearance/font_size": "large",
         }
         with patch("PySide6.QtCore.QSettings", _FakeSettings):
             values = StudioSettings.load()
@@ -54,9 +55,10 @@ class CoreSettingsTests(unittest.TestCase):
 
         self.assertEqual(
             values,
-            StudioSettings(True, 14, "warn", "g10"),
+            StudioSettings(True, 14, "warn", "g10", "large"),
         )
         self.assertEqual(_FakeSettings.values["appearance/theme"], "g10")
+        self.assertEqual(_FakeSettings.values["appearance/font_size"], "large")
         self.assertTrue(_as_bool(True))
         self.assertTrue(_as_bool("1"))
         self.assertFalse(_as_bool("off"))
@@ -65,15 +67,17 @@ class CoreSettingsTests(unittest.TestCase):
         _FakeSettings.values = {
             "general/validation_strictness": "invalid",
             "appearance/theme": "solarized",
+            "appearance/font_size": "huge",
         }
         with patch("PySide6.QtCore.QSettings", _FakeSettings):
             values = StudioSettings.load()
 
         self.assertEqual(values.validation_strictness, "strict")
         self.assertEqual(values.theme, "g100")
+        self.assertEqual(values.font_size, "default")
 
     def test_dialog_round_trips_built_in_values(self) -> None:
-        dialog = SettingsDialog(StudioSettings(True, 12, "off"))
+        dialog = SettingsDialog(StudioSettings(True, 12, "off", font_size="small"))
         self.addCleanup(dialog.deleteLater)
 
         self.assertEqual(dialog.category_tree.topLevelItemCount(), 1)
@@ -85,7 +89,11 @@ class CoreSettingsTests(unittest.TestCase):
         self.assertEqual(dialog.page_stack.currentIndex(), 0)
         self.assertEqual(
             dialog.values(),
-            StudioSettings(True, 12, "off"),
+            StudioSettings(True, 12, "off", font_size="small"),
+        )
+        self.assertEqual(
+            [dialog.font_size_combo.itemText(i) for i in range(dialog.font_size_combo.count())],
+            ["Small", "Default", "Large"],
         )
 
         invalid_values = StudioSettings(validation_strictness="invalid")

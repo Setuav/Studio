@@ -224,7 +224,7 @@ def _apply_text_style(
     if mono:
         font.setFamily(carbon.MONO_FAMILY)
     if point_size is not None:
-        font.setPointSizeF(point_size)
+        font.setPointSizeF(carbon.scaled_point_size(point_size))
     font.setWeight(QFont.Weight.DemiBold if bold else QFont.Weight.Normal)
     font.setItalic(italic)
     widget.setFont(font)

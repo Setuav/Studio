@@ -311,6 +311,16 @@ class _CatalogTableView(QTableView):
         return model.rowCount() if model is not None else 0
 
 
+def _fit_columns(view: QTableView) -> None:
+    """Fit every column to its contents and its label, and give the last one
+    the rest of the width; a narrow dialog scrolls instead of cutting labels."""
+    header = view.horizontalHeader()
+    header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    header.setStretchLastSection(True)
+    # The stretched column shrinks to the minimum when the columns overflow.
+    header.setMinimumSectionSize(header.sectionSizeFromContents(header.count() - 1).width())
+
+
 class ComponentCatalogDialog(QDialog):
     """High-performance catalog dialog for selecting motors or propellers."""
 
@@ -414,10 +424,7 @@ class ComponentCatalogDialog(QDialog):
         self.motor_view.setModel(self.motor_model)
         self._style_table_view(self.motor_view)
 
-        # Column sizing: the name stretches, the other columns fit their contents.
-        h = self.motor_view.horizontalHeader()
-        h.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        h.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        _fit_columns(self.motor_view)
 
         self.motor_view.selectionModel().selectionChanged.connect(self._on_motor_selection_changed)
         self.motor_view.doubleClicked.connect(self._on_motor_double_clicked)
@@ -450,9 +457,7 @@ class ComponentCatalogDialog(QDialog):
         self.prop_view.setModel(self.prop_model)
         self._style_table_view(self.prop_view)
 
-        h = self.prop_view.horizontalHeader()
-        h.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        h.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        _fit_columns(self.prop_view)
 
         self.prop_view.selectionModel().selectionChanged.connect(self._on_prop_selection_changed)
         self.prop_view.doubleClicked.connect(self._on_prop_double_clicked)

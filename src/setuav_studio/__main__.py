@@ -114,6 +114,7 @@ def main() -> int:
     from setuav_studio.ui.dialog.log import install_log_buffer
     from setuav_studio.ui.settings.settings_pages import StudioSettings
     from setuav_studio.ui.shell import MainWindow
+    from setuav_studio.ui.style import carbon
     from setuav_studio.ui.style.icons import application_icon
     from setuav_studio.ui.style.theme import apply_theme
 
@@ -128,6 +129,7 @@ def main() -> int:
     app.setWindowIcon(application_icon())
     app.setQuitOnLastWindowClosed(True)
     settings = StudioSettings.load()
+    carbon.set_font_size(settings.font_size)
     apply_theme(app, settings.theme)
 
     api = StudioAPI()

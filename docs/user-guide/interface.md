@@ -78,7 +78,10 @@ Their tables and plots open as tabs of the view area. See
 ## Settings and shortcuts
 
 **Edit → Settings** holds the general, appearance, and unit settings and the
-pages that plugins add. The theme can also be changed from **View → Theme**.
+pages that plugins add. **Appearance** sets the **Color Theme** (**Light**,
+**Light Gray**, **Dark Gray**, or **Dark**) and the **Font Size** (**Small**,
+**Default**, or **Large**). The theme can also be changed from **View → Theme**
+and takes effect at once; a new font size takes effect when Studio restarts.
 
 | Shortcut | Action |
 |---|---|

@@ -11,10 +11,10 @@ PACKAGES: dict[str, str] = {
 
 # Carbon's themes by id, with their display names, lightest first.
 THEME_NAMES: dict[str, str] = {
-    "white": "White",
-    "g10": "Gray 10",
-    "g90": "Gray 90",
-    "g100": "Gray 100",
+    "white": "Light",
+    "g10": "Light Gray",
+    "g90": "Dark Gray",
+    "g100": "Dark",
 }
 
 # Each theme's tokens by Carbon name; colors are CSS values.

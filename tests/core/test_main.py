@@ -71,7 +71,7 @@ class MainTests(unittest.TestCase):
         themes = [(a.text(), a.isChecked()) for a in theme_menu.actions()]
         self.assertEqual(
             themes,
-            [("White", False), ("Gray 10", False), ("Gray 90", False), ("Gray 100", True)],
+            [("Light", False), ("Light Gray", False), ("Dark Gray", False), ("Dark", True)],
         )
 
         window.action_manager.update_view_menu()
