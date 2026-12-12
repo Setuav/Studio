@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
     QHeaderView,
-    QLabel,
     QLineEdit,
     QScrollArea,
     QSizePolicy,
@@ -33,7 +32,9 @@ from setuav_studio.model.expression import (
     set_expression,
 )
 from setuav_studio.model.symbol import build_component_symbol_map
-from setuav_studio.ui.style.icons import get_icon, set_label_icon
+from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.ui.widget.table import (
     ContentFitTableWidget,
@@ -297,25 +298,10 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         if action_widget is not None:
-            header_layout.addWidget(action_widget)
+            header.add_action(action_widget)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
@@ -376,8 +362,8 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
             table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
             table.verticalHeader().setVisible(False)
-            table.verticalHeader().setDefaultSectionSize(22)
-            table.horizontalHeader().setFixedHeight(23)
+            table.verticalHeader().setDefaultSectionSize(table_row_height())
+            table.horizontalHeader().setFixedHeight(table_header_height())
             table.horizontalHeader().setSectionResizeMode(
                 0, QHeaderView.ResizeMode.ResizeToContents
             )

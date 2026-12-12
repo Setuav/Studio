@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.solver.results import PlotDefinition, SolverResult, TableDefinition
 from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.chart import StudioChartWidget
 
 if TYPE_CHECKING:
@@ -72,14 +73,14 @@ class AnalysisChartPanel(QWidget):
         tb_layout.addWidget(self._icon_label)
 
         self._title_label = QLabel("Analysis Plot")
-        self._title_label.setStyleSheet("font-weight: bold; font-size: 11px;")
+        set_text_style(self._title_label, bold=True)
         tb_layout.addWidget(self._title_label)
 
         tb_layout.addStretch()
 
         # X-Axis Selector
         self._x_label = QLabel("X:")
-        self._x_label.setStyleSheet("color: #888888; font-size: 10px;")
+        set_text_style(self._x_label, color="text-helper")
         tb_layout.addWidget(self._x_label)
 
         self._x_combo = QComboBox()
@@ -111,7 +112,6 @@ class AnalysisChartPanel(QWidget):
             self._close_btn.setIcon(get_icon("fa6s.xmark"))
             self._close_btn.setToolTip("Close this chart view")
             self._close_btn.setFixedSize(24, 24)
-            self._close_btn.setStyleSheet("padding: 2px;")
             self._close_btn.clicked.connect(self.close_requested.emit)
             tb_layout.addWidget(self._close_btn)
 
@@ -132,7 +132,7 @@ class AnalysisChartPanel(QWidget):
         placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         placeholder.setWordWrap(True)
         placeholder.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        placeholder.setStyleSheet("color: #888888; font-size: 12px; line-height: 150%;")
+        set_text_style(placeholder, color="text-helper")
         empty_layout.addWidget(placeholder)
         self._stack.addWidget(self._empty_view)
 

@@ -206,7 +206,7 @@ The assistant has these parts:
 
 - **Expression** — the formula, with suggestions as you type, and buttons
   that insert operators.
-- **Insert Variables & Functions** — three tabs. Double-click an entry to
+- **Insert** — three tabs. Double-click an entry to
   insert it at the cursor.
     - **Component Properties** lists each component and its properties with
       **Value** and **Expression Tag**. Profile stations and sections are

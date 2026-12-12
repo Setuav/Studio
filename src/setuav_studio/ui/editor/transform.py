@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QColorDialog,
     QHBoxLayout,
     QHeaderView,
-    QLabel,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -23,8 +22,10 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api import AttachmentAnchorContribution, ParameterField, StudioAPI
 from setuav_studio.model.expression import get_expression, set_expression
-from setuav_studio.ui.style.icons import set_label_icon
+from setuav_studio.ui.style.icons import create_color_badge_icon
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_native_button
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import (
     NoWheelComboBox,
     evaluate_table_cell_input,
@@ -68,7 +69,6 @@ class TransformEditor(PropertyTableMixin, QWidget):
             else None
         )
         self._loading = False
-        self._section_icons: list[tuple[QLabel, str]] = []
         self._reference_row_keys: list[str] = []
 
         root_layout = QVBoxLayout(self)
@@ -107,10 +107,6 @@ class TransformEditor(PropertyTableMixin, QWidget):
                 self._component = live
         self._load_component(self._component)
 
-    def update_theme_style(self) -> None:
-        for label, icon_name in self._section_icons:
-            set_label_icon(label, icon_name)
-
     def _create_section(self, title: str, icon_name: str) -> QVBoxLayout:
         section = QWidget()
         section.setSizePolicy(
@@ -121,20 +117,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget(section)
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        icon_label = QLabel(header)
-        set_label_icon(icon_label, icon_name)
-        icon_label.setFixedSize(14, 14)
-        self._section_icons.append((icon_label, icon_name))
-        header_layout.addWidget(icon_label)
-        header_layout.addWidget(QLabel(title, header))
-        header_layout.addStretch(1)
+        header = SectionTitle(title, section)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
@@ -155,18 +138,18 @@ class TransformEditor(PropertyTableMixin, QWidget):
         self.transform_table = QTableWidget(2, 3)
         self.transform_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
         self.transform_table.setVerticalHeaderLabels(["Position", "Rotation"])
-        self.transform_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.transform_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.transform_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.transform_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.transform_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.transform_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.transform_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.transform_table.horizontalHeader().setFixedHeight(23)
+        self.transform_table.horizontalHeader().setFixedHeight(table_header_height())
         self.transform_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        self.transform_table.verticalHeader().setDefaultSectionSize(23)
+        self.transform_table.verticalHeader().setDefaultSectionSize(table_row_height())
         self.transform_table.verticalHeader().setMinimumWidth(96)
         self.transform_table.setAlternatingRowColors(True)
-        self.transform_table.setFixedHeight(71)
+        self.transform_table.setFixedHeight(table_header_height() + 2 * table_row_height() + 2)
 
         self.position_spins = {
             axis: self._set_transform_spin(
@@ -218,10 +201,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
     def _load_color(self, component: dict[str, Any]) -> None:
         color = self._api.component_color(str(component["id"]))
         self.color_button.setText(color)
-        # The button shows the color itself, with text that stays readable on it.
-        red, green, blue = (int(color[i : i + 2], 16) for i in (1, 3, 5))
-        text = "#000000" if 0.299 * red + 0.587 * green + 0.114 * blue > 140 else "#FFFFFF"
-        self.color_button.setStyleSheet(f"background-color: {color}; color: {text};")
+        self.color_button.setIcon(create_color_badge_icon(color))
         self.default_color_button.setEnabled("color" in component)
 
     def _choose_color(self) -> None:

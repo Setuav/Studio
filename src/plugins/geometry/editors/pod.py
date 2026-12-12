@@ -13,8 +13,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QHeaderView,
-    QLabel,
-    QPushButton,
     QScrollArea,
     QSizePolicy,
     QTableWidget,
@@ -27,8 +25,9 @@ from shiboken6 import isValid
 
 from setuav_studio.api import StudioAPI, StudioEvents
 from setuav_studio.model.expression import get_expression, set_expression
-from setuav_studio.ui.style.icons import set_label_icon
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_native_button
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import (
     NoWheelComboBox,
     evaluate_table_cell_input,
@@ -50,7 +49,6 @@ from .fuselage.profile_editor import (
     SUPER_ELLIPSE_EXPONENT_KEYS,
     format_profile_size,
 )
-from .fuselage.section_dialog import FuselageSectionDialog
 
 _POD_TYPE = "org.setuav.core:pod"
 
@@ -148,21 +146,7 @@ class PodEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        header_layout.addWidget(QLabel(title))
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
@@ -195,18 +179,15 @@ class PodEditor(PropertyTableMixin, QWidget):
         layout = self._create_section("Sections", "mdi6.vector-polygon")
 
         self.sections_table = self._table(["#", "Profile", "X", "Size"])
-        self.sections_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.sections_table.setColumnWidth(0, 32)
+        self.sections_table.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.ResizeToContents
+        )
         self.sections_table.currentCellChanged.connect(self._on_section_selected)
-        self.sections_table.doubleClicked.connect(self._inspect_section)
         layout.addWidget(self.sections_table)
 
         actions = QHBoxLayout()
         actions.setContentsMargins(0, 2, 0, 2)
         actions.setSpacing(2)
-        self.inspect_section_button = self._action_button(
-            "mdi6.eye-outline", "Inspect 2D Cross-Section", self._inspect_section
-        )
         self.add_section_button = self._action_button("add", "Add section", self._add_section)
         self.duplicate_section_button = self._action_button(
             "instance", "Duplicate section", self._duplicate_section
@@ -221,7 +202,6 @@ class PodEditor(PropertyTableMixin, QWidget):
             "remove", "Delete section", self._delete_section
         )
         for btn in (
-            self.inspect_section_button,
             self.add_section_button,
             self.duplicate_section_button,
             self.move_section_up_button,
@@ -237,27 +217,22 @@ class PodEditor(PropertyTableMixin, QWidget):
         self.transform_table = QTableWidget(2, 3)
         self.transform_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
         self.transform_table.setVerticalHeaderLabels(["Position", "Rotation"])
-        self.transform_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.transform_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.transform_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.transform_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.transform_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.transform_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.transform_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.transform_table.horizontalHeader().setFixedHeight(23)
+        self.transform_table.horizontalHeader().setFixedHeight(table_header_height())
         self.transform_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        self.transform_table.verticalHeader().setDefaultSectionSize(23)
+        self.transform_table.verticalHeader().setDefaultSectionSize(table_row_height())
         self.transform_table.verticalHeader().setMinimumWidth(82)
         self.transform_table.setAlternatingRowColors(True)
-        self.transform_table.setFixedHeight(71)
+        self.transform_table.setFixedHeight(table_header_height() + 2 * table_row_height() + 2)
         layout.addWidget(self.transform_table)
 
     def _create_section_properties_section(self) -> None:
         layout = self._create_section("Section Properties", "fa6s.sliders")
-        self.inspect_2d_button = QPushButton("Inspect & Edit 2D Section...")
-        set_native_button(self.inspect_2d_button, "mdi6.vector-polygon")
-        self.inspect_2d_button.clicked.connect(self._inspect_section)
-        layout.addWidget(self.inspect_2d_button)
-
         self.section_properties_table = self._property_table([])
         layout.addWidget(self.section_properties_table)
 
@@ -630,8 +605,6 @@ class PodEditor(PropertyTableMixin, QWidget):
         secs = self._sections()
         idx = self._section_index
         has = 0 <= idx < len(secs)
-        self.inspect_section_button.setEnabled(has)
-        self.inspect_2d_button.setEnabled(has)
         self.add_section_button.setEnabled(True)
         self.duplicate_section_button.setEnabled(has)
         self.move_section_up_button.setEnabled(has and idx > 0)
@@ -761,19 +734,6 @@ class PodEditor(PropertyTableMixin, QWidget):
 
         self._edit_component("Delete pod section", change)
         self._reload_sections(min(idx, len(secs) - 1))
-
-    def _inspect_section(self, _index: Any = None) -> None:
-        if self._section_index < 0 or self._section_index >= len(self._sections()):
-            return
-        dlg = FuselageSectionDialog(
-            self._api,
-            self._component,
-            segment_index=0,
-            section_index=self._section_index,
-            parent=self,
-        )
-        if dlg.exec():
-            self.load_component(self._component, preserve_selection=True)
 
     def _on_section_transform_changed(self, kind: str, axis: str, raw: Any) -> None:
         if self._loading:

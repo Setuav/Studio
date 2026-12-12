@@ -194,7 +194,7 @@ class TestComponentEditor(unittest.TestCase):
 
         from setuav_studio.ui.editor import BaseComponentEditor, TransformEditor
         from setuav_studio.ui.panels.properties import PropertiesPanel
-        from setuav_studio.ui.style.theme import apply_theme, tokens
+        from setuav_studio.ui.style.theme import apply_theme
 
         api = StudioAPI()
         doc = ProjectDocument(
@@ -221,14 +221,10 @@ class TestComponentEditor(unittest.TestCase):
 
         app = QApplication.instance()
         assert isinstance(app, QApplication)
-        self.addCleanup(apply_theme, app, "native")
-        apply_theme(app, "native")
+        apply_theme(app)
         panel.update_theme_style()
-        native_style = tabs.styleSheet()
-        apply_theme(app, "nord")
-        panel.update_theme_style()
-        self.assertNotEqual(tabs.styleSheet(), native_style)
-        self.assertIn(tokens()["accent"], tabs.styleSheet())
+        # The style draws the tabs; no style sheet.
+        self.assertEqual(tabs.styleSheet(), "")
 
     def test_replacing_the_properties_widget_twice_opens_no_stray_window(self) -> None:
         from PySide6.QtWidgets import QApplication

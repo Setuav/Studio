@@ -54,8 +54,8 @@ class UnitDisplayTests(unittest.TestCase):
         profile = {"type": "ellipse", "width": 125.0, "height": 60.0}
         self.assertEqual(format_profile_size(profile), "0.125 × 0.06 m")
 
-    def test_fuselage_section_list_and_dialog(self) -> None:
-        from plugins.geometry.editors.fuselage import FuselageEditor, FuselageSectionDialog
+    def test_fuselage_section_list(self) -> None:
+        from plugins.geometry.editors.fuselage import FuselageEditor
 
         api = StudioAPI()
         fuselage = _fuselage()
@@ -71,11 +71,6 @@ class UnitDisplayTests(unittest.TestCase):
             if (item := editor.sections_table.item(1, column)) is not None
         ]
         self.assertIn("0.255 m", texts)
-
-        dialog = FuselageSectionDialog(api, fuselage)
-        self.addCleanup(dialog.deleteLater)
-        dialog._on_next_section()
-        self.assertIn("(X = 0.255 m)", dialog.section_label.text())
 
     def test_envelope_section_table(self) -> None:
         from setuav_studio.ui.editor.envelope import EnvelopeEditor

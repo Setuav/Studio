@@ -276,7 +276,7 @@ class BasePropulsionSolver(AbstractSolver):
             ),
             "plot_power_current": PlotDefinition(
                 id="plot_power_current",
-                title="Power & Current",
+                title="Battery Load",
                 table_id="propulsion_data",
                 x_column=plot_x_col,
                 x_label=plot_x_label,

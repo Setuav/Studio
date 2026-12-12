@@ -18,6 +18,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.style.icons import create_color_badge_icon
+from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.table import FocusAwareLineEdit
 
 
@@ -145,9 +147,7 @@ class ColorPickerWidget(QWidget):
 
         self.prefix_label = QLabel("#", self)
         self.prefix_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.prefix_label.setStyleSheet(
-            "color: #888888; font-weight: bold; font-family: monospace; font-size: 13px;"
-        )
+        set_text_style(self.prefix_label, color="text-helper", bold=True, mono=True)
         layout.addWidget(self.prefix_label)
 
         self.line_edit = FocusAwareLineEdit(self, enable_autocomplete=False)
@@ -198,12 +198,7 @@ class ColorPickerWidget(QWidget):
             self._apply_swatch_style(parsed)
 
     def _apply_swatch_style(self, color: QColor) -> None:
-        r, g, b = color.red(), color.green(), color.blue()
-        self.swatch_button.setStyleSheet(
-            f"QPushButton {{ background-color: rgb({r}, {g}, {b}); "
-            f"border: 1px solid #555; border-radius: 3px; }} "
-            f"QPushButton:hover {{ border: 1px solid #aaa; }}"
-        )
+        self.swatch_button.setIcon(create_color_badge_icon(color.name()))
 
     def _update_display(self, notify: bool = False) -> None:
         self._apply_swatch_style(self._current_color)

@@ -14,6 +14,7 @@ from PySide6.QtCharts import (
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
+    QApplication,
     QVBoxLayout,
     QWidget,
 )
@@ -42,11 +43,11 @@ class StudioChartWidget(QWidget):
         self.chart = QChart()
         if title:
             self.chart.setTitle(title)
-        self.chart.setTitleFont(QFont("Inter", 9, QFont.Weight.Bold))
+        self.chart.setTitleFont(QFont(QApplication.font().family(), 9, QFont.Weight.DemiBold))
         self.chart.setPlotAreaBackgroundVisible(True)
         self.chart.legend().setVisible(legend_visible)
         self.chart.legend().setAlignment(legend_alignment)
-        self.chart.legend().setFont(QFont("Inter", 8))
+        self.chart.legend().setFont(QFont(QApplication.font().family(), 8))
         if not animated:
             self.chart.setAnimationOptions(QChart.AnimationOption.NoAnimation)
         self.chart.layout().setContentsMargins(0, 0, 0, 0)
@@ -146,9 +147,9 @@ class StudioChartWidget(QWidget):
         if title:
             axis.setTitleText(title)
             axis.setTitleBrush(dim_col)
-            axis.setTitleFont(QFont("Inter", font_size))
+            axis.setTitleFont(QFont(QApplication.font().family(), font_size))
         axis.setLabelsBrush(dim_col)
-        axis.setLabelsFont(QFont("Inter", font_size))
+        axis.setLabelsFont(QFont(QApplication.font().family(), font_size))
         axis.setGridLineColor(grid_col)
         axis.setGridLineVisible(show_grid)
         axis.setLinePenColor(dim_col)

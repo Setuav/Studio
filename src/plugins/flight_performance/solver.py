@@ -520,7 +520,7 @@ class FlightPerformanceSolver(AbstractSolver):
             ),
             PlotDefinition(
                 id="thrust_curves",
-                title="Drag & Thrust",
+                title="Thrust Balance",
                 table_id=_TABLE_ID,
                 x_column="velocity",
                 series=[
@@ -567,7 +567,7 @@ class FlightPerformanceSolver(AbstractSolver):
                     ),
                     PlotDefinition(
                         id="battery_load",
-                        title="Current & Throttle",
+                        title="Throttle",
                         table_id=_TABLE_ID,
                         x_column="velocity",
                         series=[

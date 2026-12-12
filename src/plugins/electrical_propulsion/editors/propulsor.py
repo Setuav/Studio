@@ -7,8 +7,6 @@ from typing import Any
 
 from PySide6.QtWidgets import (
     QDialog,
-    QHBoxLayout,
-    QLabel,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -27,8 +25,8 @@ from plugins.electrical_propulsion.models.propulsor import (
 )
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.model.expression import set_expression
-from setuav_studio.ui.style.icons import set_label_icon
 from setuav_studio.ui.widget.button import set_button_role
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 MOTOR_SELECTION_KIND = "propulsor-motor"
@@ -95,18 +93,7 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
         layout = QVBoxLayout(section)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-        icon_label = QLabel()
-        set_label_icon(icon_label, icon_name)
-        icon_label.setFixedSize(14, 14)
-        header_layout.addWidget(icon_label)
-        header_layout.addWidget(QLabel(title))
-        header_layout.addStretch()
+        header = SectionTitle(title)
         layout.addWidget(header)
         if on_catalog is not None:
             button = QPushButton(f" Choose {title} from Catalog…", self)

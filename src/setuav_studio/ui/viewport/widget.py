@@ -308,7 +308,7 @@ def _grid_colors() -> tuple[tuple[float, float, float], tuple[float, float, floa
     from setuav_studio.ui.style.theme import tokens
 
     colors = tokens()
-    background, text = QColor(colors["plot"]), QColor(colors["text"])
+    background, text = QColor(colors["viewer"]), QColor(colors["text"])
 
     def mix(amount: float) -> tuple[float, float, float]:
         return (
@@ -579,7 +579,7 @@ class OpenGLViewer(QOpenGLWidget):
         from setuav_studio.ui.style.theme import tokens
 
         tok = tokens()
-        bg_hex = tok["plot"]
+        bg_hex = tok["viewer"]
         from PySide6.QtGui import QColor
 
         qbg = QColor(bg_hex)
@@ -1530,7 +1530,7 @@ class OpenGLViewer(QOpenGLWidget):
                 from setuav_studio.ui.style.theme import tokens
 
                 tok = tokens()
-                bg_hex = tok["plot"]
+                bg_hex = tok["viewer"]
                 qbg = QColor(bg_hex)
                 gl.functions.glClearColor(qbg.redF(), qbg.greenF(), qbg.blueF(), 1.0)
             gl.functions.glClear(_GL_COLOR_BUFFER_BIT | _GL_DEPTH_BUFFER_BIT)

@@ -8,8 +8,6 @@ from typing import Any
 
 from PySide6.QtWidgets import (
     QFrame,
-    QHBoxLayout,
-    QLabel,
     QScrollArea,
     QSizePolicy,
     QTableWidget,
@@ -20,7 +18,7 @@ from shiboken6 import isValid
 
 from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
 from setuav_studio.model.expression import set_expression
-from setuav_studio.ui.style.icons import set_label_icon
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
@@ -316,22 +314,7 @@ class WingletEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
@@ -362,11 +345,11 @@ class WingletEditor(PropertyTableMixin, QWidget):
         self.te_table = self._property_table([(f.key, f.label) for f in _TE_COMMON_FIELDS])
         te_layout.addWidget(self.te_table)
 
-        cant_layout = self._create_section("Cant & Toe", "fa6s.compass-drafting")
+        cant_layout = self._create_section("Orientation", "fa6s.compass-drafting")
         self.cant_toe_table = self._property_table([(f.key, f.label) for f in _CANT_TOE_FIELDS])
         cant_layout.addWidget(self.cant_toe_table)
 
-        chord_layout = self._create_section("Chord & Thickness", "fa6s.arrows-left-right")
+        chord_layout = self._create_section("Scaling", "fa6s.arrows-left-right")
         self.chord_table = self._property_table([(f.key, f.label) for f in _CHORD_FIELDS])
         chord_layout.addWidget(self.chord_table)
 

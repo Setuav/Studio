@@ -5,12 +5,10 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
-    QHBoxLayout,
-    QLabel,
     QScrollArea,
     QSizePolicy,
     QTableWidgetItem,
@@ -20,8 +18,8 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api import StudioAPI, StudioEvents
 from setuav_studio.model.expression import get_expression, set_expression
-from setuav_studio.ui.style.icons import set_label_icon
 from setuav_studio.ui.style.theme import tokens
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
@@ -136,22 +134,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
@@ -483,7 +466,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         label_item = self.properties_table.item(target_row, 0)
         if label_item:
             font = label_item.font()
-            font.setBold(is_driver)
+            font.setWeight(QFont.Weight.DemiBold if is_driver else QFont.Weight.Normal)
             label_item.setFont(font)
             if is_driver:
                 label_item.setForeground(QApplication.palette().text())

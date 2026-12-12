@@ -25,8 +25,9 @@ from setuav_studio.solver.results import (
     SolverResult,
     TableDefinition,
 )
-from setuav_studio.ui.style.icons import get_icon, set_label_icon
+from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.color_picker import ColorPickerWidget
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 if TYPE_CHECKING:
@@ -123,25 +124,10 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         if action_widget is not None:
-            header_layout.addWidget(action_widget)
+            header.add_action(action_widget)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
@@ -175,7 +161,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         self._add_curve_btn.clicked.connect(self._on_add_curve_clicked)
 
         layout = self._create_section(
-            "Curves & Series", "fa6s.chart-simple", action_widget=self._add_curve_btn
+            "Series", "fa6s.chart-simple", action_widget=self._add_curve_btn
         )
 
         self._series_container = QWidget()
