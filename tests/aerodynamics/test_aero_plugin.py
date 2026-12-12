@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeyEvent
-from PySide6.QtWidgets import QComboBox, QMenu, QMessageBox
+from PySide6.QtWidgets import QApplication, QComboBox, QMenu, QMessageBox
 
 from plugins.aerodynamics.airfoil_analysis_tool import (
     AirfoilAnalysisToolWindow,
@@ -807,6 +807,8 @@ class AerodynamicsPluginTests(unittest.TestCase):
             )
             explorer.keyPressEvent(event)
 
+        # The tree drops the item at once; the edit itself runs right after.
+        QApplication.processEvents()
         self.assertEqual(len(project.data["components"]), 0)
 
     def test_unsaved_analysis_is_marked_dirty_yellow(self) -> None:
