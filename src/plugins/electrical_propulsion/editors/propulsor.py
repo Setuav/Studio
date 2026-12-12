@@ -95,13 +95,13 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
         layout.setSpacing(3)
         header = SectionTitle(title)
         layout.addWidget(header)
-        if on_catalog is not None:
-            button = QPushButton(f" Choose {title} from Catalog…", self)
-            set_button_role(button, "primary", "propulsion_component_database")
-            button.clicked.connect(on_catalog)
-            layout.addWidget(button)
         table = self._property_table(rows)
         layout.addWidget(table)
+        if on_catalog is not None:
+            button = QPushButton(f"Choose {title} from Catalog…", self)
+            set_button_role(button, "primary")
+            button.clicked.connect(on_catalog)
+            layout.addWidget(button)
         self._content_layout.addWidget(section)
         return table
 
