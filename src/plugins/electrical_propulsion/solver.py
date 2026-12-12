@@ -357,6 +357,8 @@ class BasePropulsionSolver(AbstractSolver):
 class ThrottleSweepSolver(BasePropulsionSolver):
     """Evaluates propulsion performance across a range of throttle settings at a constant airspeed."""
 
+    LABEL = "Throttle Sweep"
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
             key="airspeed",
@@ -479,6 +481,8 @@ class ThrottleSweepSolver(BasePropulsionSolver):
 
 class AirspeedSweepSolver(BasePropulsionSolver):
     """Evaluates propulsion performance across an airspeed range at a constant throttle setting."""
+
+    LABEL = "Airspeed Sweep"
 
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
@@ -604,6 +608,8 @@ class AirspeedSweepSolver(BasePropulsionSolver):
 
 class OperatingPointSolver(BasePropulsionSolver):
     """Evaluates propulsion performance at a single discrete operating airspeed and throttle."""
+
+    LABEL = "Propulsion Operating Point"
 
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(

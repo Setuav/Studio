@@ -68,6 +68,8 @@ class AbstractSolver(ABC):
     """
 
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = []
+    # The analysis type as the user reads it, e.g. "Flight Performance".
+    LABEL: ClassVar[str] = ""
 
     @classmethod
     def default_parameters(cls) -> dict[str, Any]:

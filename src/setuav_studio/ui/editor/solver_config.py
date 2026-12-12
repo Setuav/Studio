@@ -32,6 +32,9 @@ if TYPE_CHECKING:
 class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
     """Property editor for SolverConfig objects matching application UI standards."""
 
+    # Every row shows: the panel scrolls, not the tables inside it.
+    table_max_visible_rows = None
+
     def __init__(
         self,
         api: StudioAPI,
@@ -107,7 +110,6 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             [
                 ("name", "Name"),
                 ("solver_id", "Type"),
-                ("config_id", "Id"),
             ]
         )
         self.general_table.cellChanged.connect(self._on_general_cell_changed)
@@ -177,10 +179,7 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             # 1. General Details
             self._set_property_value(self.general_table, "name", config.name, editable=is_live)
             self._set_property_value(
-                self.general_table, "solver_id", config.solver_id, editable=False
-            )
-            self._set_property_value(
-                self.general_table, "config_id", config.config_id, editable=False
+                self.general_table, "solver_id", self._solver_label(config), editable=False
             )
 
             # 2. Analysis Parameters
@@ -211,12 +210,9 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
                     summary_fields.append((k, item.label))
                 self._configure_property_table(self.results_table, summary_fields)
                 for k, item in result.summary.items():
-                    val, unit = item.display_value_and_unit()
-                    unit_str = f" {unit}" if unit else ""
-                    disp_str = (
-                        f"{val:.4f}{unit_str}" if isinstance(val, float) else f"{val}{unit_str}"
+                    self._set_property_value(
+                        self.results_table, k, item.display_text(), editable=False
                     )
-                    self._set_property_value(self.results_table, k, disp_str, editable=False)
                 self._results_section_widget.setVisible(True)
             else:
                 self._results_section_widget.setVisible(False)
@@ -269,6 +265,10 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             elif clean_name != config.name:
                 config.name = clean_name
                 self._api.add_solver_config(config)
+
+    def _solver_label(self, config: SolverConfig) -> str:
+        solver_cls = self._api.get_solver_class(config.solver_id)
+        return solver_cls.LABEL if solver_cls is not None and solver_cls.LABEL else config.solver_id
 
     def _parameter_fields(self, config: SolverConfig) -> Sequence[ParameterField]:
         solver_cls = self._api.get_solver_class(config.solver_id)

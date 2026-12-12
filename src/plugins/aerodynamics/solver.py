@@ -123,6 +123,8 @@ class BaseAerodynamicsSolver(AbstractSolver):
 class AlphaSweepSolver(BaseAerodynamicsSolver):
     """Evaluates aerodynamic polars and stability across an angle of attack (AoA) range."""
 
+    LABEL = "Alpha Sweep"
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
             key="alpha_min",
@@ -401,6 +403,8 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
 class BetaSweepSolver(BaseAerodynamicsSolver):
     """Evaluates lateral-directional aerodynamic characteristics across a sideslip angle range."""
 
+    LABEL = "Beta Sweep"
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
             key="beta_min",
@@ -663,6 +667,8 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
 
 class ControlDeflectionSolver(BaseAerodynamicsSolver):
     """Evaluates control surface authority and aerodynamic moments across deflection angles."""
+
+    LABEL = "Control Deflection"
 
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
@@ -966,6 +972,8 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
 
 class OperatingPointSolver(BaseAerodynamicsSolver):
     """Evaluates complete 3D aerodynamic forces, moments, and coefficients at a discrete operating condition."""
+
+    LABEL = "Aerodynamic Operating Point"
 
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(

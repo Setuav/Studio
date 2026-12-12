@@ -46,6 +46,8 @@ _TABLE_ID = "level_flight"
 class FlightPerformanceSolver(AbstractSolver):
     """Steady level-flight envelope: speeds, climb, range and endurance."""
 
+    LABEL = "Flight Performance"
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
             key="payload",

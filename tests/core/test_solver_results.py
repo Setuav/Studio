@@ -387,13 +387,13 @@ def test_solver_config_editor_refreshes_summary_units_when_units_change() -> Non
         )
         item = editor.results_table.item(0, 1)
         assert item is not None
-        assert item.text() == "250.0000 mm"
+        assert item.text() == "250 mm"
 
         units.set_display_unit("length", "m")
         units.units_changed.emit()
         item_after = editor.results_table.item(0, 1)
         assert item_after is not None
-        assert item_after.text() == "0.2500 m"
+        assert item_after.text() == "0.25 m"
         editor.deleteLater()
     finally:
         units.set_active_preset("si")
@@ -905,3 +905,60 @@ def test_analysis_table_editor_updates_headers_on_units_changed(tmp_path: Path) 
     finally:
         units.set_active_preset("si")
         units.units_changed.emit()
+
+
+def test_summary_text_keeps_the_solvers_precision_in_the_display_unit() -> None:
+    from setuav_studio.units import get_unit_manager
+
+    units = get_unit_manager()
+    units.set_active_preset("si")
+    try:
+        mass = SummaryItem("mass", 1763.1, "Flight Mass", "g", "mass")
+        assert mass.display_text() == "1763.1 g"
+        units.set_display_unit("mass", "kg")
+        assert mass.display_text() == "1.7631 kg"
+        assert SummaryItem("ld", 12.5).display_text() == "12.5"
+        assert SummaryItem("feasible", True).display_text() == "Yes"
+        assert SummaryItem("feasible", False).display_text() == "No"
+    finally:
+        units.set_active_preset("si")
+
+
+def test_solver_config_editor_names_the_analysis_type_and_shows_every_result() -> None:
+    from setuav_studio.solver.base import AbstractSolver
+
+    class _LabelledSolver(AbstractSolver):
+        LABEL = "Readable Analysis"
+
+        def run(self) -> SolverResult:  # pragma: no cover
+            raise NotImplementedError
+
+    studio_api = StudioAPI()
+    studio_api._host.set_project(ProjectDocument(Path("sc.json"), "json", {"components": []}))
+    studio_api.register_solver("org.example.readable", _LabelledSolver)
+    config = SolverConfig(solver_id="org.example.readable", name="Run")
+    studio_api.add_solver_config(config)
+    summary = {f"k{i}": SummaryItem(key=f"k{i}", value=float(i)) for i in range(20)}
+    studio_api.add_solver_result(
+        SolverResult(
+            solver_id=config.solver_id,
+            config=config,
+            status=SolverStatus.COMPLETED,
+            summary=summary,
+        )
+    )
+
+    editor = SolverConfigPropertyEditor(
+        studio_api, {"kind": "analysis_config", "config_id": config.config_id}
+    )
+    general = editor.general_table
+    rows = {editor._property_key(general, r): general.item(r, 1) for r in range(general.rowCount())}
+    assert list(rows) == ["name", "solver_id"]
+    type_item = rows["solver_id"]
+    assert type_item is not None and type_item.text() == "Readable Analysis"
+
+    table = editor.results_table
+    assert table.rowCount() == 20
+    row_height = table.verticalHeader().defaultSectionSize()
+    assert table.height() >= 20 * row_height
+    editor.deleteLater()
