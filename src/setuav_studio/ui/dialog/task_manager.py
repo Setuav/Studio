@@ -11,12 +11,8 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QDialog,
-    QHBoxLayout,
     QHeaderView,
-    QLabel,
     QProgressBar,
-    QPushButton,
-    QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -27,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import status_color
+from setuav_studio.ui.widget.button import set_native_button
 from setuav_studio.ui.widget.window_frame import apply_window_frame
 
 if TYPE_CHECKING:
@@ -35,7 +32,8 @@ if TYPE_CHECKING:
 
 
 class TaskManagerDialog(QDialog):
-    """Dialog displaying active background tasks, live progress, and past task history."""
+    """Dialog displaying active background tasks, live progress, and the tasks
+    finished in this session (the history is kept in memory only)."""
 
     def __init__(self, api: StudioAPI, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -51,35 +49,6 @@ class TaskManagerDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
-
-        # Top Control Bar
-        top_bar = QWidget()
-        top_layout = QHBoxLayout(top_bar)
-        top_layout.setContentsMargins(0, 0, 0, 0)
-        top_layout.setSpacing(10)
-
-        top_layout.addStretch()
-
-        threads_label = QLabel("Max Worker Threads:")
-        top_layout.addWidget(threads_label)
-
-        self._spin_workers = QSpinBox()
-        self._spin_workers.setRange(1, 64)
-        self._spin_workers.setValue(self._tm.max_workers)
-        self._spin_workers.valueChanged.connect(self._on_workers_changed)
-        top_layout.addWidget(self._spin_workers)
-
-        self._btn_cancel_all = QPushButton("Cancel All")
-        self._btn_cancel_all.setIcon(get_icon("cancel"))
-        self._btn_cancel_all.clicked.connect(self._on_cancel_all_clicked)
-        top_layout.addWidget(self._btn_cancel_all)
-
-        self._btn_clear_history = QPushButton("Clear History")
-        self._btn_clear_history.setIcon(get_icon("delete"))
-        self._btn_clear_history.clicked.connect(self._on_clear_history)
-        top_layout.addWidget(self._btn_clear_history)
-
-        layout.addWidget(top_bar)
 
         # Tabs: Active vs History
         self._tabs = QTabWidget()
@@ -145,16 +114,8 @@ class TaskManagerDialog(QDialog):
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
         return table
 
-    def _on_workers_changed(self, val: int) -> None:
-        self._tm.max_workers = val
-
-    def _on_clear_history(self) -> None:
-        self._tm.clear_history()
-        self._refresh_history_table()
-
     def _on_task_count_changed(self, count: int) -> None:
         self._tabs.setTabText(0, f"Active Tasks ({count})")
-        self._btn_cancel_all.setEnabled(count > 0)
         self._refresh_all()
 
     def _on_task_event(self, *_args: object) -> None:
@@ -166,7 +127,6 @@ class TaskManagerDialog(QDialog):
 
     def _refresh_active_tasks(self) -> None:
         active = self._tm.active_tasks
-        self._btn_cancel_all.setEnabled(any(not h.is_cancelled for h in active))
         self._active_table.setRowCount(len(active))
         for row, handle in enumerate(active):
             # 0: Name
@@ -211,16 +171,13 @@ class TaskManagerDialog(QDialog):
             cancel_btn = self._active_table.cellWidget(row, 4)
             if not isinstance(cancel_btn, QToolButton):
                 cancel_btn = QToolButton()
-                cancel_btn.setIcon(get_icon("cancel"))
+                set_native_button(cancel_btn, "fa6s.xmark")
+                cancel_btn.setAutoRaise(True)
                 cancel_btn.setToolTip("Cancel task")
                 cancel_btn.clicked.connect(self._on_cancel_row_clicked)
                 self._active_table.setCellWidget(row, 4, cancel_btn)
             cancel_btn.setProperty("task_id", handle.id)
             cancel_btn.setEnabled(not handle.is_cancelled)
-
-    def _on_cancel_all_clicked(self) -> None:
-        self._tm.cancel_all()
-        self._refresh_active_tasks()
 
     def _on_cancel_row_clicked(self) -> None:
         sender = self.sender()
