@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from PySide6.QtCore import QSettings
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QColorDialog
+from PySide6.QtWidgets import QColorDialog, QDialogButtonBox
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import create_project
@@ -25,6 +25,7 @@ from setuav_studio.ui.widget.color_popup import (
     recent_colors,
     remember_color,
 )
+from setuav_studio.ui.widget.window_frame import DialogTitleBar
 from tests._common import get_qapp
 
 
@@ -93,6 +94,12 @@ class ColorPopupTests(unittest.TestCase):
             seen["native"] = not dialog.testOption(
                 QColorDialog.ColorDialogOption.DontUseNativeDialog
             )
+            seen["frame"] = dialog.property("setuavWindowFrame")
+            footer = dialog.findChild(QDialogButtonBox)
+            assert footer is not None
+            seen["roles"] = {
+                footer.standardButton(b): b.property("setuavButtonRole") for b in footer.buttons()
+            }
             dialog.setCurrentColor(QColor("#336699"))
             dialog.accept()
             return 1
@@ -100,6 +107,10 @@ class ColorPopupTests(unittest.TestCase):
         with patch.object(QColorDialog, "exec", exec_dialog):
             popup.more_button.click()
         self.assertFalse(seen["native"])
+        # It wears Studio's dialog frame, with OK as the primary button.
+        self.assertIsInstance(seen["frame"], DialogTitleBar)
+        self.assertEqual(seen["roles"][QDialogButtonBox.StandardButton.Ok], "primary")
+        self.assertEqual(seen["roles"][QDialogButtonBox.StandardButton.Cancel], "secondary")
         self.assertEqual(popup.chosen(), QColor("#336699"))
 
     def test_component_color_and_color_cells_open_the_popup(self) -> None:

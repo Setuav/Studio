@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QAbstractButton,
     QColorDialog,
     QDialog,
+    QDialogButtonBox,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -25,6 +26,8 @@ from PySide6.QtWidgets import (
 from setuav_studio.ui.style.carbon import GAP, PADDING, color
 from setuav_studio.ui.style.carbon_tokens import COLORS
 from setuav_studio.ui.style.theme import set_text_style
+from setuav_studio.ui.widget.button import set_button_role
+from setuav_studio.ui.widget.window_frame import apply_window_frame
 
 # Palette columns run around the hue circle and end in gray; rows run light to dark.
 FAMILIES = (
@@ -178,6 +181,13 @@ class ColorPopup(QDialog):
         dialog = QColorDialog(self._current, self.parentWidget())
         dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog, True)
         dialog.setWindowTitle(self.accessibleName())
+        # Studio's dialog frame and footer: Carbon title bar, OK as the primary button.
+        apply_window_frame(dialog)
+        footer = dialog.findChild(QDialogButtonBox)
+        if footer is not None:
+            for button in footer.buttons():
+                primary = footer.buttonRole(button) == QDialogButtonBox.ButtonRole.AcceptRole
+                set_button_role(button, "primary" if primary else "secondary")
         self.hide()
         if dialog.exec() and dialog.selectedColor().isValid():
             self._choose(dialog.selectedColor())
