@@ -13,7 +13,8 @@ _PROFILED_TYPES = ("org.setuav.core:fuselage", "org.setuav.core:pod")
 def upgrade_tip_caps(data: dict[str, Any]) -> bool:
     """Turn winglets and wing tip treatments into tip caps.
 
-    A winglet component becomes a tip cap of type winglet. A wing's round, sharp or
+    A winglet component becomes a tip cap of type winglet, replacing a tip cap already
+    on its wing. A wing's round, sharp or
     raked ``tip_treatment`` becomes a tip cap attached to the wing, unless the wing has
     one already; a flat tip treatment is dropped, since a wing without a tip cap ends
     flat. Returns whether ``data`` changed.
@@ -22,6 +23,24 @@ def upgrade_tip_caps(data: dict[str, Any]) -> bool:
     if not isinstance(components, list):
         return False
     changed = False
+    # A winglet shaped its wing's tip, so it wins over a tip cap already on the wing.
+    winglet_wings = {
+        str(c.get("attach_to"))
+        for c in components
+        if isinstance(c, dict) and c.get("type") == _WINGLET_TYPE
+    }
+    kept = [
+        c
+        for c in components
+        if not (
+            isinstance(c, dict)
+            and c.get("type") == _TIP_CAP_TYPE
+            and str(c.get("attach_to")) in winglet_wings
+        )
+    ]
+    if len(kept) != len(components):
+        components[:] = kept
+        changed = True
     for component in components:
         if isinstance(component, dict) and component.get("type") == _WINGLET_TYPE:
             component["type"] = _TIP_CAP_TYPE

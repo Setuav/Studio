@@ -54,6 +54,29 @@ class TipCapUpgradeTests(unittest.TestCase):
             self.assertNotIn("tip_treatment", component["parameters"]["geometry"])
         self.assertFalse(upgrade_tip_caps(data), "upgraded data stays as it is")
 
+    def test_a_winglet_replaces_a_tip_cap_on_its_wing(self) -> None:
+        data = {
+            "components": [
+                _wing("wing", {"type": "flat"}),
+                {
+                    "id": "wing-tip-cap",
+                    "type": _TIP_CAP,
+                    "attach_to": "wing",
+                    "parameters": {"geometry": {"anchor": "wing_tip", "type": "round"}},
+                },
+                {
+                    "id": "wing-winglet",
+                    "type": "org.setuav.core:winglet",
+                    "attach_to": "wing",
+                    "parameters": {"geometry": {"anchor": "wing_tip"}},
+                },
+            ]
+        }
+        self.assertTrue(upgrade_tip_caps(data))
+        caps = [c for c in data["components"] if c["type"] == _TIP_CAP]
+        self.assertEqual([c["id"] for c in caps], ["wing-winglet"])
+        self.assertEqual(caps[0]["parameters"]["geometry"]["type"], "winglet")
+
     def test_opening_an_old_project_upgrades_it_and_marks_it_modified(self) -> None:
         from plugins.geometry import AirframeDesignPlugin
 
