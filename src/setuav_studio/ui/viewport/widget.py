@@ -58,6 +58,11 @@ def _color_rgb(color: str) -> tuple[float, float, float]:
     return value.redF(), value.greenF(), value.blueF()
 
 
+def _float_bytes(values: list[float]) -> bytes:
+    """``values`` as the float32 bytes a vertex buffer takes."""
+    return array("f", values).tobytes()
+
+
 WIREFRAME = "wireframe"
 SOLID = "solid"
 SOLID_WIRE = "solid+wire"
@@ -68,6 +73,7 @@ _GL_DEPTH_TEST = 0x0B71
 _GL_LEQUAL = 0x0203
 _GL_LESS = 0x0201
 _GL_FLOAT = 0x1406
+_FLOAT_SIZE = 4
 _GL_LINES = 0x0001
 _GL_POLYGON_OFFSET_FILL = 0x8037
 _GL_TRIANGLES = 0x0004
@@ -452,8 +458,10 @@ class OpenGLViewer(QOpenGLWidget):
         # Primitives are immutable, so equal primitives give equal vertices: a
         # selection, a hover or an edit of another component reuses the
         # tessellated model instead of rebuilding it.
+        # The vertices are kept as the float32 bytes the buffers take, so an
+        # upload only joins them.
         self._mesh_cache: dict[
-            tuple[str, str], tuple[tuple[VisualPrimitive, ...], Hashable, list[float]]
+            tuple[str, str], tuple[tuple[VisualPrimitive, ...], Hashable, bytes]
         ] = {}
         self._grid_z: float | None = None
         self._show_solid = True
@@ -817,7 +825,7 @@ class OpenGLViewer(QOpenGLWidget):
         projection = QMatrix4x4()
         projection.ortho(-1.0, 1.0, -1.0, 1.0, -1.0, 1.0)
 
-        count = self._allocate(self._axis_vbo, vertices, 6)
+        count = self._allocate(self._axis_vbo, _float_bytes(vertices), 6)
         program = gl.wire.program
         program.bind()
         program.setUniformValue(gl.wire.mvp, projection)
@@ -1143,26 +1151,27 @@ class OpenGLViewer(QOpenGLWidget):
         primitives: list[VisualPrimitive],
         params: Hashable,
         build: Callable[[], list[float]],
-    ) -> list[float]:
-        """The vertices of ``primitives`` for ``kind``, built once per content and parameters."""
+    ) -> bytes:
+        """The vertices of ``primitives`` for ``kind`` as float32 bytes, built
+        once per content and parameters."""
         source = tuple(primitives)
         cached = self._mesh_cache.get((kind, obj_id))
         if cached is not None and cached[0] == source and cached[1] == params:
             return cached[2]
-        values = build()
+        values = _float_bytes(build())
         self._mesh_cache[(kind, obj_id)] = (source, params, values)
         return values
 
-    def _build_highlight_vertices(self) -> list[float]:
+    def _build_highlight_vertices(self) -> list[bytes]:
         from setuav_studio.ui.style.theme import chart_color, tokens
 
         tok = tokens()
-        highlight_values: list[float] = []
+        highlight_values: list[bytes] = []
         if self._selected_component_id and self._scene_objects:
             sel_color = _color_rgb(chart_color("orange"))
             for obj_id, obj in self._scene_objects.items():
                 if obj.component_id == self._selected_component_id:
-                    highlight_values.extend(
+                    highlight_values.append(
                         self._object_vertices(
                             "highlight",
                             obj_id,
@@ -1186,7 +1195,7 @@ class OpenGLViewer(QOpenGLWidget):
             hov_color = _color_rgb(tok["text"])
             for obj_id, obj in self._scene_objects.items():
                 if obj.component_id == hovered:
-                    highlight_values.extend(
+                    highlight_values.append(
                         self._object_vertices(
                             "hover",
                             obj_id,
@@ -1235,17 +1244,19 @@ class OpenGLViewer(QOpenGLWidget):
         envelope_values = build_envelope_wire_vertices(
             self._scene_objects, self._selected_envelope_component_id, envelope_color
         )
-        self._grid_count = self._allocate(self._grid_vbo, grid_values, 6)
-        self._highlight_count = self._allocate(self._highlight_vbo, highlight_values, 6)
-        self._section_ring_count = self._allocate(self._section_ring_vbo, ring_values, 6)
-        self._envelope_count = self._allocate(self._envelope_vbo, envelope_values, 6)
+        self._grid_count = self._allocate(self._grid_vbo, _float_bytes(grid_values), 6)
+        self._highlight_count = self._allocate(self._highlight_vbo, b"".join(highlight_values), 6)
+        self._section_ring_count = self._allocate(
+            self._section_ring_vbo, _float_bytes(ring_values), 6
+        )
+        self._envelope_count = self._allocate(self._envelope_vbo, _float_bytes(envelope_values), 6)
 
         # Collect and build primitive meshes from SceneObjects and overlay layers
         has_selection = bool(self._selected_component_id)
 
-        primitive_solid_values: list[float] = []
-        primitive_wire_values: list[float] = []
-        scene_primitives: list[VisualPrimitive] = []
+        primitive_solid_values: list[bytes] = []
+        primitive_wire_values: list[bytes] = []
+        primitive_annotation_values: list[bytes] = []
 
         if self._scene_objects:
             for obj_id, obj in self._scene_objects.items():
@@ -1261,7 +1272,7 @@ class OpenGLViewer(QOpenGLWidget):
                     and obj.component_id == self._hovered_component_id
                 )
                 body_color = self._body_color(obj.component_id)
-                primitive_solid_values.extend(
+                primitive_solid_values.append(
                     self._object_vertices(
                         "solid",
                         obj_id,
@@ -1277,9 +1288,7 @@ class OpenGLViewer(QOpenGLWidget):
                 if is_sel or is_hov:
                     continue
 
-                scene_primitives.extend(prims)
-
-                primitive_wire_values.extend(
+                primitive_wire_values.append(
                     self._object_vertices(
                         "wire",
                         obj_id,
@@ -1293,11 +1302,21 @@ class OpenGLViewer(QOpenGLWidget):
                         ),
                     )
                 )
+                primitive_annotation_values.append(
+                    self._object_vertices(
+                        "annotation",
+                        obj_id,
+                        prims,
+                        self._face_style,
+                        lambda prims=prims: build_primitive_annotation_vertices(
+                            prims, face_style=self._face_style
+                        ),
+                    )
+                )
 
-        on_top_values: list[float] = []
-        overlay_annotation_values: list[float] = []
+        on_top_values: list[bytes] = []
         for overlay_id, prims in self._overlays.items():
-            primitive_solid_values.extend(
+            primitive_solid_values.append(
                 self._object_vertices(
                     "overlay_solid",
                     overlay_id,
@@ -1326,35 +1345,29 @@ class OpenGLViewer(QOpenGLWidget):
                     prims, face_style=self._face_style
                 ),
             )
-            primitive_wire_values.extend(wire)
-            overlay_annotation_values.extend(annotation)
+            primitive_wire_values.append(wire)
+            primitive_annotation_values.append(annotation)
             if overlay_id in self._on_top_overlays:
-                on_top_values.extend(annotation)
-                on_top_values.extend(wire)
-
-        primitive_annotation_values = (
-            build_primitive_annotation_vertices(scene_primitives, face_style=self._face_style)
-            + overlay_annotation_values
-        )
+                on_top_values.extend((annotation, wire))
 
         self._primitive_solid_count = self._allocate(
-            self._primitive_solid_vbo, primitive_solid_values, 9
+            self._primitive_solid_vbo, b"".join(primitive_solid_values), 9
         )
         self._primitive_wire_count = self._allocate(
-            self._primitive_wire_vbo, primitive_wire_values, 6
+            self._primitive_wire_vbo, b"".join(primitive_wire_values), 6
         )
         self._primitive_annotation_count = self._allocate(
-            self._primitive_annotation_vbo, primitive_annotation_values, 6
+            self._primitive_annotation_vbo, b"".join(primitive_annotation_values), 6
         )
-        self._on_top_count = self._allocate(self._on_top_vbo, on_top_values, 6)
+        self._on_top_count = self._allocate(self._on_top_vbo, b"".join(on_top_values), 6)
 
     @staticmethod
-    def _allocate(buffer: QOpenGLBuffer, values: list[float], stride: int) -> int:
-        data = array("f", values)
+    def _allocate(buffer: QOpenGLBuffer, data: bytes, stride: int) -> int:
+        """Fill ``buffer`` with float32 ``data``; the number of vertices."""
         buffer.bind()
-        buffer.allocate(data.tobytes(), len(data) * data.itemsize)
+        buffer.allocate(data, len(data))
         buffer.release()
-        return len(data) // stride
+        return len(data) // (_FLOAT_SIZE * stride)
 
     def _create_program(
         self,
