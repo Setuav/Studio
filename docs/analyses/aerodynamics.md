@@ -20,7 +20,7 @@ tool under **Tools → Aerodynamics → Airfoil Analysis…**.
    Properties panel. **View Plot**, **View Table**, and **Export All** open or
    save the tables and plots.
 
-See [Interface](../user-guide/interface.md) for the panels and the Result
+See [Interface](../user-guide/interface.md) for the panels and the view
 area.
 
 The project needs at least one lifting surface. Otherwise the analysis stops

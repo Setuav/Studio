@@ -319,6 +319,8 @@ class PanelContribution:
     @param factory Zero-argument widget factory.
     @param area Initial Qt dock area.
     @param icon Optional icon name, file path, or ``QIcon``.
+    @param central Open as a tab of the window's central view area, beside the
+        open tables and plots, instead of as a dock; ``area`` is then unused.
     """
 
     id: str
@@ -327,6 +329,7 @@ class PanelContribution:
     area: Qt.DockWidgetArea = Qt.DockWidgetArea.LeftDockWidgetArea
     icon: IconSource = None
     default_visible: bool = True
+    central: bool = False
 
 
 @dataclass(frozen=True)

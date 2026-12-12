@@ -2,8 +2,8 @@
 
 Setuav Studio uses a single window. The toolbar adds model parts and
 analyses, the Project Explorer lists everything in the project, the Properties
-panel edits the selected item, and the center area shows the 3D Viewer or an
-analysis result.
+panel edits the selected item, and the center area shows the 3D Viewer and the
+open analysis tables and plots as tabs.
 
 ![Setuav Studio with a vehicle in the 3D Viewer](images/design.png)
 
@@ -43,6 +43,13 @@ Components with several groups of settings show them in tabs or sections.
 Selecting **Vehicle** shows the component count, total mass, and center of
 gravity.
 
+## View area
+
+The center of the window holds the 3D Viewer and every open table and plot,
+each in its own tab. Selecting a table or plot opens its tab; if it is already
+open, its tab comes forward. The current tab shows a close button. **View → 3D
+Viewer** closes the 3D Viewer and opens it again.
+
 ## 3D Viewer
 
 Drag with the left button to orbit, the middle button to pan, and the right
@@ -65,7 +72,7 @@ button of the 3D Viewer draws every part in one color.
 
 The **Analysis** group of the toolbar adds analyses, which appear under
 **Analyses** in the Project Explorer; **Run Analysis** runs the current one.
-Their tables and plots open in the Result area. See
+Their tables and plots open as tabs of the view area. See
 [Analyses](../analyses/index.md).
 
 ## Settings and shortcuts

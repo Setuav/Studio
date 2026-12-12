@@ -182,12 +182,10 @@ class ActionManager:
     def populate_view_menu(self) -> None:
         self.view_menu.clear()
 
-        panels = self._window._panels
-        for cid, (_panel_contrib, dock) in panels.items():
+        for cid in (*self._window._view_panels, *self._window._panels):
             action = self.panel_actions.get(cid)
             if action is not None:
-                action.setChecked(dock.isVisible())
-                self.update_panel_action_icon(cid)
+                self.sync_panel_action(cid)
                 self.view_menu.addAction(action)
 
         self.view_menu.addSeparator()
@@ -231,12 +229,16 @@ class ActionManager:
             action.setIcon(get_icon("fa6s.square-check" if action.isChecked() else "fa6s.square"))
 
     def sync_panel_action(self, panel_id: str) -> None:
-        entry = self._window._panels.get(panel_id)
         action = self.panel_actions.get(panel_id)
-        if entry is None or action is None or not shiboken6.isValid(action):
+        if action is None or not shiboken6.isValid(action):
             return
-        _, dock = entry
-        action.setChecked(dock.isVisible())
+        if panel_id in self._window._view_panels:
+            shown = self._window.view_area.has_view(panel_id)
+        elif panel_id in self._window._panels:
+            shown = self._window._panels[panel_id][1].isVisible()
+        else:
+            return
+        action.setChecked(shown)
         self.update_panel_action_icon(panel_id)
 
     def update_actions(self) -> None:

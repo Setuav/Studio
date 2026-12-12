@@ -6,7 +6,6 @@ from PySide6.QtCore import QPoint
 from PySide6.QtGui import QColor, QIcon
 from PySide6.QtWidgets import QColorDialog, QMenu, QTreeWidgetItem
 
-from setuav_studio.api.events import StudioEvents
 from setuav_studio.ui.style.icons import get_icon
 
 if TYPE_CHECKING:
@@ -271,17 +270,11 @@ class ProjectExplorerContextMenu:
         elem = element or self._tree._element_map.get(item)
         menu = QMenu(self._tree)
         open_all_act = menu.addAction(get_icon("fa6s.chart-line"), "Open All Plots")
-        add_to_view_act = menu.addAction(get_icon("fa6s.table-columns"), "Add to View")
         add_plot_act = menu.addAction(get_icon("fa6s.chart-line"), "Add Plot…")
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_all_act:
             if elem:
                 self._api.set_selection(elem)
-                self._api.show_panel("studio:result")
-        elif chosen is add_to_view_act:
-            if elem:
-                self._api.publish(str(StudioEvents.ANALYSIS_ADD_TO_VIEW), elem)
-                self._api.show_panel("studio:result")
         elif chosen is add_plot_act:
             self._ops.add_plot_action(elem)
 
@@ -294,17 +287,11 @@ class ProjectExplorerContextMenu:
         elem = element or self._tree._element_map.get(item)
         menu = QMenu(self._tree)
         open_all_act = menu.addAction(get_icon("fa6s.table"), "Open All Tables")
-        add_to_view_act = menu.addAction(get_icon("fa6s.table-columns"), "Add to View")
         add_plot_act = menu.addAction(get_icon("fa6s.chart-line"), "Add Plot…")
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_all_act:
             if elem:
                 self._api.set_selection(elem)
-                self._api.show_panel("studio:result")
-        elif chosen is add_to_view_act:
-            if elem:
-                self._api.publish(str(StudioEvents.ANALYSIS_ADD_TO_VIEW), elem)
-                self._api.show_panel("studio:result")
         elif chosen is add_plot_act:
             self._ops.add_plot_action(elem)
 
@@ -316,15 +303,10 @@ class ProjectExplorerContextMenu:
     ) -> None:
         menu = QMenu(self._tree)
         open_act = menu.addAction(get_icon("fa6s.table-cells"), "Open Table")
-        add_to_view_act = menu.addAction(get_icon("fa6s.table-columns"), "Add to View")
         add_plot_act = menu.addAction(get_icon("fa6s.chart-line"), "Add Plot…")
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_act:
             self._api.set_selection(element)
-            self._api.show_panel("studio:result")
-        elif chosen is add_to_view_act:
-            self._api.publish(str(StudioEvents.ANALYSIS_ADD_TO_VIEW), element)
-            self._api.show_panel("studio:result")
         elif chosen is add_plot_act:
             self._ops.add_plot_action(element)
 
@@ -336,14 +318,9 @@ class ProjectExplorerContextMenu:
     ) -> None:
         menu = QMenu(self._tree)
         open_act = menu.addAction(get_icon("fa6s.chart-simple"), "Open Chart")
-        add_to_view_act = menu.addAction(get_icon("fa6s.table-columns"), "Add to View")
         del_act = menu.addAction(get_icon("remove"), "Delete Plot")
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_act:
             self._api.set_selection(element)
-            self._api.show_panel("studio:result")
-        elif chosen is add_to_view_act:
-            self._api.publish(str(StudioEvents.ANALYSIS_ADD_TO_VIEW), element)
-            self._api.show_panel("studio:result")
         elif chosen is del_act:
             self._ops.delete_plot_action(element)

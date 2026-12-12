@@ -81,8 +81,9 @@ class TestWorkbenchAndTools(unittest.TestCase):
         self.addCleanup(win.close)
         win.layout_manager.apply_default_layout()
         docks = [
-            win.layout_manager.dock(panel_id)
-            for panel_id in ("studio:project-explorer", "studio:viewer-3d", "studio:properties")
+            win.layout_manager.dock("studio:project-explorer"),
+            win.view_area,
+            win.layout_manager.dock("studio:properties"),
         ]
         win.resize(1400, 900)
         win.show()
@@ -98,6 +99,30 @@ class TestWorkbenchAndTools(unittest.TestCase):
                 self.assertLessEqual(left - right, 8)
             self.assertGreaterEqual(spans[-1][1], win.width() - 1)
 
+    def test_the_3d_viewer_is_a_tab_of_the_view_area_with_no_result_panel(self) -> None:
+        api = StudioAPI()
+        win = MainWindow(api)
+        self.addCleanup(win.close)
+        self.assertIs(win.centralWidget(), win.view_area)
+        self.assertEqual(win.view_area.view_keys(), ["studio:viewer-3d"])
+        self.assertIsNone(win.layout_manager.dock("studio:viewer-3d"))
+        self.assertIsNone(win.layout_manager.dock("studio:result"))
+
+        # View → 3D Viewer closes the tab and opens it again, as the first tab.
+        action = win.action_manager.panel_actions["studio:viewer-3d"]
+        self.assertTrue(action.isChecked())
+        win.view_area.add_view("other", "Other", QLabel("other"))
+        action.setChecked(False)
+        self.assertEqual(win.view_area.view_keys(), ["other"])
+        action.setChecked(True)
+        self.assertEqual(win.view_area.view_keys(), ["studio:viewer-3d", "other"])
+
+        # Closing its tab unchecks the menu entry.
+        win.view_area.tabCloseRequested.emit(0)
+        self.assertFalse(action.isChecked())
+        api.show_panel("studio:viewer-3d")
+        self.assertTrue(action.isChecked())
+
     def test_fullscreen_roundtrip_preserves_restored_dock_layout(self) -> None:
         from PySide6.QtCore import Qt
 
@@ -112,7 +137,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
             get_qapp().processEvents()
 
         tree = win.layout_manager.dock("studio:project-explorer")
-        view = win.layout_manager.dock("studio:viewer-3d")
+        view = win.view_area
         prop = win.layout_manager.dock("studio:properties")
         assert tree is not None and view is not None and prop is not None
         before_tops = (tree.geometry().top(), view.geometry().top(), prop.geometry().top())

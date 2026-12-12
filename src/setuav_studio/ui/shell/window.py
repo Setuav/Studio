@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import PanelContribution, StudioEvents
+from setuav_studio.ui.panels.results import ResultViews
 from setuav_studio.ui.style import carbon
 
 from .actions import ActionManager
@@ -26,6 +27,7 @@ from .project_controller import ProjectController
 from .status_bar import StatusBarManager
 from .title_bar import TitleBar
 from .toolbar_manager import ToolbarManager
+from .view_area import ViewArea
 
 if TYPE_CHECKING:
     from setuav_studio.api import (
@@ -51,6 +53,8 @@ class MainWindow(QMainWindow):
         self._api = api
         self._host = api._host
         self._panels: dict[str, tuple[PanelContribution, QDockWidget]] = {}
+        # Panels shown as tabs of the view area, such as the 3D Viewer.
+        self._view_panels: dict[str, tuple[PanelContribution, QWidget]] = {}
         self._normal_geometry: QByteArray | None = None
         self._normal_dock_state: QByteArray | None = None
         self._was_maximized: bool = False
@@ -79,12 +83,12 @@ class MainWindow(QMainWindow):
         self._dock_title_sync = QTimer(self)
         self._dock_title_sync.setSingleShot(True)
         self._dock_title_sync.timeout.connect(self.sync_dock_title_bars)
-        # Every panel is a dock widget. The central widget stays hidden so the docks
-        # share the whole window instead of leaving an empty gap between them.
-        central_anchor = QWidget(self)
-        central_anchor.setObjectName("studio.central-anchor")
-        self.setCentralWidget(central_anchor)
-        central_anchor.hide()
+        # The center holds the 3D Viewer and the open tables and plots as tabs;
+        # the other panels dock around it.
+        self.view_area = ViewArea(self)
+        self.view_area.view_closed.connect(self._on_view_closed)
+        self.setCentralWidget(self.view_area)
+        self.result_views = ResultViews(api, self.view_area)
 
         # Initialize sub-managers
         self.project_controller = ProjectController(self, api)
@@ -136,6 +140,9 @@ class MainWindow(QMainWindow):
                 contribution.id,
             )
             return
+        if contribution.central:
+            self._register_view_panel(contribution)
+            return
         dock = QDockWidget(contribution.title, self)
         dock.setFont(QApplication.font())
         dock.setObjectName(contribution.id)
@@ -164,7 +171,61 @@ class MainWindow(QMainWindow):
 
         self.action_manager.update_view_menu()
 
+    def _register_view_panel(self, contribution: PanelContribution) -> None:
+        if contribution.id in self._view_panels:
+            logger.info(
+                "Panel '%s' already registered, skipping duplicate contribution.",
+                contribution.id,
+            )
+            return
+        widget = contribution.factory()
+        widget.setParent(self.view_area)
+        self._view_panels[contribution.id] = (contribution, widget)
+        if contribution.default_visible:
+            self.open_view_panel(contribution.id)
+        else:
+            widget.hide()
+
+        action = QAction(contribution.title, self)
+        action.setCheckable(True)
+        action.setChecked(self.view_area.has_view(contribution.id))
+        action.toggled.connect(
+            lambda checked, pid=contribution.id: self._set_view_panel_open(pid, checked)
+        )
+        self.action_manager.panel_actions[contribution.id] = action
+        self.action_manager.update_panel_action_icon(contribution.id)
+        self.action_manager.update_view_menu()
+
+    def open_view_panel(self, panel_id: str) -> None:
+        """Open a view-area panel in the first tab, or bring its tab forward."""
+        entry = self._view_panels.get(panel_id)
+        if entry is None or self.view_area.show_view(panel_id):
+            return
+        contribution, widget = entry
+        self.view_area.add_view(panel_id, contribution.title, widget, index=0)
+        self.action_manager.sync_panel_action(panel_id)
+
+    def _set_view_panel_open(self, panel_id: str, open_: bool) -> None:
+        if open_:
+            self.open_view_panel(panel_id)
+        else:
+            self.view_area.close_view(panel_id)
+        self.action_manager.update_panel_action_icon(panel_id)
+
+    def _on_view_closed(self, key: str, _widget: object) -> None:
+        if key in self._view_panels:
+            self.action_manager.sync_panel_action(key)
+
     def _unregister_panel(self, panel_id: str) -> None:
+        view_entry = self._view_panels.pop(panel_id, None)
+        if view_entry is not None:
+            self.view_area.close_view(panel_id)
+            view_entry[1].deleteLater()
+            action = self.action_manager.panel_actions.pop(panel_id, None)
+            if action is not None:
+                action.deleteLater()
+            self.action_manager.update_view_menu()
+            return
         entry = self._panels.pop(panel_id, None)
         if entry is None:
             return
@@ -177,6 +238,9 @@ class MainWindow(QMainWindow):
         self.action_manager.update_view_menu()
 
     def _show_panel_by_id(self, panel_id: str) -> None:
+        if panel_id in self._view_panels:
+            self.open_view_panel(panel_id)
+            return
         dock = self.layout_manager.dock(panel_id)
         if dock is not None:
             dock.show()

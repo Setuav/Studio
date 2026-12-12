@@ -25,8 +25,9 @@ from setuav_studio.ui.editor.solver_config import SolverConfigPropertyEditor
 from setuav_studio.ui.panels.results import (
     AnalysisChartPanel,
     AnalysisTablePanel,
-    ResultPanel,
+    ResultViews,
 )
+from setuav_studio.ui.shell.view_area import ViewArea
 from tests._common import get_qapp
 
 
@@ -489,15 +490,28 @@ def test_result_panel_and_child_views() -> None:
         ],
     )
 
-    # 1. ResultPanel
-    panel = ResultPanel(studio_api)
+    # 1. ResultViews: each table and plot in its own tab, opened once.
+    area = ViewArea()
+    views = ResultViews(studio_api, area)
     tbl = result.tables["summary_tbl"]
     plt = result.plots["curve"]
-    panel.show_table(result, tbl)
-    assert len(panel._panes) == 1
+    table_key = f"table:{result.id}:summary_tbl"
+    plot_key = f"plot:{result.id}:curve"
+    views.show_table(result, tbl)
+    assert views.keys == [table_key]
 
-    panel.show_plot(result, plt, tbl, mode="add")
-    assert len(panel._panes) == 2
+    views.show_plot(result, plt, tbl)
+    assert views.keys == [table_key, plot_key]
+    views.show_table(result, tbl)
+    assert views.keys == [table_key, plot_key]
+    assert area.currentWidget() is area.view(table_key)
+
+    # Closing a tab disposes of its view.
+    views.close_view(plot_key)
+    assert views.keys == [table_key]
+    views.clear_all()
+    assert area.count() == 0
+    area.deleteLater()
 
     # 2. AnalysisTablePanel
     table_panel = AnalysisTablePanel(studio_api)
@@ -756,8 +770,16 @@ def test_analysis_plot_edits_are_undoable() -> None:
         plots={"polar": plot},
     )
     project.add_solver_result(result)
-    panel = ResultPanel(api)
+    area = ViewArea()
+    panel = ResultViews(api, area)
     panel.show_plot(result, plot, table)
+    key = f"plot:{result.id}:polar"
+
+    def tab_title() -> str:
+        view = area.view(key)
+        assert view is not None
+        return area.tabText(area.indexOf(view))
+
     editor = AnalysisPlotPropertyEditor(
         api, {"kind": "analysis_plot", "result_id": result.id, "plot_id": "polar"}
     )
@@ -790,15 +812,15 @@ def test_analysis_plot_edits_are_undoable() -> None:
         api.undo()
         assert stored().title == "Polar"
         assert editor._property_text(editor.details_table, 0) == "Polar"
-        assert panel._panes[f"plot:{result.id}:polar"].windowTitle() == "Polar"
+        assert tab_title() == "Polar"
         assert not api._host.undo_stack.canUndo()
 
         api.redo()
         assert stored().title == "Renamed"
-        assert panel._panes[f"plot:{result.id}:polar"].windowTitle() == "Renamed"
+        assert tab_title() == "Renamed"
     finally:
         editor.deleteLater()
-        panel.deleteLater()
+        area.deleteLater()
 
 
 def test_chart_panel_reload_syncs_x_combo_and_units() -> None:

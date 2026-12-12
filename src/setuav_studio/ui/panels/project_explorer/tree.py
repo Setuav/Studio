@@ -313,13 +313,6 @@ class ProjectExplorer(QTreeWidget):
             kind = element.get("kind")
             if kind == "analysis_config":
                 self._api.set_current_solver_config(str(element["config_id"]))
-            elif kind in (
-                "analysis_table",
-                "analysis_plot",
-                "analysis_plots_group",
-                "analysis_tables_group",
-            ):
-                self._api.show_panel("studio:result")
         self._api.set_selection(element)
 
     def _sync_selection(self, selection: object | None) -> None:
