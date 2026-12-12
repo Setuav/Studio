@@ -33,7 +33,11 @@ The last segment cannot be deleted.
 ## Sections
 
 Select a segment to list its sections. The **Sections** table shows each
-section's number, **Profile** type, **X** position, and **Size**.
+section's number, **Profile** type, **X** position, **Width** (along Y) and
+**Height** (along Z), with the length unit in the column headers. A circle's
+width and height are its diameter, a trapezoid's width is its wider edge and a
+polygon's are those of its vertices; a point shows **—**. A pod's **Sections**
+table has the same columns.
 
 The buttons under the table add a section after the selected one, duplicate,
 move up, move down, and delete the selected section.

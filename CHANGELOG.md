@@ -50,6 +50,10 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   table, where two of Span, Tip Chord, Area, Taper Ratio and Aspect Ratio are
   drivers (formulas included), its Sweep, Dihedral and Twist, and its tip
   airfoil, plus the root airfoil on section 1.
+- The fuselage and pod **Sections** tables show **#**, **Profile**, **X**,
+  **Width** and **Height** columns, with the length unit in the headers,
+  instead of a combined size such as "94.7 × 98.6 mm". A point profile shows
+  "—" and profile names are capitalized ("Super Ellipse").
 - The **Winglet** component is now a **Tip Cap**, whose **Shape** in General
   is Round, Sharp, Raked or Winglet. Add it from a lifting surface's
   right-click menu (**Add Tip Cap**); a surface without one ends flat. Projects

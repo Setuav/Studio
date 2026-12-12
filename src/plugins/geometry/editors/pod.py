@@ -47,7 +47,9 @@ from .fuselage.profile_editor import (
     POINT_END_CONDITION_OPTIONS,
     PROFILE_FIELDS,
     SUPER_ELLIPSE_EXPONENT_KEYS,
-    format_profile_size,
+    section_list_headers,
+    section_list_item,
+    section_list_row,
 )
 
 _POD_TYPE = "org.setuav.core:pod"
@@ -178,7 +180,7 @@ class PodEditor(PropertyTableMixin, QWidget):
     def _create_sections_section(self) -> None:
         layout = self._create_section("Sections", "mdi6.vector-polygon")
 
-        self.sections_table = self._table(["#", "Profile", "X", "Size"])
+        self.sections_table = self._table(section_list_headers())
         self.sections_table.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.ResizeToContents
         )
@@ -328,43 +330,20 @@ class PodEditor(PropertyTableMixin, QWidget):
         )
 
     def _populate_sections(self) -> None:
-        um = get_unit_manager()
         sections = self._sections()
+        self.sections_table.setHorizontalHeaderLabels(section_list_headers())
         self.sections_table.setRowCount(len(sections))
         for row, sec in enumerate(sections):
-            raw_profile = sec.get("profile")
-            profile: dict[str, Any] = raw_profile if isinstance(raw_profile, dict) else {}
-            raw_position = sec.get("position")
-            position: dict[str, Any] = raw_position if isinstance(raw_position, dict) else {}
-            x_val = float(position.get("x") or 0.0)
-            row_vals = (
-                str(row + 1),
-                str(profile.get("type") or ""),
-                um.format_value(x_val, "length", 1),
-                format_profile_size(profile),
-            )
-            for col, text in enumerate(row_vals):
-                self.sections_table.setItem(row, col, QTableWidgetItem(text))
+            for col, text in enumerate(section_list_row(row, sec)):
+                self.sections_table.setItem(row, col, section_list_item(col, text))
         self._fit_table_height(self.sections_table, len(sections))
 
     def _refresh_section_row(self) -> None:
         sec = self._current_section()
         if sec is None or self._section_index < 0:
             return
-        um = get_unit_manager()
-        raw_profile = sec.get("profile")
-        profile: dict[str, Any] = raw_profile if isinstance(raw_profile, dict) else {}
-        raw_position = sec.get("position")
-        position: dict[str, Any] = raw_position if isinstance(raw_position, dict) else {}
-        x_val = float(position.get("x") or 0.0)
-        row_vals = (
-            str(self._section_index + 1),
-            str(profile.get("type") or ""),
-            um.format_value(x_val, "length", 1),
-            format_profile_size(profile),
-        )
-        for col, text in enumerate(row_vals):
-            self.sections_table.setItem(self._section_index, col, QTableWidgetItem(text))
+        for col, text in enumerate(section_list_row(self._section_index, sec)):
+            self.sections_table.setItem(self._section_index, col, section_list_item(col, text))
 
     def _load_section(self, index: int) -> None:
         sections = self._sections()

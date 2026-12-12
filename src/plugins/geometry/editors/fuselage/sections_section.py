@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QTableWidget,
-    QTableWidgetItem,
 )
 
 from setuav_studio.model.expression import get_expression, set_expression
@@ -31,7 +30,9 @@ from .profile_editor import (
     POINT_END_CONDITION_OPTIONS,
     PROFILE_FIELDS,
     SUPER_ELLIPSE_EXPONENT_KEYS,
-    format_profile_size,
+    section_list_headers,
+    section_list_item,
+    section_list_row,
 )
 
 
@@ -41,7 +42,7 @@ class SectionsSectionMixin(FuselageEditorHost):
     def _create_sections_section(self) -> None:
         layout = self._create_section("Sections", "mdi6.vector-polygon")
 
-        self.sections_table = self._table(["#", "Profile", "X", "Size"])
+        self.sections_table = self._table(section_list_headers())
         self.sections_table.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.ResizeToContents
         )
@@ -107,28 +108,12 @@ class SectionsSectionMixin(FuselageEditorHost):
         properties_layout.addWidget(self.vertices_table)
 
     def _populate_sections(self) -> None:
-        from setuav_studio.units import get_unit_manager
-
-        um = get_unit_manager()
         sections = self._sections()
+        self.sections_table.setHorizontalHeaderLabels(section_list_headers())
         self.sections_table.setRowCount(len(sections))
         for row, section in enumerate(sections):
-            profile = section.get("profile")
-            if not isinstance(profile, dict):
-                profile = {}
-            position = section.get("position")
-            if not isinstance(position, dict):
-                position = {}
-            x_raw = float(position.get("x") or 0.0)
-            disp_x_str = um.format_value(x_raw, "length", 1)
-            values = (
-                str(row + 1),
-                str(profile.get("type") or ""),
-                disp_x_str,
-                self._profile_size(profile),
-            )
-            for column, value in enumerate(values):
-                self.sections_table.setItem(row, column, QTableWidgetItem(value))
+            for column, text in enumerate(section_list_row(row, section)):
+                self.sections_table.setItem(row, column, section_list_item(column, text))
         self._fit_table_height(self.sections_table, len(sections))
 
     def _load_section(self, index: int) -> None:
@@ -860,29 +845,11 @@ class SectionsSectionMixin(FuselageEditorHost):
         section = self._current_section()
         if section is None:
             return
-        from setuav_studio.units import get_unit_manager
-
-        um = get_unit_manager()
-        position = section.get("position")
-        if not isinstance(position, dict):
-            position = {}
-        profile = section.get("profile")
-        if not isinstance(profile, dict):
-            profile = {}
         row = self._section_index
         if not hasattr(self, "sections_table") or row < 0 or row >= self.sections_table.rowCount():
             return
-        x_raw = float(position.get("x") or 0.0)
-        disp_x_str = um.format_value(x_raw, "length", 1)
-        item1 = self.sections_table.item(row, 1)
-        if item1 is not None:
-            item1.setText(str(profile.get("type") or ""))
-        item2 = self.sections_table.item(row, 2)
-        if item2 is not None:
-            item2.setText(disp_x_str)
-        item3 = self.sections_table.item(row, 3)
-        if item3 is not None:
-            item3.setText(self._profile_size(profile))
+        for column, text in enumerate(section_list_row(row, section)):
+            self.sections_table.setItem(row, column, section_list_item(column, text))
 
     def _sections(self) -> list[dict[str, Any]]:
         segment = self._current_segment()
@@ -899,10 +866,6 @@ class SectionsSectionMixin(FuselageEditorHost):
         if 0 <= self._section_index < len(sections):
             return sections[self._section_index]
         return None
-
-    @staticmethod
-    def _profile_size(profile: dict[str, Any]) -> str:
-        return format_profile_size(profile)
 
     @staticmethod
     def _default_profile(profile_type: str) -> dict[str, Any]:
