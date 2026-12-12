@@ -188,21 +188,21 @@ class TestWorkbenchAndTools(unittest.TestCase):
         self.assertEqual(win.status_manager.status_label.text(), "")
 
     def test_progress_bar_shows_and_hides(self) -> None:
-        from PySide6.QtWidgets import QProgressBar
+        from setuav_studio.ui.widget.progress import ProgressBar
 
         api = StudioAPI()
         win = MainWindow(api)
         get_qapp().processEvents()
 
         bar = win.status_manager.progress_bar
-        self.assertIsInstance(bar, QProgressBar)
+        self.assertIsInstance(bar, ProgressBar)
         self.assertTrue(bar.isHidden())
 
         api.report_progress(2, 10, "Analyzing")
         self.assertFalse(bar.isHidden())
         self.assertEqual(bar.maximum(), 10)
         self.assertEqual(bar.value(), 2)
-        self.assertIn("Analyzing", bar.text())
+        self.assertEqual(bar.label(), "Analyzing 20%")
 
         api.report_progress(10, 10, "Analyzing")
         self.assertTrue(bar.isHidden())

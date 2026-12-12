@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QProgressBar,
     QSizePolicy,
     QStatusBar,
     QToolButton,
@@ -21,6 +20,7 @@ from setuav_studio.ui.dialog.log import install_log_buffer
 from setuav_studio.ui.dialog.problems import Problem, ProblemsDialog
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import status_color
+from setuav_studio.ui.widget.progress import ProgressBar
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -188,12 +188,10 @@ class StatusBarManager:
         status_bar.addWidget(self.status_label, 1)
 
         # 2. Right side permanent widgets: Progress, Cancel, Command Palette, Tasks, and Log rightmost
-        self.progress_bar = QProgressBar(self._window)
+        # Carbon's inline progress bar: the task's label, then a small track.
+        self.progress_bar = ProgressBar(inline=True, size="small", parent=self._window)
         self.progress_bar.setObjectName("studioStatusProgress")
         self.progress_bar.setFixedWidth(260)
-        self.progress_bar.setFixedHeight(18)
-        self.progress_bar.setTextVisible(True)
-        self.progress_bar.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.progress_bar.hide()
         status_bar.addPermanentWidget(self.progress_bar)
 
@@ -299,7 +297,8 @@ class StatusBarManager:
             return
         self.progress_bar.setRange(0, total)
         self.progress_bar.setValue(completed)
-        self.progress_bar.setFormat(f"{label} %p%" if label else "%p%")
+        percent = f"{round(100 * completed / total)}%"
+        self.progress_bar.setLabel(f"{label} {percent}" if label else percent)
         self.progress_bar.show()
 
     def clear_status_message(self) -> None:

@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QMessageBox,
-    QProgressBar,
     QPushButton,
     QSpinBox,
     QSplitter,
@@ -44,6 +43,7 @@ from setuav_studio.api import StudioAPI
 from setuav_studio.ui.style.theme import chart_color, set_text_style
 from setuav_studio.ui.widget import StudioChartWidget
 from setuav_studio.ui.widget.button import set_button_role, set_native_button
+from setuav_studio.ui.widget.progress import ProgressBar
 from setuav_studio.ui.widget.spinbox import NumericSpinBox
 from setuav_studio.ui.widget.window_frame import apply_window_frame, set_dialog_body
 
@@ -277,7 +277,7 @@ class AirfoilAnalysisToolWindow(QDialog):
         self.run_button.clicked.connect(self._run_analysis)
         controls_layout.addWidget(self.run_button)
 
-        self.progress = QProgressBar(controls)
+        self.progress = ProgressBar("Running analysis…", parent=controls)
         self.progress.setRange(0, 0)
         self.progress.setVisible(False)
         controls_layout.addWidget(self.progress)

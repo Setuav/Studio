@@ -6,13 +6,11 @@ import datetime
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QFont
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QApplication,
     QDialog,
     QHeaderView,
-    QProgressBar,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -21,10 +19,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.ui.style.carbon import LABEL_POINT_SIZE, scaled_point_size
+from setuav_studio.ui.style.carbon import PADDING
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import status_color
 from setuav_studio.ui.widget.button import set_native_button
+from setuav_studio.ui.widget.progress import ProgressBar
 from setuav_studio.ui.widget.window_frame import (
     apply_window_frame,
     set_dialog_body,
@@ -36,12 +35,21 @@ if TYPE_CHECKING:
     from setuav_studio.task.manager import TaskManager
 
 
-def _label_font() -> QFont:
-    """Carbon's label size in semibold, at the text size in effect."""
-    font = QFont(QApplication.font())
-    font.setPointSizeF(scaled_point_size(LABEL_POINT_SIZE))
-    font.setWeight(QFont.Weight.DemiBold)
-    return font
+# Carbon data tables: text cells left-aligned, numbers right-aligned, all in
+# the body text.
+_NUMBER_ALIGNMENT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+_STATUSES = {
+    "success": ("Succeeded", "success"),
+    "cancelled": ("Cancelled", "warning"),
+}
+
+
+def _status_icon(level: str) -> QIcon:
+    """The status icon Carbon shows beside a status: an error or warning
+    sign, or a check mark in the success color."""
+    if level == "success":
+        return get_icon("success", color=status_color("success"))
+    return get_icon(level)
 
 
 class TaskManagerDialog(QDialog):
@@ -142,41 +150,35 @@ class TaskManagerDialog(QDialog):
         self._active_table.setRowCount(len(active))
         for row, handle in enumerate(active):
             # 0: Name
-            name_item = QTableWidgetItem(handle.name)
-            name_item.setFont(_label_font())
-            self._active_table.setItem(row, 0, name_item)
+            self._active_table.setItem(row, 0, QTableWidgetItem(handle.name))
 
             # 1: Priority
-            prio_name = handle.priority.name
-            prio_item = QTableWidgetItem(prio_name)
-            prio_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            prio_item = QTableWidgetItem(handle.priority.name.capitalize())
             self._active_table.setItem(row, 1, prio_item)
 
-            # 2: Progress Bar
+            # 2: Progress: Carbon's inline progress bar, at the cell padding.
             prog_widget = self._active_table.cellWidget(row, 2)
-            if not isinstance(prog_widget, QProgressBar):
-                prog_widget = QProgressBar()
-                prog_widget.setFixedHeight(18)
-                prog_widget.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                prog_widget.setTextVisible(True)
+            if not isinstance(prog_widget, ProgressBar):
+                prog_widget = ProgressBar(inline=True, size="small")
+                prog_widget.setContentsMargins(PADDING, 0, PADDING, 0)
                 self._active_table.setCellWidget(row, 2, prog_widget)
 
             if handle.is_cancelled:
                 prog_widget.setRange(0, 0)
-                prog_widget.setFormat("Cancelling...")
-            elif handle.progress is not None:
+                prog_widget.setLabel("Cancelling…")
+            elif handle.progress is not None and handle.progress.total > 0:
                 prog_widget.setRange(0, handle.progress.total)
                 prog_widget.setValue(handle.progress.current)
+                percent = f"{round(100 * prog_widget.fraction())}%"
                 msg = handle.progress.message
-                prog_widget.setFormat(f"{msg} (%p%)" if msg else "%p%")
+                prog_widget.setLabel(f"{msg} {percent}" if msg else percent)
             else:
                 prog_widget.setRange(0, 0)  # indeterminate
-                prog_widget.setFormat("Running...")
+                prog_widget.setLabel("Running…")
 
             # 3: Duration
-            dur_str = f"{handle.duration_seconds:.1f}s"
-            dur_item = QTableWidgetItem(dur_str)
-            dur_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            dur_item = QTableWidgetItem(f"{handle.duration_seconds:.1f} s")
+            dur_item.setTextAlignment(_NUMBER_ALIGNMENT)
             self._active_table.setItem(row, 3, dur_item)
 
             # 4: Cancel Button
@@ -214,21 +216,14 @@ class TaskManagerDialog(QDialog):
             # 1: Name
             self._history_table.setItem(row, 1, QTableWidgetItem(handle.name))
 
-            # 2: Status with color badge
+            # 2: Status: Carbon's status icon and its text.
             st = handle.status
-            status_item = QTableWidgetItem(st.upper())
-            color_name = (
-                "success" if st == "success" else ("warning" if st == "cancelled" else "error")
-            )
-            status_item.setForeground(QBrush(QColor(status_color(color_name))))
-            status_item.setFont(_label_font())
-            status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._history_table.setItem(row, 2, status_item)
+            text, level = _STATUSES.get(st, ("Failed", "error"))
+            self._history_table.setItem(row, 2, QTableWidgetItem(_status_icon(level), text))
 
             # 3: Duration
-            dur_str = f"{handle.duration_seconds:.2f}s"
-            dur_item = QTableWidgetItem(dur_str)
-            dur_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            dur_item = QTableWidgetItem(f"{handle.duration_seconds:.2f} s")
+            dur_item.setTextAlignment(_NUMBER_ALIGNMENT)
             self._history_table.setItem(row, 3, dur_item)
 
             # 4: Details / Error
@@ -239,10 +234,7 @@ class TaskManagerDialog(QDialog):
                 detail = "Completed"
             elif st == "cancelled":
                 detail = "Cancelled by user"
-            detail_item = QTableWidgetItem(detail)
-            if handle.error:
-                detail_item.setForeground(QBrush(QColor(status_color("error"))))
-            self._history_table.setItem(row, 4, detail_item)
+            self._history_table.setItem(row, 4, QTableWidgetItem(detail))
 
 
 __all__ = ["TaskManagerDialog"]
