@@ -116,6 +116,7 @@ class CarbonStyleTests(unittest.TestCase):
         top, left, right, bottom = (QPushButton(text) for text in "ABCD")
         bar = button_bar(top, (left, right), bottom)
         self.addCleanup(bar.deleteLater)
+        self.addCleanup(bar.close)
         bar.resize(400, bar.sizeHint().height())
         bar.show()
         get_qapp().processEvents()
