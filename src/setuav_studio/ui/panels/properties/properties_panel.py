@@ -269,6 +269,7 @@ class PropertiesPanel(QWidget):
             # event-loop pass still has a pending show, which would open it as its own window.
             self._layout.removeWidget(self._current_widget)
             self._current_widget.hide()
+            self._api.release_listeners_of(self._current_widget)
             self._current_widget.deleteLater()
         if (
             self._api.current_section_selection is not None

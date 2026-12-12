@@ -26,6 +26,8 @@ from setuav_studio.ui.panels.project_explorer.tree_builder import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from setuav_studio.api import (
         ComponentTreeNodeContribution,
         ProjectTreeNodeContribution,
@@ -112,6 +114,14 @@ class ProjectExplorer(QTreeWidget):
         preserve_expansion: bool = True,
     ) -> None:
         self._builder.rebuild_project(project, preserve_expansion=preserve_expansion)
+
+    def hide_components(self, component_ids: Collection[str]) -> None:
+        """Hide the rows of components that are being deleted, until the
+        rebuild after the edit drops them."""
+        for component_id in component_ids:
+            item = self._item_map.get(component_id)
+            if item is not None:
+                item.setHidden(True)
 
     def _selected_id(self) -> str | None:
         current_selection = self._api.current_selection

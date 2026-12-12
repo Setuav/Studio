@@ -425,6 +425,22 @@ class StudioAPI:
             )
         return lambda: self.remove_project_content_listener(listener)
 
+    def release_listeners_of(self, owner: QObject) -> None:
+        """Unsubscribe the project-content listeners of ``owner`` and its
+        children, which are going away, so they stop running before Qt
+        deletes them."""
+
+        def owned(listener: Any) -> bool:
+            target = getattr(listener, "__self__", None)
+            while isinstance(target, QObject) and shiboken6.isValid(target):
+                if target is owner:
+                    return True
+                target = target.parent()
+            return False
+
+        for listener in [lst for lst in self._project_content_listeners if owned(lst)]:
+            self.remove_project_content_listener(listener)
+
     def remove_project_content_listener(
         self,
         listener: Callable[[ProjectDocument], None],
