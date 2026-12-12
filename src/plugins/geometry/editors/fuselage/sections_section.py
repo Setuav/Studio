@@ -12,13 +12,12 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
     QHeaderView,
-    QPushButton,
     QTableWidget,
     QTableWidgetItem,
 )
 
 from setuav_studio.model.expression import get_expression, set_expression
-from setuav_studio.ui.widget.button import set_native_button
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
@@ -34,7 +33,6 @@ from .profile_editor import (
     SUPER_ELLIPSE_EXPONENT_KEYS,
     format_profile_size,
 )
-from .section_dialog import FuselageSectionDialog
 
 
 class SectionsSectionMixin(FuselageEditorHost):
@@ -44,18 +42,15 @@ class SectionsSectionMixin(FuselageEditorHost):
         layout = self._create_section("Sections", "mdi6.vector-polygon")
 
         self.sections_table = self._table(["#", "Profile", "X", "Size"])
-        self.sections_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.sections_table.setColumnWidth(0, 32)
+        self.sections_table.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.ResizeToContents
+        )
         self.sections_table.currentCellChanged.connect(self._on_section_selected)
-        self.sections_table.doubleClicked.connect(self._on_section_double_clicked)
         layout.addWidget(self.sections_table)
 
         section_actions = QHBoxLayout()
         section_actions.setContentsMargins(0, 2, 0, 2)
         section_actions.setSpacing(2)
-        self.inspect_section_button = self._action_button(
-            "mdi6.eye-outline", "Inspect & Edit 2D Cross-Section...", self._inspect_section
-        )
         self.add_section_button = self._action_button("add", "Add section", self._add_section)
         self.duplicate_section_button = self._action_button(
             "instance", "Duplicate section", self._duplicate_section
@@ -70,7 +65,6 @@ class SectionsSectionMixin(FuselageEditorHost):
             "remove", "Delete section", self._delete_section
         )
         for button in (
-            self.inspect_section_button,
             self.add_section_button,
             self.duplicate_section_button,
             self.move_section_up_button,
@@ -85,7 +79,7 @@ class SectionsSectionMixin(FuselageEditorHost):
         self.transform_table = QTableWidget(2, 3)
         self.transform_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
         self.transform_table.setVerticalHeaderLabels(["Position", "Rotation"])
-        self.transform_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.transform_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.transform_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.transform_table.setEditTriggers(
             QAbstractItemView.EditTrigger.DoubleClicked
@@ -95,20 +89,14 @@ class SectionsSectionMixin(FuselageEditorHost):
         self.transform_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.transform_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.transform_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.transform_table.horizontalHeader().setFixedHeight(23)
+        self.transform_table.horizontalHeader().setFixedHeight(table_header_height())
         self.transform_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        self.transform_table.verticalHeader().setDefaultSectionSize(23)
+        self.transform_table.verticalHeader().setDefaultSectionSize(table_row_height())
         self.transform_table.verticalHeader().setMinimumWidth(82)
-        self.transform_table.setFixedHeight(71)
+        self.transform_table.setFixedHeight(table_header_height() + 2 * table_row_height() + 2)
         transform_layout.addWidget(self.transform_table)
 
         properties_layout = self._create_section("Section Properties", "fa6s.sliders")
-
-        self.inspect_2d_button = QPushButton("Inspect & Edit 2D Section...")
-        set_native_button(self.inspect_2d_button, "mdi6.vector-polygon")
-        self.inspect_2d_button.setToolTip("Open interactive 2D cross-section inspector & metrics")
-        self.inspect_2d_button.clicked.connect(self._inspect_section)
-        properties_layout.addWidget(self.inspect_2d_button)
 
         self.section_properties_table = self._property_table([])
         self.section_properties_table.cellChanged.connect(self._update_section_property)
@@ -273,36 +261,11 @@ class SectionsSectionMixin(FuselageEditorHost):
         index = self._section_index
         has_segment = self._current_segment() is not None
         has_section = 0 <= index < len(sections)
-        self.inspect_section_button.setEnabled(has_section)
-        self.inspect_2d_button.setEnabled(has_section)
         self.add_section_button.setEnabled(has_segment)
         self.duplicate_section_button.setEnabled(has_section)
         self.move_section_up_button.setEnabled(has_section and index > 0)
         self.move_section_down_button.setEnabled(has_section and index < len(sections) - 1)
         self.delete_section_button.setEnabled(has_section and len(sections) > 2)
-
-    def _on_section_double_clicked(self, _index: Any = None) -> None:
-        self._inspect_section()
-
-    def _inspect_section(self) -> None:
-        if self._segment_index < 0 or self._section_index < 0:
-            return
-        segs = self._segments()
-        if not (0 <= self._segment_index < len(segs)):
-            return
-        secs = self._sections()
-        if not (0 <= self._section_index < len(secs)):
-            return
-
-        dlg = FuselageSectionDialog(
-            self._api,
-            self._component,
-            segment_index=self._segment_index,
-            section_index=self._section_index,
-            parent=self,
-        )
-        if dlg.exec():
-            self._load_component(preserve_selection=True)
 
     @classmethod
     def _new_section(

@@ -35,8 +35,8 @@ The last segment cannot be deleted.
 Select a segment to list its sections. The **Sections** table shows each
 section's number, **Profile** type, **X** position, and **Size**.
 
-The buttons under the table open the 2D inspector, add a section after the
-selected one, duplicate, move up, move down, and delete the selected section.
+The buttons under the table add a section after the selected one, duplicate,
+move up, move down, and delete the selected section.
 A new section is a 100 mm circle. It is placed halfway between its neighbours,
 or 100 mm behind the last section, or 100 mm in front of the first section. A
 segment keeps at least two sections. The selected section is highlighted in
@@ -91,21 +91,6 @@ edge with a rolling-ball fillet. When an end section uses the **Point** profile
 on a **Smooth** loft, **End Condition** switches between **Free (Sharp)** (conical
 tip) and **Point Tangent (Dome)** (G1 tangent to the transverse plane for a
 rounded nose or tail dome), with **Tangent Weight** controlling fullness.
-
-## 2D section inspector
-
-Click **Inspect & Edit 2D Section...**, or double-click a section, to open the
-**Fuselage Section Inspector**. Use **Segment** and the arrow buttons to move
-between sections. The inspector edits the same **Profile Definition** and
-**Section Transform** values as the panel. For a polygon, drag a vertex on the
-canvas to move it, or click an edge to insert a vertex.
-
-**Section Properties & Engineering Metrics** shows the area, perimeter, width
-and height, aspect ratio (W/H), centroid, and hydraulic diameter of the
-section. **Display Options** shows the previous and next sections as ghosts,
-dimension annotations, the centroid, the grid, and the 128 sample points.
-Click **Apply** to keep your changes, **Save & Close** to keep them and close,
-or **Cancel** to discard the changes made since the last **Apply**.
 
 Every fuselage profile is sampled with 128 points around its outline.
 

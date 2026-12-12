@@ -31,8 +31,9 @@ class SegmentsSectionMixin(FuselageEditorHost):
             | QAbstractItemView.EditTrigger.EditKeyPressed
             | QAbstractItemView.EditTrigger.SelectedClicked
         )
-        self.segments_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        self.segments_table.setColumnWidth(1, 58)
+        self.segments_table.horizontalHeader().setSectionResizeMode(
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
         self.segments_table.currentCellChanged.connect(self._on_segment_selected)
         self.segments_table.cellChanged.connect(self._update_segment_cell)
         layout.addWidget(self.segments_table)

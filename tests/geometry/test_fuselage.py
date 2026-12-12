@@ -209,17 +209,12 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertEqual(len(lofts), 1)
         self.assertEqual(len(lofts[0].sections), 3)
 
-    def test_fuselage_section_dialog_and_metrics(self) -> None:
-        """Verify 2D fuselage section metrics calculation and dialog functionality."""
-        from plugins.geometry.editors.fuselage import (
-            FuselageCanvasWidget,
-            FuselageSectionDialog,
-        )
+    def test_fuselage_section_metrics(self) -> None:
+        """Verify 2D fuselage section metrics calculation."""
         from plugins.geometry.engine.fuselage_geometry import (
             compute_section_metrics,
             sample_profile,
         )
-        from setuav_studio.api import StudioAPI
 
         # 1. Test geometric metrics calculation
         circle_pts = sample_profile({"type": "circle", "diameter": 100.0})
@@ -237,197 +232,6 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(m_rect["width"], 120.0, places=1)
         self.assertAlmostEqual(m_rect["height"], 80.0, places=1)
         self.assertAlmostEqual(m_rect["aspect_ratio"], 1.5, places=2)
-
-        # 2. Test FuselageCanvasWidget rendering and zoom/pan
-        canvas = FuselageCanvasWidget()
-        canvas.resize(400, 300)
-        canvas.set_section_data(
-            profile={"type": "rectangle", "width": 120.0, "height": 80.0, "corner_radius": 10.0},
-            prev_profile={"type": "circle", "diameter": 60.0},
-            next_profile={"type": "circle", "diameter": 100.0},
-            title_info="Sec 2/3",
-            auto_fit=True,
-        )
-        self.assertGreater(len(canvas._active_points), 0)
-        self.assertGreater(len(canvas._prev_points), 0)
-        self.assertGreater(len(canvas._next_points), 0)
-        self.assertGreater(canvas._scale, 0.0)
-
-        # Zoom & Pan operations
-        init_scale = canvas._scale
-        canvas.zoom_in()
-        self.assertGreater(canvas._scale, init_scale)
-        canvas.zoom_out()
-        canvas.fit_view()
-
-        api = StudioAPI()
-        fuse_comp = {
-            "id": "fuselage-1",
-            "name": "Main Fuselage",
-            "type": "org.setuav.core:fuselage",
-            "mass": 500.0,
-            "parameters": {
-                "geometry": {
-                    "segments": [
-                        {
-                            "id": "seg_1",
-                            "name": "Nose to Tail",
-                            "sections": [
-                                {
-                                    "position": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                    "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                    "profile": {"type": "circle", "diameter": 80.0},
-                                },
-                                {
-                                    "position": {"x": 300.0, "y": 0.0, "z": 0.0},
-                                    "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                    "profile": {"type": "circle", "diameter": 120.0},
-                                },
-                                {
-                                    "position": {"x": 700.0, "y": 0.0, "z": 0.0},
-                                    "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
-                                    "profile": {"type": "circle", "diameter": 60.0},
-                                },
-                            ],
-                        }
-                    ]
-                },
-            },
-        }
-
-        dlg = FuselageSectionDialog(api, fuse_comp)
-        self.assertEqual(dlg.segment_combo.count(), 1)
-        self.assertIn("Section 1 of 3", dlg.section_label.text())
-        self.assertEqual(dlg.profile_type_combo.currentText(), "circle")
-
-        dlg._on_next_section()
-        self.assertEqual(dlg._section_index, 1)
-
-        # Change profile type to ellipse and test Undo/Redo on isolated draft
-        dlg._on_profile_type_changed("ellipse")
-        sec_1 = dlg._component["parameters"]["geometry"]["segments"][0]["sections"][1]
-        self.assertEqual(sec_1["profile"]["type"], "ellipse")
-        self.assertEqual(
-            fuse_comp["parameters"]["geometry"]["segments"][0]["sections"][1]["profile"]["type"],
-            "circle",
-        )
-        self.assertTrue(dlg.undo_stack.canUndo())
-
-        # Edit width property with undo
-        w_spin = dlg.props_table.cellWidget(0, 1)
-        if isinstance(w_spin, ExpressionPropertyCell):
-            w_spin.setValue(140.0)
-        else:
-            dlg._on_prop_spin_changed("width", 140.0)
-        self.assertAlmostEqual(sec_1["profile"]["width"], 140.0)
-
-        dlg.undo_stack.undo()
-        self.assertAlmostEqual(sec_1["profile"]["width"], 120.0)
-        dlg.undo_stack.redo()
-        self.assertAlmostEqual(sec_1["profile"]["width"], 140.0)
-
-        # 4. Test Interactive Polygon Editing & Undo/Redo
-        dlg._on_profile_type_changed("polygon")
-        self.assertEqual(sec_1["profile"]["type"], "polygon")
-        num_v_initial = len(sec_1["profile"]["vertices"])
-        self.assertGreaterEqual(num_v_initial, 3)
-
-        # Hit test vertex on canvas
-        v0 = sec_1["profile"]["vertices"][0]
-        v0_screen = dlg.canvas.world_to_screen(v0["y"], v0["z"])
-        hit_idx = dlg.canvas._hit_test_vertex(v0_screen)
-        self.assertEqual(hit_idx, 0)
-
-        # Selection synchronization: Table row click -> Canvas selection
-        dlg.vertices_table.selectRow(1)
-        dlg._on_vertices_row_selected(1, 0)
-        self.assertEqual(dlg.canvas.selected_vertex_index, 1)
-
-        # Selection synchronization: Canvas click -> Table selection
-        dlg.canvas.vertexSelected.emit(2)
-        self.assertEqual(dlg.vertices_table.currentRow(), 2)
-
-        # Move vertex with Undo/Redo
-        orig_y = float(sec_1["profile"]["vertices"][0]["y"])
-        dlg._on_canvas_vertex_drag_finished(0, orig_y, 0.0, orig_y + 25.0, 10.0)
-        self.assertAlmostEqual(sec_1["profile"]["vertices"][0]["y"], orig_y + 25.0)
-
-        dlg.undo_stack.undo()
-        self.assertAlmostEqual(sec_1["profile"]["vertices"][0]["y"], orig_y)
-        dlg.undo_stack.redo()
-        self.assertAlmostEqual(sec_1["profile"]["vertices"][0]["y"], orig_y + 25.0)
-
-        # Insert vertex on edge with Undo/Redo
-        dlg.canvas.vertexInserted.emit(1, 30.0, 40.0)
-        self.assertEqual(len(sec_1["profile"]["vertices"]), num_v_initial + 1)
-        self.assertAlmostEqual(sec_1["profile"]["vertices"][1]["y"], 30.0)
-
-        dlg.undo_stack.undo()
-        self.assertEqual(len(sec_1["profile"]["vertices"]), num_v_initial)
-        dlg.undo_stack.redo()
-        self.assertEqual(len(sec_1["profile"]["vertices"]), num_v_initial + 1)
-
-        # Delete vertex with Undo/Redo
-        dlg._delete_polygon_vertex(1)
-        self.assertEqual(len(sec_1["profile"]["vertices"]), num_v_initial)
-        dlg.undo_stack.undo()
-        self.assertEqual(len(sec_1["profile"]["vertices"]), num_v_initial + 1)
-        dlg.undo_stack.redo()
-        self.assertEqual(len(sec_1["profile"]["vertices"]), num_v_initial)
-
-        # Toggle display options
-        dlg.cb_prev.setChecked(False)
-        self.assertFalse(dlg.canvas.show_previous)
-        dlg.cb_prev.setChecked(True)
-        self.assertTrue(dlg.canvas.show_previous)
-
-        # Apply & Close commits the draft onto the live component.
-        dlg._on_ok_clicked()
-        self.assertEqual(
-            fuse_comp["parameters"]["geometry"]["segments"][0]["sections"][1]["profile"]["type"],
-            "polygon",
-        )
-
-    def test_fuselage_section_dialog_profile_type_transitions_keep_valid_fields(self) -> None:
-        from plugins.geometry.editors.fuselage.section_dialog import FuselageSectionDialog
-        from setuav_studio.api import StudioAPI
-
-        api = StudioAPI()
-        comp = _build_fuselage_component()
-        comp["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"] = {
-            "type": "ellipse",
-            "width": 130.0,
-            "height": 70.0,
-        }
-        dlg = FuselageSectionDialog(api, comp, segment_index=0, section_index=0)
-        self.addCleanup(dlg.deleteLater)
-
-        # Switching ellipse -> rectangle must seed corner_radius while preserving width/height.
-        dlg._on_profile_type_changed("rectangle")
-        sec = dlg._current_section()
-        assert sec is not None
-        self.assertEqual(sec["profile"]["type"], "rectangle")
-        self.assertAlmostEqual(sec["profile"]["width"], 130.0)
-        self.assertAlmostEqual(sec["profile"]["height"], 70.0)
-        self.assertIn("corner_radius", sec["profile"])
-
-        # Cycle through every other profile type without missing fields or stale foreign keys.
-        for next_type in (
-            "point",
-            "super_ellipse",
-            "trapezoid",
-            "triangle",
-            "polygon",
-            "circle",
-            "ellipse",
-            "rectangle",
-        ):
-            dlg._on_profile_type_changed(next_type)
-            self.assertEqual(sec["profile"]["type"], next_type)
-            self.assertGreater(len(dlg.canvas._active_points), 0)
-
-        self.assertNotIn("vertices", sec["profile"])
-        self.assertNotIn("diameter", sec["profile"])
 
     def test_fuselage_editor_population(self) -> None:
         """Verify FuselageEditor loads general info, segments, sections, and transforms."""
@@ -707,20 +511,15 @@ class FuselageGeometryTests(unittest.TestCase):
             format_profile_size({"type": "ellipse", "width": 120.0, "height": 60.0}), "120.0 × 60.0"
         )
 
-    def test_fuselage_editor_refreshes_on_undo_and_dialog_keeps_vertex_formulas(self) -> None:
-        from plugins.geometry.editors.fuselage import FuselageEditor, FuselageSectionDialog
+    def test_fuselage_editor_refreshes_on_undo(self) -> None:
+        from plugins.geometry.editors.fuselage import FuselageEditor
         from setuav_studio.api import StudioAPI
-        from setuav_studio.model.expression import set_expression
 
         api = StudioAPI()
         doc = open_project(TEST_PROJECT_PATH)
         api._host.set_project(doc)
 
         comp = _build_fuselage_component()
-        poly_vertex = comp["parameters"]["geometry"]["segments"][1]["sections"][0]["profile"][
-            "vertices"
-        ][0]
-        set_expression(poly_vertex, "y", "=-25 * 2")
         doc.data["components"].append(comp)
 
         editor = FuselageEditor(api, comp)
@@ -736,35 +535,6 @@ class FuselageGeometryTests(unittest.TestCase):
             cell_widget(editor.section_properties_table, 1, 1, ExpressionPropertyCell).value(),
             80.0,
         )
-
-        dlg = FuselageSectionDialog(api, comp, segment_index=1, section_index=0)
-        self.addCleanup(dlg.deleteLater)
-        v_y_cell = cell_widget(dlg.vertices_table, 0, 0, ExpressionPropertyCell)
-        self.assertEqual(v_y_cell._raw_expression, "=-25 * 2")
-
-    def test_fuselage_section_dialog_cancel_leaves_project_and_undo_stack_clean(self) -> None:
-        from pathlib import Path
-
-        from plugins.geometry.editors.fuselage import FuselageSectionDialog
-        from setuav_studio.api import StudioAPI
-        from setuav_studio.project import ProjectDocument
-
-        api = StudioAPI()
-        comp = _build_fuselage_component()
-        doc = ProjectDocument(Path("cancel_test.json"), "json", {"components": [comp]})
-        api._host.set_project(doc)
-
-        dlg = FuselageSectionDialog(api, comp, segment_index=0, section_index=0)
-        self.addCleanup(dlg.deleteLater)
-        dlg._on_profile_type_changed("ellipse")
-        dlg._on_cancel_clicked()
-
-        self.assertEqual(
-            comp["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"]["type"],
-            "circle",
-        )
-        self.assertFalse(api.can_undo)
-        self.assertFalse(doc.modified)
 
     def test_scale_fuselage_geometry_scales_all_profiles_radii_and_expressions(self) -> None:
         from plugins.geometry.engine.fuselage_geometry import (
@@ -1076,7 +846,6 @@ class FuselageGeometryTests(unittest.TestCase):
 
     def test_point_and_super_ellipse_profiles_geometry_metrics_scaling_and_editors(self) -> None:
         from plugins.geometry.editors.fuselage import FuselageEditor
-        from plugins.geometry.editors.fuselage.section_dialog import FuselageSectionDialog
         from plugins.geometry.engine.envelope import compute_geometry_envelope
         from plugins.geometry.engine.fuselage_geometry import (
             SECTION_SAMPLES,
@@ -1207,7 +976,7 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(mid_prof["n"], 3.0)
         self.assertAlmostEqual(mid_prof["top_n"], 4.0)
 
-        # 4. FuselageEditor & FuselageSectionDialog support point and super_ellipse editing.
+        # 4. FuselageEditor supports point and super_ellipse editing.
         api = StudioAPI()
         editor = FuselageEditor(api, spindle)
         self.addCleanup(editor.deleteLater)
@@ -1220,25 +989,6 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertEqual(get_expression(mid_prof, "n"), "= 2 + 1.5")
         editor._on_property_expression_changed("top_n", "")
         self.assertNotIn("top_n", mid_prof)
-
-        dlg = FuselageSectionDialog(api, spindle, segment_index=0, section_index=0)
-        self.addCleanup(dlg.deleteLater)
-        self.assertEqual(dlg.profile_type_combo.currentText(), "point")
-        self.assertTrue(dlg.props_table.isHidden())
-        dlg.canvas.resize(300, 240)
-        dlg.canvas.grab()  # Verify point canvas paint path executes cleanly
-
-        dlg._on_next_section()
-        self.assertEqual(dlg.profile_type_combo.currentText(), "super_ellipse")
-        self.assertFalse(dlg.props_table.isHidden())
-        dlg._on_prop_spin_changed("bottom_n", "1.2")
-        sec1 = dlg._current_section()
-        assert sec1 is not None
-        self.assertAlmostEqual(sec1["profile"]["bottom_n"], 1.2)
-        dlg._on_prop_spin_changed("bottom_n", "")
-        self.assertNotIn("bottom_n", sec1["profile"])
-        dlg.undo_stack.undo()
-        self.assertAlmostEqual(sec1["profile"]["bottom_n"], 1.2)
 
     def test_point_tangent_end_condition_geometry_and_editor(self) -> None:
         from plugins.geometry.editors.fuselage import FuselageEditor
@@ -1367,48 +1117,6 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertEqual(get_expression(loft_cfg["start_condition"], "weight"), "= 0.8 + 0.4")
         editor._on_end_condition_changed("free")
         self.assertNotIn("start_condition", loft_cfg)
-
-    def test_fuselage_section_dialog_undo_targets_edited_section_and_updates_label(self) -> None:
-        from plugins.geometry.editors.fuselage import FuselageSectionDialog
-        from setuav_studio.api import StudioAPI
-        from setuav_studio.model.expression import get_expression, set_expression
-
-        api = StudioAPI()
-        comp = _build_fuselage_component()
-        poly_vertex = comp["parameters"]["geometry"]["segments"][1]["sections"][0]["profile"][
-            "vertices"
-        ][0]
-        set_expression(poly_vertex, "y", "=-50")
-
-        dlg = FuselageSectionDialog(api, comp, segment_index=0, section_index=0)
-        self.addCleanup(dlg.deleteLater)
-
-        # 1. Edit section 0 diameter, navigate to section 1, then undo.
-        dlg._on_prop_spin_changed("diameter", "120.0")
-        sec0 = dlg._component["parameters"]["geometry"]["segments"][0]["sections"][0]
-        sec1 = dlg._component["parameters"]["geometry"]["segments"][0]["sections"][1]
-        self.assertAlmostEqual(sec0["profile"]["diameter"], 120.0)
-        sec1_orig_diam = sec1["profile"]["diameter"]
-
-        dlg._on_next_section()
-        self.assertEqual(dlg._section_index, 1)
-        dlg.undo_stack.undo()
-        self.assertAlmostEqual(sec0["profile"]["diameter"], 80.0)
-        self.assertAlmostEqual(sec1["profile"]["diameter"], sec1_orig_diam)
-
-        # 2. Editing position X updates the section navigator label.
-        dlg._on_transform_expression_changed("position", "x", "45.0")
-        self.assertIn("45.0 mm", dlg.section_label.text())
-
-        # 3. Dragging a formula-driven polygon vertex clears the stale formula, and undo restores it.
-        dlg._on_segment_combo_changed(1)
-        poly_sec = dlg._component["parameters"]["geometry"]["segments"][1]["sections"][0]
-        dlg._on_canvas_vertex_drag_finished(0, -50.0, -30.0, -20.0, -10.0)
-        self.assertAlmostEqual(poly_sec["profile"]["vertices"][0]["y"], -20.0)
-        self.assertIsNone(get_expression(poly_sec["profile"]["vertices"][0], "y"))
-        dlg.undo_stack.undo()
-        self.assertAlmostEqual(poly_sec["profile"]["vertices"][0]["y"], -50.0)
-        self.assertEqual(get_expression(poly_sec["profile"]["vertices"][0], "y"), "=-50")
 
 
 if __name__ == "__main__":

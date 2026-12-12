@@ -15,6 +15,7 @@ from plugins.geometry.engine.envelope import (
 )
 from plugins.geometry.engine.fuselage_geometry import sample_profile
 from setuav_studio.ui.editor.envelope import EnvelopeEditor
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from tests._common import get_qapp, table_item
 
 
@@ -721,7 +722,9 @@ class EnvelopeEditorUiTests(unittest.TestCase):
             editor.sections_table.horizontalScrollBarPolicy(),
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff,
         )
-        self.assertEqual(editor.sections_table.height(), 23 + 3 * 23 + 2)
+        self.assertEqual(
+            editor.sections_table.height(), table_header_height() + 3 * table_row_height() + 2
+        )
         self.assertIn("0.0", table_item(editor.sections_table, 0, 0).text())
         self.assertIn("300.0", table_item(editor.sections_table, 1, 0).text())
         self.assertIn("800.0", table_item(editor.sections_table, 2, 0).text())

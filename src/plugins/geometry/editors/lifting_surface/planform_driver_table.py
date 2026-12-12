@@ -14,6 +14,7 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import StudioEvents
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
@@ -60,18 +62,17 @@ class DriverPlanformTable(QTableWidget):
     def _setup_ui(self) -> None:
         self.setHorizontalHeaderLabels(["Driver", "Parameter", "Value"])
         self.verticalHeader().setVisible(False)
-        self.verticalHeader().setDefaultSectionSize(24)
-        self.horizontalHeader().setFixedHeight(23)
+        self.verticalHeader().setDefaultSectionSize(table_row_height())
+        self.horizontalHeader().setFixedHeight(table_header_height())
         self.setAlternatingRowColors(True)
 
         self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.setColumnWidth(0, 52)
+        self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setFixedHeight(23 + 24 * 8 + 2)
+        self.setFixedHeight(table_header_height() + table_row_height() * 8 + 2)
 
         for row, key in enumerate(PLANFORM_PARAM_KEYS):
             # 1. Driver Checkbox (Col 0)
@@ -193,7 +194,7 @@ class DriverPlanformTable(QTableWidget):
                 label_item = self.item(row, 1)
                 if label_item:
                     font = label_item.font()
-                    font.setBold(is_driver)
+                    font.setWeight(QFont.Weight.DemiBold if is_driver else QFont.Weight.Normal)
                     label_item.setFont(font)
 
                 dec = 3 if key in ("area", "taper_ratio", "aspect_ratio") else 2

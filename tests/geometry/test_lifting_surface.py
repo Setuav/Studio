@@ -163,6 +163,46 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         finally:
             um.set_display_unit("length", length_unit)
 
+    def test_sections_chord_column_edits_each_section_tip_chord(self) -> None:
+        from setuav_studio.units import get_unit_manager
+
+        api, editor, wing = self._fixture_wing_editor()
+        geometry = wing["parameters"]["geometry"]
+        editor._insert_section()
+        header = editor.sections_table.horizontalHeaderItem(2)
+        assert header is not None
+        self.assertEqual(header.text(), f"Chord [{get_unit_manager().get_unit_symbol('length')}]")
+
+        # The kink chord: section 1's tip, station 1.
+        kink_chord = geometry["sections"][0]["tip"]["chord"]
+        self._type_into(cell_widget(editor.sections_table, 0, 2, ExpressionPropertyCell), "150")
+        self.assertEqual(geometry["sections"][0]["tip"]["chord"], 150.0)
+        self.assertAlmostEqual(geometry["profiles"][1]["chord"], 150.0)
+        api.undo()
+        self.assertEqual(geometry["sections"][0]["tip"]["chord"], kink_chord)
+        self.assertAlmostEqual(
+            cell_widget(editor.sections_table, 0, 2, ExpressionPropertyCell).value(), kink_chord
+        )
+
+        def set_parameter(value: float) -> None:
+            api.edit_project(
+                "Set tip chord",
+                lambda: api.project.data["parameters"].__setitem__("tip_c", value),
+            )
+
+        set_parameter(90.0)
+        self._type_into(cell_widget(editor.sections_table, 1, 2, ExpressionPropertyCell), "=tip_c")
+        tip = geometry["sections"][1]["tip"]
+        self.assertEqual(get_expression(tip, "chord"), "=tip_c")
+        self.assertAlmostEqual(tip["chord"], 90.0)
+        set_parameter(80.0)
+        self.assertAlmostEqual(geometry["sections"][1]["tip"]["chord"], 80.0)
+        self.assertAlmostEqual(geometry["profiles"][2]["chord"], 80.0)
+
+        api.undo()  # the parameter change
+        api.undo()  # the tip chord formula
+        self.assertIsNone(get_expression(geometry["sections"][1]["tip"], "chord"))
+
     def test_planform_driver_cell_does_not_double_convert_display_units(self) -> None:
         from setuav_studio.units import get_unit_manager
 
@@ -239,7 +279,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # Sections and the profiles of the selected one
         self.assertGreaterEqual(editor.sections_table.rowCount(), 1)
         editor._load_section(0)
-        self.assertEqual(editor.section_properties_table.rowCount(), 4)
+        self.assertEqual(editor.section_properties_table.rowCount(), 2)
         self.assertTrue(editor.insert_section_button.isEnabled())
         self.assertTrue(editor.split_section_button.isEnabled())
 
@@ -283,8 +323,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertTrue(wing_comp["parameters"]["geometry"]["mirror"])
         self.assertTrue(editor._is_symmetric())
 
-        # The selected section's tip chord is the next station's chord.
-        self._type_into(editor._property_cell(editor.section_properties_table, "tip_chord"), "180")
+        # A section's Chord column is its tip chord, the next station's chord.
+        self._type_into(cell_widget(editor.sections_table, 0, 2, ExpressionPropertyCell), "180")
         self.assertEqual(geometry["profiles"][1]["chord"], 180.0)
 
         # Split section

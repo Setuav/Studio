@@ -37,6 +37,7 @@ the column headers follow the display units.
 | Parameter | Unit | Description |
 |---|---|---|
 | Span | mm | Length of the section along Y, not along the dihedral slope. |
+| Chord | mm | Chord of the section's tip profile. |
 | Sweep | ° | Sweep of the section, measured on the line at **Sweep Location**. Positive moves the tip aft. |
 | Dihedral | ° | Dihedral of the section. Positive raises the tip. |
 | Twist | ° | Change of incidence from the section's root to its tip. Positive raises the leading edge. The twists add up from root to tip. |
@@ -52,20 +53,27 @@ The buttons under the table:
 - **Remove** deletes the selected section. The sections after it move inboard.
   The last section cannot be deleted.
 
+The root chord of each section is the **Chord** of the section before it. The
+root chord of section 1 is **Root Chord** in the [Planform](#planform) table.
+
 The selected section is highlighted in the 3D Viewer.
 
 ## Section Profiles
 
-**Section Profiles** shows the two profiles of the selected section.
+**Section Profiles** shows the airfoils of the selected section.
 
 | Parameter | Unit | Description |
 |---|---|---|
-| Root Chord | mm | Chord of the section's root profile. |
-| Root Airfoil | — | Airfoil of the root profile. Click **Choose** to change it. |
-| Tip Chord | mm | Chord of the section's tip profile. |
-| Tip Airfoil | — | Airfoil of the tip profile. Click **Choose** to change it. |
+| Root Airfoil | — | Airfoil of the section's root profile. |
+| Tip Airfoil | — | Airfoil of the section's tip profile. |
 
-See [Airfoils](airfoils.md#choosing-an-airfoil) for the airfoil dialog.
+Each value cell shows the airfoil's name. Type a NACA 4- or 5-digit code, such
+as `2412` or `NACA 2412`, and press Enter or leave the field to set it, or click
+**Load .dat…** to import a coordinate file. A code the generator cannot build
+is rejected with an error on the cell, and the project does not change. Each
+change is one undo step. Clicking or focusing a cell highlights that station in
+the 3D Viewer. See [Airfoils](airfoils.md#choosing-an-airfoil) for the accepted
+codes and file formats.
 
 ## Planform
 
@@ -184,7 +192,7 @@ bridge an offset root across the center plane.
 
 | Parameter | Unit | Description |
 |---|---|---|
-| Section Alignment | — | **Planform Parallel (XZ)** keeps every airfoil parallel to the XZ plane. **Dihedral Normal (Perpendicular)** rolls each airfoil to stand normal to the surface: by the section's dihedral at the root and tip, and by the mean of the two dihedrals where two sections meet. |
+| Section Alignment | — | **Planform Parallel** keeps every airfoil parallel to the XZ plane. **Dihedral Normal** rolls each airfoil to stand normal to the surface: by the section's dihedral at the root and tip, and by the mean of the two dihedrals where two sections meet. |
 | TE Thickness | fraction of chord | Thickness added at the trailing edge of every airfoil. |
 | Thickness Scale | × | Multiplier on the thickness of every airfoil. |
 | Camber Scale | × | Multiplier on the camber of every airfoil. |
@@ -216,7 +224,7 @@ A new part is selected after it is created. Its name gets a number, such as
 | Airfoil | NACA 2412 at the root and the tip |
 | Sweep | −3.15° on the quarter-chord line, which gives a straight leading edge |
 | Sweep Location, Twist Axis Location | Quarter chord |
-| Section Alignment | Planform Parallel (XZ) |
+| Section Alignment | Planform Parallel |
 | Tip Cap Type | Flat |
 | Planform drivers | Span, Root Chord, Tip Chord |
 
