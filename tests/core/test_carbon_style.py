@@ -45,6 +45,25 @@ class CarbonStyleTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls._app = get_qapp()
 
+    def test_a_tree_rename_editor_hides_the_name_it_edits(self) -> None:
+        apply_theme(self._app, carbon.DEFAULT_THEME)
+        tree = QTreeWidget()
+        self.addCleanup(tree.deleteLater)
+        item = QTreeWidgetItem(["Main Wing"])
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+        tree.addTopLevelItem(item)
+        tree.show()
+        tree.editItem(item, 0)
+        self._app.processEvents()
+        editor = tree.findChild(QLineEdit)
+        assert editor is not None
+        image = editor.grab().toImage()
+        # A filled Carbon field, not a see-through box over the old name.
+        self.assertEqual(
+            image.pixelColor(image.width() - 4, image.height() // 2).name(),
+            carbon.color("field-02").name(),
+        )
+
     def test_plex_fonts_are_bundled(self) -> None:
         font_root = resources.files("setuav_studio").joinpath("assets", "fonts", "IBMPlex")
         for name in (

@@ -3,14 +3,24 @@ never narrower than their labels."""
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QCoreApplication, QEvent, Qt
-from PySide6.QtWidgets import QDialog, QHeaderView, QLabel, QTableWidget
+from PySide6.QtCore import QCoreApplication, QEvent, QRect, Qt
+from PySide6.QtGui import QFontMetricsF
+from PySide6.QtWidgets import (
+    QDialog,
+    QHeaderView,
+    QLabel,
+    QStyle,
+    QStyleOptionHeader,
+    QTableWidget,
+    QTabWidget,
+)
 
 from plugins.aerodynamics.airfoil_analysis_tool import AirfoilAnalysisToolWindow
 from plugins.electrical_propulsion.catalog_dialog import ComponentCatalogDialog
@@ -70,12 +80,39 @@ class DialogFrameTests(unittest.TestCase):
 
     def _assert_headers_fit(self, header: QHeaderView) -> None:
         self.assertTrue(header.isVisible())
+        semibold = QFontMetricsF(carbon._semibold(header.font()))
         for section in range(header.count()):
             label = header.model().headerData(section, header.orientation())
             with self.subTest(header=label):
                 self.assertGreaterEqual(
                     header.sectionSize(section),
                     header.sectionSizeFromContents(section).width(),
+                )
+                # The label is drawn inside the style's label rect, less Carbon's
+                # cell padding on both sides: the whole label must fit there.
+                option = QStyleOptionHeader()
+                option.initFrom(header)
+                option.orientation = header.orientation()
+                option.text = str(label)
+                option.rect = QRect(0, 0, header.sectionSize(section), header.height())
+                label_rect = header.style().subElementRect(
+                    QStyle.SubElement.SE_HeaderLabel, option, header
+                )
+                self.assertGreaterEqual(
+                    label_rect.width() - 2 * carbon.PADDING,
+                    math.ceil(semibold.horizontalAdvance(str(label))),
+                )
+
+    def _assert_tabs_fit(self, tabs: QTabWidget) -> None:
+        bar = tabs.tabBar()
+        semibold = QFontMetricsF(carbon._semibold(bar.font()))
+        for index in range(bar.count()):
+            with self.subTest(tab=bar.tabText(index)):
+                # Even unselected, a tab is wide enough for its semibold label.
+                space = bar.style().pixelMetric(QStyle.PixelMetric.PM_TabBarTabHSpace, None, bar)
+                self.assertGreaterEqual(
+                    bar.tabRect(index).width(),
+                    math.ceil(semibold.horizontalAdvance(bar.tabText(index))) + space,
                 )
 
     def test_every_dialog_has_the_carbon_frame(self) -> None:
@@ -147,6 +184,7 @@ class DialogFrameTests(unittest.TestCase):
         dialog = self._keep(TaskManagerDialog(self.api))
         self._show(dialog)
         tabs = dialog._tabs
+        self._assert_tabs_fit(tabs)
         for index in range(tabs.count()):
             tabs.setCurrentIndex(index)
             self.app.processEvents()

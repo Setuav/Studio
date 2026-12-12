@@ -269,6 +269,13 @@ def section_title_font(base: QFont) -> QFont:
     return font
 
 
+def _header_arrow_room(option: QStyleOptionHeader) -> int:
+    """Room a header section keeps at its right end for the sort arrow."""
+    if option.sortIndicator == QStyleOptionHeader.SortIndicator.None_:
+        return 0
+    return ICON_SIZE + GAP
+
+
 def _semibold(font: QFont) -> QFont:
     result = QFont(font)
     result.setWeight(QFont.Weight.DemiBold)
@@ -418,6 +425,13 @@ def _focus_outline(painter: QPainter, rect: QRect, token: str = "focus") -> None
     painter.setBrush(Qt.BrushStyle.NoBrush)
     painter.drawRect(QRectF(rect).adjusted(1, 1, -1, -1))
     painter.restore()
+
+
+def _is_item_view_editor(widget: QWidget | None) -> bool:
+    """Whether ``widget`` is a line edit an item view opened over an item."""
+    parent = widget.parentWidget() if isinstance(widget, QLineEdit) else None
+    view = parent.parentWidget() if parent is not None else None
+    return isinstance(view, QAbstractItemView) and parent is view.viewport()
 
 
 def _draw_field(
@@ -572,6 +586,8 @@ class CarbonStyle(QProxyStyle):
             metrics = QFontMetricsF(_semibold(base) if horizontal else base)
             # Round the label up, or a label a fraction of a pixel wider gets elided.
             width = math.ceil(metrics.horizontalAdvance(option.text)) + 1 + 2 * PADDING
+            if horizontal:
+                width += _header_arrow_room(option)
             return QSize(max(result.width(), width), max(result.height(), ROW_HEIGHT))
         if contents == kind.CT_ItemViewItem:
             return QSize(result.width(), max(result.height(), ROW_HEIGHT))
@@ -584,6 +600,14 @@ class CarbonStyle(QProxyStyle):
                 return QSize(result.width(), 2 * SPACING["spacing-02"] + 1)
             return QSize(result.width() + PADDING, max(result.height(), CONTROL_HEIGHT))
         if contents == kind.CT_TabBarTab:
+            if isinstance(option, QStyleOptionTab):
+                # The selected tab's label is semibold: every tab is wide enough for it,
+                # so a label is never clipped and tabs keep their width when selected.
+                base = widget.font() if widget is not None else QApplication.font()
+                extra = QFontMetricsF(_semibold(base)).horizontalAdvance(
+                    option.text
+                ) - QFontMetricsF(base).horizontalAdvance(option.text)
+                result = QSize(result.width() + math.ceil(extra), result.height())
             if isinstance(widget, QTabBar) and isinstance(widget.parent(), QMainWindow):
                 # Tabbed panels: the tabs stand in for the panel title bar.
                 return QSize(result.width(), CONTROL_HEIGHT)
@@ -591,6 +615,14 @@ class CarbonStyle(QProxyStyle):
         return result
 
     def subElementRect(self, element, option, widget=None):  # type: ignore[override]
+        if (
+            element == QStyle.SubElement.SE_HeaderLabel
+            and isinstance(option, QStyleOptionHeader)
+            and option.orientation == Qt.Orientation.Horizontal
+        ):
+            # The label draws its own 16 px padding (see sizeFromContents); only the
+            # sort arrow takes room from it.
+            return option.rect.adjusted(0, 0, -_header_arrow_room(option), 0)
         rect = super().subElementRect(element, option, widget)  # type: ignore[arg-type]
         if (
             element == QStyle.SubElement.SE_LineEditContents
@@ -840,11 +872,14 @@ class CarbonStyle(QProxyStyle):
 
     @staticmethod
     def _draw_line_edit(painter: QPainter, option: QStyleOption, widget: QWidget | None) -> None:
-        """Framed line edits are Carbon fields; inside a number cell the cell
-        paints the field instead."""
+        """Framed line edits and item view editors are Carbon fields; inside a
+        number cell the cell paints the field instead."""
         if isinstance(widget, QWidget) and _is_number_cell(widget.parentWidget()):
             return
-        if isinstance(option, QStyleOptionFrame) and option.lineWidth > 0:
+        # A view's inline editor is frameless, yet must hide the item text it edits.
+        if isinstance(option, QStyleOptionFrame) and (
+            option.lineWidth > 0 or _is_item_view_editor(widget)
+        ):
             read_only = isinstance(widget, QLineEdit) and widget.isReadOnly()
             _draw_field(painter, option, widget, read_only=read_only)
             if isinstance(widget, QWidget) and widget.property("expressionError") is True:
