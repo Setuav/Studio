@@ -315,6 +315,38 @@ def test_studio_api_project_edits_undo_redo() -> None:
     assert _component(project, "c1")["parameters"]["span"] == 3.5
 
 
+def test_component_edit_undo_redo_survives_project_list_replacement() -> None:
+    studio_api = StudioAPI()
+    project = ProjectDocument(
+        Path("test.json"),
+        "json",
+        {
+            "components": [
+                {"id": "c1", "name": "Wing", "type": "x", "mass": 100.0},
+            ]
+        },
+    )
+    studio_api._host.set_project(project)
+
+    comp = project.get_component("c1")
+    assert comp is not None
+    studio_api.edit_component(comp, "Edit mass", lambda: comp.update({"mass": 200.0}))
+    assert _component(project, "c1")["mass"] == 200.0
+
+    # Delete and undo replaces project.data["components"] with a deep copy.
+    studio_api.delete_components(["c1"], "Delete wing")
+    assert project.get_component("c1") is None
+    studio_api.undo()
+    assert _component(project, "c1")["mass"] == 200.0
+
+    # Undoing the prior component edit must still update the live component.
+    studio_api.undo()
+    assert _component(project, "c1")["mass"] == 100.0
+
+    studio_api.redo()
+    assert _component(project, "c1")["mass"] == 200.0
+
+
 def test_studio_api_extension_edits_undo_redo() -> None:
     studio_api = StudioAPI()
     project = ProjectDocument(
