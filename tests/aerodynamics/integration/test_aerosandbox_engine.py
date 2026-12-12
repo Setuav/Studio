@@ -1413,6 +1413,42 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
         self.assertGreater(with_boom.polar_points[0].cd, base.polar_points[0].cd)
         self.assertGreater(with_both.polar_points[0].cd, with_boom.polar_points[0].cd)
 
+    def test_bilateral_fin_attached_to_bilateral_boom_mirrors_across_vehicle_plane(self) -> None:
+        engine = AeroSandboxEngine()
+        boom = self._boom(mirror=True, y_mm=300.0)
+        fin = {
+            "id": "twin-fin",
+            "name": "Twin Fin",
+            "type": "org.setuav.core:lifting-surface",
+            "attach_to": boom["id"],
+            "transform": {
+                "position": {"x": 400.0, "y": 0.0, "z": 0.0},
+                "rotation": {"roll": 90.0, "pitch": 0.0, "yaw": 0.0},
+            },
+            "parameters": {
+                "geometry": {
+                    "mirror": True,
+                    "profiles": [
+                        {
+                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                            "chord": 150.0,
+                            "airfoil": "0012",
+                        },
+                        {
+                            "position": {"x": 20.0, "y": 200.0, "z": 0.0},
+                            "chord": 100.0,
+                            "airfoil": "0012",
+                        },
+                    ],
+                }
+            },
+        }
+        airplane = engine._build_airplane([*_sample_components(), boom, fin])
+        fin_wings = [w for w in airplane.wings if w.name.startswith("Twin Fin")]
+        self.assertEqual(len(fin_wings), 1)
+        self.assertTrue(fin_wings[0].symmetric)
+        self.assertAlmostEqual(float(fin_wings[0].xsecs[0].xyz_le[1]), 0.3, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()

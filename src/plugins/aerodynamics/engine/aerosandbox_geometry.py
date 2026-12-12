@@ -8,6 +8,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
 from plugins.geometry.engine.control_surface_geometry import hinge_fraction_at, span_follows_ratio
+from setuav_studio.utilities.mass_balance import resolve_mirror_frame
 from setuav_studio.utilities.transform import (
     Point3D,
     Rotation3D,
@@ -88,12 +89,22 @@ class AeroSandboxGeometryMixin:
     ) -> dict[str, Any]:
         target_pos, target_rot = self._attach_frame(comp, comp_by_id)
         local_pos, local_rot = metric_frame(*get_local_transform(comp))
+        right_pos = target_pos + target_rot @ local_pos
+        right_rot = target_rot @ local_rot
         mirror = np.diag([1.0, -1.0, 1.0])
+        mirror_frame = resolve_mirror_frame(comp, comp_by_id)
+        if mirror_frame is not None:
+            frame_pos, frame_rot = metric_frame(*mirror_frame)
+            left_pos = frame_pos + frame_rot @ (mirror @ (frame_rot.T @ (right_pos - frame_pos)))
+            left_rot = frame_rot @ mirror @ frame_rot.T @ right_rot
+        else:
+            left_pos = target_pos + target_rot @ (mirror @ local_pos)
+            left_rot = target_rot @ mirror @ local_rot
         return {
-            "right_pos": target_pos + target_rot @ local_pos,
-            "right_rot": target_rot @ local_rot,
-            "left_pos": target_pos + target_rot @ (mirror @ local_pos),
-            "left_rot": target_rot @ mirror @ local_rot,
+            "right_pos": right_pos,
+            "right_rot": right_rot,
+            "left_pos": left_pos,
+            "left_rot": left_rot,
         }
 
     def _lifting_surface_stations(
