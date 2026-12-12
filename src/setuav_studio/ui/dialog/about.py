@@ -7,7 +7,11 @@ from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout, QW
 
 from setuav_studio.ui.style.carbon import scaled_point_size
 from setuav_studio.ui.style.icons import application_icon
-from setuav_studio.ui.widget.window_frame import apply_window_frame
+from setuav_studio.ui.widget.window_frame import (
+    apply_window_frame,
+    set_dialog_body,
+    size_prompt_dialog,
+)
 
 
 def application_version() -> str:
@@ -27,11 +31,9 @@ class AboutDialog(QDialog):
         self.setWindowTitle("About")
         self.setWindowIcon(application_icon())
         apply_window_frame(self)
-        self.setMinimumWidth(420)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 28, 32, 24)
-        layout.setSpacing(12)
+        set_dialog_body(layout)
 
         logo = QLabel(self)
         logo.setObjectName("aboutLogo")
@@ -73,3 +75,4 @@ class AboutDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, parent=self)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        size_prompt_dialog(self)

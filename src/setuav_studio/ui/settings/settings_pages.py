@@ -33,7 +33,11 @@ from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import set_button_role
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
-from setuav_studio.ui.widget.window_frame import apply_window_frame
+from setuav_studio.ui.widget.window_frame import (
+    apply_window_frame,
+    set_dialog_body,
+    size_tool_dialog,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +127,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         self._values = values
         self.setWindowTitle("Settings")
         apply_window_frame(self)
-        self.resize(960, 680)
+        size_tool_dialog(self)
         self.setMinimumSize(860, 560)
 
         # Plugin pages with their widgets; a page whose factory failed shows the
@@ -135,8 +139,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         self._first_page_item: QTreeWidgetItem | None = None
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(carbon.PADDING, carbon.GAP, carbon.PADDING, carbon.PADDING)
-        outer.setSpacing(carbon.PADDING)
+        set_dialog_body(outer)
 
         content = QHBoxLayout()
         content.setSpacing(10)

@@ -45,7 +45,7 @@ from setuav_studio.ui.style.theme import chart_color, set_text_style
 from setuav_studio.ui.widget import StudioChartWidget
 from setuav_studio.ui.widget.button import set_button_role, set_native_button
 from setuav_studio.ui.widget.spinbox import NumericSpinBox
-from setuav_studio.ui.widget.window_frame import apply_window_frame
+from setuav_studio.ui.widget.window_frame import apply_window_frame, set_dialog_body
 
 from .engine.aerosandbox_engine import AeroSandboxEngine
 from .engine.airfoil_engine import AirfoilAnalysisEngine
@@ -217,8 +217,7 @@ class AirfoilAnalysisToolWindow(QDialog):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(6)
+        set_dialog_body(layout)
 
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
         splitter.setChildrenCollapsible(False)

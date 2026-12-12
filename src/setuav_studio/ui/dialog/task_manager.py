@@ -25,7 +25,11 @@ from setuav_studio.ui.style.carbon import LABEL_POINT_SIZE, scaled_point_size
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import status_color
 from setuav_studio.ui.widget.button import set_native_button
-from setuav_studio.ui.widget.window_frame import apply_window_frame
+from setuav_studio.ui.widget.window_frame import (
+    apply_window_frame,
+    set_dialog_body,
+    size_tool_dialog,
+)
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -52,12 +56,11 @@ class TaskManagerDialog(QDialog):
         self.setWindowTitle("Task Manager")
         self.setWindowIcon(get_icon("task_manager"))
         apply_window_frame(self)
-        self.setMinimumSize(780, 480)
+        size_tool_dialog(self)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        set_dialog_body(layout)
 
         # Tabs: Active vs History
         self._tabs = QTabWidget()

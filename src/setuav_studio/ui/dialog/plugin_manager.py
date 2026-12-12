@@ -10,12 +10,12 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
-    QLabel,
     QListWidget,
     QMessageBox,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -23,7 +23,14 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.plugin import PluginManager
-from setuav_studio.ui.widget.window_frame import apply_window_frame
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
+from setuav_studio.ui.widget.button import set_native_button
+from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.window_frame import (
+    apply_window_frame,
+    set_dialog_body,
+    size_tool_dialog,
+)
 
 
 class PluginManagerDialog(QDialog):
@@ -37,10 +44,18 @@ class PluginManagerDialog(QDialog):
         self.setObjectName("pluginManagerDialog")
         self.setWindowTitle("Plugin Manager")
         apply_window_frame(self)
-        self.setMinimumSize(640, 540)
+        size_tool_dialog(self)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Active plugins", self))
+        set_dialog_body(layout)
+
+        plugins_title = SectionTitle("Plugins", self)
+        self._rescan = QToolButton(self)
+        set_native_button(self._rescan, "fa6s.arrows-rotate")
+        self._rescan.setAutoRaise(True)
+        self._rescan.setToolTip("Search the plugin folders again")
+        plugins_title.add_action(self._rescan)
+        layout.addWidget(plugins_title)
 
         self._plugins = QTreeWidget(self)
         self._plugins.setHeaderLabels(["Enabled", "Plugin", "Requires", "Status"])
@@ -51,10 +66,11 @@ class PluginManagerDialog(QDialog):
         for column in (0, 2, 3):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(self._plugins)
+        layout.addWidget(self._plugins, 1)
 
-        # Custom plugin search directories table section
-        layout.addWidget(QLabel("Custom plugin search directories", self))
+        # Extra folders to search: the table holds one row per folder and is
+        # hidden while there is none.
+        layout.addWidget(SectionTitle("Plugin Folders", self))
         folders_layout = QHBoxLayout()
         self._custom_folders_table = QTableWidget(self)
         self._custom_folders_table.setColumnCount(2)
@@ -62,7 +78,9 @@ class PluginManagerDialog(QDialog):
         self._custom_folders_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._custom_folders_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self._custom_folders_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self._custom_folders_table.setMinimumHeight(100)
+        self._custom_folders_table.verticalHeader().setVisible(False)
+        self._custom_folders_table.verticalHeader().setDefaultSectionSize(table_row_height())
+        self._custom_folders_table.horizontalHeader().setFixedHeight(table_header_height())
         folders_header = self._custom_folders_table.horizontalHeader()
         folders_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         folders_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -77,28 +95,25 @@ class PluginManagerDialog(QDialog):
         folders_layout.addLayout(folder_buttons)
         layout.addLayout(folders_layout)
 
-        layout.addWidget(QLabel("Discovery and activation issues", self))
+        # Shown only while discovery or activation reported an issue.
+        self._issues_title = SectionTitle("Issues", self)
+        layout.addWidget(self._issues_title)
         self._issues = QListWidget(self)
         self._issues.setAlternatingRowColors(True)
-        self._issues.setMaximumHeight(90)
         layout.addWidget(self._issues)
 
+        # A Carbon footer holds at most three buttons.
         actions = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, parent=self)
-        self._install = QPushButton("Install Archive...", self)
         self._open_folder = QPushButton("Open Plugins Folder", self)
-        self._discover = QPushButton("Discover plugins", self)
-        self._refresh = QPushButton("Refresh list", self)
-        actions.addButton(self._install, QDialogButtonBox.ButtonRole.ActionRole)
+        self._install = QPushButton("Install Archive…", self)
         actions.addButton(self._open_folder, QDialogButtonBox.ButtonRole.ActionRole)
-        actions.addButton(self._discover, QDialogButtonBox.ButtonRole.ActionRole)
-        actions.addButton(self._refresh, QDialogButtonBox.ButtonRole.ActionRole)
+        actions.addButton(self._install, QDialogButtonBox.ButtonRole.ActionRole)
         actions.rejected.connect(self.reject)
         layout.addWidget(actions)
 
         self._install.clicked.connect(self._install_archive)
         self._open_folder.clicked.connect(self._open_plugins_folder)
-        self._discover.clicked.connect(self._discover_plugins)
-        self._refresh.clicked.connect(self._refresh_plugins)
+        self._rescan.clicked.connect(self._discover_plugins)
         self._add_folder_btn.clicked.connect(self._add_custom_folder)
         self._remove_folder_btn.clicked.connect(self._remove_custom_folder)
 
@@ -212,21 +227,26 @@ class PluginManagerDialog(QDialog):
             )
             self._plugins.setItemWidget(item, 0, toggle)
 
-        # Refresh custom plugin search directories table
-        self._custom_folders_table.setRowCount(len(self._manager.custom_folders))
-        for row, folder in enumerate(self._manager.custom_folders):
+        folders = self._manager.custom_folders
+        self._custom_folders_table.setRowCount(len(folders))
+        self._custom_folders_table.setVisible(bool(folders))
+        self._remove_folder_btn.setEnabled(bool(folders))
+        for row, folder in enumerate(folders):
             path_item = QTableWidgetItem(str(folder))
             path_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             status_item = QTableWidgetItem("Found" if folder.is_dir() else "Missing")
             status_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             self._custom_folders_table.setItem(row, 0, path_item)
             self._custom_folders_table.setItem(row, 1, status_item)
+        _fit_rows(self._custom_folders_table, len(folders))
 
         self._issues.clear()
         for issue in self._manager.load_issues:
             self._issues.addItem(f"{issue.source}: {issue.message}")
-        if not self._manager.load_issues:
-            self._issues.addItem("No discovery or activation issues.")
+        has_issues = bool(self._manager.load_issues)
+        self._issues_title.setVisible(has_issues)
+        self._issues.setVisible(has_issues)
+        _fit_rows(self._issues, self._issues.count())
 
     def _toggle_plugin(self, plugin_id: str, enabled: bool) -> None:
         if plugin_id == self._CORE_PLUGIN_ID:
@@ -244,3 +264,16 @@ class PluginManagerDialog(QDialog):
                     checkbox.setChecked(not enabled)
             return
         self._refresh_plugins()
+
+
+def _fit_rows(view: QTableWidget | QListWidget, rows: int, maximum_rows: int = 6) -> None:
+    """Make ``view`` as tall as its header and ``rows`` rows, up to
+    ``maximum_rows``; past that it scrolls."""
+    if isinstance(view, QListWidget):
+        row_height = view.sizeHintForRow(0) if rows else table_row_height()
+        header = 0
+    else:
+        row_height = view.verticalHeader().defaultSectionSize()
+        header = view.horizontalHeader().height()
+    frame = 2 * view.frameWidth()
+    view.setFixedHeight(header + row_height * max(1, min(rows, maximum_rows)) + frame)

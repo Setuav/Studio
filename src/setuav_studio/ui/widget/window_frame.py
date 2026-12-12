@@ -13,13 +13,24 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QSize, Qt
 from PySide6.QtGui import QMouseEvent, QPainter, QPaintEvent, QPen, QWindow
-from PySide6.QtWidgets import QAbstractButton, QApplication, QHBoxLayout, QLabel, QWidget
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QApplication,
+    QBoxLayout,
+    QHBoxLayout,
+    QLabel,
+    QWidget,
+)
 
-from setuav_studio.ui.style.carbon import PADDING, color, panel_title_font
+from setuav_studio.ui.style.carbon import GAP, PADDING, color, panel_title_font
 from setuav_studio.ui.style.carbon_tokens import SIZES
 
 TITLE_BAR_HEIGHT = SIZES["md"]
 RESIZE_BORDER = 6
+# Studio's two dialog sizes: the windows of a tool share one size, short
+# prompts one width with the height of their contents.
+TOOL_DIALOG_SIZE = QSize(960, 640)
+PROMPT_DIALOG_WIDTH = 480
 _FRAMED_PROPERTY = "setuavWindowFrame"
 
 _CURSORS = {
@@ -295,12 +306,37 @@ def apply_window_frame(dialog: QWidget) -> DialogTitleBar:
     return bar
 
 
+def set_dialog_body(layout: QBoxLayout) -> None:
+    """Lay out a dialog's body as a Carbon modal's: 16 px around it, 8 px
+    between its parts. The footer's buttons end with the primary one on the
+    right (the Carbon style's dialog button layout)."""
+    layout.setContentsMargins(PADDING, PADDING, PADDING, PADDING)
+    layout.setSpacing(GAP)
+
+
+def size_tool_dialog(dialog: QWidget) -> None:
+    """Open ``dialog`` at the size the windows of every tool share."""
+    dialog.resize(TOOL_DIALOG_SIZE)
+
+
+def size_prompt_dialog(dialog: QWidget) -> None:
+    """Fix ``dialog`` at the width every short prompt shares, with the height
+    of its contents. Call it once the contents are laid out."""
+    dialog.setFixedWidth(PROMPT_DIALOG_WIDTH)
+    dialog.adjustSize()
+
+
 __all__ = [
+    "PROMPT_DIALOG_WIDTH",
     "RESIZE_BORDER",
     "TITLE_BAR_HEIGHT",
+    "TOOL_DIALOG_SIZE",
     "DialogTitleBar",
     "DragBar",
     "FrameResizer",
     "WindowButton",
     "apply_window_frame",
+    "set_dialog_body",
+    "size_prompt_dialog",
+    "size_tool_dialog",
 ]

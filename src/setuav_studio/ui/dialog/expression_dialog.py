@@ -35,7 +35,11 @@ from setuav_studio.model.symbol import (
     get_available_symbols_metadata,
 )
 from setuav_studio.ui.style.theme import status_color
-from setuav_studio.ui.widget.window_frame import apply_window_frame
+from setuav_studio.ui.widget.window_frame import (
+    apply_window_frame,
+    set_dialog_body,
+    size_tool_dialog,
+)
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -297,7 +301,7 @@ class AdvancedExpressionDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         apply_window_frame(self)
-        self.resize(760, 520)
+        size_tool_dialog(self)
 
         self._api = api
         self._is_constraint = is_boolean_constraint
@@ -311,6 +315,7 @@ class AdvancedExpressionDialog(QDialog):
         self._context = self._metadata.get("context", {})
 
         layout = QVBoxLayout(self)
+        set_dialog_body(layout)
 
         # Expression Input Area
         input_group = QGroupBox("Expression", self)

@@ -14,10 +14,13 @@ from PySide6.QtCore import QCoreApplication, QEvent, QRect, Qt
 from PySide6.QtGui import QFontMetricsF
 from PySide6.QtWidgets import (
     QDialog,
+    QDialogButtonBox,
     QHeaderView,
     QLabel,
+    QPushButton,
     QStyle,
     QStyleOptionHeader,
+    QTableView,
     QTableWidget,
     QTabWidget,
 )
@@ -37,7 +40,11 @@ from setuav_studio.ui.dialog.screenshot import ScreenshotDialog
 from setuav_studio.ui.dialog.task_manager import TaskManagerDialog
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.theme import apply_theme
-from setuav_studio.ui.widget.window_frame import DialogTitleBar
+from setuav_studio.ui.widget.window_frame import (
+    PROMPT_DIALOG_WIDTH,
+    TOOL_DIALOG_SIZE,
+    DialogTitleBar,
+)
 from tests._common import get_qapp
 from tests.geometry.test_fuselage import _build_fuselage_component
 
@@ -137,6 +144,86 @@ class DialogFrameTests(unittest.TestCase):
                 self.assertIsNotNone(bar)
                 assert bar is not None
                 self.assertEqual(bar.title_label.text(), dialog.windowTitle())
+
+    def test_dialogs_share_carbon_sizes_and_layout(self) -> None:
+        from setuav_studio.ui.settings.settings_pages import SettingsDialog, StudioSettings
+
+        plugins = PluginManager(self.api)
+        tools = {
+            "expression": lambda: AdvancedExpressionDialog(self.api),
+            "plugin manager": lambda: PluginManagerDialog(plugins),
+            "problems": lambda: ProblemsDialog([]),
+            "logs": lambda: LogWindow(),
+            "task manager": lambda: TaskManagerDialog(self.api),
+            "component catalog": lambda: ComponentCatalogDialog("all"),
+            "settings": lambda: SettingsDialog(StudioSettings()),
+        }
+        prompts = {
+            "about": lambda: AboutDialog(),
+            "screenshot": lambda: ScreenshotDialog(),
+            "scale fuselage": lambda: ScaleFuselageDialog(_build_fuselage_component()),
+        }
+        for kind, dialogs in (("tool", tools), ("prompt", prompts)):
+            for name, make in dialogs.items():
+                with self.subTest(dialog=name):
+                    dialog = self._keep(make())
+                    self._show(dialog)
+                    if kind == "tool":
+                        self.assertEqual(dialog.size(), TOOL_DIALOG_SIZE)
+                    else:
+                        self.assertEqual(dialog.width(), PROMPT_DIALOG_WIDTH)
+                    layout = dialog.layout()
+                    assert layout is not None
+                    margins = layout.contentsMargins()
+                    self.assertEqual(
+                        (margins.left(), margins.top(), margins.right(), margins.bottom()),
+                        (carbon.PADDING,) * 4,
+                    )
+                    # Carbon tables number no rows.
+                    for table in dialog.findChildren(QTableView):
+                        self.assertFalse(table.verticalHeader().isVisibleTo(dialog))
+                    # A footer ends with its primary button on the right.
+                    for box in dialog.findChildren(QDialogButtonBox):
+                        buttons = [
+                            item.widget()
+                            for item in (
+                                box.layout().itemAt(i) for i in range(box.layout().count())
+                            )
+                            if isinstance(item.widget(), QPushButton)
+                        ]
+                        self.assertLessEqual(len(buttons), 3)
+                        # The accepting button, or Close in a dialog without one.
+                        roles = [box.buttonRole(button) for button in buttons]
+                        role = QDialogButtonBox.ButtonRole
+                        primary = role.AcceptRole if role.AcceptRole in roles else role.RejectRole
+                        self.assertEqual(roles[-1], primary)
+
+    def test_plugin_manager_shows_folders_and_issues_only_when_it_has_them(self) -> None:
+        manager = PluginManager(self.api)
+        manager.activate(_Plugin("org.setuav.studio.core"))
+        for folder in list(manager.custom_folders):
+            manager.remove_custom_folder(folder)
+        dialog = self._keep(PluginManagerDialog(manager))
+        self._show(dialog)
+        table = dialog._custom_folders_table
+        self.assertFalse(table.isVisible())
+        self.assertFalse(dialog._issues.isVisible())
+        self.assertFalse(dialog._issues_title.isVisible())
+
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.assertTrue(manager.add_custom_folder(folder.name))
+        self.addCleanup(manager.remove_custom_folder, Path(folder.name))
+        dialog.refresh()
+        self.app.processEvents()
+        # The table grows by a row for each folder, with no empty rows below.
+        self.assertTrue(table.isVisible())
+        self.assertEqual(
+            table.height(),
+            table.horizontalHeader().height()
+            + table.verticalHeader().defaultSectionSize()
+            + 2 * table.frameWidth(),
+        )
 
     def test_task_manager_does_not_repeat_its_title_under_the_title_bar(self) -> None:
         dialog = self._keep(TaskManagerDialog(self.api))

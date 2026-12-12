@@ -31,7 +31,11 @@ from plugins.electrical_propulsion.database import (
 )
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_button_role
-from setuav_studio.ui.widget.window_frame import apply_window_frame
+from setuav_studio.ui.widget.window_frame import (
+    apply_window_frame,
+    set_dialog_body,
+    size_tool_dialog,
+)
 
 if TYPE_CHECKING:
     from pythrust.motors.database import MotorEntry
@@ -346,12 +350,11 @@ class ComponentCatalogDialog(QDialog):
 
         self.setWindowTitle(title)
         apply_window_frame(self)
-        self.resize(1000, 600)
+        size_tool_dialog(self)
         self.setFont(QApplication.font())
 
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(12, 12, 12, 12)
-        main_layout.setSpacing(10)
+        set_dialog_body(main_layout)
 
         if component_type == "all":
             self.tabs = QTabWidget(self)
@@ -375,17 +378,18 @@ class ComponentCatalogDialog(QDialog):
 
         # Opened to choose a motor or propeller, the catalog applies the choice;
         # opened from Tools (all components) it is for browsing only.
+        # Carbon ends a footer with its primary button.
         choosing = component_type != "all"
+        cancel_btn = QPushButton("Cancel" if choosing else "Close", self)
+        cancel_btn.clicked.connect(self.reject)
+        btn_layout.addWidget(cancel_btn)
+
         self.apply_btn = QPushButton("Apply", self)
         set_button_role(self.apply_btn, "primary", "fa6s.check")
         self.apply_btn.setEnabled(False)
         self.apply_btn.setVisible(choosing)
         self.apply_btn.clicked.connect(self.accept)
         btn_layout.addWidget(self.apply_btn)
-
-        cancel_btn = QPushButton("Cancel" if choosing else "Close", self)
-        cancel_btn.clicked.connect(self.reject)
-        btn_layout.addWidget(cancel_btn)
 
         main_layout.addLayout(btn_layout)
 

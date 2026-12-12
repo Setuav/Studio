@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QDialog,
+    QDialogButtonBox,
     QDockWidget,
     QLineEdit,
     QListView,
@@ -590,6 +591,9 @@ class CarbonStyle(QProxyStyle):
             return 0  # Carbon never underlines access keys.
         if hint == QStyle.StyleHint.SH_DialogButtonBox_ButtonsHaveIcons:
             return 0  # Carbon's OK, Cancel and Close buttons are text only.
+        if hint == QStyle.StyleHint.SH_DialogButtonLayout:
+            # A Carbon modal footer ends with its primary button on the right.
+            return QDialogButtonBox.ButtonLayout.GnomeLayout.value
         return super().styleHint(hint, option, widget, returnData)
 
     def sizeFromContents(self, contents, option, size, widget=None):  # type: ignore[override]
