@@ -336,7 +336,7 @@ class ComponentCatalogDialog(QDialog):
 
         self.setWindowTitle(title)
         apply_window_frame(self)
-        self.resize(920, 600)
+        self.resize(1000, 600)
         self.setFont(QApplication.font())
 
         main_layout = QVBoxLayout(self)
@@ -363,13 +363,17 @@ class ComponentCatalogDialog(QDialog):
         btn_layout.addWidget(self.status_label)
         btn_layout.addStretch()
 
-        self.apply_btn = QPushButton("Apply to Component", self)
+        # Opened to choose a motor or propeller, the catalog applies the choice;
+        # opened from Tools (all components) it is for browsing only.
+        choosing = component_type != "all"
+        self.apply_btn = QPushButton("Apply", self)
         set_button_role(self.apply_btn, "primary", "fa6s.check")
         self.apply_btn.setEnabled(False)
+        self.apply_btn.setVisible(choosing)
         self.apply_btn.clicked.connect(self.accept)
         btn_layout.addWidget(self.apply_btn)
 
-        cancel_btn = QPushButton("Cancel", self)
+        cancel_btn = QPushButton("Cancel" if choosing else "Close", self)
         cancel_btn.clicked.connect(self.reject)
         btn_layout.addWidget(cancel_btn)
 
@@ -543,7 +547,7 @@ class ComponentCatalogDialog(QDialog):
         self.apply_btn.setEnabled(self.selected_motor is not None)
 
     def _on_motor_double_clicked(self, index: QModelIndex) -> None:
-        if index.isValid():
+        if index.isValid() and self.component_type != "all":
             self.selected_motor = self.motor_model.get_entry(index.row())
             if self.selected_motor:
                 self.accept()
@@ -601,7 +605,7 @@ class ComponentCatalogDialog(QDialog):
         self.apply_btn.setEnabled(self.selected_propeller is not None)
 
     def _on_prop_double_clicked(self, index: QModelIndex) -> None:
-        if index.isValid():
+        if index.isValid() and self.component_type != "all":
             self.selected_propeller = self.prop_model.get_entry(index.row())
             if self.selected_propeller:
                 self.accept()

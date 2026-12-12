@@ -567,6 +567,14 @@ class TestElectricalPropulsion(unittest.TestCase):
 
         dialog = ComponentCatalogDialog(component_type="all")
         self.assertIsNotNone(dialog)
+        # Opened from Tools the catalog is for browsing: nothing to apply.
+        self.assertTrue(dialog.apply_btn.isHidden())
+        dialog.motor_view.doubleClicked.emit(dialog.motor_model.index(0, 0))
+        self.assertEqual(dialog.result(), 0)
+        chooser = ComponentCatalogDialog(component_type="motor")
+        self.assertFalse(chooser.apply_btn.isHidden())
+        self.assertEqual(chooser.apply_btn.text(), "Apply")
+        chooser.deleteLater()
         dialog.motor_search.setText("Tiger")
         self.assertLessEqual(dialog.motor_table.rowCount(), 400)
         dialog.close()
