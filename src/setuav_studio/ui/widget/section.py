@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
 
-from setuav_studio.ui.style.theme import section_title_style
+from setuav_studio.ui.style.theme import SectionTitleStyle, section_title_style
 
 
 class SectionTitle(QWidget):
@@ -13,11 +13,17 @@ class SectionTitle(QWidget):
     its end. Its text takes the palette's ``text-primary``.
     """
 
-    def __init__(self, title: str, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        title: str,
+        parent: QWidget | None = None,
+        *,
+        title_style: SectionTitleStyle | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setProperty("sectionHeader", True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        style = section_title_style()
+        style = title_style or section_title_style()
         self._layout = QHBoxLayout(self)
         self._layout.setContentsMargins(*style.margins)
         self._layout.setSpacing(2)

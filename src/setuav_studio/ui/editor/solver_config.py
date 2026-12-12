@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QTableWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -19,14 +20,15 @@ from setuav_studio.api import StudioEvents
 from setuav_studio.model.expression import set_expression
 from setuav_studio.solver.base import SolverConfig
 from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.style.theme import group_title_style
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from setuav_studio.api import ParameterField, StudioAPI
-    from setuav_studio.solver.results import SolverResult
+    from setuav_studio.solver.results import SolverResult, SummaryItem
 
 
 class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
@@ -117,14 +119,17 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
 
     def _create_parameters_section(self) -> None:
         layout = self._create_section("Analysis Parameters", "fa6s.sliders")
-        self.parameters_table = self._property_table([])
-        self.parameters_table.cellChanged.connect(self._on_parameter_cell_changed)
-        layout.addWidget(self.parameters_table)
+        self._parameter_groups = self._group_holder(layout)
+        # The table of each parameter group, by group title ("" when ungrouped).
+        self.parameter_tables: dict[str, QTableWidget] = {}
+        self._parameter_layout: list[tuple[str, list[str]]] = []
 
     def _create_results_section(self) -> None:
         layout = self._create_section("Results Summary", "fa6s.square-poll-vertical")
-        self.results_table = self._property_table([])
-        layout.addWidget(self.results_table)
+        self._result_groups = self._group_holder(layout)
+        # The table of each summary group, by group title ("" when ungrouped).
+        self.result_tables: dict[str, QTableWidget] = {}
+        self._result_layout: list[tuple[str, list[str]]] = []
 
         btn_bar = QWidget()
         btn_layout = QHBoxLayout(btn_bar)
@@ -149,6 +154,45 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         layout.addWidget(btn_bar)
         parent_widget = layout.parentWidget()
         self._results_section_widget = parent_widget if parent_widget is not None else btn_bar
+
+    @staticmethod
+    def _group_holder(layout: QVBoxLayout) -> QVBoxLayout:
+        holder = QWidget()
+        holder_layout = QVBoxLayout(holder)
+        holder_layout.setContentsMargins(0, 0, 0, 0)
+        holder_layout.setSpacing(0)
+        layout.addWidget(holder)
+        return holder_layout
+
+    def _show_groups(
+        self,
+        holder: QVBoxLayout,
+        tables: dict[str, QTableWidget],
+        groups: list[tuple[str, list[tuple[str, str]]]],
+        on_cell_changed: Callable[[QTableWidget, int, int], None] | None = None,
+    ) -> None:
+        """One table per group of (key, label) rows, under the group's title.
+
+        Titles show only when there is more than one group; an untitled group
+        among titled ones reads "Other". Callers rebuild only when the groups
+        or their keys change, so values refresh in place.
+        """
+        while (item := holder.takeAt(0)) is not None:
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        tables.clear()
+        titled = len(groups) > 1
+        for title, rows in groups:
+            if titled:
+                holder.addWidget(SectionTitle(title or "Other", title_style=group_title_style()))
+            table = self._property_table(rows)
+            if on_cell_changed is not None:
+                table.cellChanged.connect(
+                    lambda row, column, t=table: on_cell_changed(t, row, column)
+                )
+            holder.addWidget(table)
+            tables[title] = table
 
     def _has_live_config(self) -> bool:
         return (
@@ -188,16 +232,35 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
                 bound_fields = (
                     fields if is_live else [dataclasses.replace(f, readonly=True) for f in fields]
                 )
-                self.bind_parametric_properties(
-                    self.parameters_table,
-                    config.parameters,
-                    bound_fields,
-                    on_changed=self._on_schema_parameter_changed,
-                    api=self._api,
-                )
+                field_groups: dict[str, list[ParameterField]] = {}
+                for f in bound_fields:
+                    field_groups.setdefault(f.group, []).append(f)
+                layout = [(g, [f.key for f in fs]) for g, fs in field_groups.items()]
+                if layout != self._parameter_layout:
+                    self._show_groups(
+                        self._parameter_groups,
+                        self.parameter_tables,
+                        [(g, [(f.key, f.label) for f in fs]) for g, fs in field_groups.items()],
+                        self._on_parameter_cell_changed,
+                    )
+                    self._parameter_layout = layout
+                for group, group_fields in field_groups.items():
+                    self.bind_parametric_properties(
+                        self.parameter_tables[group],
+                        config.parameters,
+                        group_fields,
+                        on_changed=self._on_schema_parameter_changed,
+                        api=self._api,
+                    )
             else:
-                self._configure_property_table(self.parameters_table, [("empty", "No Parameters")])
-                self._set_property_value(self.parameters_table, "empty", "—", editable=False)
+                if self._parameter_layout != [("", ["empty"])]:
+                    self._show_groups(
+                        self._parameter_groups,
+                        self.parameter_tables,
+                        [("", [("empty", "No Parameters")])],
+                    )
+                    self._parameter_layout = [("", ["empty"])]
+                self._set_property_value(self.parameter_tables[""], "empty", "—", editable=False)
 
             # 3. Results Summary
             project = self._api.project
@@ -205,14 +268,25 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             result = matching[-1] if matching else None
             self._cached_result = result
             if result is not None and result.summary:
-                summary_fields: list[tuple[str, str]] = []
-                for k, item in result.summary.items():
-                    summary_fields.append((k, item.label))
-                self._configure_property_table(self.results_table, summary_fields)
-                for k, item in result.summary.items():
-                    self._set_property_value(
-                        self.results_table, k, item.display_text(), editable=False
+                summary_groups: dict[str, list[SummaryItem]] = {}
+                for item in result.summary.values():
+                    summary_groups.setdefault(item.group, []).append(item)
+                layout = [(g, [i.key for i in items]) for g, items in summary_groups.items()]
+                if layout != self._result_layout:
+                    self._show_groups(
+                        self._result_groups,
+                        self.result_tables,
+                        [
+                            (g, [(i.key, i.label) for i in items])
+                            for g, items in summary_groups.items()
+                        ],
                     )
+                    self._result_layout = layout
+                for group, items in summary_groups.items():
+                    for item in items:
+                        self._set_property_value(
+                            self.result_tables[group], item.key, item.display_text(), editable=False
+                        )
                 self._results_section_widget.setVisible(True)
             else:
                 self._results_section_widget.setVisible(False)
@@ -274,23 +348,19 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         solver_cls = self._api.get_solver_class(config.solver_id)
         return solver_cls.PARAMETER_FIELDS if solver_cls is not None else ()
 
-    def _on_parameter_cell_changed(self, row: int, column: int) -> None:
+    def _on_parameter_cell_changed(self, table: QTableWidget, row: int, column: int) -> None:
         """Commit a user edit of a plain-text parameter item.
 
         Numeric, choice and color parameters commit through their cell widget;
         read-only parameters are displayed only and never written back.
         """
-        if (
-            self._loading
-            or column != 1
-            or self.parameters_table.cellWidget(row, column) is not None
-        ):
+        if self._loading or column != 1 or table.cellWidget(row, column) is not None:
             return
         config = self._get_config()
-        item = self.parameters_table.item(row, column)
+        item = table.item(row, column)
         if config is None or item is None:
             return
-        key = self._property_key(self.parameters_table, row)
+        key = self._property_key(table, row)
         field = next((f for f in self._parameter_fields(config) if f.key == key), None)
         if field is None or field.readonly:
             return

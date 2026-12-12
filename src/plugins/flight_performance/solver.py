@@ -48,9 +48,26 @@ class FlightPerformanceSolver(AbstractSolver):
 
     LABEL = "Flight Performance"
 
+    SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
+        "Aircraft": ("mass", "wing_area", "air_density", "cl_max", "ld_max", "cd0", "k_induced"),
+        "Speeds": (
+            "stall_speed",
+            "best_ld_speed",
+            "min_power_speed",
+            "max_speed",
+            "max_speed_bounded",
+            "feasible",
+        ),
+        "Endurance": ("best_endurance_speed", "max_endurance"),
+        "Range": ("best_range_speed", "max_range"),
+        "Power": ("battery_voltage", "cruise_power", "cruise_current", "cruise_throttle"),
+        "Climb": ("best_climb_speed", "max_rate_of_climb", "max_climb_angle"),
+    }
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
             key="payload",
+            group="Mission",
             label="Payload",
             unit="g",
             quantity="mass",
@@ -64,6 +81,7 @@ class FlightPerformanceSolver(AbstractSolver):
         ),
         ParameterField(
             key="altitude",
+            group="Atmosphere",
             label="Altitude",
             unit="m",
             quantity="altitude",
@@ -76,6 +94,7 @@ class FlightPerformanceSolver(AbstractSolver):
         ),
         ParameterField(
             key="temperature",
+            group="Atmosphere",
             label="Temperature",
             unit="°C",
             field_type=float,
@@ -87,6 +106,7 @@ class FlightPerformanceSolver(AbstractSolver):
         ),
         ParameterField(
             key="v_min",
+            group="Speed Sweep",
             label="Min Speed",
             unit="m/s",
             quantity="velocity",
@@ -99,6 +119,7 @@ class FlightPerformanceSolver(AbstractSolver):
         ),
         ParameterField(
             key="v_max",
+            group="Speed Sweep",
             label="Max Speed",
             unit="m/s",
             quantity="velocity",
@@ -111,6 +132,7 @@ class FlightPerformanceSolver(AbstractSolver):
         ),
         ParameterField(
             key="v_step",
+            group="Speed Sweep",
             label="Speed Step",
             unit="m/s",
             quantity="velocity",
@@ -124,6 +146,7 @@ class FlightPerformanceSolver(AbstractSolver):
         ),
         ParameterField(
             key="stall_margin",
+            group="Speed Sweep",
             label="Stall Margin",
             unit="×",
             field_type=float,
@@ -136,6 +159,7 @@ class FlightPerformanceSolver(AbstractSolver):
         ),
         ParameterField(
             key="state_of_charge",
+            group="Battery",
             label="Battery State of Charge",
             unit="%",
             field_type=float,
@@ -147,6 +171,7 @@ class FlightPerformanceSolver(AbstractSolver):
         ),
         ParameterField(
             key="reserve_soc",
+            group="Battery",
             label="Landing Reserve",
             unit="%",
             field_type=float,
@@ -158,6 +183,7 @@ class FlightPerformanceSolver(AbstractSolver):
         ),
         ParameterField(
             key="polar_velocity",
+            group="Drag Polar",
             label="Polar Airspeed",
             unit="m/s",
             quantity="velocity",
@@ -170,6 +196,7 @@ class FlightPerformanceSolver(AbstractSolver):
         ),
         ParameterField(
             key="alpha_min",
+            group="Drag Polar",
             label="Polar AoA Min",
             unit="°",
             quantity="angle",
@@ -182,6 +209,7 @@ class FlightPerformanceSolver(AbstractSolver):
         ),
         ParameterField(
             key="alpha_max",
+            group="Drag Polar",
             label="Polar AoA Max",
             unit="°",
             quantity="angle",
@@ -194,6 +222,7 @@ class FlightPerformanceSolver(AbstractSolver):
         ),
         ParameterField(
             key="alpha_step",
+            group="Drag Polar",
             label="Polar AoA Step",
             unit="°",
             quantity="angle",
@@ -346,7 +375,7 @@ class FlightPerformanceSolver(AbstractSolver):
             config=self.config,
             name=self.config.name,
             status=SolverStatus.COMPLETED,
-            summary={item.key: item for item in summary},
+            summary=self.grouped_summary(summary),
             tables={_TABLE_ID: self._table(envelope)},
             plots={plot.id: plot for plot in self._plots(envelope)},
         )

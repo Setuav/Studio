@@ -41,6 +41,11 @@ The result holds tables, plots that draw columns of a table, and summary rows.
 Give every column and summary row its unit, so Studio can show it in the
 user's display units.
 
+`LABEL` names the analysis type in its editor. With many parameters or summary
+rows, give each `ParameterField` a `group` and list the summary keys per group
+in `SUMMARY_GROUPS`, then build the summary with `grouped_summary(items)`; the
+editor shows a titled table per group.
+
 ```python title="hover_power/solver.py"
 """Ideal hover power of the aircraft for a range of rotor diameters."""
 

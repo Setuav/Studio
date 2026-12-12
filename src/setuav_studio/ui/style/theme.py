@@ -166,6 +166,19 @@ def section_title_style() -> SectionTitleStyle:
     )
 
 
+def group_title_style() -> SectionTitleStyle:
+    """The title of a group of tables inside a section.
+
+    Carbon's heading-compact-01, a step below the section title, with 8 px
+    above and 4 px below.
+    """
+    padding = carbon.PADDING
+    return SectionTitleStyle(
+        carbon.panel_title_font(QApplication.font()),
+        (padding, carbon.GAP, padding, carbon.GAP // 2),
+    )
+
+
 class UnitSuffixStyle(NamedTuple):
     """How a number cell writes its unit (``mm``) after the value."""
 

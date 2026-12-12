@@ -27,6 +27,8 @@ class SummaryItem:
     label: str = ""
     unit: str = ""
     quantity_id: str | None = None
+    # The titled group the results summary shows the item under; "" for none.
+    group: str = ""
 
     def __post_init__(self) -> None:
         if not self.label:
@@ -89,6 +91,7 @@ class SummaryItem:
             "value": self.value,
             "unit": self.unit,
             "quantity_id": self.quantity_id,
+            **({"group": self.group} if self.group else {}),
         }
 
     @classmethod
@@ -99,6 +102,7 @@ class SummaryItem:
             label=str(data["label"]),
             unit=str(data["unit"]),
             quantity_id=data["quantity_id"],
+            group=str(data.get("group", "")),
         )
 
 

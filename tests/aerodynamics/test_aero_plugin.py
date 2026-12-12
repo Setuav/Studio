@@ -251,9 +251,9 @@ class AerodynamicsPluginTests(unittest.TestCase):
         self.addCleanup(editor.deleteLater)
 
         def combo() -> QComboBox:
-            table = editor.parameters_table
-            row = next(
-                row
+            table, row = next(
+                (table, row)
+                for table in editor.parameter_tables.values()
                 for row in range(table.rowCount())
                 if editor._property_key(table, row) == "control_surface"
             )

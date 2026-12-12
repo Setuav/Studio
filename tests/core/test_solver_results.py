@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QTableWidget
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import ProjectDocument, create_project, open_project, save_project
@@ -385,13 +385,13 @@ def test_solver_config_editor_refreshes_summary_units_when_units_change() -> Non
         editor = SolverConfigPropertyEditor(
             studio_api, {"kind": "analysis_config", "config_id": config.config_id}
         )
-        item = editor.results_table.item(0, 1)
+        item = editor.result_tables[""].item(0, 1)
         assert item is not None
         assert item.text() == "250 mm"
 
         units.set_display_unit("length", "m")
         units.units_changed.emit()
-        item_after = editor.results_table.item(0, 1)
+        item_after = editor.result_tables[""].item(0, 1)
         assert item_after is not None
         assert item_after.text() == "0.25 m"
         editor.deleteLater()
@@ -957,8 +957,101 @@ def test_solver_config_editor_names_the_analysis_type_and_shows_every_result() -
     type_item = rows["solver_id"]
     assert type_item is not None and type_item.text() == "Readable Analysis"
 
-    table = editor.results_table
+    table = editor.result_tables[""]
     assert table.rowCount() == 20
     row_height = table.verticalHeader().defaultSectionSize()
     assert table.height() >= 20 * row_height
+    editor.deleteLater()
+
+
+def test_grouped_summary_orders_items_by_their_solvers_groups() -> None:
+    from setuav_studio.solver.base import AbstractSolver
+
+    class _GroupedSolver(AbstractSolver):
+        SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
+            "Speeds": ("stall",),
+            "Aircraft": ("mass", "area"),
+        }
+
+        def run(self) -> SolverResult:  # pragma: no cover
+            raise NotImplementedError
+
+    summary = _GroupedSolver.grouped_summary(
+        [
+            SummaryItem("mass", 1.0),
+            SummaryItem("note_1", "n", group="Notes"),
+            SummaryItem("stall", 9.0),
+            SummaryItem("area", 2.0),
+        ]
+    )
+    assert [(item.key, item.group) for item in summary.values()] == [
+        ("stall", "Speeds"),
+        ("mass", "Aircraft"),
+        ("area", "Aircraft"),
+        ("note_1", "Notes"),
+    ]
+    stored = SummaryItem.from_dict(summary["stall"].to_dict())
+    assert stored.group == "Speeds"
+    assert "group" not in SummaryItem("x", 1.0).to_dict()
+
+
+def test_solver_config_editor_shows_a_titled_table_per_group() -> None:
+    from setuav_studio.api import ParameterField
+    from setuav_studio.solver.base import AbstractSolver
+    from setuav_studio.ui.widget.section import SectionTitle
+
+    class _GroupedSolver(AbstractSolver):
+        PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
+            ParameterField(key="payload", label="Payload", group="Mission"),
+            ParameterField(key="altitude", label="Altitude", group="Atmosphere"),
+            ParameterField(key="temperature", label="Temperature", group="Atmosphere"),
+        ]
+
+        def run(self) -> SolverResult:  # pragma: no cover
+            raise NotImplementedError
+
+    studio_api = StudioAPI()
+    studio_api._host.set_project(ProjectDocument(Path("sc.json"), "json", {"components": []}))
+    studio_api.register_solver("org.example.grouped", _GroupedSolver)
+    config = SolverConfig(
+        solver_id="org.example.grouped",
+        name="Run",
+        parameters=_GroupedSolver.default_parameters(),
+    )
+    studio_api.add_solver_config(config)
+    studio_api.add_solver_result(
+        SolverResult(
+            solver_id=config.solver_id,
+            config=config,
+            status=SolverStatus.COMPLETED,
+            summary={"only": SummaryItem("only", 1.5, group="Speeds")},
+        )
+    )
+
+    editor = SolverConfigPropertyEditor(
+        studio_api, {"kind": "analysis_config", "config_id": config.config_id}
+    )
+
+    def keys(table: object) -> list[str]:
+        assert isinstance(table, QTableWidget)
+        return [editor._property_key(table, row) for row in range(table.rowCount())]
+
+    assert {g: keys(t) for g, t in editor.parameter_tables.items()} == {
+        "Mission": ["payload"],
+        "Atmosphere": ["altitude", "temperature"],
+    }
+    titles = [t.label.text() for t in editor.findChildren(SectionTitle)]
+    assert titles == [
+        "General",
+        "Analysis Parameters",
+        "Mission",
+        "Atmosphere",
+        "Results Summary",
+    ]  # A lone summary group needs no title of its own.
+    assert list(editor.result_tables) == ["Speeds"]
+
+    # An edit refreshes the values in place, keeping the same tables.
+    tables = dict(editor.parameter_tables)
+    editor._on_schema_parameter_changed("altitude", 500.0, None)
+    assert editor.parameter_tables == tables
     editor.deleteLater()
