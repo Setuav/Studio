@@ -7,9 +7,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QEvent, QPoint, Qt
-from PySide6.QtGui import QFont, QIcon, QKeyEvent
+from PySide6.QtGui import QColor, QIcon, QKeyEvent, QPalette
 from PySide6.QtWidgets import (
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -19,8 +20,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.style.carbon import LABEL_POINT_SIZE
 from setuav_studio.ui.style.icons import get_icon
-from setuav_studio.ui.style.theme import tokens
+from setuav_studio.ui.style.theme import set_text_style, tokens
 
 if TYPE_CHECKING:
     from setuav_studio.api.api import StudioAPI
@@ -61,29 +63,17 @@ class _CommandItemWidget(QWidget):
         # Category badge
         if command.category:
             cat_label = QLabel(f"[{command.category}]", self)
-            cat_label.setFont(QFont("Inter", 8, QFont.Weight.Bold))
-            tok = tokens()
-            cat_color = tok["accent"]
-            cat_label.setStyleSheet(f"color: {cat_color}; background: transparent;")
+            set_text_style(cat_label, color="interactive", bold=True, point_size=LABEL_POINT_SIZE)
             layout.addWidget(cat_label)
 
         # Title
         title_label = QLabel(command.title, self)
-        title_label.setFont(QFont("Inter", 9, QFont.Weight.Medium))
-        title_label.setStyleSheet("background: transparent;")
         layout.addWidget(title_label, 1)
 
         # Shortcut badge
         if command.shortcut:
             shortcut_label = QLabel(command.shortcut, self)
-            shortcut_label.setFont(QFont("Inter", 8))
-            tok = tokens()
-            border_color = tok["border"]
-            text_color = tok["text_muted"]
-            shortcut_label.setStyleSheet(
-                f"color: {text_color}; border: 1px solid {border_color}; "
-                f"border-radius: 4px; padding: 2px 6px; background: rgba(255, 255, 255, 0.05);"
-            )
+            set_text_style(shortcut_label, color="text-secondary", point_size=LABEL_POINT_SIZE)
             layout.addWidget(shortcut_label)
 
 
@@ -111,12 +101,11 @@ class CommandPaletteDialog(QDialog):
 
     def _setup_ui(self) -> None:
         tok = tokens()
-        bg_color = tok["surface"]
-        border_color = tok["border"]
-
-        self.setStyleSheet(
-            f"QDialog {{ background-color: {bg_color}; border: 1px solid {border_color}; border-radius: 8px; }}"
-        )
+        # Carbon popovers sit on layer-01.
+        self.setAutoFillBackground(True)
+        palette = self.palette()
+        palette.setColor(QPalette.ColorRole.Window, QColor(tok["surface"]))
+        self.setPalette(palette)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
@@ -134,10 +123,7 @@ class CommandPaletteDialog(QDialog):
 
         self.search_edit = QLineEdit(self)
         self.search_edit.setPlaceholderText("Type a command or action name…")
-        self.search_edit.setFont(QFont("Inter", 10))
-        self.search_edit.setStyleSheet(
-            "QLineEdit { border: none; background: transparent; padding: 4px; }"
-        )
+        self.search_edit.setFrame(False)
         self.search_edit.textChanged.connect(self._on_search_text_changed)
         search_layout.addWidget(self.search_edit, 1)
 
@@ -146,17 +132,15 @@ class CommandPaletteDialog(QDialog):
         # Separator line
         sep = QWidget()
         sep.setFixedHeight(1)
-        sep.setStyleSheet(f"background-color: {border_color};")
+        sep.setAutoFillBackground(True)
+        sep_palette = sep.palette()
+        sep_palette.setColor(QPalette.ColorRole.Window, QColor(tok["border"]))
+        sep.setPalette(sep_palette)
         layout.addWidget(sep)
 
         # List of matching commands
         self.list_widget = QListWidget(self)
-        self.list_widget.setFont(QFont("Inter", 9))
-        self.list_widget.setStyleSheet(
-            f"QListWidget {{ border: none; background: transparent; }} "
-            f"QListWidget::item {{ border-radius: 4px; padding: 0px; }} "
-            f"QListWidget::item:selected {{ background-color: {tok['surface_alt']}; }}"
-        )
+        self.list_widget.setFrameShape(QFrame.Shape.NoFrame)
         self.list_widget.itemActivated.connect(self._on_item_activated)
         layout.addWidget(self.list_widget, 1)
 

@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QDialog,
     QHBoxLayout,
     QHeaderView,
@@ -26,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import status_color
+from setuav_studio.ui.widget.window_frame import apply_window_frame
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -42,6 +44,7 @@ class TaskManagerDialog(QDialog):
         self.setObjectName("taskManagerDialog")
         self.setWindowTitle("Task Manager")
         self.setWindowIcon(get_icon("task_manager"))
+        apply_window_frame(self)
         self.setMinimumSize(780, 480)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
 
@@ -55,9 +58,6 @@ class TaskManagerDialog(QDialog):
         top_layout.setContentsMargins(0, 0, 0, 0)
         top_layout.setSpacing(10)
 
-        title_label = QLabel("Task Manager")
-        title_label.setFont(QFont("Inter", 11, QFont.Weight.Bold))
-        top_layout.addWidget(title_label)
         top_layout.addStretch()
 
         threads_label = QLabel("Max Worker Threads:")
@@ -171,7 +171,7 @@ class TaskManagerDialog(QDialog):
         for row, handle in enumerate(active):
             # 0: Name
             name_item = QTableWidgetItem(handle.name)
-            name_item.setFont(QFont("Inter", 9, QFont.Weight.DemiBold))
+            name_item.setFont(QFont(QApplication.font().family(), 9, QFont.Weight.DemiBold))
             self._active_table.setItem(row, 0, name_item)
 
             # 1: Priority
@@ -252,7 +252,7 @@ class TaskManagerDialog(QDialog):
                 "success" if st == "success" else ("warning" if st == "cancelled" else "error")
             )
             status_item.setForeground(QBrush(QColor(status_color(color_name))))
-            status_item.setFont(QFont("Inter", 9, QFont.Weight.Bold))
+            status_item.setFont(QFont(QApplication.font().family(), 9, QFont.Weight.DemiBold))
             status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self._history_table.setItem(row, 2, status_item)
 

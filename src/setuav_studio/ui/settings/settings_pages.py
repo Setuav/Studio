@@ -3,8 +3,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QCheckBox,
@@ -28,23 +28,44 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import SettingsPageContribution
-from setuav_studio.ui.style.icons import get_icon, set_label_icon
+from setuav_studio.ui.style import carbon
 from setuav_studio.ui.widget.button import set_button_role
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
+from setuav_studio.ui.widget.window_frame import apply_window_frame
 
 logger = logging.getLogger(__name__)
 
 
 VALIDATION_STRICTNESS_LEVELS: tuple[str, ...] = ("strict", "warn", "off")
 
+# Carbon heading-03: 20 px (15 pt at 96 dpi) in the regular weight.
+_PAGE_TITLE_POINT_SIZE = 15.0
 
-THEME_MODES: tuple[str, ...] = (
-    "native",
-    "blender",
-    "github",
-    "monokai",
-    "nord",
-)
+
+def page_heading(title: str, parent: QWidget | None = None) -> QLabel:
+    """The title of a settings page: Carbon heading-03, indented as far as the
+    section titles and table labels below it."""
+    heading = QLabel(title, parent)
+    heading.setObjectName("settingsPageTitle")
+    font = QFont(heading.font())
+    font.setPointSizeF(_PAGE_TITLE_POINT_SIZE)
+    font.setWeight(QFont.Weight.Normal)
+    heading.setFont(font)
+    heading.setContentsMargins(carbon.PADDING, 0, carbon.PADDING, 0)
+    return heading
+
+
+def fit_property_columns(*tables: QTableWidget) -> None:
+    """Size the label column of a page's property tables to its labels and
+    let the value column take the rest of the width. The label columns take
+    the width of the longest label of all ``tables`` so the values line up."""
+    width = max((table.sizeHintForColumn(0) for table in tables), default=0)
+    for table in tables:
+        header = table.horizontalHeader()
+        header.setMinimumSectionSize(width)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
 
 
 @dataclass(frozen=True)
@@ -52,7 +73,7 @@ class StudioSettings:
     reopen_last_project: bool = False
     recent_project_limit: int = 10
     validation_strictness: str = "strict"
-    theme_mode: str = "native"
+    theme: str = carbon.DEFAULT_THEME
 
     @classmethod
     def load(cls) -> "StudioSettings":
@@ -62,14 +83,14 @@ class StudioSettings:
         strictness = str(settings.value("general/validation_strictness", "strict"))
         if strictness not in VALIDATION_STRICTNESS_LEVELS:
             strictness = "strict"
-        theme = str(settings.value("appearance/theme_mode", "native")).lower()
-        if theme not in THEME_MODES:
-            theme = "native"
+        theme = str(settings.value("appearance/theme", carbon.DEFAULT_THEME))
+        if theme not in carbon.theme_names():
+            theme = carbon.DEFAULT_THEME
         return cls(
             reopen_last_project=_as_bool(settings.value("general/reopen_last_project", False)),
             recent_project_limit=int(str(settings.value("general/recent_project_limit", 10))),
             validation_strictness=strictness,
-            theme_mode=theme,
+            theme=theme,
         )
 
     def save(self) -> None:
@@ -79,7 +100,7 @@ class StudioSettings:
         settings.setValue("general/reopen_last_project", self.reopen_last_project)
         settings.setValue("general/recent_project_limit", self.recent_project_limit)
         settings.setValue("general/validation_strictness", self.validation_strictness)
-        settings.setValue("appearance/theme_mode", self.theme_mode)
+        settings.setValue("appearance/theme", self.theme)
 
 
 class SettingsDialog(PropertyTableMixin, QDialog):
@@ -94,8 +115,9 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         super().__init__(parent)
         self._values = values
         self.setWindowTitle("Settings")
-        self.resize(760, 620)
-        self.setMinimumSize(680, 520)
+        apply_window_frame(self)
+        self.resize(960, 680)
+        self.setMinimumSize(860, 560)
 
         # Plugin pages with their widgets; a page whose factory failed shows the
         # error and has nothing to apply.
@@ -106,8 +128,8 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         self._first_page_item: QTreeWidgetItem | None = None
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(10, 10, 10, 10)
-        outer.setSpacing(8)
+        outer.setContentsMargins(carbon.PADDING, carbon.GAP, carbon.PADDING, carbon.PADDING)
+        outer.setSpacing(carbon.PADDING)
 
         content = QHBoxLayout()
         content.setSpacing(10)
@@ -119,12 +141,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         self.category_tree.setRootIsDecorated(True)
         self.category_tree.setIndentation(16)
         self.category_tree.setFixedWidth(210)
-        self.category_tree.setIconSize(QSize(16, 16))
         self.category_tree.setAnimated(False)
-        self.category_tree.setStyleSheet(
-            "QTreeWidget#settingsCategories { font-size: 13px; }"
-            "QTreeWidget#settingsCategories::item { min-height: 26px; padding: 2px 4px; }"
-        )
         self.category_tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         content.addWidget(self.category_tree)
 
@@ -154,6 +171,9 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
         if ok_button is not None:
             set_button_role(ok_button, "primary")
+        cancel_button = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        if cancel_button is not None:
+            set_button_role(cancel_button, "secondary")
         outer.addWidget(buttons)
 
     def _create_section(
@@ -171,40 +191,16 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name, 14)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        title_font = title_label.font()
-        title_font.setBold(True)
-        title_label.setFont(title_font)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         layout.addWidget(header)
         if parent_layout is not None:
             parent_layout.addWidget(section)
         return section, layout
 
-    def _create_settings_table(
-        self,
-        definitions: list[tuple[str, str]],
-        col0_width: int = 180,
-    ) -> QTableWidget:
+    def _create_settings_table(self, definitions: list[tuple[str, str]]) -> QTableWidget:
         table = self._property_table(definitions)
-        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
-        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        table.setColumnWidth(0, col0_width)
+        fit_property_columns(table)
         return table
 
     def _add_page(
@@ -216,6 +212,9 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         group: str | None = None,
         group_icon: str | Path | QIcon | None = None,
     ) -> None:
+        # The categories read as a Carbon side nav: text only. Page icons are
+        # accepted for plugin pages but not shown.
+        del icon, group_icon
         scroll = QScrollArea(self.page_stack)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidgetResizable(True)
@@ -230,23 +229,13 @@ class SettingsDialog(PropertyTableMixin, QDialog):
                 group_item = QTreeWidgetItem([group_name])
                 group_item.setFirstColumnSpanned(True)
                 group_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-                font = group_item.font(0)
-                font.setBold(True)
-                group_item.setFont(0, font)
-                if group_icon:
-                    group_item.setIcon(0, get_icon(group_icon))
-                elif group_name == "Application":
-                    group_item.setIcon(0, get_icon("settings"))
-                else:
-                    group_item.setIcon(0, get_icon("fa6s.cubes"))
+                group_item.setFont(0, carbon.panel_title_font(group_item.font(0)))
                 self.category_tree.addTopLevelItem(group_item)
                 self._group_items[group_name] = group_item
             item = QTreeWidgetItem(group_item, [title])
         else:
             item = QTreeWidgetItem(self.category_tree, [title])
 
-        if icon:
-            item.setIcon(0, get_icon(icon))
         item.setData(0, Qt.ItemDataRole.UserRole, page_id)
         item.setData(0, Qt.ItemDataRole.UserRole + 1, page_index)
         if self._first_page_item is None:
@@ -273,13 +262,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(10, 8, 12, 8)
         layout.setSpacing(12)
-        heading = QLabel(title)
-        heading.setObjectName("settingsPageTitle")
-        font = heading.font()
-        font.setPointSize(font.pointSize() + 2)
-        font.setBold(True)
-        heading.setFont(font)
-        layout.addWidget(heading)
+        layout.addWidget(page_heading(title))
         return page, layout
 
     def _build_general_page(self, values: StudioSettings) -> None:
@@ -311,9 +294,9 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         self._fit_table_height(t1, 2)
         s1_layout.addWidget(t1)
 
-        # 2. Validation & Diagnostics
+        # 2. Validation
         _, s2_layout = self._create_section(
-            "Validation & Diagnostics", "fa6s.shield-halved", layout
+            "Validation", "fa6s.shield-halved", layout
         )
         t2 = self._create_settings_table([("validation_strictness", "Schema Validation")])
         self.validation_strictness_combo = QComboBox()
@@ -334,28 +317,23 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         t2.setCellWidget(0, 1, self.validation_strictness_combo)
         self._fit_table_height(t2, 1)
         s2_layout.addWidget(t2)
+        fit_property_columns(t1, t2)
 
         layout.addStretch(1)
         self._add_page("general", "General", page, "settings_general", group="Application")
 
     def _build_appearance_page(self, values: StudioSettings) -> None:
         page, layout = self._page_container("Appearance Settings")
-
-        _, s1_layout = self._create_section("Theme & Styling", "settings_appearance", layout)
-        t1 = self._create_settings_table([("theme_mode", "Application Theme")])
+        _, section_layout = self._create_section("Theme", "settings_appearance", layout)
+        table = self._create_settings_table([("theme", "Color Theme")])
         self.theme_combo = QComboBox()
-        self.theme_combo.addItem("Native", "native")
-        self.theme_combo.addItem("Blender", "blender")
-        self.theme_combo.addItem("GitHub", "github")
-        self.theme_combo.addItem("Monokai", "monokai")
-        self.theme_combo.addItem("Nord", "nord")
-        idx = self.theme_combo.findData(values.theme_mode)
-        if idx >= 0:
-            self.theme_combo.setCurrentIndex(idx)
-        t1.setCellWidget(0, 1, self.theme_combo)
-        self._fit_table_height(t1, 1)
-        s1_layout.addWidget(t1)
-
+        for theme, name in carbon.theme_names().items():
+            self.theme_combo.addItem(name, theme)
+        index = self.theme_combo.findData(values.theme)
+        self.theme_combo.setCurrentIndex(index if index >= 0 else 0)
+        table.setCellWidget(0, 1, self.theme_combo)
+        self._fit_table_height(table, 1)
+        section_layout.addWidget(table)
         layout.addStretch(1)
         self._add_page("appearance", "Appearance", page, "settings_appearance", group="Application")
 
@@ -363,7 +341,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         from setuav_studio.units import QUANTITIES, get_unit_manager
 
         um = get_unit_manager()
-        page, layout = self._page_container("Units & Dimensions")
+        page, layout = self._page_container("Units")
 
         self._units_updating = True
         self._unit_combos = {}
@@ -387,7 +365,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         # 2. Physical Quantities
         _, s2_layout = self._create_section("Physical Quantities", "settings_units", layout)
         quantity_defs = [(q_id, q_def.name) for q_id, q_def in QUANTITIES.items()]
-        t2 = self._create_settings_table(quantity_defs, col0_width=180)
+        t2 = self._create_settings_table(quantity_defs)
 
         for row, (q_id, q_def) in enumerate(QUANTITIES.items()):
             combo = QComboBox()
@@ -403,6 +381,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
 
         self._fit_table_height(t2, len(QUANTITIES), maximum_visible_rows=None)
         s2_layout.addWidget(t2)
+        fit_property_columns(t1, t2)
 
         self._units_updating = False
         layout.addStretch(1)
@@ -486,7 +465,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
             reopen_last_project=self.reopen_check.isChecked(),
             recent_project_limit=self.recent_limit_spin.value(),
             validation_strictness=str(self.validation_strictness_combo.currentData()),
-            theme_mode=str(self.theme_combo.currentData()),
+            theme=str(self.theme_combo.currentData()),
         )
 
     def apply_plugin_pages(self) -> None:

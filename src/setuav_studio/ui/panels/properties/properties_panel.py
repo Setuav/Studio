@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
@@ -12,24 +12,6 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import StudioAPI, StudioEvents
-from setuav_studio.ui.style.icons import get_icon
-from setuav_studio.ui.style.theme import tokens
-
-
-def _component_tab_style() -> str:
-    """The component tabs' style in the current theme: no tab backgrounds, the
-    selected tab marked by an accent underline and bright text."""
-    colors = tokens()
-    return (
-        f"QTabBar::tab {{ background: transparent; border: none;"
-        f" border-bottom: 2px solid transparent; color: {colors['text_muted']};"
-        f" padding: 6px 8px; margin: 0; }}"
-        f"QTabBar::tab:hover {{ color: {colors['text']}; }}"
-        f"QTabBar::tab:selected {{ color: {colors['text_bright']};"
-        f" border-bottom: 2px solid {colors['accent']}; }}"
-        f"QTabWidget::pane {{ border-top: 1px solid {colors['border_strong']};"
-        f" padding-top: 6px; }}"
-    )
 
 
 class PropertiesPanel(QWidget):
@@ -174,18 +156,16 @@ class PropertiesPanel(QWidget):
 
         tabs = QTabWidget()
         tabs.setDocumentMode(True)
-        tabs.setIconSize(QSize(16, 16))
         tab_bar = tabs.tabBar()
         # The tabs share the panel width; only the selected one is marked, by an
         # accent underline and bright text, so selecting a tab never resizes it.
         tab_bar.setExpanding(True)
         tab_bar.setUsesScrollButtons(False)
         tab_bar.setDrawBase(False)
-        tabs.setStyleSheet(_component_tab_style())
         self._component_tabs = tabs
 
-        def add_tab(page: QWidget, icon: str, title: str) -> None:
-            tabs.addTab(page, get_icon(icon), title)
+        def add_tab(page: QWidget, title: str) -> None:
+            tabs.addTab(page, title)
 
         # Tab 0: Parameters (Primary Component Editor)
         primary_editor = self._api.create_component_editor(component)
@@ -193,20 +173,20 @@ class PropertiesPanel(QWidget):
             name = str(component.get("name") or comp_id)
             ctype = str(component.get("type") or "Unknown")
             primary_editor = self._message(f"{name}\n\nNo primary parameters editor for\n{ctype}")
-        add_tab(primary_editor, "fa6s.sliders", "Parameters")
+        add_tab(primary_editor, "Parameters")
 
         # The other tabs build their editor the first time they are shown, so
         # selecting a component builds only the page in view.
         pages: dict[int, tuple[QWidget, Callable[[], QWidget]]] = {}
-        for icon, title, factory in (
-            ("transform", "Transform", lambda: TransformEditor(self._api, component)),
-            ("envelope", "Envelope", lambda: EnvelopeEditor(self._api, component)),
-            ("point_mass", "Mass", lambda: MassPropertiesEditor(self._api, component)),
+        for title, factory in (
+            ("Transform", lambda: TransformEditor(self._api, component)),
+            ("Envelope", lambda: EnvelopeEditor(self._api, component)),
+            ("Mass", lambda: MassPropertiesEditor(self._api, component)),
         ):
             page = QWidget()
             layout = QVBoxLayout(page)
             layout.setContentsMargins(0, 0, 0, 0)
-            add_tab(page, icon, title)
+            add_tab(page, title)
             pages[tabs.count() - 1] = (page, factory)
 
         def build_page(index: int) -> None:
@@ -307,8 +287,6 @@ class PropertiesPanel(QWidget):
         return label
 
     def update_theme_style(self) -> None:
-        if self._component_tabs is not None and self._component_tabs is self._current_widget:
-            self._component_tabs.setStyleSheet(_component_tab_style())
         if self._current_widget is not None:
             fn = getattr(self._current_widget, "update_theme_style", None)
             if callable(fn):

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.plugin import PluginManager
+from setuav_studio.ui.widget.window_frame import apply_window_frame
 
 
 class PluginManagerDialog(QDialog):
@@ -35,6 +36,7 @@ class PluginManagerDialog(QDialog):
         self._manager = manager
         self.setObjectName("pluginManagerDialog")
         self.setWindowTitle("Plugin Manager")
+        apply_window_frame(self)
         self.setMinimumSize(640, 540)
 
         layout = QVBoxLayout(self)
@@ -46,9 +48,8 @@ class PluginManagerDialog(QDialog):
         self._plugins.setSelectionMode(QTreeWidget.SelectionMode.SingleSelection)
         header = self._plugins.header()
         header.setStretchLastSection(False)
-        for column, width in ((0, 70), (2, 180), (3, 90)):
-            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
-            self._plugins.setColumnWidth(column, width)
+        for column in (0, 2, 3):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self._plugins)
 
@@ -64,8 +65,7 @@ class PluginManagerDialog(QDialog):
         self._custom_folders_table.setMinimumHeight(100)
         folders_header = self._custom_folders_table.horizontalHeader()
         folders_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        folders_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        self._custom_folders_table.setColumnWidth(1, 100)
+        folders_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         folders_layout.addWidget(self._custom_folders_table)
 
         folder_buttons = QVBoxLayout()

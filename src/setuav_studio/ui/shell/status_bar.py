@@ -37,11 +37,7 @@ class ProblemsBadge(QFrame):
         super().__init__(parent)
         self.setObjectName("studioProblemsBadge")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Problems & Rule Violations")
-        self.setStyleSheet(
-            "#studioProblemsBadge { border-radius: 4px; padding: 0px 4px; }"
-            "#studioProblemsBadge:hover { background-color: rgba(255, 255, 255, 0.1); }"
-        )
+        self.setToolTip("Problems")
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 2, 6, 2)

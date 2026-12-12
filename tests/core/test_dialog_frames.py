@@ -1,0 +1,182 @@
+"""Studio's dialogs wear the Carbon window frame, and their table headers are
+never narrower than their labels."""
+
+from __future__ import annotations
+
+import threading
+import time
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtWidgets import QDialog, QHeaderView, QLabel, QTableWidget
+
+from plugins.aerodynamics.airfoil_analysis_tool import AirfoilAnalysisToolWindow
+from plugins.electrical_propulsion.catalog_dialog import ComponentCatalogDialog
+from plugins.geometry.editors.fuselage.scale_dialog import ScaleFuselageDialog
+from setuav_studio.api import StudioAPI
+from setuav_studio.plugin import PluginManager
+from setuav_studio.task.manager import TaskStatus
+from setuav_studio.ui.dialog.about import AboutDialog
+from setuav_studio.ui.dialog.expression_dialog import AdvancedExpressionDialog
+from setuav_studio.ui.dialog.log import LogEntry, LogWindow, log_signal
+from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
+from setuav_studio.ui.dialog.problems import Problem, ProblemsDialog
+from setuav_studio.ui.dialog.screenshot import ScreenshotDialog
+from setuav_studio.ui.dialog.task_manager import TaskManagerDialog
+from setuav_studio.ui.style import carbon
+from setuav_studio.ui.style.theme import apply_theme
+from setuav_studio.ui.widget.window_frame import DialogTitleBar
+from tests._common import get_qapp
+from tests.geometry.test_fuselage import _build_fuselage_component
+
+
+class _Plugin:
+    def __init__(self, plugin_id: str, requires: tuple[str, ...] = ()) -> None:
+        self.id = plugin_id
+        self.provides: dict[str, str] = {}
+        self.requires = requires
+
+    def activate(self, api: StudioAPI) -> None:
+        pass
+
+    def deactivate(self, api: StudioAPI) -> None:
+        pass
+
+
+class DialogFrameTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = get_qapp()
+
+    def setUp(self) -> None:
+        apply_theme(self.app, carbon.DEFAULT_THEME)
+        self.addCleanup(apply_theme, self.app, carbon.DEFAULT_THEME)
+        self.api = StudioAPI()
+
+    def _keep[D: QDialog](self, dialog: D) -> D:
+        def dispose() -> None:
+            dialog.close()
+            dialog.deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+        self.addCleanup(dispose)
+        return dialog
+
+    def _show(self, dialog: QDialog) -> None:
+        dialog.show()
+        self.app.processEvents()
+
+    def _assert_headers_fit(self, header: QHeaderView) -> None:
+        self.assertTrue(header.isVisible())
+        for section in range(header.count()):
+            label = header.model().headerData(section, header.orientation())
+            with self.subTest(header=label):
+                self.assertGreaterEqual(
+                    header.sectionSize(section),
+                    header.sectionSizeFromContents(section).width(),
+                )
+
+    def test_every_dialog_has_the_carbon_frame(self) -> None:
+        plugins = PluginManager(self.api)
+        dialogs = {
+            "about": lambda: AboutDialog(),
+            "expression": lambda: AdvancedExpressionDialog(self.api),
+            "screenshot": lambda: ScreenshotDialog(),
+            "plugin manager": lambda: PluginManagerDialog(plugins),
+            "problems": lambda: ProblemsDialog([]),
+            "logs": lambda: LogWindow(),
+            "task manager": lambda: TaskManagerDialog(self.api),
+            "airfoil analysis": lambda: AirfoilAnalysisToolWindow(self.api),
+            "scale fuselage": lambda: ScaleFuselageDialog(_build_fuselage_component()),
+            "component catalog": lambda: ComponentCatalogDialog("all"),
+        }
+        for name, make in dialogs.items():
+            with self.subTest(dialog=name):
+                dialog = self._keep(make())
+                self.assertTrue(dialog.windowFlags() & Qt.WindowType.FramelessWindowHint)
+                bar = dialog.findChild(DialogTitleBar)
+                self.assertIsNotNone(bar)
+                assert bar is not None
+                self.assertEqual(bar.title_label.text(), dialog.windowTitle())
+
+    def test_task_manager_does_not_repeat_its_title_under_the_title_bar(self) -> None:
+        dialog = self._keep(TaskManagerDialog(self.api))
+        bar = dialog.findChild(DialogTitleBar)
+        titles = [
+            label
+            for label in dialog.findChildren(QLabel)
+            if label.text() == "Task Manager" and label is not getattr(bar, "title_label", None)
+        ]
+        self.assertEqual(titles, [])
+
+    def test_problems_headers_fit_their_labels(self) -> None:
+        dialog = self._keep(
+            ProblemsDialog(
+                [
+                    Problem("p1", "Wing area", "Planform area is below the limit.", "error"),
+                    Problem("p2", "Plugin", "A plugin failed to load.", "warning", "Plugin"),
+                ]
+            )
+        )
+        self._show(dialog)
+        self._assert_headers_fit(dialog.problem_table.horizontalHeader())
+
+    def test_logs_headers_fit_their_labels(self) -> None:
+        dialog = self._keep(LogWindow())
+        log_signal().record_added.emit(
+            LogEntry("12:00:00", "WARNING", "setuav", "Something to look at")
+        )
+        self._show(dialog)
+        table = dialog.findChild(QTableWidget)
+        assert table is not None
+        self._assert_headers_fit(table.horizontalHeader())
+
+    def test_task_manager_headers_fit_their_labels(self) -> None:
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+        done = self.api.tasks.submit(name="Finished Task", target=lambda _token: 1)
+        deadline = time.time() + 3.0
+        while done.status in (TaskStatus.PENDING, TaskStatus.RUNNING) and time.time() < deadline:
+            QCoreApplication.processEvents()
+            time.sleep(0.005)
+        self.api.tasks.submit(name="Running Task", target=lambda _token: gate.wait(5.0))
+        self.addCleanup(self.api.tasks.cancel_all)
+
+        dialog = self._keep(TaskManagerDialog(self.api))
+        self._show(dialog)
+        tabs = dialog._tabs
+        for index in range(tabs.count()):
+            tabs.setCurrentIndex(index)
+            self.app.processEvents()
+            table = tabs.currentWidget()
+            assert isinstance(table, QTableWidget)
+            self.assertGreater(table.rowCount(), 0)
+            self._assert_headers_fit(table.horizontalHeader())
+
+    def test_plugin_manager_headers_fit_their_labels(self) -> None:
+        manager = PluginManager(self.api)
+        manager.activate(_Plugin("org.setuav.studio.core"))
+        manager.activate(_Plugin("org.test.headers", requires=("org.setuav.studio.core",)))
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.assertTrue(manager.add_custom_folder(folder.name))
+        self.addCleanup(manager.remove_custom_folder, Path(folder.name))
+
+        dialog = self._keep(PluginManagerDialog(manager))
+        self._show(dialog)
+        self._assert_headers_fit(dialog._plugins.header())
+        self._assert_headers_fit(dialog._custom_folders_table.horizontalHeader())
+
+    def test_component_catalog_headers_fit_their_labels(self) -> None:
+        dialog = self._keep(ComponentCatalogDialog("all"))
+        self._show(dialog)
+        for index, view in enumerate((dialog.motor_view, dialog.prop_view)):
+            dialog.tabs.setCurrentIndex(index)
+            self.app.processEvents()
+            self._assert_headers_fit(view.horizontalHeader())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.widget.window_frame import apply_window_frame
 
 
 class ScreenshotDialog(QDialog):
@@ -29,6 +30,7 @@ class ScreenshotDialog(QDialog):
         self.setObjectName("screenshot_dialog")
         self.setWindowTitle("Capture Screenshot")
         self.setWindowIcon(get_icon("screenshot"))
+        apply_window_frame(self)
         self.setModal(True)
         self.setFixedWidth(320)
 

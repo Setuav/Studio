@@ -20,7 +20,6 @@ from setuav_studio.ui.panels.project_explorer.operations import (
 )
 from setuav_studio.ui.panels.project_explorer.style import (
     ProjectExplorerDelegate,
-    _ProjectExplorerBranchStyle,
 )
 from setuav_studio.ui.panels.project_explorer.tree_builder import (
     ProjectTreeBuilder,
@@ -56,8 +55,6 @@ class ProjectExplorer(QTreeWidget):
         self.setUniformRowHeights(True)
         self.setIconSize(QSize(18, 18))
         self.setItemDelegate(ProjectExplorerDelegate(self))
-        self._branch_style = _ProjectExplorerBranchStyle(self)
-        self.setStyle(self._branch_style)
 
         self._api = api
         self._item_map: dict[str, QTreeWidgetItem] = {}

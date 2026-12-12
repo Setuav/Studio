@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.ui.style.theme import status_color, tokens
+from setuav_studio.ui.widget.window_frame import apply_window_frame
 
 MAX_BUFFER_SIZE = 2000
 
@@ -91,6 +92,7 @@ class LogWindow(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Application Logs")
+        apply_window_frame(self)
         self.setMinimumSize(760, 460)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
 

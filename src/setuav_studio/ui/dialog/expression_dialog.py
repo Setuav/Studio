@@ -35,6 +35,7 @@ from setuav_studio.model.symbol import (
     get_available_symbols_metadata,
 )
 from setuav_studio.ui.style.theme import status_color
+from setuav_studio.ui.widget.window_frame import apply_window_frame
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -295,6 +296,7 @@ class AdvancedExpressionDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
+        apply_window_frame(self)
         self.resize(760, 520)
 
         self._api = api
@@ -341,7 +343,7 @@ class AdvancedExpressionDialog(QDialog):
         layout.addWidget(input_group)
 
         # Middle Splitter: Variable & Function Picker Tabs
-        picker_group = QGroupBox("Insert Variables & Functions", self)
+        picker_group = QGroupBox("Insert", self)
         picker_layout = QVBoxLayout(picker_group)
 
         self.tabs = QTabWidget(self)

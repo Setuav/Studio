@@ -207,7 +207,7 @@ class ProjectTreeBuilder:
         if equations:
             eq_group = QTreeWidgetItem(["Equations"])
             eq_group.setIcon(0, get_icon("equation"))
-            eq_group.setToolTip(0, "Project Formulas & Equations")
+            eq_group.setToolTip(0, "Formulas")
             eq_group.setData(0, Qt.ItemDataRole.UserRole, "group:equations")
             top_level.addChild(eq_group)
 

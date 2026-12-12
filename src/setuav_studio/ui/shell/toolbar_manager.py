@@ -51,11 +51,6 @@ class ToolbarManager:
         self.standard_toolbar.addAction(undo_action)
         self.standard_toolbar.addAction(redo_action)
 
-    def update_main_toolbar_style(self) -> None:
-        self.standard_toolbar.setStyleSheet("")
-        for toolbar in self.toolset_bars.values():
-            toolbar.setStyleSheet("")
-
     def update_toolbar_contribution_icons(self) -> None:
         for contribution_id, contribution in self.toolbar_contributions.items():
             action = self.toolbar_actions.get(contribution_id)

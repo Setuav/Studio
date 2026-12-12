@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.widget.window_frame import apply_window_frame
 
 if TYPE_CHECKING:
     from setuav_studio.api.api import StudioAPI
@@ -49,6 +50,7 @@ class ProblemsDialog(QDialog):
 
         self.setWindowTitle("Problems")
         self.setWindowIcon(get_icon("warning"))
+        apply_window_frame(self)
         self.setMinimumSize(760, 460)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
 
