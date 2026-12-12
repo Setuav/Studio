@@ -36,7 +36,7 @@ PLANFORM_PARAM_LABELS = {
     "root_chord": "Root Chord",
     "tip_chord": "Tip Chord",
     "ave_chord": "Average Chord",
-    "mac": "Mean Aerodyn Chord (MAC)",
+    "mac": "MAC",
 }
 
 PLANFORM_PARAM_UNITS = {

@@ -53,6 +53,12 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with a winglet or a wing tip cap setting open with a Tip Cap in its place and
   are marked modified. Plugins can register such rewrites of older project
   data with `StudioAPI.register_project_upgrader`.
+- The lifting surface **Planform** table has no header: each value's driver
+  check box sits before its name, drivers are edited in number cells and the
+  calculated values are read-only cells in the same column, so numbers and
+  units line up. Driver names are no longer bold, and **Mean Aerodyn Chord
+  (MAC)** reads **MAC**. Read-only number cells everywhere are drawn as
+  Carbon read-only fields.
 
 ### Removed
 

@@ -223,13 +223,13 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         try:
             span_row = PLANFORM_PARAM_KEYS.index("span")
             span_mm = cell_widget(
-                editor.planform_table, span_row, 2, ExpressionPropertyCell
+                editor.planform_table, span_row, 1, ExpressionPropertyCell
             ).value()
 
             um.set_display_unit("length", "in")
             um.units_changed.emit()
 
-            span_cell = cell_widget(editor.planform_table, span_row, 2, ExpressionPropertyCell)
+            span_cell = cell_widget(editor.planform_table, span_row, 1, ExpressionPropertyCell)
             self.assertAlmostEqual(float(span_cell.line_edit.text()), span_mm / 25.4, delta=0.05)
             self.assertAlmostEqual(span_cell.value(), span_mm, delta=0.1)
         finally:
@@ -260,7 +260,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # A wing span formula would change the section's span formula: refused.
         span_row = PLANFORM_PARAM_KEYS.index("span")
         self._type_into(
-            cell_widget(editor.planform_table, span_row, 2, ExpressionPropertyCell), "=2000"
+            cell_widget(editor.planform_table, span_row, 1, ExpressionPropertyCell), "=2000"
         )
         self.assertIsNone(get_expression(geometry["planform"], "span"))
         self.assertAlmostEqual(geometry["sections"][0]["span"], 700.0)
@@ -274,7 +274,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # A planform span spreads over the sections. The tip-to-tip span is
         # 2 * (y_offset + y_tip); with the 75 mm root offset the local tip is at 525 mm.
         span_row = PLANFORM_PARAM_KEYS.index("span")
-        cell_widget(editor.planform_table, span_row, 2, ExpressionPropertyCell).setValue(1200.0)
+        cell_widget(editor.planform_table, span_row, 1, ExpressionPropertyCell).setValue(1200.0)
         self.assertAlmostEqual(geometry["profiles"][-1]["position"]["y"], 525.0, places=6)
         self.assertNotIn("_expressions", geometry["planform"])
 

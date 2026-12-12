@@ -293,8 +293,9 @@ def _is_number_cell(target: object) -> TypeGuard[QWidget]:
 
 
 class _NumberCellPainter(QObject):
-    """Paints a number cell as one field behind its line edit and unit, and
-    repaints it when the line edit gains or loses focus."""
+    """Paints a number cell as one field behind its line edit and unit (a
+    read-only field when the cell is read-only), and repaints it when the
+    line edit gains or loses focus."""
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         kind = event.type()
@@ -305,7 +306,7 @@ class _NumberCellPainter(QObject):
             if edit is not None and edit.hasFocus():
                 option.state |= QStyle.StateFlag.State_HasFocus
             painter = QPainter(watched)
-            _draw_field(painter, option, watched)
+            _draw_field(painter, option, watched, read_only=edit is not None and edit.isReadOnly())
             if watched.property("expressionError") is True:
                 # Carbon's invalid field: a 2 px support-error outline.
                 _focus_outline(painter, watched.rect(), "support-error")

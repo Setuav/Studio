@@ -78,9 +78,9 @@ codes and file formats.
 
 ## Planform
 
-The **Planform** table shows eight values for the whole surface. Check
-**Driver** on up to three of them. Driver values are editable; the others are
-calculated.
+The **Planform** table shows eight values for the whole surface. Check the box
+before a value's name to make it a driver; up to three can be checked. Driver
+values are editable; the others are calculated and read-only.
 
 | Parameter | Unit | Description |
 |---|---|---|
@@ -91,7 +91,7 @@ calculated.
 | Root Chord | mm | Chord \(c_r\) of the root profile. |
 | Tip Chord | mm | Chord \(c_t\) of the last tip profile. |
 | Average Chord | mm | \((c_r + c_t)/2\). |
-| Mean Aerodyn Chord (MAC) | mm | \(\tfrac{2}{3}\left(c_r + c_t - \dfrac{c_r c_t}{c_r + c_t}\right)\). |
+| MAC | mm | Mean aerodynamic chord, \(\tfrac{2}{3}\left(c_r + c_t - \dfrac{c_r c_t}{c_r + c_t}\right)\). |
 
 The planform values treat the surface as one straight-tapered panel from the
 root chord to the tip chord. With \(b_p\) the sum of the section spans and
