@@ -128,7 +128,7 @@ def main() -> int:
     app.setWindowIcon(application_icon())
     app.setQuitOnLastWindowClosed(True)
     settings = StudioSettings.load()
-    apply_theme(app, settings.theme_mode)
+    apply_theme(app, settings.theme)
 
     api = StudioAPI()
     window = MainWindow(api)
