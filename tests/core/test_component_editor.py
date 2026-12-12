@@ -234,6 +234,7 @@ class TestComponentEditor(unittest.TestCase):
 
         panel = PropertiesPanel(StudioAPI())
         self.addCleanup(panel.deleteLater)
+        self.addCleanup(panel.close)
         panel.show()
         QApplication.processEvents()
 
