@@ -64,7 +64,10 @@ saves a screenshot.
 Every component is drawn in its own color, gray by default. To change it,
 open the component's **Transform** tab and click the color under
 **Appearance**, or right-click the component in the Project Explorer and
-choose **Set Color…**. **Default** or **Reset Color** returns to gray. A
+choose **Set Color…**. A color picker opens there: pick a swatch of the
+Carbon palette or one of your recent colors, type a hex code and press Enter,
+or click **More…** to pick any color by hue and saturation. **Default** or
+**Reset Color** returns to gray. A
 mirrored half is drawn in the color of the component it copies. The monochrome
 button of the 3D Viewer draws every part in one color.
 

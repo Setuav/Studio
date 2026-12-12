@@ -9,7 +9,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QColorDialog,
     QHBoxLayout,
     QHeaderView,
     QPushButton,
@@ -25,6 +24,7 @@ from setuav_studio.model.expression import get_expression, set_expression
 from setuav_studio.ui.style.icons import create_color_badge_icon
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_native_button, set_swatch_button
+from setuav_studio.ui.widget.color_popup import pick_color
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import (
     NoWheelComboBox,
@@ -210,8 +210,8 @@ class TransformEditor(PropertyTableMixin, QWidget):
         if component is None:
             return
         current = QColor(self._api.component_color(str(component["id"])))
-        chosen = QColorDialog.getColor(current, self, "Component Color")
-        if chosen.isValid():
+        chosen = pick_color(current, self.color_button, "Component Color")
+        if chosen is not None:
             self._api.set_component_color(str(component["id"]), chosen.name().upper())
 
     def _reset_color(self) -> None:

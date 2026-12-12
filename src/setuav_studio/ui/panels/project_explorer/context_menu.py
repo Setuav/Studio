@@ -3,10 +3,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QPoint
-from PySide6.QtGui import QColor, QIcon
-from PySide6.QtWidgets import QColorDialog, QMenu, QTreeWidgetItem
+from PySide6.QtGui import QColor, QCursor, QIcon
+from PySide6.QtWidgets import QMenu, QTreeWidgetItem
 
 from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.widget.color_popup import pick_color
 
 if TYPE_CHECKING:
     from setuav_studio.api import ComponentMenuItemContribution, StudioAPI
@@ -192,8 +193,9 @@ class ProjectExplorerContextMenu:
 
     def _choose_component_color(self, component_id: str) -> None:
         current = QColor(self._api.component_color(component_id))
-        chosen = QColorDialog.getColor(current, self._tree, "Component Color")
-        if chosen.isValid():
+        # Opened from the context menu: the popup shows where the menu was.
+        chosen = pick_color(current, QCursor.pos(), "Component Color", self._tree)
+        if chosen is not None:
             self._api.set_component_color(component_id, chosen.name().upper())
 
     @staticmethod

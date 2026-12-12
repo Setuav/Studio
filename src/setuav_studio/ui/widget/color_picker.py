@@ -10,7 +10,6 @@ from typing import Any
 from PySide6.QtCore import QRegularExpression, Qt, Signal
 from PySide6.QtGui import QColor, QRegularExpressionValidator
 from PySide6.QtWidgets import (
-    QColorDialog,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -21,6 +20,7 @@ from PySide6.QtWidgets import (
 from setuav_studio.ui.style.icons import create_color_badge_icon
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import set_swatch_button
+from setuav_studio.ui.widget.color_popup import pick_color
 from setuav_studio.ui.widget.table import FocusAwareLineEdit
 
 
@@ -168,14 +168,10 @@ class ColorPickerWidget(QWidget):
         self._update_display(notify=False)
 
     def _open_color_dialog(self) -> None:
-        """Open the native QColorDialog to pick a color visually or via sliders."""
-        title = f"Select Color — {self._label}" if self._label else "Select Color"
-        dlg = QColorDialog(self._current_color, self.window())
-        dlg.setWindowTitle(title)
-        if dlg.exec():
-            selected = dlg.selectedColor()
-            if selected.isValid():
-                self.set_color(selected, notify=True)
+        """Open the color popup under the swatch."""
+        selected = pick_color(self._current_color, self.swatch_button, self._label)
+        if selected is not None:
+            self.set_color(selected, notify=True)
 
     def _commit_text(self) -> None:
         """Parse the input in the line edit and update color state."""
