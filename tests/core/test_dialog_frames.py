@@ -9,17 +9,18 @@ import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from PySide6.QtCore import QCoreApplication, QEvent, QRect, Qt
 from PySide6.QtGui import QFontMetricsF
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QHeaderView,
     QLabel,
     QPushButton,
     QStyle,
-    QStyleOptionHeader,
     QTableView,
     QTableWidget,
     QTabWidget,
@@ -95,19 +96,24 @@ class DialogFrameTests(unittest.TestCase):
                     header.sectionSize(section),
                     header.sectionSizeFromContents(section).width(),
                 )
-                # The label is drawn inside the style's label rect, less Carbon's
-                # cell padding on both sides: the whole label must fit there.
-                option = QStyleOptionHeader()
-                option.initFrom(header)
-                option.orientation = header.orientation()
-                option.text = str(label)
-                option.rect = QRect(0, 0, header.sectionSize(section), header.height())
-                label_rect = header.style().subElementRect(
-                    QStyle.SubElement.SE_HeaderLabel, option, header
-                )
+        # The label is drawn inside the rect the header paints it in, less
+        # Carbon's cell padding on both sides: the whole label must fit there.
+        painted: dict[str, QRect] = {}
+        draw_label = carbon.CarbonStyle._draw_header_label
+
+        def record(painter, option, widget):
+            painted[option.text] = QRect(option.rect)
+            draw_label(painter, option, widget)
+
+        with patch.object(carbon.CarbonStyle, "_draw_header_label", staticmethod(record)):
+            header.viewport().repaint()
+        for section in range(header.count()):
+            label = str(header.model().headerData(section, header.orientation()))
+            with self.subTest(painted=label):
+                self.assertEqual(painted[label].left(), header.sectionViewportPosition(section))
                 self.assertGreaterEqual(
-                    label_rect.width() - 2 * carbon.PADDING,
-                    math.ceil(semibold.horizontalAdvance(str(label))),
+                    painted[label].width() - 2 * carbon.PADDING,
+                    math.ceil(semibold.horizontalAdvance(label)),
                 )
 
     def _assert_tabs_fit(self, tabs: QTabWidget) -> None:
@@ -293,6 +299,25 @@ class DialogFrameTests(unittest.TestCase):
         self._show(dialog)
         self._assert_headers_fit(dialog._plugins.header())
         self._assert_headers_fit(dialog._custom_folders_table.horizontalHeader())
+
+    def test_plugin_rows_start_at_the_header_padding(self) -> None:
+        manager = PluginManager(self.api)
+        manager.activate(_Plugin("org.setuav.studio.core"))
+        dialog = self._keep(PluginManagerDialog(manager))
+        self._show(dialog)
+        tree = dialog._plugins
+        item = tree.topLevelItem(0)
+        assert item is not None
+        # Text cells pad like table cells: the item view's text margin is 16 px.
+        margin = tree.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, tree)
+        self.assertEqual(margin + 1, carbon.PADDING)
+        # The check box stands where the "Enabled" label starts.
+        toggle = tree.itemWidget(item, 0).findChild(QCheckBox)
+        assert toggle is not None
+        cell = tree.visualItemRect(item)
+        self.assertEqual(
+            toggle.mapTo(tree.viewport(), toggle.rect().topLeft()).x() - cell.left(), carbon.PADDING
+        )
 
     def test_component_catalog_headers_fit_their_labels(self) -> None:
         dialog = self._keep(ComponentCatalogDialog("all"))

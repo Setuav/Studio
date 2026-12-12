@@ -571,12 +571,13 @@ class CarbonStyle(QProxyStyle):
             return max(0, (CONTROL_HEIGHT - QFontMetrics(font).height()) // 2)
         if metric == QStyle.PixelMetric.PM_DockWidgetTitleBarButtonMargin:
             return GAP
-        if metric == QStyle.PixelMetric.PM_FocusFrameHMargin and isinstance(
-            widget, (QTableView, QListView)
+        if metric == QStyle.PixelMetric.PM_FocusFrameHMargin and (
+            isinstance(widget, (QTableView, QListView))
+            or (isinstance(widget, QTreeView) and not widget.rootIsDecorated())
         ):
             # Item views pad text by this margin + 1: Carbon cells and list
-            # items take 16 px. (Not the text rect: cell widgets are placed
-            # in it and must fill the cell.)
+            # items take 16 px, as does a flat tree serving as a table. (Not
+            # the text rect: cell widgets are placed in it and must fill the cell.)
             return PADDING - 1
         return super().pixelMetric(metric, option, widget)
 
@@ -810,12 +811,7 @@ class CarbonStyle(QProxyStyle):
                 option.rect, color("layer-accent-hover-01" if hovered else "layer-accent-01")
             )
             return
-        if (
-            element == control.CE_HeaderLabel
-            and isinstance(option, QStyleOptionHeader)
-            and option.orientation == Qt.Orientation.Horizontal
-        ):
-            self._draw_header_label(painter, option, widget)
+        if self._draw_column_header(element, option, painter, widget):
             return
         if element == control.CE_ItemViewItem and isinstance(option, QStyleOptionViewItem):
             if isinstance(widget, QTreeView) and not option.state & (
@@ -1210,6 +1206,38 @@ class CarbonStyle(QProxyStyle):
             text_rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text
         )
         painter.restore()
+        return True
+
+    def _draw_column_header(
+        self,
+        element: QStyle.ControlElement,
+        option: QStyleOption,
+        painter: QPainter,
+        widget: QWidget | None,
+    ) -> bool:
+        """Column headers draw their label over the whole section: Fusion would
+        inset it by its header margin, taking from the width ``sizeFromContents``
+        gave the label and its padding. Returns whether it drew ``element``."""
+        control = QStyle.ControlElement
+        if not (
+            element in (control.CE_Header, control.CE_HeaderLabel)
+            and isinstance(option, QStyleOptionHeader)
+            and option.orientation == Qt.Orientation.Horizontal
+        ):
+            return False
+        if element == control.CE_HeaderLabel:
+            self._draw_header_label(painter, option, widget)
+            return True
+        self.drawControl(control.CE_HeaderSection, option, painter, widget)
+        label = QStyleOptionHeader(option)
+        label.rect = self.subElementRect(QStyle.SubElement.SE_HeaderLabel, option, widget)
+        self._draw_header_label(painter, label, widget)
+        if option.sortIndicator != QStyleOptionHeader.SortIndicator.None_:
+            arrow = QStyleOptionHeader(option)
+            arrow.rect = self.subElementRect(QStyle.SubElement.SE_HeaderArrow, option, widget)
+            self.drawPrimitive(
+                QStyle.PrimitiveElement.PE_IndicatorHeaderArrow, arrow, painter, widget
+            )
         return True
 
     @staticmethod

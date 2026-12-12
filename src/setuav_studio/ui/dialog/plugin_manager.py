@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.plugin import PluginManager
+from setuav_studio.ui.style.carbon import PADDING
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_native_button
 from setuav_studio.ui.widget.section import SectionTitle
@@ -225,7 +226,12 @@ class PluginManagerDialog(QDialog):
             toggle.toggled.connect(
                 lambda enabled, plugin_id=plugin.id: self._toggle_plugin(plugin_id, enabled)
             )
-            self._plugins.setItemWidget(item, 0, toggle)
+            # The check box sits at the cell's 16 px padding, under its header label.
+            cell = QWidget(self._plugins)
+            cell_layout = QHBoxLayout(cell)
+            cell_layout.setContentsMargins(PADDING, 0, 0, 0)
+            cell_layout.addWidget(toggle)
+            self._plugins.setItemWidget(item, 0, cell)
 
         folders = self._manager.custom_folders
         self._custom_folders_table.setRowCount(len(folders))
