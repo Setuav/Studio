@@ -156,12 +156,13 @@ planform drivers.
 **Sweep Location** also sets the line each section's **Sweep** is measured on.
 Changing it keeps the section sweep values, so the shape of the surface changes.
 
-## Tip Cap and Root Fairing
+## Tip Cap and Root Extension
 
-Right-click a lifting surface in the Project Explorer to add a **Tip Cap** or a
-**Root Fairing** subpart. Each appears under the lifting surface in the tree
-and opens its own editor. A surface without a tip cap ends flat at its tip
-profile; it can have one tip cap.
+Right-click a lifting surface in the Project Explorer to add a **Tip Cap** or
+(when attached to a fuselage or body) a **Root Extension** subpart. Each
+appears under the lifting surface in the tree and opens its own editor. A
+surface without a tip cap ends flat at its tip profile; it can have one tip cap
+and one root extension.
 
 The tip cap's **General** section holds its **Name**, **Type**, the **Lifting
 Surface** it closes, and its **Shape**. The sections below it show the
@@ -214,9 +215,11 @@ and **Scaling** sections):
 Projects saved with a wing **End Caps** setting or a **Winglet** component open
 with a Tip Cap in their place; save them to keep the new layout.
 
-**Root Fairing** supports **Root Blend (LERX / Fillet)** to flare the root
-chord and thickness into the fuselage and **Carry-Through (Centerline)** to
-bridge an offset root across the center plane.
+**Root Extension** bridges the inboard root of a lifting surface into the
+parent body or across the centerline with three **Shape** modes: **Straight**
+(extrudes the root profile inboard), **Continuous** (continues the inboard
+section's taper and sweep), and **Blend** (flares the leading edge, trailing
+edge, and thickness into the fuselage).
 
 ## Airfoil Shaping
 
@@ -248,7 +251,7 @@ A new part is selected after it is created. Its name gets a number, such as
 | Sweep | −3.15° on the quarter-chord line, which gives a straight leading edge |
 | Sweep Location, Twist Axis Location | Quarter chord |
 | Section Alignment | Planform Parallel |
-| Tip Cap Type | Flat |
+| Tip Cap | None (flat tip profile) |
 | Planform drivers | Span, Root Chord, Tip Chord |
 
 The resulting planform has a span of 1000 mm, an area of 16.5 dm², an aspect
