@@ -189,14 +189,21 @@ class SceneObject:
             xs = [p[0] for p in all_pts]
             ys = [p[1] for p in all_pts]
             zs = [p[2] for p in all_pts]
+            min_x, max_x = min(xs), max(xs)
+            min_y, max_y = min(ys), max(ys)
+            min_z, max_z = min(zs), max(zs)
             return {
                 "shape": "box",
                 "size_mm": {
-                    "x": max(10.0, max(xs) - min(xs)),
-                    "y": max(10.0, max(ys) - min(ys)),
-                    "z": max(10.0, max(zs) - min(zs)),
+                    "x": max(10.0, max_x - min_x),
+                    "y": max(10.0, max_y - min_y),
+                    "z": max(10.0, max_z - min_z),
                 },
-                "offset_mm": {"x": 0.0, "y": 0.0, "z": 0.0},
+                "offset_mm": {
+                    "x": float((min_x + max_x) * 0.5),
+                    "y": float((min_y + max_y) * 0.5),
+                    "z": float((min_z + max_z) * 0.5),
+                },
             }
 
         return None
