@@ -346,8 +346,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         editor._on_section_selected(0, 0)
         self.assertEqual(api.current_section_selection, ("main-wing", 0, 0))
 
-        # Check Symmetry / Mirror in general_table
-        mirror_combo = cell_widget(editor.general_table, 2, 1, QComboBox)
+        # General holds only the identity; Symmetry / Mirror leads the Planform.
+        self.assertEqual(editor.general_table.rowCount(), 2)
+        mirror_combo = cell_widget(editor.symmetry_table, 0, 1, QComboBox)
         self.assertIsNotNone(mirror_combo)
         self.assertEqual(mirror_combo.currentData(), "true")
         self.assertEqual(mirror_combo.currentText(), "Bilateral")
@@ -1734,11 +1735,18 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # RootFairingEditor switches between fairing, straight, and continue_wing with undo/redo.
         editor = RootFairingEditor(api, rf_comp)
         self.addCleanup(editor.deleteLater)
+        # The shape is the extension's main choice, in General.
+        self.assertEqual(
+            list(self._table_rows(editor, editor.general_table)),
+            ["name", "type", "attach_to", "fairing_type"],
+        )
         editor._on_fairing_type_changed("straight")
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "straight")
         self.assertIn("direction", self._table_rows(editor, editor.properties_table))
         editor._on_fairing_type_changed("continue_wing")
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "continue_wing")
+        # A continuous extension has no fields of its own.
+        self.assertTrue(editor._transition_section.isHidden())
         api.undo()
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "straight")
         api.undo()

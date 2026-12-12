@@ -67,9 +67,10 @@ class TestComponentEditor(unittest.TestCase):
         self.addCleanup(editor.deleteLater)
 
         # Check loaded values in general_table and parameters_table
-        self.assertEqual(editor.general_table.rowCount(), 3)
+        # General holds the identity; the mass leads the Parameters section.
+        self.assertEqual(editor.general_table.rowCount(), 2)
         self.assertEqual(editor._property_text(editor.general_table, 0), "Brushless Motor")
-        self.assertEqual(editor._property_text(editor.general_table, 2), "150.0")
+        self.assertEqual(editor._property_text(editor.mass_table, 0), "150.0")
         self.assertEqual(editor._property_numeric(editor.parameters_table, 0), 400.0)
 
         # Edit a field in general table (row 0 = name)
@@ -304,7 +305,7 @@ class TestComponentEditor(unittest.TestCase):
         editor._on_mass_changed("=missing_var")
         _cell(editor.parameters_table, "length").setValue("=missing_var")
 
-        mass_cell = editor._property_cell(editor.general_table, "mass")
+        mass_cell = editor._property_cell(editor.mass_table, "mass")
         len_cell = editor._property_cell(editor.parameters_table, "length")
         assert isinstance(mass_cell, ExpressionPropertyCell)
         assert isinstance(len_cell, ExpressionPropertyCell)
@@ -640,7 +641,7 @@ class TestComponentEditor(unittest.TestCase):
         editor = BaseComponentEditor(api, comp)
         self.addCleanup(editor.deleteLater)
 
-        cell = _cell(editor.general_table, "mass")
+        cell = _cell(editor.mass_table, "mass")
         cell._on_focus_in()
         cell.line_edit.setText("-50")
         cell._on_return_pressed()

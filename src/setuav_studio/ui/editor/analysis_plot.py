@@ -134,7 +134,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         return layout
 
     def _create_details_section(self) -> None:
-        layout = self._create_section("Plot Details", "fa6s.chart-line")
+        layout = self._create_section("General", "fa6s.chart-line")
         self.details_table = self._property_table(
             [
                 ("title", "Title"),

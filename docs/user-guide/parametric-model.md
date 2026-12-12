@@ -22,11 +22,13 @@ Items with unsaved changes are shown in a highlight color.
 
 ### Constant properties
 
+**General** holds the constant's name and quantity; **Value** holds its value.
+
 | Property | Meaning |
 |---|---|
 | **Name** | The name formulas use to refer to the constant. |
-| **Value / Formula** | A number, or a formula that starts with `=`. |
 | **Quantity** | The physical quantity, for example **Area (area)** or **Length / Dimensions (length)**. **Dimensionless (None)** means no unit. |
+| **Value / Formula** | A number, or a formula that starts with `=`. |
 | **Active Unit** | The display unit of the quantity. Read-only. |
 | **Resolved Value** | The evaluated value in the active unit, or `#ERR!` and the error message. Read-only. |
 
@@ -241,14 +243,21 @@ constraint.
 
 ### Constraint properties
 
+**General** holds the constraint's identity and severity:
+
 | Property | Meaning |
 |---|---|
 | **Name** | The name shown in the tree and in the Problems window. |
-| **Expression** | A condition, such as `wing_aspect_ratio <= 10`. It uses the same names, operators, and functions as formulas. A leading `=` is optional. |
+| **Description** | Free text. |
 | **Severity** | **Warning**, **Error**, or **Info**. |
 | **Enabled** | **Yes** or **No**. A disabled constraint is not checked. |
+
+**Rule** holds the condition and its result:
+
+| Property | Meaning |
+|---|---|
+| **Expression** | A condition, such as `wing_aspect_ratio <= 10`. It uses the same names, operators, and functions as formulas. A leading `=` is optional. |
 | **Status** | The result: **Passed**, **Violated**, **Error** with the message, or **Disabled**. Read-only. |
-| **Description** | Free text. |
 
 Right-click a constraint to **Toggle Enabled** or **Delete** it.
 

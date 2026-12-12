@@ -49,6 +49,7 @@ class CarbonStyleTests(unittest.TestCase):
         apply_theme(self._app, carbon.DEFAULT_THEME)
         tree = QTreeWidget()
         self.addCleanup(tree.deleteLater)
+        self.addCleanup(tree.close)
         item = QTreeWidgetItem(["Main Wing"])
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
         tree.addTopLevelItem(item)

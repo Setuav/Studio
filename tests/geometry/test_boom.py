@@ -233,6 +233,13 @@ class BoomTests(unittest.TestCase):
             assert boom is not None
             editor = BoomEditor(api, boom)
             self.assertFalse(hasattr(editor, "placement_table"))
+            # General: identity and the construction, which decides the cross-section.
+            general = editor.general_table
+            self.assertEqual(
+                [editor._property_key(general, r) for r in range(general.rowCount())],
+                ["name", "type", "construction"],
+            )
+            self.assertEqual(editor._property_key(editor.symmetry_table, 0), "symmetry")
 
             def geom_keys() -> list[str]:
                 keys: list[str] = []
@@ -247,7 +254,7 @@ class BoomTests(unittest.TestCase):
             self.assertNotIn("inner_diameter", geom_keys())
             self.assertNotIn("root_diameter", geom_keys())
 
-            length_cell = cell_widget(editor.geometry_table, 1, 1, ExpressionPropertyCell)
+            length_cell = cell_widget(editor.geometry_table, 0, 1, ExpressionPropertyCell)
             length_cell.setText("= 500 + 200")
             editor._on_parameter_changed("length", 700.0, "= 500 + 200")
             self.assertAlmostEqual(boom["parameters"]["geometry"]["length"], 700.0)

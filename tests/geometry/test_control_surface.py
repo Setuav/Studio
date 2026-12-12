@@ -445,7 +445,8 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         )
         editor = ControlSurfaceEditor(api, cs_comp)
         self.assertEqual(editor._property_text(editor.general_table, 0), "Aileron")
-        type_widget = cell_widget(editor.properties_table, 0, 1, QComboBox)
+        # The surface's function is its main choice, in General.
+        type_widget = cell_widget(editor.general_table, 3, 1, QComboBox)
         self.assertEqual(type_widget.currentData(), "aileron")
 
         # Edit deflection

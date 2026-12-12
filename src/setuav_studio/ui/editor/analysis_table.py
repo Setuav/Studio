@@ -98,16 +98,22 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
         return layout
 
     def _create_details_section(self) -> None:
-        layout = self._create_section("Table Details", "fa6s.table")
+        layout = self._create_section("General", "fa6s.table")
         self.details_table = self._property_table(
             [
-                ("table_name", "Table Name"),
+                ("table_name", "Name"),
                 ("result_name", "Result"),
+            ]
+        )
+        layout.addWidget(self.details_table)
+        size_layout = self._create_section("Data", "fa6s.list-check")
+        self.size_table = self._property_table(
+            [
                 ("row_count", "Rows"),
                 ("col_count", "Columns"),
             ]
         )
-        layout.addWidget(self.details_table)
+        size_layout.addWidget(self.size_table)
 
     def _create_columns_section(self) -> None:
         layout = self._create_section("Column Definitions", "fa6s.list-check")
@@ -149,10 +155,10 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
             self.details_table, "result_name", res.name or res.id, editable=False
         )
         self._set_property_value(
-            self.details_table, "row_count", f"{table.row_count()} rows", editable=False
+            self.size_table, "row_count", f"{table.row_count()} rows", editable=False
         )
         self._set_property_value(
-            self.details_table, "col_count", f"{len(table.columns)} columns", editable=False
+            self.size_table, "col_count", f"{len(table.columns)} columns", editable=False
         )
 
         # 2. Columns summary

@@ -522,7 +522,7 @@ def test_recompute_invalid_expression_produces_diagnostic_and_preserves_value(
 
     # Editor marks erroneous cell.
     editor = BaseComponentEditor(api, proj.data["components"][0])
-    mass_cell = editor.general_table.cellWidget(2, 1)
+    mass_cell = editor.mass_table.cellWidget(0, 1)
     assert isinstance(mass_cell, ExpressionPropertyCell)
     assert mass_cell._has_error
     assert mass_cell.line_edit.text().startswith("#REF!")
@@ -637,7 +637,7 @@ def test_single_expression_detection_and_scientific_notation(tmp_path: Path) -> 
     api._host.set_project(proj)
 
     editor = BaseComponentEditor(api, proj.data["components"][0])
-    mass_cell = editor._property_cell(editor.general_table, "mass")
+    mass_cell = editor._property_cell(editor.mass_table, "mass")
     assert isinstance(mass_cell, ExpressionPropertyCell)
     assert not mass_cell._is_formula("1e-3")
     assert not mass_cell._is_formula("not_a_number")
@@ -661,7 +661,7 @@ def test_single_expression_detection_and_scientific_notation(tmp_path: Path) -> 
     param_editor._on_value_expression_changed("1e-3")
     assert math.isclose(proj.data["parameters"]["k"], 0.001)
     param_editor._on_value_expression_changed("bad_text")
-    val_cell = param_editor._property_cell(param_editor.general_table, "value")
+    val_cell = param_editor._property_cell(param_editor.value_table, "value")
     assert isinstance(val_cell, ExpressionPropertyCell)
     assert val_cell._has_error
     assert math.isclose(proj.data["parameters"]["k"], 0.001)
@@ -779,7 +779,7 @@ def test_parameter_and_constraint_editors_follow_undo(tmp_path: Path) -> None:
     assert proj.data["parameters"]["k"] == 25.0
     api.undo()
     assert proj.data["parameters"]["k"] == 10.0
-    val_cell = param_editor._property_cell(param_editor.general_table, "value")
+    val_cell = param_editor._property_cell(param_editor.value_table, "value")
     assert val_cell is not None
     assert val_cell.value() == 10.0
 
@@ -796,7 +796,7 @@ def test_parameter_and_constraint_editors_follow_undo(tmp_path: Path) -> None:
     assert proj.data["constraints"][0]["expression"] == "k >= 15"
     api.undo()
     assert proj.data["constraints"][0]["expression"] == "k >= 5"
-    expr_widget = const_editor.general_table.cellWidget(1, 1)
+    expr_widget = const_editor.rule_table.cellWidget(0, 1)
     assert isinstance(expr_widget, ConstraintExpressionCell)
     assert expr_widget.text() == "k >= 5"
     const_editor.deleteLater()
@@ -891,15 +891,15 @@ def test_parameter_stores_quantity_without_display_unit_and_formats_live(tmp_pat
         # Editing in imperial writes base mm and omits the transient display unit symbol.
         editor._on_value_expression_changed("508.0")
         assert proj.data["parameters"]["span"] == {"value": 508.0, "quantity": "length"}
-        assert editor._property_text(editor.general_table, 3) == "in"
-        assert editor._property_text(editor.general_table, 4) == "20.0 in"
+        assert editor._property_text(editor.value_table, 1) == "in"
+        assert editor._property_text(editor.value_table, 2) == "20.0 in"
         editor.deleteLater()
 
         # Legacy entries with only "unit" resolve their quantity and show active display units.
         legacy_editor = ParameterPropertyEditor(api, {"key": "legacy_len"})
         assert legacy_editor._current_quantity == "length"
-        assert legacy_editor._property_text(legacy_editor.general_table, 3) == "in"
-        assert legacy_editor._property_text(legacy_editor.general_table, 4) == "10.0 in"
+        assert legacy_editor._property_text(legacy_editor.value_table, 1) == "in"
+        assert legacy_editor._property_text(legacy_editor.value_table, 2) == "10.0 in"
         legacy_editor.deleteLater()
 
         # Formula metadata exposes base-unit symbol matching the evaluated scope value.
@@ -1095,7 +1095,7 @@ def test_global_parameters_share_universal_scope_and_hyphen_aliases(tmp_path: Pa
     editor = ParameterPropertyEditor(api, {"key": "wing_mass_ratio"})
     editor._on_value_expression_changed("= main_wing.mass / total_mass")
     assert proj.data["parameters"]["wing_mass_ratio"] == "= main_wing.mass / total_mass"
-    assert not editor._property_cell(editor.general_table, "value")._has_error  # type: ignore[union-attr]
+    assert not editor._property_cell(editor.value_table, "value")._has_error  # type: ignore[union-attr]
     editor.deleteLater()
 
     # Parameter <-> component cycle is detected and rolled back.
@@ -1354,7 +1354,7 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
 
     # ConstraintPropertyEditor displays live name while storing canonical ID.
     const_editor = ConstraintPropertyEditor(api, {"id": "c1"})
-    expr_cell = const_editor.general_table.cellWidget(1, 1)
+    expr_cell = const_editor.rule_table.cellWidget(0, 1)
     assert isinstance(expr_cell, ConstraintExpressionCell)
     assert expr_cell.line_edit.text() == "arka_kanat.mass > 100"
     assert expr_cell.text() == "lifting_surface_2.mass > 100"

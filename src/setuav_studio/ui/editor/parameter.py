@@ -131,18 +131,20 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
         return layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("Parameter Details", "constant")
-        self.general_table = self._property_table(
+        # General: the constant's name and its quantity, which decides its unit.
+        layout = self._create_section("General", "constant")
+        self.general_table = self._property_table([("name", "Name"), ("quantity", "Quantity")])
+        self.general_table.cellChanged.connect(self._on_cell_changed)
+        layout.addWidget(self.general_table)
+        value_layout = self._create_section("Value", "fa6s.calculator")
+        self.value_table = self._property_table(
             [
-                ("name", "Name"),
                 ("value", "Value / Formula"),
-                ("quantity", "Quantity"),
                 ("unit", "Active Unit"),
                 ("resolved", "Resolved Value"),
             ]
         )
-        self.general_table.cellChanged.connect(self._on_cell_changed)
-        layout.addWidget(self.general_table)
+        value_layout.addWidget(self.value_table)
 
     def _get_project_data(self) -> dict[str, Any] | None:
         if self._api.project is None:
@@ -173,7 +175,7 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
             um = get_unit_manager()
             self._set_property_value(self.general_table, "name", self._param_key)
             self._set_property_expression(
-                self.general_table,
+                self.value_table,
                 "value",
                 str(val_raw) if val_raw is not None else "",
                 quantity=self._current_quantity or None,
@@ -193,7 +195,7 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
             active_sym = (
                 um.get_unit_symbol(self._current_quantity) if self._current_quantity else "—"
             )
-            self._set_property_value(self.general_table, "unit", active_sym, editable=False)
+            self._set_property_value(self.value_table, "unit", active_sym, editable=False)
 
             raw_params = data.get("parameters", {}) if isinstance(data, dict) else {}
             resolution = self._resolve_parameters(raw_params)
@@ -206,7 +208,7 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
             else:
                 res_str = str(res_val)
 
-            self._set_property_value(self.general_table, "resolved", res_str, editable=False)
+            self._set_property_value(self.value_table, "resolved", res_str, editable=False)
         finally:
             self._loading = False
 
@@ -271,7 +273,7 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
         if not data:
             return
         raw_params: dict[str, Any] = data.setdefault("parameters", {})
-        cell = self._property_cell(self.general_table, "value")
+        cell = self._property_cell(self.value_table, "value")
 
         try:
             parsed = self._validated_value(new_val, raw_params)

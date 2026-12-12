@@ -139,7 +139,8 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
 
 
 class PropulsorEditor(_PropulsorPage):
-    """Name and mass of a propulsor; its motor and propeller have pages of their own."""
+    """A propulsor's identity and assembly, whose mass sums up its motor and
+    propeller; those have pages of their own."""
 
     def __init__(self, api: StudioAPI, component: dict[str, Any]) -> None:
         super().__init__(api, component)
@@ -149,13 +150,19 @@ class PropulsorEditor(_PropulsorPage):
             [
                 ("name", "Name"),
                 ("type", "Type"),
+            ],
+        )
+        self.general_table.cellChanged.connect(self._update_name)
+        self.assembly_table = self._create_section(
+            "Assembly",
+            "propulsion_propulsor",
+            [
                 ("symmetry", "Symmetry"),
                 ("mass", "Mass [Motor + Propeller]"),
                 ("motor", "Motor"),
                 ("propeller", "Propeller"),
             ],
         )
-        self.general_table.cellChanged.connect(self._update_name)
         self._finish()
 
     def _load(self) -> None:
@@ -174,14 +181,14 @@ class PropulsorEditor(_PropulsorPage):
                 else ("bilateral" if is_propulsor_mirrored(params) else "single")
             )
             self._set_property_combo(
-                self.general_table,
+                self.assembly_table,
                 "symmetry",
                 sym_val,
                 list(PROPULSOR_SYMMETRY_OPTIONS),
                 self._on_symmetry_changed,
             )
             self._set_property_spinbox(
-                self.general_table,
+                self.assembly_table,
                 "mass",
                 float(component["mass"]),
                 quantity="mass",
@@ -194,8 +201,8 @@ class PropulsorEditor(_PropulsorPage):
             propeller = (
                 str(params["propeller_catalog_id"]) if has_propeller(params) else "Not selected"
             )
-            self._set_property_value(self.general_table, "motor", motor, editable=False)
-            self._set_property_value(self.general_table, "propeller", propeller, editable=False)
+            self._set_property_value(self.assembly_table, "motor", motor, editable=False)
+            self._set_property_value(self.assembly_table, "propeller", propeller, editable=False)
         finally:
             self._loading = False
 

@@ -238,8 +238,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         layout.addWidget(scroll)
 
         self._create_general_section()
-        if self._scalar_fields:
-            self._create_parameters_section()
+        self._create_parameters_section()
         if self._table_fields:
             self._create_table_parameters_sections()
         self._create_custom_sections()
@@ -313,16 +312,18 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             [
                 ("name", "Name"),
                 ("type", "Type"),
-                ("mass", "Mass"),
             ]
         )
         self.general_table.cellChanged.connect(self._update_general)
         layout.addWidget(self.general_table)
 
     def _create_parameters_section(self) -> None:
+        """The component's mass, then its scalar parameters."""
+        layout = self._create_section("Parameters", "fa6s.sliders")
+        self.mass_table = self._property_table([("mass", "Mass")])
+        layout.addWidget(self.mass_table)
         if not self._scalar_fields:
             return
-        layout = self._create_section("Parameters", "fa6s.sliders")
         defs: list[tuple[str, str]] = []
         for f in self._scalar_fields:
             defs.append((f.key, f.label))
@@ -397,7 +398,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             )
             mass_val = get_expression(self._component, "mass") or self._component.get("mass", 0.0)
             self._set_property_expression(
-                self.general_table,
+                self.mass_table,
                 "mass",
                 mass_val,
                 target_data=self._component,
@@ -709,7 +710,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
     def _on_mass_changed(self, val_text: Any) -> None:
         if self._loading:
             return
-        cell = self._property_cell(self.general_table, "mass")
+        cell = self._property_cell(self.mass_table, "mass")
         parsed = evaluate_table_cell_input(
             val_text,
             self._api,

@@ -43,14 +43,16 @@ _CROSS_SECTION_OPTIONS = (
     ("square", "Square"),
 )
 
+# The main choice of a boom, shown in General: it decides the cross-section fields.
+_CONSTRUCTION_FIELD = ParameterField(
+    key="construction",
+    label="Construction",
+    field_type=str,
+    default=BOOM_DEFAULTS.construction,
+    options=_CONSTRUCTION_OPTIONS,
+)
+
 _DIMENSION_FIELDS: tuple[ParameterField, ...] = (
-    ParameterField(
-        key="construction",
-        label="Construction",
-        field_type=str,
-        default=BOOM_DEFAULTS.construction,
-        options=_CONSTRUCTION_OPTIONS,
-    ),
     ParameterField(
         key="length",
         label="Length",
@@ -241,7 +243,7 @@ class BoomEditor(PropertyTableMixin, QWidget):
             [
                 ("name", "Name"),
                 ("type", "Type"),
-                ("symmetry", "Symmetry"),
+                (_CONSTRUCTION_FIELD.key, _CONSTRUCTION_FIELD.label),
             ]
         )
         self.general_table.cellChanged.connect(self._on_general_edited)
@@ -249,6 +251,8 @@ class BoomEditor(PropertyTableMixin, QWidget):
 
     def _create_geometry_sections(self) -> None:
         dim_layout = self._create_section("Dimensions", "geometry_add_boom")
+        self.symmetry_table = self._property_table([("symmetry", "Symmetry")])
+        dim_layout.addWidget(self.symmetry_table)
         self.geometry_table = self._property_table([(f.key, f.label) for f in _DIMENSION_FIELDS])
         dim_layout.addWidget(self.geometry_table)
 
@@ -278,7 +282,7 @@ class BoomEditor(PropertyTableMixin, QWidget):
         self._set_property_value(self.general_table, "name", name, editable=True)
         self._set_property_value(self.general_table, "type", ctype, editable=False)
         self._set_property_combo(
-            self.general_table,
+            self.symmetry_table,
             "symmetry",
             symmetry,
             list(_SYMMETRY_OPTIONS),
@@ -313,6 +317,13 @@ class BoomEditor(PropertyTableMixin, QWidget):
         was_loading = self._loading
         self._loading = True
         try:
+            self._bind_single_parametric_field(
+                self.general_table,
+                _CONSTRUCTION_FIELD,
+                dim_view,
+                self._on_parameter_changed,
+                self._api,
+            )
             self.bind_parametric_properties(
                 self.geometry_table,
                 dim_view,

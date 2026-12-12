@@ -21,14 +21,6 @@ and the control surfaces cut into it in [Control Surface](control-surface.md).
 |---|---|---|
 | Name | — | Name of the component. |
 | Type | — | Component type. Read-only. |
-| Symmetry / Mirror | — | **Single (No Mirror)** builds one panel along +Y. **Bilateral (Mirror XZ)** adds the mirror image on the −Y side. |
-
-Use **Single (No Mirror)** for a fin. A V-tail is a mirrored surface with a large
-dihedral; use the **Ruddervator** control surface type on it.
-
-For a mirrored surface, Position Y in the Transform tab moves both panels away
-from the plane of symmetry. The gap between them counts toward the span and the
-area (see [Planform](#planform)).
 
 ## Sections
 
@@ -101,6 +93,15 @@ the 3D Viewer. See [Airfoils](airfoils.md#choosing-an-airfoil) for the accepted
 codes and file formats.
 
 ## Planform
+
+**Symmetry / Mirror** leads the section. **Single (No Mirror)** builds one
+panel along +Y; **Bilateral (Mirror XZ)** adds the mirror image on the −Y side.
+Use **Single (No Mirror)** for a fin. A V-tail is a mirrored surface with a
+large dihedral; use the **Ruddervator** control surface function on it.
+
+For a mirrored surface, Position Y in the Transform tab moves both panels away
+from the plane of symmetry. The gap between them counts toward the span and the
+area (see below).
 
 The **Planform** table shows eight values for the whole surface. Check the box
 before a value's name to make it a driver; up to three can be checked. Driver

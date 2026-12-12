@@ -96,6 +96,7 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
         self._content_layout.setSpacing(10)
 
         self._create_general_section()
+        self._create_body_section()
         self._create_sections_section()
         self._create_section_transform_section()
         self._create_section_properties_section()
@@ -169,12 +170,15 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
             [
                 ("name", "Name"),
                 ("type", "Type"),
-                ("symmetry", "Symmetry"),
-                ("loft", "Loft"),
             ]
         )
         self.general_table.cellChanged.connect(self._on_general_edited)
         layout.addWidget(self.general_table)
+
+    def _create_body_section(self) -> None:
+        layout = self._create_section("Body", "geometry_add_pod")
+        self.body_table = self._property_table([("symmetry", "Symmetry"), ("loft", "Loft")])
+        layout.addWidget(self.body_table)
 
     def _create_sections_section(self) -> None:
         layout = self._create_section("Sections", "mdi6.vector-polygon")
@@ -318,10 +322,10 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
         self._set_property_value(self.general_table, "name", name, editable=True)
         self._set_property_value(self.general_table, "type", ctype, editable=False)
         self._set_property_combo(
-            self.general_table, "symmetry", sym, _SYMMETRY_OPTIONS, self._on_symmetry_changed
+            self.body_table, "symmetry", sym, _SYMMETRY_OPTIONS, self._on_symmetry_changed
         )
         self._set_property_combo(
-            self.general_table, "loft", loft_method, _LOFT_OPTIONS, self._on_loft_changed
+            self.body_table, "loft", loft_method, _LOFT_OPTIONS, self._on_loft_changed
         )
 
     def _populate_sections(self) -> None:

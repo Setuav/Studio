@@ -118,23 +118,27 @@ class BatteryEditor(PropertyTableMixin, QWidget):
             [
                 ("name", "Name"),
                 ("type", "Type"),
-                ("mass", "Mass [Pack Mass]"),
-                ("manufacturer", "Manufacturer"),
-                ("model", "Model"),
+                ("chemistry", "Chemistry"),
             ]
         )
-        self.general_table.cellChanged.connect(self._update_general)
+        self.general_table.cellChanged.connect(
+            lambda row, column: self._update_text(self.general_table, row, column)
+        )
         layout.addWidget(self.general_table)
 
     def _create_configuration_section(self) -> None:
         layout = self._create_section("Pack Configuration", "fa6s.battery-full")
         self.config_table = self._property_table(
             [
-                ("chemistry", "Chemistry"),
+                ("manufacturer", "Manufacturer"),
+                ("model", "Model"),
                 ("cell_count", "Series Count (S)"),
                 ("parallel_count", "Parallel Count (P)"),
                 ("cell_capacity", "Cell Capacity"),
             ]
+        )
+        self.config_table.cellChanged.connect(
+            lambda row, column: self._update_text(self.config_table, row, column)
         )
         layout.addWidget(self.config_table)
 
@@ -186,27 +190,17 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         self._set_property_value(
             self.general_table, "type", str(component.get("type") or ""), editable=False
         )
-        self._set_property_spinbox(
-            self.general_table,
-            "mass",
-            float(component["mass"]),
-            quantity="mass",
-            unit="g",
-            decimals=1,
-            label="Mass",
-            read_only=True,
-        )
-        for key in ("manufacturer", "model"):
-            self._set_property_value(self.general_table, key, str(component.get(key) or ""))
-
-    def _load_configuration(self, params: dict[str, Any]) -> None:
         self._set_property_combo(
-            self.config_table,
+            self.general_table,
             "chemistry",
-            str(params["chemistry"]),
+            str(component["parameters"]["chemistry"]),
             list(CHEMISTRIES),
             self._on_chemistry_changed,
         )
+
+    def _load_configuration(self, params: dict[str, Any]) -> None:
+        for key in ("manufacturer", "model"):
+            self._set_property_value(self.config_table, key, str(self._component.get(key) or ""))
         # The model's fields set the ranges, so typed values and formulas agree.
         for field in (BatteryModel.cell_count, BatteryModel.parallel_count):
             self._set_property_spinbox(
@@ -291,11 +285,14 @@ class BatteryEditor(PropertyTableMixin, QWidget):
                 read_only=True,
             )
 
-    def _update_general(self, row: int, column: int) -> None:
+    def _update_text(self, table: QTableWidget, row: int, column: int) -> None:
+        """Store an edited name, manufacturer or model."""
         if self._loading or column != 1:
             return
-        key = self._property_key(self.general_table, row)
-        val_text = self._property_text(self.general_table, row).strip()
+        key = self._property_key(table, row)
+        if key not in ("name", "manufacturer", "model"):
+            return
+        val_text = self._property_text(table, row).strip()
         if key == "name":
             if not val_text:
                 was_loading = self._loading

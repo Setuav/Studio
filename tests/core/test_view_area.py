@@ -19,6 +19,7 @@ class ViewAreaTests(unittest.TestCase):
     def setUp(self) -> None:
         self.area = ViewArea()
         self.addCleanup(self.area.deleteLater)
+        self.addCleanup(self.area.close)
         self.area.show()
 
     def _close_buttons_shown(self) -> list[bool]:

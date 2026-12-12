@@ -192,6 +192,12 @@ class PodTests(unittest.TestCase):
             editor = PodEditor(api, pod)
             self.assertFalse(hasattr(editor, "segments_table"))
             self.assertEqual(editor.sections_table.rowCount(), 4)
+            # General holds the identity; symmetry and loft shape the Body.
+            self.assertEqual(editor.general_table.rowCount(), 2)
+            self.assertEqual(
+                [editor._property_key(editor.body_table, r) for r in range(2)],
+                ["symmetry", "loft"],
+            )
 
             # Add, duplicate, move, and delete sections.
             editor._add_section()

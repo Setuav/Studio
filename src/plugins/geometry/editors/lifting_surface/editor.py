@@ -152,6 +152,7 @@ class LiftingSurfaceEditor(
 
         # General
         self._load_general()
+        self._load_symmetry()
 
         # Sections (Panels)
         self._populate_sections()

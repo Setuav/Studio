@@ -147,6 +147,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
                 ("name", "Name"),
                 ("type", "Type"),
                 ("attach_to", "Lifting Surface"),
+                ("function", "Function"),
             ]
         )
         self.general_table.cellChanged.connect(self._update_general)
@@ -156,7 +157,6 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         layout = self._create_section("Control Surface", "geometry_add_control_surface")
         self.properties_table = self._property_table(
             [
-                ("type", "Type"),
                 ("sizing_mode", "Sizing Driver Mode"),
                 ("area", "Area"),
                 ("area_ratio", "Area Ratio"),
@@ -238,8 +238,8 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
                 driver_keys = driver_keys | {"hinge_sweep"}
 
             self._set_property_combo(
-                self.properties_table,
-                "type",
+                self.general_table,
+                "function",
                 cs_type,
                 CONTROL_SURFACE_TYPES,
                 lambda val: self._on_prop_combo_changed("type", val),

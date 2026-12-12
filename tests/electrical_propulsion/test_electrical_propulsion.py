@@ -139,7 +139,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         editor = self._page(PropulsorEditor(api, propulsor))
 
         self.assertEqual(editor._property_value(editor.general_table, "name"), propulsor["name"])
-        mass = editor._property_cell(editor.general_table, "mass")
+        mass = editor._property_cell(editor.assembly_table, "mass")
         assert mass is not None
         self.assertTrue(mass.isReadOnly())
         self.assertEqual(mass.line_edit.text(), "136.0")
@@ -149,8 +149,8 @@ class TestElectricalPropulsion(unittest.TestCase):
         units.units_changed.emit()
         self.assertEqual(mass.line_edit.text(), "4.797")
         self.assertEqual(mass.unit_label.text(), "oz")
-        self.assertEqual(editor._property_value(editor.general_table, "motor"), "X2814 KV900 3-4S")
-        self.assertEqual(editor._property_value(editor.general_table, "propeller"), "APC_12x6")
+        self.assertEqual(editor._property_value(editor.assembly_table, "motor"), "X2814 KV900 3-4S")
+        self.assertEqual(editor._property_value(editor.assembly_table, "propeller"), "APC_12x6")
 
     def test_motor_and_propeller_pages_show_catalog_values_read_only(self) -> None:
         api, propulsor = self._propulsor()
@@ -404,7 +404,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         # Opening the editor leaves the project untouched; derived values are read-only.
         self.assertEqual(battery_comp, opened)
         self.assertFalse(api.can_undo)
-        self.assertEqual(editor._property_value(editor.config_table, "chemistry"), "LiPo")
+        self.assertEqual(editor._property_value(editor.general_table, "chemistry"), "LiPo")
         for key in BATTERY_OVERRIDES:
             label = editor._label_item(editor.cell_table, key)
             self.assertEqual(label.checkState(), Qt.CheckState.Unchecked)
@@ -420,9 +420,10 @@ class TestElectricalPropulsion(unittest.TestCase):
         derived_mass = battery_pack(params).mass_g
         self.assertAlmostEqual(derived_mass, 2 * float(opened["mass"]))
         self.assertEqual(battery_comp["mass"], derived_mass)
-        mass = editor._property_cell(editor.general_table, "mass")
+        # General holds the identity and chemistry; the pack mass is a cell property.
+        self.assertIsNone(editor._property_cell(editor.general_table, "mass"))
+        mass = editor._property_cell(editor.cell_table, "pack_mass")
         assert mass is not None
-        self.assertTrue(mass.isReadOnly())
         self.assertEqual(mass.line_edit.text(), f"{derived_mass:.1f}")
         self.assertEqual(mass.unit_label.text(), "g")
         nominal = editor._property_cell(editor.pack_table, "nominal_voltage")
@@ -507,7 +508,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(params["chemistry"], "Li-Ion")
         self.assertIsNone(params["c_rate"])
         self.assertAlmostEqual(battery_comp["mass"], 3 * li_ion.pack_mass_per_cell_g(6.0))
-        self.assertEqual(editor._property_value(editor.config_table, "chemistry"), "Li-Ion")
+        self.assertEqual(editor._property_value(editor.general_table, "chemistry"), "Li-Ion")
         charge = editor._property_cell(editor.cell_table, "charge_voltage")
         assert charge is not None
         self.assertEqual(charge.line_edit.text(), "4.2")

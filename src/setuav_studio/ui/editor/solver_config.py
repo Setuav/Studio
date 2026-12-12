@@ -102,12 +102,12 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         return layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("Analysis Details", "fa6s.gears")
+        layout = self._create_section("General", "fa6s.gears")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
-                ("solver_id", "Solver ID"),
-                ("config_id", "Config ID"),
+                ("solver_id", "Type"),
+                ("config_id", "Id"),
             ]
         )
         self.general_table.cellChanged.connect(self._on_general_cell_changed)

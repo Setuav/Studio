@@ -14,6 +14,7 @@ Select the control surface in the Project Explorer to edit it.
 | Name | — | Name of the component. |
 | Type | — | Component type. Read-only. |
 | Lifting Surface | — | The lifting surface the control surface belongs to. |
+| Function | — | **Aileron**, **Flap**, **Elevator**, **Rudder**, **Elevon**, or **Ruddervator**. |
 
 ## Control Surfaces
 
@@ -23,7 +24,6 @@ profile of one side. Fractions of the span are "eta" values: \(\eta = y / s\).
 
 | Parameter | Unit | Description |
 |---|---|---|
-| Type | — | **Aileron**, **Flap**, **Elevator**, **Rudder**, **Elevon**, or **Ruddervator**. |
 | Sizing Driver Mode | — | Which values you edit and which ones are kept when the lifting surface changes. See below. |
 | Area | dm² | Area of the control surface on one side, behind the hinge line the 3D model cuts, integrated along the span. |
 | Area Ratio | % | Area as a share of one side of the lifting surface, the sum of its section trapezoids. Read-only. |
