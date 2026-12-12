@@ -128,6 +128,13 @@ class ColorPopupTests(unittest.TestCase):
         ):
             cell.swatch_button.click()
         self.assertEqual(cell.hex_text(), "#24A148")
+        self.assertEqual(cell.swatch_button.property("setuavColorSwatch"), "#24a148")
+        cell.resize(200, 28)
+        cell.show()
+        self.addCleanup(cell.close)
+        self.app.processEvents()
+        self.assertEqual(cell.swatch_button.size().width(), cell.swatch_button.size().height())
+        self.assertEqual(cell.swatch_button.height(), cell.height())
 
 
 if __name__ == "__main__":

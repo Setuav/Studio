@@ -4,7 +4,7 @@ from importlib import resources
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QImage, QPalette
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -28,7 +28,6 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.carbon import THEME
-from setuav_studio.ui.style.icons import create_color_badge_icon
 from setuav_studio.ui.style.theme import (
     apply_theme,
     semantic_color,
@@ -97,32 +96,19 @@ class CarbonStyleTests(unittest.TestCase):
             tree_palette.color(QPalette.ColorRole.Highlight).name(), THEME["layer-selected-01"]
         )
 
-    def test_a_color_swatch_button_shows_its_own_color(self) -> None:
+    def test_a_color_swatch_is_a_square_at_the_buttons_left_edge(self) -> None:
         apply_theme(self._app)
-        swatch = "#1A5FB4"
-        buttons = {}
-        for name, swatch_button in (("glyph", False), ("swatch", True)):
-            button = QPushButton(swatch)
-            self.addCleanup(button.close)
-            button.setIcon(create_color_badge_icon(swatch))
-            if swatch_button:
-                set_swatch_button(button)
-            button.resize(160, 32)
-            buttons[name] = button.grab().toImage()
-
-        def has_swatch_color(image: QImage) -> bool:
-            target = QColor(swatch)
-            return any(
-                abs(QColor(image.pixel(x, y)).red() - target.red()) < 12
-                and abs(QColor(image.pixel(x, y)).green() - target.green()) < 12
-                and abs(QColor(image.pixel(x, y)).blue() - target.blue()) < 12
-                for x in range(image.width())
-                for y in range(image.height())
-            )
-
-        # A glyph icon on a filled button takes the label color; a swatch keeps its own.
-        self.assertFalse(has_swatch_color(buttons["glyph"]))
-        self.assertTrue(has_swatch_color(buttons["swatch"]))
+        swatch = QColor("#1A5FB4")
+        button = QPushButton("#1A5FB4")
+        self.addCleanup(button.close)
+        set_swatch_button(button, swatch.name())
+        button.resize(160, 32)
+        image = button.grab().toImage()
+        side = image.height()
+        # The square fills the button's height from its left edge, corners included.
+        for x, y in ((0, 0), (side - 1, 0), (0, side - 1), (side - 1, side - 1)):
+            self.assertEqual(image.pixelColor(x, y).name(), swatch.name(), (x, y))
+        self.assertNotEqual(image.pixelColor(side + 1, side // 2).name(), swatch.name())
 
     def test_tables_draw_no_grid(self) -> None:
         app = get_qapp()

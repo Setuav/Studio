@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import QAbstractButton, QApplication
 
 from setuav_studio.ui.style.icons import get_icon
@@ -45,10 +45,12 @@ def set_native_button(
     refresh_button_role(button)
 
 
-def set_swatch_button(button: QAbstractButton) -> None:
-    """Mark a button whose icon is a color swatch: the style keeps the icon's
-    own colors instead of tinting it like a glyph."""
-    button.setProperty(_SWATCH_PROPERTY, True)
+def set_swatch_button(button: QAbstractButton, color: str) -> None:
+    """Show ``color`` as a square swatch at the button's left edge, as tall as
+    the button; its text, if any, follows the swatch."""
+    button.setIcon(QIcon())
+    button.setProperty(_SWATCH_PROPERTY, color)
+    button.update()
 
 
 def refresh_button_role(button: QAbstractButton) -> None:

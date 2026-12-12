@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QRegularExpression, Qt, Signal
-from PySide6.QtGui import QColor, QRegularExpressionValidator
+from PySide6.QtGui import QColor, QRegularExpressionValidator, QResizeEvent
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.ui.style.icons import create_color_badge_icon
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import set_swatch_button
 from setuav_studio.ui.widget.color_popup import pick_color
@@ -140,8 +139,6 @@ class ColorPickerWidget(QWidget):
         layout.setSpacing(3)
 
         self.swatch_button = QPushButton(self)
-        set_swatch_button(self.swatch_button)
-        self.swatch_button.setFixedSize(22, 18)
         self.swatch_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.swatch_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.swatch_button.clicked.connect(self._open_color_dialog)
@@ -195,8 +192,13 @@ class ColorPickerWidget(QWidget):
         if parsed is not None and len(clean) in (3, 6):
             self._apply_swatch_style(parsed)
 
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        # The swatch is a square as tall as the cell.
+        self.swatch_button.setFixedSize(self.height(), self.height())
+
     def _apply_swatch_style(self, color: QColor) -> None:
-        self.swatch_button.setIcon(create_color_badge_icon(color.name()))
+        set_swatch_button(self.swatch_button, color.name())
 
     def _update_display(self, notify: bool = False) -> None:
         self._apply_swatch_style(self._current_color)
