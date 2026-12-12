@@ -70,8 +70,34 @@ def recompute_project_expressions(
         _run_derive(report_errors=False)
 
     if current.changed:
-        for changed in current.changed:
-            original = originals[(id(changed.node), changed.key)]
+        # A multi-step cycle can advance only a subset of its fields on any
+        # single pass; keep sweeping until a pass adds no new unstable fields so
+        # every field on (or driven by) the cycle is rolled back and reported.
+        cyclic: dict[tuple[int, str], _Field] = {
+            (id(changed.node), changed.key): changed for changed in current.changed
+        }
+        extra_passes = 0
+        while extra_passes < current.evaluated:
+            _run_derive(report_errors=False)
+            scope, parameter_diagnostics = build_universal_scope_with_diagnostics(
+                project.data, api=api
+            )
+            probe = _Pass(
+                evaluator=evaluator,
+                scope=scope,
+                diagnostics=list(parameter_diagnostics),
+                originals=originals,
+            )
+            probe.visit_project(project.data)
+            extra_passes += 1
+            before = len(cyclic)
+            for changed in probe.changed:
+                cyclic.setdefault((id(changed.node), changed.key), changed)
+            if len(cyclic) == before:
+                break
+
+        for field_key, changed in cyclic.items():
+            original = originals[field_key]
             if original is _MISSING:
                 changed.node.pop(changed.key, None)
             else:

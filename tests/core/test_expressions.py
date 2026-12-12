@@ -691,6 +691,30 @@ def test_recompute_reports_component_expression_cycle(tmp_path: Path) -> None:
     assert proj.expression_diagnostics == diagnostics
 
 
+def test_recompute_rolls_back_all_members_of_multi_step_cycle(tmp_path: Path) -> None:
+    proj = ProjectDocument(
+        tmp_path / "cycle3.json",
+        "json",
+        {
+            "parameters": {},
+            "components": [
+                {"id": "a", "type": "x", "mass": 1.0, "_expressions": {"mass": "= b.mass + 1"}},
+                {"id": "b", "type": "x", "mass": 1.0, "_expressions": {"mass": "= c.mass"}},
+                {"id": "c", "type": "x", "mass": 1.0, "_expressions": {"mass": "= a.mass"}},
+                {"id": "d", "type": "x", "mass": 0.0, "_expressions": {"mass": "= 2 * 3"}},
+            ],
+        },
+    )
+    diagnostics = recompute_project_expressions(proj)
+
+    cycle = {
+        (d["component_id"], d["path"]) for d in diagnostics if d["message"].startswith("Circular")
+    }
+    assert cycle == {("a", "mass"), ("b", "mass"), ("c", "mass")}
+    assert [c["mass"] for c in proj.data["components"]] == [1.0, 1.0, 1.0, 6.0]
+    assert proj.expression_diagnostics == diagnostics
+
+
 def test_recompute_settles_long_chain_within_one_component(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "chain.json",
