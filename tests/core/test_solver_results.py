@@ -1061,3 +1061,43 @@ def test_summary_item_display_text_handles_non_finite_values() -> None:
     assert SummaryItem(key="v_max", value=float("inf"), unit="m/s").display_text() == "inf m/s"
     assert SummaryItem(key="v_min", value=float("-inf"), unit="m/s").display_text() == "-inf m/s"
     assert SummaryItem(key="ratio", value=float("nan")).display_text() == "nan"
+
+
+def test_analysis_chart_panel_ignores_non_finite_values() -> None:
+    import math
+
+    from PySide6.QtCharts import QLineSeries, QValueAxis
+
+    api = StudioAPI()
+    table = TableDefinition(
+        id="polar",
+        columns=[
+            TableColumn(key="alpha", label="Alpha"),
+            TableColumn(key="cl", label="CL"),
+        ],
+        data={
+            "alpha": [float("nan"), 10.0, 15.0, 20.0],
+            "cl": [float("nan"), 0.2, float("inf"), 0.8],
+        },
+    )
+    plot = PlotDefinition(
+        id="cl_alpha",
+        table_id="polar",
+        x_column="alpha",
+        series=[PlotSeriesDef(y_column="cl")],
+    )
+    panel = AnalysisChartPanel(api)
+    try:
+        panel.load_plot(plot, table)
+        axes = [a for a in panel._chart_widget.axes() if isinstance(a, QValueAxis)]
+        assert len(axes) == 2
+        axis_x, axis_y = axes
+        assert math.isfinite(axis_x.min()) and axis_x.min() < 10.0
+        assert math.isfinite(axis_x.max()) and axis_x.max() > 20.0
+        assert math.isfinite(axis_y.min()) and axis_y.min() < 0.2
+        assert math.isfinite(axis_y.max()) and axis_y.max() > 0.8
+        series = [s for s in panel._chart_widget.series() if isinstance(s, QLineSeries)]
+        assert len(series) == 1
+        assert series[0].count() == 2
+    finally:
+        panel.deleteLater()
