@@ -1449,6 +1449,131 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
         self.assertTrue(fin_wings[0].symmetric)
         self.assertAlmostEqual(float(fin_wings[0].xsecs[0].xyz_le[1]), 0.3, places=6)
 
+    def test_control_surface_span_and_hinge_anchor_to_wing_root_with_root_fairing(self) -> None:
+        """An inboard root fairing must not shift control surface span or hinge inboard."""
+        fuselage = {
+            "id": "fuse-1",
+            "name": "Fuselage",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {
+                "geometry": {
+                    "profiles": [
+                        {
+                            "position": {"x": -200.0, "y": 0.0, "z": 0.0},
+                            "width": 200.0,
+                            "height": 200.0,
+                        },
+                        {
+                            "position": {"x": 500.0, "y": 0.0, "z": 0.0},
+                            "width": 200.0,
+                            "height": 200.0,
+                        },
+                    ]
+                }
+            },
+        }
+        wing = {
+            "id": "wing-1",
+            "name": "Main Wing",
+            "type": "org.setuav.core:lifting-surface",
+            "attach_to": "fuse-1",
+            "transform": {
+                "position": {"x": 0.0, "y": 100.0, "z": 0.0},
+                "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
+            },
+            "parameters": {
+                "geometry": {
+                    "mirror": True,
+                    "profiles": [
+                        {
+                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                            "chord": 300.0,
+                            "airfoil": "0012",
+                        },
+                        {
+                            "position": {"x": 0.0, "y": 900.0, "z": 0.0},
+                            "chord": 150.0,
+                            "airfoil": "0012",
+                        },
+                    ],
+                }
+            },
+        }
+        root_fairing = {
+            "id": "fairing-1",
+            "name": "Root Fairing",
+            "type": "org.setuav.core:root-fairing",
+            "attach_to": "wing-1",
+            "parameters": {"geometry": {"type": "straight", "direction": "horizontal"}},
+        }
+        flap = {
+            "id": "flap-1",
+            "name": "flap",
+            "type": "org.setuav.core:control-surface",
+            "attach_to": "wing-1",
+            "parameters": {
+                "geometry": {
+                    "type": "flap",
+                    "sizing_mode": "ratio",
+                    "eta_start": 0.0,
+                    "eta_end": 0.5,
+                    "chord_fraction": 0.25,
+                    "hinge_mode": "constant_chord",
+                    "symmetry_mode": "auto",
+                }
+            },
+        }
+        aileron = {
+            "id": "aileron-1",
+            "name": "aileron",
+            "type": "org.setuav.core:control-surface",
+            "attach_to": "wing-1",
+            "parameters": {
+                "geometry": {
+                    "type": "aileron",
+                    "sizing_mode": "dimension",
+                    "span_start": 500.0,
+                    "span_end": 800.0,
+                    "chord": 60.0,
+                    "hinge_mode": "constant_chord",
+                    "symmetry_mode": "auto",
+                }
+            },
+        }
+        airplane = AeroSandboxEngine()._build_airplane(
+            [fuselage, wing, root_fairing, flap, aileron],
+            condition=FlightCondition(control_deflections={"flap": 10.0, "aileron": 5.0}),
+            control_encoding="native",
+        )
+        asb_wing = airplane.wings[0]
+        # Inboard carry-through runs from Y=0.0 m to Y=0.1 m (wing root) with NO control surfaces.
+        # Flap (eta 0.0..0.5 of 0.9 m wing) runs from Y=0.1 m to Y=0.55 m.
+        # Aileron (span 500..800 mm of wing) runs from Y=0.6 m to Y=0.9 m.
+        flap_spans: list[tuple[float, float, float]] = []
+        aileron_spans: list[tuple[float, float, float]] = []
+        for x0, x1 in zip(asb_wing.xsecs[:-1], asb_wing.xsecs[1:], strict=True):
+            y0 = float(x0.xyz_le[1])
+            y1 = float(x1.xyz_le[1])
+            for cs in x0.control_surfaces:
+                if cs.name == "flap":
+                    flap_spans.append((y0, y1, float(cs.hinge_point)))
+                elif cs.name == "aileron":
+                    aileron_spans.append((y0, y1, float(cs.hinge_point)))
+
+        self.assertEqual(len(flap_spans), 1)
+        self.assertAlmostEqual(flap_spans[0][0], 0.1, places=4)
+        self.assertAlmostEqual(flap_spans[0][1], 0.55, places=4)
+        # Constant-chord flap depth = 0.25 * 300 mm = 75 mm; at mid-flap (wing span 225 mm),
+        # chord = 300 - (225/900)*150 = 262.5 mm -> hinge_point = 1 - 75/262.5.
+        self.assertAlmostEqual(flap_spans[0][2], 1.0 - 75.0 / 262.5, places=4)
+
+        self.assertEqual(len(aileron_spans), 1)
+        self.assertAlmostEqual(aileron_spans[0][0], 0.6, places=4)
+        self.assertAlmostEqual(aileron_spans[0][1], 0.9, places=4)
+        # Constant-chord aileron depth = 60 mm; at mid-aileron (wing span 650 mm),
+        # chord = 300 - (650/900)*150 = 191.6667 mm -> hinge_point = 1 - 60/191.6667.
+        self.assertAlmostEqual(aileron_spans[0][2], 1.0 - 60.0 / (300.0 - 650.0 / 6.0), places=4)
+
 
 if __name__ == "__main__":
     unittest.main()
