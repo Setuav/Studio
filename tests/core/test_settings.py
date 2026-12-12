@@ -212,6 +212,14 @@ class CoreSettingsTests(unittest.TestCase):
         widths = {table.horizontalHeader().minimumSectionSize() for table in general_tables}
         self.assertEqual(len(widths), 1)
 
+        # A page scrolls as a whole: no table is shorter than its rows.
+        for table in tables:
+            with self.subTest(rows=table.rowCount()):
+                header = table.horizontalHeader()
+                rows = table.verticalHeader().defaultSectionSize() * table.rowCount()
+                header_height = 0 if header.isHidden() else header.height()
+                self.assertGreaterEqual(table.height(), header_height + rows)
+
         heading = dialog.findChild(QLabel, "settingsPageTitle")
         assert heading is not None
         self.assertEqual(heading.font().pointSizeF(), 15.0)

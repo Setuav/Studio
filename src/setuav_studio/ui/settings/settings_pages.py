@@ -117,6 +117,9 @@ class StudioSettings:
 class SettingsDialog(PropertyTableMixin, QDialog):
     """Categorized application settings dialog with compact property tables and plugin pages."""
 
+    # A page scrolls as a whole: its tables show every row, none scrolls on its own.
+    table_max_visible_rows = None
+
     def __init__(
         self,
         values: StudioSettings,
@@ -399,7 +402,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
             self._unit_combos[q_id] = combo
             t2.setCellWidget(row, 1, combo)
 
-        self._fit_table_height(t2, len(QUANTITIES), maximum_visible_rows=None)
+        self._fit_table_height(t2, len(QUANTITIES))
         s2_layout.addWidget(t2)
         fit_property_columns(t1, t2)
 
