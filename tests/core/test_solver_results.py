@@ -1055,3 +1055,9 @@ def test_solver_config_editor_shows_a_titled_table_per_group() -> None:
     editor._on_schema_parameter_changed("altitude", 500.0, None)
     assert editor.parameter_tables == tables
     editor.deleteLater()
+
+
+def test_summary_item_display_text_handles_non_finite_values() -> None:
+    assert SummaryItem(key="v_max", value=float("inf"), unit="m/s").display_text() == "inf m/s"
+    assert SummaryItem(key="v_min", value=float("-inf"), unit="m/s").display_text() == "-inf m/s"
+    assert SummaryItem(key="ratio", value=float("nan")).display_text() == "nan"
