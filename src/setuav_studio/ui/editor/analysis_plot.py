@@ -183,7 +183,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         self._export_png_btn.clicked.connect(self._on_export_png_clicked)
 
         self._export_csv_btn = QPushButton("Export CSV")
-        self._export_csv_btn.setIcon(get_icon("CSV"))
+        self._export_csv_btn.setIcon(get_icon("table"))
         self._export_csv_btn.setToolTip("Export underlying table data to CSV")
         self._export_csv_btn.clicked.connect(self._on_export_csv_clicked)
 

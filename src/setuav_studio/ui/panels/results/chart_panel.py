@@ -103,7 +103,7 @@ class AnalysisChartPanel(QWidget):
 
         self._export_csv_btn = QPushButton("Export CSV")
         self._export_csv_btn.setToolTip("Export underlying table data to RFC 4180 CSV")
-        self._export_csv_btn.setIcon(get_icon("CSV"))
+        self._export_csv_btn.setIcon(get_icon("table"))
         self._export_csv_btn.clicked.connect(self._export_csv)
         tb_layout.addWidget(self._export_csv_btn)
 

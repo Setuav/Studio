@@ -376,7 +376,7 @@ class AnalysisTablePanel(QWidget):
         # Export CSV button
         self._export_csv_btn = QPushButton("Export CSV")
         self._export_csv_btn.setToolTip("Export entire table to RFC 4180 CSV format")
-        self._export_csv_btn.setIcon(get_icon("CSV"))
+        self._export_csv_btn.setIcon(get_icon("table"))
         self._export_csv_btn.clicked.connect(self._export_csv)
         tb_layout.addWidget(self._export_csv_btn)
 
@@ -498,7 +498,7 @@ class AnalysisTablePanel(QWidget):
         menu = QMenu(self)
         add_plot_act = menu.addAction(get_icon("chart--line"), "Add Plot…")
         menu.addSeparator()
-        export_act = menu.addAction(get_icon("CSV"), "Export CSV…")
+        export_act = menu.addAction(get_icon("table"), "Export CSV…")
 
         chosen = menu.exec(global_pos)
         if chosen is add_plot_act:

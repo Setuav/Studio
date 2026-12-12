@@ -129,7 +129,7 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
         self._view_table_btn.clicked.connect(self._on_view_table_clicked)
 
         self._export_csv_btn = QPushButton("Export CSV")
-        self._export_csv_btn.setIcon(get_icon("CSV"))
+        self._export_csv_btn.setIcon(get_icon("table"))
         self._export_csv_btn.setToolTip("Export entire table to RFC 4180 CSV")
         self._export_csv_btn.clicked.connect(self._on_export_csv_clicked)
 
