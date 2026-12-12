@@ -630,16 +630,10 @@ def _build_component_envelope_geometry(
         and _is_bilateral(target_source)
         and mirrored_deflection is not None
     ):
-        outer_target_id = _attach_target(target_source)
-        pp_matrix = (
-            world_matrix(outer_target_id) if isinstance(outer_target_id, str) else identity_matrix()
-        )
-        target_local_matrix = transform_matrix(target_source.get("transform"))
         cs_local_matrix = transform_matrix(item.get("transform"))
-        mirror = derivation_matrix({"type": "mirror", "plane": "XZ"})
         mirrored_matrix = multiply_matrix(
-            pp_matrix,
-            multiply_matrix(mirror, multiply_matrix(target_local_matrix, cs_local_matrix)),
+            _mirrored_world_matrix(target_source, world_matrix, items),
+            cs_local_matrix,
         )
         mirrored_env = _rotate_control_surface_envelope(envelope, mirrored_deflection)
         _append_envelope_lines(lines, mirrored_env, mirrored_matrix)
