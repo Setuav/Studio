@@ -6,6 +6,59 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The main window draws its own Carbon title bar instead of the system frame:
+  the application icon, the menus, the centred window title and the minimize,
+  maximize and close buttons in one 40 px row. Drag the bar to move the
+  window, double-click it to maximize or restore, and drag an edge to resize.
+- Key/value property tables no longer show a **Property / Value** column
+  header; the section title names the table. Panel title bars are Carbon panel
+  headers.
+- Studio is drawn in IBM Carbon: a Qt style painting Carbon's controls,
+  tables and trees without style sheets, and the bundled IBM Plex fonts. Pick
+  one of Carbon's four themes -- White, Gray 10, Gray 90 or Gray 100 (the
+  default) -- under **View > Theme** or **Settings > Appearance**; the change
+  applies at once. The Native, Blender, GitHub, Monokai and Nord themes, the
+  Inter font and the `qt-themes` dependency are removed.
+- Panels follow Carbon's layers: the window shell (title bar, toolbar, status
+  bar, the gaps between panels) is the theme's background, every panel one
+  layer above it, and the fields on a panel one more. Section titles sit on
+  the panel without a band, and menus show no access-key underlines.
+- Panels are divided by a 1 px line on the panel surface instead of a dark
+  gap. Tabbed panels (3D Viewer and Result) show 32 px tabs on top in place
+  of their title bars; a panel standing alone keeps its title bar.
+- Section, page and chart titles name one thing, without "&": for example
+  winglet **Orientation** and **Scaling**, Settings **Validation** and
+  **Units**, the expression dialog's **Insert**, the explorer's **Formulas**,
+  and the **Battery Load**, **Thrust Balance** and **Throttle** charts. Bold
+  text uses Carbon's semibold weight, the weight bundled with Studio.
+- Filled buttons write their label and icon in `text-on-color` in every
+  theme, so they stay readable in the light themes.
+- Tool bars and the status bar share the panels' layer; the 3D Viewer's
+  background sits a step darker than the panels around it.
+- Dialogs are Carbon modals: a `layer-01` surface with Studio's own title bar
+  (title and close button; drag to move, drag an edge to resize) instead of the
+  system frame, and their OK, Cancel and Close buttons carry no icons.
+- Editor sections share one title, written as a Carbon data table title above
+  the section's tables; section titles and the component property tabs show no
+  icons.
+- Lifting surface airfoils are set in the **Section Profiles** table: type a
+  NACA 4- or 5-digit code (`2412` or `NACA 2412`) into the airfoil cell, or
+  click **Load .dat…** to load coordinates from a file. Each section's tip
+  chord is edited in a new **Chord** column of the **Sections** table.
+
+### Removed
+
+- The fuselage and pod 2D section inspector (**Inspect & Edit 2D Section...**).
+  Section profiles are edited in the editor's **Section Properties** table.
+- The lifting surface **Airfoil Selector & Manager** dialog, with its preset
+  library, NACA generator and **Apply to All Stations**, and the airfoil
+  presets' categories, which only that dialog used.
+- The **Root Chord** and **Tip Chord** rows of the lifting surface **Section
+  Profiles** table; the wing's root and tip chords are in the **Planform**
+  table and kink chords in the **Sections** table's **Chord** column.
+
 ## [0.2.1] - 2026-11-29
 
 ### Added
