@@ -132,7 +132,7 @@ class AirframeCreationController:
             return (
                 ComponentMenuItemContribution(
                     title="Scale Fuselage…",
-                    icon="fa6s.up-right-and-down-left-from-center",
+                    icon="maximize",
                     callback=lambda: self.scale_fuselage(comp_id),
                     enabled=self._can_edit_project(),
                 ),

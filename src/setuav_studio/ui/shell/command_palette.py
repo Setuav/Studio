@@ -117,7 +117,7 @@ class CommandPaletteDialog(QDialog):
         search_layout.setSpacing(GAP)
 
         search_icon = QLabel(search_box)
-        search_icon.setPixmap(get_icon("fa6s.magnifying-glass").pixmap(ICON_SIZE, ICON_SIZE))
+        search_icon.setPixmap(get_icon("search").pixmap(ICON_SIZE, ICON_SIZE))
         search_layout.addWidget(search_icon)
 
         self.search_edit = QLineEdit(self)

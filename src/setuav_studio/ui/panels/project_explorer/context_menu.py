@@ -248,7 +248,7 @@ class ProjectExplorerContextMenu:
         menu = QMenu(self._tree)
         config_id = str(element["config_id"])
 
-        run_act = menu.addAction(get_icon("fa6s.play"), "Run Analysis")
+        run_act = menu.addAction(get_icon("play"), "Run Analysis")
         menu.addSeparator()
         rename_act = menu.addAction(get_icon("edit"), "Rename")
         rename_act.setEnabled(can_edit)
@@ -271,8 +271,8 @@ class ProjectExplorerContextMenu:
     ) -> None:
         elem = element or self._tree._element_map.get(item)
         menu = QMenu(self._tree)
-        open_all_act = menu.addAction(get_icon("fa6s.chart-line"), "Open All Plots")
-        add_plot_act = menu.addAction(get_icon("fa6s.chart-line"), "Add Plot…")
+        open_all_act = menu.addAction(get_icon("chart--line"), "Open All Plots")
+        add_plot_act = menu.addAction(get_icon("chart--line"), "Add Plot…")
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_all_act:
             if elem:
@@ -288,8 +288,8 @@ class ProjectExplorerContextMenu:
     ) -> None:
         elem = element or self._tree._element_map.get(item)
         menu = QMenu(self._tree)
-        open_all_act = menu.addAction(get_icon("fa6s.table"), "Open All Tables")
-        add_plot_act = menu.addAction(get_icon("fa6s.chart-line"), "Add Plot…")
+        open_all_act = menu.addAction(get_icon("table"), "Open All Tables")
+        add_plot_act = menu.addAction(get_icon("chart--line"), "Add Plot…")
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_all_act:
             if elem:
@@ -304,8 +304,8 @@ class ProjectExplorerContextMenu:
         position: QPoint,
     ) -> None:
         menu = QMenu(self._tree)
-        open_act = menu.addAction(get_icon("fa6s.table-cells"), "Open Table")
-        add_plot_act = menu.addAction(get_icon("fa6s.chart-line"), "Add Plot…")
+        open_act = menu.addAction(get_icon("data-table"), "Open Table")
+        add_plot_act = menu.addAction(get_icon("chart--line"), "Add Plot…")
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_act:
             self._api.set_selection(element)
@@ -319,7 +319,7 @@ class ProjectExplorerContextMenu:
         position: QPoint,
     ) -> None:
         menu = QMenu(self._tree)
-        open_act = menu.addAction(get_icon("fa6s.chart-simple"), "Open Chart")
+        open_act = menu.addAction(get_icon("chart--column"), "Open Chart")
         del_act = menu.addAction(get_icon("remove"), "Delete Plot")
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_act:

@@ -9,7 +9,7 @@ class GeneralSectionMixin(FuselageEditorHost):
     """Manages the General metadata table (name, type) for FuselageEditor."""
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "fa6s.circle-info")
+        layout = self._create_section("General", "information")
         self.general_table = self._property_table([("name", "Name"), ("type", "Type")])
         self.general_table.cellChanged.connect(self._update_general)
         layout.addWidget(self.general_table)

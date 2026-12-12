@@ -308,7 +308,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         s1_layout.addWidget(t1)
 
         # 2. Validation
-        _, s2_layout = self._create_section("Validation", "fa6s.shield-halved", layout)
+        _, s2_layout = self._create_section("Validation", "security", layout)
         t2 = self._create_settings_table([("validation_strictness", "Schema Validation")])
         self.validation_strictness_combo = QComboBox()
         self.validation_strictness_combo.addItem(

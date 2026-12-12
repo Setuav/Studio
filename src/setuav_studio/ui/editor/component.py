@@ -307,7 +307,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         return layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "fa6s.circle-info")
+        layout = self._create_section("General", "information")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -319,7 +319,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
 
     def _create_parameters_section(self) -> None:
         """The component's mass, then its scalar parameters."""
-        layout = self._create_section("Parameters", "fa6s.sliders")
+        layout = self._create_section("Parameters", "settings--adjust")
         self.mass_table = self._property_table([("mass", "Mass")])
         layout.addWidget(self.mass_table)
         if not self._scalar_fields:
@@ -355,7 +355,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             remove_btn.clicked.connect(lambda checked=False, k=tf.key: self._on_remove_table_row(k))
             ab_layout.addWidget(remove_btn)
 
-            layout = self._create_section(tf.label, "mdi6.table-large", action_widget=action_bar)
+            layout = self._create_section(tf.label, "data-table", action_widget=action_bar)
 
             headers = ["#"] + [col.label for col in tf.columns]
             table = ContentFitTableWidget(0, len(headers))

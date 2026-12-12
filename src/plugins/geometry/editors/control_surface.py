@@ -141,7 +141,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         return layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "fa6s.circle-info")
+        layout = self._create_section("General", "information")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),

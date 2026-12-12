@@ -194,7 +194,7 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
         )
         self.general_table.cellChanged.connect(self._on_cell_changed)
         layout.addWidget(self.general_table)
-        rule_layout = self._create_section("Rule", "fa6s.scale-balanced")
+        rule_layout = self._create_section("Rule", "scales")
         self.rule_table = self._property_table([("expression", "Expression"), ("status", "Status")])
         rule_layout.addWidget(self.rule_table)
 

@@ -37,18 +37,18 @@ class ProjectExplorerPanel(QWidget):
         self.search_edit.setPlaceholderText("Filter model...")
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.addAction(
-            get_icon("fa6s.magnifying-glass"),
+            get_icon("search"),
             QLineEdit.ActionPosition.LeadingPosition,
         )
         s_layout.addWidget(self.search_edit)
         self.expand_all_button = self._tree_action_button(
-            "mdi6.unfold-more-horizontal",
+            "expand-all",
             "Expand All",
             self._expand_all,
         )
         s_layout.addWidget(self.expand_all_button)
         self.collapse_all_button = self._tree_action_button(
-            "mdi6.unfold-less-horizontal",
+            "collapse-all",
             "Collapse All",
             self._collapse_all,
         )

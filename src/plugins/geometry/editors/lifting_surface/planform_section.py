@@ -37,7 +37,7 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
 
     def _create_planform_section(self) -> None:
         """The wing's symmetry, then its planform drivers (3-driver checkbox system)."""
-        layout = self._create_section("Planform", "fa6s.ruler-combined")
+        layout = self._create_section("Planform", "ruler--alt")
         self.symmetry_table = self._property_table([("mirror", "Symmetry / Mirror")])
         layout.addWidget(self.symmetry_table)
         self.planform_table = DriverPlanformTable(
@@ -73,7 +73,7 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
 
     def _create_angles_section(self) -> None:
         """Overall sweep, dihedral and twist with their reference chord locations."""
-        layout = self._create_section("Angles", "fa6s.arrows-spin")
+        layout = self._create_section("Angles", "rotate")
 
         self.angles_table = self._property_table(
             [

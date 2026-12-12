@@ -69,7 +69,7 @@ class AnalysisChartPanel(QWidget):
         tb_layout.setSpacing(8)
 
         self._icon_label = QLabel()
-        self._icon_label.setPixmap(get_icon("fa6s.chart-line").pixmap(16, 16))
+        self._icon_label.setPixmap(get_icon("chart--line").pixmap(16, 16))
         tb_layout.addWidget(self._icon_label)
 
         self._title_label = QLabel("Analysis Plot")
@@ -91,25 +91,25 @@ class AnalysisChartPanel(QWidget):
         # Actions
         self._reset_btn = QPushButton("Reset View")
         self._reset_btn.setToolTip("Auto-scale axes to fit all curve data")
-        self._reset_btn.setIcon(get_icon("fa6s.arrows-rotate"))
+        self._reset_btn.setIcon(get_icon("renew"))
         self._reset_btn.clicked.connect(self._reset_view)
         tb_layout.addWidget(self._reset_btn)
 
         self._export_png_btn = QPushButton("Export PNG")
         self._export_png_btn.setToolTip("Export chart as a high-resolution image")
-        self._export_png_btn.setIcon(get_icon("fa6s.image"))
+        self._export_png_btn.setIcon(get_icon("image"))
         self._export_png_btn.clicked.connect(self._export_png)
         tb_layout.addWidget(self._export_png_btn)
 
         self._export_csv_btn = QPushButton("Export CSV")
         self._export_csv_btn.setToolTip("Export underlying table data to RFC 4180 CSV")
-        self._export_csv_btn.setIcon(get_icon("fa6s.file-csv"))
+        self._export_csv_btn.setIcon(get_icon("CSV"))
         self._export_csv_btn.clicked.connect(self._export_csv)
         tb_layout.addWidget(self._export_csv_btn)
 
         if self._show_close_button:
             self._close_btn = QPushButton()
-            self._close_btn.setIcon(get_icon("fa6s.xmark"))
+            self._close_btn.setIcon(get_icon("close"))
             self._close_btn.setToolTip("Close this chart view")
             self._close_btn.setFixedSize(24, 24)
             self._close_btn.clicked.connect(self.close_requested.emit)

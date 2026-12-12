@@ -815,7 +815,7 @@ class StudioAPI:
 
     def solver_icon(self, solver_id: str) -> str:
         """The icon name of the solver's analyses; a generic chart unless one was registered."""
-        return self._solver_icons.get(solver_id, "fa6s.chart-line")
+        return self._solver_icons.get(solver_id, "chart--line")
 
     def run_solver(
         self,

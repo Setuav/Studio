@@ -52,7 +52,7 @@ class PluginManagerDialog(QDialog):
 
         plugins_title = SectionTitle("Plugins", self)
         self._rescan = QToolButton(self)
-        set_native_button(self._rescan, "fa6s.arrows-rotate")
+        set_native_button(self._rescan, "renew")
         self._rescan.setAutoRaise(True)
         self._rescan.setToolTip("Search the plugin folders again")
         plugins_title.add_action(self._rescan)

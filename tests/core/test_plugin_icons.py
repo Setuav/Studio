@@ -40,3 +40,44 @@ def test_core_icons_are_the_svgs_of_the_icon_folder() -> None:
     assert "vehicle" in names
     for name in names:
         assert not get_icon(name).pixmap(16, 16).isNull(), name
+
+
+def test_logical_icon_names_draw_carbon_icons_in_the_palette_color() -> None:
+    from PySide6.QtGui import QColor, QIcon, QPalette
+    from PySide6.QtWidgets import QApplication
+
+    from setuav_studio.ui.style.icons import _ICON_MAP
+
+    get_qapp()
+    palette = QApplication.palette()
+
+    def strongest(icon: QIcon, mode: QIcon.Mode) -> QColor:
+        image = icon.pixmap(16, 16, mode).toImage()
+        pixels = [image.pixelColor(x, y) for x in range(16) for y in range(16)]
+        return max(pixels, key=lambda color: color.alpha())
+
+    def same(color: QColor, expected: QColor) -> bool:
+        # Antialiased edges round the unpremultiplied color by a unit or two.
+        channels = ((color.red(), expected.red()), (color.green(), expected.green()))
+        channels += ((color.blue(), expected.blue()),)
+        return all(abs(a - b) <= 2 for a, b in channels)
+
+    ink = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.ButtonText)
+    for name in (*_ICON_MAP, "information", "chart--line"):
+        color = strongest(get_icon(name), QIcon.Mode.Normal)
+        assert color.alpha() > 128, name
+        assert same(color, ink), name
+    shade = palette.color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText)
+    assert same(strongest(get_icon("close"), QIcon.Mode.Disabled), shade)
+
+
+def test_an_unknown_icon_name_is_an_error() -> None:
+    with pytest.raises(ValueError, match=r"fa6s\.xmark"):
+        get_icon("fa6s.xmark")
+
+
+def test_qtawesome_is_gone() -> None:
+    root = Path(__file__).resolve().parents[2]
+    assert "qtawesome" not in (root / "pyproject.toml").read_text()
+    for path in (root / "src").rglob("*.py"):
+        assert "qtawesome" not in path.read_text(), path

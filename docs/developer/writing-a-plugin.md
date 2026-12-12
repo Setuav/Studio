@@ -198,12 +198,12 @@ class HoverPowerPlugin:
     id = "com.example.hover"
 
     def activate(self, api: StudioAPI) -> None:
-        api.register_solver(SOLVER_ID, HoverPowerSolver, icon="fa6s.helicopter")
+        api.register_solver(SOLVER_ID, HoverPowerSolver, icon="chart--line")
         api.register_toolbar_item(
             ToolbarContribution(
                 id=TOOLBAR_ID,
                 title="Add Hover Power Analysis",
-                icon="fa6s.helicopter",
+                icon="chart--line",
                 callback=lambda: self._add_analysis(api),
                 enabled_when=lambda: analysis_available(api, HoverPowerSolver),
                 group="analysis",

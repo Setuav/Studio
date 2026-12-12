@@ -201,7 +201,7 @@ class ActionManager:
 
         self.view_menu.addSeparator()
         reset_layout_action = QAction("Reset Layout", self._window)
-        reset_layout_action.setIcon(get_icon("fa6s.arrow-rotate-left"))
+        reset_layout_action.setIcon(get_icon("reset"))
         reset_layout_action.triggered.connect(self._window.layout_manager.reset_layout)
         self.view_menu.addAction(reset_layout_action)
 
@@ -226,7 +226,7 @@ class ActionManager:
     def update_panel_action_icon(self, panel_id: str) -> None:
         action = self.panel_actions.get(panel_id)
         if action is not None:
-            action.setIcon(get_icon("fa6s.square-check" if action.isChecked() else "fa6s.square"))
+            action.setIcon(get_icon("checkbox--checked" if action.isChecked() else "checkbox"))
 
     def sync_panel_action(self, panel_id: str) -> None:
         action = self.panel_actions.get(panel_id)

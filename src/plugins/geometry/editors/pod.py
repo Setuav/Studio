@@ -165,7 +165,7 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
         return button
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "fa6s.circle-info")
+        layout = self._create_section("General", "information")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -181,7 +181,7 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
         layout.addWidget(self.body_table)
 
     def _create_sections_section(self) -> None:
-        layout = self._create_section("Sections", "mdi6.vector-polygon")
+        layout = self._create_section("Sections", "draw")
 
         self.sections_table = self._table(section_list_headers())
         self.sections_table.horizontalHeader().setSectionResizeMode(
@@ -198,10 +198,10 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
             "instance", "Duplicate section", self._duplicate_section
         )
         self.move_section_up_button = self._action_button(
-            "fa6s.arrow-up", "Move section up", lambda: self._move_section(-1)
+            "arrow--up", "Move section up", lambda: self._move_section(-1)
         )
         self.move_section_down_button = self._action_button(
-            "fa6s.arrow-down", "Move section down", lambda: self._move_section(1)
+            "arrow--down", "Move section down", lambda: self._move_section(1)
         )
         self.delete_section_button = self._action_button(
             "remove", "Delete section", self._delete_section
@@ -218,7 +218,7 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
         layout.addLayout(actions)
 
     def _create_section_transform_section(self) -> None:
-        layout = self._create_section("Section Transform", "mdi6.axis-arrow")
+        layout = self._create_section("Section Transform", "move")
         self.transform_table = QTableWidget(2, 3)
         self.transform_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
         self.transform_table.setVerticalHeaderLabels(["Position", "Rotation"])
@@ -237,7 +237,7 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
         layout.addWidget(self.transform_table)
 
     def _create_section_properties_section(self) -> None:
-        layout = self._create_section("Section Properties", "fa6s.sliders")
+        layout = self._create_section("Section Properties", "settings--adjust")
         self.section_properties_table = self._property_table([])
         layout.addWidget(self.section_properties_table)
 

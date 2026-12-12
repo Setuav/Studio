@@ -169,7 +169,7 @@ def test_component_editor_and_kind_registration() -> None:
 
 def test_component_icon_registration() -> None:
     studio_api = StudioAPI()
-    studio_api.register_component_icon("org.test:sensor", "fa6s.camera")
+    studio_api.register_component_icon("org.test:sensor", "camera")
 
     icon = studio_api.get_component_icon({"type": "org.test:sensor", "kind": "component"})
     assert not icon.isNull()
@@ -180,7 +180,7 @@ def test_component_icon_registration() -> None:
 
     # Reject duplicate icon registration when override=False
     with pytest.raises(ValueError):
-        studio_api.register_component_icon("org.test:sensor", "fa6s.camera", override=False)
+        studio_api.register_component_icon("org.test:sensor", "camera", override=False)
 
 
 # ==============================================================================
@@ -650,7 +650,7 @@ def test_solver_icons_follow_their_registration() -> None:
     assert studio_api.solver_icon("demo") == "demo_icon"
     studio_api.unregister_solver("demo")
     assert studio_api.get_solver_class("demo") is None
-    assert studio_api.solver_icon("demo") == "fa6s.chart-line"
+    assert studio_api.solver_icon("demo") == "chart--line"
 
 
 def test_studio_api_not_retained_by_unit_manager_after_deletion() -> None:

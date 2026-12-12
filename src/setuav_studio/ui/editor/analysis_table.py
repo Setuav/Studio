@@ -98,7 +98,7 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
         return layout
 
     def _create_details_section(self) -> None:
-        layout = self._create_section("General", "fa6s.table")
+        layout = self._create_section("General", "table")
         self.details_table = self._property_table(
             [
                 ("table_name", "Name"),
@@ -106,7 +106,7 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
             ]
         )
         layout.addWidget(self.details_table)
-        size_layout = self._create_section("Data", "fa6s.list-check")
+        size_layout = self._create_section("Data", "list--checked")
         self.size_table = self._property_table(
             [
                 ("row_count", "Rows"),
@@ -116,20 +116,20 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
         size_layout.addWidget(self.size_table)
 
     def _create_columns_section(self) -> None:
-        layout = self._create_section("Column Definitions", "fa6s.list-check")
+        layout = self._create_section("Column Definitions", "list--checked")
         self.columns_table = self._property_table([])
         layout.addWidget(self.columns_table)
 
     def _create_actions_section(self) -> None:
-        layout = self._create_section("Actions", "fa6s.wrench")
+        layout = self._create_section("Actions", "tool-kit")
 
         self._view_table_btn = QPushButton("View Table")
-        self._view_table_btn.setIcon(get_icon("fa6s.table"))
+        self._view_table_btn.setIcon(get_icon("table"))
         self._view_table_btn.setToolTip("Open table in Result panel")
         self._view_table_btn.clicked.connect(self._on_view_table_clicked)
 
         self._export_csv_btn = QPushButton("Export CSV")
-        self._export_csv_btn.setIcon(get_icon("fa6s.file-csv"))
+        self._export_csv_btn.setIcon(get_icon("CSV"))
         self._export_csv_btn.setToolTip("Export entire table to RFC 4180 CSV")
         self._export_csv_btn.clicked.connect(self._on_export_csv_clicked)
 

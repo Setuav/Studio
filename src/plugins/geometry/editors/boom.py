@@ -238,7 +238,7 @@ class BoomEditor(PropertyTableMixin, QWidget):
         return layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "fa6s.circle-info")
+        layout = self._create_section("General", "information")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -256,7 +256,7 @@ class BoomEditor(PropertyTableMixin, QWidget):
         self.geometry_table = self._property_table([(f.key, f.label) for f in _DIMENSION_FIELDS])
         dim_layout.addWidget(self.geometry_table)
 
-        xs_layout = self._create_section("Cross-Section", "fa6s.shapes")
+        xs_layout = self._create_section("Cross-Section", "shapes")
         self.cross_section_table = self._property_table(
             [(f.key, f.label) for f in _TUBE_ROUND_FIELDS]
         )

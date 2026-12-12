@@ -86,7 +86,7 @@ class _AirfoilCell(QWidget):
         layout.addWidget(self.line_edit, 1)
 
         self.load_button = QToolButton(self)
-        set_native_button(self.load_button, "fa6s.folder-open")
+        set_native_button(self.load_button, "folder--open")
         self.load_button.setText("Load .dat…")
         self.load_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.load_button.setToolTip("Load the airfoil from a .dat coordinates file")
@@ -128,7 +128,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
     def _create_sections_section(self) -> None:
         """Section list, its actions, and the planform, angles and airfoils of
         the selected section."""
-        layout = self._create_section("Sections", "mdi6.vector-polygon")
+        layout = self._create_section("Sections", "draw")
 
         # A section's chord is its tip chord; section 1's root chord is the planform's.
         self.sections_table = self._table(["#", "Span", "Chord"])
@@ -164,7 +164,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         section_actions.addStretch()
         layout.addLayout(section_actions)
 
-        selected_layout = self._create_section("Section 1", "fa6s.sliders")
+        selected_layout = self._create_section("Section 1", "settings--adjust")
         title_item = selected_layout.itemAt(0)
         title = title_item.widget() if title_item is not None else None
         assert isinstance(title, SectionTitle)
@@ -207,7 +207,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
 
     def _create_airfoil_shaping_section(self) -> None:
         """Airfoil Shaping: TE blunting, thickness/camber scalers, and dihedral section alignment."""
-        layout = self._create_section("Airfoil Shaping", "fa6s.pen-ruler")
+        layout = self._create_section("Airfoil Shaping", "ruler")
 
         self.airfoil_shaping_table = self._property_table(
             [

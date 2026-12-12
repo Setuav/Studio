@@ -192,7 +192,7 @@ class TaskManagerDialog(QDialog):
             cancel_btn = self._active_table.cellWidget(row, 5)
             if not isinstance(cancel_btn, QToolButton):
                 cancel_btn = QToolButton()
-                set_native_button(cancel_btn, "fa6s.xmark")
+                set_native_button(cancel_btn, "close")
                 cancel_btn.setAutoRaise(True)
                 cancel_btn.setToolTip("Cancel task")
                 cancel_btn.clicked.connect(self._on_cancel_row_clicked)

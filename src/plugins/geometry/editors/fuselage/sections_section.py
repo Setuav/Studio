@@ -41,7 +41,7 @@ class SectionsSectionMixin(PolygonRowsMixin, FuselageEditorHost):
     """Manages fuselage cross-section stations, transforms, and profiles."""
 
     def _create_sections_section(self) -> None:
-        layout = self._create_section("Sections", "mdi6.vector-polygon")
+        layout = self._create_section("Sections", "draw")
 
         self.sections_table = self._table(section_list_headers())
         self.sections_table.horizontalHeader().setSectionResizeMode(
@@ -58,10 +58,10 @@ class SectionsSectionMixin(PolygonRowsMixin, FuselageEditorHost):
             "instance", "Duplicate section", self._duplicate_section
         )
         self.move_section_up_button = self._action_button(
-            "fa6s.arrow-up", "Move section up", self._move_section_up
+            "arrow--up", "Move section up", self._move_section_up
         )
         self.move_section_down_button = self._action_button(
-            "fa6s.arrow-down", "Move section down", self._move_section_down
+            "arrow--down", "Move section down", self._move_section_down
         )
         self.delete_section_button = self._action_button(
             "remove", "Delete section", self._delete_section
@@ -77,7 +77,7 @@ class SectionsSectionMixin(PolygonRowsMixin, FuselageEditorHost):
         section_actions.addStretch()
         layout.addLayout(section_actions)
 
-        transform_layout = self._create_section("Transform", "mdi6.axis-arrow")
+        transform_layout = self._create_section("Transform", "move")
         self.transform_table = QTableWidget(2, 3)
         self.transform_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
         self.transform_table.setVerticalHeaderLabels(["Position", "Rotation"])
@@ -98,7 +98,7 @@ class SectionsSectionMixin(PolygonRowsMixin, FuselageEditorHost):
         self.transform_table.setFixedHeight(table_header_height() + 2 * table_row_height() + 2)
         transform_layout.addWidget(self.transform_table)
 
-        properties_layout = self._create_section("Section Properties", "fa6s.sliders")
+        properties_layout = self._create_section("Section Properties", "settings--adjust")
 
         self.section_properties_table = self._property_table([])
         self.section_properties_table.cellChanged.connect(self._update_section_property)

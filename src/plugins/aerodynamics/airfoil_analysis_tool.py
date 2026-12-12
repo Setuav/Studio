@@ -235,7 +235,7 @@ class AirfoilAnalysisToolWindow(QDialog):
         self._populate_airfoils()
         profile_form.addRow("Profile", self.airfoil_combo)
         self.import_button = QPushButton(" Import .dat", profile_group)
-        set_native_button(self.import_button, "fa6s.folder-open")
+        set_native_button(self.import_button, "folder--open")
         self.import_button.clicked.connect(self._import_airfoil)
         profile_form.addRow("", self.import_button)
         controls_layout.addWidget(profile_group)
@@ -273,7 +273,7 @@ class AirfoilAnalysisToolWindow(QDialog):
         controls_layout.addStretch(1)
 
         self.run_button = QPushButton(" Run Analysis", controls)
-        set_button_role(self.run_button, "primary", "fa6s.play")
+        set_button_role(self.run_button, "primary", "play")
         self.run_button.clicked.connect(self._run_analysis)
         controls_layout.addWidget(self.run_button)
 

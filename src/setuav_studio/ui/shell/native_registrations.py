@@ -110,7 +110,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             title="Project Explorer",
             factory=lambda: ProjectExplorerPanel(api),
             area=Qt.DockWidgetArea.LeftDockWidgetArea,
-            icon="fa6s.folder-tree",
+            icon="tree-view--alt",
         )
     )
     api.register_panel(
@@ -128,7 +128,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             title="Properties",
             factory=lambda: PropertiesPanel(api),
             area=Qt.DockWidgetArea.RightDockWidgetArea,
-            icon="fa6s.sliders",
+            icon="settings--adjust",
         )
     )
 

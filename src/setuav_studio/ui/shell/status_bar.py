@@ -220,7 +220,7 @@ class StatusBarManager:
         # Carbon's close glyph as a ghost icon button: cancels the shown task.
         self.cancel_button = QToolButton(self._window)
         self.cancel_button.setObjectName("studioStatusCancelTask")
-        set_native_button(self.cancel_button, "fa6s.xmark")
+        set_native_button(self.cancel_button, "close")
         self.cancel_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cancel_button.setAutoRaise(True)
         self.cancel_button.setFixedSize(22, 22)

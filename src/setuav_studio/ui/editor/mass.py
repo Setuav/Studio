@@ -121,7 +121,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         return layout
 
     def _create_mass_section(self, component_id: str) -> None:
-        layout = self._create_section("Mass", "fa6s.cubes-stacked")
+        layout = self._create_section("Mass", "scale")
         rows = [("component", "Component"), ("mass", "Mass")]
         if self._has_subparts:
             rows.append(("total_mass", "Total with Subparts"))
@@ -151,7 +151,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.mass_table)
 
     def _create_cg_section(self) -> None:
-        layout = self._create_section("Local Center of Gravity", "fa6s.crosshairs")
+        layout = self._create_section("Local Center of Gravity", "center--square")
         self.cg_table = QTableWidget(1, 3)
         self.cg_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
         self.cg_table.setVerticalHeaderLabels(["Position"])
@@ -190,7 +190,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.cg_table)
 
     def _create_inertia_section(self) -> None:
-        layout = self._create_section("Inertia Tensor", "fa6s.cube")
+        layout = self._create_section("Inertia Tensor", "cube")
         moment_keys = ("ixx", "iyy", "izz")
         product_keys = ("ixy", "ixz", "iyz")
         self.inertia_moments_table = self._inertia_row_table(

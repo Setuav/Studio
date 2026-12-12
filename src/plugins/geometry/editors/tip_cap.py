@@ -393,7 +393,7 @@ class TipCapEditor(PropertyTableMixin, QWidget):
         return layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "fa6s.circle-info")
+        layout = self._create_section("General", "information")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -414,19 +414,19 @@ class TipCapEditor(PropertyTableMixin, QWidget):
         self.geometry_table = self._property_table([(f.key, f.label) for f in _GEOMETRY_FIELDS])
         geom_layout.addWidget(self.geometry_table)
 
-        le_layout = self._create_section("Leading Edge", "fa6s.bezier-curve")
+        le_layout = self._create_section("Leading Edge", "math-curve")
         self.le_table = self._property_table([(f.key, f.label) for f in _LE_COMMON_FIELDS])
         le_layout.addWidget(self.le_table)
 
-        te_layout = self._create_section("Trailing Edge", "fa6s.bezier-curve")
+        te_layout = self._create_section("Trailing Edge", "math-curve")
         self.te_table = self._property_table([(f.key, f.label) for f in _TE_COMMON_FIELDS])
         te_layout.addWidget(self.te_table)
 
-        cant_layout = self._create_section("Orientation", "fa6s.compass-drafting")
+        cant_layout = self._create_section("Orientation", "compass")
         self.cant_toe_table = self._property_table([(f.key, f.label) for f in _CANT_TOE_FIELDS])
         cant_layout.addWidget(self.cant_toe_table)
 
-        chord_layout = self._create_section("Scaling", "fa6s.arrows-left-right")
+        chord_layout = self._create_section("Scaling", "arrows--horizontal")
         self.chord_table = self._property_table([(f.key, f.label) for f in _CHORD_FIELDS])
         chord_layout.addWidget(self.chord_table)
 

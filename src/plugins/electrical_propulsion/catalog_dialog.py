@@ -385,7 +385,7 @@ class ComponentCatalogDialog(QDialog):
         btn_layout.addWidget(cancel_btn)
 
         self.apply_btn = QPushButton("Apply", self)
-        set_button_role(self.apply_btn, "primary", "fa6s.check")
+        set_button_role(self.apply_btn, "primary", "checkmark")
         self.apply_btn.setEnabled(False)
         self.apply_btn.setVisible(choosing)
         self.apply_btn.clicked.connect(self.accept)

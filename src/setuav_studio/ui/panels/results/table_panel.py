@@ -376,13 +376,13 @@ class AnalysisTablePanel(QWidget):
         # Export CSV button
         self._export_csv_btn = QPushButton("Export CSV")
         self._export_csv_btn.setToolTip("Export entire table to RFC 4180 CSV format")
-        self._export_csv_btn.setIcon(get_icon("fa6s.file-csv"))
+        self._export_csv_btn.setIcon(get_icon("CSV"))
         self._export_csv_btn.clicked.connect(self._export_csv)
         tb_layout.addWidget(self._export_csv_btn)
 
         if self._show_close_button:
             self._close_btn = QPushButton()
-            self._close_btn.setIcon(get_icon("fa6s.xmark"))
+            self._close_btn.setIcon(get_icon("close"))
             self._close_btn.setToolTip("Close this table view")
             self._close_btn.setFixedSize(24, 24)
             self._close_btn.clicked.connect(self.close_requested.emit)
@@ -496,9 +496,9 @@ class AnalysisTablePanel(QWidget):
         global_pos = viewport.mapToGlobal(pos)
 
         menu = QMenu(self)
-        add_plot_act = menu.addAction(get_icon("fa6s.chart-line"), "Add Plot…")
+        add_plot_act = menu.addAction(get_icon("chart--line"), "Add Plot…")
         menu.addSeparator()
-        export_act = menu.addAction(get_icon("fa6s.file-csv"), "Export CSV…")
+        export_act = menu.addAction(get_icon("CSV"), "Export CSV…")
 
         chosen = menu.exec(global_pos)
         if chosen is add_plot_act:

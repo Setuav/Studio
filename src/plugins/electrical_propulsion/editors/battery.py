@@ -113,7 +113,7 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         return layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "fa6s.circle-info")
+        layout = self._create_section("General", "information")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -127,7 +127,7 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.general_table)
 
     def _create_configuration_section(self) -> None:
-        layout = self._create_section("Pack Configuration", "fa6s.battery-full")
+        layout = self._create_section("Pack Configuration", "battery--full")
         self.config_table = self._property_table(
             [
                 ("manufacturer", "Manufacturer"),
@@ -143,7 +143,7 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.config_table)
 
     def _create_cell_section(self) -> None:
-        layout = self._create_section("Cell Properties", "fa6s.microchip")
+        layout = self._create_section("Cell Properties", "chip")
         self.cell_table = self._property_table(
             [(key, label) for key, label, *_ in _CELL_PROPERTIES]
         )
@@ -155,7 +155,7 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.cell_table)
 
     def _create_pack_section(self) -> None:
-        layout = self._create_section("Pack Performance", "fa6s.bolt")
+        layout = self._create_section("Pack Performance", "lightning")
         self.pack_table = self._property_table([(key, label) for key, label, *_ in _PACK_VALUES])
         layout.addWidget(self.pack_table)
 

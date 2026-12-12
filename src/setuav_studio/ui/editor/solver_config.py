@@ -107,7 +107,7 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         return layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "fa6s.gears")
+        layout = self._create_section("General", "settings--services")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -118,29 +118,29 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.general_table)
 
     def _create_parameters_section(self) -> None:
-        layout = self._create_section("Analysis Parameters", "fa6s.sliders")
+        layout = self._create_section("Analysis Parameters", "settings--adjust")
         self._parameter_groups = self._group_holder(layout)
         # The table of each parameter group, by group title ("" when ungrouped).
         self.parameter_tables: dict[str, QTableWidget] = {}
         self._parameter_layout: list[tuple[str, list[str]]] = []
 
     def _create_results_section(self) -> None:
-        layout = self._create_section("Results Summary", "fa6s.square-poll-vertical")
+        layout = self._create_section("Results Summary", "report")
         self._result_groups = self._group_holder(layout)
         # The table of each summary group, by group title ("" when ungrouped).
         self.result_tables: dict[str, QTableWidget] = {}
         self._result_layout: list[tuple[str, list[str]]] = []
 
         self._open_chart_btn = QPushButton("View Plot")
-        self._open_chart_btn.setIcon(get_icon("fa6s.chart-line"))
+        self._open_chart_btn.setIcon(get_icon("chart--line"))
         self._open_chart_btn.clicked.connect(self._on_open_chart_clicked)
 
         self._open_table_btn = QPushButton("View Table")
-        self._open_table_btn.setIcon(get_icon("fa6s.table"))
+        self._open_table_btn.setIcon(get_icon("table"))
         self._open_table_btn.clicked.connect(self._on_open_table_clicked)
 
         self._export_btn = QPushButton("Export All")
-        self._export_btn.setIcon(get_icon("fa6s.file-export"))
+        self._export_btn.setIcon(get_icon("document--export"))
         self._export_btn.clicked.connect(self._on_export_results_clicked)
 
         btn_bar = button_bar((self._open_chart_btn, self._open_table_btn, self._export_btn))

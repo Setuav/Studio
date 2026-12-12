@@ -227,7 +227,7 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         return section, layout
 
     def _create_general_section(self) -> None:
-        _sec, layout = self._create_section("General", "fa6s.circle-info")
+        _sec, layout = self._create_section("General", "information")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -252,17 +252,15 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         self.properties_table = self._property_table([])
         layout.addWidget(self.properties_table)
 
-        self._le_section, le_layout = self._create_section("Leading Edge", "fa6s.bezier-curve")
+        self._le_section, le_layout = self._create_section("Leading Edge", "math-curve")
         self.le_table = self._property_table([(f.key, f.label) for f in _EDGE_FIELDS])
         le_layout.addWidget(self.le_table)
 
-        self._te_section, te_layout = self._create_section("Trailing Edge", "fa6s.bezier-curve")
+        self._te_section, te_layout = self._create_section("Trailing Edge", "math-curve")
         self.te_table = self._property_table([(f.key, f.label) for f in _EDGE_FIELDS])
         te_layout.addWidget(self.te_table)
 
-        self._root_section, root_layout = self._create_section(
-            "Root Profile", "fa6s.arrows-left-right"
-        )
+        self._root_section, root_layout = self._create_section("Root Profile", "arrows--horizontal")
         self.root_table = self._property_table([(f.key, f.label) for f in _ROOT_PROFILE_FIELDS])
         root_layout.addWidget(self.root_table)
 

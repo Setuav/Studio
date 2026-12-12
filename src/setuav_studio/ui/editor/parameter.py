@@ -136,7 +136,7 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
         self.general_table = self._property_table([("name", "Name"), ("quantity", "Quantity")])
         self.general_table.cellChanged.connect(self._on_cell_changed)
         layout.addWidget(self.general_table)
-        value_layout = self._create_section("Value", "fa6s.calculator")
+        value_layout = self._create_section("Value", "calculator")
         self.value_table = self._property_table(
             [
                 ("value", "Value / Formula"),

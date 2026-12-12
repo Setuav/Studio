@@ -146,7 +146,7 @@ class PropulsorEditor(_PropulsorPage):
         super().__init__(api, component)
         self.general_table = self._create_section(
             "General",
-            "fa6s.circle-info",
+            "information",
             [
                 ("name", "Name"),
                 ("type", "Type"),
