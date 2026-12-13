@@ -349,7 +349,8 @@ class ActionManager:
         if contribution.shortcut:
             action.setShortcut(QKeySequence(contribution.shortcut))
 
-        action.triggered.connect(contribution.callback)
+        cb = contribution.callback
+        action.triggered.connect(lambda _checked=False, callback=cb: callback())
 
     def _live_menu(self, path_key: str) -> QMenu | None:
         menu = self.menus.get(path_key)
