@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from setuav_studio.api import PanelContribution, StudioEvents
 from setuav_studio.ui.panels.results import ResultViews
 from setuav_studio.ui.style import carbon
+from setuav_studio.ui.style.carbon import TextRole, text_font
 
 from .actions import ActionManager
 from .layout_manager import LayoutManager
@@ -144,7 +145,7 @@ class MainWindow(QMainWindow):
             self._register_view_panel(contribution)
             return
         dock = QDockWidget(contribution.title, self)
-        dock.setFont(QApplication.font())
+        dock.setFont(text_font(TextRole.BODY))
         dock.setObjectName(contribution.id)
         dock.setWidget(self._wrap_panel(contribution.factory()))
         self.addDockWidget(contribution.area, dock)

@@ -29,7 +29,6 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QFocusEvent,
-    QFont,
     QKeyEvent,
     QPalette,
     QResizeEvent,
@@ -38,7 +37,6 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QApplication,
     QComboBox,
     QDoubleSpinBox,
     QHBoxLayout,
@@ -52,6 +50,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.style.carbon import TextRole, text_font
 from setuav_studio.ui.style.theme import (
     set_text_style,
     table_header_height,
@@ -408,7 +407,7 @@ class FocusAwareLineEdit(QLineEdit):
         self.installEventFilter(self)
         popup = completer.popup()
         if popup is not None:
-            set_text_style(popup, mono=True)
+            set_text_style(popup, role=TextRole.CODE)
             popup.installEventFilter(self)
 
     def _on_text_changed(self, text: str) -> None:
@@ -561,13 +560,14 @@ class ExpressionPropertyCell(QWidget):
         being typed), "bound" (a formula's value) or "error"; the style
         outlines a cell in error."""
         success = "support-success"
-        color, bold, italic = {
-            "plain": (None, False, False),
-            "formula": (success, True, False),
-            "bound": (success, True, True),
-            "error": ("support-error", True, False),
+        emphasis = TextRole.HEADING
+        role, color = {
+            "plain": (TextRole.BODY, None),
+            "formula": (emphasis, success),
+            "bound": (emphasis, success),
+            "error": (emphasis, "support-error"),
         }[state]
-        set_text_style(self.line_edit, color=color, bold=bold, italic=italic)
+        set_text_style(self.line_edit, role=role, color=color)
         self.update()
 
     def clear_error(self) -> None:
@@ -684,11 +684,7 @@ class ExpressionPropertyCell(QWidget):
         """The unit suffix as the theme writes it, drawn by the application
         style (a style sheet would take it out of the theme)."""
         suffix = unit_suffix_style(formula=formula)
-        font = QFont(QApplication.font())
-        if suffix.pixel_size is not None:
-            font.setPixelSize(suffix.pixel_size)
-        font.setWeight(QFont.Weight.DemiBold if suffix.bold else QFont.Weight.Normal)
-        self.unit_label.setFont(font)
+        self.unit_label.setFont(text_font(suffix.role))
         palette = self.unit_label.palette()
         palette.setColor(QPalette.ColorRole.WindowText, QColor(suffix.color))
         self.unit_label.setPalette(palette)
@@ -1066,13 +1062,13 @@ class PropertyTableMixin:
             item.setText("")
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         combo = cls.table_combo_cls(table)
-        combo.setFont(QApplication.font())
+        combo.setFont(text_font(TextRole.BODY))
         combo.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Expanding,
         )
         combo.view().setProperty("tableComboPopup", True)
-        combo.view().setFont(QApplication.font())
+        combo.view().setFont(text_font(TextRole.BODY))
         for opt in options:
             if isinstance(opt, tuple) and len(opt) == 2:
                 option_value, label = opt

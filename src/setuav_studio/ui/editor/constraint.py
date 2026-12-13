@@ -5,15 +5,22 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
+    QFrame,
     QHBoxLayout,
+    QLabel,
     QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
+from setuav_studio.api.events import StudioEvents
 from setuav_studio.model.constraint import ConstraintChecker
+from setuav_studio.ui.style import carbon
+from setuav_studio.ui.style.theme import set_text_style, status_color, tokens
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import (
     ExpressionFocusTracker,
@@ -152,6 +159,12 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
         self._load_data()
         if self._api is not None:
             self._api.on_project_content_changed(self._on_project_content_changed)
+            self._api.subscribe(StudioEvents.UNITS_CHANGED, self._on_project_content_changed)
+            self.destroyed.connect(
+                lambda _obj=None, a=self._api, fn=self._on_project_content_changed: (
+                    a.remove_project_content_listener(fn)
+                )
+            )
 
     def _on_project_content_changed(self, _project: Any = None) -> None:
         if not self._loading:
@@ -197,6 +210,34 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
         rule_layout = self._create_section("Rule", "scales")
         self.rule_table = self._property_table([("expression", "Expression"), ("status", "Status")])
         rule_layout.addWidget(self.rule_table)
+
+        # Independent single-column explanation row beneath Status.
+        self.status_detail_frame = QFrame()
+        self.status_detail_frame.setObjectName("constraintDetailRow")
+        self.status_detail_frame.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum
+        )
+        detail_layout = QVBoxLayout(self.status_detail_frame)
+        detail_layout.setContentsMargins(8, 6, 8, 6)
+        detail_layout.setSpacing(0)
+        self.status_detail_label = QLabel()
+        self.status_detail_label.setWordWrap(True)
+        self.status_detail_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        set_text_style(self.status_detail_label, role=carbon.TextRole.BODY, color="text-secondary")
+        detail_layout.addWidget(self.status_detail_label)
+        self._apply_detail_frame_style()
+        rule_layout.addWidget(self.status_detail_frame)
+
+    def _apply_detail_frame_style(self) -> None:
+        t = tokens()
+        self.status_detail_frame.setStyleSheet(
+            f"#constraintDetailRow {{"
+            f" background-color: {t['surface']};"
+            f" border: 1px solid {t['border']};"
+            f"}}"
+        )
 
     def _get_project_data(self) -> dict[str, Any] | None:
         if self._api.project is None:
@@ -249,14 +290,28 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
             res = self._checker.check_constraint(c, data, api=self._api)
             if not c.get("enabled", True):
                 status_text = "Disabled"
+                status_level = "info"
+                detail_text = res.detail or "Constraint is disabled."
             elif res.error:
-                status_text = f"Error: {res.error}"
+                status_text = "Error"
+                status_level = "error"
+                detail_text = res.detail or res.error
             elif res.passed:
                 status_text = "Passed"
+                status_level = "success"
+                detail_text = res.detail
             else:
-                status_text = f"Violated: {res.message or 'Condition evaluated to False'}"
+                status_text = "Violated"
+                status_level = "error" if res.severity == "error" else "warning"
+                detail_text = res.message or res.detail or "Condition evaluated to False"
 
             self._set_property_value(self.rule_table, "status", status_text, editable=False)
+            status_item = self.rule_table.item(1, 1)
+            if status_item is not None:
+                status_item.setForeground(QBrush(QColor(status_color(status_level))))
+            self.status_detail_label.setText(detail_text)
+            self.status_detail_frame.setVisible(bool(detail_text))
+            self._apply_detail_frame_style()
             self._set_property_value(self.general_table, "description", c.get("description", ""))
         finally:
             self._loading = False

@@ -174,7 +174,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             icon="point_mass",
             enabled_when=lambda: _can_edit_project(api),
             group="model",
-            order=150,
+            order=170,
         )
     )
     api.register_toolbar_item(

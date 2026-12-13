@@ -2,16 +2,19 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as distribution_version
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout, QWidget
 
-from setuav_studio.ui.style.carbon import scaled_point_size
+from setuav_studio.ui.style.carbon import TextRole
 from setuav_studio.ui.style.icons import application_icon
+from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.window_frame import (
     apply_window_frame,
     set_dialog_body,
     size_prompt_dialog,
 )
+
+WEBSITE_URL = "https://setuav.tech"
+DOCS_URL = "https://setuav.github.io/Studio/"
 
 
 def application_version() -> str:
@@ -44,10 +47,7 @@ class AboutDialog(QDialog):
         title = QLabel("Setuav Studio", self)
         title.setObjectName("aboutTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title_font = title.font()
-        title_font.setPointSizeF(scaled_point_size(18))
-        title_font.setWeight(QFont.Weight.DemiBold)
-        title.setFont(title_font)
+        set_text_style(title, role=TextRole.PAGE_TITLE)
         layout.addWidget(title)
 
         version = QLabel(f"Version {application_version()}", self)
@@ -63,6 +63,19 @@ class AboutDialog(QDialog):
         description.setAlignment(Qt.AlignmentFlag.AlignCenter)
         description.setWordWrap(True)
         layout.addWidget(description)
+
+        links = QLabel(
+            f'<a href="{WEBSITE_URL}">Website</a>'
+            f"&nbsp;&nbsp;&middot;&nbsp;&nbsp;"
+            f'<a href="{DOCS_URL}">Documentation</a>',
+            self,
+        )
+        links.setObjectName("aboutLinks")
+        links.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        links.setTextFormat(Qt.TextFormat.RichText)
+        links.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        links.setOpenExternalLinks(True)
+        layout.addWidget(links)
 
         license_notice = QLabel(
             "Copyright © 2026 Setuav contributors\nLicensed under the MIT License.",

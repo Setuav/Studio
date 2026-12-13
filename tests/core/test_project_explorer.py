@@ -153,7 +153,7 @@ class ProjectExplorerComponentMenuTests(unittest.TestCase):
         actions = menu.actions()
         self.assertEqual(
             [action.text() for action in actions],
-            ["Add Feature", "", "Set Color…", "Reset Color", "", "Rename", "Delete"],
+            ["Add Feature", "", "Set Color…", "", "Rename", "Delete"],
         )
         submenu = actions[0].menu()
         assert isinstance(submenu, QMenu)
@@ -168,16 +168,48 @@ class ProjectExplorerComponentMenuTests(unittest.TestCase):
         menu = self._menu("fuselage")
         self.assertEqual(
             [action.text() for action in menu.actions()],
-            ["Set Color…", "Reset Color", "", "Rename", "Delete"],
+            ["Set Color…", "", "Rename", "Delete"],
         )
 
-    def test_reset_color_restores_the_default_in_one_edit(self) -> None:
+    def test_parameters_only_subparts_omit_color_actions(self) -> None:
+        from setuav_studio.api import ComponentTypeContribution
+
+        self.api.register_component_type(
+            ComponentTypeContribution(
+                id="org.setuav.core:root-fairing",
+                name="Root Extension",
+                subpart=True,
+                parameters_only=True,
+            )
+        )
+        project = self.api.project
+        assert project is not None
+        project.data["components"].append(
+            {
+                "id": "wing-root-ext",
+                "name": "Root Extension",
+                "type": "org.setuav.core:root-fairing",
+                "attach_to": "main-wing",
+            }
+        )
+        self.explorer.refresh_project(project)
+        menu = self._menu("wing-root-ext")
+        self.assertEqual([action.text() for action in menu.actions()], ["Rename", "Delete"])
+
+    def test_reset_color_appears_only_when_custom_color_is_set(self) -> None:
+        self.assertNotIn("Reset Color", [a.text() for a in self._menu("fuselage").actions()])
         self.api.set_component_color("fuselage", "#ff0000")
         self.assertEqual(self.api.component_color("fuselage"), "#FF0000")
-        reset = next(a for a in self._menu("fuselage").actions() if a.text() == "Reset Color")
+        actions = self._menu("fuselage").actions()
+        self.assertEqual(
+            [action.text() for action in actions],
+            ["Set Color…", "Reset Color", "", "Rename", "Delete"],
+        )
+        reset = next(a for a in actions if a.text() == "Reset Color")
         self.assertTrue(reset.isEnabled())
         reset.trigger()
         self.assertEqual(self.api.component_color("fuselage"), DEFAULT_COMPONENT_COLOR)
+        self.assertNotIn("Reset Color", [a.text() for a in self._menu("fuselage").actions()])
         self.api.undo()
         self.assertEqual(self.api.component_color("fuselage"), "#FF0000")
 

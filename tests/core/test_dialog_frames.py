@@ -35,6 +35,7 @@ from setuav_studio.task.manager import TaskStatus
 from setuav_studio.ui.dialog.about import AboutDialog
 from setuav_studio.ui.dialog.expression_dialog import AdvancedExpressionDialog
 from setuav_studio.ui.dialog.log import LogEntry, LogWindow, log_signal
+from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
 from setuav_studio.ui.dialog.problems import Problem, ProblemsDialog
 from setuav_studio.ui.dialog.screenshot import ScreenshotDialog
@@ -88,7 +89,7 @@ class DialogFrameTests(unittest.TestCase):
 
     def _assert_headers_fit(self, header: QHeaderView) -> None:
         self.assertTrue(header.isVisible())
-        semibold = QFontMetricsF(carbon._semibold(header.font()))
+        semibold = QFontMetricsF(carbon.text_font(carbon.TextRole.HEADING))
         for section in range(header.count()):
             label = header.model().headerData(section, header.orientation())
             with self.subTest(header=label):
@@ -118,7 +119,7 @@ class DialogFrameTests(unittest.TestCase):
 
     def _assert_tabs_fit(self, tabs: QTabWidget) -> None:
         bar = tabs.tabBar()
-        semibold = QFontMetricsF(carbon._semibold(bar.font()))
+        semibold = QFontMetricsF(carbon.text_font(carbon.TextRole.HEADING))
         for index in range(bar.count()):
             with self.subTest(tab=bar.tabText(index)):
                 # Even unselected, a tab is wide enough for its semibold label.
@@ -166,6 +167,18 @@ class DialogFrameTests(unittest.TestCase):
         }
         prompts = {
             "about": lambda: AboutDialog(),
+            "message": lambda: MessageDialog(
+                None,
+                "Unsaved Changes",
+                "Save changes before closing?",
+                kind="question",
+                buttons=(
+                    MessageDialog.StandardButton.Save
+                    | MessageDialog.StandardButton.Discard
+                    | MessageDialog.StandardButton.Cancel
+                ),
+                default_button=MessageDialog.StandardButton.Save,
+            ),
             "screenshot": lambda: ScreenshotDialog(),
             "scale fuselage": lambda: ScaleFuselageDialog(_build_fuselage_component()),
         }
@@ -326,6 +339,19 @@ class DialogFrameTests(unittest.TestCase):
             dialog.tabs.setCurrentIndex(index)
             self.app.processEvents()
             self._assert_headers_fit(view.horizontalHeader())
+
+    def test_about_dialog_exposes_website_and_docs_links(self) -> None:
+        from PySide6.QtWidgets import QLabel
+
+        from setuav_studio.ui.dialog.about import DOCS_URL, WEBSITE_URL
+
+        dialog = self._keep(AboutDialog())
+        links = dialog.findChild(QLabel, "aboutLinks")
+        self.assertIsNotNone(links)
+        assert links is not None
+        self.assertTrue(links.openExternalLinks())
+        self.assertIn(WEBSITE_URL, links.text())
+        self.assertIn(DOCS_URL, links.text())
 
 
 if __name__ == "__main__":

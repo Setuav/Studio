@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import unittest
+from itertools import pairwise
 from typing import Any
 from unittest.mock import patch
 
@@ -471,13 +472,52 @@ class AeroSandboxEngineTests(unittest.TestCase):
                         include_wave_drag=True,
                     ).run()
                 else:
+                    # Distribute spanwise_resolution=12 proportionally across each
+                    # native wing's sections (matching the engine's half-wing budget)
+                    # so narrow control-surface gaps are not over-subdivided.
+                    meshed_wings = []
+                    for wing in native_airplane.wings:
+                        xsecs = list(wing.xsecs)
+                        seg_lens = [
+                            float(np.linalg.norm(np.asarray(b.xyz_le) - np.asarray(a.xyz_le)))
+                            for a, b in pairwise(xsecs)
+                        ]
+                        total_len = sum(seg_lens)
+                        out_xsecs = []
+                        for idx, (xa, xb) in enumerate(pairwise(xsecs)):
+                            n_seg = max(1, round(12 * seg_lens[idx] / total_len))
+                            seg = (
+                                list(
+                                    asb.Wing(xsecs=[xa, xb], symmetric=False)
+                                    .subdivide_sections(
+                                        ratio=n_seg,
+                                        spacing_function=asb_np.cosspace,  # pyright: ignore[reportArgumentType]
+                                    )
+                                    .xsecs
+                                )
+                                if n_seg >= 2
+                                else [xa, xb]
+                            )
+                            out_xsecs.extend(seg[1:] if idx > 0 else seg)
+                        meshed_wings.append(
+                            asb.Wing(name=wing.name, xsecs=out_xsecs, symmetric=wing.symmetric)
+                        )
+                    meshed_native = asb.Airplane(
+                        name=native_airplane.name,
+                        xyz_ref=[float(v) for v in np.asarray(native_airplane.xyz_ref)],
+                        wings=meshed_wings,
+                        fuselages=native_airplane.fuselages,
+                        s_ref=float(asb_np.ravel(native_airplane.s_ref)[0]),
+                        c_ref=float(asb_np.ravel(native_airplane.c_ref)[0]),
+                        b_ref=float(asb_np.ravel(native_airplane.b_ref)[0]),
+                    )
                     # AeroSandbox annotates the spacing callbacks as returning np.ndarray,
                     # while its own cosspace (also the VortexLatticeMethod default) is
                     # annotated as returning the wider Array union.
                     native_result = asb.VortexLatticeMethod(
-                        airplane=native_airplane,
+                        airplane=meshed_native,
                         op_point=op_point,
-                        spanwise_resolution=12,
+                        spanwise_resolution=1,
                         chordwise_resolution=8,
                         spanwise_spacing_function=asb_np.cosspace,  # pyright: ignore[reportArgumentType]
                         chordwise_spacing_function=asb_np.cosspace,  # pyright: ignore[reportArgumentType]
@@ -1573,6 +1613,130 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
         # Constant-chord aileron depth = 60 mm; at mid-aileron (wing span 650 mm),
         # chord = 300 - (650/900)*150 = 191.6667 mm -> hinge_point = 1 - 60/191.6667.
         self.assertAlmostEqual(aileron_spans[0][2], 1.0 - 60.0 / (300.0 - 650.0 / 6.0), places=4)
+
+    def test_vlm_root_fairing_resamples_evenly_and_converges_cleanly(self) -> None:
+        """Dense CAD root-fairing stations are downsampled evenly so VLM stays well-conditioned."""
+        fuselage = {
+            "id": "fuse-1",
+            "name": "Fuselage",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {
+                "geometry": {
+                    "profiles": [
+                        {
+                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                            "width": 150.0,
+                            "height": 120.0,
+                        },
+                        {
+                            "position": {"x": 850.0, "y": 0.0, "z": 0.0},
+                            "width": 150.0,
+                            "height": 120.0,
+                        },
+                    ]
+                }
+            },
+        }
+        wing = {
+            "id": "main-wing",
+            "name": "Main Wing",
+            "type": "org.setuav.core:lifting-surface",
+            "attach_to": "fuse-1",
+            "transform": {
+                "position": {"x": 290.0, "y": 75.0, "z": 40.0},
+                "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
+            },
+            "parameters": {
+                "geometry": {
+                    "mirror": True,
+                    "profiles": [
+                        {
+                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                            "chord": 230.0,
+                            "airfoil": "2412",
+                        },
+                        {
+                            "position": {"x": 27.5, "y": 600.0, "z": 0.0},
+                            "chord": 175.0,
+                            "airfoil": "2412",
+                        },
+                    ],
+                }
+            },
+        }
+        fairing = {
+            "id": "main-wing-root-fairing",
+            "name": "Root Extension",
+            "type": "org.setuav.core:root-fairing",
+            "attach_to": "main-wing",
+            "parameters": {
+                "geometry": {
+                    "anchor": "wing_root",
+                    "type": "fairing",
+                    "blend_span": 43.0,
+                    "thickness_scale": 1.1,
+                    "le": {"extension": 0.1, "angle_deg": 90.0, "fullness": 0.7, "z_offset": 0.0},
+                    "te": {"extension": 0.4, "angle_deg": 90.0, "fullness": 0.7, "z_offset": -5.0},
+                }
+            },
+        }
+        aileron = {
+            "id": "aileron",
+            "name": "Aileron",
+            "type": "org.setuav.core:control-surface",
+            "attach_to": "main-wing",
+            "parameters": {
+                "geometry": {
+                    "type": "aileron",
+                    "sizing_mode": "ratio",
+                    "eta_start": 0.6,
+                    "eta_end": 0.95,
+                    "chord_fraction": 0.3,
+                    "hinge_mode": "constant_ratio",
+                }
+            },
+        }
+        comps = [fuselage, wing, fairing, aileron]
+        engine = AeroSandboxEngine()
+        airplane = engine._build_airplane(comps, control_encoding="airfoil")
+        asb_wing = airplane.wings[0]
+        # Resampled inboard fairing has <= 4 stations before wing root (not 15 CAD stations).
+        inboard_ys = [float(xs.xyz_le[1]) for xs in asb_wing.xsecs if float(xs.xyz_le[1]) <= 0.0751]
+        self.assertLessEqual(len(inboard_ys), 5)
+        for y0, y1 in pairwise(inboard_ys):
+            self.assertGreater(y1 - y0, 0.01)
+
+        # Proportional spanwise meshing keeps total half-wing panels close to spanwise_resolution.
+        meshed, solver_span_res = engine._prepare_spanwise_mesh(airplane, 12, np.linspace)
+        self.assertEqual(solver_span_res, 1)
+        self.assertLessEqual(len(meshed.wings[0].xsecs) - 1, 18)
+
+        result = engine.analyze(
+            comps,
+            FlightCondition(
+                velocity=25.0,
+                altitude=0.0,
+                alpha=0.0,
+                sweep_variable="alpha",
+                sweep_min=-5.0,
+                sweep_max=15.0,
+                sweep_steps=5,
+            ),
+            method=AnalysisMethod.VLM,
+            include_stability=False,
+        )
+        self.assertEqual(len(result.polar_points), 5)
+        for point in result.polar_points:
+            self.assertTrue(point.converged)
+            self.assertTrue(math.isfinite(point.cl))
+            self.assertTrue(math.isfinite(point.cd))
+            self.assertGreater(point.cl, -1.0)
+            self.assertLess(point.cl, 2.5)
+            self.assertGreaterEqual(point.cd, 0.0)
+            self.assertLess(point.cd, 0.5)
+        # Lift increases monotonically with AoA.
+        cls = [p.cl for p in result.polar_points]
+        self.assertEqual(cls, sorted(cls))
 
 
 if __name__ == "__main__":

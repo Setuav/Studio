@@ -69,10 +69,26 @@ class LiftingSurfaceEditor(
         layout.addWidget(scroll)
 
         self._create_general_section()
-        self._create_planform_section()
-        self._create_angles_section()
-        self._create_sections_section()
-        self._create_airfoil_shaping_section()
+        self._create_sections_selector()
+
+        # Detail area: Whole Surface (row 0) vs selected Section (rows 1..N).
+        self._whole_surface_container = QWidget()
+        whole_layout = QVBoxLayout(self._whole_surface_container)
+        whole_layout.setContentsMargins(0, 0, 0, 0)
+        whole_layout.setSpacing(10)
+        self._create_planform_section(parent_layout=whole_layout)
+        self._create_angles_section(parent_layout=whole_layout)
+        self._create_airfoil_shaping_section(parent_layout=whole_layout)
+        self._content_layout.addWidget(self._whole_surface_container)
+
+        self._section_container = QWidget()
+        section_layout = QVBoxLayout(self._section_container)
+        section_layout.setContentsMargins(0, 0, 0, 0)
+        section_layout.setSpacing(10)
+        self._create_section_detail(parent_layout=section_layout)
+        self._section_container.setVisible(False)
+        self._content_layout.addWidget(self._section_container)
+
         self._content_layout.addStretch()
 
         self._api.subscribe(StudioEvents.UNITS_CHANGED, self._on_units_changed)
@@ -115,7 +131,13 @@ class LiftingSurfaceEditor(
     # UI Sections Creation
     # -------------------------------------------------------------------------
 
-    def _create_section(self, title: str, icon_name: str | None = None) -> QVBoxLayout:
+    def _create_section(
+        self,
+        title: str,
+        icon_name: str | None = None,
+        *,
+        parent_layout: QVBoxLayout | None = None,
+    ) -> QVBoxLayout:
         section = QWidget()
         section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         layout = QVBoxLayout(section)
@@ -125,7 +147,8 @@ class LiftingSurfaceEditor(
         header = SectionTitle(title)
 
         layout.addWidget(header)
-        self._content_layout.addWidget(section)
+        target = parent_layout if parent_layout is not None else self._content_layout
+        target.addWidget(section)
         return layout
 
     @staticmethod
@@ -147,31 +170,32 @@ class LiftingSurfaceEditor(
     # -------------------------------------------------------------------------
 
     def _load_component(self, *, preserve_selection: bool = False) -> None:
-        prev_sec = self._section_index if preserve_selection else 0
+        prev_sec = self._section_index if preserve_selection else -1
         self._loading = True
 
-        # General
+        # General (Name, Type, Symmetry)
         self._load_general()
-        self._load_symmetry()
 
-        # Sections (Panels)
-        self._populate_sections()
-
-        # Planform Sizing Initial Setup
+        # Whole-surface planform & angles
         self._refresh_planform_table()
 
         # Airfoil Shaping
         self._load_airfoil_shaping()
 
+        # Master selector (Whole Surface + Sections)
+        sections = self._get_sections()
+        if prev_sec < 0 or not sections:
+            self._section_index = -1
+            target_row = 0
+        else:
+            self._section_index = min(prev_sec, len(sections) - 1)
+            target_row = self._section_index + 1
+        self._populate_sections()
+
         self._loading = False
 
-        sections = self._get_sections()
-        if sections:
-            sec_idx = min(max(prev_sec, 0), len(sections) - 1) if prev_sec >= 0 else 0
-            self.sections_table.selectRow(sec_idx)
-            self._load_section(sec_idx)
-        else:
-            self._update_section_actions()
+        self.sections_table.selectRow(target_row)
+        self._show_detail_for_row(target_row)
 
     # -------------------------------------------------------------------------
     # Helpers & Edit Component Transaction

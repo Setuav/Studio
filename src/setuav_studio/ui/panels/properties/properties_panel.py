@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import StudioAPI, StudioEvents
+from setuav_studio.ui.style.icons import get_icon
 
 
 class PropertiesPanel(QWidget):
@@ -156,16 +157,18 @@ class PropertiesPanel(QWidget):
 
         tabs = QTabWidget()
         tabs.setDocumentMode(True)
+        tabs.setIconSize(QSize(18, 18))
         tab_bar = tabs.tabBar()
         # The tabs share the panel width; only the selected one is marked, by an
-        # accent underline and bright text, so selecting a tab never resizes it.
+        # accent underline and full-brightness icon, so selecting a tab never resizes it.
         tab_bar.setExpanding(True)
         tab_bar.setUsesScrollButtons(False)
         tab_bar.setDrawBase(False)
         self._component_tabs = tabs
 
-        def add_tab(page: QWidget, title: str) -> None:
-            tabs.addTab(page, title)
+        def add_tab(page: QWidget, title: str, icon_name: str) -> None:
+            index = tabs.addTab(page, get_icon(icon_name), "")
+            tabs.setTabToolTip(index, title)
 
         # Tab 0: Parameters (Primary Component Editor)
         primary_editor = self._api.create_component_editor(component)
@@ -173,20 +176,20 @@ class PropertiesPanel(QWidget):
             name = str(component.get("name") or comp_id)
             ctype = str(component.get("type") or "Unknown")
             primary_editor = self._message(f"{name}\n\nNo primary parameters editor for\n{ctype}")
-        add_tab(primary_editor, "Parameters")
+        add_tab(primary_editor, "Parameters", "settings--adjust")
 
         # The other tabs build their editor the first time they are shown, so
         # selecting a component builds only the page in view.
         pages: dict[int, tuple[QWidget, Callable[[], QWidget]]] = {}
-        for title, factory in (
-            ("Transform", lambda: TransformEditor(self._api, component)),
-            ("Envelope", lambda: EnvelopeEditor(self._api, component)),
-            ("Mass", lambda: MassPropertiesEditor(self._api, component)),
+        for title, icon_name, factory in (
+            ("Transform", "z-axis", lambda: TransformEditor(self._api, component)),
+            ("Envelope", "cube-view", lambda: EnvelopeEditor(self._api, component)),
+            ("Mass", "tab_mass", lambda: MassPropertiesEditor(self._api, component)),
         ):
             page = QWidget()
             layout = QVBoxLayout(page)
             layout.setContentsMargins(0, 0, 0, 0)
-            add_tab(page, title)
+            add_tab(page, title, icon_name)
             pages[tabs.count() - 1] = (page, factory)
 
         def build_page(index: int) -> None:

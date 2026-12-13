@@ -20,6 +20,7 @@ from .lifting_surface_tips import (
     build_raked_tip_loft,
     build_tip_cap_loft,
     build_winglet_loft,
+    build_winglet_tip_cap_loft,
     raked_tip_parameters,
     tip_cap_parameters,
     tip_cap_type,
@@ -144,7 +145,7 @@ def build_lifting_surface_geometry(
     if inward_loft is not None:
         lofts_list.insert(0, inward_loft)
 
-    tip_loft = _build_tip_loft(
+    tip_lofts = _build_tip_lofts(
         comp_id=comp_id,
         profiles=profiles,
         tip_cap=tip_cap,
@@ -153,13 +154,12 @@ def build_lifting_surface_geometry(
         thickness_scale=thickness_scale,
         camber_scale=camber_scale,
     )
-    if tip_loft is not None:
-        lofts_list.append(tip_loft)
+    lofts_list.extend(tip_lofts)
 
     return tuple(lofts_list)
 
 
-def _build_tip_loft(
+def _build_tip_lofts(
     *,
     comp_id: str,
     profiles: list[dict[str, Any]],
@@ -168,10 +168,10 @@ def _build_tip_loft(
     te_thickness: float,
     thickness_scale: float,
     camber_scale: float,
-) -> LoftGeometry | None:
-    """Build the loft of the tip cap attached to the wing tip, if there is one."""
+) -> tuple[LoftGeometry, ...]:
+    """Build the loft(s) of the tip cap attached to the wing tip, if there is one."""
     if not isinstance(tip_cap, dict):
-        return None
+        return ()
     cap_params = tip_cap.get("parameters")
     cap_geom = cap_params.get("geometry") if isinstance(cap_params, dict) else None
     if not isinstance(cap_geom, dict):
@@ -206,24 +206,43 @@ def _build_tip_loft(
         dx_le = dx_te = 0.0
 
     if tip_type == "winglet":
-        return build_winglet_loft(
+        wl = winglet_parameters(cap_geom)
+        in_le = math.degrees(math.atan2(dx_le, abs(dy))) if has_span else 0.0
+        in_te = math.degrees(math.atan2(dx_te, abs(dy))) if has_span else 0.0
+        wl_loft = build_winglet_loft(
             comp_id=comp_id,
             tip_profile=profiles[-1],
-            winglet=winglet_parameters(cap_geom),
+            winglet=wl,
             span_dir=span_dir,
-            incoming_le_sweep_deg=math.degrees(math.atan2(dx_le, abs(dy))) if has_span else 0.0,
-            incoming_te_sweep_deg=math.degrees(math.atan2(dx_te, abs(dy))) if has_span else 0.0,
+            incoming_le_sweep_deg=in_le,
+            incoming_te_sweep_deg=in_te,
             twist_location=twist_location,
             te_thickness=te_thickness,
             thickness_scale=thickness_scale,
             camber_scale=camber_scale,
             loft_id=loft_id,
         )
+        if wl_loft is None:
+            return ()
+        wl_cap = build_winglet_tip_cap_loft(
+            comp_id=comp_id,
+            tip_profile=profiles[-1],
+            winglet=wl,
+            span_dir=span_dir,
+            incoming_le_sweep_deg=in_le,
+            incoming_te_sweep_deg=in_te,
+            twist_location=twist_location,
+            te_thickness=te_thickness,
+            thickness_scale=thickness_scale,
+            camber_scale=camber_scale,
+            loft_id=f"{loft_id}:cap",
+        )
+        return (wl_loft, wl_cap) if wl_cap is not None else (wl_loft,)
 
     le_sweep_slope = dx_le / dy if has_span else 0.0
     te_sweep_slope = dx_te / dy if has_span else 0.0
     if tip_type == "raked":
-        return build_raked_tip_loft(
+        raked_loft = build_raked_tip_loft(
             comp_id=comp_id,
             loft_id=loft_id,
             tip_profile=profiles[-1],
@@ -236,8 +255,9 @@ def _build_tip_loft(
             thickness_scale=thickness_scale,
             camber_scale=camber_scale,
         )
+        return (raked_loft,) if raked_loft is not None else ()
 
-    return build_tip_cap_loft(
+    cap_loft = build_tip_cap_loft(
         comp_id=comp_id,
         loft_id=loft_id,
         tip_profile=profiles[-1],
@@ -251,6 +271,7 @@ def _build_tip_loft(
         thickness_scale=thickness_scale,
         camber_scale=camber_scale,
     )
+    return (cap_loft,) if cap_loft is not None else ()
 
 
 def _apply_shaping(

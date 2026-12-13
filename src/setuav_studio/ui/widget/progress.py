@@ -17,7 +17,7 @@ from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QPainter, QPaintEvent
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from setuav_studio.ui.style.carbon import GAP, LABEL_POINT_SIZE, _on_layer, color
+from setuav_studio.ui.style.carbon import GAP, TextRole, _on_layer, color
 from setuav_studio.ui.style.theme import set_text_style
 
 # Carbon's track heights: "big" is 8 px, "small" 4 px.
@@ -81,7 +81,7 @@ class ProgressBar(QWidget):
 
         self._label = QLabel(label, self)
         self._helper = QLabel(helper_text, self)
-        set_text_style(self._helper, color="text-secondary", point_size=LABEL_POINT_SIZE)
+        set_text_style(self._helper, role=TextRole.LABEL, color="text-secondary")
         self._track = _Track(self, TRACK_HEIGHTS[size])
         self._percent = QLabel(self)
         self._percent.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)

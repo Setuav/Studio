@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -16,6 +15,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.style.carbon import TextRole
+from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.spinbox import NumericSpinBox
 from setuav_studio.ui.widget.window_frame import (
     apply_window_frame,
@@ -64,9 +65,7 @@ class ScaleFuselageDialog(QDialog):
 
         for col, heading in enumerate(("Dimension", "Current", "Scale", "Target")):
             lbl = QLabel(heading)
-            font = lbl.font()
-            font.setWeight(QFont.Weight.DemiBold)
-            lbl.setFont(font)
+            set_text_style(lbl, role=TextRole.HEADING)
             if col > 0:
                 lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             grid.addWidget(lbl, 0, col)

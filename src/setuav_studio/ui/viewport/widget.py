@@ -407,6 +407,7 @@ class _GLResources:
 
 class OpenGLViewer(QOpenGLWidget):
     componentPicked = Signal(object)
+    viewChanged = Signal(float, float)
 
     def __init__(self, parent=None) -> None:
         surface_format = QSurfaceFormat.defaultFormat()
@@ -608,7 +609,6 @@ class OpenGLViewer(QOpenGLWidget):
         self._draw_solid_mesh(gl, mvp, lines_overlay)
         self._draw_wire_mesh(gl, mvp, vp_size, dpr)
         self._draw_on_top_lines(gl, mvp, vp_size, dpr)
-        self._draw_axis_gizmo(gl)
 
     def _draw_solid_mesh(self, gl: _GLResources, mvp: QMatrix4x4, lines_overlay: bool) -> None:
         if self._show_solid and self._primitive_solid_count > 0:
@@ -931,6 +931,7 @@ class OpenGLViewer(QOpenGLWidget):
     def set_view(self, azimuth: float, elevation: float) -> None:
         self._azimuth = azimuth
         self._elevation = max(-89.0, min(89.0, elevation))
+        self.viewChanged.emit(self._azimuth, self._elevation)
         self.update()
 
     def is_orthographic(self) -> bool:
@@ -980,9 +981,39 @@ class OpenGLViewer(QOpenGLWidget):
                     elif isinstance(prim, TrianglesPrimitive):
                         for tri in prim.triangles:
                             points.extend(tri)
-                    elif isinstance(prim, (PlanePrimitive, RingPrimitive)):
+                    elif isinstance(prim, PlanePrimitive):
                         points.append(prim.center)
+                    elif isinstance(prim, RingPrimitive):
+                        points.extend(
+                            self._ring_sample_points(prim.center, prim.normal, float(prim.radius))
+                        )
         return points
+
+    @staticmethod
+    def _ring_sample_points(
+        center: tuple[float, float, float],
+        normal: tuple[float, float, float],
+        radius: float,
+    ) -> list[tuple[float, float, float]]:
+        cx, cy, cz = center
+        if radius <= 0.0:
+            return [center]
+        nx, ny, nz = normal
+        n_len = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+        n = (nx / n_len, ny / n_len, nz / n_len)
+        ref = (1.0, 0.0, 0.0) if abs(n[0]) < 0.8 else (0.0, 1.0, 0.0)
+        u = _cross(n, ref)
+        u_len = math.sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) or 1.0
+        u = (u[0] / u_len, u[1] / u_len, u[2] / u_len)
+        v = _cross(n, u)
+        return [
+            (
+                cx + radius * (math.cos(ang) * u[0] + math.sin(ang) * v[0]),
+                cy + radius * (math.cos(ang) * u[1] + math.sin(ang) * v[1]),
+                cz + radius * (math.cos(ang) * u[2] + math.sin(ang) * v[2]),
+            )
+            for ang in (2.0 * math.pi * k / 16.0 for k in range(16))
+        ]
 
     def fit_view(self) -> None:
         points = self._scene_points()
@@ -991,59 +1022,57 @@ class OpenGLViewer(QOpenGLWidget):
             self._distance = 1500.0
             self.update()
             return
-        minimum = [min(point[axis] for point in points) for axis in range(3)]
-        maximum = [max(point[axis] for point in points) for axis in range(3)]
-        centre = [(minimum[axis] + maximum[axis]) * 0.5 for axis in range(3)]
-        azimuth = math.radians(self._azimuth)
-        elevation = math.radians(self._elevation)
-        eye_direction = (
-            math.cos(elevation) * math.sin(azimuth),
-            math.cos(elevation) * math.cos(azimuth),
-            math.sin(elevation),
+
+        # Use the exact camera basis of ``_view()`` (eye -> target, world up = +Z).
+        az = math.radians(self._azimuth)
+        el = math.radians(self._elevation)
+        ca, sa = math.cos(az), math.sin(az)
+        ce, se = math.cos(el), math.sin(el)
+        eye_dir = (ce * sa, ce * ca, se)
+        right = (-ca, sa, 0.0)
+        up = (-se * sa, -se * ca, ce)
+
+        us = [p[0] * right[0] + p[1] * right[1] + p[2] * right[2] for p in points]
+        vs = [p[0] * up[0] + p[1] * up[1] + p[2] * up[2] for p in points]
+        ws = [p[0] * eye_dir[0] + p[1] * eye_dir[1] + p[2] * eye_dir[2] for p in points]
+
+        u_min, u_max = min(us), max(us)
+        v_min, v_max = min(vs), max(vs)
+        w_min, w_max = min(ws), max(ws)
+
+        u_mid = 0.5 * (u_min + u_max)
+        v_mid = 0.5 * (v_min + v_max)
+        w_mid = 0.5 * (w_min + w_max)
+
+        # Center the camera target on the exact screen-space bounding-box midpoint.
+        centre = (
+            u_mid * right[0] + v_mid * up[0] + w_mid * eye_dir[0],
+            u_mid * right[1] + v_mid * up[1] + w_mid * eye_dir[1],
+            u_mid * right[2] + v_mid * up[2] + w_mid * eye_dir[2],
         )
-        right = _cross(eye_direction, (0.0, 0.0, 1.0))
-        right_length = math.sqrt(right[0] * right[0] + right[1] * right[1] + right[2] * right[2])
-        if right_length < 1e-6:
-            right = (1.0, 0.0, 0.0)
+
+        tan_half_y = math.tan(math.radians(45.0) * 0.5)
+        aspect = max(self.width(), 1) / max(self.height(), 1)
+        tan_half_x = tan_half_y * aspect
+        # Tight ~5% padding on each side (~90% fill of the limiting viewport axis).
+        padding = 1.10
+
+        if self._orthographic:
+            half_w = 0.5 * (u_max - u_min)
+            half_h = 0.5 * (v_max - v_min)
+            distance = max(half_w / tan_half_x, half_h / tan_half_y) * padding
         else:
-            right = (
-                right[0] / right_length,
-                right[1] / right_length,
-                right[2] / right_length,
-            )
-        up = _cross(right, eye_direction)
-        width = 0.0
-        height = 0.0
-        depth = 0.0
-        for point in points:
-            offset = (
-                point[0] - centre[0],
-                point[1] - centre[1],
-                point[2] - centre[2],
-            )
-            width = max(
-                width, abs(offset[0] * right[0] + offset[1] * right[1] + offset[2] * right[2])
-            )
-            height = max(height, abs(offset[0] * up[0] + offset[1] * up[1] + offset[2] * up[2]))
-            depth = max(
-                depth,
-                abs(
-                    offset[0] * eye_direction[0]
-                    + offset[1] * eye_direction[1]
-                    + offset[2] * eye_direction[2]
-                ),
-            )
-        fov = math.radians(45.0)
-        aspect = self.width() / max(1, self.height())
-        distance = (
-            max(
-                width / (math.tan(fov * 0.5) * aspect),
-                height / math.tan(fov * 0.5),
-            )
-            + depth
-        )
+            distance = 0.0
+            for u_val, v_val, w_val in zip(us, vs, ws, strict=True):
+                du = abs(u_val - u_mid)
+                dv = abs(v_val - v_mid)
+                dw = w_val - w_mid
+                req = max(du / tan_half_x, dv / tan_half_y) * padding + dw
+                if req > distance:
+                    distance = req
+
         self._target = QVector3D(*centre)
-        self._distance = max(100.0, distance * 1.35)
+        self._distance = max(10.0, distance)
         self.update()
 
     def mousePressEvent(self, event) -> None:
@@ -1071,6 +1100,7 @@ class OpenGLViewer(QOpenGLWidget):
         if event.buttons() & Qt.MouseButton.LeftButton:
             self._azimuth -= dx * 0.4
             self._elevation = max(-89.0, min(89.0, self._elevation + dy * 0.4))
+            self.viewChanged.emit(self._azimuth, self._elevation)
         elif event.buttons() & Qt.MouseButton.MiddleButton:
             azimuth = math.radians(self._azimuth)
             elevation = math.radians(self._elevation)

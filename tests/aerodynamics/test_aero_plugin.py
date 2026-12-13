@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeyEvent
-from PySide6.QtWidgets import QApplication, QComboBox, QMenu, QMessageBox
+from PySide6.QtWidgets import QApplication, QComboBox, QMenu
 
 from plugins.aerodynamics.airfoil_analysis_tool import (
     AirfoilAnalysisToolWindow,
@@ -49,6 +49,7 @@ from setuav_studio.project import ProjectDocument
 from setuav_studio.solver import SolverConfig
 from setuav_studio.solver.base import SolverStatus
 from setuav_studio.solver.results import SolverResult
+from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.editor.solver_config import SolverConfigPropertyEditor
 from setuav_studio.ui.panels.project_explorer import ProjectExplorer
 from tests._common import get_qapp
@@ -394,7 +395,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
         )
         self.assertEqual(tool.results_table.rowCount(), 1)
 
-        with mock.patch("plugins.aerodynamics.airfoil_analysis_tool.QMessageBox.critical"):
+        with mock.patch("plugins.aerodynamics.airfoil_analysis_tool.MessageDialog.critical"):
             run(RuntimeError("no converged points"))
         self.assertIn("no converged points", tool.status_label.text())
         tool.close()
@@ -744,7 +745,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
         self.assertEqual(analyses_group.text(0), "Analyses")
 
         explorer.setCurrentItem(config_item)
-        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+        with patch.object(MessageDialog, "question", return_value=MessageDialog.StandardButton.Yes):
             explorer.keyPressEvent(
                 QKeyEvent(
                     QKeyEvent.Type.KeyPress, Qt.Key.Key_Delete, Qt.KeyboardModifier.NoModifier
@@ -801,7 +802,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
         wing_item = explorer._item_map["wing_main"]
         explorer.setCurrentItem(wing_item)
 
-        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+        with patch.object(MessageDialog, "question", return_value=MessageDialog.StandardButton.Yes):
             event = QKeyEvent(
                 QKeyEvent.Type.KeyPress, Qt.Key.Key_Delete, Qt.KeyboardModifier.NoModifier
             )

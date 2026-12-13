@@ -13,17 +13,16 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QMenu,
-    QMessageBox,
     QToolButton,
 )
 
+from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.viewport.constants import (
     FACE_COLORED,
     FACE_MONOCHROME,
     WIRE_FEATURE,
     WIRE_FULL,
-    ViewPreset,
     WireMode,
 )
 from setuav_studio.ui.viewport.layer import MASS_LAYER
@@ -38,8 +37,7 @@ class StudioViewportHUD(QFrame):
     Provides quick access to:
       - Solid / Wireframe / Transparency rendering modes
       - Colored vs Monochrome shading
-      - Reference grid and orthographic / perspective projection
-      - Camera viewpoints (Top, Bottom, Front, Side, Iso) and Fit
+      - Reference grid, orthographic / perspective projection, layers, and CG
       - High-resolution screenshot capture
     """
 
@@ -123,7 +121,7 @@ class StudioViewportHUD(QFrame):
         self.grid_button = QToolButton(self)
         self.grid_button.setCheckable(True)
         self.grid_button.setChecked(self._viewport.is_show_grid())
-        self.grid_button.setIcon(get_icon("view_grid"))
+        self.grid_button.setIcon(get_icon("grid"))
         self.grid_button.setToolTip("Toggle Reference Grid")
         self.grid_button.setFixedSize(24, 24)
         self.grid_button.setAutoRaise(True)
@@ -172,37 +170,7 @@ class StudioViewportHUD(QFrame):
 
         layout.addWidget(self._create_separator())
 
-        # 8. Standard Camera Viewpoints
-        self._cam_buttons: list[tuple[QToolButton, str]] = []
-        view_presets: tuple[tuple[str, str, ViewPreset], ...] = (
-            ("camera_top", "Top View", "top"),
-            ("camera_bottom", "Bottom View", "bottom"),
-            ("camera_front", "Front View", "front"),
-            ("camera_side", "Side View", "side"),
-            ("camera_iso", "Isometric View", "iso"),
-        )
-        for icon, tooltip, preset in view_presets:
-            btn = QToolButton(self)
-            btn.setIcon(get_icon(icon))
-            btn.setToolTip(tooltip)
-            btn.setFixedSize(24, 24)
-            btn.setAutoRaise(True)
-            btn.clicked.connect(self._view_preset_handler(preset))
-            self._cam_buttons.append((btn, icon))
-            layout.addWidget(btn)
-
-        # 8. Fit View button
-        self.fit_button = QToolButton(self)
-        self.fit_button.setIcon(get_icon("view_fit"))
-        self.fit_button.setToolTip("Fit Model in View (F)")
-        self.fit_button.setFixedSize(24, 24)
-        self.fit_button.setAutoRaise(True)
-        self.fit_button.clicked.connect(self._viewport.fit_view)
-        layout.addWidget(self.fit_button)
-
-        layout.addWidget(self._create_separator())
-
-        # 9. Screenshot button opening custom resolution dialog
+        # 8. Screenshot button opening custom resolution dialog
         self.screenshot_button = QToolButton(self)
         self.screenshot_button.setIcon(get_icon("screenshot"))
         self.screenshot_button.setToolTip("Capture Screenshot")
@@ -221,13 +189,10 @@ class StudioViewportHUD(QFrame):
         self.colored_button.setIcon(get_icon("view_colored"))
         self.mono_button.setIcon(get_icon("view_monochrome"))
         self.trans_button.setIcon(get_icon("view_transparent"))
-        self.grid_button.setIcon(get_icon("view_grid"))
+        self.grid_button.setIcon(get_icon("grid"))
         self._update_projection_state()
         self.layers_button.setIcon(get_icon("view_layers"))
         self.cg_button.setIcon(get_icon("center_of_gravity"))
-        for btn, icon_name in self._cam_buttons:
-            btn.setIcon(get_icon(icon_name))
-        self.fit_button.setIcon(get_icon("view_fit"))
         self.screenshot_button.setIcon(get_icon("screenshot"))
 
     @staticmethod
@@ -258,12 +223,6 @@ class StudioViewportHUD(QFrame):
             group.addAction(action)
             self._wire_menu.addAction(action)
         self._update_wire_tooltip()
-
-    def _view_preset_handler(self, preset: ViewPreset) -> Callable[[bool], None]:
-        def handler(_checked: bool = False) -> None:
-            self._viewport.set_view_preset(preset)
-
-        return handler
 
     def _wire_mode_handler(self, mode: WireMode | Literal["off"]) -> Callable[[bool], None]:
         def handler(_checked: bool = False) -> None:
@@ -363,7 +322,7 @@ class StudioViewportHUD(QFrame):
             transparent_background=transparent,
         )
         if image is None or image.isNull():
-            QMessageBox.warning(
+            MessageDialog.warning(
                 self,
                 "Screenshot",
                 "Could not capture screenshot.\nThe OpenGL context may not be available.",
@@ -380,7 +339,7 @@ class StudioViewportHUD(QFrame):
             return
 
         if not image.save(path):
-            QMessageBox.warning(
+            MessageDialog.warning(
                 self,
                 "Screenshot",
                 f"Failed to save image to:\n{path}",

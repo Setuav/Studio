@@ -31,6 +31,11 @@ COLORS = {
     "x": (0xFF, 0xFF, 0xFF),  # paper white
     "t": (0x00, 0xD1, 0xD1),  # spar tube cyan, as in the 3D view
     "h": (0xFF, 0x69, 0xB5),  # hinge tube pink, as in the 3D view
+    "b50": (0x45, 0x89, 0xFF),  # IBM Carbon Blue 50 (airframe geometry group)
+    "t50": (0x00, 0x9D, 0x9A),  # IBM Carbon Teal 50 (propulsion & battery group)
+    "cg40": (0xA2, 0xA9, 0xB0),  # IBM Carbon Cool-Gray 40 (brushed steel)
+    "carb": (0x4D, 0x55, 0x62),  # dark carbon-graphite rings/clamps
+    "glass": (0x24, 0x2B, 0x36),  # dark intake / recess
 }
 OUTLINE = "#16191d"
 
@@ -247,13 +252,13 @@ def wing(sc, skip=None):
 
 
 def icon_geometry_add_lifting_surface():
-    sc = Scene((("y", 28), ("z", -12)), body="w")
+    sc = Scene((("y", 28), ("z", -12)), body="b50")
     wing(sc)
     return sc
 
 
 def icon_geometry_add_control_surface():
-    sc = Scene((("y", 28), ("z", -12)), body="w")
+    sc = Scene((("y", 28), ("z", -12)), body="b50")
     wing_piece(sc, 0, 0.15, 0, 1)
     wing_piece(sc, 0.15, 1.2, 0, 0.66)
     wing_piece(sc, 0.17, 1.18, 0.68, 1, "a")
@@ -262,8 +267,8 @@ def icon_geometry_add_control_surface():
 
 
 def icon_geometry_add_root_fairing():
-    """Yellow wing with a flared red LERX/strake root fairing at the root end."""
-    sc = Scene((("y", 28), ("z", -12)), body="w")
+    """Carbon Blue 50 wing with a flared red LERX/strake root fairing at the root end."""
+    sc = Scene((("y", 28), ("z", -12)), body="b50")
     blend_start = 1.05
     wing_piece(sc, 0, blend_start, 0, 1)
 
@@ -284,8 +289,8 @@ def icon_geometry_add_root_fairing():
 
 
 def icon_geometry_add_winglet():
-    """Yellow wing extending right with a curved red sharklet winglet sweeping sharply upward."""
-    sc = Scene((("z", 36), ("x", 4)), body="w")
+    """Carbon Blue 50 wing extending right with a curved red sharklet winglet sweeping sharply upward."""
+    sc = Scene((("z", 36), ("x", 4)), body="b50")
     tip_y = 1.15
 
     def _st(s):
@@ -325,15 +330,38 @@ def icon_geometry_add_winglet():
 
 
 def icon_geometry_add_boom():
-    """Simple single-color hollow structural boom tube."""
-    sc = Scene((("z", -18),), body="f")
-    tube(sc, 0.30, 0.19, 3.2, "f", n=36)
+    """Tapered Carbon Blue 50 hollow tailboom with machined steel end wall and carbon clamp bands."""
+    sc = Scene((("z", -18),), body="b50", fit=18.8)
+    length = 3.7
+    n = 28
+    outer = [
+        ring((0, 0.0, 0), "y", 0.32, n)[::-1],
+        ring((0, length, 0), "y", 0.19, n)[::-1],
+    ]
+    inner = [
+        ring((0, 0.0, 0), "y", 0.22, n)[::-1],
+        ring((0, length, 0), "y", 0.115, n)[::-1],
+    ]
+    sc.loft(inner, "carb", caps=(False, False), layer=0, flip=True)
+    sc.loft(outer, "n", caps=(True, False), layer=1)
+    o_ring, i_ring = outer[1], inner[1]
+    for j in range(n):
+        sc.face(
+            [o_ring[j], o_ring[(j + 1) % n], i_ring[(j + 1) % n], i_ring[j]],
+            "m",
+            layer=2,
+            two_sided=True,
+        )
+    for y_pos, rad in ((0.85, 0.305), (2.35, 0.252)):
+        c0 = ring((0, y_pos, 0), "y", rad, n)[::-1]
+        c1 = ring((0, y_pos + 0.22, 0), "y", rad - 0.008, n)[::-1]
+        sc.loft([c0, c1], "carb", caps=(False, False), layer=2)
     return sc
 
 
 def icon_geometry_add_pod():
-    """Compact single-color light-orange pod with a flat circular front face toward the viewer."""
-    sc = Scene((("z", -18),), body="p", fit=20.6)
+    """Compact Carbon Blue 50 pod with a flat circular front face toward the viewer."""
+    sc = Scene((("z", -18),), body="b50", fit=17.5)
     n = 36
     stations_y = [
         (0.00, 0.04),
@@ -345,7 +373,7 @@ def icon_geometry_add_pod():
         (2.08, 0.35),
     ]
     body_rings = [ring((0, y, 0), "y", r, n)[::-1] for y, r in stations_y]
-    sc.loft(body_rings, "p", caps=(True, True), layer=0)
+    sc.loft(body_rings, "n", caps=(True, True), layer=0)
     return sc
 
 
@@ -443,14 +471,50 @@ def fuselage(sc, x0=0.0, x1=FUS_L, color="n"):
     sc.loft([fus_ring(x) for x in stations(x0, x1)], color)
 
 
+def _superellipse_ring_x(x, ry, rz, z0=0.0, n=24, p=2.5):
+    pts = []
+    for i in range(n):
+        a = 2.0 * math.pi * i / n
+        ca, sa = math.cos(a), math.sin(a)
+        y = math.copysign(abs(ca) ** (2.0 / p), ca) * ry
+        z = z0 + math.copysign(abs(sa) ** (2.0 / p), sa) * rz
+        pts.append((x, y, z))
+    return pts
+
+
 def icon_geometry_add_fuselage():
-    sc = Scene((("z", -22),), body="f")
-    fuselage(sc)
+    """Parametric Carbon Blue 50 UAV fuselage with structural station bulkhead rings."""
+    sc = Scene((("z", -14), ("y", 10)), body="b50", fit=22.4)
+    length = 3.55
+
+    def profile(t):
+        if t > 0.78:
+            u = (t - 0.78) / 0.22
+            r = max(1.0 - u**2.0, 0.0) ** 0.5
+            return (0.49 * r + 0.015, 0.46 * r + 0.015, -0.05 * u)
+        if t > 0.44:
+            return (0.49, 0.46, 0.0)
+        u = t / 0.44
+        s = 0.20 + 0.80 * (math.sin(u * math.pi / 2.0) ** 0.85)
+        return (0.49 * s, 0.46 * s, 0.15 * (1.0 - s))
+
+    ts = sorted(
+        {round(i / 22, 4) for i in range(23)}
+        | {round(0.84 + 0.16 * (1.0 - math.cos(math.pi * 0.5 * i / 6)), 4) for i in range(7)}
+    )
+    sc.loft([_superellipse_ring_x(t * length, *profile(t), n=24, p=2.5) for t in ts], "n")
+    for t_ring in (0.30, 0.56, 0.78):
+        t0, t1 = t_ring - 0.022, t_ring + 0.022
+        ry0, rz0, z0 = profile(t0)
+        ry1, rz1, z1 = profile(t1)
+        r0 = _superellipse_ring_x(t0 * length, ry0 * 1.07, rz0 * 1.07, z0, n=24, p=2.5)
+        r1 = _superellipse_ring_x(t1 * length, ry1 * 1.07, rz1 * 1.07, z1, n=24, p=2.5)
+        sc.loft([r0, r1], "carb", caps=(False, False), layer=1)
     return sc
 
 
 def icon_manufacturing_nose_cut():
-    sc = Scene((("z", -22),), body="f")
+    sc = Scene((("z", -22),), body="b50")
     cut = FUS_L * 0.8
     sc.loft([fus_ring(x) for x in stations(0.0, cut)], "n")
     nose = [fus_ring(cut)] + [fus_ring(x) for x in stations(cut, FUS_L) if x > cut]
@@ -460,7 +524,7 @@ def icon_manufacturing_nose_cut():
 
 
 def icon_manufacturing_access_cover():
-    sc = Scene((("z", -22),), body="f")
+    sc = Scene((("z", -22),), body="b50")
     fuselage(sc)
     xs = list(stations(0.95, 2.0))
     arcs = []
@@ -479,7 +543,7 @@ def icon_manufacturing_access_cover():
 
 
 def icon_manufacturing_fuselage_shell():
-    sc = Scene(body="f")
+    sc = Scene(body="b50")
     xs = stations(0.45 * FUS_L, 0.8 * FUS_L)
     outer = [fus_ring(x) for x in xs]
     inner = [fus_ring(x, 0.8) for x in xs]
@@ -492,39 +556,152 @@ def icon_manufacturing_fuselage_shell():
     return sc
 
 
-def icon_vehicle():
-    sc = Scene((("z", -30),), body="f")
-    sc.loft([fus_ring(x, 0.5) for x in stations()], "n")
+def icon_manufacturing_landing_skid():
+    """Carbon Blue 50 fuselage belly with an accent red curved belly landing skid."""
+    sc = Scene((("z", -14), ("y", 6)), body="b50", fit=21.2)
+    body_stations = [
+        (-1.25, 0.36, 0.32, 0.18),
+        (-0.55, 0.56, 0.48, 0.14),
+        (0.35, 0.56, 0.48, 0.14),
+        (0.95, 0.42, 0.36, 0.12),
+        (1.30, 0.12, 0.10, 0.10),
+    ]
+    sc.loft(
+        [_superellipse_ring_x(x, ry, rz, z0, n=22) for x, ry, rz, z0 in body_stations],
+        "n",
+        layer=1,
+    )
+    spine = [
+        (-1.05, -0.58, -0.44),
+        (-0.55, -0.60, -0.46),
+        (0.20, -0.60, -0.46),
+        (0.68, -0.52, -0.38),
+        (1.02, -0.34, -0.20),
+        (1.24, -0.08, 0.02),
+    ]
+    hw = 0.13
+    rings = [[(x, -hw, zb), (x, hw, zb), (x, hw, zt), (x, -hw, zt)] for x, zb, zt in spine]
+    sc.loft(rings, "a", caps=(True, True), layer=2)
+    sc.box(-0.72, -0.11, -0.46, -0.42, 0.11, -0.18, "a", layer=1)
+    sc.box(0.20, -0.11, -0.46, 0.50, 0.11, -0.18, "a", layer=1)
+    return sc
 
-    def surface(y0, y1, le0, ch0, le1, ch1, z, flip=False):
+
+def icon_manufacturing_air_vent():
+    """Carbon Blue 50 fuselage section with an accent red NACA cooling scoop and dark throat."""
+    sc = Scene((("z", -14), ("y", 8)), body="b50", fit=21.4)
+    body_stations = [
+        (-1.35, 0.52, 0.46, 0.0),
+        (-0.50, 0.62, 0.54, 0.0),
+        (0.50, 0.62, 0.54, 0.0),
+        (1.35, 0.46, 0.40, 0.0),
+    ]
+    sc.loft(
+        [_superellipse_ring_x(x, ry, rz, z0, n=24) for x, ry, rz, z0 in body_stations],
+        "n",
+        layer=0,
+    )
+    scoop_rings = [
+        [(-0.62, -0.12, 0.52), (-0.62, 0.12, 0.52), (-0.62, 0.09, 0.56), (-0.62, -0.09, 0.56)],
+        [(0.02, -0.26, 0.50), (0.02, 0.26, 0.50), (0.02, 0.22, 0.72), (0.02, -0.22, 0.72)],
+        [(0.52, -0.34, 0.46), (0.52, 0.34, 0.46), (0.52, 0.30, 0.80), (0.52, -0.30, 0.80)],
+    ]
+    sc.loft(scoop_rings, "a", caps=(True, False), layer=1)
+    sc.face(
+        [(0.52, -0.28, 0.48), (0.52, 0.28, 0.48), (0.52, 0.24, 0.74), (0.52, -0.24, 0.74)],
+        "glass",
+        layer=2,
+        two_sided=True,
+    )
+    return sc
+
+
+def icon_manufacturing_boom_joint():
+    """Round Carbon Blue 50 boom halves joined by an accent red coupler sleeve and steel pins."""
+    sc = Scene((("z", -18),), body="b50", fit=20.6)
+    n = 28
+    sc.loft(
+        [ring((0, 0.0, 0), "y", 0.30, n)[::-1], ring((0, 1.18, 0), "y", 0.30, n)[::-1]],
+        "n",
+        caps=(True, True),
+        layer=0,
+    )
+    sc.loft(
+        [ring((0, 1.08, 0), "y", 0.43, n)[::-1], ring((0, 2.22, 0), "y", 0.43, n)[::-1]],
+        "a",
+        caps=(True, True),
+        layer=1,
+    )
+    cylinder(sc, (0.0, 1.38, 0.36), "z", 0.09, 0.28, "m", n=14, layer=2)
+    cylinder(sc, (0.0, 1.92, 0.36), "z", 0.09, 0.28, "m", n=14, layer=2)
+    outer = [ring((0, 2.14, 0), "y", 0.30, n)[::-1], ring((0, 3.35, 0), "y", 0.30, n)[::-1]]
+    inner = [ring((0, 2.14, 0), "y", 0.18, n)[::-1], ring((0, 3.35, 0), "y", 0.18, n)[::-1]]
+    sc.loft(inner, "carb", caps=(False, False), layer=1, flip=True)
+    sc.loft(outer, "n", caps=(False, False), layer=2)
+    o_ring, i_ring = outer[1], inner[1]
+    for j in range(n):
+        sc.face(
+            [o_ring[j], o_ring[(j + 1) % n], i_ring[(j + 1) % n], i_ring[j]],
+            "m",
+            layer=3,
+            two_sided=True,
+        )
+    return sc
+
+
+def icon_manufacturing_body_joint():
+    """Parted Carbon Blue 50 fuselage halves showing an accent red stepped joiner lip."""
+    sc = Scene((("z", -14), ("y", 8)), body="b50", fit=21.2)
+    n = 24
+    rear = [
+        _superellipse_ring_x(-1.45, 0.44, 0.40, 0.0, n),
+        _superellipse_ring_x(-0.80, 0.58, 0.52, 0.0, n),
+        _superellipse_ring_x(-0.18, 0.60, 0.54, 0.0, n),
+    ]
+    sc.loft(rear, "n", caps=(True, True), layer=0)
+    lip = [
+        _superellipse_ring_x(-0.18, 0.50, 0.45, 0.0, n),
+        _superellipse_ring_x(0.26, 0.50, 0.45, 0.0, n),
+    ]
+    sc.loft(lip, "a", caps=(False, True), layer=1)
+    front = [
+        _superellipse_ring_x(0.34, 0.60, 0.54, 0.0, n),
+        _superellipse_ring_x(0.95, 0.54, 0.48, 0.0, n),
+        _superellipse_ring_x(1.48, 0.34, 0.30, 0.0, n),
+    ]
+    sc.loft(front, "n", caps=(True, True), layer=2)
+    return sc
+
+
+def icon_vehicle():
+    """V-tail tactical UAV: Cool-Gray 40 fuselage with Carbon Blue 50 wings and V-tail."""
+    sc = Scene((("z", -30),), body="b50", fit=22.6)
+    sc.loft([fus_ring(x, 0.44) for x in stations()], "cg40")
+
+    def surface(y0, y1, le0, ch0, le1, ch1, z0, z1, flip=False):
         rings = []
-        for yy in (y0, y1):
-            f = (yy - y0) / (y1 - y0)
-            le, ch = le0 + (le1 - le0) * f, ch0 + (ch1 - ch0) * f
+        for yy, le, ch, z in ((y0, le0, ch0, z0), (y1, le1, ch1, z1)):
             rings.append(
                 [(le + c * ch, (-yy if flip else yy), z + t * ch) for c, t in airfoil(0, 1)]
             )
         if flip:
             rings = [r[::-1] for r in rings]
-        sc.loft(rings, "w")
+        sc.loft(rings, "b50")
 
-    x_le = 0.42 * FUS_L
+    x_le = 0.45 * FUS_L
     for flip in (False, True):
-        surface(0.2, 2.2, x_le, 0.62, x_le + 0.2, 0.34, 0.06, flip)
-        surface(0.06, 0.75, 0.0, 0.38, 0.1, 0.22, 0.0, flip)
-    pts2 = [(0.0, 0.08), (0.45, 0.12), (0.22, 0.62), (0.04, 0.62)]
-    t = 0.035
-    sc.loft([[(x, -t, z) for x, z in pts2], [(x, t, z) for x, z in pts2]], "w")
+        surface(0.16, 2.55, x_le, 0.54, x_le + 0.26, 0.26, 0.05, 0.14, flip)
+        surface(0.05, 0.78, 0.04, 0.38, -0.10, 0.22, 0.05, 0.64, flip)
     return sc
 
 
 # --- propulsion -------------------------------------------------------------
-def motor(sc, x=0.0, color="l"):
-    cylinder(sc, (x - 0.3, 0, 0), "x", 0.5, 0.24, color, n=36)
-    cylinder(sc, (x - 0.06, 0, 0), "x", 0.44, 0.08, color, n=36)
-    cylinder(sc, (x + 0.02, 0, 0), "x", 0.55, 0.62, color, n=36)
-    cylinder(sc, (x + 0.64, 0, 0), "x", 0.18, 0.08, color, n=20)
-    cylinder(sc, (x + 0.72, 0, 0), "x", 0.07, 0.36, color, n=12)
+def motor(sc, x=0.0, color="t50", mount_color="cg40"):
+    cylinder(sc, (x - 0.30, 0, 0), "x", 0.50, 0.24, mount_color, n=32)
+    cylinder(sc, (x - 0.06, 0, 0), "x", 0.44, 0.08, "m", n=32)
+    cylinder(sc, (x + 0.02, 0, 0), "x", 0.56, 0.62, color, n=32)
+    cylinder(sc, (x + 0.64, 0, 0), "x", 0.20, 0.09, "m", n=20)
+    cylinder(sc, (x + 0.73, 0, 0), "x", 0.08, 0.36, "m", n=12)
 
 
 def icon_propulsion_motor():
@@ -576,82 +753,104 @@ def propeller(sc, x=0.0, color="s", length=1.6):
 
 
 def icon_propulsion_propeller():
+    """Brushed steel 3-blade propeller with machined spinner."""
     sc = Scene((("z", 45),))
-    propeller(sc)
+    for angle in (90, 210, 330):
+        blade(sc, 0.0, angle, length=1.6, color="cg40")
+    cylinder(sc, (-0.06, 0, 0), "x", 0.26, 0.2, "m", n=20)
+    rings = [
+        ring((0.12 + 0.36 * t, 0, 0), "x", 0.26 * (1 - t) ** 0.7 + 0.002, 20)
+        for t in (0, 0.3, 0.6, 1.0)
+    ]
+    sc.loft(rings, "m")
     return sc
 
 
 def icon_propulsion_propulsor():
-    sc = Scene()
+    """Carbon Teal 50 outrunner motor with brushed steel 3-blade propeller and spinner."""
+    sc = Scene((), body="t50", fit=21.2)
     motor(sc)
-    propeller(sc, 1.2, length=1.3)
+    for angle in (90, 210, 330):
+        blade(sc, 1.15, angle, length=1.32, color="cg40")
+    cylinder(sc, (1.09, 0, 0), "x", 0.27, 0.18, "m", n=20)
+    rings = [
+        ring((1.27 + 0.38 * t, 0, 0), "x", 0.27 * (1 - t) ** 0.72 + 0.002, 20)
+        for t in (0, 0.3, 0.6, 1.0)
+    ]
+    sc.loft(rings, "m")
     return sc
 
 
 def icon_propulsion_battery():
-    """A block battery: body between a base and a lid, two terminals, a bolt on the front."""
-    sc = Scene((("z", 25),), body="e")
-    W, L, H, lip = 1.0, 1.9, 1.25, 0.07  # x: depth, y: length, z: height
-    sc.box(-lip, -lip, 0.0, W + lip, L + lip, 0.16, "e")
-    sc.box(0.0, 0.0, 0.16, W, L, H - 0.24, "e")
-    sc.box(-lip, -lip, H - 0.24, W + lip, L + lip, H, "e")
-    for y in (0.38, L - 0.38):
-        sc.box(W / 2 - 0.2, y - 0.2, H, W / 2 + 0.2, y + 0.2, H + 0.06, "e", layer=1)
-        sc.box(W / 2 - 0.12, y - 0.12, H + 0.06, W / 2 + 0.12, y + 0.12, H + 0.26, "e", layer=1)
+    """Chamfered Carbon Teal 50 hard-case battery module with brushed steel lid, charge bars, and bolt."""
+    sc = Scene((("z", 24),), body="t50", fit=20.2)
+    w, length, height, ch = 1.08, 1.95, 1.15, 0.14
+
+    def rect_ch(z, m=0.0):
+        x0, x1 = -m, w + m
+        y0, y1 = -m, length + m
+        return [
+            (x0 + ch, y0, z),
+            (x1 - ch, y0, z),
+            (x1, y0 + ch, z),
+            (x1, y1 - ch, z),
+            (x1 - ch, y1, z),
+            (x0 + ch, y1, z),
+            (x0, y1 - ch, z),
+            (x0, y0 + ch, z),
+        ]
+
+    sc.loft([rect_ch(0.0), rect_ch(height * 0.78)], "n")
+    sc.loft([rect_ch(height * 0.78, 0.04), rect_ch(height, 0.04)], "cg40", layer=1)
+    for idx in range(3):
+        yy0 = 0.40 + idx * 0.42
+        sc.box(w * 0.34, yy0, height, w * 0.66, yy0 + 0.24, height + 0.06, "n", layer=2)
     bolt = [
-        (0.98, 0.98),
-        (0.7, 0.46),
+        (0.98, 0.96),
+        (0.70, 0.46),
         (0.92, 0.46),
-        (0.74, 0.02),
-        (1.2, 0.62),
-        (0.96, 0.62),
-        (1.18, 0.98),
+        (0.74, 0.04),
+        (1.20, 0.60),
+        (0.96, 0.60),
+        (1.18, 0.96),
     ]
-    x = W + 0.004
-    sc.face([(x, y, 0.2 + z * (H - 0.48)) for y, z in bolt], "x", layer=1, two_sided=True)
+    x = w + 0.006
+    sc.face([(x, y, 0.12 + z * (height * 0.62)) for y, z in bolt], "x", layer=1, two_sided=True)
     return sc
 
 
 def icon_point_mass():
-    """The weight symbol: a tapered block with a ring handle."""
-    sc = Scene(body="u")
+    """3D CG medallion coin matching center_of_gravity (red and metallic quadrants, steel rim)."""
+    turn = (("y", -35.26 - 10.0), ("z", 45.0 - 26.0))
+    sc = Scene(turn, body="a", fit=18.8)
+    r_out, r_in = 1.0, 0.84
+    n_q = 12
+    n_tot = 4 * n_q
+    x0, x1 = -0.19, 0.19
 
-    def rounded_square(z, half, r=0.12, k=4):
-        pts = []
-        for cx, cy, a0 in (
-            (half - r, -half + r, -90),
-            (half - r, half - r, 0),
-            (-half + r, half - r, 90),
-            (-half + r, -half + r, 180),
-        ):
-            for i in range(k + 1):
-                a = math.radians(a0 + 90 * i / k)
-                pts.append((cx + r * math.cos(a), cy + r * math.sin(a), z))
-        return pts
+    r_back = ring((x0, 0, 0), "x", r_out, n_tot)
+    r_front = ring((x1, 0, 0), "x", r_out, n_tot)
+    sc.loft([r_back, r_front], "c", caps=(True, False), layer=0)
 
-    sc.loft([rounded_square(0.0, 0.95), rounded_square(1.05, 0.62)], "n")
-    # Ring handle: a flat annulus standing on the block, facing the viewer.
-    R, r_in, t, n = 0.52, 0.3, 0.18, 40
-    cz = 1.05 + R - 0.08
-    d = (1 / math.sqrt(2), -1 / math.sqrt(2), 0.0)  # in the ring plane, horizontal on screen
-    nrm = (1 / math.sqrt(2), 1 / math.sqrt(2), 0.0)  # ring plane normal
+    r_in_front = ring((x1, 0, 0), "x", r_in, n_tot)
+    for j in range(n_tot):
+        jn = (j + 1) % n_tot
+        sc.face([r_front[j], r_front[jn], r_in_front[jn], r_in_front[j]], "c", layer=1)
 
-    def pt(rad, a, off):
-        u, z = rad * math.cos(a), cz + rad * math.sin(a)
-        return (d[0] * u + nrm[0] * off, d[1] * u + nrm[1] * off, z)
-
-    angles = [2 * math.pi * i / n for i in range(n)]
-    o0 = [pt(R, a, -t / 2) for a in angles]
-    o1 = [pt(R, a, t / 2) for a in angles]
-    i0 = [pt(r_in, a, -t / 2) for a in angles]
-    i1 = [pt(r_in, a, t / 2) for a in angles]
-    for j in range(n):
-        k = (j + 1) % n
-        sc.face([i0[j], i0[k], i1[k], i1[j]], "n", layer=1, two_sided=True)
-        sc.face([o0[j], o0[k], o1[k], o1[j]], "n", layer=1, two_sided=True)
-    for j in range(n):
-        k = (j + 1) % n
-        sc.face([o1[j], o1[k], i1[k], i1[j]], "n", layer=2, two_sided=True)
+    phase = math.radians(14.0)
+    for q in range(4):
+        q_col = "a" if q % 2 == 0 else "m"
+        a0 = phase + q * math.pi / 2.0
+        a1 = phase + (q + 1) * math.pi / 2.0
+        pts = [(x1, 0.0, 0.0)] + [
+            (
+                x1,
+                r_in * math.cos(a0 + (a1 - a0) * i / n_q),
+                r_in * math.sin(a0 + (a1 - a0) * i / n_q),
+            )
+            for i in range(n_q + 1)
+        ]
+        sc.face(pts, q_col, layer=2)
     return sc
 
 
@@ -887,11 +1086,13 @@ def icon_propulsion_operating_point():
 
 
 def icon_flight_performance():
-    """The aircraft in flight: motion streaks trail behind its wings."""
+    """The aircraft in flight: wingtip and tail motion streaks trail behind it."""
     sc = icon_vehicle()
-    for y, length in ((-1.5, 1.3), (1.5, 1.3), (0.0, 1.0)):
-        x1 = 0.42 * FUS_L - 0.15 if y else -0.15
-        tube_path(sc, [(x1 - length, y, 0.06), (x1, y, 0.06)], 0.09, "a", layer=1)
+    sc.fit = 22.4
+    x_tip = 0.45 * FUS_L + 0.12
+    for sy in (-2.25, 2.25):
+        tube_path(sc, [(x_tip - 1.55, sy, 0.13), (x_tip, sy, 0.13)], 0.085, "a", layer=1, n=12)
+    tube_path(sc, [(-1.05, 0.0, 0.05), (-0.08, 0.0, 0.05)], 0.075, "a", layer=1, n=12)
     return sc
 
 
@@ -941,64 +1142,45 @@ def arc_pts(cu, cv, r, a0, a1, n=10):
 GLYPH_FIT = 16.5
 
 
+# Parameters group palette: Instrument Amber + machined steel (technical CAD style)
+_PARAM_OUTLINE = "#121519"
+_PARAM_AMBER_TOP = "#fcd34d"
+_PARAM_AMBER_MAIN = "#f59e0b"
+_PARAM_STEEL_TOP = "#e2e8f0"
+_PARAM_STEEL_MAIN = "#b8c4d4"
+
+
 def icon_constant():
-    sc = Scene(fit=GLYPH_FIT)
-    t = 0.22
-    glyph_prism(sc, [(-1.0, 0.76), (1.0, 0.76), (1.0, 0.76 + t), (-1.0, 0.76 + t)], "n", depth=0.26)
-    glyph_prism(
-        sc, [(-0.56, -0.95), (-0.56 + t, -0.95), (-0.56 + t, 0.76), (-0.56, 0.76)], "n", depth=0.26
+    """Instrument Amber pi symbol."""
+    pi = "M 3.3 4.9 H 20.7 V 8.0 H 17.0 V 19.1 H 14.0 V 8.0 H 10.2 V 19.1 H 7.2 V 8.0 H 3.3 Z"
+    return Raw(
+        f'<path d="{pi}" fill="{_PARAM_AMBER_MAIN}" stroke="{_PARAM_OUTLINE}" stroke-width="1.05" stroke-linejoin="miter"/>'
+        f'<path d="M 3.9 5.6 H 20.1" stroke="{_PARAM_AMBER_TOP}" stroke-width="0.9"/>'
     )
-    # right leg ending in a small hook to the right
-    inner = arc_pts(0.62, -0.62, 0.3 - t, 180, 270, 8)
-    outer = arc_pts(0.62, -0.62, 0.3, 270, 180, 8)
-    glyph_prism(
-        sc,
-        [(0.32, 0.76), (0.32 + t, 0.76), *inner, (0.86, -0.62 - (0.3 - t)), (0.86, -0.92), *outer],
-        "n",
-        depth=0.26,
-    )
-    return sc
 
 
 def icon_formula():
-    sc = Scene(fit=GLYPH_FIT)
-    t, d = 0.22, 0.26
-    # f: a stem that rises into a hook to the right
-    inner = arc_pts(0.0, 0.6, 0.2, 180, 55, 12)
-    outer = arc_pts(0.0, 0.6, 0.42, 55, 180, 12)
-    glyph_prism(sc, [(-0.42, -1.0), (-0.2, -1.0), *inner, *outer], "n", depth=d)
-    glyph_prism(sc, [(-0.74, 0.1), (0.06, 0.1), (0.06, 0.1 + t), (-0.74, 0.1 + t)], "n", depth=d)
-    # x: the variable, in red
-    glyph_prism(sc, bar(0.26, 0.18, 1.0, -0.98, 0.24), "a", depth=d)
-    glyph_prism(sc, bar(1.0, 0.18, 0.26, -0.98, 0.24), "a", depth=d)
-    return sc
-
-
-def chain_link(sc, center, axis_u, axis_v, color, half=0.38, radius=0.36, tube=0.11):
-    """A chain link: a stadium-shaped ring in the plane of axis_u and axis_v."""
-    pts = []
-    for i in range(25):
-        a = -math.pi / 2 + math.pi * i / 24
-        pts.append((half + radius * math.cos(a), radius * math.sin(a)))
-    for i in range(25):
-        a = math.pi / 2 + math.pi * i / 24
-        pts.append((-half + radius * math.cos(a), radius * math.sin(a)))
-    path3 = [tuple(center[k] + axis_u[k] * u + axis_v[k] * v for k in range(3)) for u, v in pts]
-    tube_path(sc, [*path3, path3[0], path3[1]], tube, color, n=18)
+    """Technical axes with Instrument Amber parametric curve and fx glyph."""
+    return Raw(
+        f'<path d="M 4.4 20.0 V 3.2 M 3.0 18.6 H 21.0" stroke="{_PARAM_OUTLINE}" stroke-width="3.0" stroke-linecap="square"/>'
+        f'<path d="M 4.4 20.0 V 3.2 M 3.0 18.6 H 21.0" stroke="{_PARAM_STEEL_MAIN}" stroke-width="1.4" stroke-linecap="square"/>'
+        f'<path d="M 6.0 16.8 C 8.4 16.4 10.2 12.8 12.6 10.2 C 14.8 7.8 17.2 6.0 20.2 5.4" fill="none" stroke="{_PARAM_OUTLINE}" stroke-width="4.2" stroke-linecap="round"/>'
+        f'<path d="M 6.0 16.8 C 8.4 16.4 10.2 12.8 12.6 10.2 C 14.8 7.8 17.2 6.0 20.2 5.4" fill="none" stroke="{_PARAM_AMBER_MAIN}" stroke-width="2.2" stroke-linecap="round"/>'
+        f'<text x="6.4" y="9.8" fill="{_PARAM_OUTLINE}" stroke="{_PARAM_OUTLINE}" stroke-width="2.2" stroke-linejoin="round" font-family="DejaVu Serif, Georgia, serif" font-style="italic" font-weight="bold" font-size="9.2">fx</text>'
+        f'<text x="6.4" y="9.8" fill="{_PARAM_STEEL_TOP}" font-family="DejaVu Serif, Georgia, serif" font-style="italic" font-weight="bold" font-size="9.2">fx</text>'
+    )
 
 
 def icon_constraint():
-    sc = Scene(fit=19.5)
-    tilt = math.radians(45)
-    along = tuple(
-        GLYPH_D[k] * math.cos(tilt) + (math.sin(tilt) if k == 2 else 0.0) for k in range(3)
+    """Machined steel boundary walls clamping an Instrument Amber <= limit."""
+    return Raw(
+        f'<path d="M 2.8 3.6 H 6.0 V 20.4 H 2.8 Z" fill="{_PARAM_STEEL_MAIN}" stroke="{_PARAM_OUTLINE}" stroke-width="1.05"/>'
+        f'<path d="M 3.4 4.4 V 19.6" stroke="{_PARAM_STEEL_TOP}" stroke-width="0.7"/>'
+        f'<path d="M 18.0 3.6 H 21.2 V 20.4 H 18.0 Z" fill="{_PARAM_STEEL_MAIN}" stroke="{_PARAM_OUTLINE}" stroke-width="1.05"/>'
+        f'<path d="M 18.6 4.4 V 19.6" stroke="{_PARAM_STEEL_TOP}" stroke-width="0.7"/>'
+        f'<path d="M 15.6 7.4 L 8.6 10.8 L 15.6 14.0 M 8.6 16.8 H 15.8" fill="none" stroke="{_PARAM_OUTLINE}" stroke-width="3.2" stroke-linecap="square" stroke-linejoin="miter"/>'
+        f'<path d="M 15.6 7.4 L 8.6 10.8 L 15.6 14.0 M 8.6 16.8 H 15.8" fill="none" stroke="{_PARAM_AMBER_MAIN}" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter"/>'
     )
-    up = tuple(-GLYPH_D[k] * math.sin(tilt) + (math.cos(tilt) if k == 2 else 0.0) for k in range(3))
-    c1 = tuple(-along[k] * 0.55 for k in range(3))
-    c2 = tuple(along[k] * 0.55 for k in range(3))
-    chain_link(sc, c1, along, up, "n")
-    chain_link(sc, c2, along, GLYPH_N, "a")
-    return sc
 
 
 def icon_run_analysis():
@@ -1087,163 +1269,7 @@ def glyph_slab(sc, outline, w0, w1, color, layer=0, front_layer=1, place=glyph_p
     return front
 
 
-def icon_file_new():
-    """A sheet with a folded corner and a plus."""
-    sc = Scene(FILE_TURN, fit=21.0, body="x", badge="+")
-    page = [(-0.75, -1.0), (0.75, -1.0), (0.75, 0.62), (0.37, 1.0), (-0.75, 1.0)]
-    glyph_slab(sc, page, -0.06, 0.06, "n")
-    glyph_slab(
-        sc, [(0.37, 1.0), (0.37, 0.62), (0.75, 0.62)], 0.06, 0.1, "n", layer=2, front_layer=3
-    )
-    return sc
-
-
-def _folder(sc, open_angle):
-    back = [(-1.0, -0.8), (1.0, -0.8), (1.0, 0.62), (-0.05, 0.62), (-0.2, 0.8), (-1.0, 0.8)]
-    glyph_slab(sc, back, -0.3, -0.16, "o")
-    a = math.radians(open_angle)
-
-    def tilted(u, v, w):
-        vv = v + 0.8
-        return glyph_point(u, -0.8 + vv * math.cos(a), w + vv * math.sin(a))
-
-    front = [(-1.0, -0.8), (1.0, -0.8), (1.0, 0.45), (-1.0, 0.45)]
-    glyph_slab(sc, front, 0.1, 0.24, "o", layer=2, front_layer=3, place=tilted)
-
-
-def icon_folder_open():
-    sc = Scene(FILE_TURN, fit=21.5)
-    _folder(sc, 32)
-    return sc
-
-
-def icon_project_folder():
-    sc = Scene(FILE_TURN, fit=21.5)
-    _folder(sc, 0)
-    return sc
-
-
-def _floppy(sc):
-    body = [(-1.0, -1.0), (1.0, -1.0), (1.0, 0.72), (0.72, 1.0), (-1.0, 1.0)]
-    glyph_slab(sc, body, -0.12, 0.12, "f")
-    glyph_slab(
-        sc,
-        [(-0.62, -1.0), (0.62, -1.0), (0.62, -0.12), (-0.62, -0.12)],
-        0.12,
-        0.16,
-        "m",
-        layer=2,
-        front_layer=3,
-    )
-    glyph_slab(
-        sc,
-        [(-0.45, 0.42), (0.45, 0.42), (0.45, 1.0), (-0.45, 1.0)],
-        0.12,
-        0.16,
-        "k",
-        layer=2,
-        front_layer=3,
-    )
-
-
-def icon_save():
-    sc = Scene(FILE_TURN, fit=21.0)
-    _floppy(sc)
-    return sc
-
-
-def icon_save_as():
-    sc = Scene(FILE_TURN, fit=21.0, badge="+")
-    _floppy(sc)
-    return sc
-
-
-def _curved_arrow(sc, mirror, color="l"):
-    """The undo arrow: a tail curling up on the right, the head pointing left."""
-    sgn = -1 if mirror else 1
-    cu, cv, r = 0.2, -0.1, 0.52
-    pts = [
-        (cu + r * math.cos(math.radians(a)), cv + r * math.sin(math.radians(a)))
-        for a in (-90 + 180 * i / 18 for i in range(19))
-    ]
-    pts.append((-0.35, cv + r))
-    path3 = [glyph_point(sgn * u, v, 0.0) for u, v in pts]
-    tube_path(sc, path3, 0.15, color, n=16)
-    cone(sc, path3[-1], glyph_point(-sgn, 0, 0), 0.4, 0.6, color)
-
-
-def icon_undo():
-    sc = Scene(fit=21.0)
-    _curved_arrow(sc, mirror=False)
-    return sc
-
-
-def icon_redo():
-    sc = Scene(fit=21.0)
-    _curved_arrow(sc, mirror=True)
-    return sc
-
-
-def icon_exit():
-    """An open door with a red arrow leaving it."""
-    sc = Scene((("z", 24),), fit=21.5)
-    frame = [(-1.0, -1.0), (0.2, -1.0), (0.2, 1.0), (-1.0, 1.0)]
-    glyph_slab(sc, frame, -0.2, -0.1, "k")
-    a = math.radians(55)
-
-    def swung(u, v, w):
-        du = u + 1.0
-        return glyph_point(-1.0 + du * math.cos(a), v, w + du * math.sin(a))
-
-    glyph_slab(
-        sc,
-        [(-1.0, -1.0), (0.2, -1.0), (0.2, 1.0), (-1.0, 1.0)],
-        -0.1,
-        0.0,
-        "o",
-        layer=1,
-        front_layer=2,
-        place=swung,
-    )
-    start, end = glyph_point(-0.3, 0.0, 0.3), glyph_point(1.2, 0.0, 0.3)
-    straight_arrow(sc, start, end, r=0.13, layer=3)
-    return sc
-
-
 # --- settings -------------------------------------------------------------
-def gear(sc, gu, gv, color, d=0.3, teeth=9, r_out=1.0, r_root=0.78, r_hole=0.32, layer=0):
-    n_per = 8
-    angles = [2 * math.pi * i / (teeth * n_per) for i in range(teeth * n_per)]
-
-    def tooth_r(a):
-        f = (a * teeth / (2 * math.pi)) % 1.0
-        if f < 0.18 or f > 0.82:
-            return r_out
-        if 0.32 < f < 0.68:
-            return r_root
-        k = (f - 0.18) / 0.14 if f < 0.5 else (0.82 - f) / 0.14
-        return r_out - (r_out - r_root) * k
-
-    outer = [(gu + tooth_r(a) * math.cos(a), gv + tooth_r(a) * math.sin(a)) for a in angles]
-    hole = [(gu + r_hole * math.cos(a), gv + r_hole * math.sin(a)) for a in angles]
-    o0 = [glyph_point(u, v, -d / 2) for u, v in outer]
-    o1 = [glyph_point(u, v, d / 2) for u, v in outer]
-    i0 = [glyph_point(u, v, -d / 2) for u, v in hole]
-    i1 = [glyph_point(u, v, d / 2) for u, v in hole]
-    n = len(outer)
-    for j in range(n):
-        k = (j + 1) % n
-        sc.face([o0[j], o0[k], o1[k], o1[j]], color, layer=layer, two_sided=True)
-        sc.face([i0[j], i0[k], i1[k], i1[j]], color, layer=layer, two_sided=True)
-    for j in range(n):
-        k = (j + 1) % n
-        sc.face([o1[j], o1[k], i1[k], i1[j]], color, layer=layer + 1, two_sided=True)
-
-
-def icon_settings():
-    sc = Scene(FILE_TURN, fit=21.5)
-    gear(sc, 0.0, 0.0, "f")
-    return sc
 
 
 def icon_settings_general():
@@ -1366,66 +1392,6 @@ def rect(u0, v0, u1, v1):
     return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
 
 
-def icon_command_palette():
-    """A terminal window with a prompt."""
-    sc = Scene(FILE_TURN, fit=21.5)
-    glyph_slab(sc, rect(-1.0, -0.8, 1.0, 0.8), -0.12, 0.0, "k")
-    glyph_slab(sc, rect(-1.0, 0.56, 1.0, 0.8), 0.0, 0.03, "m", layer=2, front_layer=3)
-    glyph_slab(
-        sc,
-        [
-            (-0.72, 0.22),
-            (-0.22, -0.06),
-            (-0.72, -0.34),
-            (-0.72, -0.16),
-            (-0.44, -0.06),
-            (-0.72, 0.04),
-        ],
-        0.0,
-        0.05,
-        "e",
-        layer=2,
-        front_layer=3,
-    )
-    glyph_slab(sc, rect(-0.12, -0.42, 0.45, -0.28), 0.0, 0.05, "e", layer=2, front_layer=3)
-    return sc
-
-
-def icon_task_manager():
-    """A board with three progress bars."""
-    sc = Scene(FILE_TURN, fit=21.5)
-    glyph_slab(sc, rect(-1.0, -0.9, 1.0, 0.9), -0.1, 0.0, "x")
-    for v, done, color in ((0.45, 0.85, "e"), (0.0, 0.45, "f"), (-0.45, 0.2, "a")):
-        glyph_slab(
-            sc, rect(-0.75, v - 0.12, 0.75, v + 0.12), 0.0, 0.02, "m", layer=2, front_layer=3
-        )
-        glyph_slab(
-            sc,
-            rect(-0.75, v - 0.12, -0.75 + 1.5 * done, v + 0.12),
-            0.02,
-            0.07,
-            color,
-            layer=4,
-            front_layer=5,
-        )
-    return sc
-
-
-def icon_plugin_manager():
-    """An open cardboard box."""
-    sc = Scene(fit=22.0)
-    w, h = 0.9, 1.0
-    sc.box(-w, -w, 0.0, w, w, h, "s")
-    sc.box(-w + 0.06, -w + 0.06, h - 0.05, w - 0.06, w - 0.06, h + 0.001, "k", layer=1)
-    a = math.radians(40)
-    for side in (1, -1):
-        p0 = (side * w, -w, h)
-        p1 = (side * w, w, h)
-        out = (side * (w + 0.7 * math.cos(a)), 0, h + 0.7 * math.sin(a))
-        sc.face([p0, p1, (out[0], w, out[2]), (out[0], -w, out[2])], "s", layer=2, two_sided=True)
-    return sc
-
-
 def icon_aero_airfoil_analysis():
     sc = Scene(SECTION_VIEW, body="w", badge="Cl")
     wing_section(sc)
@@ -1468,32 +1434,6 @@ def icon_debug_panel():
                 "k",
                 n=8,
             )
-    return sc
-
-
-def icon_log():
-    """A speech bubble with three lines."""
-    sc = Scene(FILE_TURN, fit=21.5)
-    bubble = [
-        (-1.0, -0.4),
-        (-0.45, -0.4),
-        (-0.7, -0.95),
-        (0.0, -0.4),
-        (1.0, -0.4),
-        (1.0, 0.9),
-        (-1.0, 0.9),
-    ]
-    glyph_slab(sc, bubble, -0.12, 0.0, "x")
-    for v, length in ((0.55, 1.4), (0.22, 1.1), (-0.1, 1.25)):
-        glyph_slab(
-            sc,
-            rect(-0.7, v - 0.07, -0.7 + length, v + 0.07),
-            0.0,
-            0.04,
-            "f",
-            layer=2,
-            front_layer=3,
-        )
     return sc
 
 

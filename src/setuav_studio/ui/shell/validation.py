@@ -1,8 +1,9 @@
 from typing import Any
 
-from PySide6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtWidgets import QWidget
 
 from setuav_studio.project import ProjectDocument
+from setuav_studio.ui.dialog.message import MessageDialog
 
 
 def _items_by_id(data: dict[str, Any], key: str) -> dict[object, dict[str, Any]]:
@@ -60,16 +61,17 @@ def apply_runtime_validation(
     if len(issue_list) > 10:
         message += f"\n…and {len(issue_list) - 10} more."
 
-    box = QMessageBox(parent)
-    box.setIcon(QMessageBox.Icon.Critical)
-    box.setWindowTitle("Project validation failed")
-    box.setText(f"Found {len(issue_list)} schema issue(s).")
-    box.setInformativeText(message)
-    btn_ro = box.addButton("Open read-only", QMessageBox.ButtonRole.AcceptRole)
-    btn_cancel = box.addButton(QMessageBox.StandardButton.Cancel)
-    box.setDefaultButton(btn_ro)
-    box.exec()
-    if box.clickedButton() is btn_cancel:
+    answer = MessageDialog(
+        parent,
+        "Project validation failed",
+        f"Found {len(issue_list)} schema issue(s).",
+        kind="error",
+        informative_text=message,
+        buttons=MessageDialog.StandardButton.Open | MessageDialog.StandardButton.Cancel,
+        default_button=MessageDialog.StandardButton.Open,
+        button_labels={MessageDialog.StandardButton.Open: "Open read-only"},
+    ).run()
+    if answer != MessageDialog.StandardButton.Open:
         return "cancel"
     project.read_only = True
     return "read_only"

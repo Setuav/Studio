@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QMessageBox,
     QPushButton,
     QSpinBox,
     QSplitter,
@@ -40,6 +39,7 @@ from plugins.geometry.engine.airfoil import (
     preset_airfoil_spec,
 )
 from setuav_studio.api import StudioAPI
+from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.theme import chart_color, set_text_style
 from setuav_studio.ui.widget import StudioChartWidget
 from setuav_studio.ui.widget.button import set_button_role, set_native_button
@@ -357,7 +357,7 @@ class AirfoilAnalysisToolWindow(QDialog):
         try:
             name, points = parse_airfoil_dat(path.read_text(encoding="utf-8", errors="replace"))
         except (OSError, ValueError) as error:
-            QMessageBox.critical(self, "Airfoil Import", str(error))
+            MessageDialog.critical(self, "Airfoil Import", str(error))
             return
         label = name or path.stem
         spec = {
@@ -392,7 +392,7 @@ class AirfoilAnalysisToolWindow(QDialog):
         alpha_min = float(self.alpha_min_spin.value())
         alpha_max = float(self.alpha_max_spin.value())
         if alpha_max <= alpha_min:
-            QMessageBox.warning(
+            MessageDialog.warning(
                 self,
                 "Invalid Range",
                 "Maximum angle of attack must be greater than the minimum.",
@@ -445,7 +445,7 @@ class AirfoilAnalysisToolWindow(QDialog):
         message = str(error)
         self.status_label.setText(f"Analysis failed: {message}")
         self._api.show_status(f"Airfoil analysis failed: {message}", "error", 5000)
-        QMessageBox.critical(self, "Airfoil Analysis", message)
+        MessageDialog.critical(self, "Airfoil Analysis", message)
 
     def _analysis_cancelled(self) -> None:
         self._analysis_finished()

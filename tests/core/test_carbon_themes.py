@@ -1,9 +1,19 @@
 """Carbon's four themes, panel layers and the header menu bar."""
 
 import unittest
+from unittest.mock import patch
 
-from PySide6.QtGui import QPalette
-from PySide6.QtWidgets import QLabel, QLineEdit, QMenuBar, QStyle, QVBoxLayout, QWidget
+from PySide6.QtGui import QFont, QPalette
+from PySide6.QtWidgets import (
+    QApplication,
+    QLabel,
+    QLineEdit,
+    QMenuBar,
+    QStyle,
+    QTableWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.carbon_tokens import THEMES
@@ -54,6 +64,28 @@ class CarbonThemeTests(unittest.TestCase):
         apply_theme(self.app, "g100")
         self.assertEqual(chart_color("blue"), "#78a9ff")  # blue-40 on dark themes
 
+    def test_switching_the_theme_keeps_plex_in_tables_headers_and_menus(self) -> None:
+        # A new style makes Qt load the platform's per-class fonts again: on
+        # GNOME the system's Ubuntu Sans for item views, headers and menus.
+        system = QFont("DejaVu Sans", 12)
+        set_style = self.app.setStyle
+
+        def set_style_like_gnome(style) -> None:
+            set_style(style)
+            for class_name in ("QAbstractItemView", "QHeaderView", "QMenu"):
+                QApplication.setFont(system, class_name)  # type: ignore[arg-type]
+
+        table = QTableWidget()
+        self.addCleanup(table.deleteLater)
+        with patch.object(self.app, "setStyle", side_effect=set_style_like_gnome):
+            apply_theme(self.app, "g90")
+
+        for class_name in ("QAbstractItemView", "QHeaderView", "QMenu"):
+            with self.subTest(class_name=class_name):
+                font = QApplication.font(class_name)  # type: ignore[call-overload]
+                self.assertEqual(font.family(), carbon.SANS_FAMILY)
+        self.assertEqual(table.font().family(), carbon.SANS_FAMILY)
+
     def test_panels_are_layer_01_and_their_fields_use_field_02(self) -> None:
         panel = QWidget()
         self.addCleanup(panel.deleteLater)
@@ -80,30 +112,51 @@ class CarbonThemeTests(unittest.TestCase):
         labels = ["Severity", "Duration", "Enabled"]
         table.setHorizontalHeaderLabels(labels)
         header = table.horizontalHeader()
-        font = carbon._semibold(table.font())
+        font = carbon.text_font(carbon.TextRole.HEADING)
         for index, label in enumerate(labels):
             needed = QFontMetricsF(font).horizontalAdvance(label) + 2 * carbon.PADDING
             self.assertGreaterEqual(header.sectionSizeFromContents(index).width(), needed)
 
+    def test_every_text_role_is_its_carbon_token(self) -> None:
+        role = carbon.TextRole
+        # px at 96 dpi (a point is 4/3 px), semibold, IBM Plex Mono.
+        expected = {
+            role.PAGE_TITLE: (20, False, False),
+            role.SECTION_TITLE: (16, True, False),
+            role.HEADING: (14, True, False),
+            role.BODY: (14, False, False),
+            role.LABEL: (12, False, False),
+            role.CODE: (14, False, True),
+        }
+        self.assertEqual(set(expected), set(role))
+        for text_role, (pixels, semibold, mono) in expected.items():
+            with self.subTest(role=text_role.name):
+                font = carbon.text_font(text_role)
+                self.assertAlmostEqual(font.pointSizeF() * 4 / 3, pixels)
+                self.assertEqual(font.weight() == QFont.Weight.DemiBold, semibold)
+                self.assertEqual(font.family(), carbon.MONO_FAMILY if mono else carbon.SANS_FAMILY)
+                self.assertFalse(font.italic())
+
     def test_every_font_size_scales_all_text_and_fits_a_row(self) -> None:
-        from PySide6.QtGui import QFont, QFontMetrics
+        from PySide6.QtGui import QFontMetrics
 
         self.addCleanup(carbon.set_font_size, carbon.DEFAULT_FONT_SIZE)
+        default_body = carbon.text_font(carbon.TextRole.BODY).pointSizeF()
+        default_label = carbon.text_font(carbon.TextRole.LABEL).pointSizeF()
+        default_title = carbon.text_font(carbon.TextRole.SECTION_TITLE).pointSizeF()
         for size, (_name, pixels) in carbon.FONT_SIZES.items():
             with self.subTest(size=size):
                 carbon.set_font_size(size)
-                body = carbon.application_font(QFont())
+                body = carbon.text_font(carbon.TextRole.BODY)
                 # body-compact-01 at 96 dpi: a point is 4/3 px.
                 self.assertAlmostEqual(body.pointSizeF() * 4 / 3, pixels)
-                ratio = pixels / carbon.FONT_SIZES[carbon.DEFAULT_FONT_SIZE][1]
-                title = carbon.section_title_font(body)
-                self.assertAlmostEqual(title.pointSizeF(), carbon.TITLE_POINT_SIZE * ratio)
+                ratio = body.pointSizeF() / default_body
+                title = carbon.text_font(carbon.TextRole.SECTION_TITLE)
+                self.assertAlmostEqual(title.pointSizeF(), default_title * ratio)
                 label = QLabel()
                 self.addCleanup(label.deleteLater)
-                set_text_style(label, point_size=carbon.LABEL_POINT_SIZE)
-                self.assertAlmostEqual(
-                    label.font().pointSizeF(), carbon.LABEL_POINT_SIZE * ratio, places=2
-                )
+                set_text_style(label, role=carbon.TextRole.LABEL)
+                self.assertAlmostEqual(label.font().pointSizeF(), default_label * ratio, places=2)
                 self.assertLessEqual(QFontMetrics(body).height(), carbon.ROW_HEIGHT)
         with self.assertRaises(ValueError):
             carbon.set_font_size("huge")

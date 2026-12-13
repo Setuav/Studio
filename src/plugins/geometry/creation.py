@@ -35,8 +35,8 @@ class AirframeCreationController:
         "airframe.create-fuselage",
         "airframe.create-lifting-surface",
         "airframe.create-control-surface",
-        "airframe.create-boom",
         "airframe.create-pod",
+        "airframe.create-boom",
     )
 
     def __init__(self, api: StudioAPI) -> None:
@@ -73,18 +73,18 @@ class AirframeCreationController:
             ),
             ToolbarContribution(
                 id=self.toolbar_ids[3],
-                title="Add Boom",
-                callback=self.add_boom,
-                icon="geometry_add_boom",
+                title="Add Pod",
+                callback=self.add_pod,
+                icon="geometry_add_pod",
                 enabled_when=self._can_edit_project,
                 group="model",
                 order=130,
             ),
             ToolbarContribution(
                 id=self.toolbar_ids[4],
-                title="Add Pod",
-                callback=self.add_pod,
-                icon="geometry_add_pod",
+                title="Add Boom",
+                callback=self.add_boom,
+                icon="geometry_add_boom",
                 enabled_when=self._can_edit_project,
                 group="model",
                 order=140,
@@ -110,28 +110,35 @@ class AirframeCreationController:
             on_body = is_attached_to_body(component, self._components())
             return (
                 ComponentMenuItemContribution(
-                    title="Add Control Surface",
-                    icon="geometry_add_control_surface",
-                    callback=lambda: self.add_control_surface(comp_id),
+                    title="Add",
+                    icon="add",
                     enabled=editable,
-                ),
-                ComponentMenuItemContribution(
-                    title="Add Root Extension",
-                    icon="geometry_add_root_fairing",
-                    callback=lambda: self.add_root_fairing(comp_id),
-                    enabled=editable and on_body and not has_fairing,
-                ),
-                ComponentMenuItemContribution(
-                    title="Add Tip Cap",
-                    icon="geometry_add_winglet",
-                    callback=lambda: self.add_tip_cap(comp_id),
-                    enabled=editable and not has_tip_cap,
+                    children=(
+                        ComponentMenuItemContribution(
+                            title="Control Surface",
+                            icon="geometry_add_control_surface",
+                            callback=lambda: self.add_control_surface(comp_id),
+                            enabled=editable,
+                        ),
+                        ComponentMenuItemContribution(
+                            title="Root Extension",
+                            icon="geometry_add_root_fairing",
+                            callback=lambda: self.add_root_fairing(comp_id),
+                            enabled=editable and on_body and not has_fairing,
+                        ),
+                        ComponentMenuItemContribution(
+                            title="Tip Cap",
+                            icon="geometry_add_winglet",
+                            callback=lambda: self.add_tip_cap(comp_id),
+                            enabled=editable and not has_tip_cap,
+                        ),
+                    ),
                 ),
             )
         if comp_type == _FUSELAGE_TYPE:
             return (
                 ComponentMenuItemContribution(
-                    title="Scale Fuselage…",
+                    title="Scale…",
                     icon="maximize",
                     callback=lambda: self.scale_fuselage(comp_id),
                     enabled=self._can_edit_project(),

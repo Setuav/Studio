@@ -1101,3 +1101,106 @@ def test_analysis_chart_panel_ignores_non_finite_values() -> None:
         assert series[0].count() == 2
     finally:
         panel.deleteLater()
+
+
+def test_result_views_opens_plots_group_in_single_grid_tab_and_tables_stacked_vertically() -> None:
+    from setuav_studio.api.events import StudioEvents
+    from setuav_studio.ui.panels.results import ResultGroupView
+    from setuav_studio.ui.shell.view_area import ViewArea
+
+    get_qapp()
+    project = ProjectDocument(Path("group_views.json"), "json", {"components": []})
+    api = StudioAPI()
+    api._host.set_project(project)
+
+    t1 = TableDefinition(
+        id="polar",
+        title="Alpha Polar",
+        columns=[
+            TableColumn(key="alpha", label="Alpha", unit="deg"),
+            TableColumn(key="cl", label="CL"),
+            TableColumn(key="cd", label="CD"),
+        ],
+        data={"alpha": [0.0, 5.0], "cl": [0.1, 0.6], "cd": [0.01, 0.03]},
+    )
+    t2 = TableDefinition(
+        id="stability",
+        title="Stability",
+        columns=[TableColumn(key="alpha", label="Alpha"), TableColumn(key="cm", label="Cm")],
+        data={"alpha": [0.0, 5.0], "cm": [-0.02, -0.05]},
+    )
+    plots = {
+        f"p{i}": PlotDefinition(
+            id=f"p{i}",
+            title=f"Plot {i}",
+            table_id="polar",
+            x_column="alpha",
+            series=[PlotSeriesDef(y_column="cl", label=f"CL {i}")],
+        )
+        for i in range(1, 8)
+    }
+    result = SolverResult(
+        solver_id="org.setuav.aero",
+        config=SolverConfig(solver_id="org.setuav.aero", name="Alpha Sweep"),
+        tables={"polar": t1, "stability": t2},
+        plots=plots,
+    )
+    project.add_solver_result(result)
+
+    area = ViewArea()
+    views = ResultViews(api, area)
+    try:
+        # Clicking the Plots group opens ONE tab with all 7 plots in the progressive 2x3 grid.
+        api.set_selection({"kind": "analysis_plots_group", "result_id": result.id})
+        plots_key = f"plots_group:{result.id}"
+        assert views.keys == [plots_key]
+        plots_group = area.view(plots_key)
+        assert isinstance(plots_group, ResultGroupView)
+        assert area.tabText(area.indexOf(plots_group)) == "Alpha Sweep — Plots"
+        assert plots_group.layout_mode == "grid"
+        assert plots_group.pane_ids() == [f"p{i}" for i in range(1, 8)]
+        # 7th plot is tabified onto the 6th dock.
+        assert plots_group._dock_window.tabifiedDockWidgets(plots_group._panes["p7"])
+
+        # Re-selecting Plots focuses the existing tab without opening duplicates.
+        api.set_selection({"kind": "analysis_plots_group", "result_id": result.id})
+        assert views.keys == [plots_key]
+
+        # Clicking the Tables group opens ONE tab stacking tables vertically.
+        api.set_selection({"kind": "analysis_tables_group", "result_id": result.id})
+        tables_key = f"tables_group:{result.id}"
+        assert views.keys == [plots_key, tables_key]
+        tables_group = area.view(tables_key)
+        assert isinstance(tables_group, ResultGroupView)
+        assert area.tabText(area.indexOf(tables_group)) == "Alpha Sweep — Tables"
+        assert tables_group.layout_mode == "vertical"
+        assert tables_group.pane_ids() == ["polar", "stability"]
+
+        # Individual plot selection still opens its own dedicated tab.
+        api.set_selection({"kind": "analysis_plot", "result_id": result.id, "plot_id": "p1"})
+        assert views.keys == [plots_key, tables_key, f"plot:{result.id}:p1"]
+
+        # get_chart_panel resolves plots inside an open group view when not open standalone.
+        assert views.get_chart_panel(result.id, "p2") is plots_group.pane_widget("p2")
+
+        # Plot action (reset_view) works on grouped plots too.
+        api.publish(
+            str(StudioEvents.ANALYSIS_PLOT_ACTION),
+            {"result_id": result.id, "plot_id": "p2", "action": "reset_view"},
+        )
+
+        # Updating a plot title or removing a plot syncs into the open Plots group tab.
+        result.plots["p2"].title = "Lift Curve"
+        del result.plots["p7"]
+        project.add_solver_result(result)
+        api.notify_project_content_changed()
+        assert plots_group._panes["p2"].windowTitle() == "Lift Curve"
+        assert "p7" not in plots_group.pane_ids()
+
+        # Closing all panes inside a group view automatically closes its tab.
+        for tid in list(tables_group.pane_ids()):
+            tables_group.remove_pane(tid)
+        assert tables_key not in views.keys
+    finally:
+        views.clear_all()
+        area.deleteLater()

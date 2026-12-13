@@ -34,6 +34,9 @@ class RakedTipParameters:
     le_curvature: float
 
 
+WINGLET_TIP_CAP_STYLES: Final = ("none", "round", "sharp")
+
+
 @dataclass(frozen=True, slots=True)
 class WingletParameters:
     """Parameters of a winglet tip cap, keyed as stored in its geometry.
@@ -58,6 +61,8 @@ class WingletParameters:
     root_chord_scale: float
     tip_chord_scale: float
     tip_thickness_scale: float
+    tip_cap: str = "none"
+    tip_cap_length: float = 0.0
 
 
 TIP_CAP_DEFAULTS: Final = TipCapParameters(length=20.0, offset_x=0.0)
@@ -85,6 +90,8 @@ WINGLET_DEFAULTS: Final = WingletParameters(
     root_chord_scale=1.0,
     tip_chord_scale=0.45,
     tip_thickness_scale=0.7,
+    tip_cap="none",
+    tip_cap_length=0.0,
 )
 
 TIP_CAP_TYPES: Final = ("round", "sharp", "raked", "winglet")
@@ -94,6 +101,11 @@ _TIP_CAP_DEFAULTS: Final[dict[str, TipCapParameters | RakedTipParameters | Wingl
     "sharp": TIP_CAP_DEFAULTS,
     "raked": RAKED_TIP_DEFAULTS,
     "winglet": WINGLET_DEFAULTS,
+}
+
+# Optional keys with defaults for backwards compatibility with older saved projects.
+_OPTIONAL_KEYS: Final[dict[str, frozenset[str]]] = {
+    "winglet": frozenset({"tip_cap", "tip_cap_length"}),
 }
 
 # Keys of a tip cap geometry that are not parameters of its type.
@@ -139,17 +151,19 @@ def tip_cap_type(geometry: Mapping[str, Any]) -> str:
     tip_type = geometry["type"]
     defaults = _type_defaults(tip_type)
     expected = set(asdict(defaults))
+    required = expected - _OPTIONAL_KEYS.get(tip_type, frozenset())
     present = {
         str(key) for key in geometry if key not in _TIP_CAP_KEYS and not str(key).startswith("_")
     }
-    missing = sorted(expected - present)
+    missing = sorted(required - present)
     if missing:
         raise ValueError(f"{tip_type.capitalize()} tip cap is missing {_key_list(missing)}")
     unknown = sorted(present - expected)
     if unknown:
         raise ValueError(f"{tip_type.capitalize()} tip cap has unknown {_key_list(unknown)}")
     for field in fields(defaults):
-        _check_value_type(tip_type, field.name, geometry[field.name], defaults)
+        if field.name in geometry:
+            _check_value_type(tip_type, field.name, geometry[field.name], defaults)
     return tip_type
 
 
@@ -180,8 +194,16 @@ def winglet_parameters(geometry: Mapping[str, Any]) -> WingletParameters:
         raise ValueError(f"Tip cap {tip_type!r} is not a winglet")
     values: dict[str, Any] = {}
     for field in fields(WingletParameters):
+        if field.name not in geometry:
+            values[field.name] = getattr(WINGLET_DEFAULTS, field.name)
+            continue
         value = geometry[field.name]
-        values[field.name] = value if isinstance(value, bool) else float(value)
+        if isinstance(getattr(WINGLET_DEFAULTS, field.name), bool):
+            values[field.name] = value
+        elif isinstance(getattr(WINGLET_DEFAULTS, field.name), str):
+            values[field.name] = str(value)
+        else:
+            values[field.name] = float(value)
     return WingletParameters(**values)
 
 
@@ -204,10 +226,22 @@ def _check_value_type(
     value: object,
     defaults: TipCapParameters | RakedTipParameters | WingletParameters,
 ) -> None:
-    if isinstance(getattr(defaults, key), bool):
+    default_val = getattr(defaults, key)
+    if isinstance(default_val, bool):
         if not isinstance(value, bool):
             raise ValueError(
                 f"{tip_type.capitalize()} tip cap {key!r} must be true or false, got {value!r}"
+            )
+    elif isinstance(default_val, str):
+        if key == "tip_cap":
+            if not isinstance(value, str) or value not in WINGLET_TIP_CAP_STYLES:
+                raise ValueError(
+                    f"{tip_type.capitalize()} tip cap {key!r} must be one of "
+                    f"{WINGLET_TIP_CAP_STYLES}, got {value!r}"
+                )
+        elif not isinstance(value, str):
+            raise ValueError(
+                f"{tip_type.capitalize()} tip cap {key!r} must be a string, got {value!r}"
             )
     elif isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{tip_type.capitalize()} tip cap {key!r} must be a number, got {value!r}")
@@ -598,7 +632,146 @@ def build_winglet_loft(
         sections=tuple(sections),
         interpolation="smooth" if len(sections) > 2 else "linear",
         station_spacing=10.0,
-        closed_ends=True,
+        closed_ends=winglet.tip_cap == "none",
+    )
+
+
+def build_winglet_tip_cap_loft(
+    comp_id: str,
+    tip_profile: dict[str, Any],
+    winglet: WingletParameters,
+    *,
+    span_dir: float,
+    incoming_le_sweep_deg: float,
+    incoming_te_sweep_deg: float,
+    twist_location: float,
+    te_thickness: float,
+    thickness_scale: float,
+    camber_scale: float,
+    loft_id: str,
+    n_stations: int = 24,
+) -> LoftGeometry | None:
+    """Build a G1-conformal bullnose (round) or beveled (sharp) cap on a winglet's outer tip."""
+    if winglet.tip_cap not in ("round", "sharp") or winglet.winglet_height <= 0.0:
+        return None
+    tip_chord = float(tip_profile["chord"])
+    if tip_chord <= 0.0:
+        return None
+
+    matrix = section_transform(tip_profile, chord=tip_chord, twist_location=twist_location)
+    coords = sample_airfoil_points(tip_profile.get("airfoil"))
+    coords = apply_airfoil_shaping(
+        coords,
+        te_thickness=te_thickness,
+        thickness_scale=thickness_scale,
+        camber_scale=camber_scale,
+    )
+    upper_b, lower_b = split_airfoil_upper_lower(coords)
+
+    le_s_root, le_s_tip, _te_s_root, te_s_tip = winglet_sweep_angles(
+        winglet, incoming_le_sweep_deg, incoming_te_sweep_deg
+    )
+    le_slope_top = math.tan(math.radians(le_s_tip))
+    te_slope_top = math.tan(math.radians(te_s_tip))
+    c1 = tip_chord * winglet.tip_chord_scale
+    if c1 <= 1e-3:
+        return None
+
+    num_x = 33
+    x_stations = [0.5 * (1.0 - math.cos(math.pi * i / (num_x - 1))) for i in range(num_x)]
+    max_h = max(
+        (interp_branch_z(upper_b, x) - interp_branch_z(lower_b, x)) * 0.5 for x in x_stations
+    )
+    if max_h < 1e-6:
+        return None
+
+    # Compute the exact outer tip position & cant matching build_winglet_loft.
+    global_x_upper = [0.5 * (1.0 + math.cos(math.pi * i / 27)) for i in range(28)]
+    global_x_lower = [0.5 * (1.0 - math.cos(math.pi * i / 27)) for i in range(28)]
+    h_upper = max(interp_branch_z(upper_b, x) for x in global_x_upper) * tip_chord
+    h_lower = abs(min(interp_branch_z(lower_b, x) for x in global_x_lower)) * tip_chord
+    h_in_total = h_upper if winglet.cant_tip >= 0.0 else h_lower
+    min_blend_arc = 1.2 * h_in_total * abs(math.radians(winglet.cant_tip)) * (math.pi * 0.5)
+    effective_blend = (
+        max(winglet.blend_radius, min_blend_arc) if winglet.blend_radius > 0.0 else 0.0
+    )
+
+    n_pts = max(n_stations, 20)
+    u_vals = [0.5 * (1.0 - math.cos(math.pi * i / (n_pts - 1))) for i in range(n_pts)]
+    cant_angles_rad = winglet_cant_angles(
+        u_vals, winglet.cant_root, winglet.cant_tip, effective_blend, winglet.winglet_height
+    )
+    base_y = 0.0
+    base_z = 0.0
+    for i in range(1, n_pts):
+        du = u_vals[i] - u_vals[i - 1]
+        d_cant = cant_angles_rad[i] - cant_angles_rad[i - 1]
+        h_in = h_upper if (cant_angles_rad[i] + cant_angles_rad[i - 1]) >= 0.0 else h_lower
+        ds = max(winglet.winglet_height * du, 1.15 * h_in * abs(d_cant))
+        avg_cos = 0.5 * (math.cos(cant_angles_rad[i - 1]) + math.cos(cant_angles_rad[i]))
+        avg_sin = 0.5 * (math.sin(cant_angles_rad[i - 1]) + math.sin(cant_angles_rad[i]))
+        base_y += ds * avg_cos * span_dir
+        base_z += ds * avg_sin
+
+    m0_le = winglet.winglet_height * math.tan(math.radians(le_s_root))
+    m1_le = winglet.winglet_height * math.tan(math.radians(le_s_tip))
+    x_le_tip = 0.5 * (m0_le + m1_le)
+    x_pivot = x_le_tip + twist_location * c1
+
+    cant_tip_rad = cant_angles_rad[-1]
+    cos_cant = math.cos(cant_tip_rad)
+    sin_cant = math.sin(cant_tip_rad)
+    toe_tip_rad = math.radians(winglet.toe_tip)
+    cos_toe = math.cos(toe_tip_rad)
+    sin_toe = math.sin(toe_tip_rad)
+    ty = cos_cant * span_dir
+    tz = sin_cant
+    t_scale = winglet.tip_thickness_scale
+
+    half_thick = max_h * c1 * t_scale
+    cap_len = winglet.tip_cap_length if winglet.tip_cap_length > 1e-3 else max(1.0, half_thick)
+    if le_slope_top - te_slope_top > 1e-4:
+        ds_apex = c1 / (le_slope_top - te_slope_top)
+        cap_len = min(cap_len, 0.85 * ds_apex)
+
+    num_theta = 17 if winglet.tip_cap == "round" else 3
+    cap_sections: list[Section] = []
+    for k in range(num_theta):
+        theta = math.pi * 0.5 - (k / (num_theta - 1)) * math.pi
+        cos_t = math.cos(theta)
+        sin_t = math.sin(theta)
+        pts: list[Point3D] = []
+        for x_rel in x_stations:
+            z_u = interp_branch_z(upper_b, x_rel)
+            z_l = interp_branch_z(lower_b, x_rel)
+            z_c = 0.5 * (z_u + z_l)
+            h = 0.5 * (z_u - z_l)
+            h_ratio = h / max_h
+            ds_cap = cap_len * h_ratio * cos_t
+            sweep_slope = le_slope_top + (te_slope_top - le_slope_top) * x_rel
+            x_local = x_le_tip + x_rel * c1 + ds_cap * sweep_slope
+            z_local = (z_c + h * sin_t) * c1 * t_scale
+            dx_p = x_local - x_pivot
+            x_toe = dx_p * cos_toe - z_local * sin_toe + x_pivot
+            z_toe = dx_p * sin_toe + z_local * cos_toe
+            dy_sec = -z_toe * sin_cant * span_dir
+            dz_sec = z_toe * cos_cant
+            pts.append(
+                transform_point(
+                    matrix,
+                    (x_toe, base_y + dy_sec + ds_cap * ty, base_z + dz_sec + ds_cap * tz),
+                )
+            )
+        cap_sections.append(Section(tuple(pts)))
+
+    return LoftGeometry(
+        component_id=loft_id,
+        owner_id=comp_id,
+        feature_wire="chords",
+        sections=tuple(cap_sections),
+        interpolation="linear",
+        station_spacing=10.0,
+        closed_ends=False,
     )
 
 
@@ -651,12 +824,14 @@ __all__ = [
     "TIP_CAP_DEFAULTS",
     "TIP_CAP_TYPES",
     "WINGLET_DEFAULTS",
+    "WINGLET_TIP_CAP_STYLES",
     "RakedTipParameters",
     "TipCapParameters",
     "WingletParameters",
     "build_raked_tip_loft",
     "build_tip_cap_loft",
     "build_winglet_loft",
+    "build_winglet_tip_cap_loft",
     "compute_winglet_projected_dimensions",
     "new_tip_cap_geometry",
     "raked_tip_parameters",

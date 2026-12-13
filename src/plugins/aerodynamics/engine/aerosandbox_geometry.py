@@ -514,6 +514,94 @@ class AeroSandboxGeometryMixin:
             )
         return sections
 
+    @staticmethod
+    def _resample_aero_fairing_stations(inboard: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Downsample a dense CAD fairing station list into a few evenly spaced aero profiles.
+
+        Preserves any constant-chord carry-through segment from ``Y = 0`` to the body wall,
+        then resamples the curved blend into 1..3 uniform-span segments so VLM/LiftingLine
+        do not inherit sub-millimetre cosine-clustered CAD panels.
+        """
+        if len(inboard) <= 4:
+            return inboard
+
+        def _pos(station: dict[str, Any]) -> tuple[float, float, float]:
+            pos = station.get("position")
+            pos_d = pos if isinstance(pos, dict) else {}
+            return (
+                float(pos_d.get("x", 0.0)),
+                float(pos_d.get("y", 0.0)),
+                float(pos_d.get("z", 0.0)),
+            )
+
+        def _rot(station: dict[str, Any]) -> tuple[float, float, float]:
+            rot = station.get("rotation")
+            rot_d = rot if isinstance(rot, dict) else {}
+            return (
+                float(rot_d.get("x", 0.0)),
+                float(rot_d.get("y", 0.0)),
+                float(rot_d.get("z", 0.0)),
+            )
+
+        p0, p1 = _pos(inboard[0]), _pos(inboard[1])
+        c0 = float(inboard[0].get("chord", 100.0))
+        c1 = float(inboard[1].get("chord", 100.0))
+        has_carry_through = (
+            abs(p1[1] - p0[1]) > 1e-3
+            and math.isclose(p0[0], p1[0], abs_tol=1e-3)
+            and math.isclose(c0, c1, abs_tol=1e-3)
+        )
+        prefix = [inboard[0]] if has_carry_through else []
+        blend = inboard[1:] if has_carry_through else inboard
+        if len(blend) <= 2:
+            return inboard
+
+        ys = [_pos(s)[1] for s in blend]
+        y_start, y_end = ys[0], ys[-1]
+        blend_span = abs(y_end - y_start)
+        if blend_span <= 1e-3:
+            return [*prefix, blend[0], blend[-1]]
+
+        n_segments = max(1, min(3, round(blend_span / 15.0)))
+
+        def _interp(y_target: float) -> dict[str, Any]:
+            for left, right in pairwise(blend):
+                yl, yr = _pos(left)[1], _pos(right)[1]
+                lo, hi = (yl, yr) if yl <= yr else (yr, yl)
+                if lo - 1e-6 <= y_target <= hi + 1e-6:
+                    denom = yr - yl
+                    t = (
+                        float(np.clip((y_target - yl) / denom, 0.0, 1.0))
+                        if abs(denom) > 1e-9
+                        else 0.0
+                    )
+                    pl, pr = _pos(left), _pos(right)
+                    rl, rr = _rot(left), _rot(right)
+                    cl = float(left.get("chord", 100.0))
+                    cr = float(right.get("chord", 100.0))
+                    return {
+                        "position": {
+                            "x": (1.0 - t) * pl[0] + t * pr[0],
+                            "y": (1.0 - t) * pl[1] + t * pr[1],
+                            "z": (1.0 - t) * pl[2] + t * pr[2],
+                        },
+                        "chord": (1.0 - t) * cl + t * cr,
+                        "rotation": {
+                            "x": (1.0 - t) * rl[0] + t * rr[0],
+                            "y": (1.0 - t) * rl[1] + t * rr[1],
+                            "z": (1.0 - t) * rl[2] + t * rr[2],
+                        },
+                        "airfoil": left.get("airfoil"),
+                    }
+            return blend[-1]
+
+        sampled: list[dict[str, Any]] = [blend[0]]
+        for step in range(1, n_segments):
+            y_target = y_start + (step / n_segments) * (y_end - y_start)
+            sampled.append(_interp(y_target))
+        sampled.append(blend[-1])
+        return [*prefix, *sampled]
+
     def _convert_lifting_surface(
         self,
         comp: dict[str, Any],
@@ -557,6 +645,7 @@ class AeroSandboxGeometryMixin:
                 twist_location=float(geometry.get("twist_location", 0.25)),
             )
             if len(inboard) >= 2:
+                inboard = self._resample_aero_fairing_stations(inboard)
                 # Drop trailing duplicate of profiles[0] and keep clean monotonic inboard stations.
                 inboard_prefix = inboard[:-1]
                 root_station_index = sum(1 for p in inboard_prefix if isinstance(p, dict))

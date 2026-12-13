@@ -733,10 +733,11 @@ class TestStudioViewport(unittest.TestCase):
         hud.colored_button.click()
         self.assertEqual(self.viewport.face_style(), "colored")
 
-        # Test fit button
+        # Test fit via viewport / ViewCube
         self.mock_renderer.fit_view_called = False
-        hud.fit_button.click()
+        self.viewport.fit_view()
         self.assertTrue(self.mock_renderer.fit_view_called)
+        self.assertIsNotNone(self.viewport.view_cube)
 
         # Test theme update
         self.viewport.update_theme_style()

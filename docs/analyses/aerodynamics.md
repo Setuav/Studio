@@ -42,7 +42,10 @@ Every analysis has a **Solver Method** parameter:
 | Vortex Lattice (VLM) | `VortexLatticeMethod` | Linear, inviscid vortex lattice on the lifting surfaces. Uses **Spanwise Panels** and **Chordwise Panels**. Fuselages are not modeled. |
 | Lifting Line (LLT) | `LiftingLine` | Lifting line with 2D section data. Uses **Spanwise Panels**. |
 
-Panels use cosine spacing. AeroBuildup does not use the panel settings.
+Panels use cosine spacing. In VLM and Lifting Line, **Spanwise Panels** is
+distributed proportionally across a surface's spanwise segments by length so
+short sections (such as control-surface transitions or root blends) do not
+accumulate excessive panels. AeroBuildup does not use the panel settings.
 
 ### Geometry conversion
 
@@ -57,7 +60,10 @@ Modeling pages for the component parameters.
 **Lifting surfaces.** Each lifting surface with at least two sections becomes
 an AeroSandbox wing. Each section keeps its leading-edge position, chord, and
 airfoil. The section twist is the section pitch plus the pitch of the frame
-the surface is attached to.
+the surface is attached to. When a **Root Extension** is present, its inboard
+stations are included; curved **Blend** extensions are resampled into a few
+evenly spaced aerodynamic stations so VLM and Lifting Line keep well-shaped
+panels.
 
 When **Symmetry / Mirror** is on, the surface becomes one symmetric wing if
 its left half is the mirror image across the vehicle's center plane. A surface
@@ -120,8 +126,10 @@ a superellipse cross-section with the section's width, height, and orientation:
 
 | Section profile | Cross-section |
 |---|---|
+| Point | Zero-area closure modeled as a minimal 0.1 mm circle. |
 | Circle | Circle of the same diameter. |
 | Ellipse | Ellipse of the same width and height. |
+| Super Ellipse | Superellipse with the section's width, height, and the mean of its top and bottom exponents. |
 | Rectangle | Superellipse; a larger corner radius gives a rounder shape. |
 | Trapezoid | Nearly square superellipse; width is the larger of the top and bottom widths. |
 | Triangle | Superellipse with a pointed shape inside the same width and height. |

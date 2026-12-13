@@ -6,6 +6,26 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Boom** and **Pod** airframe components with attachment anchors exposed to
+  formulas, bilateral mirroring support, and inclusion in aerodynamic drag
+  analysis.
+- **Root Fairing** subpart component for wing–fuselage transitions and a
+  **Raked** tip cap shape for lifting surfaces.
+- **Point** (with tangent dome end condition) and **Super Ellipse** section
+  profiles, plus rolling-ball end fillets for fuselage and pod end sections.
+- Bilateral propulsor symmetry for twin motors attached to mirrored parent
+  surfaces.
+- Three control surface hinge modes (constant ratio, constant chord, and
+  root-referenced fixed sweep).
+- **ViewCube** navigation overlay in the 3D Viewer with home, fit-view, and
+  90° roll controls, screen-space anti-aliased wireframe lines (8× MSAA), and
+  crease-aware smooth loft shading.
+- IBM Carbon shell icons, redesigned 2.5D model/analysis toolbar icons, and
+  standardized Project Explorer context menus with grouped **Add** actions.
+- Website and documentation links in the **About** dialog.
+
 ### Changed
 
 - The main window draws its own Carbon title bar instead of the system frame:
@@ -73,6 +93,32 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   units line up. Driver names are no longer bold, and **Mean Aerodyn Chord
   (MAC)** reads **MAC**. Read-only number cells everywhere are drawn as
   Carbon read-only fields.
+- Master-detail **Lifting Surface** editor with **All Surface** summary,
+  per-section 3-driver planform editing, and shared sweep/twist reference
+  settings.
+- Analysis results open all plots of a sweep in a single 2×3 grid tab and stack
+  all tables in a single tab.
+- Constraint **Status** shows a concise state (`Passed`, `Violated`, `Error`,
+  `Disabled`) with a dedicated explanation box showing evaluated values and
+  margin or excess.
+- All confirmation and warning dialogs use Carbon-framed `MessageDialog`
+  windows, sliders are painted in Carbon style, and text across Studio uses
+  unified Carbon `TextRole` tokens.
+- The status bar shows a progress bar only while a background task is running.
+
+### Fixed
+
+- Resampled root fairings and allocated VLM/LLT spanwise panels proportionally
+  to prevent alpha sweep instability; accounted for baseline elevator deflection
+  in linear trim and honored typed airfoil specs in Airfoil Analysis.
+- Fixed mirrored control surface envelopes, mirrored lifting surfaces in
+  aerodynamics, mirrored CG markers, central mirrored Steiner inertia for twin
+  components, unique control surface IDs, winglet trailing-edge closure, and
+  stale attachment anchor cleanup.
+- Preserved IBM Plex fonts in tables, headers, and menus after switching
+  themes, guarded engineering unit formatting against NaN/infinity, rolled back
+  multi-step expression cycles cleanly, and resolved live components by ID on
+  undo/redo.
 
 ### Removed
 

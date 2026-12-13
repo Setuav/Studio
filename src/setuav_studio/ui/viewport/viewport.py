@@ -42,6 +42,7 @@ from .primitives import (
 )
 from .scene_object import SceneObject
 from .types import EnvelopeWireGeometry
+from .view_cube import ViewCubeWidget
 from .widget import OpenGLViewer
 
 _SETTING_PREFIX = "studio_viewport"
@@ -176,8 +177,9 @@ class StudioViewport(QWidget):
         self.add_layer(DEFAULT_LAYER, name="Default")
         self.add_layer(MASS_LAYER, name="Center of Gravity", on_top=True)
 
-        # Floating bottom HUD bar
+        # Floating bottom HUD bar and top-right 3D ViewCube
         self.hud = StudioViewportHUD(self)
+        self.view_cube = ViewCubeWidget(self)
         self._reposition_hud()
 
         if api is not None:
@@ -206,9 +208,20 @@ class StudioViewport(QWidget):
         self.hud.setGeometry(x, y, w, h)
         self.hud.raise_()
 
+        cube_margin = 12
+        cw = self.view_cube.width()
+        ch = self.view_cube.height()
+        self.view_cube.move(
+            max(0, self.width() - cw - cube_margin),
+            max(0, self.height() - ch - cube_margin),
+        )
+        self.view_cube.resize(cw, ch)
+        self.view_cube.raise_()
+
     def update_theme_style(self) -> None:
-        """Propagate theme styling to the HUD bar and attached renderer."""
+        """Propagate theme styling to the HUD bar, ViewCube, and attached renderer."""
         self.hud.update_theme_style()
+        self.view_cube.update_theme_style()
         self._reposition_hud()
         self._renderer.update_theme_style()
 
@@ -242,6 +255,9 @@ class StudioViewport(QWidget):
         renderer.set_face_style(self._face_style)
         renderer.set_view(self._azimuth, self._elevation)
         renderer.componentPicked.connect(self._on_renderer_component_picked)
+        view_changed = getattr(renderer, "viewChanged", None)
+        if view_changed is not None:
+            view_changed.connect(self._on_renderer_view_changed)
 
     @property
     def renderer(self) -> ViewportRenderer:
@@ -468,6 +484,14 @@ class StudioViewport(QWidget):
         self._azimuth = azimuth
         self._elevation = max(-89.0, min(89.0, elevation))
         self._renderer.set_view(self._azimuth, self._elevation)
+        if hasattr(self, "view_cube"):
+            self.view_cube.set_angles(self._azimuth, self._elevation)
+
+    def _on_renderer_view_changed(self, azimuth: float, elevation: float) -> None:
+        self._azimuth = azimuth
+        self._elevation = max(-89.0, min(89.0, elevation))
+        if hasattr(self, "view_cube"):
+            self.view_cube.set_angles(self._azimuth, self._elevation)
 
     def view_angles(self) -> tuple[float, float]:
         """Return the current camera (azimuth, elevation) angles."""

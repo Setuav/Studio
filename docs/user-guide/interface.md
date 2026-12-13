@@ -14,7 +14,7 @@ The toolbar is grouped from left to right:
 - **File** — New Project, Open Project, and Save.
 - **Edit** — Undo and Redo.
 - **Parameters** — Add Constant, Formula Assistant, and Add Constraint.
-- **Model** — Add Fuselage, Lifting Surface, Control Surface, Boom, Pod,
+- **Model** — Add Fuselage, Lifting Surface, Control Surface, Pod, Boom,
   Propulsor, Battery, and Point Mass. New parts start from a default shape;
   change it in the Properties panel.
 - **Analysis** — one button per analysis type, followed by **Run Analysis**.
@@ -38,17 +38,38 @@ or collapse the whole tree. Right-click an item to rename, delete, or run it.
 The Properties panel edits the item selected in the tree or in the 3D Viewer.
 Numeric fields accept a number or a formula that uses the project constants;
 see [Parametric Model](parametric-model.md).
-Components with several groups of settings show them in tabs or sections.
+
+Components show an icon tab bar at the top of the panel (hover for tab names):
+
+- **Parameters** — the component's own geometry or electrical settings.
+- **Transform** — attachment, position, rotation, and display color.
+- **Envelope** — the component's local bounding envelope and volume. For
+  geometry components it is derived from the shape; for non-geometric
+  components (such as a battery or point mass) you can define a **Box**,
+  **Cylinder**, or **Sphere** envelope with **Size** and **Local Offset**.
+- **Mass** — component mass, local CG, and inertia tensor (see
+  [Mass and Balance](../modeling/mass-balance.md)).
+
+Pure geometry subparts (**Tip Cap** and **Root Extension**) show only their
+parameters; they move, color, and weigh with their lifting surface.
 
 Selecting **Vehicle** shows the component count, total mass, and center of
 gravity.
 
 ## View area
 
-The center of the window holds the 3D Viewer and every open table and plot,
-each in its own tab. Selecting a table or plot opens its tab; if it is already
-open, its tab comes forward. The current tab shows a close button. **View → 3D
-Viewer** closes the 3D Viewer and opens it again.
+The center of the window holds the 3D Viewer and open analysis results as tabs:
+
+- Selecting **Plots** under an analysis (or right-clicking and choosing **Open
+  All Plots**) opens all plots of that analysis together in one tab arranged in
+  a 2×3 grid.
+- Selecting **Tables** under an analysis (or **Open All Tables**) opens all
+  tables of that analysis stacked vertically in one tab.
+- Selecting an individual plot or table opens it in its own tab; if it is
+  already open, its tab comes forward.
+
+The current tab shows a close button. **View → 3D Viewer** closes the 3D Viewer
+and opens it again.
 
 ## 3D Viewer
 
@@ -66,10 +87,12 @@ open the component's **Transform** tab and click the color under
 **Appearance**, or right-click the component in the Project Explorer and
 choose **Set Color…**. A color picker opens there: pick a swatch of the
 Carbon palette or one of your recent colors, type a hex code and press Enter,
-or click **More…** to pick any color by hue and saturation. **Default** or
-**Reset Color** returns to gray. A
-mirrored half is drawn in the color of the component it copies. The monochrome
-button of the 3D Viewer draws every part in one color.
+or click **More…** to pick any color by hue and saturation. **Default** in the picker
+(or **Reset Color** in the right-click menu, shown when a custom color is set)
+returns to gray. Pure geometry subparts (**Tip Cap** and **Root Extension**)
+follow their lifting surface's color. A mirrored half is drawn in the color of
+the component it copies. The monochrome button of the 3D Viewer draws every
+part in one color.
 
 ## Analyses
 
@@ -77,6 +100,20 @@ The **Analysis** group of the toolbar adds analyses, which appear under
 **Analyses** in the Project Explorer; **Run Analysis** runs the current one.
 Their tables and plots open as tabs of the view area. See
 [Analyses](../analyses/index.md).
+
+## Status bar
+
+The bar along the bottom of the window shows:
+
+- **Problems badge** (left) — live error and warning counts; click to open the
+  **Problems** window listing expression, constraint, project, and plugin
+  issues.
+- **Status message** — the latest notification from edits, file actions, and
+  analyses.
+- **Background tasks** (right, while tasks run) — an inline progress bar, a
+  `+N` button when additional tasks are active, and a cancel button.
+- **Tool buttons** (far right) — quick access to the **Command Palette**,
+  **Task Manager**, and **Log** window.
 
 ## Settings and shortcuts
 

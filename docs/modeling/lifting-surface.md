@@ -7,13 +7,17 @@ is the tip profile of the section before it. Studio builds the profile stations
 of the surface from this chain; the planform values and overall angles are
 measured from it.
 
-Select the surface to edit it in the **Parameters** tab. The editor has the
-sections **General**, **Planform**, **Angles**, **Sections**, the selected
-section (**Section 1**, **Section 2**, …), and **Airfoil Shaping**. The tip cap and the control surfaces are
-components of their own under the surface in the Project Explorer. An
-edit that would give a section a span or chord of zero or less is refused, and
-the status bar says why. Its airfoils are described in [Airfoils](airfoils.md),
-and the control surfaces cut into it in [Control Surface](control-surface.md).
+Select the surface to edit it in the **Parameters** tab. The editor starts
+with **General** and the **Sections** selector table (**Whole Surface** and
+**Section 1**, **Section 2**, …). Selecting **Whole Surface** shows **Planform**,
+**Angles**, and **Airfoil Shaping** for the entire surface; selecting a section
+shows that section's 3-driver planform (**Span**, **Root Chord**, **Tip Chord**,
+**Area**, **Taper Ratio**, **Aspect Ratio**), angles, and airfoils.
+The tip cap, root extension, and control surfaces are components of their own
+under the surface in the Project Explorer. An edit that would give a section a
+span or chord of zero or less is refused, and the status bar says why. Its
+airfoils are described in [Airfoils](airfoils.md), and the control surfaces cut
+into it in [Control Surface](control-surface.md).
 
 ## General
 
@@ -21,67 +25,77 @@ and the control surfaces cut into it in [Control Surface](control-surface.md).
 |---|---|---|
 | Name | — | Name of the component. |
 | Type | — | Component type. Read-only. |
+| Symmetry | — | **Single** builds one panel along +Y; **Bilateral** adds the mirror image on the −Y side. Use **Single** for a fin. A V-tail is a bilateral surface with a large dihedral; use the **Ruddervator** control surface function on it. |
 
 ## Sections
 
-The **Sections** table lists the sections from root to tip: **#**, **Span**
-(length along Y, not along the dihedral slope) and **Chord** (the chord of the
-section's tip profile). The units in the column headers follow the display
-units. Select a row to edit that section below the table.
+The **Sections** table lists **Whole Surface** on the first row followed by
+**Section 1**, **Section 2**, … from root to tip: **Item**, **Span** (length
+along Y, not along the dihedral slope), **Root** (root chord), and **Tip** (tip
+chord). The units in the column headers follow the display units. Select
+**Whole Surface** to edit whole-surface parameters, or select a section row to
+edit that section below the table.
 
 The buttons under the table:
 
-- **Split** divides the selected section into two at half its span. Each half
-  gets half the twist. The new station between them gets the mean of the two
-  chords and the section's root airfoil. A section whose span, twist, area,
-  taper ratio or aspect ratio is a formula cannot be split.
+- **Split** divides the selected section into two at half its span. Enabled
+  when a section row is selected. Each half gets half the twist. The new
+  station between them gets the mean of the two chords and the section's root
+  airfoil. A section whose span, twist, area, taper ratio or aspect ratio is a
+  formula cannot be split.
 - **Add** appends a section at the tip. It continues the tip section's sweep,
   dihedral, twist, and airfoil, with 0.8 × its span and 0.7 × its tip chord.
-- **Remove** deletes the selected section. The sections after it move inboard.
-  The last section cannot be deleted.
+- **Remove** deletes the selected section. Enabled when a section row is
+  selected and more than one section exists. The sections after it move
+  inboard. The last section cannot be deleted.
 
-The root chord of each section is the tip chord of the section before it. The
-root chord of section 1 is **Root Chord** in the [Planform](#planform) table.
-
-The selected section is highlighted in the 3D Viewer.
+The selected section is highlighted in the 3D Viewer; selecting **Whole
+Surface** clears the individual station highlight.
 
 ## Selected section
 
-The section below the table is titled with the selected section's number. Its
-first table is the section's own planform, laid out as the wing's
-[Planform](#planform) table. The root chord is fixed by the section before, so
-two values set the section: check the box before a value's name to make it a
-driver. **Tip Chord** and **Taper Ratio** both set the tip chord and cannot
-both be drivers. The default drivers are **Span** and **Tip Chord**.
+Selecting **Section 1**, **Section 2**, … shows that section's parameters below
+the table. Its first table is a 3-driver planform table over six values:
+**Span**, **Root Chord**, **Tip Chord**, **Area**, **Taper Ratio**, and
+**Aspect Ratio**. Check the box before a value's name to make it a driver;
+three independent values drive the section (the dependent triplets
+**Root Chord + Tip Chord + Taper Ratio** and **Span + Area + Aspect Ratio**
+cannot all be checked at once). The default drivers are **Span**,
+**Root Chord**, and **Tip Chord**.
+
+For **Section 1**, **Root Chord** edits the lifting surface's root chord; for
+**Section 2** and beyond it edits the shared chord of the previous section's
+tip (refused if a formula on the previous section drives that tip chord).
 
 | Parameter | Unit | Description |
 |---|---|---|
 | Span | mm | Length of the section along Y. |
+| Root Chord | mm | Chord of the section's root profile (shared with the previous section's tip for sections after Section 1). |
 | Tip Chord | mm | Chord of the section's tip profile. |
 | Area | dm² | Area of the section on one side, \(b_s (c_r + c_t)/2\). |
 | Taper Ratio | — | Tip chord divided by the section's root chord. |
 | Aspect Ratio | — | \(b_s^2\) divided by the section's area. |
 
-A value typed into a driver changes the section's span or tip chord at once,
-keeping the other driver. A formula on **Span** or **Tip Chord** is stored on
-that value; a formula on **Area**, **Taper Ratio** or **Aspect Ratio** is stored
-on the section and changes its span or tip chord whenever its value changes.
-Unchecking a driver removes its formula; a driver change is stored once two
-values are checked.
+A value typed into a driver changes the section's span and chords at once,
+keeping the other two drivers. A formula on **Span**, **Root Chord**, or
+**Tip Chord** is stored on that value; a formula on **Area**, **Taper Ratio**
+or **Aspect Ratio** is stored on the section and updates the section whenever
+its value changes. Unchecking a driver removes its formula; a driver change is
+stored once three independent values are checked.
 
 The second table holds the section's angles:
 
 | Parameter | Unit | Description |
 |---|---|---|
-| Sweep | ° | Sweep of the section, measured on the line at **Sweep Location**. Positive moves the tip aft. |
+| Sweep | ° | Sweep of the section, measured on the surface's **Sweep Reference** line. Positive moves the tip aft. |
 | Dihedral | ° | Dihedral of the section. Positive raises the tip. |
-| Twist | ° | Change of incidence from the section's root to its tip. Positive raises the leading edge. The twists add up from root to tip. |
+| Twist | ° | Change of incidence from the section's root to its tip, about the surface's **Twist Reference**. Positive raises the leading edge. The twists add up from root to tip. |
 
 The third table holds the airfoils:
 
 | Parameter | Unit | Description |
 |---|---|---|
-| Root Airfoil | — | Airfoil of the wing's root profile. Shown for section 1 only; the root airfoil of every other section is the tip airfoil of the section before it. |
+| Root Airfoil | — | Airfoil of the section's root profile. For sections after Section 1, this is shared with the previous section's tip airfoil and editing it updates both. |
 | Tip Airfoil | — | Airfoil of the section's tip profile. |
 
 Each airfoil cell shows the airfoil's name. Type a NACA 4- or 5-digit code, such
@@ -94,12 +108,10 @@ codes and file formats.
 
 ## Planform
 
-**Symmetry / Mirror** leads the section. **Single (No Mirror)** builds one
-panel along +Y; **Bilateral (Mirror XZ)** adds the mirror image on the −Y side.
-Use **Single (No Mirror)** for a fin. A V-tail is a mirrored surface with a
-large dihedral; use the **Ruddervator** control surface function on it.
+Select **Whole Surface** (the default row when opening a lifting surface) to
+edit whole-surface planform, angles, and airfoil shaping.
 
-For a mirrored surface, Position Y in the Transform tab moves both panels away
+For a bilateral surface, Position Y in the Transform tab moves both panels away
 from the plane of symmetry. The gap between them counts toward the span and the
 area (see below).
 
@@ -146,11 +158,11 @@ The **Angles** section shows the root-to-tip angles of the whole surface.
 
 | Parameter | Unit | Description |
 |---|---|---|
-| Sweep Angle | ° | Sweep from the root to the tip profile, on the **Sweep Location** line. |
-| Sweep Location | — | Chord line the sweep is measured on: **Leading Edge (0%)**, **Quarter Chord (25% MAC)**, **Half Chord (50%)**, or **Trailing Edge (100%)**. |
+| Sweep Angle | ° | Sweep from the root to the tip profile, on the **Sweep Reference** line. |
+| Sweep Reference | — | Chord line the sweep is measured on: **Leading Edge (0%)**, **Quarter Chord (25% MAC)**, **Half Chord (50%)**, or **Trailing Edge (100%)**. |
 | Dihedral Angle | ° | Dihedral from the root to the tip profile. |
 | Twist / Washout | ° | Tip incidence minus root incidence. A negative value is washout. |
-| Twist Axis Location | — | Chord point the profiles twist about: **Leading Edge (0%)**, **Quarter Chord (25% c)**, **Half Chord (50%)**, **Hinge Line (75%)**, or **Trailing Edge (100%)**. |
+| Twist Reference | — | Chord point the profiles twist about: **Leading Edge (0%)**, **Quarter Chord (25% c)**, **Half Chord (50%)**, **Hinge Line (75%)**, or **Trailing Edge (100%)**. |
 
 A value typed into **Sweep Angle** or **Dihedral Angle** changes the slope of
 every section by the same amount, so cranks are kept. A value typed into
@@ -158,14 +170,14 @@ every section by the same amount, so cranks are kept. A value typed into
 spans. A formula is stored and applied whenever its value changes, as for the
 planform drivers.
 
-**Sweep Location** also sets the line each section's **Sweep** is measured on.
+**Sweep Reference** also sets the line each section's **Sweep** is measured on.
 Changing it keeps the section sweep values, so the shape of the surface changes.
 
 ## Tip Cap and Root Extension
 
-Right-click a lifting surface in the Project Explorer to add a **Tip Cap** or
-(when attached to a fuselage or body) a **Root Extension** subpart. Each
-appears under the lifting surface in the tree and opens its own editor. A
+Right-click a lifting surface in the Project Explorer and choose **Add → Tip
+Cap** or (when attached to a fuselage, boom, or pod) **Add → Root Extension**.
+Each appears under the lifting surface in the tree and opens its own editor. A
 surface without a tip cap ends flat at its tip profile; it can have one tip cap
 and one root extension.
 
@@ -221,10 +233,37 @@ Projects saved with a wing **End Caps** setting or a **Winglet** component open
 with a Tip Cap in their place; save them to keep the new layout.
 
 **Root Extension** bridges the inboard root of a lifting surface into the
-parent body or across the centerline with three **Shape** modes: **Straight**
-(extrudes the root profile inboard), **Continuous** (continues the inboard
-section's taper and sweep), and **Blend** (flares the leading edge, trailing
-edge, and thickness into the fuselage).
+parent body or across the centerline. Its **General** section holds **Name**,
+**Type**, **Lifting Surface**, and **Shape**:
+
+| Shape | Description |
+|---|---|
+| Straight | Extrudes the root profile straight inboard to the symmetry plane. |
+| Continuous | Linearly continues the inboard section's sweep, dihedral, taper, and twist to the symmetry plane. |
+| Blend | Parametric fairing flaring the leading edge, trailing edge, and thickness smoothly into the body with G1 tangent continuity at the wing root. The default. |
+
+Straight (**Root Extension** section):
+
+| Parameter | Unit | Default | Description |
+|---|---|---|---|
+| Direction | — | Horizontal | **Horizontal** extrudes flat in the XY plane; **Follow Dihedral** extrudes along the inboard panel's dihedral plane. |
+
+Continuous has no extra parameters.
+
+Blend (**Root Extension**, **Leading Edge**, **Trailing Edge**, and **Root Profile** sections):
+
+| Section | Parameter | Unit | Default | Description |
+|---|---|---|---|---|
+| **Root Extension** | Span | mm | 50 | Inboard span over which the blend flares into the body. Range 0 to 2000. |
+| **Leading Edge** | Extension | × | 0.30 | Leading-edge chordwise flare at the body as a fraction of root chord. Range 0 to 3. |
+| **Leading Edge** | Takeoff Angle | ° | 80 | Departure angle of the leading-edge blend curve from the body. Range 0 to 90. |
+| **Leading Edge** | Fullness | — | 0.72 | Curve fullness of the cubic-Bézier flare (0 = straight, 1 = fullest). Range 0 to 1. |
+| **Leading Edge** | Z Offset | mm | 0 | Vertical saddle offset of the leading edge at the body. Range −1000 to 1000. |
+| **Trailing Edge** | Extension | × | 0.16 | Trailing-edge chordwise flare at the body as a fraction of root chord. Range 0 to 3. |
+| **Trailing Edge** | Takeoff Angle | ° | 82 | Departure angle of the trailing-edge blend curve from the body. Range 0 to 90. |
+| **Trailing Edge** | Fullness | — | 0.70 | Curve fullness of the trailing-edge flare. Range 0 to 1. |
+| **Trailing Edge** | Z Offset | mm | 0 | Vertical saddle offset of the trailing edge at the body. Range −1000 to 1000. |
+| **Root Profile** | Thickness Scale | × | 1.00 | Airfoil thickness multiplier at the body root. Range 0.1 to 4.0. |
 
 ## Airfoil Shaping
 
@@ -254,7 +293,7 @@ A new part is selected after it is created. Its name gets a number, such as
 | Chords | Root 220 mm, tip 110 mm |
 | Airfoil | NACA 2412 at the root and the tip |
 | Sweep | −3.15° on the quarter-chord line, which gives a straight leading edge |
-| Sweep Location, Twist Axis Location | Quarter chord |
+| Sweep Reference, Twist Reference | Quarter chord |
 | Section Alignment | Planform Parallel |
 | Tip Cap | None (flat tip profile) |
 | Planform drivers | Span, Root Chord, Tip Chord |

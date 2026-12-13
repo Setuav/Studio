@@ -1,8 +1,10 @@
-"""Wing planform sizing and overall angles for the Lifting Surface Editor."""
+"""Whole-surface planform sizing and overall angles for the Lifting Surface Editor."""
 
 from __future__ import annotations
 
 from typing import Any
+
+from PySide6.QtWidgets import QVBoxLayout
 
 from setuav_studio.model.expression import get_expression, set_expression
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
@@ -24,10 +26,10 @@ _ANGLE_ROWS = {"sweep": "Sweep Angle", "dihedral": "Dihedral Angle", "twist": "T
 
 
 class PlanformSectionMixin(LiftingSurfaceEditorHost):
-    """The wing's planform drivers and its overall sweep, dihedral and twist.
+    """The whole surface's planform drivers and its overall sweep, dihedral and twist.
 
     The values are measured from the sections. A number typed into a driver or an angle
-    changes the sections at once; a formula is stored on the wing's planform and keeps
+    changes the sections at once; a formula is stored on the planform and keeps
     changing them whenever it evaluates to a new value.
     """
 
@@ -35,11 +37,9 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
     # UI Sections Creation
     # -------------------------------------------------------------------------
 
-    def _create_planform_section(self) -> None:
-        """The wing's symmetry, then its planform drivers (3-driver checkbox system)."""
-        layout = self._create_section("Planform", "ruler--alt")
-        self.symmetry_table = self._property_table([("mirror", "Symmetry / Mirror")])
-        layout.addWidget(self.symmetry_table)
+    def _create_planform_section(self, parent_layout: QVBoxLayout | None = None) -> None:
+        """Whole-surface planform drivers (3-driver checkbox system)."""
+        layout = self._create_section("Planform", "ruler--alt", parent_layout=parent_layout)
         self.planform_table = DriverPlanformTable(
             active_drivers=self._planform()["active_drivers"],
             on_driver_changed=self._on_planform_driver_changed,
@@ -48,40 +48,17 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
         )
         layout.addWidget(self.planform_table)
 
-    def _load_symmetry(self) -> None:
-        is_mirror = "true" if self._geometry().get("mirror") is True else "false"
-        self._set_property_combo(
-            self.symmetry_table,
-            "mirror",
-            is_mirror,
-            [("false", "Single"), ("true", "Bilateral")],
-            lambda val: self._update_mirror(val == "true"),
-        )
-
-    def _update_mirror(self, is_mirrored: bool) -> None:
-        if self._loading:
-            return
-
-        def change() -> None:
-            if is_mirrored:
-                self._geometry()["mirror"] = True
-            else:
-                self._geometry().pop("mirror", None)
-
-        self._edit_component("Toggle bilateral lifting surface mirror", change)
-        self._refresh_planform_table()
-
-    def _create_angles_section(self) -> None:
+    def _create_angles_section(self, parent_layout: QVBoxLayout | None = None) -> None:
         """Overall sweep, dihedral and twist with their reference chord locations."""
-        layout = self._create_section("Angles", "rotate")
+        layout = self._create_section("Angles", "rotate", parent_layout=parent_layout)
 
         self.angles_table = self._property_table(
             [
                 ("sweep", "Sweep Angle"),
-                ("sweep_loc", "Sweep Location"),
+                ("sweep_loc", "Sweep Reference"),
                 ("dihedral", "Dihedral Angle"),
                 ("twist", "Twist / Washout"),
-                ("twist_axis", "Twist Axis Location"),
+                ("twist_axis", "Twist Reference"),
             ]
         )
         layout.addWidget(self.angles_table)
@@ -124,7 +101,7 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
             else:
                 planform[key] = value
 
-        self._edit_layout(f"Change wing {key.replace('_', ' ')}", change)
+        self._edit_layout(f"Change lifting surface {key.replace('_', ' ')}", change)
         self._after_planform_edit()
 
     def _on_angle_changed(self, key: str, text: str) -> None:
@@ -149,7 +126,7 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
             else:
                 planform[key] = value
 
-        self._edit_layout(f"Change wing {key}", change)
+        self._edit_layout(f"Change lifting surface {key}", change)
         self._after_planform_edit()
 
     def _after_planform_edit(self) -> None:
@@ -166,8 +143,8 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
         def change(geometry: dict[str, Any]) -> None:
             geometry["sweep_location"] = sw_loc
 
-        self._edit_layout("Change wing sweep location", change)
-        self._refresh_planform_table()
+        self._edit_layout("Change lifting surface sweep location", change)
+        self._after_planform_edit()
 
     def _on_twist_loc_changed(self, twist_val_str: str) -> None:
         if self._loading:
@@ -177,7 +154,8 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
         def change(geometry: dict[str, Any]) -> None:
             geometry["twist_location"] = twist_loc
 
-        self._edit_layout("Change wing twist axis location", change)
+        self._edit_layout("Change lifting surface twist reference", change)
+        self._after_planform_edit()
 
     def _is_symmetric(self) -> bool:
         return self._geometry().get("mirror") is True

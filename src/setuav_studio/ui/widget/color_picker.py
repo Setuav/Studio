@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.style.carbon import TextRole
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import set_swatch_button
 from setuav_studio.ui.widget.color_popup import pick_color
@@ -146,7 +147,7 @@ class ColorPickerWidget(QWidget):
 
         self.prefix_label = QLabel("#", self)
         self.prefix_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        set_text_style(self.prefix_label, color="text-helper", bold=True, mono=True)
+        set_text_style(self.prefix_label, role=TextRole.CODE, color="text-helper")
         layout.addWidget(self.prefix_label)
 
         self.line_edit = FocusAwareLineEdit(self, enable_autocomplete=False)

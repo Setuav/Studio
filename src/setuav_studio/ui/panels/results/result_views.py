@@ -10,6 +10,7 @@ from setuav_studio.api.events import StudioEvents
 from setuav_studio.solver.results import PlotDefinition, SolverResult, TableDefinition
 
 from .chart_panel import AnalysisChartPanel
+from .result_group_view import ResultGroupView
 from .table_panel import AnalysisTablePanel
 
 if TYPE_CHECKING:
@@ -78,17 +79,103 @@ class ResultViews(QObject):
     def _on_view_closed(self, key: str, widget: QObject) -> None:
         if key in self._keys:
             self._keys.discard(key)
+            if isinstance(widget, ResultGroupView):
+                widget.clear()
             widget.deleteLater()
 
+    @staticmethod
+    def _result_label(result: SolverResult) -> str:
+        if result.config is not None and result.config.name:
+            return result.config.name
+        return result.name or result.id
+
+    @staticmethod
+    def _plot_table(result: SolverResult, plot: PlotDefinition) -> TableDefinition | None:
+        table = result.tables.get(plot.table_id)
+        if table is None and result.tables:
+            return next(iter(result.tables.values()))
+        return table
+
+    def _chart_panels(self, result_id: str, plot_id: str) -> list[AnalysisChartPanel]:
+        panels: list[AnalysisChartPanel] = []
+        standalone = self._area.view(f"plot:{result_id}:{plot_id}")
+        if isinstance(standalone, AnalysisChartPanel):
+            panels.append(standalone)
+        group = self._area.view(f"plots_group:{result_id}")
+        if isinstance(group, ResultGroupView):
+            pane = group.pane_widget(plot_id)
+            if isinstance(pane, AnalysisChartPanel):
+                panels.append(pane)
+        return panels
+
     def get_chart_panel(self, result_id: str, plot_id: str) -> AnalysisChartPanel | None:
-        """Return the active AnalysisChartPanel instance for a given plot if open."""
-        widget = self._area.view(f"plot:{result_id}:{plot_id}")
-        return widget if isinstance(widget, AnalysisChartPanel) else None
+        """Return an active AnalysisChartPanel for a given plot if open (standalone or grouped)."""
+        panels = self._chart_panels(result_id, plot_id)
+        return panels[0] if panels else None
+
+    def _sync_plots_group_view(self, key: str, result_id: str) -> None:
+        res = self._api.get_solver_result(result_id)
+        group = self._area.view(key)
+        if res is None or not res.plots or not isinstance(group, ResultGroupView):
+            self.close_view(key)
+            return
+        self._area.set_view_title(key, f"{self._result_label(res)} — Plots")
+        for plot_id in list(group.pane_ids()):
+            if plot_id not in res.plots:
+                group.remove_pane(plot_id)
+        for plot_id, plot in res.plots.items():
+            table = self._plot_table(res, plot)
+            if table is None:
+                continue
+            existing = group.pane_widget(plot_id)
+            if isinstance(existing, AnalysisChartPanel):
+                group.set_pane_title(plot_id, plot.title or plot.id)
+                existing._current_plot = plot
+                existing._current_table = table
+                existing.reload_plot()
+            else:
+                chart_panel = AnalysisChartPanel(
+                    self._api,
+                    auto_sync_selection=False,
+                    show_close_button=False,
+                    show_toolbar=False,
+                )
+                chart_panel.load_plot(plot, table, res)
+                group.add_pane(plot_id, plot.title or plot.id, chart_panel)
+
+    def _sync_tables_group_view(self, key: str, result_id: str) -> None:
+        res = self._api.get_solver_result(result_id)
+        group = self._area.view(key)
+        if res is None or not res.tables or not isinstance(group, ResultGroupView):
+            self.close_view(key)
+            return
+        self._area.set_view_title(key, f"{self._result_label(res)} — Tables")
+        for table_id in list(group.pane_ids()):
+            if table_id not in res.tables:
+                group.remove_pane(table_id)
+        for table_id, table in res.tables.items():
+            existing = group.pane_widget(table_id)
+            if isinstance(existing, AnalysisTablePanel):
+                group.set_pane_title(table_id, table.title or table.id)
+            else:
+                table_panel = AnalysisTablePanel(
+                    self._api,
+                    auto_sync_selection=False,
+                    show_close_button=False,
+                )
+                table_panel.load_table(table, res)
+                group.add_pane(table_id, table.title or table.id, table_panel)
 
     def _on_project_content_changed(self, _project: Any = None) -> None:
         """Close views of removed results, plots or tables and redraw the open plots."""
         for key in list(self._keys):
             kind, _, ids = key.partition(":")
+            if kind == "plots_group":
+                self._sync_plots_group_view(key, ids)
+                continue
+            if kind == "tables_group":
+                self._sync_tables_group_view(key, ids)
+                continue
             if kind == "table":
                 result_id, _, table_id = ids.partition(":")
                 res = self._api.get_solver_result(result_id)
@@ -116,19 +203,18 @@ class ResultViews(QObject):
         self,
         action: str,
         res: SolverResult | None,
-        chart: AnalysisChartPanel | None,
+        charts: list[AnalysisChartPanel],
         plot_id: str,
     ) -> None:
         if action == "reset_plot" and res:
             res.reset_plot(plot_id)
-        if chart and res and plot_id in res.plots:
-            plot = res.plots[plot_id]
-            table = res.tables.get(plot.table_id)
-            chart._current_plot = plot
-            if table is not None:
-                chart._current_table = table
-            chart.reload_plot()
-        elif chart:
+        for chart in charts:
+            if res and plot_id in res.plots:
+                plot = res.plots[plot_id]
+                table = res.tables.get(plot.table_id)
+                chart._current_plot = plot
+                if table is not None:
+                    chart._current_table = table
             chart.reload_plot()
 
     def _handle_export_png_action(
@@ -180,40 +266,66 @@ class ResultViews(QObject):
         plot_id = str(payload.get("plot_id", ""))
         action = str(payload.get("action", ""))
 
-        chart = self.get_chart_panel(result_id, plot_id)
+        charts = self._chart_panels(result_id, plot_id)
+        chart = charts[0] if charts else None
         res = self._api.get_solver_result(result_id)
 
         if action in ("reset_plot", "reset_view"):
-            self._handle_reset_action(action, res, chart, plot_id)
+            self._handle_reset_action(action, res, charts, plot_id)
         elif action == "export_png":
             self._handle_export_png_action(res, chart, result_id, plot_id)
         elif action == "export_csv":
             self._handle_export_csv_action(res, chart, plot_id)
 
     def _open_plots_group(self, result: SolverResult) -> None:
-        """Open all plots of a solver result, bringing the first forward."""
+        """Open all plots of a solver result inside one tab using the 2x3 progressive grid."""
         if not result.plots:
             self._api.show_status("No plots available for this analysis.", "info", 2000)
             return
-        first: str | None = None
-        for plot in result.plots.values():
-            table = result.tables.get(plot.table_id)
-            if table is None and result.tables:
-                table = next(iter(result.tables.values()))
-            if table:
-                self.show_plot(result, plot, table)
-                first = first or f"plot:{result.id}:{plot.id}"
-        if first is not None:
-            self._area.show_view(first)
+        key = f"plots_group:{result.id}"
+        if self._area.show_view(key):
+            return
+        group = ResultGroupView(layout_mode="grid")
+        for plot_id, plot in result.plots.items():
+            table = self._plot_table(result, plot)
+            if table is None:
+                continue
+            chart_panel = AnalysisChartPanel(
+                self._api,
+                auto_sync_selection=False,
+                show_close_button=False,
+                show_toolbar=False,
+            )
+            chart_panel.load_plot(plot, table, result)
+            group.add_pane(plot_id, plot.title or plot.id, chart_panel)
+        if not group.pane_ids():
+            group.deleteLater()
+            self._api.show_status("No plots available for this analysis.", "info", 2000)
+            return
+        group.emptied.connect(lambda: self.close_view(key))
+        self._keys.add(key)
+        self._area.add_view(key, f"{self._result_label(result)} — Plots", group)
 
     def _open_tables_group(self, result: SolverResult) -> None:
-        """Open all tables of a solver result, bringing the first forward."""
+        """Open all tables of a solver result stacked vertically inside one tab."""
         if not result.tables:
             self._api.show_status("No tables available for this analysis.", "info", 2000)
             return
-        for table in result.tables.values():
-            self.show_table(result, table)
-        self._area.show_view(f"table:{result.id}:{next(iter(result.tables))}")
+        key = f"tables_group:{result.id}"
+        if self._area.show_view(key):
+            return
+        group = ResultGroupView(layout_mode="vertical")
+        for table_id, table in result.tables.items():
+            table_panel = AnalysisTablePanel(
+                self._api,
+                auto_sync_selection=False,
+                show_close_button=False,
+            )
+            table_panel.load_table(table, result)
+            group.add_pane(table_id, table.title or table.id, table_panel)
+        group.emptied.connect(lambda: self.close_view(key))
+        self._keys.add(key)
+        self._area.add_view(key, f"{self._result_label(result)} — Tables", group)
 
     def _on_selection_changed(self, selection: Any | None) -> None:
         """Open the selected table or plot, or every one of a selected group."""

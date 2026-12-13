@@ -212,6 +212,13 @@ class TestComponentEditor(unittest.TestCase):
         api.set_selection(comp)
         tabs = panel._current_widget
         assert isinstance(tabs, QTabWidget)
+        self.assertEqual(
+            [tabs.tabToolTip(i) for i in range(tabs.count())],
+            ["Parameters", "Transform", "Envelope", "Mass"],
+        )
+        for i in range(tabs.count()):
+            self.assertEqual(tabs.tabText(i), "")
+            self.assertFalse(tabs.tabIcon(i).isNull())
 
         # Only the page in view is built; the Transform tab builds when shown.
         page = tabs.widget(1)

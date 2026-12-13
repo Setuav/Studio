@@ -380,7 +380,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
                     "setuav_studio.ui.shell.project_controller.QFileDialog.getSaveFileName",
                     return_value=(target_no_ext, "Setuav Archive (*.suav)"),
                 ),
-                patch("setuav_studio.ui.shell.project_controller.QMessageBox.critical") as crit,
+                patch("setuav_studio.ui.shell.project_controller.MessageDialog.critical") as crit,
             ):
                 saved = win.project_controller.save_project_as()
 

@@ -5,6 +5,8 @@ from PySide6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPalette, QPixma
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QLabel
 
+from setuav_studio.ui.style import carbon
+
 _ASSETS = Path(__file__).resolve().parent.parent.parent / "assets"
 # Each icon is ``<name>.svg`` in this folder; ``get_icon("<name>")`` finds it.
 _ICON_DIR = _ASSETS / "icons"
@@ -18,6 +20,24 @@ _APPLICATION_ICON = _ASSETS / "application" / "studio.png"
 
 _ICON_MAP = {
     # Logical names for Carbon icons; a name an SVG asset has is that asset.
+    # Shell & File / Edit / Tools / Status Bar
+    "file_new": "document--add",
+    "folder_open": "folder--open",
+    "project_folder": "folder--open",
+    "save": "save",
+    "save_as": "save--model",
+    "exit": "exit",
+    "undo": "undo",
+    "redo": "redo",
+    "settings": "settings",
+    "command_palette": "terminal",
+    "task_manager": "task",
+    "plugin_manager": "plug",
+    "log": "catalog",
+    # Severity / Problems (tinted dynamically via _SEMANTIC_ICON_TOKENS)
+    "error": "error--filled",
+    "warning": "warning--alt--filled",
+    "info": "information--filled",
     # Panels
     "project_explorer": "tree-view--alt",
     "properties": "settings--adjust",
@@ -49,6 +69,16 @@ _ICON_MAP = {
     "component_fuselage": "plane--private",
     "component_lifting_surface": "plane",
     "component_control_surface": "settings--adjust",
+}
+
+# Monochrome core assets in _ICON_DIR drawn in the active palette color like Carbon icons.
+_MONOCHROME_ASSETS = frozenset({"tab_mass"})
+
+# Logical Carbon icons tinted dynamically with Carbon semantic tokens at paint time.
+_SEMANTIC_ICON_TOKENS = {
+    "error": "support-error",
+    "warning": "support-warning",
+    "info": "support-info",
 }
 
 _LABEL_ICON_SOURCE = "setuavThemeIconSource"
@@ -95,11 +125,18 @@ def unregister_plugin_icons(plugin_id: str) -> None:
         _PLUGIN_ICON_MAP.pop(name, None)
 
 
-def _asset_icon(icon_source: str) -> QIcon | None:
+def _asset_icon(
+    icon_source: str,
+    *,
+    color: str | None = None,
+    color_disabled: str | None = None,
+) -> QIcon | None:
     if icon_source in _PLUGIN_ICON_MAP:
         return QIcon(str(_PLUGIN_ICON_MAP[icon_source]))
     icon_path = _ICON_DIR / f"{icon_source}.svg"
     if icon_path.is_file():
+        if icon_source in _MONOCHROME_ASSETS:
+            return QIcon(_ThemeIconEngine(icon_path, color=color, color_disabled=color_disabled))
         return QIcon(str(icon_path))
     return None
 
@@ -112,14 +149,16 @@ class _ThemeIconEngine(QIconEngine):
         path: Path,
         color: str | None = None,
         color_disabled: str | None = None,
+        color_token: str | None = None,
     ) -> None:
         super().__init__()
         self._path = path
         self._color = color
         self._color_disabled = color_disabled
+        self._color_token = color_token
 
     def clone(self) -> QIconEngine:
-        return _ThemeIconEngine(self._path, self._color, self._color_disabled)
+        return _ThemeIconEngine(self._path, self._color, self._color_disabled, self._color_token)
 
     def key(self) -> str:
         return "SetuavThemeIconEngine"
@@ -131,11 +170,13 @@ class _ThemeIconEngine(QIconEngine):
                 self._color_disabled
                 or palette.color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText)
             )
+        if self._color:
+            return QColor(self._color)
+        if self._color_token:
+            return carbon.color(self._color_token)
         if mode == QIcon.Mode.Selected:
             return palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.HighlightedText)
-        return QColor(
-            self._color or palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.ButtonText)
-        )
+        return palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.ButtonText)
 
     def pixmap(
         self,
@@ -183,16 +224,24 @@ def get_icon(
     ):
         return QIcon(str(icon_source))
 
-    asset_icon = _asset_icon(icon_source)
+    asset_icon = _asset_icon(icon_source, color=color, color_disabled=color_disabled)
     if asset_icon is not None:
         return asset_icon
     name = _ICON_MAP.get(icon_source, icon_source)
     path = _CARBON_DIR / f"{name}.svg"
     if not path.is_file():
         raise ValueError(f"Unknown icon {icon_source!r}")
+    color_token = _SEMANTIC_ICON_TOKENS.get(icon_source) if color is None else None
     # The engine reads the palette when it paints instead of storing a color
     # in the QIcon, so existing actions and buttons follow a theme change.
-    return QIcon(_ThemeIconEngine(path, color=color, color_disabled=color_disabled))
+    return QIcon(
+        _ThemeIconEngine(
+            path,
+            color=color,
+            color_disabled=color_disabled,
+            color_token=color_token,
+        )
+    )
 
 
 def set_label_icon(label: QLabel, icon_source: str, size: int = 14) -> None:
