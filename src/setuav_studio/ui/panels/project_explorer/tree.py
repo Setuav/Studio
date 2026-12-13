@@ -354,12 +354,23 @@ class ProjectExplorer(QTreeWidget):
         else:
             self.clearSelection()
 
+    def delete_selected(self) -> bool:
+        """Delete the currently selected tree item if one is selected."""
+        item = self.currentItem()
+        if item is None:
+            selected = self.selectedItems()
+            item = selected[0] if selected else None
+        if item is None:
+            return False
+        self._ops.delete_item(item)
+        return True
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if (
             event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace)
             and self.state() != QAbstractItemView.State.EditingState
         ):
-            self._ops.delete_item(self.currentItem())
+            self.delete_selected()
             event.accept()
             return
         super().keyPressEvent(event)

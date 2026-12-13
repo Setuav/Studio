@@ -56,13 +56,13 @@ class UnitDisplayTests(unittest.TestCase):
         def row(profile: dict) -> tuple[str, ...]:
             return section_list_row(0, {"position": {"x": 255.0}, "profile": profile})
 
-        self.assertEqual(section_list_headers()[2:], ["X [m]", "Width [m]", "Height [m]"])
+        self.assertEqual(section_list_headers()[2:], ["X", "Width", "Height"])
         self.assertEqual(
             row({"type": "super_ellipse", "width": 125.0, "height": 60.0, "n": 2.0}),
-            ("1", "Super Ellipse", "0.255", "0.125", "0.06"),
+            ("1", "Super Ellipse", "0.255 m", "0.125 m", "0.06 m"),
         )
-        self.assertEqual(row({"type": "circle", "diameter": 90.0})[3:], ("0.09", "0.09"))
-        self.assertEqual(row({"type": "point"})[1:], ("Point", "0.255", "—", "—"))
+        self.assertEqual(row({"type": "circle", "diameter": 90.0})[3:], ("0.09 m", "0.09 m"))
+        self.assertEqual(row({"type": "point"})[1:], ("Point", "0.255 m", "—", "—"))
         polygon = {
             "type": "polygon",
             "vertices": [
@@ -71,7 +71,7 @@ class UnitDisplayTests(unittest.TestCase):
                 {"y": 0.0, "z": 50.0, "radius": 0.0},
             ],
         }
-        self.assertEqual(row(polygon)[3:], ("0.08", "0.06"))
+        self.assertEqual(row(polygon)[3:], ("0.08 m", "0.06 m"))
 
     def test_fuselage_section_list(self) -> None:
         from plugins.geometry.editors.fuselage import FuselageEditor
@@ -89,7 +89,7 @@ class UnitDisplayTests(unittest.TestCase):
             for column in range(editor.sections_table.columnCount())
             if (item := editor.sections_table.item(1, column)) is not None
         ]
-        self.assertEqual(texts, ["2", "Ellipse", "0.255", "0.125", "0.06"])
+        self.assertEqual(texts, ["2", "Ellipse", "0.255 m", "0.125 m", "0.06 m"])
 
     def test_envelope_section_table(self) -> None:
         from setuav_studio.ui.editor.envelope import EnvelopeEditor
@@ -201,10 +201,10 @@ class UnitDisplayTests(unittest.TestCase):
             for column in range(fus_editor.sections_table.columnCount())
             if (item := fus_editor.sections_table.item(1, column)) is not None
         ]
-        self.assertIn("255.0", texts)
+        self.assertIn("255.0 mm", texts)
         header = fus_editor.sections_table.horizontalHeaderItem(2)
         assert header is not None
-        self.assertEqual(header.text(), "X [mm]")
+        self.assertEqual(header.text(), "X")
 
         # Destroying editors automatically unsubscribes all unit listeners.
         from PySide6.QtCore import QCoreApplication, QEvent

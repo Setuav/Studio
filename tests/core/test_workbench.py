@@ -99,6 +99,45 @@ class TestWorkbenchAndTools(unittest.TestCase):
                 self.assertLessEqual(left - right, 8)
             self.assertGreaterEqual(spans[-1][1], win.width() - 1)
 
+    def test_default_layout_shows_both_left_and_right_panels_on_fresh_or_upgraded_settings(
+        self,
+    ) -> None:
+        from PySide6.QtCore import QSettings
+
+        settings = QSettings()
+        old_version = settings.value("workbench_layout_version")
+        old_state = settings.value("main_window/state")
+
+        def _restore_settings() -> None:
+            if old_version is None:
+                settings.remove("workbench_layout_version")
+            else:
+                settings.setValue("workbench_layout_version", old_version)
+            if old_state is None:
+                settings.remove("main_window/state")
+            else:
+                settings.setValue("main_window/state", old_state)
+
+        self.addCleanup(_restore_settings)
+
+        settings.remove("workbench_layout_version")
+        settings.remove("main_window/state")
+
+        win = MainWindow(StudioAPI())
+        self.addCleanup(win.close)
+        win.resize(1400, 900)
+        win.show()
+        win.layout_manager.restore_dock_layout()
+        get_qapp().processEvents()
+
+        explorer = win.layout_manager.dock("studio:project-explorer")
+        properties = win.layout_manager.dock("studio:properties")
+        assert explorer is not None and properties is not None
+        self.assertTrue(explorer.isVisible())
+        self.assertTrue(properties.isVisible())
+        self.assertFalse(explorer.isFloating())
+        self.assertFalse(properties.isFloating())
+
     def test_the_3d_viewer_is_a_tab_of_the_view_area_with_no_result_panel(self) -> None:
         api = StudioAPI()
         win = MainWindow(api)

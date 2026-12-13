@@ -1337,3 +1337,38 @@ class TestStudioViewport(unittest.TestCase):
         line_env = line_obj.compute_envelope()
         assert line_env is not None
         self.assertEqual(line_env["offset_mm"], {"x": 70.0, "y": -30.0, "z": 20.0})
+
+    def test_light_theme_uses_dark_wireframe_and_prop_ring_edges(self) -> None:
+        from setuav_studio.ui.style import carbon
+        from setuav_studio.ui.viewport.constants import FACE_COLORED, FACE_MONOCHROME
+        from setuav_studio.ui.viewport.primitives_mesh import (
+            build_primitive_annotation_vertices,
+            build_primitive_wire_vertices,
+        )
+
+        previous = carbon.current_theme()
+        self.addCleanup(carbon.set_theme, previous)
+
+        box = [BoxPrimitive(center=(0.0, 0.0, 0.0), size=(10.0, 10.0, 10.0))]
+        ring = [
+            RingPrimitive(
+                center=(0.0, 0.0, 0.0),
+                normal=(1.0, 0.0, 0.0),
+                radius=20.0,
+                color=(1.0, 1.0, 1.0, 1.0),
+            )
+        ]
+
+        carbon.set_theme("g100")
+        dark_wire = build_primitive_wire_vertices(box, face_style=FACE_MONOCHROME)
+        dark_ring = build_primitive_annotation_vertices(ring, face_style=FACE_COLORED)
+        self.assertGreater(dark_wire[3], 0.7)
+        self.assertGreater(dark_ring[3], 0.9)
+
+        for light_theme in ("white", "g10"):
+            with self.subTest(theme=light_theme):
+                carbon.set_theme(light_theme)
+                light_wire = build_primitive_wire_vertices(box, face_style=FACE_MONOCHROME)
+                light_ring = build_primitive_annotation_vertices(ring, face_style=FACE_COLORED)
+                self.assertLess(light_wire[3], 0.4)
+                self.assertLess(light_ring[3], 0.4)

@@ -147,6 +147,30 @@ class ColorPopupTests(unittest.TestCase):
         self.assertEqual(cell.swatch_button.size().width(), cell.swatch_button.size().height())
         self.assertEqual(cell.swatch_button.height(), cell.height())
 
+    def test_appearance_color_controls_use_light_surface_in_light_themes(self) -> None:
+        from setuav_studio.ui.editor import TransformEditor
+
+        self.addCleanup(apply_theme, self.app, carbon.DEFAULT_THEME)
+        api = StudioAPI()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            project = create_project(Path(tmpdir) / "plane.suav")
+            project.data["components"] = [{"id": "wing", "name": "Wing", "color": "#EE5396"}]
+            api._host.set_project(project)
+            wing = project.get_component("wing")
+            assert wing is not None
+            editor = TransformEditor(api, wing)
+            self.addCleanup(editor.deleteLater)
+            self.assertTrue(editor.default_color_button.isFlat())
+
+            for theme in ("white", "g10"):
+                with self.subTest(theme=theme):
+                    apply_theme(self.app, theme)
+                    editor.color_button.resize(140, 24)
+                    image = editor.color_button.grab().toImage()
+                    # Pixel to the right of the swatch square and hex text must be light, not #393939.
+                    bg_pixel = image.pixelColor(image.width() - 6, image.height() // 2)
+                    self.assertGreater(bg_pixel.lightness(), 200)
+
 
 if __name__ == "__main__":
     unittest.main()

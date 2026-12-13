@@ -70,7 +70,8 @@ class WindowFrameTests(unittest.TestCase):
         self.assertEqual(hint, 0)
 
     def test_the_viewer_is_darker_than_the_panels_in_every_theme(self) -> None:
-        for theme, values in THEMES.items():
+        for theme in THEMES:
+            values = carbon.theme_tokens(theme)
             with self.subTest(theme=theme):
                 apply_theme(self.app, theme)
                 viewer = QColor(tokens()["viewer"]).lightness()

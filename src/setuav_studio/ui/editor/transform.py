@@ -189,6 +189,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         self.color_button.setToolTip("Choose the color the component is drawn in")
         self.color_button.clicked.connect(self._choose_color)
         self.default_color_button = QPushButton("Default", cell)
+        self.default_color_button.setFlat(True)
         set_native_button(self.default_color_button)
         self.default_color_button.setToolTip("Draw the component in the default gray")
         self.default_color_button.clicked.connect(self._reset_color)

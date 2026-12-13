@@ -67,7 +67,11 @@ class ToolbarManager:
         self.toolbar_contributions[contribution.id] = contribution
         if contribution.callback is not None:
             action = QAction(contribution.title, self._window)
-            action.triggered.connect(contribution.callback)
+            cb = contribution.callback
+            if contribution.checkable:
+                action.triggered.connect(cb)
+            else:
+                action.triggered.connect(lambda _checked=False, callback=cb: callback())
             self.toolbar_actions[contribution.id] = action
             self.owned_toolbar_actions.add(contribution.id)
         elif contribution.command is not None:

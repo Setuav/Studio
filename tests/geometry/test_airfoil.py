@@ -417,6 +417,80 @@ class AirfoilTests(unittest.TestCase):
                 )
                 self.assertEqual(api.current_section_selection, ("main-wing", 0, station))
 
+    def test_database_airfoil_lookup_and_editor_autocomplete(self) -> None:
+        from plugins.geometry.engine.airfoil import (
+            database_airfoil_names,
+            load_database_airfoil,
+            resolve_airfoil_input,
+        )
+
+        names = database_airfoil_names()
+        self.assertGreater(len(names), 1000)
+        self.assertIn("sd7037", {n.lower() for n in names})
+
+        sd7037 = load_database_airfoil("SD7037")
+        assert sd7037 is not None
+        self.assertEqual(sd7037["type"], "coordinates")
+        self.assertEqual(sd7037["name"].lower(), "sd7037")
+        self.assertGreater(len(sd7037["points"]), 20)
+        self.assertEqual(resolve_airfoil_input("NACA 2412"), "2412")
+        self.assertEqual(resolve_airfoil_input("sd7037"), sd7037)
+        with self.assertRaises(ValueError):
+            resolve_airfoil_input("not_a_real_airfoil_xyz")
+
+        api, editor, geometry = self._wing_editor()
+        cell = self._airfoil_cell(editor, 1)
+        self.assertIsNotNone(cell.line_edit.completer())
+        self._enter(cell, "sd7037")
+        stored = geometry["sections"][1]["tip"]["airfoil"]
+        self.assertIsInstance(stored, dict)
+        self.assertEqual(stored["type"], "coordinates")
+        self.assertEqual(stored["name"].lower(), "sd7037")
+        self.assertGreater(len(stored["points"]), 20)
+        api.undo()
+        self.assertNotEqual(geometry["sections"][1]["tip"]["airfoil"], stored)
+
+    def test_airfoil_popup_filters_previews_and_selects(self) -> None:
+        from plugins.geometry.editors.lifting_surface.airfoil_popup import AirfoilPopup
+        from plugins.geometry.engine.airfoil import load_database_airfoil
+
+        popup = AirfoilPopup("Clark-Y", "Select Airfoil")
+        self.addCleanup(popup.deleteLater)
+        self.assertGreater(popup._proxy_model.rowCount(), 1000)
+
+        popup.search_edit.setText("sd7037")
+        self.assertGreaterEqual(popup._proxy_model.rowCount(), 1)
+        self.assertIn("t/c", popup.preview_info.text())
+        self.assertTrue(popup.select_button.isEnabled())
+        popup.select_button.click()
+        chosen = popup.chosen()
+        self.assertIsInstance(chosen, dict)
+        assert isinstance(chosen, dict)
+        self.assertEqual(chosen["type"], "coordinates")
+        self.assertIn("sd7037", chosen["name"].lower())
+
+        # Arbitrary NACA codes work even when no database filename matches.
+        naca_popup = AirfoilPopup("", "Select Airfoil")
+        self.addCleanup(naca_popup.deleteLater)
+        naca_popup.search_edit.setText("2418")
+        self.assertTrue(naca_popup.select_button.isEnabled())
+        naca_popup.select_button.click()
+        self.assertEqual(naca_popup.chosen(), "2418")
+
+        # Lifting surface Select button applies the picked airfoil with undo support.
+        api, editor, geometry = self._wing_editor()
+        cell = self._airfoil_cell(editor, 1)
+        sd7037 = load_database_airfoil("sd7037")
+        assert sd7037 is not None
+        module = "plugins.geometry.editors.lifting_surface.sections_section"
+        with mock.patch(f"{module}.pick_airfoil", return_value=sd7037) as picker:
+            cell.select_button.click()
+        picker.assert_called_once()
+        self.assertEqual(geometry["sections"][1]["tip"]["airfoil"], sd7037)
+        self.assertEqual(cell.line_edit.text().lower(), "sd7037")
+        api.undo()
+        self.assertNotEqual(geometry["sections"][1]["tip"]["airfoil"], sd7037)
+
 
 if __name__ == "__main__":
     unittest.main()

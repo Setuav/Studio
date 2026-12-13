@@ -373,7 +373,7 @@ class AirframeCreationController:
             return
         surface = (
             self._lifting_surface_by_id(surface_id)
-            if surface_id is not None
+            if isinstance(surface_id, str)
             else self._selected_lifting_surface()
         )
         if surface is None:
@@ -448,7 +448,7 @@ class AirframeCreationController:
             return
         surface = (
             self._lifting_surface_by_id(surface_id)
-            if surface_id is not None
+            if isinstance(surface_id, str)
             else self._selected_lifting_surface()
         )
         if surface is None:
@@ -497,7 +497,7 @@ class AirframeCreationController:
             return
         surface = (
             self._lifting_surface_by_id(surface_id)
-            if surface_id is not None
+            if isinstance(surface_id, str)
             else self._selected_lifting_surface()
         )
         if surface is None:

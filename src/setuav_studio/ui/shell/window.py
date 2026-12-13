@@ -155,7 +155,7 @@ class MainWindow(QMainWindow):
 
         action = QAction(contribution.title, self)
         action.setCheckable(True)
-        action.setChecked(dock.isVisible())
+        action.setChecked(contribution.default_visible)
         action.toggled.connect(lambda checked, d=dock: d.setVisible(checked))
         action.toggled.connect(
             lambda _checked, pid=contribution.id: self.action_manager.update_panel_action_icon(pid)

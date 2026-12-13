@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal
 
-from PySide6.QtGui import QAction, QActionGroup
+from PySide6.QtGui import QAction, QActionGroup, QPalette
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -183,7 +183,7 @@ class StudioViewportHUD(QFrame):
 
     def update_theme_style(self) -> None:
         """Update icons and palette styles when the application theme changes."""
-        self.setPalette(self.palette())
+        self.setPalette(QPalette())
         self.solid_button.setIcon(get_icon("view_solid"))
         self.wire_button.setIcon(get_icon("view_wireframe"))
         self.colored_button.setIcon(get_icon("view_colored"))

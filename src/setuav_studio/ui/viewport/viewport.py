@@ -591,12 +591,50 @@ class StudioViewport(QWidget):
         )
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        """Handle keyboard shortcuts (e.g. 'F' to fit view)."""
+        """Handle keyboard shortcuts ('F' to fit view, Delete/Backspace to delete selection)."""
         if event.key() == Qt.Key.Key_F:
             self.fit_view()
             event.accept()
             return
+        if (
+            event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace)
+            and self._delete_selected_component()
+        ):
+            event.accept()
+            return
         super().keyPressEvent(event)
+
+    def _delete_selected_component(self) -> bool:
+        """Prompt and delete the currently selected component in the 3D scene."""
+        if self._api is None:
+            return False
+        project = self._api.project
+        if project is None:
+            return False
+        component_id = self._selected_component_id
+        if not component_id:
+            selection = self._api.current_selection
+            if (
+                isinstance(selection, dict)
+                and selection.get("kind") in (None, "component")
+                and isinstance(selection.get("id"), str)
+            ):
+                component_id = selection["id"]
+        if not component_id:
+            return False
+        component = project.get_component(component_id)
+        if component is None:
+            return False
+
+        from setuav_studio.ui.panels.project_explorer.operations import (
+            delete_component_with_confirmation,
+        )
+        from setuav_studio.ui.panels.project_explorer.tree import ProjectExplorer
+
+        window = self.window()
+        explorer = window.findChild(ProjectExplorer) if window is not None else None
+        delete_component_with_confirmation(self._api, component, self, tree=explorer)
+        return True
 
     # ------------------------------------------------------------------
     # Typed convenience helpers  (add_*)

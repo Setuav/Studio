@@ -322,3 +322,59 @@ def test_delete_analysis_config_and_undo_restores_results(tmp_path: Any) -> None
         assert project.get_solver_result("res-1") is not None
     finally:
         explorer.deleteLater()
+
+
+def test_delete_key_removes_selected_component_from_tree_and_viewport(tmp_path: Any) -> None:
+    from unittest.mock import patch
+
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeyEvent
+
+    from setuav_studio.project import create_project
+    from setuav_studio.ui.dialog.message import MessageDialog
+    from setuav_studio.ui.viewport import StudioViewport
+
+    app = get_qapp()
+    api = StudioAPI()
+    project = create_project(tmp_path / "delete_shortcut.suav")
+    project.data["components"] = [
+        {"id": "wing", "name": "Main Wing", "type": "org.setuav.core:lifting-surface"},
+        {"id": "boom", "name": "Tail Boom", "type": "org.setuav.core:boom"},
+    ]
+    api._host.set_project(project)
+
+    explorer = ProjectExplorer(api)
+    viewport = StudioViewport(api=api)
+    try:
+        with patch.object(
+            MessageDialog,
+            "question",
+            return_value=MessageDialog.StandardButton.Yes,
+        ):
+            # 1. Delete key in Project Explorer tree
+            api.set_selection(project.get_component("wing"))
+            app.processEvents()
+            event = QKeyEvent(
+                QKeyEvent.Type.KeyPress,
+                Qt.Key.Key_Delete,
+                Qt.KeyboardModifier.NoModifier,
+            )
+            explorer.keyPressEvent(event)
+            app.processEvents()
+            assert project.get_component("wing") is None
+            assert project.get_component("boom") is not None
+
+            # 2. Delete key in 3D Viewport
+            api.set_selection(project.get_component("boom"))
+            app.processEvents()
+            event = QKeyEvent(
+                QKeyEvent.Type.KeyPress,
+                Qt.Key.Key_Delete,
+                Qt.KeyboardModifier.NoModifier,
+            )
+            viewport.keyPressEvent(event)
+            app.processEvents()
+            assert project.get_component("boom") is None
+    finally:
+        explorer.deleteLater()
+        viewport.deleteLater()

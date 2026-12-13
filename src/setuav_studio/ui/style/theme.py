@@ -3,7 +3,7 @@ from typing import NamedTuple
 
 from PySide6.QtCore import QEvent, QObject
 from PySide6.QtGui import QColor, QFont, QPalette
-from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QToolTip, QWidget
 
 from setuav_studio.ui.style import carbon, carbon_tokens
 
@@ -267,6 +267,8 @@ def apply_theme(app: QApplication, theme: str | None = None) -> None:
     for class_name in ("QTableView", "QTreeView", "QListView"):
         app.setPalette(view_palette, class_name)  # type: ignore[arg-type]
     app.setPalette(carbon.menu_palette(palette), "QMenu")  # type: ignore[arg-type]
+    # QToolTip keeps its own static palette across theme switches unless updated explicitly.
+    QToolTip.setPalette(palette)
     # Set it even when it is unchanged: a new style makes Qt load the
     # platform's per-class fonts again (GNOME's Ubuntu Sans for item views,
     # headers and menus), and only setting the application font drops them.
