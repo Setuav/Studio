@@ -26,6 +26,7 @@ The **Segments** table has one row per segment.
 
 The buttons under the table add a segment after the selected one, duplicate,
 move up, move down, delete the selected segment, and open **Scale fuselage…**
+(also available via **Scale…** in the fuselage's right-click menu)
 to scale the whole fuselage's length, width, height, and corner radii. A new
 segment has two circular sections of 100 mm diameter at X = 0 and X = 100 mm.
 The last segment cannot be deleted.

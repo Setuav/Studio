@@ -81,6 +81,7 @@ nav:
       - Modeling:
           - Placement and Attachment: modeling/placement.md
           - Fuselage: modeling/fuselage.md
+          - Boom and Pod: modeling/boom-and-pod.md
           - Lifting Surface: modeling/lifting-surface.md
           - Control Surface: modeling/control-surface.md
           - Airfoils: modeling/airfoils.md

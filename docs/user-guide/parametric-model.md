@@ -17,7 +17,8 @@ The new constant is named `const_1` (then `const_2`, and so on), has the
 value `0`, and is selected so you can edit it in the Properties panel.
 
 Constants with a number as their value are listed in the **Constants** group.
-A constant whose value is a formula is listed in the **Equations** group.
+A constant whose value is a formula is listed in the **Equations** group
+(right-click **Equations** and choose **Add Equation…** to add one directly).
 Items with unsaved changes are shown in a highlight color.
 
 ### Constant properties
@@ -259,7 +260,7 @@ constraint.
 | **Expression** | A condition, such as `wing_aspect_ratio <= 10`. It uses the same names, operators, and functions as formulas. A leading `=` is optional. |
 | **Status** | The result: **Passed**, **Violated**, **Error** with the message, or **Disabled**. Read-only. |
 
-Right-click a constraint to **Toggle Enabled** or **Delete** it.
+Right-click a constraint to **Disable** / **Enable** or **Delete** it.
 
 ### How constraints are reported
 

@@ -72,9 +72,9 @@ Position and Rotation in the new frame.
   under **Lifting Surface** in the control surface's **General** section.
 - A mirrored lifting surface is mirrored across the XZ plane of the component
   it is attached to.
-- When a lifting surface is attached to a fuselage or body and its root does not
-  reach the surface or centerline, right-click the lifting surface and choose
-  **Add Root Extension** to bridge or blend the inboard gap.
+- When a lifting surface is attached to a fuselage, boom, or pod and its root
+  does not reach the surface or centerline, right-click the lifting surface and
+  choose **Add → Root Extension** to bridge or blend the inboard gap.
 
 ### Vehicle tree
 

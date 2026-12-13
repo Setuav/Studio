@@ -100,5 +100,5 @@ The button is enabled when a lifting surface is selected.
 | Hinge Sweep, Deflection Angle | 0° |
 | Symmetry Mode | Auto (By Type) |
 
-**Add Control Surface** in a lifting surface's right-click menu creates such
+**Add → Control Surface** in a lifting surface's right-click menu creates such
 an aileron, named **Control Surface**, **Control Surface 2**, and so on.

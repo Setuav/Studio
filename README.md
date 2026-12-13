@@ -20,8 +20,9 @@ Plugins extend every part of it.
 
 ## Features
 
-- Parametric fuselages, lifting surfaces and control surfaces, with NACA and
-  imported airfoils.
+- Parametric fuselages, booms, pods, lifting surfaces (with root extensions,
+  tip caps, and winglets), and control surfaces, with NACA and imported
+  airfoils.
 - Constants, formulas and constraints that drive any numeric field.
 - Aerodynamic sweeps and stability with AeroSandbox, electric propulsion with
   a motor and propeller catalog, and the flight-performance envelope.

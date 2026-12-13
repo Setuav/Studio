@@ -44,8 +44,9 @@ Propulsion → Component Database** browses the motor and propeller catalog.
 3. Click **Run Analysis** in the toolbar, or right-click the analysis and
    choose **Run Analysis**. The toolbar button runs the current analysis.
 
-The status bar reports the start, the end and any error. The Task Manager
-(**Ctrl+T**) lists running analyses and can cancel them.
+The status bar reports the start, the end, and any error, and shows an inline
+progress bar with a cancel button while an analysis runs. The Task Manager
+(**Ctrl+T**) lists all running and completed analyses and can cancel them.
 
 !!! note
     An analysis evaluates the model as it is when it starts. After you change
@@ -56,17 +57,20 @@ The status bar reports the start, the end and any error. The Task Manager
 A finished run adds **Tables** and **Plots** under the analysis. Results are
 saved with the project.
 
-- **Tables** list every computed point with its unit. **Export CSV** saves a
-  table.
-- **Plots** draw columns of a table. Each table or plot opens in its own tab
-  beside the 3D Viewer. Right-click **Plots** or **Tables** for **Open All
-  Plots** or **Open All Tables**, and for **Add Plot…**, which builds a plot
-  from any columns of the table.
+- **Tables** list every computed point with its unit. Clicking **Tables** (or
+  right-clicking and choosing **Open All Tables**) opens every table of the
+  analysis stacked vertically in one tab; clicking a single table opens it in
+  its own tab. **Export CSV** saves a table.
+- **Plots** draw columns of a table. Clicking **Plots** (or right-clicking and
+  choosing **Open All Plots**) opens all plots of the analysis together in one
+  tab as a 2×3 grid; clicking a single plot opens it in its own tab.
+  Right-click **Plots** for **Add Plot…**, which builds a plot from any columns
+  of a table.
 - The **Results Summary**, shown in the Properties panel when you select the
   analysis, lists the key values of the run, such as the maximum lift
   coefficient or the maximum range.
 
-![Alpha Sweep plots](../user-guide/images/analysis-plots.png)
+![Flight Performance plots](../user-guide/images/analysis-plots.png)
 
 ![Flight Performance envelope table](../user-guide/images/analysis-table.png)
 
