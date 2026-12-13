@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
 import numpy as onp
@@ -484,7 +485,78 @@ class AeroSandboxAnalysisMixin(AeroSandboxResultMixin):
         return AeroSandboxAnalysisMixin._solver(method, airplane, operating_point, settings).run()
 
     @staticmethod
+    def _subdivide_wing_proportionally(
+        wing: Any,
+        target_panels: int,
+        spacing_function: Any,
+    ) -> Any:
+        """Distribute ``target_panels`` across a wing's sections proportional to segment span.
+
+        AeroSandbox's ``subdivide_sections(ratio=N)`` puts ``N`` panels inside every
+        consecutive ``xsec`` interval, which collapses narrow fairing or control-surface
+        intervals into extreme-aspect-ratio panels. Pre-subdividing proportionally keeps
+        panel sizes balanced while respecting ``target_panels`` as the half-wing budget.
+        """
+        xsecs = list(wing.xsecs)
+        if target_panels <= 1 or len(xsecs) < 2:
+            return wing
+        lengths = [
+            float(onp.linalg.norm(onp.asarray(b.xyz_le) - onp.asarray(a.xyz_le)))
+            for a, b in pairwise(xsecs)
+        ]
+        total_length = sum(lengths)
+        if total_length <= 1e-9:
+            return wing
+
+        new_xsecs: list[Any] = []
+        for idx, (xsec_a, xsec_b) in enumerate(pairwise(xsecs)):
+            n_seg = max(1, round(target_panels * lengths[idx] / total_length))
+            if n_seg >= 2:
+                segment_xsecs = list(
+                    asb.Wing(xsecs=[xsec_a, xsec_b], symmetric=False)
+                    .subdivide_sections(ratio=n_seg, spacing_function=spacing_function)
+                    .xsecs
+                )
+            else:
+                segment_xsecs = [xsec_a, xsec_b]
+            new_xsecs.extend(segment_xsecs[1:] if idx > 0 else segment_xsecs)
+
+        return asb.Wing(
+            name=wing.name,
+            xsecs=new_xsecs,
+            symmetric=wing.symmetric,
+            analysis_specific_options=wing.analysis_specific_options,
+        )
+
+    @classmethod
+    def _prepare_spanwise_mesh(
+        cls,
+        airplane: Any,
+        span_res: int,
+        span_spacing: Any,
+    ) -> tuple[Any, int]:
+        """Return ``(airplane, solver_span_res)`` with proportional meshing for multi-section wings."""
+        if span_res <= 1 or not any(len(wing.xsecs) > 2 for wing in airplane.wings):
+            return airplane, span_res
+        meshed_wings = [
+            cls._subdivide_wing_proportionally(wing, span_res, span_spacing)
+            for wing in airplane.wings
+        ]
+        meshed_airplane = asb.Airplane(
+            name=airplane.name,
+            xyz_ref=airplane.xyz_ref,
+            wings=meshed_wings,
+            fuselages=airplane.fuselages,
+            s_ref=airplane.s_ref,
+            c_ref=airplane.c_ref,
+            b_ref=airplane.b_ref,
+            analysis_specific_options=airplane.analysis_specific_options,
+        )
+        return meshed_airplane, 1
+
+    @classmethod
     def _solver(
+        cls,
         method: AnalysisMethod,
         airplane: Any,
         operating_point: Any,
@@ -492,19 +564,25 @@ class AeroSandboxAnalysisMixin(AeroSandboxResultMixin):
     ) -> Any:
         """Build the AeroSandbox solver of ``method`` with the analysis' settings."""
         if method == AnalysisMethod.VLM:
+            meshed, span_res = cls._prepare_spanwise_mesh(
+                airplane, settings["span_res"], settings["span_spacing"]
+            )
             return asb.VortexLatticeMethod(
-                airplane=airplane,
+                airplane=meshed,
                 op_point=operating_point,
-                spanwise_resolution=settings["span_res"],
+                spanwise_resolution=span_res,
                 chordwise_resolution=settings["chord_res"],
                 spanwise_spacing_function=settings["span_spacing"],
                 chordwise_spacing_function=settings["chord_spacing"],
             )
         if method == AnalysisMethod.LIFTING_LINE:
+            meshed, span_res = cls._prepare_spanwise_mesh(
+                airplane, settings["span_res"], settings["span_spacing"]
+            )
             return asb.LiftingLine(
-                airplane=airplane,
+                airplane=meshed,
                 op_point=operating_point,
-                spanwise_resolution=settings["span_res"],
+                spanwise_resolution=span_res,
                 spanwise_spacing_function=settings["span_spacing"],
             )
         return asb.AeroBuildup(
