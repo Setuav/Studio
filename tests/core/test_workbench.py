@@ -202,18 +202,17 @@ class TestWorkbenchAndTools(unittest.TestCase):
         self.assertFalse(bar.isHidden())
         self.assertEqual(bar.maximum(), 10)
         self.assertEqual(bar.value(), 2)
-        step = win.status_manager.progress_step
-        self.assertEqual((step.text(), bar.percent_text()), ("Analyzing", "20%"))
-        self.assertFalse(step.isHidden())
-        # The step and the bar keep their widths whatever the step says.
-        width = bar.width()
-        api.report_progress(3, 10, "Meshing the fuselage integration and its many parts")
-        self.assertEqual((bar.width(), step.width()), (width, step.width()))
-        self.assertEqual(step.width(), step.minimumWidth())
+        self.assertEqual(bar.percent_text(), "20%")
+        # The step is listed in the Task Manager, not written in the status bar.
+        step_labels = [
+            label
+            for label in win.statusBar().findChildren(QLabel)
+            if label.isVisibleTo(win) and "Analyzing" in label.text()
+        ]
+        self.assertEqual(step_labels, [])
 
         api.report_progress(10, 10, "Analyzing")
         self.assertTrue(bar.isHidden())
-        self.assertTrue(step.isHidden())
 
     def test_status_bar_keeps_the_first_task_while_others_come_and_go(self) -> None:
         import threading
@@ -253,7 +252,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
         settle(lambda: short_task.progress is not None)
 
         # The later task's progress does not take the place of the first.
-        self.assertEqual(manager.progress_step.text(), "Meshing the wing")
+        self.assertEqual(manager.cancel_button.toolTip(), "Cancel Generate Parts")
         self.assertEqual(manager.progress_bar.percent_text(), "25%")
         self.assertFalse(manager.more_tasks_button.isHidden())
         self.assertEqual(manager.more_tasks_button.text(), "+1")
@@ -263,7 +262,8 @@ class TestWorkbenchAndTools(unittest.TestCase):
         settle(lambda: short_task.status not in ("pending", "running"))
         settle(lambda: manager.more_tasks_button.isHidden())
         self.assertFalse(manager.progress_bar.isHidden())
-        self.assertEqual(manager.progress_step.text(), "Meshing the wing")
+        self.assertEqual(manager.cancel_button.toolTip(), "Cancel Generate Parts")
+        self.assertEqual(manager.progress_bar.percent_text(), "25%")
         self.assertTrue(manager.more_tasks_button.isHidden())
 
         # The cancel button cancels the shown task; then nothing is shown.
