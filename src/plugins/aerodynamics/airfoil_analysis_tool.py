@@ -14,6 +14,7 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QCloseEvent, QColor, QPen
 from PySide6.QtWidgets import (
     QComboBox,
+    QCompleter,
     QDialog,
     QFileDialog,
     QFormLayout,
@@ -35,8 +36,10 @@ from PySide6.QtWidgets import (
 from plugins.geometry.engine.airfoil import (
     PRESET_AIRFOILS,
     airfoil_label,
+    database_airfoil_names,
     parse_airfoil_dat,
     preset_airfoil_spec,
+    resolve_airfoil_input,
 )
 from setuav_studio.api import StudioAPI
 from setuav_studio.ui.dialog.message import MessageDialog
@@ -233,6 +236,11 @@ class AirfoilAnalysisToolWindow(QDialog):
         self.airfoil_combo = QComboBox(profile_group)
         self.airfoil_combo.setEditable(True)
         self._populate_airfoils()
+        completer = QCompleter(list(database_airfoil_names()), self.airfoil_combo)
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchFlag.MatchContains)
+        completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self.airfoil_combo.setCompleter(completer)
         profile_form.addRow("Profile", self.airfoil_combo)
         self.import_button = QPushButton(" Import .dat", profile_group)
         set_native_button(self.import_button, "folder--open")
@@ -380,11 +388,10 @@ class AirfoilAnalysisToolWindow(QDialog):
             data = self.airfoil_combo.itemData(matched)
             if data is not None:
                 return deepcopy(data)
-        if text.upper().startswith("NACA"):
-            candidate = text[4:].strip()
-            if candidate.isdigit() and len(candidate) in (4, 5):
-                return candidate
-        return text
+        try:
+            return resolve_airfoil_input(text)
+        except ValueError:
+            return text
 
     def _run_analysis(self) -> None:
         if self._running:

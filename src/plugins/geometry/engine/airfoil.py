@@ -7,11 +7,12 @@ mapping.
 
 from __future__ import annotations
 
+import importlib.util
 import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -23,8 +24,10 @@ AIRFOILS_DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "airfoils"
 _MIN_AIRFOIL_POINTS = 3
 
 _NACA_CODE = re.compile(r"[0-9]{4}|[0-9]{5}")
+_NACA_TYPED = re.compile(r"(?:NACA\s*)?([0-9]{4}|[0-9]{5})", re.IGNORECASE)
 _NACA4_CODE = re.compile(r"[0-9]{4}")
 _NACA5_CODE = re.compile(r"[0-9]{5}")
+_AIRFOIL_KEY_STRIP = re.compile(r"[\s_\-]+")
 
 # The NACA 5-digit mean-line constants are tabulated for this design lift coefficient.
 _NACA5_TABULATED_DESIGN_CL = 0.3
@@ -614,3 +617,113 @@ def _normalized_coordinates(
     leading_edge = min(range(len(normalized)), key=lambda index: normalized[index][0])
     normalized[leading_edge] = (0.0, normalized[leading_edge][1])
     return tuple(normalized)
+
+
+def _normalize_airfoil_key(name: str) -> str:
+    return _AIRFOIL_KEY_STRIP.sub("", name.strip().lower())
+
+
+def _aerosandbox_airfoil_dir() -> Path | None:
+    """Locate AeroSandbox's bundled airfoil_database without importing AeroSandbox."""
+    spec = importlib.util.find_spec("aerosandbox")
+    if spec is None:
+        return None
+    locations = spec.submodule_search_locations
+    if locations:
+        candidate = Path(next(iter(locations))) / "geometry" / "airfoil" / "airfoil_database"
+        if candidate.is_dir():
+            return candidate
+    if spec.origin:
+        candidate = Path(spec.origin).parent / "geometry" / "airfoil" / "airfoil_database"
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+@cache
+def _database_airfoil_index() -> tuple[tuple[str, ...], dict[str, Path], dict[str, Path]]:
+    """Index bundled UIUC / AeroSandbox .dat airfoils lazily once per process."""
+    exact: dict[str, Path] = {}
+    normalized: dict[str, Path] = {}
+    names: list[str] = []
+    seen_lower: set[str] = set()
+
+    for preset_name in PRESET_AIRFOILS:
+        lower = preset_name.lower()
+        if lower not in seen_lower:
+            seen_lower.add(lower)
+            names.append(preset_name)
+
+    dirs: list[Path] = []
+    if AIRFOILS_DATA_DIR.is_dir():
+        dirs.append(AIRFOILS_DATA_DIR)
+    asb_dir = _aerosandbox_airfoil_dir()
+    if asb_dir is not None:
+        dirs.append(asb_dir)
+
+    for folder in dirs:
+        for path in sorted(folder.glob("*.dat"), key=lambda p: p.stem.lower()):
+            stem = path.stem
+            lower = stem.lower()
+            exact.setdefault(lower, path)
+            normalized.setdefault(_normalize_airfoil_key(stem), path)
+            if lower not in seen_lower:
+                seen_lower.add(lower)
+                names.append(stem)
+
+    return tuple(names), exact, normalized
+
+
+def database_airfoil_names() -> tuple[str, ...]:
+    """All built-in preset and bundled UIUC / AeroSandbox airfoil names."""
+    return _database_airfoil_index()[0]
+
+
+def load_database_airfoil(name: str) -> dict[str, Any] | None:
+    """Load a bundled database .dat airfoil by name (case- and separator-insensitive)."""
+    cleaned = name.strip()
+    if not cleaned:
+        return None
+    _, exact, normalized = _database_airfoil_index()
+    path = exact.get(cleaned.lower()) or normalized.get(_normalize_airfoil_key(cleaned))
+    if path is None:
+        return None
+    _header_name, points = parse_airfoil_dat(path.read_text(encoding="utf-8", errors="replace"))
+    return {
+        "type": "coordinates",
+        "name": path.stem,
+        "points": [list(point) for point in points],
+    }
+
+
+def resolve_airfoil_input(text: str) -> str | dict[str, Any]:
+    """Resolve typed airfoil text to a canonical NACA code or coordinates spec.
+
+    Accepts 4- or 5-digit NACA codes (``2412``, ``NACA 2412``), built-in preset
+    names (``Clark Y``), and any airfoil name in the bundled UIUC / AeroSandbox
+    ``.dat`` database (``sd7037``, ``mh32``, ``ag24``, ``s1223``).
+    """
+    typed = text.strip()
+    if not typed:
+        raise ValueError("Airfoil name cannot be empty")
+
+    naca_match = _NACA_TYPED.fullmatch(typed)
+    if naca_match is not None:
+        code = naca_match.group(1)
+        sample_airfoil_points(code)
+        return code
+
+    lower = typed.lower()
+    norm = _normalize_airfoil_key(typed)
+    for preset_name in PRESET_AIRFOILS:
+        if preset_name.lower() == lower or _normalize_airfoil_key(preset_name) == norm:
+            return preset_airfoil_spec(preset_name)
+
+    loaded = load_database_airfoil(typed)
+    if loaded is not None:
+        return loaded
+
+    raise ValueError(
+        f"Unknown airfoil {typed!r}: enter a NACA 4- or 5-digit code (e.g. 2412) "
+        "or a database airfoil name (e.g. clarky, sd7037, mh32)"
+    )

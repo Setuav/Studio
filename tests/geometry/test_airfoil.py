@@ -417,6 +417,39 @@ class AirfoilTests(unittest.TestCase):
                 )
                 self.assertEqual(api.current_section_selection, ("main-wing", 0, station))
 
+    def test_database_airfoil_lookup_and_editor_autocomplete(self) -> None:
+        from plugins.geometry.engine.airfoil import (
+            database_airfoil_names,
+            load_database_airfoil,
+            resolve_airfoil_input,
+        )
+
+        names = database_airfoil_names()
+        self.assertGreater(len(names), 1000)
+        self.assertIn("sd7037", {n.lower() for n in names})
+
+        sd7037 = load_database_airfoil("SD7037")
+        assert sd7037 is not None
+        self.assertEqual(sd7037["type"], "coordinates")
+        self.assertEqual(sd7037["name"].lower(), "sd7037")
+        self.assertGreater(len(sd7037["points"]), 20)
+        self.assertEqual(resolve_airfoil_input("NACA 2412"), "2412")
+        self.assertEqual(resolve_airfoil_input("sd7037"), sd7037)
+        with self.assertRaises(ValueError):
+            resolve_airfoil_input("not_a_real_airfoil_xyz")
+
+        api, editor, geometry = self._wing_editor()
+        cell = self._airfoil_cell(editor, 1)
+        self.assertIsNotNone(cell.line_edit.completer())
+        self._enter(cell, "sd7037")
+        stored = geometry["sections"][1]["tip"]["airfoil"]
+        self.assertIsInstance(stored, dict)
+        self.assertEqual(stored["type"], "coordinates")
+        self.assertEqual(stored["name"].lower(), "sd7037")
+        self.assertGreater(len(stored["points"]), 20)
+        api.undo()
+        self.assertNotEqual(geometry["sections"][1]["tip"]["airfoil"], stored)
+
 
 if __name__ == "__main__":
     unittest.main()

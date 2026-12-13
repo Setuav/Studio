@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import weakref
 from collections.abc import Callable
 from copy import deepcopy
@@ -12,6 +11,7 @@ from typing import Any
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCompleter,
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
@@ -30,7 +30,11 @@ from setuav_studio.ui.widget.button import set_native_button
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 
-from ...engine.airfoil import parse_airfoil_dat, sample_airfoil_points
+from ...engine.airfoil import (
+    database_airfoil_names,
+    parse_airfoil_dat,
+    resolve_airfoil_input,
+)
 from ...engine.lifting_surface_layout import (
     SECTION_DEPENDENT_GROUPS,
     SECTION_PARAM_KEYS,
@@ -56,9 +60,10 @@ WHOLE_SURFACE_LABEL = "Whole Surface"
 # The selected section's angle rows: key and label.
 _SECTION_ANGLES = {"sweep": "Sweep", "dihedral": "Dihedral", "twist": "Twist"}
 
-# A typed NACA code: "2412", "NACA 2412" or "naca23012".
-_NACA_INPUT = re.compile(r"(?:naca\s*)?([0-9]{4,5})", re.IGNORECASE)
-_AIRFOIL_TOOLTIP = "Type a NACA 4- or 5-digit code (e.g. 2412) or load a .dat file"
+_AIRFOIL_TOOLTIP = (
+    "Type a NACA 4- or 5-digit code (e.g. 2412), a database airfoil name "
+    "(e.g. sd7037, clarky, mh32), or load a .dat file"
+)
 
 
 # Value range of each airfoil shaping field, as its cell shows it.
@@ -85,6 +90,12 @@ class _AirfoilCell(QWidget):
 
         self.line_edit = QLineEdit(self)
         self.line_edit.setToolTip(_AIRFOIL_TOOLTIP)
+        completer = QCompleter(list(database_airfoil_names()), self.line_edit)
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchFlag.MatchContains)
+        completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        completer.activated.connect(lambda text: self.code_entered.emit(text))
+        self.line_edit.setCompleter(completer)
         self.line_edit.installEventFilter(self)
         self.line_edit.editingFinished.connect(
             lambda: self.code_entered.emit(self.line_edit.text())
@@ -575,7 +586,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         self._refresh_sections(idx)
 
     def _on_airfoil_code_entered(self, row: int, text: str) -> None:
-        """Store the NACA code typed into an airfoil cell."""
+        """Store a NACA code or bundled database airfoil typed into an airfoil cell."""
         idx = self._section_index
         if self._loading or not (0 <= idx < len(self._get_sections())):
             return
@@ -586,23 +597,18 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         if typed == self._format_airfoil_label(current):
             cell.clear_error()
             return
-        match = _NACA_INPUT.fullmatch(typed)
         try:
-            if match is None:
-                raise ValueError(f"{typed!r} is not a NACA 4- or 5-digit code such as 2412")
-            code = match.group(1)
-            # The code must name an airfoil the engine can build.
-            sample_airfoil_points(code)
+            spec = resolve_airfoil_input(typed)
         except ValueError as exc:
             station = "root" if key.startswith("root_") else "tip"
             msg = f"Invalid section {idx + 1} {station} airfoil: {exc}"
             cell.set_error(msg)
             self._api.show_status(msg, "error")
             return
-        if code == current:
+        if spec == current:
             cell.set_airfoil(self._format_airfoil_label(current))
             return
-        self._set_section_airfoil(row, code)
+        self._set_section_airfoil(row, spec)
 
     def _load_airfoil_dat(self, row: int) -> None:
         """Load an airfoil cell's airfoil from a .dat coordinates file."""
