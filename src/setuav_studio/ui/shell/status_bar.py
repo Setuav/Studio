@@ -29,7 +29,6 @@ if TYPE_CHECKING:
     from setuav_studio.ui.shell.window import MainWindow
 
 # The task step before the progress bar, and the bar with its percentage.
-PROGRESS_STEP_WIDTH = 200
 PROGRESS_BAR_WIDTH = 140
 
 
@@ -195,12 +194,6 @@ class StatusBarManager:
         # 2. Right side permanent widgets: Progress, Cancel, Command Palette, Tasks, and Log rightmost
         # The task's current step, then Carbon's inline progress bar with its
         # percentage; both keep their width as the step and value change.
-        self.progress_step = ElidedStatusLabel(self._window)
-        self.progress_step.setObjectName("studioStatusProgressStep")
-        self.progress_step.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.progress_step.setFixedWidth(PROGRESS_STEP_WIDTH)
-        self.progress_step.hide()
-        status_bar.addPermanentWidget(self.progress_step)
         self.progress_bar = ProgressBar(inline=True, size="small", parent=self._window)
         self.progress_bar.setObjectName("studioStatusProgress")
         self.progress_bar.setFixedWidth(PROGRESS_BAR_WIDTH)
@@ -304,16 +297,13 @@ class StatusBarManager:
             )
         self._shown_task_id = shown.id
         progress = shown.progress
+        # The step is listed in the Task Manager; the status bar shows only the bar.
         if progress is not None and progress.total > 0:
             self.progress_bar.setRange(0, progress.total)
             self.progress_bar.setValue(progress.current)
-            step = progress.message or shown.name
         else:
             self.progress_bar.setRange(0, 0)
-            step = shown.name
         self.progress_bar.show()
-        self.progress_step.setText(step)
-        self.progress_step.show()
         more = len(running) - 1
         self.more_tasks_button.setText(f"+{more}")
         self.more_tasks_button.setToolTip(
@@ -342,18 +332,16 @@ class StatusBarManager:
             self._status_timer.start(timeout_ms)
 
     def show_progress(self, completed: int, total: int, label: str = "") -> None:
+        """Show ``completed`` of ``total`` on the bar; ``label`` is not shown here."""
         if total <= 0 or completed >= total:
             self._hide_progress()
             return
         self.progress_bar.setRange(0, total)
         self.progress_bar.setValue(completed)
         self.progress_bar.show()
-        self.progress_step.setText(label)
-        self.progress_step.setVisible(bool(label))
 
     def _hide_progress(self) -> None:
         self.progress_bar.hide()
-        self.progress_step.hide()
 
     def clear_status_message(self) -> None:
         self._status_timer.stop()
