@@ -21,8 +21,28 @@ SECTION_RING: Point3D = (0.0, 0.85, 1.0)
 
 _LONGITUDINAL_LINES = 12
 _WIRE_GREY: Point3D = (0.82, 0.82, 0.82)
+_WIRE_GREY_LIGHT: Point3D = (0.24, 0.26, 0.30)
 _SOLID_GREY: Point3D = (0.44, 0.44, 0.44)
 FEATURE_EDGE_COLOR: Point3D = (0.22, 0.24, 0.28)
+
+
+def theme_wire_grey() -> Point3D:
+    """Monochrome wireframe color with clear contrast against the active theme's viewer."""
+    from setuav_studio.ui.style import carbon
+
+    return _WIRE_GREY_LIGHT if carbon.is_light_theme() else _WIRE_GREY
+
+
+def theme_annotation_color(raw: Sequence[float]) -> Point3D:
+    """Adapt neutral near-white annotation lines (e.g. propeller disc) for light themes."""
+    from setuav_studio.ui.style import carbon
+
+    r, g, b = float(raw[0]), float(raw[1]), float(raw[2])
+    if carbon.is_light_theme() and min(r, g, b) >= 0.88 and (max(r, g, b) - min(r, g, b)) <= 0.12:
+        return FEATURE_EDGE_COLOR
+    return (r, g, b)
+
+
 _MIN_STATIONS = 1
 _MAX_STATIONS = 64
 _CREASE_COS = math.cos(math.radians(38.0))

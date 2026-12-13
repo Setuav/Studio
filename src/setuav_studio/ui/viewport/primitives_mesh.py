@@ -13,7 +13,6 @@ from .constants import (
 )
 from .loft_mesh import (
     _SOLID_GREY,
-    _WIRE_GREY,
     FEATURE_EDGE_COLOR,
     SELECTED_WIRE,
     _add_line,
@@ -25,6 +24,8 @@ from .loft_mesh import (
     _append_ring,
     _cap_loop,
     tessellated_loops,
+    theme_annotation_color,
+    theme_wire_grey,
 )
 from .primitives import (
     BoxPrimitive,
@@ -183,8 +184,9 @@ def build_primitive_wire_vertices(  # noqa: C901
     object_id: str = "",
 ) -> list[float]:
     vertices: list[float] = []
+    wire_grey = theme_wire_grey()
     for prim in primitives:
-        color = FEATURE_EDGE_COLOR if face_style in (FACE_COLORED, FACE_TRANSPARENT) else _WIRE_GREY
+        color = FEATURE_EDGE_COLOR if face_style in (FACE_COLORED, FACE_TRANSPARENT) else wire_grey
 
         if isinstance(prim, BoxPrimitive):
             if not prim.wireframe:
@@ -321,9 +323,14 @@ def build_primitive_annotation_vertices(
 ) -> list[float]:
     """Build vertices for line-based annotation primitives (rings, lines)."""
     vertices: list[float] = []
+    wire_grey = theme_wire_grey()
     for prim in primitives:
         raw_color = prim.color
-        color = raw_color[:3] if face_style in (FACE_COLORED, FACE_TRANSPARENT) else _WIRE_GREY
+        color = (
+            theme_annotation_color(raw_color)
+            if face_style in (FACE_COLORED, FACE_TRANSPARENT)
+            else wire_grey
+        )
 
         if isinstance(prim, RingPrimitive):
             cx, cy, cz = prim.center
