@@ -1688,6 +1688,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             root_chord_scale=0.9,
             tip_chord_scale=0.4,
             tip_thickness_scale=0.65,
+            tip_cap="round",
+            tip_cap_length=8.0,
         )
         wing_comp = self._winglet_wing()
         wl_comp = self._winglet_component(winglet)
@@ -1711,12 +1713,14 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         )
         displayed: dict[str, Any] = {
             key: cell_widget(all_rows[key][0], all_rows[key][1], 1, ExpressionPropertyCell).value()
-            for key in winglet_keys - {"match_wing_tangent"}
+            for key in winglet_keys - {"match_wing_tangent", "tip_cap"}
         }
         mt_tbl, mt_row = all_rows["match_wing_tangent"]
         displayed["match_wing_tangent"] = (
             cell_widget(mt_tbl, mt_row, 1, QComboBox).currentData() == "true"
         )
+        tc_tbl, tc_row = all_rows["tip_cap"]
+        displayed["tip_cap"] = str(cell_widget(tc_tbl, tc_row, 1, QComboBox).currentData())
         shown = WingletParameters(**displayed)
         self.assertEqual(shown, winglet_parameters(wl_comp["parameters"]["geometry"]))
 
@@ -1958,6 +1962,34 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Unknown tip cap type 'bevel'"):
             build_lifting_surface_geometry(wing, tip_cap=_tip_cap("main-wing", {"type": "bevel"}))
+
+        # Backwards compatibility: older winglet geometries without tip_cap keys still load
+        legacy = {k: v for k, v in winglet.items() if k not in ("tip_cap", "tip_cap_length")}
+        parsed_legacy = winglet_parameters(legacy)
+        self.assertEqual(parsed_legacy.tip_cap, "none")
+        self.assertEqual(parsed_legacy.tip_cap_length, 0.0)
+
+        with self.assertRaisesRegex(ValueError, "'tip_cap' must be one of"):
+            winglet_parameters({**winglet, "tip_cap": "flat"})
+
+    def test_winglet_tip_cap_extends_loft_sections(self) -> None:
+        wing = self._winglet_wing()
+        tip_profile = wing["parameters"]["geometry"]["profiles"][-1]
+        base = self._winglet_loft(tip_profile, WINGLET_DEFAULTS)
+        rounded = self._winglet_loft(
+            tip_profile, replace(WINGLET_DEFAULTS, tip_cap="round", tip_cap_length=12.0)
+        )
+        sharp = self._winglet_loft(
+            tip_profile, replace(WINGLET_DEFAULTS, tip_cap="sharp", tip_cap_length=12.0)
+        )
+        assert base is not None and rounded is not None and sharp is not None
+        self.assertEqual(len(rounded.sections), len(base.sections) + 6)
+        self.assertEqual(len(sharp.sections), len(base.sections) + 6)
+        base_max_z = max(pt[2] for sec in base.sections for pt in sec.points)
+        round_max_z = max(pt[2] for sec in rounded.sections for pt in sec.points)
+        sharp_max_z = max(pt[2] for sec in sharp.sections for pt in sec.points)
+        self.assertGreater(round_max_z, base_max_z + 8.0)
+        self.assertGreater(sharp_max_z, base_max_z + 8.0)
 
     def test_tip_cap_editor_refreshes_on_undo_redo(self) -> None:
         from plugins.geometry.editors.tip_cap import TipCapEditor

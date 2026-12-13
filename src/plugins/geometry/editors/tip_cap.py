@@ -291,6 +291,31 @@ _CHORD_FIELDS: tuple[ParameterField, ...] = (
     ),
 )
 
+_WINGLET_TIP_CAP_OPTIONS = (
+    ("none", "None"),
+    ("round", "Round"),
+    ("sharp", "Sharp"),
+)
+
+_WINGLET_TIP_CAP_STYLE_FIELD = ParameterField(
+    key="tip_cap",
+    label="Tip Cap",
+    field_type=str,
+    default=WINGLET_DEFAULTS.tip_cap,
+    options=_WINGLET_TIP_CAP_OPTIONS,
+)
+
+_WINGLET_TIP_CAP_LENGTH_FIELD = ParameterField(
+    key="tip_cap_length",
+    label="Cap Length",
+    quantity="length",
+    default=WINGLET_DEFAULTS.tip_cap_length,
+    min_value=0.0,
+    max_value=500.0,
+    step=1.0,
+    decimals=1,
+)
+
 
 class TipCapEditor(PropertyTableMixin, QWidget):
     """Property editor for a lifting-surface Tip Cap subpart.
@@ -359,6 +384,7 @@ class TipCapEditor(PropertyTableMixin, QWidget):
             self.te_table,
             self.cant_toe_table,
             self.chord_table,
+            self.winglet_tip_cap_table,
         )
 
     def _on_project_content_changed(self) -> None:
@@ -429,6 +455,15 @@ class TipCapEditor(PropertyTableMixin, QWidget):
         chord_layout = self._create_section("Scaling", "arrows--horizontal")
         self.chord_table = self._property_table([(f.key, f.label) for f in _CHORD_FIELDS])
         chord_layout.addWidget(self.chord_table)
+
+        wl_cap_layout = self._create_section("Winglet Tip Cap")
+        self.winglet_tip_cap_table = self._property_table(
+            [
+                (_WINGLET_TIP_CAP_STYLE_FIELD.key, _WINGLET_TIP_CAP_STYLE_FIELD.label),
+                (_WINGLET_TIP_CAP_LENGTH_FIELD.key, _WINGLET_TIP_CAP_LENGTH_FIELD.label),
+            ]
+        )
+        wl_cap_layout.addWidget(self.winglet_tip_cap_table)
 
     def _geometry(self) -> dict[str, Any]:
         params = self._component.setdefault("parameters", {})
@@ -502,7 +537,14 @@ class TipCapEditor(PropertyTableMixin, QWidget):
             return
         is_winglet = shape == "winglet"
         self._sections["Cap"].setVisible(not is_winglet)
-        for title in ("Geometry", "Leading Edge", "Trailing Edge", "Orientation", "Scaling"):
+        for title in (
+            "Geometry",
+            "Leading Edge",
+            "Trailing Edge",
+            "Orientation",
+            "Scaling",
+            "Winglet Tip Cap",
+        ):
             self._sections[title].setVisible(is_winglet)
         if not is_winglet:
             was_loading = self._loading
@@ -540,6 +582,17 @@ class TipCapEditor(PropertyTableMixin, QWidget):
             else (_TE_ROOT_FIELD, *_TE_COMMON_FIELDS)
         )
 
+        wl_cap_fields = (
+            (_WINGLET_TIP_CAP_STYLE_FIELD,)
+            if winglet.tip_cap == "none"
+            else (_WINGLET_TIP_CAP_STYLE_FIELD, _WINGLET_TIP_CAP_LENGTH_FIELD)
+        )
+        wl_cap_view: dict[str, Any] = {
+            **geom,
+            "tip_cap": winglet.tip_cap,
+            "tip_cap_length": winglet.tip_cap_length,
+        }
+
         was_loading = self._loading
         self._loading = True
         try:
@@ -575,6 +628,13 @@ class TipCapEditor(PropertyTableMixin, QWidget):
                 self.chord_table,
                 geom,
                 _CHORD_FIELDS,
+                on_changed=self._on_parameter_changed,
+                api=self._api,
+            )
+            self.bind_parametric_properties(
+                self.winglet_tip_cap_table,
+                wl_cap_view,
+                wl_cap_fields,
                 on_changed=self._on_parameter_changed,
                 api=self._api,
             )
@@ -648,6 +708,17 @@ class TipCapEditor(PropertyTableMixin, QWidget):
             self._on_match_wing_tangent_changed(str(value))
             return
         geom = self._geometry()
+        if key == "tip_cap":
+            style = str(value)
+
+            def change_cap() -> None:
+                geom["tip_cap"] = style
+                if "tip_cap_length" not in geom:
+                    geom["tip_cap_length"] = WINGLET_DEFAULTS.tip_cap_length
+
+            self._edit_component(f"Set winglet tip cap to {style}", change_cap)
+            self._load_properties()
+            return
 
         def change() -> None:
             geom[key] = float(value)
