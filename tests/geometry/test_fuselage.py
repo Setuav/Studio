@@ -388,8 +388,8 @@ class FuselageGeometryTests(unittest.TestCase):
         cell_widget(editor.section_properties_table, 1, 1, ExpressionPropertyCell).setValue(140.0)
         profile = comp["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"]
         self.assertAlmostEqual(profile["width"], 140.0)
-        self.assertEqual(table_item(editor.sections_table, 0, 3).text(), "140.0")
-        self.assertEqual(table_item(editor.sections_table, 0, 4).text(), "100.0")
+        self.assertEqual(table_item(editor.sections_table, 0, 3).text(), "140.0 mm")
+        self.assertEqual(table_item(editor.sections_table, 0, 4).text(), "100.0 mm")
 
         # Transform edit through the spinbox -> position committed
         cell_widget(editor.transform_table, 0, 0, ExpressionPropertyCell).setValue(25.0)

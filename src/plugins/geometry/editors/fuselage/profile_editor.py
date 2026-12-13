@@ -84,11 +84,8 @@ def profile_width_height(profile: dict[str, Any]) -> tuple[float, float] | None:
 
 
 def section_list_headers() -> list[str]:
-    """The headers of a fuselage or pod sections list, lengths in the display unit."""
-    from setuav_studio.units import get_unit_manager
-
-    unit = get_unit_manager().get_unit_symbol("length")
-    return ["#", "Profile", f"X [{unit}]", f"Width [{unit}]", f"Height [{unit}]"]
+    """The headers of a fuselage or pod sections list."""
+    return ["#", "Profile", "X", "Width", "Height"]
 
 
 def section_list_row(index: int, section: dict[str, Any]) -> tuple[str, ...]:
@@ -101,12 +98,12 @@ def section_list_row(index: int, section: dict[str, Any]) -> tuple[str, ...]:
     width, height = (
         ("—", "—")
         if size is None
-        else (um.format_number(size[0], "length", 1), um.format_number(size[1], "length", 1))
+        else (um.format_value(size[0], "length", 1), um.format_value(size[1], "length", 1))
     )
     return (
         str(index + 1),
         profile_type_label(profile["type"]),
-        um.format_number(float(section["position"]["x"]), "length", 1),
+        um.format_value(float(section["position"]["x"]), "length", 1),
         width,
         height,
     )

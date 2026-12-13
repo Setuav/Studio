@@ -266,19 +266,16 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
             um = get_unit_manager()
             geometry = self._geometry()
             sections = self._get_sections()
-            unit = um.get_unit_symbol("length")
-            self.sections_table.setHorizontalHeaderLabels(
-                ["Item", f"Span [{unit}]", f"Root [{unit}]", f"Tip [{unit}]"]
-            )
+            self.sections_table.setHorizontalHeaderLabels(["Item", "Span", "Root", "Tip"])
             whole = layout_planform(
                 geometry, symmetric=self._is_symmetric(), y_offset=self._y_offset()
             )
             rows: list[tuple[str, str, str, str]] = [
                 (
                     WHOLE_SURFACE_LABEL,
-                    um.format_number(whole["span"], "mm", 1),
-                    um.format_number(whole["root_chord"], "mm", 1),
-                    um.format_number(whole["tip_chord"], "mm", 1),
+                    um.format_value(whole["span"], "mm", 1),
+                    um.format_value(whole["root_chord"], "mm", 1),
+                    um.format_value(whole["tip_chord"], "mm", 1),
                 )
             ]
             for idx, section in enumerate(sections):
@@ -286,9 +283,9 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
                 rows.append(
                     (
                         f"Section {idx + 1}",
-                        um.format_number(float(section["span"]), "mm", 1),
-                        um.format_number(root_chord, "mm", 1),
-                        um.format_number(float(section["tip"]["chord"]), "mm", 1),
+                        um.format_value(float(section["span"]), "mm", 1),
+                        um.format_value(root_chord, "mm", 1),
+                        um.format_value(float(section["tip"]["chord"]), "mm", 1),
                     )
                 )
 
