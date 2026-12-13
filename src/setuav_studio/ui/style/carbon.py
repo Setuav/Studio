@@ -81,8 +81,65 @@ from setuav_studio.ui.style.carbon_tokens import COLORS, SIZES, SPACING, THEME_N
 
 DEFAULT_THEME = "g100"
 LIGHT_THEMES = frozenset({"white", "g10"})
+# Carbon's web themes invert background and layer-01 between White and Gray 10
+# (White puts #f4f4f4 cards on a #ffffff page; Gray 10 puts #ffffff cards on a
+# #f4f4f4 page). Because Studio's desktop workspace is mostly layer-01 panels
+# plus a background-toned shell/viewer, that inversion makes "Light Gray" appear
+# brighter than "Light". Align both light themes to the same monotonic surface
+# progression as Dark (g100) and Dark Gray (g90): shell/viewer one Carbon step
+# darker than panels, and Light strictly brighter than Light Gray.
+_DESKTOP_LAYER_OVERRIDES: dict[str, dict[str, str]] = {
+    "white": {
+        "background": COLORS["gray-10"],
+        "layer-01": COLORS["white"],
+        "layer-02": COLORS["gray-10"],
+        "layer-03": COLORS["white"],
+        "field-01": COLORS["white"],
+        "field-02": COLORS["gray-10"],
+        "field-03": COLORS["white"],
+        "layer-background-01": COLORS["gray-10"],
+        "layer-background-02": COLORS["white"],
+        "layer-background-03": COLORS["gray-10"],
+        "border-subtle-00": COLORS["gray-30"],
+        "border-subtle-01": COLORS["gray-20"],
+        "border-subtle-02": COLORS["gray-30"],
+        "border-subtle-03": COLORS["gray-20"],
+        "border-tile-01": COLORS["gray-40"],
+        "border-tile-02": COLORS["gray-30"],
+        "border-tile-03": COLORS["gray-40"],
+    },
+    "g10": {
+        "background": COLORS["gray-20"],
+        "layer-01": COLORS["gray-10"],
+        "layer-02": COLORS["white"],
+        "layer-03": COLORS["gray-10"],
+        "field-01": COLORS["gray-10"],
+        "field-02": COLORS["white"],
+        "field-03": COLORS["gray-10"],
+        "layer-background-01": COLORS["gray-20"],
+        "layer-background-02": COLORS["gray-10"],
+        "layer-background-03": COLORS["white"],
+        "border-subtle-00": COLORS["gray-40"],
+        "border-subtle-01": COLORS["gray-30"],
+        "border-subtle-02": COLORS["gray-20"],
+        "border-subtle-03": COLORS["gray-30"],
+        "border-tile-01": COLORS["gray-30"],
+        "border-tile-02": COLORS["gray-40"],
+        "border-tile-03": COLORS["gray-30"],
+    },
+}
+
+
+def theme_tokens(name: str) -> dict[str, str]:
+    """Effective Carbon tokens for ``name`` in Studio's desktop shell."""
+    if name not in THEMES:
+        raise ValueError(f"Unknown Carbon theme {name!r}; expected one of {', '.join(THEMES)}")
+    overrides = _DESKTOP_LAYER_OVERRIDES.get(name)
+    return {**THEMES[name], **overrides} if overrides else dict(THEMES[name])
+
+
 # The tokens of the theme in effect; set_theme replaces them in place.
-THEME: dict[str, str] = dict(THEMES[DEFAULT_THEME])
+THEME: dict[str, str] = theme_tokens(DEFAULT_THEME)
 _current_theme = DEFAULT_THEME
 
 SANS_FAMILY = "IBM Plex Sans"
@@ -135,10 +192,9 @@ _SWATCH_PROPERTY = "setuavColorSwatch"
 def set_theme(name: str) -> None:
     """Make ``name`` (``white``, ``g10``, ``g90`` or ``g100``) the theme in effect."""
     global _current_theme
-    if name not in THEMES:
-        raise ValueError(f"Unknown Carbon theme {name!r}; expected one of {', '.join(THEMES)}")
+    resolved = theme_tokens(name)
     THEME.clear()
-    THEME.update(THEMES[name])
+    THEME.update(resolved)
     _current_theme = name
 
 
