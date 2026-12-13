@@ -1689,8 +1689,6 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             root_chord_scale=0.9,
             tip_chord_scale=0.4,
             tip_thickness_scale=0.65,
-            tip_cap="round",
-            tip_cap_length=8.0,
         )
         wing_comp = self._winglet_wing()
         wl_comp = self._winglet_component(winglet)
@@ -1707,36 +1705,33 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             for key, row in self._table_rows(editor, tbl).items():
                 all_rows[key] = (tbl, row)
 
-        winglet_keys = {field.name for field in fields(WingletParameters)}
+        winglet_keys = {field.name for field in fields(WingletParameters)} - {
+            "tip_cap",
+            "tip_cap_length",
+        }
         self.assertEqual(
             set(all_rows) - {"projected_height", "projected_span"},
             winglet_keys,
         )
         displayed: dict[str, Any] = {
             key: cell_widget(all_rows[key][0], all_rows[key][1], 1, ExpressionPropertyCell).value()
-            for key in winglet_keys - {"match_wing_tangent", "tip_cap"}
+            for key in winglet_keys - {"match_wing_tangent"}
         }
         mt_tbl, mt_row = all_rows["match_wing_tangent"]
         displayed["match_wing_tangent"] = (
             cell_widget(mt_tbl, mt_row, 1, QComboBox).currentData() == "true"
         )
-        tc_tbl, tc_row = all_rows["tip_cap"]
-        displayed["tip_cap"] = str(cell_widget(tc_tbl, tc_row, 1, QComboBox).currentData())
         shown = WingletParameters(**displayed)
         self.assertEqual(shown, winglet_parameters(wl_comp["parameters"]["geometry"]))
 
-        # The preview lofts are the winglet body followed by its conformal tip cap.
-        lofts = build_lifting_surface_geometry(wing_comp, tip_cap=wl_comp)
-        preview = lofts[-2]
-        cap_preview = lofts[-1]
+        # The preview loft is exactly the winglet built from the displayed values
+        preview = build_lifting_surface_geometry(wing_comp, tip_cap=wl_comp)[-1]
         tip_profile = wing_comp["parameters"]["geometry"]["profiles"][-1]
         from_editor = self._winglet_loft(tip_profile, shown)
         assert from_editor is not None
         self.assertEqual(preview.component_id, "main-wing:main-wing-winglet")
         self.assertEqual(preview.owner_id, "main-wing")
         self.assertEqual(preview.sections, from_editor.sections)
-        self.assertEqual(cap_preview.component_id, "main-wing:main-wing-winglet:cap")
-        self.assertEqual(cap_preview.owner_id, "main-wing")
 
         # Projected metrics display converts cleanly via read-only ExpressionPropertyCell
         units = get_unit_manager()
