@@ -285,9 +285,10 @@ def apply_theme(app: QApplication, theme: str | None = None) -> None:
     for class_name in ("QTableView", "QTreeView", "QListView"):
         app.setPalette(view_palette, class_name)  # type: ignore[arg-type]
     app.setPalette(carbon.menu_palette(palette), "QMenu")  # type: ignore[arg-type]
-    application_font = carbon.application_font(QApplication.font())
-    if app.font() != application_font:
-        app.setFont(application_font)
+    # Set it even when it is unchanged: a new style makes Qt load the
+    # platform's per-class fonts again (GNOME's Ubuntu Sans for item views,
+    # headers and menus), and only setting the application font drops them.
+    app.setFont(carbon.application_font(QApplication.font()))
 
     from setuav_studio.ui.style.icons import refresh_label_icon
     from setuav_studio.ui.widget.button import refresh_all_button_roles

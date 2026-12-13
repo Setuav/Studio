@@ -1,9 +1,19 @@
 """Carbon's four themes, panel layers and the header menu bar."""
 
 import unittest
+from unittest.mock import patch
 
-from PySide6.QtGui import QPalette
-from PySide6.QtWidgets import QLabel, QLineEdit, QMenuBar, QStyle, QVBoxLayout, QWidget
+from PySide6.QtGui import QFont, QPalette
+from PySide6.QtWidgets import (
+    QApplication,
+    QLabel,
+    QLineEdit,
+    QMenuBar,
+    QStyle,
+    QTableWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.carbon_tokens import THEMES
@@ -53,6 +63,28 @@ class CarbonThemeTests(unittest.TestCase):
         self.assertEqual(chart_color("blue"), "#0f62fe")  # blue-60 on light themes
         apply_theme(self.app, "g100")
         self.assertEqual(chart_color("blue"), "#78a9ff")  # blue-40 on dark themes
+
+    def test_switching_the_theme_keeps_plex_in_tables_headers_and_menus(self) -> None:
+        # A new style makes Qt load the platform's per-class fonts again: on
+        # GNOME the system's Ubuntu Sans for item views, headers and menus.
+        system = QFont("DejaVu Sans", 12)
+        set_style = self.app.setStyle
+
+        def set_style_like_gnome(style) -> None:
+            set_style(style)
+            for class_name in ("QAbstractItemView", "QHeaderView", "QMenu"):
+                QApplication.setFont(system, class_name)  # type: ignore[arg-type]
+
+        table = QTableWidget()
+        self.addCleanup(table.deleteLater)
+        with patch.object(self.app, "setStyle", side_effect=set_style_like_gnome):
+            apply_theme(self.app, "g90")
+
+        for class_name in ("QAbstractItemView", "QHeaderView", "QMenu"):
+            with self.subTest(class_name=class_name):
+                font = QApplication.font(class_name)  # type: ignore[call-overload]
+                self.assertEqual(font.family(), carbon.SANS_FAMILY)
+        self.assertEqual(table.font().family(), carbon.SANS_FAMILY)
 
     def test_panels_are_layer_01_and_their_fields_use_field_02(self) -> None:
         panel = QWidget()
