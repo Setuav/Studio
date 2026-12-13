@@ -242,10 +242,14 @@ class ActionManager:
         if panel_id in self._window._view_panels:
             shown = self._window.view_area.has_view(panel_id)
         elif panel_id in self._window._panels:
-            shown = self._window._panels[panel_id][1].isVisible()
+            shown = not self._window._panels[panel_id][1].isHidden()
         else:
             return
-        action.setChecked(shown)
+        was_blocked = action.blockSignals(True)
+        try:
+            action.setChecked(shown)
+        finally:
+            action.blockSignals(was_blocked)
         self.update_panel_action_icon(panel_id)
 
     def update_actions(self) -> None:
