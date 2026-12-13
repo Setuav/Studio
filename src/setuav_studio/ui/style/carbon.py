@@ -1118,9 +1118,10 @@ class CarbonStyle(QProxyStyle):
             return False
         swatch = widget.property(_SWATCH_PROPERTY) if widget is not None else None
         if element == QStyle.ControlElement.CE_PushButtonBevel:
-            self._draw_button(painter, option, widget)
             if isinstance(swatch, str):
-                self._draw_swatch_label(painter, option, QColor(swatch))
+                self._draw_swatch_button(painter, option, widget, QColor(swatch))
+            else:
+                self._draw_button(painter, option, widget)
             return True
         if element == QStyle.ControlElement.CE_PushButtonLabel and isinstance(swatch, str):
             return True  # Drawn with the bevel, over the whole button.
@@ -1132,23 +1133,45 @@ class CarbonStyle(QProxyStyle):
         return False
 
     @staticmethod
-    def _draw_swatch_label(painter: QPainter, option: QStyleOptionButton, value: QColor) -> None:
-        """A color swatch button: a square of the color at the left edge, as
-        tall as the button, and the text after it."""
+    def _draw_swatch_button(
+        painter: QPainter,
+        option: QStyleOptionButton,
+        widget: QWidget | None,
+        value: QColor,
+    ) -> None:
+        """A color swatch button drawn as a Carbon field: swatch square at the
+        left edge, field surface and primary text following it."""
         rect = option.rect
+        state = option.state
+        enabled = bool(state & QStyle.StateFlag.State_Enabled)
+        on_layer = _on_layer(widget)
+        if not enabled:
+            bg = color("button-disabled")
+        elif state & QStyle.StateFlag.State_Sunken:
+            bg = color("layer-active-02" if on_layer else "layer-active-01")
+        elif state & QStyle.StateFlag.State_MouseOver:
+            bg = color("field-hover-02" if on_layer else "field-hover-01")
+        else:
+            bg = color("field-02" if on_layer else "field-01")
+        painter.fillRect(rect, bg)
+        CarbonStyle._draw_border(painter, rect)
         square = QRect(rect.left(), rect.top(), rect.height(), rect.height())
         painter.fillRect(square, value)
-        if not option.text:
-            return
-        label = _on_color_label(option)
-        painter.save()
-        painter.setPen(label.palette.color(QPalette.ColorRole.ButtonText))
-        painter.drawText(
-            rect.adjusted(square.width() + GAP, 0, 0, 0),
-            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-            option.text,
-        )
-        painter.restore()
+        if option.text:
+            painter.save()
+            painter.setPen(color("text-primary" if enabled else "text-disabled"))
+            painter.drawText(
+                rect.adjusted(square.width() + GAP, 0, -GAP, 0),
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                option.text,
+            )
+            painter.restore()
+        if (
+            enabled
+            and state & QStyle.StateFlag.State_HasFocus
+            and state & QStyle.StateFlag.State_KeyboardFocusChange
+        ):
+            _focus_outline(painter, rect)
 
     @staticmethod
     def _draw_button(painter: QPainter, option: QStyleOptionButton, widget: QWidget | None) -> None:
