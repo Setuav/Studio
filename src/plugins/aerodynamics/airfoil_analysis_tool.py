@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from plugins.geometry.editors.lifting_surface.airfoil_popup import pick_airfoil
 from plugins.geometry.engine.airfoil import (
     PRESET_AIRFOILS,
     airfoil_label,
@@ -43,6 +44,7 @@ from plugins.geometry.engine.airfoil import (
 )
 from setuav_studio.api import StudioAPI
 from setuav_studio.ui.dialog.message import MessageDialog
+from setuav_studio.ui.style.carbon import GAP
 from setuav_studio.ui.style.theme import chart_color, set_text_style
 from setuav_studio.ui.widget import StudioChartWidget
 from setuav_studio.ui.widget.button import set_button_role, set_native_button
@@ -242,10 +244,19 @@ class AirfoilAnalysisToolWindow(QDialog):
         completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
         self.airfoil_combo.setCompleter(completer)
         profile_form.addRow("Profile", self.airfoil_combo)
+        profile_actions = QHBoxLayout()
+        profile_actions.setContentsMargins(0, 0, 0, 0)
+        profile_actions.setSpacing(GAP)
+        self.browse_button = QPushButton(" Select…", profile_group)
+        set_native_button(self.browse_button, "catalog")
+        self.browse_button.setToolTip("Browse and search the airfoil database")
+        self.browse_button.clicked.connect(self._browse_airfoils)
+        profile_actions.addWidget(self.browse_button, 1)
         self.import_button = QPushButton(" Import .dat", profile_group)
         set_native_button(self.import_button, "folder--open")
         self.import_button.clicked.connect(self._import_airfoil)
-        profile_form.addRow("", self.import_button)
+        profile_actions.addWidget(self.import_button, 1)
+        profile_form.addRow("", profile_actions)
         controls_layout.addWidget(profile_group)
 
         solver_group = QGroupBox("Solver", controls)
@@ -351,6 +362,24 @@ class AirfoilAnalysisToolWindow(QDialog):
         for name in (*preferred, *others):
             self.airfoil_combo.addItem(name, preset_airfoil_spec(name))
         self.airfoil_combo.setCurrentText("NACA 2412")
+
+    def _browse_airfoils(self) -> None:
+        chosen = pick_airfoil(
+            self.airfoil_combo.currentText(),
+            self.browse_button,
+            "Select Airfoil",
+            self,
+        )
+        if chosen is None:
+            return
+        label = airfoil_label(chosen)
+        matched = self.airfoil_combo.findText(label, Qt.MatchFlag.MatchFixedString)
+        if matched >= 0:
+            self.airfoil_combo.setItemData(matched, chosen)
+            self.airfoil_combo.setCurrentIndex(matched)
+        else:
+            self.airfoil_combo.addItem(label, chosen)
+            self.airfoil_combo.setCurrentIndex(self.airfoil_combo.count() - 1)
 
     def _import_airfoil(self) -> None:
         file_path, _selected_filter = QFileDialog.getOpenFileName(

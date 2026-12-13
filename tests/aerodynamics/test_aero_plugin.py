@@ -356,6 +356,24 @@ class AerodynamicsPluginTests(unittest.TestCase):
         assert isinstance(spec, dict)
         self.assertEqual(spec["name"], "Clark-Y")
 
+    def test_airfoil_analysis_tool_browse_button_selects_database_airfoil(self) -> None:
+        from unittest import mock
+
+        from plugins.geometry.engine.airfoil import load_database_airfoil
+
+        tool = AirfoilAnalysisToolWindow(self.api)
+        self.addCleanup(tool.close)
+        sd7037 = load_database_airfoil("sd7037")
+        assert sd7037 is not None
+        with mock.patch(
+            "plugins.aerodynamics.airfoil_analysis_tool.pick_airfoil",
+            return_value=sd7037,
+        ) as picker:
+            tool.browse_button.click()
+        picker.assert_called_once()
+        self.assertEqual(tool.airfoil_combo.currentText().lower(), "sd7037")
+        self.assertEqual(tool._selected_airfoil_spec(), sd7037)
+
     def test_airfoil_analysis_runs_as_a_studio_task(self) -> None:
         from unittest import mock
 

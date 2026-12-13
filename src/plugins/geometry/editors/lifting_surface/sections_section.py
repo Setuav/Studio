@@ -50,6 +50,7 @@ from ...engine.lifting_surface_layout import (
     set_section_value,
     split_section,
 )
+from .airfoil_popup import pick_airfoil
 from .host import LiftingSurfaceEditorHost
 from .planform_driver_table import DriverPlanformTable
 
@@ -75,11 +76,12 @@ _SHAPING_RANGES = {
 
 
 class _AirfoilCell(QWidget):
-    """An airfoil value cell: the airfoil's name, which takes a typed NACA code,
-    and a button that loads a .dat coordinates file."""
+    """An airfoil value cell with inline entry, a searchable database picker,
+    and a button that loads an external .dat coordinates file."""
 
     focused = Signal()
     code_entered = Signal(str)
+    browse_requested = Signal()
     load_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -102,11 +104,18 @@ class _AirfoilCell(QWidget):
         )
         layout.addWidget(self.line_edit, 1)
 
+        self.select_button = QToolButton(self)
+        set_native_button(self.select_button, "catalog")
+        self.select_button.setText("Select")
+        self.select_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.select_button.setToolTip("Browse and search the airfoil database")
+        self.select_button.clicked.connect(self.browse_requested)
+        layout.addWidget(self.select_button)
+
         self.load_button = QToolButton(self)
         set_native_button(self.load_button, "folder--open")
-        self.load_button.setText("Load .dat…")
-        self.load_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.load_button.setToolTip("Load the airfoil from a .dat coordinates file")
+        self.load_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.load_button.setToolTip("Load airfoil from a .dat coordinates file")
         self.load_button.clicked.connect(self.load_requested)
         layout.addWidget(self.load_button)
 
@@ -220,6 +229,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
             cell.code_entered.connect(
                 lambda text, row=row: self._on_airfoil_code_entered(row, text)
             )
+            cell.browse_requested.connect(lambda row=row: self._browse_airfoil_database(row))
             cell.load_requested.connect(lambda row=row: self._load_airfoil_dat(row))
             self.section_airfoil_table.setCellWidget(row, 1, cell)
             self._airfoil_cells.append(cell)
@@ -609,6 +619,26 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
             cell.set_airfoil(self._format_airfoil_label(current))
             return
         self._set_section_airfoil(row, spec)
+
+    def _browse_airfoil_database(self, row: int) -> None:
+        """Open the searchable airfoil database popover for a root/tip airfoil cell."""
+        idx = self._section_index
+        if not (0 <= idx < len(self._get_sections())):
+            return
+        self._handle_section_property_selection(row)
+        key = self._property_key(self.section_airfoil_table, row)
+        station = "Root" if key.startswith("root_") else "Tip"
+        cell = self._airfoil_cells[row]
+        current = self._section_profile(idx, key)["airfoil"]
+        chosen = pick_airfoil(
+            self._format_airfoil_label(current),
+            cell.select_button,
+            f"Select {station} Airfoil",
+            self,
+        )
+        if chosen is None or chosen == current:
+            return
+        self._set_section_airfoil(row, chosen)
 
     def _load_airfoil_dat(self, row: int) -> None:
         """Load an airfoil cell's airfoil from a .dat coordinates file."""
