@@ -32,7 +32,7 @@ class PropulsionCreationController:
                 icon="propulsion_propulsor",
                 enabled_when=self._can_edit_project,
                 group="model",
-                order=130,
+                order=150,
             ),
             ToolbarContribution(
                 id=self.toolbar_ids[1],
@@ -41,7 +41,7 @@ class PropulsionCreationController:
                 icon="propulsion_battery",
                 enabled_when=self._can_edit_project,
                 group="model",
-                order=140,
+                order=160,
             ),
         )
 

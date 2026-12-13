@@ -91,7 +91,9 @@ class ProblemsDialog(QDialog):
 
         for row, p in enumerate(self._problems):
             self.problem_table.insertRow(row)
-            icon_key = "error" if p.severity == "error" else "warning"
+            icon_key = {"error": "error", "warning": "warning", "info": "info"}.get(
+                p.severity, "warning"
+            )
             sev_text = p.severity.capitalize()
 
             sev_item = QTableWidgetItem(get_icon(icon_key), sev_text)

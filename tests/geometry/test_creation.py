@@ -41,7 +41,7 @@ class GeometryCreationTests(unittest.TestCase):
             tuple(c.id for c in contributions),
             AirframeCreationController.toolbar_ids,
         )
-        fuse_act, wing_act, cs_act, boom_act, pod_act = contributions
+        fuse_act, wing_act, cs_act, pod_act, boom_act = contributions
 
         self.assertTrue(_enabled(fuse_act))
         self.assertTrue(_enabled(wing_act))

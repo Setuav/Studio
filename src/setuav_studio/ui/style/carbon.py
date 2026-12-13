@@ -70,6 +70,7 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem,
     QTabBar,
     QTableView,
+    QToolBar,
     QToolButton,
     QTreeView,
     QWidget,
@@ -910,7 +911,8 @@ class CarbonStyle(QProxyStyle):
             )
             return
         if element == control.CE_ToolBar:
-            return  # A tool bar lies on its window's surface, without lines.
+            self._draw_toolbar(painter, option.rect, widget)
+            return
         if element == control.CE_MenuBarEmptyArea:
             return  # The header behind the menu bar paints the background.
         if element == control.CE_MenuBarItem and isinstance(option, QStyleOptionMenuItem):
@@ -923,17 +925,7 @@ class CarbonStyle(QProxyStyle):
         ):
             return
         if element == control.CE_TabBarTabLabel and isinstance(option, QStyleOptionTab):
-            selected = bool(option.state & QStyle.StateFlag.State_Selected)
-            hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
-            option = QStyleOptionTab(option)
-            text = color("text-primary" if selected or hovered else "text-secondary")
-            option.palette.setColor(QPalette.ColorRole.WindowText, text)
-            option.palette.setColor(QPalette.ColorRole.ButtonText, text)
-            painter.save()
-            if selected:
-                painter.setFont(_semibold(painter.font()))
-            super().drawControl(element, option, painter, widget)
-            painter.restore()
+            self._draw_tab_label(painter, option, widget)
             return
         super().drawControl(element, option, painter, widget)
 
@@ -1452,6 +1444,43 @@ class CarbonStyle(QProxyStyle):
         y = rect.bottom() - 1 if north else rect.top()
         painter.fillRect(QRect(rect.left(), y, rect.width(), 2), line)
         return True
+
+    @staticmethod
+    def _draw_toolbar(painter: QPainter, rect: QRect, widget: QWidget | None) -> None:
+        """Draw a 1 px ``border-subtle-01`` divider separating the toolbar from the workspace."""
+        area = Qt.ToolBarArea.TopToolBarArea
+        if isinstance(widget, QToolBar):
+            parent = widget.parentWidget()
+            if isinstance(parent, QMainWindow):
+                area = parent.toolBarArea(widget)
+            elif widget.orientation() == Qt.Orientation.Vertical:
+                area = Qt.ToolBarArea.LeftToolBarArea
+        if area == Qt.ToolBarArea.BottomToolBarArea:
+            line = QRect(rect.left(), rect.top(), rect.width(), 1)
+        elif area == Qt.ToolBarArea.LeftToolBarArea:
+            line = QRect(rect.right(), rect.top(), 1, rect.height())
+        elif area == Qt.ToolBarArea.RightToolBarArea:
+            line = QRect(rect.left(), rect.top(), 1, rect.height())
+        else:
+            line = QRect(rect.left(), rect.bottom(), rect.width(), 1)
+        painter.fillRect(line, color("border-subtle-01"))
+
+    def _draw_tab_label(
+        self, painter: QPainter, option: QStyleOptionTab, widget: QWidget | None
+    ) -> None:
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        tab_option = QStyleOptionTab(option)
+        text = color("text-primary" if selected or hovered else "text-secondary")
+        tab_option.palette.setColor(QPalette.ColorRole.WindowText, text)
+        tab_option.palette.setColor(QPalette.ColorRole.ButtonText, text)
+        painter.save()
+        if selected:
+            painter.setFont(_semibold(painter.font()))
+        if not tab_option.text and not tab_option.icon.isNull() and not (selected or hovered):
+            painter.setOpacity(0.65)
+        super().drawControl(QStyle.ControlElement.CE_TabBarTabLabel, tab_option, painter, widget)
+        painter.restore()
 
     def _draw_scroll_bar(
         self, painter: QPainter, option: QStyleOptionSlider, widget: QWidget | None

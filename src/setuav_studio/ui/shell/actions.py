@@ -47,7 +47,7 @@ class ActionManager:
         self.new_project_action.setShortcut(QKeySequence.StandardKey.New)
         self.new_project_action.triggered.connect(self._window.project_controller.new_project)
 
-        self.open_action = self.file_menu.addAction(get_icon("folder_open"), "Open Project…")
+        self.open_action = self.file_menu.addAction(get_icon("document"), "Open Project…")
         self.open_action.setShortcut(QKeySequence.StandardKey.Open)
         self.open_action.triggered.connect(self._window.project_controller.open_project_dialog)
 
@@ -62,7 +62,7 @@ class ActionManager:
         )
 
         self.recent_menu = QMenu("Open Recent", self.file_menu)
-        self.recent_menu.setIcon(get_icon("project_folder"))
+        self.recent_menu.setIcon(get_icon("recently-viewed"))
         self.file_menu.addMenu(self.recent_menu)
         self.menus["file/open recent"] = self.recent_menu
         self.file_menu.addSeparator()
@@ -151,7 +151,7 @@ class ActionManager:
         # Help Menu
         self.help_menu = menu_bar.addMenu("&Help")
         self.menus["help"] = self.help_menu
-        self.about_action = self.help_menu.addAction("About")
+        self.about_action = self.help_menu.addAction(get_icon("information"), "About")
         self.about_action.triggered.connect(self.open_about)
         self.command_actions["core.help.about"] = self.about_action
 
@@ -166,17 +166,23 @@ class ActionManager:
 
     def update_all_icons(self) -> None:
         self.new_project_action.setIcon(get_icon("file_new"))
-        self.open_action.setIcon(get_icon("folder_open"))
+        self.open_action.setIcon(get_icon("document"))
         self.open_directory_action.setIcon(get_icon("project_folder"))
-        self.recent_menu.setIcon(get_icon("project_folder"))
+        self.recent_menu.setIcon(get_icon("recently-viewed"))
         self.save_action.setIcon(get_icon("save"))
         self.save_as_action.setIcon(get_icon("save_as"))
         self.exit_action.setIcon(get_icon("exit"))
         self.undo_action.setIcon(get_icon("undo"))
         self.redo_action.setIcon(get_icon("redo"))
         self.settings_action.setIcon(get_icon("settings"))
+        self.command_palette_action.setIcon(get_icon("command_palette"))
+        self.task_manager_action.setIcon(get_icon("task_manager"))
+        self.plugin_manager_action.setIcon(get_icon("plugin_manager"))
+        self.about_action.setIcon(get_icon("information"))
         self._window.status_manager.log_button.setIcon(get_icon("log"))
+        self._window.status_manager.tasks_button.setIcon(get_icon("task_manager"))
         self._window.status_manager.command_palette_button.setIcon(get_icon("command_palette"))
+        self._window.status_manager.problems_badge.refresh_icons()
         self._window.toolbar_manager.update_toolbar_contribution_icons()
 
     def populate_view_menu(self) -> None:
@@ -190,6 +196,7 @@ class ActionManager:
 
         self.view_menu.addSeparator()
         theme_menu = self.view_menu.addMenu("Theme")
+        theme_menu.setIcon(get_icon("color-palette"))
         current = carbon.current_theme()
         for theme, name in carbon.theme_names().items():
             theme_action = theme_menu.addAction(name)

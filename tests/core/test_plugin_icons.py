@@ -46,7 +46,8 @@ def test_logical_icon_names_draw_carbon_icons_in_the_palette_color() -> None:
     from PySide6.QtGui import QColor, QIcon, QPalette
     from PySide6.QtWidgets import QApplication
 
-    from setuav_studio.ui.style.icons import _ICON_MAP
+    from setuav_studio.ui.style import carbon
+    from setuav_studio.ui.style.icons import _ICON_MAP, _SEMANTIC_ICON_TOKENS
 
     get_qapp()
     palette = QApplication.palette()
@@ -63,10 +64,24 @@ def test_logical_icon_names_draw_carbon_icons_in_the_palette_color() -> None:
         return all(abs(a - b) <= 2 for a, b in channels)
 
     ink = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.ButtonText)
-    for name in (*_ICON_MAP, "information", "chart--line"):
+    for name in (
+        *(k for k in _ICON_MAP if k not in _SEMANTIC_ICON_TOKENS),
+        "document",
+        "recently-viewed",
+        "information",
+        "chart--line",
+        "z-axis",
+        "tab_mass",
+    ):
         color = strongest(get_icon(name), QIcon.Mode.Normal)
         assert color.alpha() > 128, name
         assert same(color, ink), name
+
+    for name, token in _SEMANTIC_ICON_TOKENS.items():
+        color = strongest(get_icon(name), QIcon.Mode.Normal)
+        assert color.alpha() > 128, name
+        assert same(color, carbon.color(token)), name
+
     shade = palette.color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText)
     assert same(strongest(get_icon("close"), QIcon.Mode.Disabled), shade)
 

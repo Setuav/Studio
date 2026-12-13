@@ -249,6 +249,30 @@ class CarbonStyleTests(unittest.TestCase):
             for variant in variants:
                 carbon.color(variant)  # Raises KeyError for an unknown token.
 
+    def test_toolbar_paints_bottom_divider(self) -> None:
+        from PySide6.QtWidgets import QMainWindow, QToolBar
+
+        from setuav_studio.ui.style import apply_theme
+
+        app = self._app
+        apply_theme(app, "g100")
+        window = QMainWindow()
+        toolbar = QToolBar("Tools", window)
+        toolbar.addAction("Action")
+        window.addToolBar(Qt.ToolBarArea.TopToolBarArea, toolbar)
+        window.resize(300, 120)
+        window.show()
+        app.processEvents()
+        try:
+            image = toolbar.grab().toImage()
+            self.assertEqual(
+                image.pixelColor(image.width() // 2, image.height() - 1).name(),
+                carbon.color("border-subtle-01").name(),
+            )
+        finally:
+            window.close()
+            window.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()
