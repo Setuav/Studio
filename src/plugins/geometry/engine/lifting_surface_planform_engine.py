@@ -72,6 +72,7 @@ def compute_planform_metrics(
             "root_chord": 0.0,
             "tip_chord": 0.0,
             "mac": 0.0,
+            "ave_chord": 0.0,
             "sweep": 0.0,
             "washout": 0.0,
         }
@@ -163,6 +164,7 @@ def compute_planform_metrics(
         "root_chord": c_root,
         "tip_chord": c_tip,
         "mac": mac_total,
+        "ave_chord": s_panel / max(b_panel, 1e-6),
         "sweep": sweep_deg,
         "dihedral": dihedral_deg,
         "washout": washout_deg,

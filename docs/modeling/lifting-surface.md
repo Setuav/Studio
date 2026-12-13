@@ -115,17 +115,22 @@ values are editable; the others are calculated and read-only.
 | Taper Ratio | — | Tip chord divided by root chord. |
 | Root Chord | mm | Chord \(c_r\) of the root profile. |
 | Tip Chord | mm | Chord \(c_t\) of the last tip profile. |
-| Average Chord | mm | \((c_r + c_t)/2\). |
-| MAC | mm | Mean aerodynamic chord, \(\tfrac{2}{3}\left(c_r + c_t - \dfrac{c_r c_t}{c_r + c_t}\right)\). |
+| Average Chord | mm | Panel area divided by \(b_p\): \(S_p / b_p\). |
+| MAC | mm | Mean aerodynamic chord: the area-weighted mean of the section MACs, each \(\tfrac{2}{3}\left(c_0 + c_1 - \dfrac{c_0 c_1}{c_0 + c_1}\right)\) for a section from chord \(c_0\) to \(c_1\). On a mirrored surface the centre strip counts with chord \(c_r\). |
 
-The planform values treat the surface as one straight-tapered panel from the
-root chord to the tip chord. With \(b_p\) the sum of the section spans and
-\(y_0\) the Position Y of the component:
+The area adds up every section, so a surface with several sections has its
+real area, not that of one straight-tapered panel from the root chord to the
+tip chord. With \(b_p\) the sum of the section spans, \(S_p\) the sum of the
+section areas \((c_0 + c_1)/2 \cdot \text{span}\), and \(y_0\) the Position Y of
+the component:
 
 | Surface | Span | Area |
 |---|---|---|
-| Single | \(b = b_p\) | \(S = b_p (c_r + c_t)/2\) |
-| Mirrored | \(b = 2(b_p + \lvert y_0 \rvert)\) | \(S = b_p (c_r + c_t) + 2\lvert y_0 \rvert c_r\) |
+| Single | \(b = b_p\) | \(S = S_p\) |
+| Mirrored | \(b = 2(b_p + \lvert y_0 \rvert)\) | \(S = 2 S_p + 2\lvert y_0 \rvert c_r\) |
+
+When Planform Area, Aspect Ratio, Average Chord, or MAC is a driver, the
+sections change until the surface itself has that value.
 
 The default drivers are **Span**, **Root Chord**, and **Tip Chord**. When you
 type a number into a driver, the sections change at once: the span is spread
