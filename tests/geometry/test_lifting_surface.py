@@ -23,6 +23,7 @@ from plugins.geometry.engine.lifting_surface_tips import (
     WINGLET_DEFAULTS,
     WingletParameters,
     build_winglet_loft,
+    build_winglet_tip_cap_loft,
     winglet_parameters,
     winglet_sweep_angles,
 )
@@ -1724,14 +1725,18 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         shown = WingletParameters(**displayed)
         self.assertEqual(shown, winglet_parameters(wl_comp["parameters"]["geometry"]))
 
-        # The preview loft is exactly the winglet built from the displayed values
-        preview = build_lifting_surface_geometry(wing_comp, tip_cap=wl_comp)[-1]
+        # The preview lofts are the winglet body followed by its conformal tip cap.
+        lofts = build_lifting_surface_geometry(wing_comp, tip_cap=wl_comp)
+        preview = lofts[-2]
+        cap_preview = lofts[-1]
         tip_profile = wing_comp["parameters"]["geometry"]["profiles"][-1]
         from_editor = self._winglet_loft(tip_profile, shown)
         assert from_editor is not None
         self.assertEqual(preview.component_id, "main-wing:main-wing-winglet")
         self.assertEqual(preview.owner_id, "main-wing")
         self.assertEqual(preview.sections, from_editor.sections)
+        self.assertEqual(cap_preview.component_id, "main-wing:main-wing-winglet:cap")
+        self.assertEqual(cap_preview.owner_id, "main-wing")
 
         # Projected metrics display converts cleanly via read-only ExpressionPropertyCell
         units = get_unit_manager()
@@ -1972,24 +1977,60 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "'tip_cap' must be one of"):
             winglet_parameters({**winglet, "tip_cap": "flat"})
 
-    def test_winglet_tip_cap_extends_loft_sections(self) -> None:
+    def test_winglet_tip_cap_builds_conformal_cap_without_overhang(self) -> None:
         wing = self._winglet_wing()
         tip_profile = wing["parameters"]["geometry"]["profiles"][-1]
-        base = self._winglet_loft(tip_profile, WINGLET_DEFAULTS)
-        rounded = self._winglet_loft(
-            tip_profile, replace(WINGLET_DEFAULTS, tip_cap="round", tip_cap_length=12.0)
+        swept_wl = replace(
+            WINGLET_DEFAULTS,
+            winglet_height=70.0,
+            blend_radius=0.0,
+            cant_root=0.0,
+            cant_tip=45.0,
+            le_sweep_tip=76.0,
+            te_sweep_tip=5.0,
+            tip_chord_scale=0.2,
+            tip_thickness_scale=0.5,
         )
-        sharp = self._winglet_loft(
-            tip_profile, replace(WINGLET_DEFAULTS, tip_cap="sharp", tip_cap_length=12.0)
+        base = self._winglet_loft(tip_profile, swept_wl)
+        rounded_cap = build_winglet_tip_cap_loft(
+            "main-wing",
+            tip_profile,
+            replace(swept_wl, tip_cap="round", tip_cap_length=0.0),
+            span_dir=1.0,
+            incoming_le_sweep_deg=0.0,
+            incoming_te_sweep_deg=0.0,
+            twist_location=0.25,
+            te_thickness=0.0,
+            thickness_scale=1.0,
+            camber_scale=1.0,
+            loft_id="main-wing:wl:cap",
         )
-        assert base is not None and rounded is not None and sharp is not None
-        self.assertEqual(len(rounded.sections), len(base.sections) + 6)
-        self.assertEqual(len(sharp.sections), len(base.sections) + 6)
+        sharp_cap = build_winglet_tip_cap_loft(
+            "main-wing",
+            tip_profile,
+            replace(swept_wl, tip_cap="sharp", tip_cap_length=6.0),
+            span_dir=1.0,
+            incoming_le_sweep_deg=0.0,
+            incoming_te_sweep_deg=0.0,
+            twist_location=0.25,
+            te_thickness=0.0,
+            thickness_scale=1.0,
+            camber_scale=1.0,
+            loft_id="main-wing:wl:cap",
+        )
+        assert base is not None and rounded_cap is not None and sharp_cap is not None
+        self.assertEqual(len(rounded_cap.sections), 17)
+        self.assertEqual(len(sharp_cap.sections), 3)
+        base_xs = [pt[0] for sec in base.sections for pt in sec.points]
+        cap_xs = [pt[0] for sec in rounded_cap.sections for pt in sec.points]
+        # Conformal cap stays strictly within the winglet's LE/TE bounds (no backward horn).
+        self.assertLessEqual(max(cap_xs), max(base_xs) + 0.5)
+        self.assertGreaterEqual(min(cap_xs), min(base_xs) - 0.5)
         base_max_z = max(pt[2] for sec in base.sections for pt in sec.points)
-        round_max_z = max(pt[2] for sec in rounded.sections for pt in sec.points)
-        sharp_max_z = max(pt[2] for sec in sharp.sections for pt in sec.points)
-        self.assertGreater(round_max_z, base_max_z + 8.0)
-        self.assertGreater(sharp_max_z, base_max_z + 8.0)
+        round_max_z = max(pt[2] for sec in rounded_cap.sections for pt in sec.points)
+        sharp_max_z = max(pt[2] for sec in sharp_cap.sections for pt in sec.points)
+        self.assertGreater(round_max_z, base_max_z + 0.2)
+        self.assertGreater(sharp_max_z, base_max_z + 3.0)
 
     def test_tip_cap_editor_refreshes_on_undo_redo(self) -> None:
         from plugins.geometry.editors.tip_cap import TipCapEditor

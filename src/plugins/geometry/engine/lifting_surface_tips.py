@@ -624,36 +624,6 @@ def build_winglet_loft(
 
         sections.append(Section(tuple(pts)))
 
-    # Optional rounded or sharp cap smoothly closing the winglet's outer tip profile
-    # (matches setuav-cad LiftingSurfaceTips::BuildWingletSections identically).
-    if winglet.tip_cap in ("round", "sharp"):
-        sections.extend(
-            _winglet_tip_cap_sections(
-                tip_cap=winglet.tip_cap,
-                tip_cap_length=winglet.tip_cap_length,
-                c1=c1,
-                x_le_tip=x_le_tip,
-                base_y=y_offsets[-1],
-                base_z=z_offsets[-1],
-                cant_tip_rad=cant_angles_rad[-1],
-                toe_tip_deg=t_tip,
-                le_s_tip=le_s_tip,
-                te_s_tip=te_s_tip,
-                tip_thickness_scale=tip_thickness_scale,
-                twist_location=twist_location,
-                span_dir=span_dir,
-                matrix=matrix,
-                global_x_upper=global_x_upper,
-                global_z_upper=global_z_upper,
-                z_le=z_le,
-                global_x_lower=global_x_lower,
-                global_z_lower=global_z_lower,
-                z_te_l=z_te_l,
-                z_te_u=z_te_u,
-                n_wall=n_wall,
-            )
-        )
-
     return LoftGeometry(
         component_id=loft_id,
         owner_id=comp_id,
@@ -662,104 +632,141 @@ def build_winglet_loft(
         sections=tuple(sections),
         interpolation="smooth" if len(sections) > 2 else "linear",
         station_spacing=10.0,
-        closed_ends=True,
+        closed_ends=winglet.tip_cap == "none",
     )
 
 
-def _winglet_tip_cap_sections(
+def build_winglet_tip_cap_loft(
+    comp_id: str,
+    tip_profile: dict[str, Any],
+    winglet: WingletParameters,
     *,
-    tip_cap: str,
-    tip_cap_length: float,
-    c1: float,
-    x_le_tip: float,
-    base_y: float,
-    base_z: float,
-    cant_tip_rad: float,
-    toe_tip_deg: float,
-    le_s_tip: float,
-    te_s_tip: float,
-    tip_thickness_scale: float,
-    twist_location: float,
     span_dir: float,
-    matrix: Any,
-    global_x_upper: list[float],
-    global_z_upper: list[float],
-    z_le: float,
-    global_x_lower: list[float],
-    global_z_lower: list[float],
-    z_te_l: float,
-    z_te_u: float,
-    n_wall: int,
-) -> list[Section]:
-    """Build sections for a rounded or sharp cap closing a winglet's outer tip."""
-    cap_len = tip_cap_length if tip_cap_length > 1e-3 else max(4.0, min(18.0, 0.18 * c1))
-    cos_cant_t = math.cos(cant_tip_rad)
-    sin_cant_t = math.sin(cant_tip_rad)
-    toe_tip_rad = math.radians(toe_tip_deg)
-    cos_toe_t = math.cos(toe_tip_rad)
-    sin_toe_t = math.sin(toe_tip_rad)
-    ty = cos_cant_t * span_dir
-    tz = sin_cant_t
-    le_slope_top = math.tan(math.radians(le_s_tip))
-    te_slope_top = math.tan(math.radians(te_s_tip))
-    base_x_mid = x_le_tip + 0.5 * c1
-    mid_slope = 0.5 * (le_slope_top + te_slope_top)
+    incoming_le_sweep_deg: float,
+    incoming_te_sweep_deg: float,
+    twist_location: float,
+    te_thickness: float,
+    thickness_scale: float,
+    camber_scale: float,
+    loft_id: str,
+    n_stations: int = 24,
+) -> LoftGeometry | None:
+    """Build a G1-conformal bullnose (round) or beveled (sharp) cap on a winglet's outer tip."""
+    if winglet.tip_cap not in ("round", "sharp") or winglet.winglet_height <= 0.0:
+        return None
+    tip_chord = float(tip_profile["chord"])
+    if tip_chord <= 0.0:
+        return None
 
+    matrix = section_transform(tip_profile, chord=tip_chord, twist_location=twist_location)
+    coords = sample_airfoil_points(tip_profile.get("airfoil"))
+    coords = apply_airfoil_shaping(
+        coords,
+        te_thickness=te_thickness,
+        thickness_scale=thickness_scale,
+        camber_scale=camber_scale,
+    )
+    upper_b, lower_b = split_airfoil_upper_lower(coords)
+
+    le_s_root, le_s_tip, _te_s_root, _te_s_tip = winglet_sweep_angles(
+        winglet, incoming_le_sweep_deg, incoming_te_sweep_deg
+    )
+    c1 = tip_chord * winglet.tip_chord_scale
+    if c1 <= 1e-3:
+        return None
+
+    num_x = 33
+    x_stations = [0.5 * (1.0 - math.cos(math.pi * i / (num_x - 1))) for i in range(num_x)]
+    max_h = max(
+        (interp_branch_z(upper_b, x) - interp_branch_z(lower_b, x)) * 0.5 for x in x_stations
+    )
+    if max_h < 1e-6:
+        return None
+
+    # Compute the exact outer tip position & cant matching build_winglet_loft.
+    global_x_upper = [0.5 * (1.0 + math.cos(math.pi * i / 27)) for i in range(28)]
+    global_x_lower = [0.5 * (1.0 - math.cos(math.pi * i / 27)) for i in range(28)]
+    h_upper = max(interp_branch_z(upper_b, x) for x in global_x_upper) * tip_chord
+    h_lower = abs(min(interp_branch_z(lower_b, x) for x in global_x_lower)) * tip_chord
+    h_in_total = h_upper if winglet.cant_tip >= 0.0 else h_lower
+    min_blend_arc = 1.2 * h_in_total * abs(math.radians(winglet.cant_tip)) * (math.pi * 0.5)
+    effective_blend = (
+        max(winglet.blend_radius, min_blend_arc) if winglet.blend_radius > 0.0 else 0.0
+    )
+
+    n_pts = max(n_stations, 20)
+    u_vals = [0.5 * (1.0 - math.cos(math.pi * i / (n_pts - 1))) for i in range(n_pts)]
+    cant_angles_rad = winglet_cant_angles(
+        u_vals, winglet.cant_root, winglet.cant_tip, effective_blend, winglet.winglet_height
+    )
+    base_y = 0.0
+    base_z = 0.0
+    for i in range(1, n_pts):
+        du = u_vals[i] - u_vals[i - 1]
+        d_cant = cant_angles_rad[i] - cant_angles_rad[i - 1]
+        h_in = h_upper if (cant_angles_rad[i] + cant_angles_rad[i - 1]) >= 0.0 else h_lower
+        ds = max(winglet.winglet_height * du, 1.15 * h_in * abs(d_cant))
+        avg_cos = 0.5 * (math.cos(cant_angles_rad[i - 1]) + math.cos(cant_angles_rad[i]))
+        avg_sin = 0.5 * (math.sin(cant_angles_rad[i - 1]) + math.sin(cant_angles_rad[i]))
+        base_y += ds * avg_cos * span_dir
+        base_z += ds * avg_sin
+
+    m0_le = winglet.winglet_height * math.tan(math.radians(le_s_root))
+    m1_le = winglet.winglet_height * math.tan(math.radians(le_s_tip))
+    x_le_tip = 0.5 * (m0_le + m1_le)
+    x_pivot = x_le_tip + twist_location * c1
+
+    cant_tip_rad = cant_angles_rad[-1]
+    cos_cant = math.cos(cant_tip_rad)
+    sin_cant = math.sin(cant_tip_rad)
+    toe_tip_rad = math.radians(winglet.toe_tip)
+    cos_toe = math.cos(toe_tip_rad)
+    sin_toe = math.sin(toe_tip_rad)
+    ty = cos_cant * span_dir
+    tz = sin_cant
+    t_scale = winglet.tip_thickness_scale
+
+    half_thick = max_h * c1 * t_scale
+    cap_len = winglet.tip_cap_length if winglet.tip_cap_length > 1e-3 else max(1.0, half_thick)
+
+    num_theta = 17 if winglet.tip_cap == "round" else 3
     cap_sections: list[Section] = []
-    n_cap = 6
-    for k in range(1, n_cap + 1):
-        f = k / n_cap
-        if tip_cap == "round":
-            theta = f * (math.pi * 0.475)
-            ds_cap = cap_len * math.sin(theta)
-            ct = math.cos(theta)
-            scale_t = tip_thickness_scale * max(0.08, ct)
-            scale_c = max(0.14, math.sqrt(max(0.02, ct)))
-        else:
-            ds_cap = cap_len * f
-            rem = max(0.06, 1.0 - 0.94 * f)
-            scale_t = tip_thickness_scale * rem
-            scale_c = max(0.12, rem)
+    for k in range(num_theta):
+        theta = math.pi * 0.5 - (k / (num_theta - 1)) * math.pi
+        cos_t = math.cos(theta)
+        sin_t = math.sin(theta)
+        pts: list[Point3D] = []
+        for x_rel in x_stations:
+            z_u = interp_branch_z(upper_b, x_rel)
+            z_l = interp_branch_z(lower_b, x_rel)
+            z_c = 0.5 * (z_u + z_l)
+            h = 0.5 * (z_u - z_l)
+            h_ratio = h / max_h
+            ds_cap = cap_len * h_ratio * cos_t
+            x_local = x_le_tip + x_rel * c1
+            z_local = (z_c + h * sin_t) * c1 * t_scale
+            dx_p = x_local - x_pivot
+            x_toe = dx_p * cos_toe - z_local * sin_toe + x_pivot
+            z_toe = dx_p * sin_toe + z_local * cos_toe
+            dy_sec = -z_toe * sin_cant * span_dir
+            dz_sec = z_toe * cos_cant
+            pts.append(
+                transform_point(
+                    matrix,
+                    (x_toe, base_y + dy_sec + ds_cap * ty, base_z + dz_sec + ds_cap * tz),
+                )
+            )
+        cap_sections.append(Section(tuple(pts)))
 
-        chord_k = max(2.0, c1 * scale_c)
-        x_mid_k = base_x_mid + ds_cap * mid_slope
-        x_le_k = x_mid_k - 0.5 * chord_k
-        x_pivot_k = x_le_k + twist_location * chord_k
-
-        def _calc_cap_pt(
-            x_rel: float,
-            z_rel: float,
-            *,
-            x_le_k: float = x_le_k,
-            chord_k: float = chord_k,
-            scale_t: float = scale_t,
-            x_pivot_k: float = x_pivot_k,
-            ds_cap: float = ds_cap,
-        ) -> Point3D:
-            x_local = x_le_k + x_rel * chord_k
-            z_local = z_rel * chord_k * scale_t
-            dx_p = x_local - x_pivot_k
-            x_toe = dx_p * cos_toe_t - z_local * sin_toe_t + x_pivot_k
-            z_toe = dx_p * sin_toe_t + z_local * cos_toe_t
-            dy_sec = -z_toe * sin_cant_t * span_dir
-            dz_sec = z_toe * cos_cant_t
-            p_local = (x_toe, base_y + dy_sec + ds_cap * ty, base_z + dz_sec + ds_cap * tz)
-            return transform_point(matrix, p_local)
-
-        cap_pts: list[Point3D] = [
-            _calc_cap_pt(x_rel, z_val)
-            for x_rel, z_val in zip(global_x_upper, global_z_upper, strict=True)
-        ]
-        cap_pts.append(_calc_cap_pt(0.0, z_le))
-        cap_pts.extend(
-            _calc_cap_pt(x_rel, z_val)
-            for x_rel, z_val in zip(global_x_lower, global_z_lower, strict=True)
-        )
-        for j in range(1, n_wall + 1):
-            fj = j / n_wall
-            cap_pts.append(_calc_cap_pt(1.0, z_te_l + fj * (z_te_u - z_te_l)))
-        cap_sections.append(Section(tuple(cap_pts)))
-    return cap_sections
+    return LoftGeometry(
+        component_id=loft_id,
+        owner_id=comp_id,
+        feature_wire="chords",
+        sections=tuple(cap_sections),
+        interpolation="linear",
+        station_spacing=10.0,
+        closed_ends=False,
+    )
 
 
 def winglet_sweep_angles(
@@ -818,6 +825,7 @@ __all__ = [
     "build_raked_tip_loft",
     "build_tip_cap_loft",
     "build_winglet_loft",
+    "build_winglet_tip_cap_loft",
     "compute_winglet_projected_dimensions",
     "new_tip_cap_geometry",
     "raked_tip_parameters",
