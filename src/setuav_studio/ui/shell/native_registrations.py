@@ -110,7 +110,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             title="Project Explorer",
             factory=lambda: ProjectExplorerPanel(api),
             area=Qt.DockWidgetArea.LeftDockWidgetArea,
-            icon="fa6s.folder-tree",
+            icon="tree-view--alt",
         )
     )
     api.register_panel(
@@ -118,8 +118,8 @@ def register_native_contributions(api: StudioAPI) -> None:
             id="studio:viewer-3d",
             title="3D Viewer",
             factory=lambda: StudioViewport(api=api),
-            area=Qt.DockWidgetArea.RightDockWidgetArea,
             icon="viewer_3d",
+            central=True,
         )
     )
     api.register_panel(
@@ -128,18 +128,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             title="Properties",
             factory=lambda: PropertiesPanel(api),
             area=Qt.DockWidgetArea.RightDockWidgetArea,
-            icon="fa6s.sliders",
-        )
-    )
-    from setuav_studio.ui.panels.results import ResultPanel
-
-    api.register_panel(
-        PanelContribution(
-            id="studio:result",
-            title="Result",
-            factory=lambda: ResultPanel(api),
-            area=Qt.DockWidgetArea.RightDockWidgetArea,
-            icon="fa6s.square-poll-vertical",
+            icon="settings--adjust",
         )
     )
 

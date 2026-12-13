@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QAbstractScrollArea,
     QFileDialog,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -33,6 +34,7 @@ from PySide6.QtWidgets import (
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.solver.results import SolverResult, TableDefinition
 from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.style.theme import set_text_style, table_row_height
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -223,9 +225,7 @@ class FrozenUnitTableView(QTableView):
         self.frozen_view.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.frozen_view.horizontalHeader().setStretchLastSection(False)
         self.frozen_view.setAlternatingRowColors(True)
-        self.frozen_view.setStyleSheet(
-            "#frozenUnitView { border: none; border-bottom: 1px solid rgba(128, 128, 128, 0.3); background-color: palette(base); }"
-        )
+        self.frozen_view.setFrameShape(QFrame.Shape.NoFrame)
 
         self.viewport().stackUnder(self.frozen_view)
 
@@ -376,16 +376,15 @@ class AnalysisTablePanel(QWidget):
         # Export CSV button
         self._export_csv_btn = QPushButton("Export CSV")
         self._export_csv_btn.setToolTip("Export entire table to RFC 4180 CSV format")
-        self._export_csv_btn.setIcon(get_icon("fa6s.file-csv"))
+        self._export_csv_btn.setIcon(get_icon("table"))
         self._export_csv_btn.clicked.connect(self._export_csv)
         tb_layout.addWidget(self._export_csv_btn)
 
         if self._show_close_button:
             self._close_btn = QPushButton()
-            self._close_btn.setIcon(get_icon("fa6s.xmark"))
+            self._close_btn.setIcon(get_icon("close"))
             self._close_btn.setToolTip("Close this table view")
             self._close_btn.setFixedSize(24, 24)
-            self._close_btn.setStyleSheet("padding: 2px;")
             self._close_btn.clicked.connect(self.close_requested.emit)
             tb_layout.addWidget(self._close_btn)
 
@@ -405,7 +404,7 @@ class AnalysisTablePanel(QWidget):
         placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         placeholder.setWordWrap(True)
         placeholder.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        placeholder.setStyleSheet("color: #888888; font-size: 12px; line-height: 150%;")
+        set_text_style(placeholder, color="text-helper")
         empty_layout.addWidget(placeholder)
         self._stack.addWidget(self._empty_view)
 
@@ -414,7 +413,7 @@ class AnalysisTablePanel(QWidget):
         self._table_view.setAlternatingRowColors(True)
         self._table_view.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
         self._table_view.setSelectionMode(QTableView.SelectionMode.SingleSelection)
-        self._table_view.verticalHeader().setDefaultSectionSize(22)
+        self._table_view.verticalHeader().setDefaultSectionSize(table_row_height())
         self._table_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._table_view.customContextMenuRequested.connect(self._on_table_context_menu)
         self._table_view.frozen_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -497,9 +496,9 @@ class AnalysisTablePanel(QWidget):
         global_pos = viewport.mapToGlobal(pos)
 
         menu = QMenu(self)
-        add_plot_act = menu.addAction(get_icon("fa6s.chart-line"), "Add Plot…")
+        add_plot_act = menu.addAction(get_icon("chart--line"), "Add Plot…")
         menu.addSeparator()
-        export_act = menu.addAction(get_icon("fa6s.file-csv"), "Export CSV…")
+        export_act = menu.addAction(get_icon("table"), "Export CSV…")
 
         chosen = menu.exec(global_pos)
         if chosen is add_plot_act:

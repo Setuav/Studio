@@ -40,7 +40,7 @@ _FUSELAGE_TYPE = "org.setuav.core:fuselage"
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _CONTROL_SURFACE_TYPE = "org.setuav.core:control-surface"
 _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
-_WINGLET_TYPE = "org.setuav.core:winglet"
+_TIP_CAP_TYPE = "org.setuav.core:tip-cap"
 _BOOM_TYPE = "org.setuav.core:boom"
 _POD_TYPE = "org.setuav.core:pod"
 _BILATERAL_TYPES = frozenset({_LIFTING_SURFACE_TYPE, _BOOM_TYPE, _POD_TYPE})
@@ -76,7 +76,7 @@ def build_project_geometry(
     for item_id, item in items.items():
         controls = _child_control_surfaces(item, item_id, items)
         root_fairing = _child_single_subpart(item, item_id, items, _ROOT_FAIRING_TYPE)
-        winglet = _child_single_subpart(item, item_id, items, _WINGLET_TYPE)
+        tip_cap = _child_single_subpart(item, item_id, items, _TIP_CAP_TYPE)
         source_lofts = _append_component_geometry(
             lofts,
             item_id,
@@ -86,7 +86,7 @@ def build_project_geometry(
             world_matrix,
             items,
             root_fairing=root_fairing,
-            winglet=winglet,
+            tip_cap=tip_cap,
         )
         if item.get("type") == _FUSELAGE_TYPE and source_lofts:
             fuselage_raw_lofts[item_id] = (source_lofts, world_matrix(item_id))
@@ -241,7 +241,7 @@ def _invoke_geometry_provider(
     controls: list[dict[str, Any]],
     *,
     root_fairing: dict[str, Any] | None = None,
-    winglet: dict[str, Any] | None = None,
+    tip_cap: dict[str, Any] | None = None,
     parent_body: dict[str, Any] | None = None,
     wing_world_matrix: Matrix4 | None = None,
 ) -> tuple[LoftGeometry, ...]:
@@ -250,7 +250,7 @@ def _invoke_geometry_provider(
             item,
             controls,
             root_fairing=root_fairing,
-            winglet=winglet,
+            tip_cap=tip_cap,
             parent_body=parent_body,
             wing_world_matrix=wing_world_matrix,
         )
@@ -267,7 +267,7 @@ def _append_component_geometry(
     items: Mapping[str, dict[str, Any]],
     *,
     root_fairing: dict[str, Any] | None = None,
-    winglet: dict[str, Any] | None = None,
+    tip_cap: dict[str, Any] | None = None,
 ) -> tuple[LoftGeometry, ...]:
     component_type = item.get("type")
     provider = providers.get(component_type) if isinstance(component_type, str) else None
@@ -286,7 +286,7 @@ def _append_component_geometry(
         item,
         controls,
         root_fairing=root_fairing,
-        winglet=winglet,
+        tip_cap=tip_cap,
         parent_body=parent_body,
         wing_world_matrix=matrix if component_type == _LIFTING_SURFACE_TYPE else None,
     )
@@ -301,7 +301,7 @@ def _append_component_geometry(
             world_matrix,
             items,
             root_fairing=root_fairing,
-            winglet=winglet,
+            tip_cap=tip_cap,
         )
     return source_lofts
 
@@ -512,7 +512,7 @@ def _append_mirrored_geometry(
     items: Mapping[str, dict[str, Any]],
     *,
     root_fairing: dict[str, Any] | None = None,
-    winglet: dict[str, Any] | None = None,
+    tip_cap: dict[str, Any] | None = None,
 ) -> None:
     mirrored_matrix = _mirrored_world_matrix(item, world_matrix, items)
     parent_body: dict[str, Any] | None = None
@@ -527,7 +527,7 @@ def _append_mirrored_geometry(
         item,
         _mirrored_controls(controls),
         root_fairing=root_fairing,
-        winglet=winglet,
+        tip_cap=tip_cap,
         parent_body=parent_body,
         wing_world_matrix=world_matrix(item_id)
         if item.get("type") == _LIFTING_SURFACE_TYPE
@@ -607,20 +607,20 @@ def _build_component_envelope_geometry(
     )
     _append_envelope_lines(lines, env_to_draw, matrix)
 
-    attached_winglet = (
-        _child_single_subpart(item, item_id, items, _WINGLET_TYPE)
+    attached_tip_cap = (
+        _child_single_subpart(item, item_id, items, _TIP_CAP_TYPE)
         if component_type == _LIFTING_SURFACE_TYPE
         else None
     )
     if component_type == _LIFTING_SURFACE_TYPE:
-        _append_lifting_surface_tip_envelope_lines(lines, item, matrix, winglet=attached_winglet)
+        _append_lifting_surface_tip_envelope_lines(lines, item, matrix, tip_cap=attached_tip_cap)
 
     if component_type in _BILATERAL_TYPES and _is_bilateral(item):
         mirrored_matrix = _mirrored_world_matrix(item, world_matrix, items)
         _append_envelope_lines(lines, envelope, mirrored_matrix)
         if component_type == _LIFTING_SURFACE_TYPE:
             _append_lifting_surface_tip_envelope_lines(
-                lines, item, mirrored_matrix, winglet=attached_winglet
+                lines, item, mirrored_matrix, tip_cap=attached_tip_cap
             )
 
     mirrored_deflection = _mirrored_deflection(cs_geometry)
@@ -870,26 +870,21 @@ def _append_lifting_surface_tip_envelope_lines(  # noqa: C901
     source: dict[str, Any],
     matrix: Matrix4,
     *,
-    winglet: dict[str, Any] | None = None,
+    tip_cap: dict[str, Any] | None = None,
 ) -> None:
-    lofts = build_lifting_surface_geometry(source, winglet=winglet)
-    comp_id = str(source["id"])
-    winglet_tag = f":{winglet['id']}" if isinstance(winglet, dict) and winglet.get("id") else None
-    tip_lofts = [
-        loft
-        for loft in lofts
-        if loft.component_id != comp_id
-        and (
-            ":tip-cap" in loft.component_id
-            or (winglet_tag is not None and loft.component_id.endswith(winglet_tag))
-        )
-    ]
+    if not isinstance(tip_cap, dict):
+        return
+    lofts = build_lifting_surface_geometry(source, tip_cap=tip_cap)
+    tip_tag = f":{tip_cap.get('id') or 'tip-cap'}"
+    tip_lofts = [loft for loft in lofts if loft.component_id.endswith(tip_tag)]
+    cap_geometry = tip_cap.get("parameters", {}).get("geometry", {})
+    is_winglet = isinstance(cap_geometry, dict) and cap_geometry.get("type") == "winglet"
 
     for tip_loft in tip_lofts:
         if not tip_loft.sections:
             continue
 
-        if winglet_tag is not None and tip_loft.component_id.endswith(winglet_tag):
+        if is_winglet:
             n_sec = len(tip_loft.sections)
             if n_sec <= 6:
                 sampled_indices = list(range(n_sec))

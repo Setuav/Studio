@@ -7,8 +7,6 @@ from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QHBoxLayout,
-    QLabel,
     QScrollArea,
     QSizePolicy,
     QTableWidget,
@@ -26,7 +24,7 @@ from plugins.electrical_propulsion.models.battery import (
 )
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.expression import set_expression
-from setuav_studio.ui.style.icons import set_label_icon
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 # Cell properties derived from the chemistry unless overridden:
@@ -108,55 +106,44 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
         return layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "fa6s.circle-info")
+        layout = self._create_section("General", "information")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
                 ("type", "Type"),
-                ("mass", "Mass [Pack Mass]"),
-                ("manufacturer", "Manufacturer"),
-                ("model", "Model"),
+                ("chemistry", "Chemistry"),
             ]
         )
-        self.general_table.cellChanged.connect(self._update_general)
+        self.general_table.cellChanged.connect(
+            lambda row, column: self._update_text(self.general_table, row, column)
+        )
         layout.addWidget(self.general_table)
 
     def _create_configuration_section(self) -> None:
-        layout = self._create_section("Pack Configuration", "fa6s.battery-full")
+        layout = self._create_section("Pack Configuration", "battery--full")
         self.config_table = self._property_table(
             [
-                ("chemistry", "Chemistry"),
+                ("manufacturer", "Manufacturer"),
+                ("model", "Model"),
                 ("cell_count", "Series Count (S)"),
                 ("parallel_count", "Parallel Count (P)"),
                 ("cell_capacity", "Cell Capacity"),
             ]
         )
+        self.config_table.cellChanged.connect(
+            lambda row, column: self._update_text(self.config_table, row, column)
+        )
         layout.addWidget(self.config_table)
 
     def _create_cell_section(self) -> None:
-        layout = self._create_section("Cell Properties", "fa6s.microchip")
+        layout = self._create_section("Cell Properties", "chip")
         self.cell_table = self._property_table(
             [(key, label) for key, label, *_ in _CELL_PROPERTIES]
         )
@@ -168,7 +155,7 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.cell_table)
 
     def _create_pack_section(self) -> None:
-        layout = self._create_section("Pack Performance", "fa6s.bolt")
+        layout = self._create_section("Pack Performance", "lightning")
         self.pack_table = self._property_table([(key, label) for key, label, *_ in _PACK_VALUES])
         layout.addWidget(self.pack_table)
 
@@ -203,27 +190,17 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         self._set_property_value(
             self.general_table, "type", str(component.get("type") or ""), editable=False
         )
-        self._set_property_spinbox(
-            self.general_table,
-            "mass",
-            float(component["mass"]),
-            quantity="mass",
-            unit="g",
-            decimals=1,
-            label="Mass",
-            read_only=True,
-        )
-        for key in ("manufacturer", "model"):
-            self._set_property_value(self.general_table, key, str(component.get(key) or ""))
-
-    def _load_configuration(self, params: dict[str, Any]) -> None:
         self._set_property_combo(
-            self.config_table,
+            self.general_table,
             "chemistry",
-            str(params["chemistry"]),
+            str(component["parameters"]["chemistry"]),
             list(CHEMISTRIES),
             self._on_chemistry_changed,
         )
+
+    def _load_configuration(self, params: dict[str, Any]) -> None:
+        for key in ("manufacturer", "model"):
+            self._set_property_value(self.config_table, key, str(self._component.get(key) or ""))
         # The model's fields set the ranges, so typed values and formulas agree.
         for field in (BatteryModel.cell_count, BatteryModel.parallel_count):
             self._set_property_spinbox(
@@ -308,11 +285,14 @@ class BatteryEditor(PropertyTableMixin, QWidget):
                 read_only=True,
             )
 
-    def _update_general(self, row: int, column: int) -> None:
+    def _update_text(self, table: QTableWidget, row: int, column: int) -> None:
+        """Store an edited name, manufacturer or model."""
         if self._loading or column != 1:
             return
-        key = self._property_key(self.general_table, row)
-        val_text = self._property_text(self.general_table, row).strip()
+        key = self._property_key(table, row)
+        if key not in ("name", "manufacturer", "model"):
+            return
+        val_text = self._property_text(table, row).strip()
         if key == "name":
             if not val_text:
                 was_loading = self._loading

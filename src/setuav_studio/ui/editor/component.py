@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
     QHeaderView,
-    QLabel,
     QLineEdit,
     QScrollArea,
     QSizePolicy,
@@ -33,7 +32,9 @@ from setuav_studio.model.expression import (
     set_expression,
 )
 from setuav_studio.model.symbol import build_component_symbol_map
-from setuav_studio.ui.style.icons import get_icon, set_label_icon
+from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.ui.widget.table import (
     ContentFitTableWidget,
@@ -237,8 +238,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         layout.addWidget(scroll)
 
         self._create_general_section()
-        if self._scalar_fields:
-            self._create_parameters_section()
+        self._create_parameters_section()
         if self._table_fields:
             self._create_table_parameters_sections()
         self._create_custom_sections()
@@ -297,46 +297,33 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         if action_widget is not None:
-            header_layout.addWidget(action_widget)
+            header.add_action(action_widget)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
         return layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "fa6s.circle-info")
+        layout = self._create_section("General", "information")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
                 ("type", "Type"),
-                ("mass", "Mass"),
             ]
         )
         self.general_table.cellChanged.connect(self._update_general)
         layout.addWidget(self.general_table)
 
     def _create_parameters_section(self) -> None:
+        """The component's mass, then its scalar parameters."""
+        layout = self._create_section("Parameters", "settings--adjust")
+        self.mass_table = self._property_table([("mass", "Mass")])
+        layout.addWidget(self.mass_table)
         if not self._scalar_fields:
             return
-        layout = self._create_section("Parameters", "fa6s.sliders")
         defs: list[tuple[str, str]] = []
         for f in self._scalar_fields:
             defs.append((f.key, f.label))
@@ -368,7 +355,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             remove_btn.clicked.connect(lambda checked=False, k=tf.key: self._on_remove_table_row(k))
             ab_layout.addWidget(remove_btn)
 
-            layout = self._create_section(tf.label, "mdi6.table-large", action_widget=action_bar)
+            layout = self._create_section(tf.label, "data-table", action_widget=action_bar)
 
             headers = ["#"] + [col.label for col in tf.columns]
             table = ContentFitTableWidget(0, len(headers))
@@ -376,8 +363,8 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
             table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
             table.verticalHeader().setVisible(False)
-            table.verticalHeader().setDefaultSectionSize(22)
-            table.horizontalHeader().setFixedHeight(23)
+            table.verticalHeader().setDefaultSectionSize(table_row_height())
+            table.horizontalHeader().setFixedHeight(table_header_height())
             table.horizontalHeader().setSectionResizeMode(
                 0, QHeaderView.ResizeMode.ResizeToContents
             )
@@ -411,7 +398,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             )
             mass_val = get_expression(self._component, "mass") or self._component.get("mass", 0.0)
             self._set_property_expression(
-                self.general_table,
+                self.mass_table,
                 "mass",
                 mass_val,
                 target_data=self._component,
@@ -723,7 +710,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
     def _on_mass_changed(self, val_text: Any) -> None:
         if self._loading:
             return
-        cell = self._property_cell(self.general_table, "mass")
+        cell = self._property_cell(self.mass_table, "mass")
         parsed = evaluate_table_cell_input(
             val_text,
             self._api,

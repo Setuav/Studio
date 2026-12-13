@@ -1,0 +1,165 @@
+"""Carbon's four themes, panel layers and the header menu bar."""
+
+import unittest
+
+from PySide6.QtGui import QPalette
+from PySide6.QtWidgets import QLabel, QLineEdit, QMenuBar, QStyle, QVBoxLayout, QWidget
+
+from setuav_studio.ui.style import carbon
+from setuav_studio.ui.style.carbon_tokens import THEMES
+from setuav_studio.ui.style.theme import (
+    apply_theme,
+    chart_color,
+    set_text_style,
+    status_color,
+    tokens,
+)
+from tests._common import get_qapp
+
+
+class CarbonThemeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = get_qapp()
+
+    def setUp(self) -> None:
+        apply_theme(self.app, carbon.DEFAULT_THEME)
+        self.addCleanup(apply_theme, self.app, carbon.DEFAULT_THEME)
+
+    def test_four_themes_are_offered_lightest_first(self) -> None:
+        self.assertEqual(
+            carbon.theme_names(),
+            {"white": "Light", "g10": "Light Gray", "g90": "Dark Gray", "g100": "Dark"},
+        )
+        with self.assertRaises(ValueError):
+            carbon.set_theme("solarized")
+
+    def test_switching_the_theme_recolors_palette_tokens_and_text(self) -> None:
+        label = QLabel("hint")
+        self.addCleanup(label.deleteLater)
+        set_text_style(label, color="text-helper")
+
+        for theme, values in THEMES.items():
+            with self.subTest(theme=theme):
+                apply_theme(self.app, theme)
+                self.assertEqual(carbon.current_theme(), theme)
+                window = self.app.palette().color(QPalette.ColorRole.Window)
+                self.assertEqual(window.name(), values["background"])
+                self.assertEqual(tokens()["text"], values["text-primary"])
+                self.assertEqual(status_color("error"), values["support-error"])
+                text = label.palette().color(QPalette.ColorRole.WindowText)
+                self.assertEqual(text.name(), values["text-helper"])
+        apply_theme(self.app, "white")
+        self.assertEqual(chart_color("blue"), "#0f62fe")  # blue-60 on light themes
+        apply_theme(self.app, "g100")
+        self.assertEqual(chart_color("blue"), "#78a9ff")  # blue-40 on dark themes
+
+    def test_panels_are_layer_01_and_their_fields_use_field_02(self) -> None:
+        panel = QWidget()
+        self.addCleanup(panel.deleteLater)
+        field = QLineEdit(panel)
+        QVBoxLayout(panel).addWidget(field)
+        carbon.mark_layer(panel)
+        panel.ensurePolished()  # As a shown panel is; a theme change polishes it again.
+
+        for theme in ("g10", "g100"):
+            with self.subTest(theme=theme):
+                apply_theme(self.app, theme)
+                layer = panel.palette().color(QPalette.ColorRole.Window)
+                self.assertEqual(layer.name(), THEMES[theme]["layer-01"])
+                self.assertTrue(panel.autoFillBackground())
+                self.assertTrue(carbon._on_layer(field))
+        self.assertFalse(carbon._on_layer(QWidget()))
+
+    def test_header_sections_fit_labels_with_fractional_widths(self) -> None:
+        from PySide6.QtGui import QFontMetricsF
+        from PySide6.QtWidgets import QTableWidget
+
+        table = QTableWidget(1, 3)
+        self.addCleanup(table.deleteLater)
+        labels = ["Severity", "Duration", "Enabled"]
+        table.setHorizontalHeaderLabels(labels)
+        header = table.horizontalHeader()
+        font = carbon._semibold(table.font())
+        for index, label in enumerate(labels):
+            needed = QFontMetricsF(font).horizontalAdvance(label) + 2 * carbon.PADDING
+            self.assertGreaterEqual(header.sectionSizeFromContents(index).width(), needed)
+
+    def test_every_font_size_scales_all_text_and_fits_a_row(self) -> None:
+        from PySide6.QtGui import QFont, QFontMetrics
+
+        self.addCleanup(carbon.set_font_size, carbon.DEFAULT_FONT_SIZE)
+        for size, (_name, pixels) in carbon.FONT_SIZES.items():
+            with self.subTest(size=size):
+                carbon.set_font_size(size)
+                body = carbon.application_font(QFont())
+                # body-compact-01 at 96 dpi: a point is 4/3 px.
+                self.assertAlmostEqual(body.pointSizeF() * 4 / 3, pixels)
+                ratio = pixels / carbon.FONT_SIZES[carbon.DEFAULT_FONT_SIZE][1]
+                title = carbon.section_title_font(body)
+                self.assertAlmostEqual(title.pointSizeF(), carbon.TITLE_POINT_SIZE * ratio)
+                label = QLabel()
+                self.addCleanup(label.deleteLater)
+                set_text_style(label, point_size=carbon.LABEL_POINT_SIZE)
+                self.assertAlmostEqual(
+                    label.font().pointSizeF(), carbon.LABEL_POINT_SIZE * ratio, places=2
+                )
+                self.assertLessEqual(QFontMetrics(body).height(), carbon.ROW_HEIGHT)
+        with self.assertRaises(ValueError):
+            carbon.set_font_size("huge")
+
+    def test_filled_buttons_write_on_color_text_in_light_themes(self) -> None:
+        from PySide6.QtWidgets import QPushButton, QStyleOptionButton
+
+        apply_theme(self.app, "white")
+        button = QPushButton("Export CSV")
+        self.addCleanup(button.deleteLater)
+        option = QStyleOptionButton()
+        option.initFrom(button)
+        label = carbon._on_color_label(option)
+        text = label.palette.color(QPalette.ColorRole.ButtonText).name()
+        self.assertEqual(text, THEMES["white"]["text-on-color"])
+        button.setEnabled(False)
+        option.initFrom(button)
+        disabled = carbon._on_color_label(option)
+        text = disabled.palette.color(QPalette.ColorRole.ButtonText).name()
+        self.assertEqual(text, THEMES["white"]["text-on-color-disabled"])
+
+    def test_filled_buttons_tint_glyph_icons_but_keep_multicolored_ones(self) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+        from PySide6.QtWidgets import QStyleOptionButton
+
+        apply_theme(self.app, "g100")
+
+        def icon(*colors: str) -> QIcon:
+            pixmap = QPixmap(16, 16)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pixmap)
+            for index, name in enumerate(colors):
+                painter.fillRect(index * 16 // len(colors), 0, 16 // len(colors), 16, QColor(name))
+            painter.end()
+            return QIcon(pixmap)
+
+        def label_colors(source: QIcon) -> set[str]:
+            option = QStyleOptionButton()
+            option.state |= QStyle.StateFlag.State_Enabled
+            option.icon = source
+            label = carbon._on_color_label(option)
+            image = label.icon.pixmap(16, 16).toImage()
+            return {image.pixelColor(x, 8).name() for x in (2, 13)}
+
+        self.assertEqual(label_colors(icon("#161616")), {THEMES["g100"]["text-on-color"]})
+        self.assertEqual(label_colors(icon("#da1e28", "#0f62fe")), {"#da1e28", "#0f62fe"})
+
+    def test_menu_bar_has_no_access_key_underlines(self) -> None:
+        bar = QMenuBar()
+        self.addCleanup(bar.deleteLater)
+        bar.addMenu("&File")
+        hint = self.app.style().styleHint(QStyle.StyleHint.SH_UnderlineShortcut, None, bar)
+        self.assertEqual(hint, 0)
+        self.assertFalse(bar.grab().isNull())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QMessageBox,
-    QProgressBar,
     QPushButton,
     QSpinBox,
     QSplitter,
@@ -41,10 +40,12 @@ from plugins.geometry.engine.airfoil import (
     preset_airfoil_spec,
 )
 from setuav_studio.api import StudioAPI
-from setuav_studio.ui.style.theme import chart_color
+from setuav_studio.ui.style.theme import chart_color, set_text_style
 from setuav_studio.ui.widget import StudioChartWidget
 from setuav_studio.ui.widget.button import set_button_role, set_native_button
+from setuav_studio.ui.widget.progress import ProgressBar
 from setuav_studio.ui.widget.spinbox import NumericSpinBox
+from setuav_studio.ui.widget.window_frame import apply_window_frame, set_dialog_body
 
 from .engine.aerosandbox_engine import AeroSandboxEngine
 from .engine.airfoil_engine import AirfoilAnalysisEngine
@@ -207,6 +208,7 @@ class AirfoilAnalysisToolWindow(QDialog):
         super().__init__(parent)
         self.setObjectName("aerodynamics.airfoil_analysis_tool")
         self.setWindowTitle("Airfoil Analysis")
+        apply_window_frame(self)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.resize(1080, 720)
         self._api = api
@@ -215,8 +217,7 @@ class AirfoilAnalysisToolWindow(QDialog):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(6)
+        set_dialog_body(layout)
 
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
         splitter.setChildrenCollapsible(False)
@@ -234,7 +235,7 @@ class AirfoilAnalysisToolWindow(QDialog):
         self._populate_airfoils()
         profile_form.addRow("Profile", self.airfoil_combo)
         self.import_button = QPushButton(" Import .dat", profile_group)
-        set_native_button(self.import_button, "fa6s.folder-open")
+        set_native_button(self.import_button, "folder--open")
         self.import_button.clicked.connect(self._import_airfoil)
         profile_form.addRow("", self.import_button)
         controls_layout.addWidget(profile_group)
@@ -272,11 +273,11 @@ class AirfoilAnalysisToolWindow(QDialog):
         controls_layout.addStretch(1)
 
         self.run_button = QPushButton(" Run Analysis", controls)
-        set_button_role(self.run_button, "primary", "fa6s.play")
+        set_button_role(self.run_button, "primary", "play")
         self.run_button.clicked.connect(self._run_analysis)
         controls_layout.addWidget(self.run_button)
 
-        self.progress = QProgressBar(controls)
+        self.progress = ProgressBar("Running analysis…", parent=controls)
         self.progress.setRange(0, 0)
         self.progress.setVisible(False)
         controls_layout.addWidget(self.progress)
@@ -315,7 +316,7 @@ class AirfoilAnalysisToolWindow(QDialog):
 
         bottom = QHBoxLayout()
         self.status_label = QLabel("Ready", self)
-        self.status_label.setStyleSheet("color: palette(mid);")
+        set_text_style(self.status_label, color="text-helper")
         bottom.addWidget(self.status_label, 1)
         close_button = QPushButton("Close", self)
         close_button.clicked.connect(self.close)

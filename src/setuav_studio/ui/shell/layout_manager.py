@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 class LayoutManager:
     """Manages unified workbench dock layout and window geometry."""
 
-    LAYOUT_VERSION = 3
+    LAYOUT_VERSION = 4
     LAYOUT_DEFAULTS_KEY = "workbench_layout_version"
 
     def __init__(self, window: MainWindow, api: StudioAPI) -> None:
@@ -60,40 +60,28 @@ class LayoutManager:
 
         tree_dock = self.dock("studio:project-explorer")
         prop_dock = self.dock("studio:properties")
-        view_dock = self.dock("studio:viewer-3d")
-        result_dock = self.dock("studio:result")
 
-        # Explorer, 3D viewer and properties side by side in one dock area, so a wider
-        # window widens all three in proportion.
-        area = Qt.DockWidgetArea.LeftDockWidgetArea
-        previous: QDockWidget | None = None
-        for dock in (tree_dock, view_dock, prop_dock):
+        # Explorer on the left and Properties on the right of the view area, which
+        # takes the rest of the width.
+        sides = (
+            (tree_dock, Qt.DockWidgetArea.LeftDockWidgetArea, 260),
+            (prop_dock, Qt.DockWidgetArea.RightDockWidgetArea, 300),
+        )
+        for dock, area, width in sides:
             if dock is None:
                 continue
-            if previous is None:
-                self._window.addDockWidget(area, dock)
-            else:
-                self._window.splitDockWidget(previous, dock, Qt.Orientation.Horizontal)
+            self._window.addDockWidget(area, dock)
             dock.show()
-            previous = dock
+            self._window.resizeDocks([dock], [width], Qt.Orientation.Horizontal)
 
-        # 3. Tabify Result with 3D Viewer in Center
-        if view_dock is not None and result_dock is not None:
-            self._window.tabifyDockWidget(view_dock, result_dock)
-            view_dock.raise_()
-            result_dock.show()
-
-        # 4. Proportional default sizing (Left: ~260px, Center: ~720px, Right: ~300px)
-        if tree_dock is not None and view_dock is not None and prop_dock is not None:
-            self._window.resizeDocks(
-                [tree_dock, view_dock, prop_dock],
-                [260, 720, 300],
-                Qt.Orientation.Horizontal,
-            )
+        # The view area's own panels, such as the 3D Viewer, open again.
+        for panel_id, (panel_contrib, _widget) in self._window._view_panels.items():
+            if panel_contrib.default_visible:
+                self._window.open_view_panel(panel_id)
 
         # Ensure all registered docks are shown unless explicitly configured hidden
         for _cid, (panel_contrib, dock) in panels.items():
-            if dock not in (tree_dock, prop_dock, view_dock, result_dock):
+            if dock not in (tree_dock, prop_dock):
                 if panel_contrib.default_visible:
                     dock.show()
                 else:

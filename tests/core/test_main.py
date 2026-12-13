@@ -1,6 +1,6 @@
 import unittest
 
-from PySide6.QtWidgets import QDockWidget, QWidget
+from PySide6.QtWidgets import QDockWidget, QMenu, QWidget
 
 from setuav_studio.__main__ import _parse_arguments
 from setuav_studio.api import (
@@ -62,10 +62,19 @@ class MainTests(unittest.TestCase):
         self.assertIsNotNone(view_action)
         self.assertTrue(view_action.isCheckable())
         self.assertIn(view_action, window.action_manager.view_menu.actions())
-        self.assertTrue(any(a.text() == "Theme" for a in window.action_manager.view_menu.actions()))
+        # View > Theme offers Carbon's four themes, the one in effect checked.
+        theme_action = next(
+            a for a in window.action_manager.view_menu.actions() if a.text() == "Theme"
+        )
+        theme_menu = theme_action.menu()
+        assert isinstance(theme_menu, QMenu)
+        themes = [(a.text(), a.isChecked()) for a in theme_menu.actions()]
+        self.assertEqual(
+            themes,
+            [("Light", False), ("Light Gray", False), ("Dark Gray", False), ("Dark", True)],
+        )
 
         window.action_manager.update_view_menu()
-        self.assertTrue(any(a.text() == "Theme" for a in window.action_manager.view_menu.actions()))
         self.assertIn(view_action, window.action_manager.view_menu.actions())
         window.close()
 

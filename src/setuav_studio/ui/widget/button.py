@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QAbstractButton, QApplication
+from PySide6.QtGui import QColor, QIcon, QPalette
+from PySide6.QtWidgets import QAbstractButton, QApplication, QHBoxLayout, QVBoxLayout, QWidget
 
+from setuav_studio.ui.style.carbon import GAP
 from setuav_studio.ui.style.icons import get_icon
 
 _ROLE_PROPERTY = "setuavButtonRole"
 _VARIANT_PROPERTY = "setuavButtonVariant"
 _ICON_PROPERTY = "setuavButtonIconSource"
+_SWATCH_PROPERTY = "setuavColorSwatch"
 
 
 def set_button_role(
@@ -42,6 +44,31 @@ def set_native_button(
     if icon_source:
         button.setProperty(_ICON_PROPERTY, icon_source)
     refresh_button_role(button)
+
+
+def button_bar(*rows: QAbstractButton | tuple[QAbstractButton, ...]) -> QWidget:
+    """Buttons under a table: one row per argument, a tuple sharing its row in
+    equal widths, ``GAP`` (8 px) between buttons, between rows and above the
+    first row, so no two buttons touch."""
+    bar = QWidget()
+    layout = QVBoxLayout(bar)
+    layout.setContentsMargins(0, GAP, 0, 0)
+    layout.setSpacing(GAP)
+    for row in rows:
+        line = QHBoxLayout()
+        line.setSpacing(GAP)
+        for button in row if isinstance(row, tuple) else (row,):
+            line.addWidget(button, 1)
+        layout.addLayout(line)
+    return bar
+
+
+def set_swatch_button(button: QAbstractButton, color: str) -> None:
+    """Show ``color`` as a square swatch at the button's left edge, as tall as
+    the button; its text, if any, follows the swatch."""
+    button.setIcon(QIcon())
+    button.setProperty(_SWATCH_PROPERTY, color)
+    button.update()
 
 
 def refresh_button_role(button: QAbstractButton) -> None:

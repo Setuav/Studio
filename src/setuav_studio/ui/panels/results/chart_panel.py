@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.solver.results import PlotDefinition, SolverResult, TableDefinition
 from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.chart import StudioChartWidget
 
 if TYPE_CHECKING:
@@ -68,18 +69,18 @@ class AnalysisChartPanel(QWidget):
         tb_layout.setSpacing(8)
 
         self._icon_label = QLabel()
-        self._icon_label.setPixmap(get_icon("fa6s.chart-line").pixmap(16, 16))
+        self._icon_label.setPixmap(get_icon("chart--line").pixmap(16, 16))
         tb_layout.addWidget(self._icon_label)
 
         self._title_label = QLabel("Analysis Plot")
-        self._title_label.setStyleSheet("font-weight: bold; font-size: 11px;")
+        set_text_style(self._title_label, bold=True)
         tb_layout.addWidget(self._title_label)
 
         tb_layout.addStretch()
 
         # X-Axis Selector
         self._x_label = QLabel("X:")
-        self._x_label.setStyleSheet("color: #888888; font-size: 10px;")
+        set_text_style(self._x_label, color="text-helper")
         tb_layout.addWidget(self._x_label)
 
         self._x_combo = QComboBox()
@@ -90,28 +91,27 @@ class AnalysisChartPanel(QWidget):
         # Actions
         self._reset_btn = QPushButton("Reset View")
         self._reset_btn.setToolTip("Auto-scale axes to fit all curve data")
-        self._reset_btn.setIcon(get_icon("fa6s.arrows-rotate"))
+        self._reset_btn.setIcon(get_icon("renew"))
         self._reset_btn.clicked.connect(self._reset_view)
         tb_layout.addWidget(self._reset_btn)
 
         self._export_png_btn = QPushButton("Export PNG")
         self._export_png_btn.setToolTip("Export chart as a high-resolution image")
-        self._export_png_btn.setIcon(get_icon("fa6s.image"))
+        self._export_png_btn.setIcon(get_icon("image"))
         self._export_png_btn.clicked.connect(self._export_png)
         tb_layout.addWidget(self._export_png_btn)
 
         self._export_csv_btn = QPushButton("Export CSV")
         self._export_csv_btn.setToolTip("Export underlying table data to RFC 4180 CSV")
-        self._export_csv_btn.setIcon(get_icon("fa6s.file-csv"))
+        self._export_csv_btn.setIcon(get_icon("table"))
         self._export_csv_btn.clicked.connect(self._export_csv)
         tb_layout.addWidget(self._export_csv_btn)
 
         if self._show_close_button:
             self._close_btn = QPushButton()
-            self._close_btn.setIcon(get_icon("fa6s.xmark"))
+            self._close_btn.setIcon(get_icon("close"))
             self._close_btn.setToolTip("Close this chart view")
             self._close_btn.setFixedSize(24, 24)
-            self._close_btn.setStyleSheet("padding: 2px;")
             self._close_btn.clicked.connect(self.close_requested.emit)
             tb_layout.addWidget(self._close_btn)
 
@@ -132,7 +132,7 @@ class AnalysisChartPanel(QWidget):
         placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         placeholder.setWordWrap(True)
         placeholder.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        placeholder.setStyleSheet("color: #888888; font-size: 12px; line-height: 150%;")
+        set_text_style(placeholder, color="text-helper")
         empty_layout.addWidget(placeholder)
         self._stack.addWidget(self._empty_view)
 

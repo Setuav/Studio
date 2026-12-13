@@ -3,24 +3,31 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QByteArray, QEvent, QSettings, QTimer
+from PySide6.QtCore import QByteArray, QChildEvent, QEvent, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QDockWidget,
     QMainWindow,
+    QMenuBar,
+    QTabBar,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from setuav_studio.api import PanelContribution, StudioEvents
+from setuav_studio.ui.panels.results import ResultViews
+from setuav_studio.ui.style import carbon
 
 from .actions import ActionManager
 from .layout_manager import LayoutManager
 from .native_registrations import register_native_contributions
 from .project_controller import ProjectController
 from .status_bar import StatusBarManager
+from .title_bar import TitleBar
 from .toolbar_manager import ToolbarManager
+from .view_area import ViewArea
 
 if TYPE_CHECKING:
     from setuav_studio.api import (
@@ -31,6 +38,13 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+class _NoTitleBar(QWidget):
+    """An empty title bar: hides a tabbed panel's own."""
+
+    def sizeHint(self) -> QSize:
+        return QSize(0, 0)
+
+
 class MainWindow(QMainWindow):
     """Main application shell coordinating workbench layout, toolbar, project, and actions."""
 
@@ -39,6 +53,8 @@ class MainWindow(QMainWindow):
         self._api = api
         self._host = api._host
         self._panels: dict[str, tuple[PanelContribution, QDockWidget]] = {}
+        # Panels shown as tabs of the view area, such as the 3D Viewer.
+        self._view_panels: dict[str, tuple[PanelContribution, QWidget]] = {}
         self._normal_geometry: QByteArray | None = None
         self._normal_dock_state: QByteArray | None = None
         self._was_maximized: bool = False
@@ -53,13 +69,26 @@ class MainWindow(QMainWindow):
         # Register built-in native UI contributions (Explorer, Properties, Parameters, Editors, Settings)
         register_native_contributions(api)
 
+        # The window draws its own Carbon title bar, which holds the menu bar.
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
+        self.title_bar = TitleBar(self)
+        self.setMenuWidget(self.title_bar)
+        # Tool bars, panels and the status bar share layer-01; the title bar and
+        # the gaps between panels show the background.
+        carbon.mark_layer(self)
+
         self.setDockNestingEnabled(True)
-        # Every panel is a dock widget. The central widget stays hidden so the docks
-        # share the whole window instead of leaving an empty gap between them.
-        central_anchor = QWidget(self)
-        central_anchor.setObjectName("studio.central-anchor")
-        self.setCentralWidget(central_anchor)
-        central_anchor.hide()
+        # Tabbed panels show their tabs on top, in place of their title bars.
+        self.setTabPosition(Qt.DockWidgetArea.AllDockWidgetAreas, QTabWidget.TabPosition.North)
+        self._dock_title_sync = QTimer(self)
+        self._dock_title_sync.setSingleShot(True)
+        self._dock_title_sync.timeout.connect(self.sync_dock_title_bars)
+        # The center holds the 3D Viewer and the open tables and plots as tabs;
+        # the other panels dock around it.
+        self.view_area = ViewArea(self)
+        self.view_area.view_closed.connect(self._on_view_closed)
+        self.setCentralWidget(self.view_area)
+        self.result_views = ResultViews(api, self.view_area)
 
         # Initialize sub-managers
         self.project_controller = ProjectController(self, api)
@@ -99,6 +128,10 @@ class MainWindow(QMainWindow):
         ExpressionFocusTracker.add_listener(self.toolbar_manager.update_toolbar_states)
         self.destroyed.connect(self._detach_api_listeners)
 
+    def menuBar(self) -> QMenuBar:
+        """The menu bar inside the title bar."""
+        return self.title_bar.menu_bar
+
     # Panel Management
     def _register_panel(self, contribution: PanelContribution) -> None:
         if contribution.id in self._panels:
@@ -106,6 +139,9 @@ class MainWindow(QMainWindow):
                 "Panel '%s' already registered, skipping duplicate contribution.",
                 contribution.id,
             )
+            return
+        if contribution.central:
+            self._register_view_panel(contribution)
             return
         dock = QDockWidget(contribution.title, self)
         dock.setFont(QApplication.font())
@@ -135,7 +171,61 @@ class MainWindow(QMainWindow):
 
         self.action_manager.update_view_menu()
 
+    def _register_view_panel(self, contribution: PanelContribution) -> None:
+        if contribution.id in self._view_panels:
+            logger.info(
+                "Panel '%s' already registered, skipping duplicate contribution.",
+                contribution.id,
+            )
+            return
+        widget = contribution.factory()
+        widget.setParent(self.view_area)
+        self._view_panels[contribution.id] = (contribution, widget)
+        if contribution.default_visible:
+            self.open_view_panel(contribution.id)
+        else:
+            widget.hide()
+
+        action = QAction(contribution.title, self)
+        action.setCheckable(True)
+        action.setChecked(self.view_area.has_view(contribution.id))
+        action.toggled.connect(
+            lambda checked, pid=contribution.id: self._set_view_panel_open(pid, checked)
+        )
+        self.action_manager.panel_actions[contribution.id] = action
+        self.action_manager.update_panel_action_icon(contribution.id)
+        self.action_manager.update_view_menu()
+
+    def open_view_panel(self, panel_id: str) -> None:
+        """Open a view-area panel in the first tab, or bring its tab forward."""
+        entry = self._view_panels.get(panel_id)
+        if entry is None or self.view_area.show_view(panel_id):
+            return
+        contribution, widget = entry
+        self.view_area.add_view(panel_id, contribution.title, widget, index=0)
+        self.action_manager.sync_panel_action(panel_id)
+
+    def _set_view_panel_open(self, panel_id: str, open_: bool) -> None:
+        if open_:
+            self.open_view_panel(panel_id)
+        else:
+            self.view_area.close_view(panel_id)
+        self.action_manager.update_panel_action_icon(panel_id)
+
+    def _on_view_closed(self, key: str, _widget: object) -> None:
+        if key in self._view_panels:
+            self.action_manager.sync_panel_action(key)
+
     def _unregister_panel(self, panel_id: str) -> None:
+        view_entry = self._view_panels.pop(panel_id, None)
+        if view_entry is not None:
+            self.view_area.close_view(panel_id)
+            view_entry[1].deleteLater()
+            action = self.action_manager.panel_actions.pop(panel_id, None)
+            if action is not None:
+                action.deleteLater()
+            self.action_manager.update_view_menu()
+            return
         entry = self._panels.pop(panel_id, None)
         if entry is None:
             return
@@ -148,6 +238,9 @@ class MainWindow(QMainWindow):
         self.action_manager.update_view_menu()
 
     def _show_panel_by_id(self, panel_id: str) -> None:
+        if panel_id in self._view_panels:
+            self.open_view_panel(panel_id)
+            return
         dock = self.layout_manager.dock(panel_id)
         if dock is not None:
             dock.show()
@@ -157,6 +250,8 @@ class MainWindow(QMainWindow):
     def _wrap_panel(content: QWidget) -> QWidget:
         container = QWidget()
         container.setObjectName("studioDockPanel")
+        # A panel is a Carbon layer-01 surface on the window's background.
+        carbon.mark_layer(container)
         layout = QVBoxLayout(container)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -196,7 +291,43 @@ class MainWindow(QMainWindow):
         if not self.layout_manager.restoring_layout:
             self.capture_normal_state()
 
+    def sync_dock_title_bars(self) -> None:
+        """Hide the title bar of a docked panel that shares a tab bar with
+        others, whose tab already names it; show it again once it stands alone."""
+        tabbed: set[str] = set()
+        for bar in self.findChildren(QTabBar, options=Qt.FindChildOption.FindDirectChildrenOnly):
+            if not bar.isHidden() and bar.count() > 1:
+                tabbed.update(bar.tabText(index) for index in range(bar.count()))
+                if not bar.tabsClosable():
+                    # The tab carries the close button the hidden title bar had.
+                    bar.setTabsClosable(True)
+                    bar.tabCloseRequested.connect(
+                        lambda index, tabs=bar: self._close_tabbed_panel(tabs, index)
+                    )
+        for _contribution, dock in self._panels.values():
+            in_tabs = not dock.isFloating() and dock.windowTitle() in tabbed
+            hidden_title = isinstance(dock.titleBarWidget(), _NoTitleBar)
+            if in_tabs and not hidden_title:
+                dock.setTitleBarWidget(_NoTitleBar(dock))
+            elif not in_tabs and hidden_title:
+                old = dock.titleBarWidget()
+                dock.setTitleBarWidget(None)  # type: ignore[arg-type]  # None restores Qt's bar
+                old.deleteLater()
+
+    def _close_tabbed_panel(self, bar: QTabBar, index: int) -> None:
+        title = bar.tabText(index)
+        for _contribution, dock in self._panels.values():
+            if dock.windowTitle() == title:
+                dock.close()
+                return
+
+    def _schedule_dock_title_sync(self) -> None:
+        # Not restarted while pending, so a stream of dock events cannot hold it off.
+        if not self._dock_title_sync.isActive():
+            self._dock_title_sync.start(0)
+
     def _on_dock_layout_changed(self, *_args: object) -> None:
+        self._schedule_dock_title_sync()
         self.layout_manager.schedule_layout_save()
         if self._is_normal_state() and not self.layout_manager.restoring_layout:
             self._normal_capture.start()
@@ -237,6 +368,7 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event: Any) -> None:
         super().showEvent(event)
+        self._schedule_dock_title_sync()
         if self._is_normal_state() and self._normal_geometry is None:
             self._normal_geometry = self.saveGeometry()
         if not self.layout_manager.layout_persistence_enabled:
@@ -248,7 +380,22 @@ class MainWindow(QMainWindow):
             QEvent.Type.Move,
         ):
             self._on_dock_layout_changed()
+        elif isinstance(watched, QTabBar) and event.type() in (
+            QEvent.Type.Show,
+            QEvent.Type.Hide,
+        ):
+            # A panel tab bar appearing or going away changes which panels need titles.
+            self._schedule_dock_title_sync()
         return super().eventFilter(watched, event)
+
+    def childEvent(self, event: QChildEvent) -> None:
+        super().childEvent(event)
+        # A tab bar is announced as a finished widget once it is polished,
+        # which happens as it is first shown.
+        child = event.child()
+        if event.polished() and isinstance(child, QTabBar):
+            child.installEventFilter(self)
+            self._schedule_dock_title_sync()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self.project_controller.confirm_project_close():

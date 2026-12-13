@@ -14,6 +14,11 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.widget.window_frame import (
+    apply_window_frame,
+    set_dialog_body,
+    size_prompt_dialog,
+)
 
 
 class ScreenshotDialog(QDialog):
@@ -29,8 +34,8 @@ class ScreenshotDialog(QDialog):
         self.setObjectName("screenshot_dialog")
         self.setWindowTitle("Capture Screenshot")
         self.setWindowIcon(get_icon("screenshot"))
+        apply_window_frame(self)
         self.setModal(True)
-        self.setFixedWidth(320)
 
         init_w = max(1, initial_width)
         init_h = max(1, initial_height)
@@ -38,8 +43,7 @@ class ScreenshotDialog(QDialog):
         self._updating = False
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(12)
+        set_dialog_body(layout)
 
         form_layout = QFormLayout()
         form_layout.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
@@ -89,6 +93,7 @@ class ScreenshotDialog(QDialog):
         self.button_box.accepted.connect(self.accept)
         self.button_box.rejected.connect(self.reject)
         layout.addWidget(self.button_box)
+        size_prompt_dialog(self)
 
     def _on_width_changed(self, new_width: int) -> None:
         if self._updating or not self.lock_aspect_check.isChecked():

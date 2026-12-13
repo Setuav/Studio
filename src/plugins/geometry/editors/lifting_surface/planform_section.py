@@ -36,8 +36,10 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
     # -------------------------------------------------------------------------
 
     def _create_planform_section(self) -> None:
-        """Parametric Planform table (8 parameters with 3-driver checkbox system)."""
-        layout = self._create_section("Planform", "fa6s.ruler-combined")
+        """The wing's symmetry, then its planform drivers (3-driver checkbox system)."""
+        layout = self._create_section("Planform", "ruler--alt")
+        self.symmetry_table = self._property_table([("mirror", "Symmetry / Mirror")])
+        layout.addWidget(self.symmetry_table)
         self.planform_table = DriverPlanformTable(
             active_drivers=self._planform()["active_drivers"],
             on_driver_changed=self._on_planform_driver_changed,
@@ -46,9 +48,32 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
         )
         layout.addWidget(self.planform_table)
 
+    def _load_symmetry(self) -> None:
+        is_mirror = "true" if self._geometry().get("mirror") is True else "false"
+        self._set_property_combo(
+            self.symmetry_table,
+            "mirror",
+            is_mirror,
+            [("false", "Single"), ("true", "Bilateral")],
+            lambda val: self._update_mirror(val == "true"),
+        )
+
+    def _update_mirror(self, is_mirrored: bool) -> None:
+        if self._loading:
+            return
+
+        def change() -> None:
+            if is_mirrored:
+                self._geometry()["mirror"] = True
+            else:
+                self._geometry().pop("mirror", None)
+
+        self._edit_component("Toggle bilateral lifting surface mirror", change)
+        self._refresh_planform_table()
+
     def _create_angles_section(self) -> None:
         """Overall sweep, dihedral and twist with their reference chord locations."""
-        layout = self._create_section("Angles", "fa6s.arrows-spin")
+        layout = self._create_section("Angles", "rotate")
 
         self.angles_table = self._property_table(
             [
@@ -132,7 +157,6 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
         self._refresh_planform_table()
         if 0 <= self._section_index < len(self._get_sections()):
             self._load_section(self._section_index)
-        self._refresh_control_surfaces()
 
     def _on_sweep_loc_changed(self, loc_val_str: str) -> None:
         if self._loading:

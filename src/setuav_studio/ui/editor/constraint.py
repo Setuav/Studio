@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
     QHBoxLayout,
-    QLabel,
     QScrollArea,
     QSizePolicy,
     QVBoxLayout,
@@ -15,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.model.constraint import ConstraintChecker
-from setuav_studio.ui.style.icons import set_label_icon
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import (
     ExpressionFocusTracker,
     FocusAwareLineEdit,
@@ -173,44 +172,31 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         if action_widget is not None:
-            header_layout.addWidget(action_widget)
+            header.add_action(action_widget)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
         return layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("Constraint Details", "constraint")
+        # General: the constraint's identity and its severity; the rule follows.
+        layout = self._create_section("General", "constraint")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
-                ("expression", "Expression"),
+                ("description", "Description"),
                 ("severity", "Severity"),
                 ("enabled", "Enabled"),
-                ("status", "Status"),
-                ("description", "Description"),
             ]
         )
         self.general_table.cellChanged.connect(self._on_cell_changed)
         layout.addWidget(self.general_table)
+        rule_layout = self._create_section("Rule", "scales")
+        self.rule_table = self._property_table([("expression", "Expression"), ("status", "Status")])
+        rule_layout.addWidget(self.rule_table)
 
     def _get_project_data(self) -> dict[str, Any] | None:
         if self._api.project is None:
@@ -230,13 +216,8 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
         try:
             self._set_property_value(self.general_table, "name", c.get("name", ""))
 
-            expr_row = 1
-            for r in range(self.general_table.rowCount()):
-                if self._property_key(self.general_table, r) == "expression":
-                    expr_row = r
-                    break
-
-            existing_w = self.general_table.cellWidget(expr_row, 1)
+            expr_row = 0
+            existing_w = self.rule_table.cellWidget(expr_row, 1)
             if isinstance(existing_w, ConstraintExpressionCell):
                 existing_w.setText(c.get("expression", ""))
             else:
@@ -245,9 +226,9 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
                     on_changed=self._on_expression_changed,
                     on_open_assistant=self._open_assistant,
                     api=self._api,
-                    parent=self.general_table,
+                    parent=self.rule_table,
                 )
-                self.general_table.setCellWidget(expr_row, 1, cell)
+                self.rule_table.setCellWidget(expr_row, 1, cell)
 
             self._set_property_combo(
                 self.general_table,
@@ -275,7 +256,7 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
             else:
                 status_text = f"Violated: {res.message or 'Condition evaluated to False'}"
 
-            self._set_property_value(self.general_table, "status", status_text, editable=False)
+            self._set_property_value(self.rule_table, "status", status_text, editable=False)
             self._set_property_value(self.general_table, "description", c.get("description", ""))
         finally:
             self._loading = False

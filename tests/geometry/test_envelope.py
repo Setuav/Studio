@@ -15,6 +15,7 @@ from plugins.geometry.engine.envelope import (
 )
 from plugins.geometry.engine.fuselage_geometry import sample_profile
 from setuav_studio.ui.editor.envelope import EnvelopeEditor
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from tests._common import get_qapp, table_item
 
 
@@ -721,7 +722,9 @@ class EnvelopeEditorUiTests(unittest.TestCase):
             editor.sections_table.horizontalScrollBarPolicy(),
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff,
         )
-        self.assertEqual(editor.sections_table.height(), 23 + 3 * 23 + 2)
+        self.assertEqual(
+            editor.sections_table.height(), table_header_height() + 3 * table_row_height() + 2
+        )
         self.assertIn("0.0", table_item(editor.sections_table, 0, 0).text())
         self.assertIn("300.0", table_item(editor.sections_table, 1, 0).text())
         self.assertIn("800.0", table_item(editor.sections_table, 2, 0).text())
@@ -1001,15 +1004,21 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         from plugins.geometry.engine.scene import _append_lifting_surface_tip_envelope_lines
         from plugins.geometry.engine.transforms import identity_matrix
 
+        def tip_cap(geometry: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "id": "tip-cap",
+                "type": "org.setuav.core:tip-cap",
+                "attach_to": wing_round["id"],
+                "parameters": {"geometry": {"anchor": "wing_tip", **geometry}},
+            }
+
         wing_round = _sample_wing(mirror=False)
-        wing_round["parameters"]["geometry"]["tip_treatment"] = {
-            "type": "round",
-            "length": 25.0,
-            "offset_x": 0.0,
-        }
+        cap_round = tip_cap({"type": "round", "length": 25.0, "offset_x": 0.0})
 
         lines_round: list[tuple[Any, Any]] = []
-        _append_lifting_surface_tip_envelope_lines(lines_round, wing_round, identity_matrix())
+        _append_lifting_surface_tip_envelope_lines(
+            lines_round, wing_round, identity_matrix(), tip_cap=cap_round
+        )
         self.assertGreater(len(lines_round), 0)
 
         # Root rib is at Y=0, tip rib is at Y=600. Tip cap must extend to ~625 mm
@@ -1019,13 +1028,11 @@ class EnvelopeEditorUiTests(unittest.TestCase):
 
         # Sharp tip cap
         wing_sharp = _sample_wing(mirror=False)
-        wing_sharp["parameters"]["geometry"]["tip_treatment"] = {
-            "type": "sharp",
-            "length": 20.0,
-            "offset_x": 0.0,
-        }
+        cap_sharp = tip_cap({"type": "sharp", "length": 20.0, "offset_x": 0.0})
         lines_sharp: list[tuple[Any, Any]] = []
-        _append_lifting_surface_tip_envelope_lines(lines_sharp, wing_sharp, identity_matrix())
+        _append_lifting_surface_tip_envelope_lines(
+            lines_sharp, wing_sharp, identity_matrix(), tip_cap=cap_sharp
+        )
         self.assertGreater(len(lines_sharp), 0)
         ys_sharp = [p[1] for line in lines_sharp for p in line]
         self.assertAlmostEqual(min(ys_sharp), 600.0, delta=1.0)
@@ -1036,7 +1043,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
 
         from plugins.geometry.engine.lifting_surface_geometry import build_lifting_surface_geometry
         from plugins.geometry.engine.lifting_surface_root_fairing import new_root_fairing_geometry
-        from plugins.geometry.engine.lifting_surface_tips import new_winglet_geometry
+        from plugins.geometry.engine.lifting_surface_tips import new_tip_cap_geometry
         from plugins.geometry.engine.scene import build_project_geometry
         from setuav_studio.project import ProjectDocument
 
@@ -1045,11 +1052,11 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         winglet: dict[str, Any] = {
             "id": "wing-wl",
             "name": "Winglet",
-            "type": "org.setuav.core:winglet",
+            "type": "org.setuav.core:tip-cap",
             "attach_to": wing["id"],
             "parameters": {
                 "geometry": {
-                    **new_winglet_geometry(),
+                    **new_tip_cap_geometry("winglet"),
                     "winglet_height": 80.0,
                     "cant_tip": 60.0,
                 }
@@ -1068,7 +1075,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         self.assertIsNone(compute_geometry_envelope(fairing, wing))
 
         bare_env = compute_geometry_envelope(wing)
-        full_env = compute_geometry_envelope(wing, root_fairing=fairing, winglet=winglet)
+        full_env = compute_geometry_envelope(wing, root_fairing=fairing, tip_cap=winglet)
         self.assertIsNotNone(bare_env)
         self.assertIsNotNone(full_env)
         assert bare_env is not None and full_env is not None

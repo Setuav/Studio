@@ -9,8 +9,6 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame,
-    QHBoxLayout,
-    QLabel,
     QScrollArea,
     QSizePolicy,
     QTableWidget,
@@ -21,7 +19,7 @@ from shiboken6 import isValid
 
 from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
 from setuav_studio.model.expression import set_expression
-from setuav_studio.ui.style.icons import set_label_icon
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
@@ -45,14 +43,16 @@ _CROSS_SECTION_OPTIONS = (
     ("square", "Square"),
 )
 
+# The main choice of a boom, shown in General: it decides the cross-section fields.
+_CONSTRUCTION_FIELD = ParameterField(
+    key="construction",
+    label="Construction",
+    field_type=str,
+    default=BOOM_DEFAULTS.construction,
+    options=_CONSTRUCTION_OPTIONS,
+)
+
 _DIMENSION_FIELDS: tuple[ParameterField, ...] = (
-    ParameterField(
-        key="construction",
-        label="Construction",
-        field_type=str,
-        default=BOOM_DEFAULTS.construction,
-        options=_CONSTRUCTION_OPTIONS,
-    ),
     ParameterField(
         key="length",
         label="Length",
@@ -231,34 +231,19 @@ class BoomEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
         return layout
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "fa6s.circle-info")
+        layout = self._create_section("General", "information")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
                 ("type", "Type"),
-                ("symmetry", "Symmetry"),
+                (_CONSTRUCTION_FIELD.key, _CONSTRUCTION_FIELD.label),
             ]
         )
         self.general_table.cellChanged.connect(self._on_general_edited)
@@ -266,10 +251,12 @@ class BoomEditor(PropertyTableMixin, QWidget):
 
     def _create_geometry_sections(self) -> None:
         dim_layout = self._create_section("Dimensions", "geometry_add_boom")
+        self.symmetry_table = self._property_table([("symmetry", "Symmetry")])
+        dim_layout.addWidget(self.symmetry_table)
         self.geometry_table = self._property_table([(f.key, f.label) for f in _DIMENSION_FIELDS])
         dim_layout.addWidget(self.geometry_table)
 
-        xs_layout = self._create_section("Cross-Section", "fa6s.shapes")
+        xs_layout = self._create_section("Cross-Section", "shapes")
         self.cross_section_table = self._property_table(
             [(f.key, f.label) for f in _TUBE_ROUND_FIELDS]
         )
@@ -295,7 +282,7 @@ class BoomEditor(PropertyTableMixin, QWidget):
         self._set_property_value(self.general_table, "name", name, editable=True)
         self._set_property_value(self.general_table, "type", ctype, editable=False)
         self._set_property_combo(
-            self.general_table,
+            self.symmetry_table,
             "symmetry",
             symmetry,
             list(_SYMMETRY_OPTIONS),
@@ -330,6 +317,13 @@ class BoomEditor(PropertyTableMixin, QWidget):
         was_loading = self._loading
         self._loading = True
         try:
+            self._bind_single_parametric_field(
+                self.general_table,
+                _CONSTRUCTION_FIELD,
+                dim_view,
+                self._on_parameter_changed,
+                self._api,
+            )
             self.bind_parametric_properties(
                 self.geometry_table,
                 dim_view,

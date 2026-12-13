@@ -81,8 +81,9 @@ class TestWorkbenchAndTools(unittest.TestCase):
         self.addCleanup(win.close)
         win.layout_manager.apply_default_layout()
         docks = [
-            win.layout_manager.dock(panel_id)
-            for panel_id in ("studio:project-explorer", "studio:viewer-3d", "studio:properties")
+            win.layout_manager.dock("studio:project-explorer"),
+            win.view_area,
+            win.layout_manager.dock("studio:properties"),
         ]
         win.resize(1400, 900)
         win.show()
@@ -98,6 +99,30 @@ class TestWorkbenchAndTools(unittest.TestCase):
                 self.assertLessEqual(left - right, 8)
             self.assertGreaterEqual(spans[-1][1], win.width() - 1)
 
+    def test_the_3d_viewer_is_a_tab_of_the_view_area_with_no_result_panel(self) -> None:
+        api = StudioAPI()
+        win = MainWindow(api)
+        self.addCleanup(win.close)
+        self.assertIs(win.centralWidget(), win.view_area)
+        self.assertEqual(win.view_area.view_keys(), ["studio:viewer-3d"])
+        self.assertIsNone(win.layout_manager.dock("studio:viewer-3d"))
+        self.assertIsNone(win.layout_manager.dock("studio:result"))
+
+        # View → 3D Viewer closes the tab and opens it again, as the first tab.
+        action = win.action_manager.panel_actions["studio:viewer-3d"]
+        self.assertTrue(action.isChecked())
+        win.view_area.add_view("other", "Other", QLabel("other"))
+        action.setChecked(False)
+        self.assertEqual(win.view_area.view_keys(), ["other"])
+        action.setChecked(True)
+        self.assertEqual(win.view_area.view_keys(), ["studio:viewer-3d", "other"])
+
+        # Closing its tab unchecks the menu entry.
+        win.view_area.tabCloseRequested.emit(0)
+        self.assertFalse(action.isChecked())
+        api.show_panel("studio:viewer-3d")
+        self.assertTrue(action.isChecked())
+
     def test_fullscreen_roundtrip_preserves_restored_dock_layout(self) -> None:
         from PySide6.QtCore import Qt
 
@@ -112,7 +137,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
             get_qapp().processEvents()
 
         tree = win.layout_manager.dock("studio:project-explorer")
-        view = win.layout_manager.dock("studio:viewer-3d")
+        view = win.view_area
         prop = win.layout_manager.dock("studio:properties")
         assert tree is not None and view is not None and prop is not None
         before_tops = (tree.geometry().top(), view.geometry().top(), prop.geometry().top())
@@ -163,24 +188,91 @@ class TestWorkbenchAndTools(unittest.TestCase):
         self.assertEqual(win.status_manager.status_label.text(), "")
 
     def test_progress_bar_shows_and_hides(self) -> None:
-        from PySide6.QtWidgets import QProgressBar
+        from setuav_studio.ui.widget.progress import ProgressBar
 
         api = StudioAPI()
         win = MainWindow(api)
         get_qapp().processEvents()
 
         bar = win.status_manager.progress_bar
-        self.assertIsInstance(bar, QProgressBar)
+        self.assertIsInstance(bar, ProgressBar)
         self.assertTrue(bar.isHidden())
 
         api.report_progress(2, 10, "Analyzing")
         self.assertFalse(bar.isHidden())
         self.assertEqual(bar.maximum(), 10)
         self.assertEqual(bar.value(), 2)
-        self.assertIn("Analyzing", bar.text())
+        step = win.status_manager.progress_step
+        self.assertEqual((step.text(), bar.percent_text()), ("Analyzing", "20%"))
+        self.assertFalse(step.isHidden())
+        # The step and the bar keep their widths whatever the step says.
+        width = bar.width()
+        api.report_progress(3, 10, "Meshing the fuselage integration and its many parts")
+        self.assertEqual((bar.width(), step.width()), (width, step.width()))
+        self.assertEqual(step.width(), step.minimumWidth())
 
         api.report_progress(10, 10, "Analyzing")
         self.assertTrue(bar.isHidden())
+        self.assertTrue(step.isHidden())
+
+    def test_status_bar_keeps_the_first_task_while_others_come_and_go(self) -> None:
+        import threading
+        import time
+
+        from setuav_studio.task.types import CancellationToken
+
+        api = StudioAPI()
+        win = MainWindow(api)
+        app = get_qapp()
+        manager = win.status_manager
+        long_gate, short_gate, short_reported = (threading.Event() for _ in range(3))
+        self.addCleanup(long_gate.set)
+        self.addCleanup(short_gate.set)
+
+        def long_work(token: CancellationToken) -> None:
+            token.report_progress(1, 4, "Meshing the wing")
+            long_gate.wait(5.0)
+
+        def short_work(token: CancellationToken) -> None:
+            token.report_progress(1, 2, "Quick check")
+            short_reported.set()
+            short_gate.wait(5.0)
+
+        def settle(condition: object) -> None:
+            end = time.time() + 3.0
+            while time.time() < end:
+                app.processEvents()
+                if callable(condition) and condition():
+                    return
+                time.sleep(0.005)
+
+        long_task = api.tasks.submit(name="Generate Parts", target=long_work)
+        settle(lambda: long_task.progress is not None)
+        short_task = api.tasks.submit(name="Check", target=short_work)
+        settle(short_reported.is_set)
+        settle(lambda: short_task.progress is not None)
+
+        # The later task's progress does not take the place of the first.
+        self.assertEqual(manager.progress_step.text(), "Meshing the wing")
+        self.assertEqual(manager.progress_bar.percent_text(), "25%")
+        self.assertFalse(manager.more_tasks_button.isHidden())
+        self.assertEqual(manager.more_tasks_button.text(), "+1")
+
+        # When it ends, the first task is still shown, with its last progress.
+        short_gate.set()
+        settle(lambda: short_task.status not in ("pending", "running"))
+        settle(lambda: manager.more_tasks_button.isHidden())
+        self.assertFalse(manager.progress_bar.isHidden())
+        self.assertEqual(manager.progress_step.text(), "Meshing the wing")
+        self.assertTrue(manager.more_tasks_button.isHidden())
+
+        # The cancel button cancels the shown task; then nothing is shown.
+        manager.cancel_button.click()
+        self.assertTrue(long_task.is_cancelled)
+        long_gate.set()
+        settle(lambda: manager.progress_bar.isHidden())
+        self.assertTrue(manager.progress_bar.isHidden())
+        self.assertTrue(manager.cancel_button.isHidden())
 
     def test_tool_registration_in_tools_menu(self) -> None:
         api = StudioAPI()

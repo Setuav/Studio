@@ -139,7 +139,7 @@ shaded.
 | Plot | Series |
 |---|---|
 | Thrust | Thrust Force (N) |
-| Power & Current | Battery Power (W) on the left axis, Battery Current (A) dashed on the right axis |
+| Battery Load | Battery Power (W) on the left axis, Battery Current (A) dashed on the right axis |
 | RPM | Equilibrium RPM (RPM) |
 | Efficiency | System Efficiency, Propeller Efficiency, Motor Efficiency (—) |
 

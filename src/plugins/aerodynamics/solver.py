@@ -123,9 +123,17 @@ class BaseAerodynamicsSolver(AbstractSolver):
 class AlphaSweepSolver(BaseAerodynamicsSolver):
     """Evaluates aerodynamic polars and stability across an angle of attack (AoA) range."""
 
+    LABEL = "Alpha Sweep"
+
+    SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
+        "Performance": ("cl_max", "cl_max_alpha", "cd_min", "ld_max", "ld_max_alpha", "oswald_e"),
+        "Stability": ("x_np", "static_margin"),
+    }
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
             key="alpha_min",
+            group="Sweep",
             label="AoA Min",
             unit="°",
             quantity="angle",
@@ -138,6 +146,7 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="alpha_max",
+            group="Sweep",
             label="AoA Max",
             unit="°",
             quantity="angle",
@@ -150,6 +159,7 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="alpha_step",
+            group="Sweep",
             label="AoA Step",
             unit="°",
             quantity="angle",
@@ -162,6 +172,7 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="velocity",
+            group="Flight Condition",
             label="Airspeed",
             unit="m/s",
             quantity="velocity",
@@ -174,6 +185,7 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="altitude",
+            group="Flight Condition",
             label="Altitude",
             unit="m",
             quantity="altitude",
@@ -186,6 +198,7 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="beta",
+            group="Flight Condition",
             label="Sideslip (β)",
             unit="°",
             quantity="angle",
@@ -198,6 +211,7 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="method",
+            group="Solver",
             label="Solver Method",
             field_type=str,
             default="aero_buildup",
@@ -210,6 +224,7 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="spanwise_resolution",
+            group="Solver",
             label="Spanwise Panels",
             field_type=float,
             default=12.0,
@@ -220,6 +235,7 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="chordwise_resolution",
+            group="Solver",
             label="Chordwise Panels",
             field_type=float,
             default=8.0,
@@ -392,7 +408,7 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
             config=self.config,
             name=self.config.name,
             status=SolverStatus.COMPLETED,
-            summary={item.key: item for item in [*summary, *_note_items(res)]},
+            summary=self.grouped_summary([*summary, *_note_items(res)]),
             tables={table.id: table},
             plots={plot.id: plot for plot in plots},
         )
@@ -401,9 +417,17 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
 class BetaSweepSolver(BaseAerodynamicsSolver):
     """Evaluates lateral-directional aerodynamic characteristics across a sideslip angle range."""
 
+    LABEL = "Beta Sweep"
+
+    SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
+        "Lateral Stability": ("cy_beta", "cl_beta", "cn_beta"),
+        "Estimates": ("cy_beta_est", "cl_beta_est", "cn_beta_est"),
+    }
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
             key="beta_min",
+            group="Sweep",
             label="Sideslip Min",
             unit="°",
             quantity="angle",
@@ -416,6 +440,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="beta_max",
+            group="Sweep",
             label="Sideslip Max",
             unit="°",
             quantity="angle",
@@ -428,6 +453,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="beta_step",
+            group="Sweep",
             label="Sideslip Step",
             unit="°",
             quantity="angle",
@@ -440,6 +466,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="alpha",
+            group="Flight Condition",
             label="Angle of Attack",
             unit="°",
             quantity="angle",
@@ -452,6 +479,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="velocity",
+            group="Flight Condition",
             label="Airspeed",
             unit="m/s",
             quantity="velocity",
@@ -464,6 +492,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="altitude",
+            group="Flight Condition",
             label="Altitude",
             unit="m",
             quantity="altitude",
@@ -476,6 +505,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="method",
+            group="Solver",
             label="Solver Method",
             field_type=str,
             default="aero_buildup",
@@ -488,6 +518,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="spanwise_resolution",
+            group="Solver",
             label="Spanwise Panels",
             field_type=float,
             default=12.0,
@@ -498,6 +529,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="chordwise_resolution",
+            group="Solver",
             label="Chordwise Panels",
             field_type=float,
             default=8.0,
@@ -655,7 +687,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
             config=self.config,
             name=self.config.name,
             status=SolverStatus.COMPLETED,
-            summary={item.key: item for item in [*summary, *_note_items(res)]},
+            summary=self.grouped_summary([*summary, *_note_items(res)]),
             tables={table.id: table},
             plots={plot.id: plot for plot in plots},
         )
@@ -664,9 +696,23 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
 class ControlDeflectionSolver(BaseAerodynamicsSolver):
     """Evaluates control surface authority and aerodynamic moments across deflection angles."""
 
+    LABEL = "Control Deflection"
+
+    SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
+        "Control Authority": (
+            "control_surface",
+            "cm_delta",
+            "cl_delta",
+            "cl_roll_delta",
+            "cn_delta",
+        ),
+        "Estimates": ("cm_delta_est", "cl_delta_est"),
+    }
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
             key="control_surface",
+            group="Sweep",
             label="Control Surface",
             field_type=str,
             default="",
@@ -675,6 +721,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="deflection_min",
+            group="Sweep",
             label="Deflection Min",
             unit="°",
             quantity="angle",
@@ -687,6 +734,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="deflection_max",
+            group="Sweep",
             label="Deflection Max",
             unit="°",
             quantity="angle",
@@ -699,6 +747,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="deflection_step",
+            group="Sweep",
             label="Deflection Step",
             unit="°",
             quantity="angle",
@@ -711,6 +760,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="alpha",
+            group="Flight Condition",
             label="Angle of Attack",
             unit="°",
             quantity="angle",
@@ -723,6 +773,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="beta",
+            group="Flight Condition",
             label="Sideslip (β)",
             unit="°",
             quantity="angle",
@@ -735,6 +786,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="velocity",
+            group="Flight Condition",
             label="Airspeed",
             unit="m/s",
             quantity="velocity",
@@ -747,6 +799,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="altitude",
+            group="Flight Condition",
             label="Altitude",
             unit="m",
             quantity="altitude",
@@ -759,6 +812,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="method",
+            group="Solver",
             label="Solver Method",
             field_type=str,
             default="aero_buildup",
@@ -958,7 +1012,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
             config=self.config,
             name=self.config.name,
             status=SolverStatus.COMPLETED,
-            summary={item.key: item for item in [*summary, *_note_items(res)]},
+            summary=self.grouped_summary([*summary, *_note_items(res)]),
             tables={table.id: table},
             plots={plot.id: plot for plot in plots},
         )
@@ -967,9 +1021,19 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
 class OperatingPointSolver(BaseAerodynamicsSolver):
     """Evaluates complete 3D aerodynamic forces, moments, and coefficients at a discrete operating condition."""
 
+    LABEL = "Aerodynamic Operating Point"
+
+    SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
+        "Coefficients": ("cl", "cd", "cm", "cl_over_cd"),
+        "Forces": ("lift", "drag", "sideforce"),
+        "Flow": ("q_inf", "mach", "reynolds"),
+        "Stability": ("x_np", "static_margin"),
+    }
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
             key="alpha",
+            group="Flight Condition",
             label="Angle of Attack",
             unit="°",
             quantity="angle",
@@ -982,6 +1046,7 @@ class OperatingPointSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="beta",
+            group="Flight Condition",
             label="Sideslip (β)",
             unit="°",
             quantity="angle",
@@ -994,6 +1059,7 @@ class OperatingPointSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="velocity",
+            group="Flight Condition",
             label="Airspeed",
             unit="m/s",
             quantity="velocity",
@@ -1006,6 +1072,7 @@ class OperatingPointSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="altitude",
+            group="Flight Condition",
             label="Altitude",
             unit="m",
             quantity="altitude",
@@ -1018,6 +1085,7 @@ class OperatingPointSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="method",
+            group="Solver",
             label="Solver Method",
             field_type=str,
             default="aero_buildup",
@@ -1030,6 +1098,7 @@ class OperatingPointSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="spanwise_resolution",
+            group="Solver",
             label="Spanwise Panels",
             field_type=float,
             default=12.0,
@@ -1040,6 +1109,7 @@ class OperatingPointSolver(BaseAerodynamicsSolver):
         ),
         ParameterField(
             key="chordwise_resolution",
+            group="Solver",
             label="Chordwise Panels",
             field_type=float,
             default=8.0,
@@ -1174,7 +1244,7 @@ class OperatingPointSolver(BaseAerodynamicsSolver):
             config=self.config,
             name=self.config.name,
             status=SolverStatus.COMPLETED,
-            summary={item.key: item for item in [*summary, *_note_items(res)]},
+            summary=self.grouped_summary([*summary, *_note_items(res)]),
             tables={table.id: table},
             plots={},
         )
@@ -1183,5 +1253,6 @@ class OperatingPointSolver(BaseAerodynamicsSolver):
 def _note_items(res: AeroResult) -> list[SummaryItem]:
     """The analysis notes as summary rows."""
     return [
-        SummaryItem(f"note_{index}", note, "Note") for index, note in enumerate(res.notes, start=1)
+        SummaryItem(f"note_{index}", note, "Note", group="Notes")
+        for index, note in enumerate(res.notes, start=1)
     ]

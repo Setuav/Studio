@@ -14,30 +14,22 @@ from setuav_studio.ui.style.icons import (
     unregister_plugin_icons,
 )
 from setuav_studio.ui.style.theme import (
-    ACCENT_COLOR,
-    DEFAULT_FONT_SIZE,
-    FONT_FAMILY,
     STATUS_COLORS,
     accent_color,
     apply_theme,
     chart_color,
-    current_theme_mode,
     semantic_color,
     status_color,
     tokens,
 )
 
 __all__ = [
-    "ACCENT_COLOR",
-    "DEFAULT_FONT_SIZE",
-    "FONT_FAMILY",
     "STATUS_COLORS",
     "accent_color",
     "application_icon",
     "apply_theme",
     "chart_color",
     "create_color_badge_icon",
-    "current_theme_mode",
     "get_icon",
     "icons",
     "refresh_label_icon",

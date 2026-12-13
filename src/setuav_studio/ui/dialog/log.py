@@ -19,6 +19,11 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.ui.style.theme import status_color, tokens
+from setuav_studio.ui.widget.window_frame import (
+    apply_window_frame,
+    set_dialog_body,
+    size_tool_dialog,
+)
 
 MAX_BUFFER_SIZE = 2000
 
@@ -91,11 +96,12 @@ class LogWindow(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Application Logs")
-        self.setMinimumSize(760, 460)
+        apply_window_frame(self)
+        size_tool_dialog(self)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        set_dialog_body(layout)
 
         self._table = QTableWidget(0, 3, self)
         self._table.setHorizontalHeaderLabels(["Time", "Level", "Message"])

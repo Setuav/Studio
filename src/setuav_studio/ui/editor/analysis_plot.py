@@ -25,8 +25,10 @@ from setuav_studio.solver.results import (
     SolverResult,
     TableDefinition,
 )
-from setuav_studio.ui.style.icons import get_icon, set_label_icon
+from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.widget.button import button_bar
 from setuav_studio.ui.widget.color_picker import ColorPickerWidget
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 if TYPE_CHECKING:
@@ -123,32 +125,17 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         if action_widget is not None:
-            header_layout.addWidget(action_widget)
+            header.add_action(action_widget)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
         return layout
 
     def _create_details_section(self) -> None:
-        layout = self._create_section("Plot Details", "fa6s.chart-line")
+        layout = self._create_section("General", "chart--line")
         self.details_table = self._property_table(
             [
                 ("title", "Title"),
@@ -160,7 +147,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.details_table)
 
     def _create_axes_section(self) -> None:
-        layout = self._create_section("Axes Configuration", "fa6s.arrows-left-right")
+        layout = self._create_section("Axes Configuration", "arrows--horizontal")
         self.axes_table = self._property_table(
             [
                 ("x_column", "X-Axis Column"),
@@ -170,13 +157,11 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
 
     def _create_series_section(self) -> None:
         self._add_curve_btn = QPushButton("Add Curve")
-        self._add_curve_btn.setIcon(get_icon("fa6s.plus"))
+        self._add_curve_btn.setIcon(get_icon("add"))
         self._add_curve_btn.setToolTip("Add a new data series / curve to this plot")
         self._add_curve_btn.clicked.connect(self._on_add_curve_clicked)
 
-        layout = self._create_section(
-            "Curves & Series", "fa6s.chart-simple", action_widget=self._add_curve_btn
-        )
+        layout = self._create_section("Series", "chart--column", action_widget=self._add_curve_btn)
 
         self._series_container = QWidget()
         self._series_layout = QVBoxLayout(self._series_container)
@@ -185,31 +170,24 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self._series_container)
 
     def _create_actions_section(self) -> None:
-        layout = self._create_section("Actions", "fa6s.wrench")
-
-        btn_bar = QWidget()
-        btn_layout = QHBoxLayout(btn_bar)
-        btn_layout.setContentsMargins(0, 2, 0, 0)
-        btn_layout.setSpacing(6)
+        layout = self._create_section("Actions", "tool-kit")
 
         self._reset_btn = QPushButton("Reset Plot")
-        self._reset_btn.setIcon(get_icon("fa6s.rotate-left"))
+        self._reset_btn.setIcon(get_icon("reset"))
         self._reset_btn.setToolTip("Reset plot configuration to initial analysis output")
         self._reset_btn.clicked.connect(self._on_reset_plot_clicked)
-        btn_layout.addWidget(self._reset_btn)
 
         self._export_png_btn = QPushButton("Export PNG")
-        self._export_png_btn.setIcon(get_icon("fa6s.image"))
+        self._export_png_btn.setIcon(get_icon("image"))
         self._export_png_btn.setToolTip("Export chart as a high-resolution PNG image")
         self._export_png_btn.clicked.connect(self._on_export_png_clicked)
-        btn_layout.addWidget(self._export_png_btn)
 
         self._export_csv_btn = QPushButton("Export CSV")
-        self._export_csv_btn.setIcon(get_icon("fa6s.file-csv"))
+        self._export_csv_btn.setIcon(get_icon("table"))
         self._export_csv_btn.setToolTip("Export underlying table data to CSV")
         self._export_csv_btn.clicked.connect(self._on_export_csv_clicked)
-        btn_layout.addWidget(self._export_csv_btn)
 
+        btn_bar = button_bar((self._reset_btn, self._export_png_btn, self._export_csv_btn))
         layout.addWidget(btn_bar)
 
     def _load_data(self) -> None:
@@ -298,7 +276,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         _, plot, _ = self._get_result_and_plot()
         if plot is not None and len(plot.series) > 1:
             del_btn = QPushButton()
-            del_btn.setIcon(get_icon("fa6s.trash-can"))
+            del_btn.setIcon(get_icon("trash-can"))
             del_btn.setToolTip("Remove curve")
             del_btn.setFixedSize(22, 22)
             del_btn.clicked.connect(lambda _=False, idx=index: self._on_delete_curve(idx))

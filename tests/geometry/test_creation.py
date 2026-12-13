@@ -128,27 +128,6 @@ class GeometryCreationTests(unittest.TestCase):
         self.assertEqual(cs["envelope"]["shape"], "box")
         self.assertEqual(cs["attach_to"], wing["id"])
 
-    def test_editor_add_control_surface_populates_mass_transform_envelope(self) -> None:
-        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
-
-        self.controller.add_lifting_surface()
-        wing = next(
-            c
-            for c in self.project.data["components"]
-            if c.get("type") == "org.setuav.core:lifting-surface"
-        )
-        editor = LiftingSurfaceEditor(self.api, wing)
-        editor._add_control_surface()
-        cs = next(
-            c
-            for c in self.project.data["components"]
-            if c.get("type") == "org.setuav.core:control-surface"
-        )
-        self._assert_valid_physical_contract(cs)
-        self.assertEqual(cs["mass"], 25.0)
-        self.assertEqual(cs["envelope"]["shape"], "box")
-        self.assertEqual(cs["attach_to"], wing["id"])
-
     def _assert_valid_physical_contract(self, comp: dict) -> None:
         self.assertIn("mass", comp)
         self.assertIsInstance(comp["mass"], (int, float))

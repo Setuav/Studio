@@ -31,7 +31,6 @@ PACKAGE_DATA = [
     *collect_data_files("aerosandbox"),
     *collect_data_files("neuralfoil", subdir="nn_weights_and_biases"),
     *collect_data_files("pythrust", subdir="data"),
-    *collect_data_files("qt_themes", subdir="themes"),
 ]
 CASADI_RUNTIME_LIBRARIES = [
     binary

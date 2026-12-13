@@ -2,9 +2,16 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as distribution_version
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout, QWidget
 
+from setuav_studio.ui.style.carbon import scaled_point_size
 from setuav_studio.ui.style.icons import application_icon
+from setuav_studio.ui.widget.window_frame import (
+    apply_window_frame,
+    set_dialog_body,
+    size_prompt_dialog,
+)
 
 
 def application_version() -> str:
@@ -23,11 +30,10 @@ class AboutDialog(QDialog):
         self.setObjectName("aboutDialog")
         self.setWindowTitle("About")
         self.setWindowIcon(application_icon())
-        self.setMinimumWidth(420)
+        apply_window_frame(self)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 28, 32, 24)
-        layout.setSpacing(12)
+        set_dialog_body(layout)
 
         logo = QLabel(self)
         logo.setObjectName("aboutLogo")
@@ -39,8 +45,8 @@ class AboutDialog(QDialog):
         title.setObjectName("aboutTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title_font = title.font()
-        title_font.setPointSize(18)
-        title_font.setBold(True)
+        title_font.setPointSizeF(scaled_point_size(18))
+        title_font.setWeight(QFont.Weight.DemiBold)
         title.setFont(title_font)
         layout.addWidget(title)
 
@@ -69,3 +75,4 @@ class AboutDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, parent=self)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        size_prompt_dialog(self)

@@ -20,13 +20,14 @@ from setuav_studio.ui.panels.project_explorer.operations import (
 )
 from setuav_studio.ui.panels.project_explorer.style import (
     ProjectExplorerDelegate,
-    _ProjectExplorerBranchStyle,
 )
 from setuav_studio.ui.panels.project_explorer.tree_builder import (
     ProjectTreeBuilder,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from setuav_studio.api import (
         ComponentTreeNodeContribution,
         ProjectTreeNodeContribution,
@@ -56,8 +57,6 @@ class ProjectExplorer(QTreeWidget):
         self.setUniformRowHeights(True)
         self.setIconSize(QSize(18, 18))
         self.setItemDelegate(ProjectExplorerDelegate(self))
-        self._branch_style = _ProjectExplorerBranchStyle(self)
-        self.setStyle(self._branch_style)
 
         self._api = api
         self._item_map: dict[str, QTreeWidgetItem] = {}
@@ -115,6 +114,14 @@ class ProjectExplorer(QTreeWidget):
         preserve_expansion: bool = True,
     ) -> None:
         self._builder.rebuild_project(project, preserve_expansion=preserve_expansion)
+
+    def hide_components(self, component_ids: Collection[str]) -> None:
+        """Hide the rows of components that are being deleted, until the
+        rebuild after the edit drops them."""
+        for component_id in component_ids:
+            item = self._item_map.get(component_id)
+            if item is not None:
+                item.setHidden(True)
 
     def _selected_id(self) -> str | None:
         current_selection = self._api.current_selection
@@ -316,13 +323,6 @@ class ProjectExplorer(QTreeWidget):
             kind = element.get("kind")
             if kind == "analysis_config":
                 self._api.set_current_solver_config(str(element["config_id"]))
-            elif kind in (
-                "analysis_table",
-                "analysis_plot",
-                "analysis_plots_group",
-                "analysis_tables_group",
-            ):
-                self._api.show_panel("studio:result")
         self._api.set_selection(element)
 
     def _sync_selection(self, selection: object | None) -> None:

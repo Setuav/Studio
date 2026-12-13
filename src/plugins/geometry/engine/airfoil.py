@@ -411,37 +411,32 @@ def _load_uiuc_file(filename: str) -> tuple[tuple[float, float], ...]:
 # =============================================================================
 
 PRESET_AIRFOILS: dict[str, dict[str, Any]] = {
-    # General Aviation & Trainer
+    # General aviation and trainer
     "NACA 2412": {
-        "category": "General Aviation",
         "description": "Standard cambered wing for trainer and light aircraft (t/c = 12%)",
         "type": "naca",
         "code": "2412",
         "generator": lambda: naca4("2412"),
     },
     "NACA 2414": {
-        "category": "General Aviation",
         "description": "Thick root wing for structural depth (t/c = 14%)",
         "type": "naca",
         "code": "2414",
         "generator": lambda: naca4("2414"),
     },
     "NACA 4412": {
-        "category": "General Aviation",
         "description": "High camber general aviation airfoil (t/c = 12%, max camber 4%)",
         "type": "naca",
         "code": "4412",
         "generator": lambda: naca4("4412"),
     },
     "NACA 4415": {
-        "category": "General Aviation",
         "description": "Thick high-lift general aviation airfoil (t/c = 15%)",
         "type": "naca",
         "code": "4415",
         "generator": lambda: naca4("4415"),
     },
     "Clark-Y": {
-        "category": "General Aviation",
         "description": "Classic flat-bottom airfoil with benign stall and high lift (UIUC)",
         "type": "file",
         "file": "clarky.dat",
@@ -449,64 +444,55 @@ PRESET_AIRFOILS: dict[str, dict[str, Any]] = {
     },
     # High Lift & UAV
     "Selig S1223": {
-        "category": "High Lift UAV",
         "description": "Extreme high-lift low Reynolds airfoil for heavy-lift UAVs (Cl_max > 2.0, UIUC)",
         "type": "file",
         "file": "s1223.dat",
         "generator": lambda: _load_uiuc_file("s1223.dat"),
     },
     "Selig S8036": {
-        "category": "High Lift UAV",
         "description": "Low Reynolds number high-lift airfoil for UAV applications (16% thickness, UIUC)",
         "type": "file",
         "file": "s8036.dat",
         "generator": lambda: _load_uiuc_file("s8036.dat"),
     },
     "Selig S9027": {
-        "category": "High Lift UAV",
         "description": "Low Reynolds number sailplane and glider wing airfoil (UIUC)",
         "type": "file",
         "file": "s9027.dat",
         "generator": lambda: _load_uiuc_file("s9027.dat"),
     },
     "Eppler E423": {
-        "category": "High Lift UAV",
         "description": "High maximum lift coefficient airfoil for heavy-lift cargo RC/UAV (UIUC)",
         "type": "file",
         "file": "e423.dat",
         "generator": lambda: _load_uiuc_file("e423.dat"),
     },
     "Wortmann FX 63-137": {
-        "category": "High Lift UAV",
         "description": "High lift-to-drag ratio long-endurance sailplane and UAV wing (UIUC)",
         "type": "file",
         "file": "fx63137.dat",
         "generator": lambda: _load_uiuc_file("fx63137.dat"),
     },
     "Drela AG24": {
-        "category": "High Lift UAV",
         "description": "Mark Drela low Re high L/D thermal soaring and glider airfoil (UIUC)",
         "type": "file",
         "file": "ag24.dat",
         "generator": lambda: _load_uiuc_file("ag24.dat"),
     },
-    # Tailless & Flying Wing (Reflexed)
+    # Tailless and flying wing (reflexed)
     "MH 45": {
-        "category": "Tailless & Flying Wing",
         "description": "Reflexed trailing edge airfoil for stable tailless flying wings (Cm0 > 0, UIUC)",
         "type": "file",
         "file": "mh45.dat",
         "generator": lambda: _load_uiuc_file("mh45.dat"),
     },
     "MH 60": {
-        "category": "Tailless & Flying Wing",
         "description": "High speed reflexed airfoil for tailless delta and flying wing UAVs (UIUC)",
         "type": "file",
         "file": "mh60.dat",
         "generator": lambda: _load_uiuc_file("mh60.dat"),
     },
     "NACA 23012": {
-        "category": "Tailless & Flying Wing",
         "description": "Very low pitching moment (Cm0 ≈ -0.01) high speed transport airfoil",
         "type": "naca",
         "code": "23012",
@@ -514,28 +500,24 @@ PRESET_AIRFOILS: dict[str, dict[str, Any]] = {
     },
     # Symmetric & Empennage (Tail & Aerobatic)
     "NACA 0012": {
-        "category": "Symmetric & Tail",
         "description": "Standard symmetric airfoil for vertical/horizontal stabilizers",
         "type": "naca",
         "code": "0012",
         "generator": lambda: naca4("0012"),
     },
     "NACA 0009": {
-        "category": "Symmetric & Tail",
         "description": "Thin symmetric airfoil for low drag empennage fins",
         "type": "naca",
         "code": "0009",
         "generator": lambda: naca4("0009"),
     },
     "NACA 0006": {
-        "category": "Symmetric & Tail",
         "description": "Very thin symmetric airfoil for high speed control surfaces",
         "type": "naca",
         "code": "0006",
         "generator": lambda: naca4("0006"),
     },
     "NACA 0015": {
-        "category": "Symmetric & Tail",
         "description": "Thick symmetric airfoil for aerobatic aircraft and thick fins",
         "type": "naca",
         "code": "0015",

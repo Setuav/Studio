@@ -18,6 +18,11 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.widget.window_frame import (
+    apply_window_frame,
+    set_dialog_body,
+    size_tool_dialog,
+)
 
 if TYPE_CHECKING:
     from setuav_studio.api.api import StudioAPI
@@ -49,11 +54,12 @@ class ProblemsDialog(QDialog):
 
         self.setWindowTitle("Problems")
         self.setWindowIcon(get_icon("warning"))
-        self.setMinimumSize(760, 460)
+        apply_window_frame(self)
+        size_tool_dialog(self)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        set_dialog_body(layout)
 
         self.problem_table = QTableWidget(0, 4, self)
         self.problem_table.setObjectName("problemsTable")

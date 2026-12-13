@@ -10,7 +10,7 @@ from .lifting_surface import (
 )
 from .pod import PodModel
 from .root_fairing import RootFairingModel
-from .winglet import WingletModel
+from .tip_cap import TipCapModel
 
 __all__ = [
     "BoomModel",
@@ -22,5 +22,5 @@ __all__ = [
     "LiftingSurfaceSectionModel",
     "PodModel",
     "RootFairingModel",
-    "WingletModel",
+    "TipCapModel",
 ]

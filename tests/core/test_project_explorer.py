@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from PySide6.QtWidgets import QMenu, QTreeWidgetItem
+from PySide6.QtWidgets import QApplication, QMenu, QTreeWidgetItem
 
 from setuav_studio.api import ComponentMenuItemContribution, StudioAPI
 from setuav_studio.model.appearance import DEFAULT_COMPONENT_COLOR
@@ -108,7 +108,7 @@ class ProjectExplorerLayoutTests(unittest.TestCase):
         self.assertIsInstance(editor, VehicleSummaryEditor)
         assert isinstance(editor, VehicleSummaryEditor)
         self.addCleanup(editor.deleteLater)
-        self.assertEqual(editor._property_value(editor.summary_table, "components"), "11")
+        self.assertEqual(editor._property_value(editor.summary_table, "components"), "12")
 
 
 class ProjectExplorerComponentMenuTests(unittest.TestCase):
@@ -183,11 +183,18 @@ class ProjectExplorerComponentMenuTests(unittest.TestCase):
 
     def test_delete_removes_the_component_with_its_subparts_in_one_edit(self) -> None:
         self.explorer._ops.confirm_delete = lambda *_args, **_kwargs: True
+        self.api.set_selection({"id": "main-wing"})
         delete = self._menu("main-wing").actions()[-1]
         delete.trigger()
 
         project = self.api.project
         assert project is not None
+        # The row and the editor go at once; the edit follows on the event loop.
+        self.assertTrue(self.explorer._item_map["main-wing"].isHidden())
+        self.assertIsNone(self.api.current_selection)
+        self.assertIsNotNone(project.get_component("main-wing"))
+        QApplication.processEvents()
+
         for component_id in ("main-wing", "aileron", "main-wing-flap"):
             self.assertIsNone(project.get_component(component_id))
         self.assertEqual(self.api.undo_count, 1)

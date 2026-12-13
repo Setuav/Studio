@@ -27,6 +27,46 @@ class TestCommandPalette(unittest.TestCase):
         self.window.close()
         QCoreApplication.processEvents()
 
+    def test_rows_are_carbon_menu_items_in_body_text(self) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        from setuav_studio.ui.shell.command_palette import _CommandItemWidget
+        from setuav_studio.ui.style import carbon
+
+        row = _CommandItemWidget(
+            CommandItem(id="file.save", title="Save", category="File", shortcut="Ctrl+S")
+        )
+        self.addCleanup(row.deleteLater)
+        self.assertEqual(row.height(), carbon.CONTROL_HEIGHT)
+        layout = row.layout()
+        assert layout is not None
+        margins = layout.contentsMargins()
+        self.assertEqual((margins.left(), margins.right()), (carbon.PADDING, carbon.PADDING))
+        self.assertEqual(row.category_label.text(), "File:")
+        body = QApplication.font().pointSizeF()
+        for label in (row.category_label, row.title_label, row.shortcut_label):
+            self.assertEqual(label.font().pointSizeF(), body)
+            self.assertFalse(label.font().bold())
+
+    def test_each_list_row_is_as_tall_as_its_command_widget(self) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        from setuav_studio.ui.style import carbon
+
+        dlg = CommandPaletteDialog(self.window, self.api)
+        self.addCleanup(dlg.deleteLater)
+        dlg.populate_and_show(self.am)
+        QApplication.processEvents()
+        rows = dlg.list_widget
+        self.assertGreater(rows.count(), 1)
+        for index in range(rows.count()):
+            item = rows.item(index)
+            widget = rows.itemWidget(item)
+            assert widget is not None
+            # The selection fills the row, so the row must be where the text is.
+            self.assertEqual(rows.visualItemRect(item), widget.geometry())
+            self.assertEqual(widget.height(), carbon.CONTROL_HEIGHT)
+
     def test_command_palette_action_registered(self) -> None:
         self.assertIn("core.command_palette.open", self.am.command_actions)
         act = self.am.command_actions["core.command_palette.open"]

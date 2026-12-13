@@ -14,9 +14,20 @@ from PySide6.QtCharts import (
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
+    QApplication,
     QVBoxLayout,
     QWidget,
 )
+
+from setuav_studio.ui.style.carbon import LABEL_POINT_SIZE, scaled_point_size
+
+
+def _chart_font(point_size: float, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
+    """The application font at ``point_size``, scaled to the text size in effect."""
+    font = QFont(QApplication.font())
+    font.setPointSizeF(scaled_point_size(point_size))
+    font.setWeight(weight)
+    return font
 
 
 class StudioChartWidget(QWidget):
@@ -42,11 +53,11 @@ class StudioChartWidget(QWidget):
         self.chart = QChart()
         if title:
             self.chart.setTitle(title)
-        self.chart.setTitleFont(QFont("Inter", 9, QFont.Weight.Bold))
+        self.chart.setTitleFont(_chart_font(LABEL_POINT_SIZE, QFont.Weight.DemiBold))
         self.chart.setPlotAreaBackgroundVisible(True)
         self.chart.legend().setVisible(legend_visible)
         self.chart.legend().setAlignment(legend_alignment)
-        self.chart.legend().setFont(QFont("Inter", 8))
+        self.chart.legend().setFont(_chart_font(8))
         if not animated:
             self.chart.setAnimationOptions(QChart.AnimationOption.NoAnimation)
         self.chart.layout().setContentsMargins(0, 0, 0, 0)
@@ -137,7 +148,7 @@ class StudioChartWidget(QWidget):
         self,
         title: str = "",
         show_grid: bool = True,
-        font_size: int = 8,
+        font_size: float = 8,
     ) -> QValueAxis:
         """Create and return a styled QValueAxis."""
         grid_col, dim_col = self.get_theme_colors()
@@ -146,9 +157,9 @@ class StudioChartWidget(QWidget):
         if title:
             axis.setTitleText(title)
             axis.setTitleBrush(dim_col)
-            axis.setTitleFont(QFont("Inter", font_size))
+            axis.setTitleFont(_chart_font(font_size))
         axis.setLabelsBrush(dim_col)
-        axis.setLabelsFont(QFont("Inter", font_size))
+        axis.setLabelsFont(_chart_font(font_size))
         axis.setGridLineColor(grid_col)
         axis.setGridLineVisible(show_grid)
         axis.setLinePenColor(dim_col)

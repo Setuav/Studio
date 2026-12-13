@@ -169,7 +169,7 @@ def test_component_editor_and_kind_registration() -> None:
 
 def test_component_icon_registration() -> None:
     studio_api = StudioAPI()
-    studio_api.register_component_icon("org.test:sensor", "fa6s.camera")
+    studio_api.register_component_icon("org.test:sensor", "camera")
 
     icon = studio_api.get_component_icon({"type": "org.test:sensor", "kind": "component"})
     assert not icon.isNull()
@@ -180,7 +180,7 @@ def test_component_icon_registration() -> None:
 
     # Reject duplicate icon registration when override=False
     with pytest.raises(ValueError):
-        studio_api.register_component_icon("org.test:sensor", "fa6s.camera", override=False)
+        studio_api.register_component_icon("org.test:sensor", "camera", override=False)
 
 
 # ==============================================================================
@@ -650,7 +650,7 @@ def test_solver_icons_follow_their_registration() -> None:
     assert studio_api.solver_icon("demo") == "demo_icon"
     studio_api.unregister_solver("demo")
     assert studio_api.get_solver_class("demo") is None
-    assert studio_api.solver_icon("demo") == "fa6s.chart-line"
+    assert studio_api.solver_icon("demo") == "chart--line"
 
 
 def test_studio_api_not_retained_by_unit_manager_after_deletion() -> None:
@@ -803,3 +803,29 @@ def test_project_content_changed_event_and_destroyed_hook_cleanup() -> None:
     gc.collect()
     assert api_ref() is None
     survivor.deleteLater()
+
+
+def test_a_widget_going_away_stops_hearing_project_changes() -> None:
+    get_qapp()
+    studio_api = StudioAPI()
+    studio_api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
+    heard: list[str] = []
+
+    class _Listener(QWidget):
+        def __init__(self, name: str, parent: QWidget | None = None) -> None:
+            super().__init__(parent)
+            self.name = name
+            studio_api.on_project_content_changed(self.changed)
+
+        def changed(self, _project: Any) -> None:
+            heard.append(self.name)
+
+    editor = _Listener("editor")
+    _Listener("cell", editor)
+    other = _Listener("other")
+
+    studio_api.release_listeners_of(editor)
+    studio_api.notify_project_content_changed()
+    assert heard == ["other"]
+    editor.deleteLater()
+    other.deleteLater()

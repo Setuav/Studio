@@ -8,10 +8,18 @@ from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QIcon, QPixmap
-from PySide6.QtWidgets import QTreeWidgetItem, QWidget
+from PySide6.QtWidgets import (
+    QDialogButtonBox,
+    QHeaderView,
+    QLabel,
+    QTableWidget,
+    QTreeWidgetItem,
+    QWidget,
+)
 
 from setuav_studio.api import SettingsPageContribution
 from setuav_studio.ui.settings.settings_pages import SettingsDialog, StudioSettings, _as_bool
+from setuav_studio.ui.widget.window_frame import DialogTitleBar
 from tests._common import get_qapp
 
 
@@ -38,7 +46,8 @@ class CoreSettingsTests(unittest.TestCase):
             "general/reopen_last_project": "yes",
             "general/recent_project_limit": "14",
             "general/validation_strictness": "warn",
-            "appearance/theme_mode": "NORD",
+            "appearance/theme": "g10",
+            "appearance/font_size": "large",
         }
         with patch("PySide6.QtCore.QSettings", _FakeSettings):
             values = StudioSettings.load()
@@ -46,9 +55,10 @@ class CoreSettingsTests(unittest.TestCase):
 
         self.assertEqual(
             values,
-            StudioSettings(True, 14, "warn", "nord"),
+            StudioSettings(True, 14, "warn", "g10", "large"),
         )
-        self.assertEqual(_FakeSettings.values["appearance/theme_mode"], "nord")
+        self.assertEqual(_FakeSettings.values["appearance/theme"], "g10")
+        self.assertEqual(_FakeSettings.values["appearance/font_size"], "large")
         self.assertTrue(_as_bool(True))
         self.assertTrue(_as_bool("1"))
         self.assertFalse(_as_bool("off"))
@@ -56,16 +66,18 @@ class CoreSettingsTests(unittest.TestCase):
     def test_settings_load_rejects_unknown_modes(self) -> None:
         _FakeSettings.values = {
             "general/validation_strictness": "invalid",
-            "appearance/theme_mode": "invalid",
+            "appearance/theme": "solarized",
+            "appearance/font_size": "huge",
         }
         with patch("PySide6.QtCore.QSettings", _FakeSettings):
             values = StudioSettings.load()
 
         self.assertEqual(values.validation_strictness, "strict")
-        self.assertEqual(values.theme_mode, "native")
+        self.assertEqual(values.theme, "g100")
+        self.assertEqual(values.font_size, "default")
 
     def test_dialog_round_trips_built_in_values(self) -> None:
-        dialog = SettingsDialog(StudioSettings(True, 12, "off", "github"))
+        dialog = SettingsDialog(StudioSettings(True, 12, "off", font_size="small"))
         self.addCleanup(dialog.deleteLater)
 
         self.assertEqual(dialog.category_tree.topLevelItemCount(), 1)
@@ -77,14 +89,17 @@ class CoreSettingsTests(unittest.TestCase):
         self.assertEqual(dialog.page_stack.currentIndex(), 0)
         self.assertEqual(
             dialog.values(),
-            StudioSettings(True, 12, "off", "github"),
+            StudioSettings(True, 12, "off", font_size="small"),
+        )
+        self.assertEqual(
+            [dialog.font_size_combo.itemText(i) for i in range(dialog.font_size_combo.count())],
+            ["Small", "Default", "Large"],
         )
 
-        invalid_values = StudioSettings(validation_strictness="invalid", theme_mode="invalid")
+        invalid_values = StudioSettings(validation_strictness="invalid")
         invalid_dialog = SettingsDialog(invalid_values)
         self.addCleanup(invalid_dialog.deleteLater)
         self.assertEqual(invalid_dialog.validation_strictness_combo.currentData(), "strict")
-        self.assertEqual(invalid_dialog.theme_combo.currentData(), "native")
 
     def test_plugin_pages_are_grouped_sorted_and_applied_safely(self) -> None:
         applied: list[QWidget] = []
@@ -138,7 +153,7 @@ class CoreSettingsTests(unittest.TestCase):
         dialog._on_category_changed(item, None)
         self.assertEqual(dialog.page_stack.currentIndex(), 0)
 
-    def test_plugin_pages_accept_qicon_for_page_and_group(self) -> None:
+    def test_plugin_pages_accept_icons_but_categories_show_text_only(self) -> None:
         pixmap = QPixmap(16, 16)
         pixmap.fill(QColor("#336699"))
         icon = QIcon(pixmap)
@@ -151,15 +166,72 @@ class CoreSettingsTests(unittest.TestCase):
                 group="Custom Icons",
                 group_icon=icon,
             ),
+            SettingsPageContribution("named_icon", "Named Icon", QWidget, icon="settings"),
         )
         dialog = SettingsDialog(StudioSettings(), pages=pages)
         self.addCleanup(dialog.deleteLater)
 
         group_item = dialog._group_items["Custom Icons"]
-        self.assertFalse(group_item.icon(0).isNull())
         child_item = group_item.child(0)
         assert child_item is not None
-        self.assertFalse(child_item.icon(0).isNull())
+        self.assertEqual(child_item.text(0), "Icon Page")
+        # Carbon side nav: neither groups nor pages show an icon.
+        items: list[QTreeWidgetItem] = []
+        for index in range(dialog.category_tree.topLevelItemCount()):
+            top = dialog.category_tree.topLevelItem(index)
+            assert top is not None
+            items.append(top)
+            items.extend(cast(QTreeWidgetItem, top.child(i)) for i in range(top.childCount()))
+        self.assertGreater(len(items), 5)
+        for item in items:
+            self.assertTrue(item.icon(0).isNull(), item.text(0))
+
+    def test_dialog_is_framed_and_values_take_the_spare_width(self) -> None:
+        dialog = SettingsDialog(StudioSettings())
+        self.addCleanup(dialog.deleteLater)
+
+        self.assertIsInstance(dialog.property("setuavWindowFrame"), DialogTitleBar)
+        self.assertTrue(dialog.windowFlags() & Qt.WindowType.FramelessWindowHint)
+        self.assertGreaterEqual(dialog.width(), 960)
+
+        tables = dialog.findChildren(QTableWidget)
+        self.assertTrue(tables)
+        for table in tables:
+            header = table.horizontalHeader()
+            self.assertEqual(header.sectionResizeMode(0), QHeaderView.ResizeMode.ResizeToContents)
+            self.assertEqual(header.sectionResizeMode(1), QHeaderView.ResizeMode.Stretch)
+
+        # The label columns of one page line up.
+        general_tables = [
+            table
+            for table in tables
+            if table.isAncestorOf(dialog.reopen_check)
+            or table.isAncestorOf(dialog.validation_strictness_combo)
+        ]
+        self.assertEqual(len(general_tables), 2)
+        widths = {table.horizontalHeader().minimumSectionSize() for table in general_tables}
+        self.assertEqual(len(widths), 1)
+
+        # A page scrolls as a whole: no table is shorter than its rows.
+        for table in tables:
+            with self.subTest(rows=table.rowCount()):
+                header = table.horizontalHeader()
+                rows = table.verticalHeader().defaultSectionSize() * table.rowCount()
+                header_height = 0 if header.isHidden() else header.height()
+                self.assertGreaterEqual(table.height(), header_height + rows)
+
+        heading = dialog.findChild(QLabel, "settingsPageTitle")
+        assert heading is not None
+        self.assertEqual(heading.font().pointSizeF(), 15.0)
+        self.assertFalse(heading.font().bold())
+
+        buttons = dialog.findChild(QDialogButtonBox)
+        assert buttons is not None
+        ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        assert ok is not None and cancel is not None
+        self.assertEqual(ok.property("setuavButtonRole"), "primary")
+        self.assertEqual(cancel.property("setuavButtonRole"), "secondary")
 
 
 if __name__ == "__main__":

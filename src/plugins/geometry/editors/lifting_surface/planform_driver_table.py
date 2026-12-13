@@ -1,9 +1,11 @@
-"""Interactive 8-Variable 3-Driver Planform Table Widget (OpenVSP style).
+"""A planform driver table: the wing's eight values with three drivers, or a
+section's five values with two.
 
-Provides an 8-row table with:
-- Column 0: Driver Checkbox (Enforces exactly max 3 active drivers; disables remaining when 3 are selected).
-- Column 1: Parameter Name.
-- Column 2: Value (Editable number or formula for active drivers, measured value for others).
+Each row is a value of the planform. Column 0 holds its name behind a check
+box that makes it a driver; once the drivers are complete, and for a value
+that sets the same thing as a driver, the box cannot be checked. Column 1 holds the value: an editable number
+cell (number or formula) for a driver, a read-only one for a value
+calculated from the drivers, so every value and unit lines up.
 
 The table reports an edited driver as its value and formula; the editor applies it.
 """
@@ -16,8 +18,6 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QCheckBox,
-    QHBoxLayout,
     QHeaderView,
     QTableWidget,
     QTableWidgetItem,
@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import StudioEvents
+from setuav_studio.ui.style.theme import table_row_height
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
@@ -36,7 +37,7 @@ from ...engine.lifting_surface_driver_solver import (
 
 
 class DriverPlanformTable(QTableWidget):
-    """8-row Planform Table with 3-Driver Checkbox column and real-time expression/numeric solving."""
+    """Planform values; checking a value's box makes it one of ``max_drivers`` drivers."""
 
     def __init__(
         self,
@@ -45,8 +46,21 @@ class DriverPlanformTable(QTableWidget):
         on_drivers_changed: Callable[[list[str]], None],
         api: Any,
         parent: QWidget | None = None,
+        *,
+        keys: tuple[str, ...] | list[str] = tuple(PLANFORM_PARAM_KEYS),
+        labels: dict[str, str] = PLANFORM_PARAM_LABELS,
+        units: dict[str, str] = PLANFORM_PARAM_UNITS,
+        max_drivers: int = 3,
+        dependent: frozenset[str] = frozenset(),
     ) -> None:
-        super().__init__(8, 3, parent)
+        """``dependent`` holds two values that set the same thing and so
+        cannot both be drivers."""
+        self._keys = tuple(keys)
+        self._labels = labels
+        self._units = units
+        self._max_drivers = max_drivers
+        self._dependent = dependent
+        super().__init__(len(self._keys), 2, parent)
         self._api = api
         self._active_drivers = list(active_drivers)
         self._on_driver_changed = on_driver_changed
@@ -58,42 +72,24 @@ class DriverPlanformTable(QTableWidget):
         self._setup_ui()
 
     def _setup_ui(self) -> None:
-        self.setHorizontalHeaderLabels(["Driver", "Parameter", "Value"])
+        self.horizontalHeader().setVisible(False)
         self.verticalHeader().setVisible(False)
-        self.verticalHeader().setDefaultSectionSize(24)
-        self.horizontalHeader().setFixedHeight(23)
+        self.verticalHeader().setDefaultSectionSize(table_row_height())
         self.setAlternatingRowColors(True)
 
         self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.setColumnWidth(0, 52)
-        self.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        self.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setFixedHeight(23 + 24 * 8 + 2)
+        self.setFixedHeight(table_row_height() * len(self._keys) + 2)
 
-        for row, key in enumerate(PLANFORM_PARAM_KEYS):
-            # 1. Driver Checkbox (Col 0)
-            cb_container = QWidget()
-            cb_layout = QHBoxLayout(cb_container)
-            cb_layout.setContentsMargins(0, 0, 0, 0)
-            cb_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            cb = QCheckBox()
-            cb.setChecked(key in self._active_drivers)
-            cb.toggled.connect(lambda checked, k=key: self._on_driver_toggled(k, checked))
-            cb_layout.addWidget(cb)
-            self.setCellWidget(row, 0, cb_container)
-
-            # 2. Parameter Label (Col 1)
-            label_item = QTableWidgetItem(PLANFORM_PARAM_LABELS[key])
-            label_item.setFlags(label_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            self.setItem(row, 1, label_item)
-
-            # 3. Value Item placeholder (Col 2)
-            val_item = QTableWidgetItem("")
-            val_item.setFlags(val_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            self.setItem(row, 2, val_item)
+        for row, key in enumerate(self._keys):
+            label_item = QTableWidgetItem(self._labels[key])
+            label_item.setData(Qt.ItemDataRole.UserRole, key)
+            self.setItem(row, 0, label_item)
+        self.itemChanged.connect(self._on_item_changed)
 
         if self._api is not None and hasattr(self._api, "subscribe"):
             self._api.subscribe(StudioEvents.UNITS_CHANGED, self._on_units_changed)
@@ -122,8 +118,8 @@ class DriverPlanformTable(QTableWidget):
         active_drivers: list[str],
         expressions: dict[str, str],
     ) -> None:
-        """Show the 8 planform values, the active drivers and the drivers' formulas."""
-        self._current_values = {key: values[key] for key in PLANFORM_PARAM_KEYS}
+        """Show the planform values, the active drivers and the drivers' formulas."""
+        self._current_values = {key: values[key] for key in self._keys}
         self._active_drivers = list(active_drivers)
         self._driver_expressions = dict(expressions)
         self._refresh_table_widgets()
@@ -131,109 +127,92 @@ class DriverPlanformTable(QTableWidget):
     def get_active_drivers(self) -> list[str]:
         return list(self._active_drivers)
 
+    def _on_item_changed(self, item: QTableWidgetItem) -> None:
+        if self._updating or item.column() != 0:
+            return
+        key = item.data(Qt.ItemDataRole.UserRole)
+        self._on_driver_toggled(key, item.checkState() == Qt.CheckState.Checked)
+
     def _on_driver_toggled(self, key: str, checked: bool) -> None:
         if self._updating:
             return
 
         if checked:
-            if key not in self._active_drivers:
-                if len(self._active_drivers) < 3:
-                    self._active_drivers.append(key)
-                else:
-                    self._update_checkbox_ui(key, False)
-                    return
-        else:
             if key in self._active_drivers:
-                self._active_drivers.remove(key)
+                return
+            if not self._can_check(key):
+                self._update_checkbox_states()
+                return
+            self._active_drivers.append(key)
+        else:
+            if key not in self._active_drivers:
+                return
+            self._active_drivers.remove(key)
 
         self._refresh_table_widgets()
         self._on_drivers_changed(list(self._active_drivers))
 
-    def _update_checkbox_ui(self, key: str, checked: bool) -> None:
-        row = PLANFORM_PARAM_KEYS.index(key)
-        container = self.cellWidget(row, 0)
-        if container:
-            cb = container.findChild(QCheckBox)
-            if cb:
-                was = self._updating
-                self._updating = True
-                cb.setChecked(checked)
-                self._updating = was
+    def _blocking_reason(self, key: str) -> str:
+        """Why ``key`` cannot become a driver now; empty when it can."""
+        if len(self._active_drivers) >= self._max_drivers:
+            return f"{self._max_drivers} values set the planform: uncheck one of them first."
+        if key in self._dependent:
+            other = next(iter(self._dependent - {key}))
+            if other in self._active_drivers:
+                return f"{self._labels[other]} sets the same value: uncheck it first."
+        return ""
+
+    def _can_check(self, key: str) -> bool:
+        return not self._blocking_reason(key)
 
     def _update_checkbox_states(self) -> None:
-        """Enable checked boxes always; enable unchecked boxes ONLY if fewer than 3 drivers are selected."""
-        count = len(self._active_drivers)
-        for row, key in enumerate(PLANFORM_PARAM_KEYS):
-            container = self.cellWidget(row, 0)
-            if container:
-                cb = container.findChild(QCheckBox)
-                if cb:
-                    is_active = key in self._active_drivers
-                    was = self._updating
-                    self._updating = True
-                    cb.setChecked(is_active)
-                    cb.setEnabled(is_active or count < 3)
-                    self._updating = was
+        """Check the drivers; a value that cannot become a driver cannot be checked."""
+        was = self._updating
+        self._updating = True
+        try:
+            for row, key in enumerate(self._keys):
+                item = self.item(row, 0)
+                if item is None:
+                    continue
+                is_active = key in self._active_drivers
+                reason = "" if is_active else self._blocking_reason(key)
+                flags = Qt.ItemFlag.ItemIsEnabled
+                if not reason:
+                    flags |= Qt.ItemFlag.ItemIsUserCheckable
+                item.setFlags(flags)
+                item.setCheckState(Qt.CheckState.Checked if is_active else Qt.CheckState.Unchecked)
+                item.setToolTip(reason)
+        finally:
+            self._updating = was
 
     def _refresh_table_widgets(self) -> None:
         was = self._updating
         self._updating = True
         try:
             self._update_checkbox_states()
-            from setuav_studio.units import get_quantity_for_unit, get_unit_manager
+            from setuav_studio.units import get_quantity_for_unit
 
-            um = get_unit_manager()
-
-            for row, key in enumerate(PLANFORM_PARAM_KEYS):
+            for row, key in enumerate(self._keys):
                 is_driver = key in self._active_drivers
-                unit = PLANFORM_PARAM_UNITS[key]
+                unit = self._units[key]
                 val = self._current_values.get(key, 0.0)
-
-                # Style parameter label
-                label_item = self.item(row, 1)
-                if label_item:
-                    font = label_item.font()
-                    font.setBold(is_driver)
-                    label_item.setFont(font)
-
-                dec = 3 if key in ("area", "taper_ratio", "aspect_ratio") else 2
-                q_id = get_quantity_for_unit(unit)
-
-                if is_driver:
-                    # Clear underlying item text to prevent ghosting behind the cell widget
-                    item = self.item(row, 2)
-                    if item:
-                        item.setText("")
-                    else:
-                        self.setItem(row, 2, QTableWidgetItem(""))
-
-                    raw_expr = self._driver_expressions.get(key)
-                    init_val: float | str = raw_expr if raw_expr else val
-
-                    label_name = PLANFORM_PARAM_LABELS[key]
-                    cell = ExpressionPropertyCell(
-                        initial_value=init_val,
-                        on_changed=lambda s, k=key: self._on_expression_cell_changed(k, s),
-                        api=self._api,
-                        label=label_name,
-                        decimals=dec,
-                        quantity=q_id,
-                        unit=unit,
-                        parent=self,
-                    )
-                    self.setCellWidget(row, 2, cell)
-                else:
-                    self.removeCellWidget(row, 2)
-                    val_str = um.format_value(val, unit, dec)
-                    val_item = self.item(row, 2)
-                    if not val_item:
-                        val_item = QTableWidgetItem(val_str)
-                        self.setItem(row, 2, val_item)
-                    else:
-                        val_item.setText(val_str)
-                    val_item.setTextAlignment(
-                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-                    )
+                raw_expr = self._driver_expressions.get(key) if is_driver else None
+                cell = ExpressionPropertyCell(
+                    initial_value=raw_expr or val,
+                    on_changed=(
+                        (lambda s, k=key: self._on_expression_cell_changed(k, s))
+                        if is_driver
+                        else None
+                    ),
+                    api=self._api,
+                    label=self._labels[key],
+                    decimals=3 if key in ("area", "taper_ratio", "aspect_ratio") else 2,
+                    quantity=get_quantity_for_unit(unit),
+                    unit=unit,
+                    parent=self,
+                )
+                cell.setReadOnly(not is_driver)
+                self.setCellWidget(row, 1, cell)
         finally:
             self._updating = was
 
@@ -244,13 +223,13 @@ class DriverPlanformTable(QTableWidget):
         if not clean:
             return
 
-        row = PLANFORM_PARAM_KEYS.index(edited_key)
-        cell = self.cellWidget(row, 2)
+        row = self._keys.index(edited_key)
+        cell = self.cellWidget(row, 1)
         parsed = evaluate_table_cell_input(
             clean,
             self._api,
             cell=cell if isinstance(cell, ExpressionPropertyCell) else None,
-            label=PLANFORM_PARAM_LABELS[edited_key],
+            label=self._labels[edited_key],
         )
         if parsed is None:
             return

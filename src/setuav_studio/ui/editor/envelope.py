@@ -8,9 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
-    QHBoxLayout,
     QHeaderView,
-    QLabel,
     QScrollArea,
     QSizePolicy,
     QTableWidget,
@@ -19,7 +17,8 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import StudioAPI, StudioEvents
-from setuav_studio.ui.style.icons import set_label_icon
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
 from setuav_studio.ui.widget.table import ExpressionPropertyCell, PropertyTableMixin
 from setuav_studio.units import get_unit_manager
@@ -58,7 +57,6 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
             else None
         )
         self._loading = False
-        self._section_icons: list[tuple[QLabel, str]] = []
 
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(0, 0, 0, 0)
@@ -110,10 +108,6 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         self._api.unsubscribe(StudioEvents.UNITS_CHANGED, self._on_units_changed)
         super().closeEvent(event)
 
-    def update_theme_style(self) -> None:
-        for label, icon_name in self._section_icons:
-            set_label_icon(label, icon_name)
-
     def _create_section(self, title: str, icon_name: str) -> QVBoxLayout:
         section = QWidget()
         section.setSizePolicy(
@@ -124,20 +118,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget(section)
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        icon_label = QLabel(header)
-        set_label_icon(icon_label, icon_name)
-        icon_label.setFixedSize(14, 14)
-        self._section_icons.append((icon_label, icon_name))
-        header_layout.addWidget(icon_label)
-        header_layout.addWidget(QLabel(title, header))
-        header_layout.addStretch(1)
+        header = SectionTitle(title, section)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
@@ -172,7 +153,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         self.axis_combo = self._find_combo(self.definition_table, "axis")
 
     def _create_dimensions_section(self) -> None:
-        layout = self._create_section("Dimensions", "fa6s.arrows-left-right")
+        layout = self._create_section("Dimensions", "arrows--horizontal")
         self.dimensions_table = self._vector_table("Size")
         self.dimension_spins = {
             axis: self._set_vector_spin(self.dimensions_table, column, axis)
@@ -181,7 +162,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.dimensions_table)
 
     def _create_offset_section(self) -> None:
-        layout = self._create_section("Local Offset", "mdi6.axis-arrow")
+        layout = self._create_section("Local Offset", "move")
         self.offset_table = self._vector_table("Offset")
         self.offset_spins = {
             axis: self._set_vector_spin(self.offset_table, column, axis)
@@ -195,20 +176,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget(self._sections_container)
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        icon_label = QLabel(header)
-        set_label_icon(icon_label, "fa6s.layer-group")
-        icon_label.setFixedSize(14, 14)
-        self._section_icons.append((icon_label, "fa6s.layer-group"))
-        header_layout.addWidget(icon_label)
-        header_layout.addWidget(QLabel("BBox Sections", header))
-        header_layout.addStretch(1)
+        header = SectionTitle("BBox Sections", self._sections_container)
         layout.addWidget(header)
 
         self.sections_table = QTableWidget(0, 5)
@@ -220,8 +188,8 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         self.sections_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.sections_table.setAlternatingRowColors(True)
         self.sections_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.sections_table.horizontalHeader().setFixedHeight(23)
-        self.sections_table.verticalHeader().setDefaultSectionSize(23)
+        self.sections_table.horizontalHeader().setFixedHeight(table_header_height())
+        self.sections_table.verticalHeader().setDefaultSectionSize(table_row_height())
         self.sections_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.sections_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         layout.addWidget(self.sections_table)
@@ -234,18 +202,18 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         table = QTableWidget(1, 3)
         table.setHorizontalHeaderLabels(["X", "Y", "Z"])
         table.setVerticalHeaderLabels([row_label])
-        table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.setAlternatingRowColors(True)
         table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        table.horizontalHeader().setFixedHeight(23)
+        table.horizontalHeader().setFixedHeight(table_header_height())
         table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        table.verticalHeader().setDefaultSectionSize(23)
+        table.verticalHeader().setDefaultSectionSize(table_row_height())
         table.verticalHeader().setMinimumWidth(96)
-        table.setFixedHeight(48)
+        table.setFixedHeight(table_header_height() + table_row_height() + 2)
         return table
 
     def _set_vector_spin(
@@ -348,7 +316,9 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         if isinstance(sections, list) and sections:
             self._sections_container.setVisible(True)
             self.sections_table.setRowCount(len(sections))
-            self.sections_table.setFixedHeight(23 + len(sections) * 23 + 2)
+            self.sections_table.setFixedHeight(
+                table_header_height() + len(sections) * table_row_height() + 2
+            )
             from PySide6.QtWidgets import QTableWidgetItem
 
             units = get_unit_manager()

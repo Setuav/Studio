@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -16,6 +17,11 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.ui.widget.spinbox import NumericSpinBox
+from setuav_studio.ui.widget.window_frame import (
+    apply_window_frame,
+    set_dialog_body,
+    size_prompt_dialog,
+)
 from setuav_studio.units import get_unit_manager
 
 from ...engine.fuselage_geometry import fuselage_extents, scale_fuselage_geometry
@@ -38,15 +44,14 @@ class ScaleFuselageDialog(QDialog):
         super().__init__(parent)
         name = str(component.get("name") or component.get("id") or "Fuselage")
         self.setWindowTitle(f"Scale Fuselage — {name}")
-        self.setMinimumWidth(420)
+        apply_window_frame(self)
 
         self._length_mm, self._width_mm, self._height_mm, _min_x = fuselage_extents(component)
         self._syncing = False
         um = get_unit_manager()
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(10)
+        set_dialog_body(layout)
 
         self.uniform_checkbox = QCheckBox("Uniform scale (lock all axes & radii)")
         self.uniform_checkbox.setChecked(True)
@@ -60,7 +65,7 @@ class ScaleFuselageDialog(QDialog):
         for col, heading in enumerate(("Dimension", "Current", "Scale", "Target")):
             lbl = QLabel(heading)
             font = lbl.font()
-            font.setBold(True)
+            font.setWeight(QFont.Weight.DemiBold)
             lbl.setFont(font)
             if col > 0:
                 lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -95,7 +100,7 @@ class ScaleFuselageDialog(QDialog):
         dash_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         grid.addWidget(dash_lbl, 4, 1)
         grid.addWidget(self.scale_r_spin, 4, 2)
-        radii_hint = QLabel("All corners & vertices")
+        radii_hint = QLabel("All points")
         radii_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         grid.addWidget(radii_hint, 4, 3)
 
@@ -114,6 +119,7 @@ class ScaleFuselageDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        size_prompt_dialog(self)
 
         self.scale_x_spin.valueChanged.connect(lambda v: self._on_scale_changed("x", v))
         self.scale_y_spin.valueChanged.connect(lambda v: self._on_scale_changed("y", v))

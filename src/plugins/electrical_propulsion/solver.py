@@ -50,6 +50,14 @@ def _complete_powertrain(project: ProjectDocument) -> PowertrainMembers | None:
 class BasePropulsionSolver(AbstractSolver):
     """Base class for electrical propulsion solvers resolving project powertrain entities."""
 
+    SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
+        "Thrust": ("max_thrust", "static_thrust"),
+        "Electrical": ("peak_power", "peak_current", "max_rpm"),
+        "Efficiency": ("best_efficiency", "best_efficiency_at"),
+        "Battery": ("endurance",),
+        "Feasibility": ("feasible_points",),
+    }
+
     def __init__(self, config: SolverConfig, project: Any | None = None) -> None:
         super().__init__(config, project)
 
@@ -276,7 +284,7 @@ class BasePropulsionSolver(AbstractSolver):
             ),
             "plot_power_current": PlotDefinition(
                 id="plot_power_current",
-                title="Power & Current",
+                title="Battery Load",
                 table_id="propulsion_data",
                 x_column=plot_x_col,
                 x_label=plot_x_label,
@@ -348,7 +356,7 @@ class BasePropulsionSolver(AbstractSolver):
             config=self.config,
             name=self.config.name,
             status=SolverStatus.COMPLETED,
-            summary=summary,
+            summary=self.grouped_summary(summary.values()),
             tables={"propulsion_data": dataset_table},
             plots=plots,
         )
@@ -357,9 +365,12 @@ class BasePropulsionSolver(AbstractSolver):
 class ThrottleSweepSolver(BasePropulsionSolver):
     """Evaluates propulsion performance across a range of throttle settings at a constant airspeed."""
 
+    LABEL = "Throttle Sweep"
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
             key="airspeed",
+            group="Operating Point",
             label="Airspeed",
             unit="m/s",
             quantity="velocity",
@@ -372,6 +383,7 @@ class ThrottleSweepSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="t_min",
+            group="Sweep",
             label="Throttle Min",
             unit="%",
             field_type=float,
@@ -383,6 +395,7 @@ class ThrottleSweepSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="t_max",
+            group="Sweep",
             label="Throttle Max",
             unit="%",
             field_type=float,
@@ -394,6 +407,7 @@ class ThrottleSweepSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="t_step",
+            group="Sweep",
             label="Throttle Step",
             unit="%",
             field_type=float,
@@ -405,6 +419,7 @@ class ThrottleSweepSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="altitude",
+            group="Atmosphere",
             label="Altitude",
             unit="m",
             quantity="altitude",
@@ -417,6 +432,7 @@ class ThrottleSweepSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="temperature",
+            group="Atmosphere",
             label="Temperature",
             unit="°C",
             field_type=float,
@@ -428,6 +444,7 @@ class ThrottleSweepSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="state_of_charge",
+            group="Battery",
             label="Battery State of Charge",
             unit="%",
             field_type=float,
@@ -480,9 +497,12 @@ class ThrottleSweepSolver(BasePropulsionSolver):
 class AirspeedSweepSolver(BasePropulsionSolver):
     """Evaluates propulsion performance across an airspeed range at a constant throttle setting."""
 
+    LABEL = "Airspeed Sweep"
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
             key="v_min",
+            group="Sweep",
             label="Airspeed Min",
             unit="m/s",
             quantity="velocity",
@@ -495,6 +515,7 @@ class AirspeedSweepSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="v_max",
+            group="Sweep",
             label="Airspeed Max",
             unit="m/s",
             quantity="velocity",
@@ -507,6 +528,7 @@ class AirspeedSweepSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="v_step",
+            group="Sweep",
             label="Airspeed Step",
             unit="m/s",
             quantity="velocity",
@@ -519,6 +541,7 @@ class AirspeedSweepSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="throttle",
+            group="Operating Point",
             label="Throttle",
             unit="%",
             field_type=float,
@@ -530,6 +553,7 @@ class AirspeedSweepSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="altitude",
+            group="Atmosphere",
             label="Altitude",
             unit="m",
             quantity="altitude",
@@ -542,6 +566,7 @@ class AirspeedSweepSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="temperature",
+            group="Atmosphere",
             label="Temperature",
             unit="°C",
             field_type=float,
@@ -553,6 +578,7 @@ class AirspeedSweepSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="state_of_charge",
+            group="Battery",
             label="Battery State of Charge",
             unit="%",
             field_type=float,
@@ -605,9 +631,12 @@ class AirspeedSweepSolver(BasePropulsionSolver):
 class OperatingPointSolver(BasePropulsionSolver):
     """Evaluates propulsion performance at a single discrete operating airspeed and throttle."""
 
+    LABEL = "Propulsion Operating Point"
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(
             key="airspeed",
+            group="Operating Point",
             label="Airspeed",
             unit="m/s",
             quantity="velocity",
@@ -620,6 +649,7 @@ class OperatingPointSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="throttle",
+            group="Operating Point",
             label="Throttle",
             unit="%",
             field_type=float,
@@ -631,6 +661,7 @@ class OperatingPointSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="altitude",
+            group="Atmosphere",
             label="Altitude",
             unit="m",
             quantity="altitude",
@@ -643,6 +674,7 @@ class OperatingPointSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="temperature",
+            group="Atmosphere",
             label="Temperature",
             unit="°C",
             field_type=float,
@@ -654,6 +686,7 @@ class OperatingPointSolver(BasePropulsionSolver):
         ),
         ParameterField(
             key="state_of_charge",
+            group="Battery",
             label="Battery State of Charge",
             unit="%",
             field_type=float,

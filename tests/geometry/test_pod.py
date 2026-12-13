@@ -192,6 +192,12 @@ class PodTests(unittest.TestCase):
             editor = PodEditor(api, pod)
             self.assertFalse(hasattr(editor, "segments_table"))
             self.assertEqual(editor.sections_table.rowCount(), 4)
+            # General holds the identity; symmetry and loft shape the Body.
+            self.assertEqual(editor.general_table.rowCount(), 2)
+            self.assertEqual(
+                [editor._property_key(editor.body_table, r) for r in range(2)],
+                ["symmetry", "loft"],
+            )
 
             # Add, duplicate, move, and delete sections.
             editor._add_section()
@@ -282,7 +288,8 @@ class PodTests(unittest.TestCase):
         finally:
             plugin.deactivate(api)
 
-    def test_pod_editor_polygon_vertices_respect_active_length_unit(self) -> None:
+    def test_pod_editor_polygon_sizes_respect_active_length_unit(self) -> None:
+        from plugins.geometry.engine.polygon_profile import new_polygon_profile
         from setuav_studio.units import get_unit_manager
 
         api = StudioAPI()
@@ -291,14 +298,10 @@ class PodTests(unittest.TestCase):
         um = get_unit_manager()
         try:
             pod = self._pod_component()
-            pod["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"] = {
-                "type": "polygon",
-                "vertices": [
-                    {"y": 25.4, "z": 50.8, "radius": 12.7},
-                    {"y": -25.4, "z": 50.8, "radius": 0.0},
-                    {"y": 0.0, "z": -50.8, "radius": 0.0},
-                ],
-            }
+            profile = new_polygon_profile()
+            profile["width"] = 50.8
+            profile["corner_radius"] = 12.7
+            pod["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"] = profile
             project = ProjectDocument(Path("pod-poly.json"), "json", {"components": [pod]})
             api._host.set_project(project)
             editor = PodEditor(api, pod)
@@ -306,14 +309,14 @@ class PodTests(unittest.TestCase):
 
             um.set_display_unit("length", "in")
             um.units_changed.emit()
-            y_item = editor.vertices_table.item(0, 0)
-            z_item = editor.vertices_table.item(0, 1)
-            r_item = editor.vertices_table.item(0, 2)
-            assert y_item is not None and z_item is not None and r_item is not None
-            self.assertIn("in", y_item.text())
-            self.assertIn("1", y_item.text())
-            self.assertIn("2", z_item.text())
-            self.assertIn("0.5", r_item.text())
+            table = editor.section_properties_table
+            width = editor._property_cell(table, "width")
+            radius = editor._property_cell(table, "corner_radius")
+            assert width is not None and radius is not None
+            self.assertEqual(width.unit_label.text(), "in")
+            self.assertAlmostEqual(float(width.line_edit.text()), 2.0)
+            self.assertAlmostEqual(float(radius.line_edit.text()), 0.5)
+            self.assertFalse(hasattr(editor, "vertices_table"))
         finally:
             um.set_active_preset("si")
             plugin.deactivate(api)

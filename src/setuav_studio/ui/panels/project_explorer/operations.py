@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QMessageBox, QTreeWidgetItem, QWidget
 
 from setuav_studio.ui.panels.project_explorer.style import (
@@ -170,9 +171,16 @@ class ProjectExplorerOperations:
         if not self.confirm_delete(element_name, details):
             return
 
+        # The components leave the tree, the editor and the 3D view at once;
+        # the edit, with the listeners it runs, follows once those repainted.
         self._api.set_selection(None)
-        self._api.delete_components(component_ids, f"Delete {element_name}")
+        self._tree.hide_components(component_ids)
+        viewport = self._api.viewport
+        if viewport is not None:
+            viewport.remove_components(component_ids)
         self._api.show_status(f'Deleted "{element_name}"', "success", 3000)
+        api = self._api
+        QTimer.singleShot(0, lambda: api.delete_components(component_ids, f"Delete {element_name}"))
 
     def delete_analysis_config_item(self, element: dict[str, Any]) -> None:
         config_id = str(element["config_id"])

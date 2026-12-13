@@ -6,10 +6,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QEvent, QPoint, Qt
-from PySide6.QtGui import QFont, QIcon, QKeyEvent
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt
+from PySide6.QtGui import QIcon, QKeyEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -19,8 +20,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.style.carbon import CONTROL_HEIGHT, GAP, ICON_SIZE, PADDING, color
+from setuav_studio.ui.style.carbon_tokens import SIZES
 from setuav_studio.ui.style.icons import get_icon
-from setuav_studio.ui.style.theme import tokens
+from setuav_studio.ui.style.theme import set_text_style
 
 if TYPE_CHECKING:
     from setuav_studio.api.api import StudioAPI
@@ -42,49 +45,40 @@ class CommandItem:
 
 
 class _CommandItemWidget(QWidget):
-    """Custom rendering widget for a command palette list row."""
+    """A command row, as a Carbon menu item: 32 px tall, 16 px padding, the
+    icon, "Category: Title" with the category in secondary text, and the
+    shortcut in secondary text at the end. All of it in the body text."""
 
     def __init__(self, command: CommandItem, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.setFixedHeight(CONTROL_HEIGHT)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 6, 10, 6)
-        layout.setSpacing(10)
+        layout.setContentsMargins(PADDING, 0, PADDING, 0)
+        layout.setSpacing(GAP)
 
-        # Icon
         self.icon_label = QLabel(self)
+        self.icon_label.setFixedWidth(ICON_SIZE)
         if command.icon is not None and not command.icon.isNull():
-            self.icon_label.setPixmap(command.icon.pixmap(16, 16))
-        else:
-            self.icon_label.setFixedWidth(16)
+            self.icon_label.setPixmap(command.icon.pixmap(ICON_SIZE, ICON_SIZE))
         layout.addWidget(self.icon_label)
 
-        # Category badge
-        if command.category:
-            cat_label = QLabel(f"[{command.category}]", self)
-            cat_label.setFont(QFont("Inter", 8, QFont.Weight.Bold))
-            tok = tokens()
-            cat_color = tok["accent"]
-            cat_label.setStyleSheet(f"color: {cat_color}; background: transparent;")
-            layout.addWidget(cat_label)
+        self.category_label = QLabel(f"{command.category}:" if command.category else "", self)
+        set_text_style(self.category_label, color="text-secondary")
+        self.category_label.setVisible(bool(command.category))
+        layout.addWidget(self.category_label)
 
-        # Title
-        title_label = QLabel(command.title, self)
-        title_label.setFont(QFont("Inter", 9, QFont.Weight.Medium))
-        title_label.setStyleSheet("background: transparent;")
-        layout.addWidget(title_label, 1)
+        self.title_label = QLabel(command.title, self)
+        layout.addWidget(self.title_label, 1)
 
-        # Shortcut badge
-        if command.shortcut:
-            shortcut_label = QLabel(command.shortcut, self)
-            shortcut_label.setFont(QFont("Inter", 8))
-            tok = tokens()
-            border_color = tok["border"]
-            text_color = tok["text_muted"]
-            shortcut_label.setStyleSheet(
-                f"color: {text_color}; border: 1px solid {border_color}; "
-                f"border-radius: 4px; padding: 2px 6px; background: rgba(255, 255, 255, 0.05);"
-            )
-            layout.addWidget(shortcut_label)
+        self.shortcut_label = QLabel(command.shortcut, self)
+        set_text_style(self.shortcut_label, color="text-secondary")
+        self.shortcut_label.setVisible(bool(command.shortcut))
+        layout.addWidget(self.shortcut_label)
+
+    def sizeHint(self) -> QSize:
+        # The list sizes the row from this hint, so it carries the fixed
+        # height; the layout's own hint is only as tall as the text.
+        return QSize(super().sizeHint().width(), CONTROL_HEIGHT)
 
 
 class CommandPaletteDialog(QDialog):
@@ -110,55 +104,49 @@ class CommandPaletteDialog(QDialog):
         self.installEventFilter(self)
 
     def _setup_ui(self) -> None:
-        tok = tokens()
-        bg_color = tok["surface"]
-        border_color = tok["border"]
-
-        self.setStyleSheet(
-            f"QDialog {{ background-color: {bg_color}; border: 1px solid {border_color}; border-radius: 8px; }}"
-        )
-
+        # A Carbon popover: a layer-01 surface (the style gives every dialog
+        # one) with a subtle border, a 40 px search row and 32 px menu rows.
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(6)
+        layout.setContentsMargins(1, 1, 1, 1)
+        layout.setSpacing(0)
 
-        # Search box
-        search_box = QWidget()
+        search_box = QWidget(self)
+        search_box.setFixedHeight(SIZES["md"])
         search_layout = QHBoxLayout(search_box)
-        search_layout.setContentsMargins(6, 4, 6, 4)
-        search_layout.setSpacing(8)
+        search_layout.setContentsMargins(PADDING, 0, PADDING, 0)
+        search_layout.setSpacing(GAP)
 
-        search_icon = QLabel()
-        search_icon.setPixmap(get_icon("fa6s.magnifying-glass").pixmap(16, 16))
+        search_icon = QLabel(search_box)
+        search_icon.setPixmap(get_icon("search").pixmap(ICON_SIZE, ICON_SIZE))
         search_layout.addWidget(search_icon)
 
         self.search_edit = QLineEdit(self)
         self.search_edit.setPlaceholderText("Type a command or action name…")
-        self.search_edit.setFont(QFont("Inter", 10))
-        self.search_edit.setStyleSheet(
-            "QLineEdit { border: none; background: transparent; padding: 4px; }"
-        )
+        self.search_edit.setFrame(False)
         self.search_edit.textChanged.connect(self._on_search_text_changed)
         search_layout.addWidget(self.search_edit, 1)
 
         layout.addWidget(search_box)
 
-        # Separator line
-        sep = QWidget()
-        sep.setFixedHeight(1)
-        sep.setStyleSheet(f"background-color: {border_color};")
-        layout.addWidget(sep)
+        self._separator = QFrame(self)
+        self._separator.setFixedHeight(1)
+        layout.addWidget(self._separator)
 
         # List of matching commands
         self.list_widget = QListWidget(self)
-        self.list_widget.setFont(QFont("Inter", 9))
-        self.list_widget.setStyleSheet(
-            f"QListWidget {{ border: none; background: transparent; }} "
-            f"QListWidget::item {{ border-radius: 4px; padding: 0px; }} "
-            f"QListWidget::item:selected {{ background-color: {tok['surface_alt']}; }}"
-        )
+        self.list_widget.setSpacing(0)
+        self.list_widget.setFrameShape(QFrame.Shape.NoFrame)
         self.list_widget.itemActivated.connect(self._on_item_activated)
         layout.addWidget(self.list_widget, 1)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setPen(QPen(color("border-subtle-01"), 1))
+        painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
+        line = self._separator.geometry()
+        painter.fillRect(line, color("border-subtle-01"))
+        painter.end()
 
     def eventFilter(self, watched: Any, event: QEvent) -> bool:
         if event.type() == QEvent.Type.KeyPress:

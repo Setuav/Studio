@@ -16,8 +16,8 @@ EXPECTED_FILES = (
     "setuav_studio/assets/application/studio.ico",
     "setuav_studio/assets/application/studio.png",
     "setuav_studio/assets/application/studio.svg",
-    "setuav_studio/assets/fonts/Inter/Inter-VariableFont_opsz,wght.ttf",
-    "setuav_studio/assets/fonts/Inter/OFL.txt",
+    "setuav_studio/assets/fonts/IBMPlex/IBMPlexSans-Regular.ttf",
+    "setuav_studio/assets/fonts/IBMPlex/OFL.txt",
     "plugins/geometry/data/airfoils/clarky.dat",
 )
 

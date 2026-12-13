@@ -2,8 +2,8 @@
 
 Setuav Studio uses a single window. The toolbar adds model parts and
 analyses, the Project Explorer lists everything in the project, the Properties
-panel edits the selected item, and the center area shows the 3D Viewer or an
-analysis result.
+panel edits the selected item, and the center area shows the 3D Viewer and the
+open analysis tables and plots as tabs.
 
 ![Setuav Studio with a vehicle in the 3D Viewer](images/design.png)
 
@@ -24,7 +24,7 @@ The toolbar is grouped from left to right:
 The tree holds these groups:
 
 - **Vehicle** — the components of the aircraft. Control surfaces, root
-  fairings, and winglets appear under their lifting surface, and the motor and
+  fairings, and tip caps appear under their lifting surface, and the motor and
   propeller under their propulsor.
 - **Constants** — named values that fields and formulas can reference.
   Constraints, when the project has any, are listed in their own group.
@@ -43,6 +43,13 @@ Components with several groups of settings show them in tabs or sections.
 Selecting **Vehicle** shows the component count, total mass, and center of
 gravity.
 
+## View area
+
+The center of the window holds the 3D Viewer and every open table and plot,
+each in its own tab. Selecting a table or plot opens its tab; if it is already
+open, its tab comes forward. The current tab shows a close button. **View → 3D
+Viewer** closes the 3D Viewer and opens it again.
+
 ## 3D Viewer
 
 Drag with the left button to orbit, the middle button to pan, and the right
@@ -57,7 +64,10 @@ saves a screenshot.
 Every component is drawn in its own color, gray by default. To change it,
 open the component's **Transform** tab and click the color under
 **Appearance**, or right-click the component in the Project Explorer and
-choose **Set Color…**. **Default** or **Reset Color** returns to gray. A
+choose **Set Color…**. A color picker opens there: pick a swatch of the
+Carbon palette or one of your recent colors, type a hex code and press Enter,
+or click **More…** to pick any color by hue and saturation. **Default** or
+**Reset Color** returns to gray. A
 mirrored half is drawn in the color of the component it copies. The monochrome
 button of the 3D Viewer draws every part in one color.
 
@@ -65,13 +75,16 @@ button of the 3D Viewer draws every part in one color.
 
 The **Analysis** group of the toolbar adds analyses, which appear under
 **Analyses** in the Project Explorer; **Run Analysis** runs the current one.
-Their tables and plots open in the Result area. See
+Their tables and plots open as tabs of the view area. See
 [Analyses](../analyses/index.md).
 
 ## Settings and shortcuts
 
 **Edit → Settings** holds the general, appearance, and unit settings and the
-pages that plugins add. The theme can also be changed from **View → Theme**.
+pages that plugins add. **Appearance** sets the **Color Theme** (**Light**,
+**Light Gray**, **Dark Gray**, or **Dark**) and the **Font Size** (**Small**,
+**Default**, or **Large**). The theme can also be changed from **View → Theme**
+and takes effect at once; a new font size takes effect when Studio restarts.
 
 | Shortcut | Action |
 |---|---|

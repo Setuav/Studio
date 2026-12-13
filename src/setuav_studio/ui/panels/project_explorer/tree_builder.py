@@ -207,7 +207,7 @@ class ProjectTreeBuilder:
         if equations:
             eq_group = QTreeWidgetItem(["Equations"])
             eq_group.setIcon(0, get_icon("equation"))
-            eq_group.setToolTip(0, "Project Formulas & Equations")
+            eq_group.setToolTip(0, "Formulas")
             eq_group.setData(0, Qt.ItemDataRole.UserRole, "group:equations")
             top_level.addChild(eq_group)
 
@@ -309,7 +309,7 @@ class ProjectTreeBuilder:
                 # Tables Group directly under Analysis Config
                 if res.tables:
                     tables_group = QTreeWidgetItem(["Tables"])
-                    tables_group.setIcon(0, get_icon("fa6s.table"))
+                    tables_group.setIcon(0, get_icon("table"))
                     tables_group.setToolTip(0, "Tables (Right-click to add plot)")
                     tables_payload = {
                         "kind": "analysis_tables_group",
@@ -324,7 +324,7 @@ class ProjectTreeBuilder:
                     for t_id, tbl in res.tables.items():
                         t_name = tbl.title or t_id
                         t_item = QTreeWidgetItem([t_name])
-                        t_item.setIcon(0, get_icon("fa6s.table-cells"))
+                        t_item.setIcon(0, get_icon("data-table"))
                         t_payload = {
                             "kind": "analysis_table",
                             "id": f"{res.id}:table:{t_id}",
@@ -339,7 +339,7 @@ class ProjectTreeBuilder:
 
                 # Plots Group directly under Analysis Config (always available if results exist)
                 plots_group = QTreeWidgetItem(["Plots"])
-                plots_group.setIcon(0, get_icon("fa6s.chart-line"))
+                plots_group.setIcon(0, get_icon("chart--line"))
                 plots_group.setToolTip(0, "Plots (Right-click to add plot)")
                 plots_payload = {
                     "kind": "analysis_plots_group",
@@ -356,7 +356,7 @@ class ProjectTreeBuilder:
                     for p_id, plt in res.plots.items():
                         p_name = plt.title or p_id
                         p_item = QTreeWidgetItem([p_name])
-                        p_item.setIcon(0, get_icon("fa6s.chart-simple"))
+                        p_item.setIcon(0, get_icon("chart--column"))
                         p_payload = {
                             "kind": "analysis_plot",
                             "id": f"{res.id}:plot:{p_id}",

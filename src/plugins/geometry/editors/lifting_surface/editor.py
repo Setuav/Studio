@@ -1,4 +1,4 @@
-"""Lifting Surface Editor widget for configuring wings, stabilizers, fins, and control surfaces."""
+"""Lifting Surface Editor widget for configuring wings, stabilizers and fins."""
 
 from __future__ import annotations
 
@@ -9,8 +9,6 @@ from typing import Any
 
 from PySide6.QtGui import QCloseEvent, QHideEvent
 from PySide6.QtWidgets import (
-    QHBoxLayout,
-    QLabel,
     QScrollArea,
     QSizePolicy,
     QTableWidget,
@@ -20,8 +18,8 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import StudioAPI, StudioEvents
-from setuav_studio.ui.style.icons import set_label_icon
 from setuav_studio.ui.widget.button import set_native_button
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import (
     NoWheelComboBox,
 )
@@ -29,19 +27,15 @@ from setuav_studio.ui.widget.table import PropertyTableMixin
 
 from ...engine.airfoil import airfoil_label
 from ...engine.lifting_surface_layout import derive_profiles
-from .control_surfaces_section import ControlSurfacesSectionMixin
 from .general_section import GeneralSectionMixin
 from .planform_section import PlanformSectionMixin
 from .sections_section import SectionsSectionMixin
-from .tip_caps_section import TipCapsSectionMixin
 
 
 class LiftingSurfaceEditor(
     GeneralSectionMixin,
     PlanformSectionMixin,
     SectionsSectionMixin,
-    TipCapsSectionMixin,
-    ControlSurfacesSectionMixin,
     PropertyTableMixin,
     QWidget,
 ):
@@ -57,7 +51,6 @@ class LiftingSurfaceEditor(
         self._api = api
         self._component = component
         self._section_index = -1
-        self._control_surface_index = -1
         self._loading = False
         self._suppress_content_reload = False
 
@@ -79,9 +72,6 @@ class LiftingSurfaceEditor(
         self._create_planform_section()
         self._create_angles_section()
         self._create_sections_section()
-        self._create_section_properties_section()
-        self._create_tip_caps_section()
-        self._create_control_surfaces_section()
         self._create_airfoil_shaping_section()
         self._content_layout.addStretch()
 
@@ -110,12 +100,8 @@ class LiftingSurfaceEditor(
 
     def _on_units_changed(self, _payload: object = None) -> None:
         self._populate_sections()
-        self._populate_control_surfaces()
-        if self._control_surface_index >= 0:
-            self._load_control_surface(self._control_surface_index)
         if self._section_index >= 0:
             self._load_section(self._section_index)
-        self._refresh_tip_caps_units()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._api.set_section_selection(None)
@@ -136,22 +122,7 @@ class LiftingSurfaceEditor(
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
@@ -177,23 +148,17 @@ class LiftingSurfaceEditor(
 
     def _load_component(self, *, preserve_selection: bool = False) -> None:
         prev_sec = self._section_index if preserve_selection else 0
-        prev_cs = self._control_surface_index if preserve_selection else 0
         self._loading = True
 
         # General
         self._load_general()
+        self._load_symmetry()
 
         # Sections (Panels)
         self._populate_sections()
 
         # Planform Sizing Initial Setup
         self._refresh_planform_table()
-
-        # End Caps (Tip Treatment)
-        self._load_tip_caps()
-
-        # Control Surfaces
-        self._populate_control_surfaces()
 
         # Airfoil Shaping
         self._load_airfoil_shaping()
@@ -208,26 +173,9 @@ class LiftingSurfaceEditor(
         else:
             self._update_section_actions()
 
-        control_surfaces = self._control_surfaces()
-        if control_surfaces:
-            cs_idx = min(max(prev_cs, 0), len(control_surfaces) - 1) if prev_cs >= 0 else 0
-            self.control_surfaces_table.selectRow(cs_idx)
-            self._load_control_surface(cs_idx)
-        else:
-            self._update_cs_actions()
-
     # -------------------------------------------------------------------------
     # Helpers & Edit Component Transaction
     # -------------------------------------------------------------------------
-
-    def _edit_control_surface_item(
-        self, cs: dict[str, Any], description: str, change_fn: Callable[[], None]
-    ) -> None:
-        self._suppress_content_reload = True
-        try:
-            self._api.edit_component(cs, description, change_fn)
-        finally:
-            self._suppress_content_reload = False
 
     def _edit_component(self, description: str, change_fn: Callable[[], None]) -> None:
         self._suppress_content_reload = True
@@ -268,39 +216,6 @@ class LiftingSurfaceEditor(
     def _profiles(self) -> list[dict[str, Any]]:
         """The profile stations derived from the wing's sections."""
         return self._geometry()["profiles"]
-
-    def _cs_geom(self, cs: dict[str, Any]) -> dict[str, Any]:
-        params = cs.setdefault("parameters", {})
-        return params.setdefault("geometry", {})
-
-    def _control_surfaces(self) -> list[dict[str, Any]]:
-        project = self._api.project
-        if not project or not isinstance(project.data.get("components"), list):
-            return []
-        wing_id = self._component.get("id")
-        return [
-            comp
-            for comp in project.data["components"]
-            if isinstance(comp, dict)
-            and comp.get("type") == "org.setuav.core:control-surface"
-            and comp.get("attach_to") == wing_id
-        ]
-
-    def _attached_winglet(self) -> dict[str, Any] | None:
-        project = self._api.project
-        if not project or not isinstance(project.data.get("components"), list):
-            return None
-        wing_id = self._component.get("id")
-        return next(
-            (
-                comp
-                for comp in project.data["components"]
-                if isinstance(comp, dict)
-                and comp.get("type") == "org.setuav.core:winglet"
-                and comp.get("attach_to") == wing_id
-            ),
-            None,
-        )
 
     @staticmethod
     def _format_airfoil_label(value: object) -> str:

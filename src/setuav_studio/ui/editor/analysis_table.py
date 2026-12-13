@@ -6,8 +6,6 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
     QFileDialog,
-    QHBoxLayout,
-    QLabel,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -17,7 +15,9 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api import StudioEvents
 from setuav_studio.solver.results import SolverResult, TableDefinition
-from setuav_studio.ui.style.icons import get_icon, set_label_icon
+from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.widget.button import button_bar
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
 from setuav_studio.units import get_unit_manager
 
@@ -88,67 +88,52 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         if action_widget is not None:
-            header_layout.addWidget(action_widget)
+            header.add_action(action_widget)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
         return layout
 
     def _create_details_section(self) -> None:
-        layout = self._create_section("Table Details", "fa6s.table")
+        layout = self._create_section("General", "table")
         self.details_table = self._property_table(
             [
-                ("table_name", "Table Name"),
+                ("table_name", "Name"),
                 ("result_name", "Result"),
+            ]
+        )
+        layout.addWidget(self.details_table)
+        size_layout = self._create_section("Data", "list--checked")
+        self.size_table = self._property_table(
+            [
                 ("row_count", "Rows"),
                 ("col_count", "Columns"),
             ]
         )
-        layout.addWidget(self.details_table)
+        size_layout.addWidget(self.size_table)
 
     def _create_columns_section(self) -> None:
-        layout = self._create_section("Column Definitions", "fa6s.list-check")
+        layout = self._create_section("Column Definitions", "list--checked")
         self.columns_table = self._property_table([])
         layout.addWidget(self.columns_table)
 
     def _create_actions_section(self) -> None:
-        layout = self._create_section("Actions", "fa6s.wrench")
-
-        btn_bar = QWidget()
-        btn_layout = QHBoxLayout(btn_bar)
-        btn_layout.setContentsMargins(0, 2, 0, 0)
-        btn_layout.setSpacing(6)
+        layout = self._create_section("Actions", "tool-kit")
 
         self._view_table_btn = QPushButton("View Table")
-        self._view_table_btn.setIcon(get_icon("fa6s.table"))
+        self._view_table_btn.setIcon(get_icon("table"))
         self._view_table_btn.setToolTip("Open table in Result panel")
         self._view_table_btn.clicked.connect(self._on_view_table_clicked)
-        btn_layout.addWidget(self._view_table_btn)
 
         self._export_csv_btn = QPushButton("Export CSV")
-        self._export_csv_btn.setIcon(get_icon("fa6s.file-csv"))
+        self._export_csv_btn.setIcon(get_icon("table"))
         self._export_csv_btn.setToolTip("Export entire table to RFC 4180 CSV")
         self._export_csv_btn.clicked.connect(self._on_export_csv_clicked)
-        btn_layout.addWidget(self._export_csv_btn)
 
+        btn_bar = button_bar((self._view_table_btn, self._export_csv_btn))
         layout.addWidget(btn_bar)
 
     def _load_data(self) -> None:
@@ -164,10 +149,10 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
             self.details_table, "result_name", res.name or res.id, editable=False
         )
         self._set_property_value(
-            self.details_table, "row_count", f"{table.row_count()} rows", editable=False
+            self.size_table, "row_count", f"{table.row_count()} rows", editable=False
         )
         self._set_property_value(
-            self.details_table, "col_count", f"{len(table.columns)} columns", editable=False
+            self.size_table, "col_count", f"{len(table.columns)} columns", editable=False
         )
 
         # 2. Columns summary
@@ -185,7 +170,6 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
         res, table = self._get_result_and_table()
         if res is None or table is None:
             return
-        self._api.show_panel("studio:result")
         self._api.set_selection(
             {
                 "kind": "analysis_table",

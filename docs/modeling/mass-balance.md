@@ -14,8 +14,8 @@ mass, or a mass of zero, does not count.
 |---|---|
 | Fuselage, Lifting Surface, Control Surface, Boom, Pod | **Mass** on the component's **Mass** tab. New fuselages, lifting surfaces, control surfaces, booms, and pods start with 350 g, 250 g, 25 g, 80 g, and 90 g. |
 | Propulsor | **Mass [Motor + Propeller]**: the motor **Mass** plus the propeller **Mass**. Picking a motor from the catalog fills in its mass. The catalog has no propeller masses, so enter the propeller's own. The sum is updated whenever a value changes, also when a formula changes it. |
-| Battery | **Mass [Pack Mass]**: the **Pack Mass** field. When **Pack Mass** is empty, the mass follows from the chemistry, the series and parallel counts, and the cell capacity. It is updated whenever one of these changes, also through a formula. |
-| Point Mass | **Mass** in the **General** section. New point masses start with 50 g. |
+| Battery | The **Pack Mass** field of **Cell Properties**. When **Pack Mass** is empty, the mass follows from the chemistry, the series and parallel counts, and the cell capacity. It is updated whenever one of these changes, also through a formula. |
+| Point Mass | **Mass** at the top of the **Parameters** section. New point masses start with 50 g. |
 
 The **Mass** of a point mass accepts a formula, for example `=payload_mass`
 for a constant named `payload_mass`. See

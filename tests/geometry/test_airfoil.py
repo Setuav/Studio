@@ -1,4 +1,4 @@
-"""Unit and integration tests for airfoil definitions, generators, dat files, and dialog."""
+"""Unit and integration tests for airfoil definitions, generators, dat files, and cells."""
 
 from __future__ import annotations
 
@@ -6,12 +6,16 @@ import math
 import tempfile
 import unittest
 from collections.abc import Callable
+from copy import deepcopy
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QFocusEvent
+from PySide6.QtWidgets import QApplication
 
-from plugins.geometry.editors.lifting_surface import AirfoilDialog
+from plugins.geometry.editors.lifting_surface.sections_section import _AirfoilCell
 from plugins.geometry.engine.airfoil import (
     PRESET_AIRFOILS,
     _naca5_mean_line,
@@ -26,7 +30,8 @@ from plugins.geometry.engine.airfoil import (
     sample_airfoil_points,
 )
 from plugins.geometry.models import LiftingSurfaceProfileModel
-from tests._common import get_qapp
+from setuav_studio.project import open_project
+from tests._common import TEST_PROJECT_PATH, cell_widget, get_qapp
 
 _CUSTOM_COORDINATES = {
     "type": "coordinates",
@@ -258,108 +263,103 @@ class AirfoilTests(unittest.TestCase):
             "My Custom Foil",
         )
 
-    def test_airfoil_dialog_initial_selection(self) -> None:
-        """Verify initial selection resolves presets, NACA codes, and coordinate specs."""
+    def _wing_editor(self) -> tuple[Any, Any, dict[str, Any]]:
+        """The fixture wing's editor with a second section, section 2 selected."""
+        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
+        from plugins.geometry.plugin import AirframeDesignPlugin
+        from setuav_studio.api import StudioAPI
 
-        # NACA code of a preset -> preset row selected on library tab
-        dlg = AirfoilDialog("0012")
-        self.assertEqual(dlg.tabs.currentIndex(), 0)
-        self.assertEqual(dlg._selected_airfoil_data, "0012")
-        current = dlg.preset_list.currentItem()
-        self.assertEqual(str(current.data(Qt.ItemDataRole.UserRole)), "NACA 0012")
+        api = StudioAPI()
+        doc = open_project(TEST_PROJECT_PATH)
+        api._host.set_project(doc)
+        plugin = AirframeDesignPlugin()
+        plugin.activate(api)
+        self.addCleanup(plugin.deactivate, api)
+        wing = next(c for c in doc.data["components"] if c.get("id") == "main-wing")
+        editor = LiftingSurfaceEditor(api, wing)
+        self.addCleanup(editor.deleteLater)
+        editor._insert_section()
+        self.assertEqual(editor._section_index, 1)
+        return api, editor, wing["parameters"]["geometry"]
 
-        # Coordinates of a preset -> preset row selected on library tab
-        dlg_preset = AirfoilDialog(preset_airfoil_spec("Clark-Y"))
-        self.assertEqual(dlg_preset.tabs.currentIndex(), 0)
-        current = dlg_preset.preset_list.currentItem()
-        self.assertEqual(str(current.data(Qt.ItemDataRole.UserRole)), "Clark-Y")
+    @staticmethod
+    def _airfoil_cell(editor: Any, row: int) -> _AirfoilCell:
+        return cell_widget(editor.section_airfoil_table, row, 1, _AirfoilCell)
 
-        # 4-digit code without a preset -> NACA generator tab
-        dlg_code = AirfoilDialog("4418")
-        self.assertEqual(dlg_code.tabs.currentIndex(), 1)
-        self.assertTrue(dlg_code.naca4_radio.isChecked())
-        self.assertEqual(dlg_code.naca_code_input.text(), "4418")
-        self.assertEqual(dlg_code._selected_airfoil_data, "4418")
+    @staticmethod
+    def _enter(cell: _AirfoilCell, text: str) -> None:
+        cell.line_edit.setText(text)
+        cell.line_edit.editingFinished.emit()
 
-        # 5-digit code without a preset -> NACA generator tab in 5-digit mode
-        dlg_code5 = AirfoilDialog("23015")
-        self.assertEqual(dlg_code5.tabs.currentIndex(), 1)
-        self.assertTrue(dlg_code5.naca5_radio.isChecked())
-        self.assertEqual(dlg_code5.naca_code_input.text(), "23015")
-        self.assertEqual(dlg_code5._selected_airfoil_data, "23015")
-
-        # Custom coordinates -> import tab, spec kept as-is
-        dlg_custom = AirfoilDialog(_CUSTOM_COORDINATES)
-        self.assertEqual(dlg_custom.tabs.currentIndex(), 2)
-        self.assertEqual(dlg_custom._selected_airfoil_data, _CUSTOM_COORDINATES)
-        self.assertEqual(dlg_custom.coord_table.rowCount(), 5)
-        self.assertIn("My Custom Foil (5 points)", dlg_custom.file_path_label.text())
-
-        with self.assertRaises(ValueError):
-            AirfoilDialog("NACA 0012")
-
-    def test_airfoil_dialog_preset_selection_and_metrics(self) -> None:
-        """Verify preset selection updates canvas, metrics, and selected spec."""
-        from plugins.geometry.engine.airfoil import PRESET_AIRFOILS
-
-        dialog = AirfoilDialog("2412")
-        # naca-type preset selected -> spec is the code string
-        self.assertEqual(dialog._selected_airfoil_data, "2412")
-        self.assertIn("12.0%", dialog.max_thick_label.text())
-        self.assertEqual(len(dialog.canvas._points), 129)  # 65 upper + 64 lower
-
-        # coordinates-type preset (file-backed) -> dict spec with points
-        clark_row = next(
-            i
-            for i in range(dialog.preset_list.count())
-            if dialog.preset_list.item(i).data(Qt.ItemDataRole.UserRole) == "Clark-Y"
+    def test_section_airfoils_show_the_root_only_for_section_one(self) -> None:
+        _api, editor, _geometry = self._wing_editor()
+        table = editor.section_airfoil_table
+        self.assertEqual(
+            [editor._property_key(table, row) for row in range(table.rowCount())],
+            ["root_airfoil", "tip_airfoil"],
         )
-        dialog.preset_list.setCurrentRow(clark_row)
-        selected = dialog._selected_airfoil_data
-        self.assertIsInstance(selected, dict)
-        assert isinstance(selected, dict)
-        self.assertEqual(selected["type"], "coordinates")
-        self.assertEqual(selected["name"], "Clark-Y")
-        self.assertGreater(len(selected["points"]), 0)
-        self.assertEqual(len(dialog.canvas._points), len(selected["points"]))
-        self.assertIsNotNone(dialog.canvas._metrics)
-        self.assertIn("Points:", dialog.pts_count_label.text())
+        # Section 2 starts from section 1's tip airfoil, edited on section 1.
+        self.assertTrue(table.isRowHidden(0))
+        editor.sections_table.selectRow(0)
+        self.assertFalse(table.isRowHidden(0))
+        self.assertEqual(self._airfoil_cell(editor, 1).line_edit.text(), "Clark-Y")
 
-        # metrics reflect the new airfoil
-        self.assertGreater(len(PRESET_AIRFOILS), 0)
+    def test_airfoil_cell_naca_entry_stores_the_code_and_undoes(self) -> None:
+        api, editor, geometry = self._wing_editor()
+        kink_airfoil = deepcopy(geometry["sections"][0]["tip"]["airfoil"])
 
-    def test_airfoil_dialog_naca_generation(self) -> None:
-        """Verify 4/5-digit NACA generation, radio swapping, and desc label."""
+        tip_cell = self._airfoil_cell(editor, 1)
+        self._enter(tip_cell, "4415")
+        self.assertEqual(geometry["sections"][1]["tip"]["airfoil"], "4415")
+        self.assertEqual(tip_cell.line_edit.text(), "NACA 4415")
+        self.assertEqual(api.current_section_selection, ("main-wing", 0, 2))
 
-        dialog = AirfoilDialog("2418")
-        self.assertEqual(dialog.tabs.currentIndex(), 1)
-        self.assertIn("18% thickness", dialog.naca_desc_label.text())
+        # The same code again is not an edit: one undo per stored code.
+        self._enter(tip_cell, "NACA 4415")
 
-        # Incomplete codes keep the last valid selection and explain the expected format
-        dialog.naca_code_input.setText("44")
-        self.assertEqual(dialog._selected_airfoil_data, "2418")
-        self.assertIn("four digits", dialog.naca_desc_label.text())
+        # The kink airfoil is section 1's tip: station 1.
+        editor.sections_table.selectRow(0)
+        kink_cell = self._airfoil_cell(editor, 1)
+        self._enter(kink_cell, "naca 23012")
+        self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], "23012")
+        self.assertEqual(kink_cell.line_edit.text(), "NACA 23012")
+        self.assertEqual(api.current_section_selection, ("main-wing", 0, 1))
 
-        dialog.naca_code_input.setText("4415")
-        self.assertEqual(dialog._selected_airfoil_data, "4415")
-        self.assertEqual(len(dialog.canvas._points), 129)
-        self.assertIn("15.0%", dialog.max_thick_label.text())
-        self.assertIn("4% camber at 40% chord", dialog.naca_desc_label.text())
+        api.undo()
+        self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], kink_airfoil)
+        self.assertEqual(self._airfoil_cell(editor, 1).line_edit.text(), "Clark-Y")
+        api.undo()
+        self.assertEqual(geometry["sections"][1]["tip"]["airfoil"], kink_airfoil)
 
-        # Switch to 5-digit: 4-digit code is replaced with a 5-digit default
-        dialog.naca5_radio.setChecked(True)
-        self.assertEqual(dialog.naca_code_input.text(), "23012")
-        self.assertEqual(dialog._selected_airfoil_data, "23012")
-        self.assertIn("5-digit", dialog.naca_desc_label.text())
+    def test_airfoil_cell_invalid_entry_does_not_change_the_project(self) -> None:
+        api, editor, geometry = self._wing_editor()
+        before = deepcopy(geometry)
+        cell = self._airfoil_cell(editor, 1)
 
-        # Back to 4-digit
-        dialog.naca4_radio.setChecked(True)
-        self.assertEqual(dialog.naca_code_input.text(), "2412")
-        self.assertEqual(dialog._selected_airfoil_data, "2412")
+        for text in ("12", "NACA", "2412x", "1012", "26012"):
+            with self.subTest(text=text):
+                self._enter(cell, text)
+                self.assertEqual(geometry, before)
+                self.assertIs(cell.line_edit.property("expressionError"), True)
+                self.assertIn("Invalid section 2 tip airfoil", cell.line_edit.toolTip())
 
-    def test_airfoil_dialog_dat_import(self) -> None:
-        """Verify .dat import populates coordinates table, canvas, and spec."""
-        from PySide6.QtWidgets import QFileDialog
+        # Confirming the shown name is not an edit and clears the error.
+        self._enter(cell, "Clark-Y")
+        self.assertEqual(geometry, before)
+        self.assertIs(cell.line_edit.property("expressionError"), False)
+
+        self._enter(cell, "2412")
+        self.assertEqual(geometry["sections"][1]["tip"]["airfoil"], "2412")
+        self.assertIs(cell.line_edit.property("expressionError"), False)
+        api.undo()
+        self.assertEqual(geometry["sections"], before["sections"])
+
+    def test_airfoil_cell_loads_a_dat_file(self) -> None:
+        api, editor, geometry = self._wing_editor()
+        kink_airfoil = deepcopy(geometry["sections"][0]["tip"]["airfoil"])
+        editor.sections_table.selectRow(0)
+        cell = self._airfoil_cell(editor, 1)
+        module = "plugins.geometry.editors.lifting_surface.sections_section"
 
         with tempfile.TemporaryDirectory() as tmp:
             dat_path = Path(tmp) / "custom.dat"
@@ -367,68 +367,48 @@ class AirfoilTests(unittest.TestCase):
                 "My Custom Foil\n1.0   0.001\n0.5   0.05\n0.0   0.0\n0.5  -0.05\n1.0  -0.001\n",
                 encoding="utf-8",
             )
-            dialog = AirfoilDialog("2412")
-            with mock.patch.object(
-                QFileDialog,
-                "getOpenFileName",
-                return_value=(str(dat_path), ""),
+            with mock.patch(
+                f"{module}.QFileDialog.getOpenFileName", return_value=(str(dat_path), "")
             ):
-                dialog._browse_dat_file()
-
-            self.assertEqual(dialog.coord_table.rowCount(), 5)
-            self.assertIn("custom.dat (5 points)", dialog.file_path_label.text())
-            selected = dialog._selected_airfoil_data
-            self.assertIsInstance(selected, dict)
-            assert isinstance(selected, dict)
-            self.assertEqual(selected["type"], "coordinates")
-            self.assertEqual(selected["name"], "My Custom Foil")
-            self.assertEqual(len(selected["points"]), 5)
-            self.assertEqual(len(dialog.canvas._points), 5)
-            # normalized coordinates: leading edge at x = 0
-            self.assertAlmostEqual(min(p[0] for p in dialog.canvas._points), 0.0)
+                cell.load_button.click()
+            stored = geometry["sections"][0]["tip"]["airfoil"]
+            self.assertEqual(stored["type"], "coordinates")
+            self.assertEqual(stored["name"], "My Custom Foil")
+            self.assertEqual(len(stored["points"]), 5)
+            self.assertAlmostEqual(min(x for x, _z in stored["points"]), 0.0)
+            self.assertEqual(cell.line_edit.text(), "My Custom Foil")
+            self.assertEqual(api.current_section_selection, ("main-wing", 0, 1))
 
             empty_path = Path(tmp) / "empty.dat"
             empty_path.write_text("", encoding="utf-8")
             with (
-                mock.patch.object(
-                    QFileDialog,
-                    "getOpenFileName",
-                    return_value=(str(empty_path), ""),
-                ),
                 mock.patch(
-                    "plugins.geometry.editors.lifting_surface.airfoil_dialog.QMessageBox.critical"
-                ) as critical,
+                    f"{module}.QFileDialog.getOpenFileName", return_value=(str(empty_path), "")
+                ),
+                mock.patch(f"{module}.QMessageBox.critical") as critical,
             ):
-                dialog._browse_dat_file()
+                cell.load_button.click()
             critical.assert_called_once()
-            self.assertIs(dialog._selected_airfoil_data, selected)
+            self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], stored)
 
-    def test_airfoil_dialog_category_filter_and_apply_semantics(self) -> None:
-        """Verify category filtering and apply/apply-all result semantics."""
-        from plugins.geometry.engine.airfoil import PRESET_AIRFOILS
+            # A cancelled file dialog changes nothing.
+            with mock.patch(f"{module}.QFileDialog.getOpenFileName", return_value=("", "")):
+                cell.load_button.click()
+            self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], stored)
 
-        dialog = AirfoilDialog("2412")
-        self.assertEqual(dialog.preset_list.count(), len(PRESET_AIRFOILS))
+        api.undo()
+        self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], kink_airfoil)
 
-        dialog._filter_presets("Symmetric & Tail")
-        self.assertGreater(dialog.preset_list.count(), 0)
-        self.assertLess(dialog.preset_list.count(), len(PRESET_AIRFOILS))
-        for i in range(dialog.preset_list.count()):
-            name = dialog.preset_list.item(i).data(Qt.ItemDataRole.UserRole)
-            self.assertEqual(PRESET_AIRFOILS[name]["category"], "Symmetric & Tail")
-        # auto-selects first row -> canvas updated
-        self.assertGreater(len(dialog.canvas._points), 0)
-
-        dialog._filter_presets("All Categories")
-        self.assertEqual(dialog.preset_list.count(), len(PRESET_AIRFOILS))
-
-        # Apply semantics
-        dialog._on_apply()
-        _data, apply_all = dialog.get_selected_airfoil()
-        self.assertFalse(apply_all)
-        dialog._on_apply_all()
-        _, apply_all = dialog.get_selected_airfoil()
-        self.assertTrue(apply_all)
+    def test_airfoil_cell_focus_highlights_its_station(self) -> None:
+        api, editor, _geometry = self._wing_editor()
+        for section, row, station in ((1, 1, 2), (0, 0, 0), (0, 1, 1)):
+            with self.subTest(section=section, row=row):
+                editor.sections_table.selectRow(section)
+                QApplication.sendEvent(
+                    self._airfoil_cell(editor, row).line_edit,
+                    QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.MouseFocusReason),
+                )
+                self.assertEqual(api.current_section_selection, ("main-wing", 0, station))
 
 
 if __name__ == "__main__":

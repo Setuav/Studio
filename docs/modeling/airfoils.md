@@ -2,98 +2,82 @@
 
 Every profile station of a lifting surface has an airfoil. An airfoil is either
 a NACA 4- or 5-digit code, which Studio generates from the digits, or a named
-set of coordinates from the bundled library or from a `.dat` file you import.
-This page covers the library, the NACA generator, importing your own
-coordinates, and how an airfoil is assigned to a station. The lifting surface
-itself is described in [Lifting Surface](lifting-surface.md).
+set of coordinates imported from a `.dat` file. This page covers how an airfoil
+is assigned to a station, the NACA generator, importing your own coordinates,
+and the bundled library. The lifting surface itself is described in [Lifting
+Surface](lifting-surface.md).
 
 ## Choosing an airfoil
 
 1. Select a lifting surface and open its **Parameters** tab.
 2. Select a section in the **Sections** table.
-3. In **Section Profiles**, click **Choose** next to **Root Airfoil** or **Tip
-   Airfoil**. The **Airfoil Selector & Manager** dialog opens.
-4. Pick an airfoil in one of the three tabs: **Preset Library**, **NACA
-   Generator**, or **Import File (.dat)**.
-5. Click **Apply to Section** to set it on that one station, or **Apply to All
-   Stations** to set it on the root and on every section tip.
+3. Below the table, go to the selected section's **Tip Airfoil** row, or for
+   section 1 its **Root Airfoil** row. The value cell shows the name of the
+   station's airfoil and has a **Load .dat…** button.
+4. Type a NACA code into the cell and press Enter or leave the field, or click
+   **Load .dat…** to import a coordinate file (see [Importing a coordinate
+   file](#importing-a-coordinate-file)).
 
-The root of a section is the tip of the section before it, so one station is
-shared by two neighbouring sections. Changing the tip airfoil of section 1 also
-changes the root airfoil of section 2.
+A typed code may be written as `2412`, `NACA 2412`, or `naca2412`; case and
+the space after `NACA` do not matter, and spaces before and after are ignored.
+The code must be one the generator can build (see [Accepted
+codes](#accepted-codes)). Any other text, such as `2012` or `4415a`, is
+rejected: the cell is marked as an error, its tooltip and the status bar say
+why, and the project does not change. Leaving the cell with the name it
+already shows changes nothing. Coordinate airfoils cannot be typed; use **Load
+.dat…**.
 
-The dialog opens on the airfoil the station already has: a library airfoil is
-selected in **Preset Library**, any other NACA code is shown in **NACA
-Generator**, and imported coordinates are shown in **Import File (.dat)**.
+Each change sets the airfoil of one station and is one undo step. The root of a
+section is the tip of the section before it, so one station is shared by two
+neighbouring sections. Changing the tip airfoil of section 1 also changes the
+root airfoil of section 2.
 
-The right side of the dialog draws the airfoil and lists **Airfoil
-Properties**:
-
-| Property | Unit | Description |
-|---|---|---|
-| Max Thickness | % chord | Largest distance between the upper and lower surface, and where along the chord it occurs. |
-| Max Camber | % chord | Largest distance of the mean line from the chord line, and where it occurs. Shown without a position for a symmetric airfoil. |
-| Trailing Edge Gap | % chord | Distance between the upper and the lower trailing edge point. |
-| Points | — | Number of coordinate points. |
-
-Thickness and camber are measured at 49 stations, every 2 % of the chord.
+Clicking or focusing a cell highlights its station in the 3D Viewer: **Root
+Airfoil** the root station of the selected section, **Tip Airfoil** its tip
+station.
 
 ### What the project stores
 
 A NACA airfoil is stored as its code, for example `2412`. The coordinates are
-generated again from the code whenever they are needed. A library or imported
-airfoil is stored as its name and its coordinate points, normalized to a unit
-chord. The project file therefore keeps working without the original `.dat`
-file.
+generated again from the code whenever they are needed. An imported airfoil is
+stored as its name and its coordinate points, normalized to a unit chord. The
+project file therefore keeps working without the original `.dat` file.
 
-The airfoil name shown in the editor is the library name (for example **NACA
-2412** or **Clark-Y**), `NACA` followed by the code for other NACA airfoils, or
-the name read from the imported file.
+The airfoil name shown in the editor is `NACA` followed by the code for a NACA
+airfoil (for example **NACA 2412**), or the name stored with the coordinates
+(for example **Clark-Y**).
 
 ## Bundled library
 
-The **Preset Library** tab lists 18 airfoils. Use the **Category** box to
-filter them. Nine are read from the coordinate files in the application, the
-other nine are NACA sections generated from their codes.
+Studio bundles 18 airfoils. They are offered in the **Profile** list of the
+[Airfoil Analysis tool](#airfoil-analysis-tool), but not in the lifting surface
+editor. A project that already uses one of them keeps it, and the editor shows
+its name. To put one on a station, type its NACA code or load a `.dat` file
+with its coordinates.
 
-The thickness and camber values below are the ones the dialog measures.
+Nine are read from the coordinate files in the application. They are stored in
+a project as coordinates, like an imported file:
 
-### Coordinate files
+| Name | File | Thickness / camber | Typical use |
+|---|---|---|---|
+| Clark-Y | `clarky.dat` | 11.7 % / 3.4 % | Classic flat-bottomed general-purpose section. |
+| Selig S1223 | `s1223.dat` | 12.1 % / 8.7 % | High-lift section for low Reynolds numbers. |
+| Selig S8036 | `s8036.dat` | 16.0 % / 1.9 % | Thick section for low Reynolds numbers. |
+| Selig S9027 | `s9027.dat` | 8.0 % / 0 % | Thin symmetric section for low Reynolds numbers. |
+| Eppler E423 | `e423.dat` | 12.5 % / 10.0 % | High-lift section for low Reynolds numbers. |
+| Wortmann FX 63-137 | `fx63137.dat` | 13.7 % / 6.0 % | High-lift section for slow, low-Reynolds-number flight. |
+| Drela AG24 | `ag24.dat` | 8.4 % / 2.2 % | Thin section designed by Mark Drela for model gliders. |
+| MH 45 | `mh45.dat` | 9.8 % / 1.7 % | Reflexed section for tailless aircraft. |
+| MH 60 | `mh60.dat` | 10.1 % / 1.8 % | Reflexed section for tailless aircraft. |
 
-| Name | File | Category | Thickness / camber | Typical use |
-|---|---|---|---|---|
-| Clark-Y | `clarky.dat` | General Aviation | 11.7 % / 3.4 % | Classic flat-bottomed general-purpose section. |
-| Selig S1223 | `s1223.dat` | High Lift UAV | 12.1 % / 8.7 % | High-lift section for low Reynolds numbers. |
-| Selig S8036 | `s8036.dat` | High Lift UAV | 16.0 % / 1.9 % | Thick section for low Reynolds numbers. |
-| Selig S9027 | `s9027.dat` | High Lift UAV | 8.0 % / 0 % | Thin symmetric section for low Reynolds numbers. |
-| Eppler E423 | `e423.dat` | High Lift UAV | 12.5 % / 10.0 % | High-lift section for low Reynolds numbers. |
-| Wortmann FX 63-137 | `fx63137.dat` | High Lift UAV | 13.7 % / 6.0 % | High-lift section for slow, low-Reynolds-number flight. |
-| Drela AG24 | `ag24.dat` | High Lift UAV | 8.4 % / 2.2 % | Thin section designed by Mark Drela for model gliders. |
-| MH 45 | `mh45.dat` | Tailless & Flying Wing | 9.8 % / 1.7 % | Reflexed section for tailless aircraft. |
-| MH 60 | `mh60.dat` | Tailless & Flying Wing | 10.1 % / 1.8 % | Reflexed section for tailless aircraft. |
-
-### NACA presets
-
-| Name | Category |
-|---|---|
-| NACA 2412, NACA 2414, NACA 4412, NACA 4415 | General Aviation |
-| NACA 23012 | Tailless & Flying Wing |
-| NACA 0006, NACA 0009, NACA 0012, NACA 0015 | Symmetric & Tail |
-
-The NACA presets are the same airfoils the **NACA Generator** makes from these
-codes. They are stored as codes, not as coordinates.
+The other nine are NACA sections: NACA 0006, 0009, 0012, 0015, 2412, 2414,
+4412, 4415, and 23012. They are the same airfoils the generator makes from
+these codes, and they are stored as codes, not as coordinates.
 
 ## NACA generator
 
-The **NACA Generator** tab builds an airfoil from its digits.
-
-1. Under **NACA Series**, choose **4-Digit** or **5-Digit**.
-2. Type the digits in **Airfoil Code**, for example `4415` or `23012`.
-
-Type digits only. Spaces before and after the code are ignored, but `NACA
-4415` or `4415a` is not accepted. While the code is not valid, the line under
-the code explains why and the dialog keeps the last valid airfoil. Switching
-the series replaces a code of the wrong length with `2412` or `23012`.
+Studio builds a NACA airfoil from its digits whenever its coordinates are
+needed.
 
 ### Accepted codes
 
@@ -206,16 +190,14 @@ x_l = x + y_t \sin\theta, \quad z_l = y_c - y_t \cos\theta
 
 ## Importing a coordinate file
 
-1. Open the **Airfoil Selector & Manager** dialog from a station's **Choose**
-   button.
-2. Select the **Import File (.dat)** tab and click **Browse .DAT File...**.
+1. Select the section in the **Sections** table.
+2. Below the table, click **Load .dat…** in the section's **Tip Airfoil** row,
+   or for section 1 its **Root Airfoil** row.
 3. Pick the file. The file dialog lists `*.dat`, `*.txt`, `*.cor`, and `*.af`
    files.
-4. Check the shape and the coordinate table, then click **Apply to Section** or
-   **Apply to All Stations**.
 
-The airfoil is saved in the project, not in the library. To use it on another
-surface, import the file there too.
+The airfoil is set on that station at once. It is saved in the project, not in
+the library. To use it on another station or surface, load the file there too.
 
 ### Accepted formats
 
@@ -259,7 +241,8 @@ The stored airfoils do not change.
 ## Airfoil Analysis tool
 
 **Tools → Aerodynamics → Airfoil Analysis…** analyzes one airfoil on its own
-with NeuralFoil. Its **Profile** list holds the preset library, and **Import
-.dat** adds a coordinate file in the formats above. It does not change the
+with NeuralFoil. Its **Profile** list holds the [bundled
+library](#bundled-library), and **Import .dat** adds a coordinate file in the
+formats above. It does not change the
 project. See [Aerodynamics](../analyses/aerodynamics.md) for the analysis settings and
 results.

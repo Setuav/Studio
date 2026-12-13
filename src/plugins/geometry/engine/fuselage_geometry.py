@@ -4,6 +4,7 @@ from typing import Any
 
 from .data import LoftGeometry, Section
 from .end_fillet import apply_rolling_end_fillets
+from .polygon_profile import new_polygon_profile, sync_polygon_vertices
 from .transforms import number_field, section_transform, transform_point
 
 SECTION_SAMPLES = 128
@@ -450,14 +451,7 @@ DEFAULT_PROFILES: dict[str, dict[str, Any]] = {
         "orientation": "up",
         "corner_radius": 0.0,
     },
-    "polygon": {
-        "type": "polygon",
-        "vertices": [
-            {"y": -50.0, "z": -50.0, "radius": 0.0},
-            {"y": 50.0, "z": -50.0, "radius": 0.0},
-            {"y": 0.0, "z": 50.0, "radius": 0.0},
-        ],
-    },
+    "polygon": new_polygon_profile(),
 }
 
 
@@ -708,13 +702,16 @@ def _scale_profile(
             max_value=0.5 * min(new_base, new_h),
         )
     elif ptype == "polygon":
-        vertices = profile.get("vertices")
-        if isinstance(vertices, list):
-            for vertex in vertices:
-                if isinstance(vertex, dict):
-                    _scale_numeric_field(vertex, "y", scale_y)
-                    _scale_numeric_field(vertex, "z", scale_z)
-                    _scale_numeric_field(vertex, "radius", scale_radius, min_value=0.0)
+        new_w = _scale_numeric_field(profile, "width", scale_y, min_value=1e-3)
+        new_h = _scale_numeric_field(profile, "height", scale_z, min_value=1e-3)
+        _scale_numeric_field(
+            profile,
+            "corner_radius",
+            scale_radius,
+            min_value=0.0,
+            max_value=0.5 * min(new_w, new_h),
+        )
+        sync_polygon_vertices(profile)
 
 
 def scale_fuselage_geometry(

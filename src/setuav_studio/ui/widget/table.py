@@ -27,8 +27,11 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import (
+    QColor,
     QFocusEvent,
+    QFont,
     QKeyEvent,
+    QPalette,
     QResizeEvent,
     QStandardItem,
     QStandardItemModel,
@@ -49,6 +52,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.style.theme import (
+    set_text_style,
+    table_header_height,
+    table_row_height,
+    unit_suffix_style,
+)
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.utilities.listeners import dispatch_listeners
 
@@ -399,11 +408,7 @@ class FocusAwareLineEdit(QLineEdit):
         self.installEventFilter(self)
         popup = completer.popup()
         if popup is not None:
-            popup.setStyleSheet(
-                "QListView { font-family: monospace; font-size: 11px; padding: 2px; } "
-                "QListView::item { padding: 2px 4px; } "
-                "QListView::item:selected { background-color: #264f78; color: #ffffff; }"
-            )
+            set_text_style(popup, mono=True)
             popup.installEventFilter(self)
 
     def _on_text_changed(self, text: str) -> None:
@@ -548,10 +553,22 @@ class ExpressionPropertyCell(QWidget):
         self.line_edit.setProperty("expressionError", True)
         if display_text is not None:
             self.line_edit.setText(display_text)
-        self.line_edit.setStyleSheet(
-            "color: #e53935; font-weight: bold; background-color: rgba(229, 57, 53, 0.08); border: 1px solid #e53935;"
-        )
+        self._set_edit_state("error")
         self.line_edit.setToolTip(message)
+
+    def _set_edit_state(self, state: str) -> None:
+        """Write the value as ``state`` reads: "plain", "formula" (a formula
+        being typed), "bound" (a formula's value) or "error"; the style
+        outlines a cell in error."""
+        success = "support-success"
+        color, bold, italic = {
+            "plain": (None, False, False),
+            "formula": (success, True, False),
+            "bound": (success, True, True),
+            "error": ("support-error", True, False),
+        }[state]
+        set_text_style(self.line_edit, color=color, bold=bold, italic=italic)
+        self.update()
 
     def clear_error(self) -> None:
         """Clear any erroneous state styling on the input cell."""
@@ -663,6 +680,20 @@ class ExpressionPropertyCell(QWidget):
                 return qty.units[qty.base_unit_id].symbol
         return self._suffix or ""
 
+    def _paint_unit_badge(self, *, formula: bool) -> None:
+        """The unit suffix as the theme writes it, drawn by the application
+        style (a style sheet would take it out of the theme)."""
+        suffix = unit_suffix_style(formula=formula)
+        font = QFont(QApplication.font())
+        if suffix.pixel_size is not None:
+            font.setPixelSize(suffix.pixel_size)
+        font.setWeight(QFont.Weight.DemiBold if suffix.bold else QFont.Weight.Normal)
+        self.unit_label.setFont(font)
+        palette = self.unit_label.palette()
+        palette.setColor(QPalette.ColorRole.WindowText, QColor(suffix.color))
+        self.unit_label.setPalette(palette)
+        self.unit_label.setContentsMargins(*suffix.margins)
+
     def _update_unit_badge(self, *, formula_edit: bool) -> None:
         from setuav_studio.units import get_unit_manager
 
@@ -670,9 +701,7 @@ class ExpressionPropertyCell(QWidget):
             sym = self._base_unit_symbol()
             self.unit_label.setText(sym)
             self.unit_label.setVisible(bool(sym))
-            self.unit_label.setStyleSheet(
-                "QLabel { color: #4CAF50; font-size: 11px; font-weight: bold; padding-left: 2px; padding-right: 3px; }"
-            )
+            self._paint_unit_badge(formula=True)
             self.unit_label.setToolTip(f"Formulas evaluate in base unit ({sym})" if sym else "")
             return
 
@@ -680,9 +709,7 @@ class ExpressionPropertyCell(QWidget):
         active_sym = um.get_unit_symbol(self._quantity) if self._quantity else (self._suffix or "")
         self.unit_label.setText(active_sym)
         self.unit_label.setVisible(bool(active_sym))
-        self.unit_label.setStyleSheet(
-            "QLabel { color: #f0f0f0; font-size: 11px; font-weight: bold; padding-left: 2px; padding-right: 3px; }"
-        )
+        self._paint_unit_badge(formula=False)
         self.unit_label.setToolTip("")
 
     def _on_edit_text_changed(self, text: str) -> None:
@@ -690,7 +717,7 @@ class ExpressionPropertyCell(QWidget):
             return
         is_formula = self._is_formula(text.strip())
         self._update_unit_badge(formula_edit=is_formula)
-        self.line_edit.setStyleSheet("color: #4CAF50; font-weight: bold;" if is_formula else "")
+        self._set_edit_state("formula" if is_formula else "plain")
 
     def _refresh_display(self) -> None:
         is_formula_edit = self._is_focused and self._is_formula(self.line_edit.text().strip())
@@ -698,17 +725,14 @@ class ExpressionPropertyCell(QWidget):
 
         # While being actively edited by the user, only update styling, DO NOT overwrite ongoing input!
         if self._is_focused:
-            if is_formula_edit:
-                self.line_edit.setStyleSheet("color: #4CAF50; font-weight: bold;")
-            else:
-                self.line_edit.setStyleSheet("")
+            self._set_edit_state("formula" if is_formula_edit else "plain")
             return
 
         if self._formula is None and self._base_value is None and self._invalid_text is None:
             self.line_edit.blockSignals(True)
             self.clear_error()
             self.line_edit.setText("")
-            self.line_edit.setStyleSheet("")
+            self._set_edit_state("plain")
             self.line_edit.setToolTip("")
             self.line_edit.blockSignals(False)
             return
@@ -722,9 +746,7 @@ class ExpressionPropertyCell(QWidget):
                 self.clear_error()
                 disp_val, sym = self._display_number(float(val))
                 self.line_edit.setText(disp_val)
-                self.line_edit.setStyleSheet(
-                    "color: #4CAF50; font-style: italic; font-weight: bold;"
-                )
+                self._set_edit_state("bound")
                 tip = f"Bound to: {disp_formula}\nCalculated value: {disp_val}"
                 if sym:
                     tip += f" {sym}"
@@ -739,7 +761,7 @@ class ExpressionPropertyCell(QWidget):
             self.line_edit.setText(disp_val)
             if not self._has_error:
                 self.line_edit.setToolTip(f"{disp_val} {sym}" if sym else "")
-                self.line_edit.setStyleSheet("")
+                self._set_edit_state("plain")
             self.line_edit.blockSignals(False)
         else:
             invalid = self._invalid_text or ""
@@ -759,14 +781,14 @@ class ExpressionPropertyCell(QWidget):
         self.line_edit.blockSignals(True)
         if self._formula is not None:
             self.line_edit.setText(self._display_formula(self._formula))
-            self.line_edit.setStyleSheet("color: #4CAF50; font-weight: bold;")
+            self._set_edit_state("formula")
         elif self._base_value is not None:
             disp_val, _ = self._display_number(self._base_value)
             self.line_edit.setText(disp_val)
-            self.line_edit.setStyleSheet("")
+            self._set_edit_state("plain")
         else:
             self.line_edit.setText(self._invalid_text or "")
-            self.line_edit.setStyleSheet("")
+            self._set_edit_state("plain")
         self.line_edit.blockSignals(False)
         self._update_unit_badge(formula_edit=self._formula is not None)
         self._edit_start_text = self.line_edit.text().strip()
@@ -968,7 +990,10 @@ class PropertyTableMixin:
         definitions: list[tuple[str, str]],
     ) -> QTableWidget:
         table = cls._table(list(cls.table_headers))
-        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
+        # A property is edited in place; there is no row to select.
+        table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        # A key/value list needs no column header: the section title names it.
+        table.horizontalHeader().hide()
         if cls.table_scroll_policy_off:
             table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -1440,8 +1465,8 @@ class PropertyTableMixin:
         table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.verticalHeader().setVisible(False)
-        table.verticalHeader().setDefaultSectionSize(22)
-        table.horizontalHeader().setFixedHeight(23)
+        table.verticalHeader().setDefaultSectionSize(table_row_height())
+        table.horizontalHeader().setFixedHeight(table_header_height())
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         table.setAlternatingRowColors(True)
         return table
@@ -1459,8 +1484,9 @@ class PropertyTableMixin:
             visible_rows = max(row_count, 1)
         else:
             visible_rows = min(max(row_count, 1), maximum_visible_rows)
+        header = table.horizontalHeader()
         height = (
-            table.horizontalHeader().height()
+            (0 if header.isHidden() else header.height())
             + table.verticalHeader().defaultSectionSize() * visible_rows
             + 2
         )

@@ -58,9 +58,10 @@ saved with the project.
 
 - **Tables** list every computed point with its unit. **Export CSV** saves a
   table.
-- **Plots** draw columns of a table. Right-click **Plots** or **Tables** for
-  **Open All Plots**, **Add to View**, which adds a plot to the Result area's
-  grid, and **Add Plot…**, which builds a plot from any columns of the table.
+- **Plots** draw columns of a table. Each table or plot opens in its own tab
+  beside the 3D Viewer. Right-click **Plots** or **Tables** for **Open All
+  Plots** or **Open All Tables**, and for **Add Plot…**, which builds a plot
+  from any columns of the table.
 - The **Results Summary**, shown in the Properties panel when you select the
   analysis, lists the key values of the run, such as the maximum lift
   coefficient or the maximum range.

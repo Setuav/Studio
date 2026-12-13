@@ -30,6 +30,7 @@ __all__ = [
     "ParameterField",
     "ProjectTreeNodeContribution",
     "ProjectTreeProvider",
+    "ProjectUpgrader",
     "SettingsPageContribution",
     "TableParameterField",
     "ToolContribution",
@@ -105,6 +106,8 @@ class ParameterField:
     widget_type: str | None = None
     # An emptied cell clears the value instead of being invalid.
     optional: bool = False
+    # The titled group an editor shows the field under; "" for none.
+    group: str = ""
 
     def __set_name__(self, owner: type, name: str) -> None:
         if not self.key:
@@ -250,6 +253,11 @@ class ComponentMenuItemContribution:
 #: Callback that updates the data a component derives from its parameters, such as its
 #: envelope, given the component and every component of the project by id.
 ComponentDeriver = Callable[[dict[str, Any], Mapping[str, dict[str, Any]]], None]
+
+#: Callback that rewrites project data saved in an older layout of a plugin's
+#: components into the current one, in place. It returns whether it changed anything,
+#: and changes nothing in data already in the current layout.
+ProjectUpgrader = Callable[[dict[str, Any]], bool]
 AnchorResolver = Callable[
     [
         Mapping[str, Any],
@@ -313,6 +321,8 @@ class PanelContribution:
     @param factory Zero-argument widget factory.
     @param area Initial Qt dock area.
     @param icon Optional icon name, file path, or ``QIcon``.
+    @param central Open as a tab of the window's central view area, beside the
+        open tables and plots, instead of as a dock; ``area`` is then unused.
     """
 
     id: str
@@ -321,6 +331,7 @@ class PanelContribution:
     area: Qt.DockWidgetArea = Qt.DockWidgetArea.LeftDockWidgetArea
     icon: IconSource = None
     default_visible: bool = True
+    central: bool = False
 
 
 @dataclass(frozen=True)

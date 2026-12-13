@@ -29,8 +29,13 @@ from plugins.electrical_propulsion.database import (
     get_motor_database,
     get_propeller_database,
 )
-from setuav_studio.ui.style.icons import get_icon
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_button_role
+from setuav_studio.ui.widget.window_frame import (
+    apply_window_frame,
+    set_dialog_body,
+    size_tool_dialog,
+)
 
 if TYPE_CHECKING:
     from pythrust.motors.database import MotorEntry
@@ -310,6 +315,16 @@ class _CatalogTableView(QTableView):
         return model.rowCount() if model is not None else 0
 
 
+def _fit_columns(view: QTableView) -> None:
+    """Fit every column to its contents and its label, and give the last one
+    the rest of the width; a narrow dialog scrolls instead of cutting labels."""
+    header = view.horizontalHeader()
+    header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    header.setStretchLastSection(True)
+    # The stretched column shrinks to the minimum when the columns overflow.
+    header.setMinimumSectionSize(header.sectionSizeFromContents(header.count() - 1).width())
+
+
 class ComponentCatalogDialog(QDialog):
     """High-performance catalog dialog for selecting motors or propellers."""
 
@@ -334,19 +349,19 @@ class ComponentCatalogDialog(QDialog):
             title = "Select Propeller from Catalog"
 
         self.setWindowTitle(title)
-        self.resize(920, 600)
+        apply_window_frame(self)
+        size_tool_dialog(self)
         self.setFont(QApplication.font())
 
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(12, 12, 12, 12)
-        main_layout.setSpacing(10)
+        set_dialog_body(main_layout)
 
         if component_type == "all":
             self.tabs = QTabWidget(self)
             self.motor_widget = self._create_motor_page()
             self.prop_widget = self._create_propeller_page()
-            self.tabs.addTab(self.motor_widget, get_icon("fa6s.rotate"), "Motors")
-            self.tabs.addTab(self.prop_widget, get_icon("fa6s.fan"), "Propellers")
+            self.tabs.addTab(self.motor_widget, "Motors")
+            self.tabs.addTab(self.prop_widget, "Propellers")
             main_layout.addWidget(self.tabs)
         elif component_type == "motor":
             self.motor_widget = self._create_motor_page()
@@ -361,15 +376,20 @@ class ComponentCatalogDialog(QDialog):
         btn_layout.addWidget(self.status_label)
         btn_layout.addStretch()
 
-        self.apply_btn = QPushButton("Apply to Component", self)
-        set_button_role(self.apply_btn, "primary", "fa6s.check")
-        self.apply_btn.setEnabled(False)
-        self.apply_btn.clicked.connect(self.accept)
-        btn_layout.addWidget(self.apply_btn)
-
-        cancel_btn = QPushButton("Cancel", self)
+        # Opened to choose a motor or propeller, the catalog applies the choice;
+        # opened from Tools (all components) it is for browsing only.
+        # Carbon ends a footer with its primary button.
+        choosing = component_type != "all"
+        cancel_btn = QPushButton("Cancel" if choosing else "Close", self)
         cancel_btn.clicked.connect(self.reject)
         btn_layout.addWidget(cancel_btn)
+
+        self.apply_btn = QPushButton("Apply", self)
+        set_button_role(self.apply_btn, "primary", "checkmark")
+        self.apply_btn.setEnabled(False)
+        self.apply_btn.setVisible(choosing)
+        self.apply_btn.clicked.connect(self.accept)
+        btn_layout.addWidget(self.apply_btn)
 
         main_layout.addLayout(btn_layout)
 
@@ -408,16 +428,7 @@ class ComponentCatalogDialog(QDialog):
         self.motor_view.setModel(self.motor_model)
         self._style_table_view(self.motor_view)
 
-        # Column sizing
-        h = self.motor_view.horizontalHeader()
-        h.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
-        h.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.motor_view.setColumnWidth(0, 140)
-        self.motor_view.setColumnWidth(2, 95)
-        self.motor_view.setColumnWidth(3, 115)
-        self.motor_view.setColumnWidth(4, 110)
-        self.motor_view.setColumnWidth(5, 80)
-        self.motor_view.setColumnWidth(6, 85)
+        _fit_columns(self.motor_view)
 
         self.motor_view.selectionModel().selectionChanged.connect(self._on_motor_selection_changed)
         self.motor_view.doubleClicked.connect(self._on_motor_double_clicked)
@@ -450,14 +461,7 @@ class ComponentCatalogDialog(QDialog):
         self.prop_view.setModel(self.prop_model)
         self._style_table_view(self.prop_view)
 
-        h = self.prop_view.horizontalHeader()
-        h.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
-        h.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.prop_view.setColumnWidth(0, 150)
-        self.prop_view.setColumnWidth(2, 100)
-        self.prop_view.setColumnWidth(3, 105)
-        self.prop_view.setColumnWidth(4, 90)
-        self.prop_view.setColumnWidth(5, 75)
+        _fit_columns(self.prop_view)
 
         self.prop_view.selectionModel().selectionChanged.connect(self._on_prop_selection_changed)
         self.prop_view.doubleClicked.connect(self._on_prop_double_clicked)
@@ -471,9 +475,11 @@ class ComponentCatalogDialog(QDialog):
         view.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         view.verticalHeader().setVisible(False)
-        view.verticalHeader().setDefaultSectionSize(24)
-        view.horizontalHeader().setFixedHeight(26)
-        view.horizontalHeader().setStretchLastSection(True)
+        view.verticalHeader().setDefaultSectionSize(table_row_height())
+        view.horizontalHeader().setFixedHeight(table_header_height())
+        # Fit columns to the visible rows only: measuring hundreds of rows on every
+        # search keystroke makes filtering lag.
+        view.horizontalHeader().setResizeContentsPrecision(0)
         view.setAlternatingRowColors(True)
         view.setSortingEnabled(True)
         view.setShowGrid(True)
@@ -550,7 +556,7 @@ class ComponentCatalogDialog(QDialog):
         self.apply_btn.setEnabled(self.selected_motor is not None)
 
     def _on_motor_double_clicked(self, index: QModelIndex) -> None:
-        if index.isValid():
+        if index.isValid() and self.component_type != "all":
             self.selected_motor = self.motor_model.get_entry(index.row())
             if self.selected_motor:
                 self.accept()
@@ -608,7 +614,7 @@ class ComponentCatalogDialog(QDialog):
         self.apply_btn.setEnabled(self.selected_propeller is not None)
 
     def _on_prop_double_clicked(self, index: QModelIndex) -> None:
-        if index.isValid():
+        if index.isValid() and self.component_type != "all":
             self.selected_propeller = self.prop_model.get_entry(index.row())
             if self.selected_propeller:
                 self.accept()

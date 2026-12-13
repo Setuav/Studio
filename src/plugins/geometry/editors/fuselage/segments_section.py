@@ -23,7 +23,7 @@ class SegmentsSectionMixin(FuselageEditorHost):
     """Manages fuselage longitudinal segments and method parameters."""
 
     def _create_segments_section(self) -> None:
-        layout = self._create_section("Segments", "fa6s.layer-group")
+        layout = self._create_section("Segments", "layers")
 
         self.segments_table = self._table(["Tag", "Sections", "Method"])
         self.segments_table.setEditTriggers(
@@ -31,8 +31,9 @@ class SegmentsSectionMixin(FuselageEditorHost):
             | QAbstractItemView.EditTrigger.EditKeyPressed
             | QAbstractItemView.EditTrigger.SelectedClicked
         )
-        self.segments_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        self.segments_table.setColumnWidth(1, 58)
+        self.segments_table.horizontalHeader().setSectionResizeMode(
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
         self.segments_table.currentCellChanged.connect(self._on_segment_selected)
         self.segments_table.cellChanged.connect(self._update_segment_cell)
         layout.addWidget(self.segments_table)
@@ -45,16 +46,16 @@ class SegmentsSectionMixin(FuselageEditorHost):
             "instance", "Duplicate segment", self._duplicate_segment
         )
         self.move_segment_up_button = self._action_button(
-            "fa6s.arrow-up", "Move segment up", self._move_segment_up
+            "arrow--up", "Move segment up", self._move_segment_up
         )
         self.move_segment_down_button = self._action_button(
-            "fa6s.arrow-down", "Move segment down", self._move_segment_down
+            "arrow--down", "Move segment down", self._move_segment_down
         )
         self.delete_segment_button = self._action_button(
             "remove", "Delete segment", self._delete_segment
         )
         self.scale_fuselage_button = self._action_button(
-            "fa6s.up-right-and-down-left-from-center",
+            "maximize",
             "Scale fuselage…",
             self._scale_fuselage,
         )

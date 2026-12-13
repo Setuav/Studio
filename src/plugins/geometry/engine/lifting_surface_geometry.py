@@ -22,7 +22,7 @@ from .lifting_surface_tips import (
     build_winglet_loft,
     raked_tip_parameters,
     tip_cap_parameters,
-    tip_treatment_type,
+    tip_cap_type,
     winglet_parameters,
 )
 from .transforms import Matrix4, section_transform, transform_point
@@ -33,7 +33,7 @@ def build_lifting_surface_geometry(
     control_surfaces: list[dict[str, Any]] | None = None,
     *,
     root_fairing: dict[str, Any] | None = None,
-    winglet: dict[str, Any] | None = None,
+    tip_cap: dict[str, Any] | None = None,
     parent_body: dict[str, Any] | None = None,
     wing_world_matrix: Matrix4 | None = None,
 ) -> tuple[LoftGeometry, ...]:
@@ -146,9 +146,8 @@ def build_lifting_surface_geometry(
 
     tip_loft = _build_tip_loft(
         comp_id=comp_id,
-        geometry=geometry,
         profiles=profiles,
-        winglet=winglet,
+        tip_cap=tip_cap,
         twist_location=twist_location,
         te_thickness=te_thickness,
         thickness_scale=thickness_scale,
@@ -163,15 +162,23 @@ def build_lifting_surface_geometry(
 def _build_tip_loft(
     *,
     comp_id: str,
-    geometry: dict[str, Any],
     profiles: list[dict[str, Any]],
-    winglet: dict[str, Any] | None,
+    tip_cap: dict[str, Any] | None,
     twist_location: float,
     te_thickness: float,
     thickness_scale: float,
     camber_scale: float,
 ) -> LoftGeometry | None:
-    """Build either the attached Winglet child loft or a bare round/sharp tip cap loft."""
+    """Build the loft of the tip cap attached to the wing tip, if there is one."""
+    if not isinstance(tip_cap, dict):
+        return None
+    cap_params = tip_cap.get("parameters")
+    cap_geom = cap_params.get("geometry") if isinstance(cap_params, dict) else None
+    if not isinstance(cap_geom, dict):
+        raise ValueError(f"Tip cap '{tip_cap.get('id')}' is missing parameters.geometry")
+    tip_type = tip_cap_type(cap_geom)
+    loft_id = f"{comp_id}:{tip_cap.get('id') or 'tip-cap'}"
+
     y0 = (
         float(profiles[0].get("position", {}).get("y", 0.0))
         if isinstance(profiles[0].get("position"), dict)
@@ -189,57 +196,38 @@ def _build_tip_loft(
     prev_pos = p_prev.get("position", {}) if isinstance(p_prev.get("position"), dict) else {}
     tip_pos = p_tip.get("position", {}) if isinstance(p_tip.get("position"), dict) else {}
     dy = float(tip_pos.get("y", 0.0)) - float(prev_pos.get("y", 0.0))
-
-    if isinstance(winglet, dict):
-        wl_params = winglet.get("parameters")
-        wl_geom = wl_params.get("geometry") if isinstance(wl_params, dict) else None
-        if not isinstance(wl_geom, dict):
-            raise ValueError(f"Winglet '{winglet.get('id')}' is missing parameters.geometry")
-        if abs(dy) > 1e-4:
-            dx_le = float(tip_pos.get("x", 0.0)) - float(prev_pos.get("x", 0.0))
-            dx_te = (float(tip_pos.get("x", 0.0)) + float(p_tip["chord"])) - (
-                float(prev_pos.get("x", 0.0)) + float(p_prev["chord"])
-            )
-            incoming_le_sweep_deg = math.degrees(math.atan2(dx_le, abs(dy)))
-            incoming_te_sweep_deg = math.degrees(math.atan2(dx_te, abs(dy)))
-        else:
-            incoming_le_sweep_deg = 0.0
-            incoming_te_sweep_deg = 0.0
-
-        winglet_id = str(winglet.get("id") or "winglet")
-        return build_winglet_loft(
-            comp_id=comp_id,
-            tip_profile=profiles[-1],
-            winglet=winglet_parameters(wl_geom),
-            span_dir=span_dir,
-            incoming_le_sweep_deg=incoming_le_sweep_deg,
-            incoming_te_sweep_deg=incoming_te_sweep_deg,
-            twist_location=twist_location,
-            te_thickness=te_thickness,
-            thickness_scale=thickness_scale,
-            camber_scale=camber_scale,
-            winglet_id=winglet_id,
-        )
-
-    tip_type = tip_treatment_type(geometry)
-    if tip_type not in ("round", "sharp", "raked"):
-        return None
-    if abs(dy) > 1e-4:
+    has_span = abs(dy) > 1e-4
+    if has_span:
         dx_le = float(tip_pos.get("x", 0.0)) - float(prev_pos.get("x", 0.0))
         dx_te = (float(tip_pos.get("x", 0.0)) + float(p_tip["chord"])) - (
             float(prev_pos.get("x", 0.0)) + float(p_prev["chord"])
         )
-        le_sweep_slope = dx_le / dy
-        te_sweep_slope = dx_te / dy
     else:
-        le_sweep_slope = 0.0
-        te_sweep_slope = 0.0
+        dx_le = dx_te = 0.0
 
+    if tip_type == "winglet":
+        return build_winglet_loft(
+            comp_id=comp_id,
+            tip_profile=profiles[-1],
+            winglet=winglet_parameters(cap_geom),
+            span_dir=span_dir,
+            incoming_le_sweep_deg=math.degrees(math.atan2(dx_le, abs(dy))) if has_span else 0.0,
+            incoming_te_sweep_deg=math.degrees(math.atan2(dx_te, abs(dy))) if has_span else 0.0,
+            twist_location=twist_location,
+            te_thickness=te_thickness,
+            thickness_scale=thickness_scale,
+            camber_scale=camber_scale,
+            loft_id=loft_id,
+        )
+
+    le_sweep_slope = dx_le / dy if has_span else 0.0
+    te_sweep_slope = dx_te / dy if has_span else 0.0
     if tip_type == "raked":
         return build_raked_tip_loft(
             comp_id=comp_id,
+            loft_id=loft_id,
             tip_profile=profiles[-1],
-            raked=raked_tip_parameters(geometry),
+            raked=raked_tip_parameters(cap_geom),
             span_dir=span_dir,
             le_sweep_slope=le_sweep_slope,
             te_sweep_slope=te_sweep_slope,
@@ -251,9 +239,10 @@ def _build_tip_loft(
 
     return build_tip_cap_loft(
         comp_id=comp_id,
+        loft_id=loft_id,
         tip_profile=profiles[-1],
         tip_type=tip_type,
-        cap=tip_cap_parameters(geometry),
+        cap=tip_cap_parameters(cap_geom),
         span_dir=span_dir,
         le_sweep_slope=le_sweep_slope,
         te_sweep_slope=te_sweep_slope,

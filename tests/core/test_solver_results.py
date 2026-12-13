@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QTableWidget
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import ProjectDocument, create_project, open_project, save_project
@@ -25,8 +25,9 @@ from setuav_studio.ui.editor.solver_config import SolverConfigPropertyEditor
 from setuav_studio.ui.panels.results import (
     AnalysisChartPanel,
     AnalysisTablePanel,
-    ResultPanel,
+    ResultViews,
 )
+from setuav_studio.ui.shell.view_area import ViewArea
 from tests._common import get_qapp
 
 
@@ -384,15 +385,15 @@ def test_solver_config_editor_refreshes_summary_units_when_units_change() -> Non
         editor = SolverConfigPropertyEditor(
             studio_api, {"kind": "analysis_config", "config_id": config.config_id}
         )
-        item = editor.results_table.item(0, 1)
+        item = editor.result_tables[""].item(0, 1)
         assert item is not None
-        assert item.text() == "250.0000 mm"
+        assert item.text() == "250 mm"
 
         units.set_display_unit("length", "m")
         units.units_changed.emit()
-        item_after = editor.results_table.item(0, 1)
+        item_after = editor.result_tables[""].item(0, 1)
         assert item_after is not None
-        assert item_after.text() == "0.2500 m"
+        assert item_after.text() == "0.25 m"
         editor.deleteLater()
     finally:
         units.set_active_preset("si")
@@ -489,15 +490,28 @@ def test_result_panel_and_child_views() -> None:
         ],
     )
 
-    # 1. ResultPanel
-    panel = ResultPanel(studio_api)
+    # 1. ResultViews: each table and plot in its own tab, opened once.
+    area = ViewArea()
+    views = ResultViews(studio_api, area)
     tbl = result.tables["summary_tbl"]
     plt = result.plots["curve"]
-    panel.show_table(result, tbl)
-    assert len(panel._panes) == 1
+    table_key = f"table:{result.id}:summary_tbl"
+    plot_key = f"plot:{result.id}:curve"
+    views.show_table(result, tbl)
+    assert views.keys == [table_key]
 
-    panel.show_plot(result, plt, tbl, mode="add")
-    assert len(panel._panes) == 2
+    views.show_plot(result, plt, tbl)
+    assert views.keys == [table_key, plot_key]
+    views.show_table(result, tbl)
+    assert views.keys == [table_key, plot_key]
+    assert area.currentWidget() is area.view(table_key)
+
+    # Closing a tab disposes of its view.
+    views.close_view(plot_key)
+    assert views.keys == [table_key]
+    views.clear_all()
+    assert area.count() == 0
+    area.deleteLater()
 
     # 2. AnalysisTablePanel
     table_panel = AnalysisTablePanel(studio_api)
@@ -756,8 +770,16 @@ def test_analysis_plot_edits_are_undoable() -> None:
         plots={"polar": plot},
     )
     project.add_solver_result(result)
-    panel = ResultPanel(api)
+    area = ViewArea()
+    panel = ResultViews(api, area)
     panel.show_plot(result, plot, table)
+    key = f"plot:{result.id}:polar"
+
+    def tab_title() -> str:
+        view = area.view(key)
+        assert view is not None
+        return area.tabText(area.indexOf(view))
+
     editor = AnalysisPlotPropertyEditor(
         api, {"kind": "analysis_plot", "result_id": result.id, "plot_id": "polar"}
     )
@@ -790,15 +812,15 @@ def test_analysis_plot_edits_are_undoable() -> None:
         api.undo()
         assert stored().title == "Polar"
         assert editor._property_text(editor.details_table, 0) == "Polar"
-        assert panel._panes[f"plot:{result.id}:polar"].windowTitle() == "Polar"
+        assert tab_title() == "Polar"
         assert not api._host.undo_stack.canUndo()
 
         api.redo()
         assert stored().title == "Renamed"
-        assert panel._panes[f"plot:{result.id}:polar"].windowTitle() == "Renamed"
+        assert tab_title() == "Renamed"
     finally:
         editor.deleteLater()
-        panel.deleteLater()
+        area.deleteLater()
 
 
 def test_chart_panel_reload_syncs_x_combo_and_units() -> None:
@@ -883,3 +905,153 @@ def test_analysis_table_editor_updates_headers_on_units_changed(tmp_path: Path) 
     finally:
         units.set_active_preset("si")
         units.units_changed.emit()
+
+
+def test_summary_text_keeps_the_solvers_precision_in_the_display_unit() -> None:
+    from setuav_studio.units import get_unit_manager
+
+    units = get_unit_manager()
+    units.set_active_preset("si")
+    try:
+        mass = SummaryItem("mass", 1763.1, "Flight Mass", "g", "mass")
+        assert mass.display_text() == "1763.1 g"
+        units.set_display_unit("mass", "kg")
+        assert mass.display_text() == "1.7631 kg"
+        assert SummaryItem("ld", 12.5).display_text() == "12.5"
+        assert SummaryItem("feasible", True).display_text() == "Yes"
+        assert SummaryItem("feasible", False).display_text() == "No"
+    finally:
+        units.set_active_preset("si")
+
+
+def test_solver_config_editor_names_the_analysis_type_and_shows_every_result() -> None:
+    from setuav_studio.solver.base import AbstractSolver
+
+    class _LabelledSolver(AbstractSolver):
+        LABEL = "Readable Analysis"
+
+        def run(self) -> SolverResult:  # pragma: no cover
+            raise NotImplementedError
+
+    studio_api = StudioAPI()
+    studio_api._host.set_project(ProjectDocument(Path("sc.json"), "json", {"components": []}))
+    studio_api.register_solver("org.example.readable", _LabelledSolver)
+    config = SolverConfig(solver_id="org.example.readable", name="Run")
+    studio_api.add_solver_config(config)
+    summary = {f"k{i}": SummaryItem(key=f"k{i}", value=float(i)) for i in range(20)}
+    studio_api.add_solver_result(
+        SolverResult(
+            solver_id=config.solver_id,
+            config=config,
+            status=SolverStatus.COMPLETED,
+            summary=summary,
+        )
+    )
+
+    editor = SolverConfigPropertyEditor(
+        studio_api, {"kind": "analysis_config", "config_id": config.config_id}
+    )
+    general = editor.general_table
+    rows = {editor._property_key(general, r): general.item(r, 1) for r in range(general.rowCount())}
+    assert list(rows) == ["name", "solver_id"]
+    type_item = rows["solver_id"]
+    assert type_item is not None and type_item.text() == "Readable Analysis"
+
+    table = editor.result_tables[""]
+    assert table.rowCount() == 20
+    row_height = table.verticalHeader().defaultSectionSize()
+    assert table.height() >= 20 * row_height
+    editor.deleteLater()
+
+
+def test_grouped_summary_orders_items_by_their_solvers_groups() -> None:
+    from setuav_studio.solver.base import AbstractSolver
+
+    class _GroupedSolver(AbstractSolver):
+        SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
+            "Speeds": ("stall",),
+            "Aircraft": ("mass", "area"),
+        }
+
+        def run(self) -> SolverResult:  # pragma: no cover
+            raise NotImplementedError
+
+    summary = _GroupedSolver.grouped_summary(
+        [
+            SummaryItem("mass", 1.0),
+            SummaryItem("note_1", "n", group="Notes"),
+            SummaryItem("stall", 9.0),
+            SummaryItem("area", 2.0),
+        ]
+    )
+    assert [(item.key, item.group) for item in summary.values()] == [
+        ("stall", "Speeds"),
+        ("mass", "Aircraft"),
+        ("area", "Aircraft"),
+        ("note_1", "Notes"),
+    ]
+    stored = SummaryItem.from_dict(summary["stall"].to_dict())
+    assert stored.group == "Speeds"
+    assert "group" not in SummaryItem("x", 1.0).to_dict()
+
+
+def test_solver_config_editor_shows_a_titled_table_per_group() -> None:
+    from setuav_studio.api import ParameterField
+    from setuav_studio.solver.base import AbstractSolver
+    from setuav_studio.ui.widget.section import SectionTitle
+
+    class _GroupedSolver(AbstractSolver):
+        PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
+            ParameterField(key="payload", label="Payload", group="Mission"),
+            ParameterField(key="altitude", label="Altitude", group="Atmosphere"),
+            ParameterField(key="temperature", label="Temperature", group="Atmosphere"),
+        ]
+
+        def run(self) -> SolverResult:  # pragma: no cover
+            raise NotImplementedError
+
+    studio_api = StudioAPI()
+    studio_api._host.set_project(ProjectDocument(Path("sc.json"), "json", {"components": []}))
+    studio_api.register_solver("org.example.grouped", _GroupedSolver)
+    config = SolverConfig(
+        solver_id="org.example.grouped",
+        name="Run",
+        parameters=_GroupedSolver.default_parameters(),
+    )
+    studio_api.add_solver_config(config)
+    studio_api.add_solver_result(
+        SolverResult(
+            solver_id=config.solver_id,
+            config=config,
+            status=SolverStatus.COMPLETED,
+            summary={"only": SummaryItem("only", 1.5, group="Speeds")},
+        )
+    )
+
+    editor = SolverConfigPropertyEditor(
+        studio_api, {"kind": "analysis_config", "config_id": config.config_id}
+    )
+
+    def keys(table: object) -> list[str]:
+        assert isinstance(table, QTableWidget)
+        return [editor._property_key(table, row) for row in range(table.rowCount())]
+
+    assert {g: keys(t) for g, t in editor.parameter_tables.items()} == {
+        "Mission": ["payload"],
+        "Atmosphere": ["altitude", "temperature"],
+    }
+    titles = [t.label.text() for t in editor.findChildren(SectionTitle)]
+    assert titles == [
+        "General",
+        "Analysis Parameters",
+        "Mission",
+        "Atmosphere",
+        "Results Summary",
+    ]  # A lone summary group needs no title of its own.
+    assert list(editor.result_tables) == ["Speeds"]
+
+    # An edit refreshes the values in place, keeping the same tables.
+    tables = dict(editor.parameter_tables)
+    editor._on_schema_parameter_changed("altitude", 500.0, None)
+    assert editor.parameter_tables == tables
+    editor.deleteLater()

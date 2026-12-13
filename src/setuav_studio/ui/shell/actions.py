@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import shiboken6
-from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QDialog, QMenu
 
 from setuav_studio.api import ActionContribution
@@ -11,6 +11,7 @@ from setuav_studio.ui.dialog.about import AboutDialog
 from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
 from setuav_studio.ui.settings.settings_pages import SettingsDialog, StudioSettings
 from setuav_studio.ui.shell.command_palette import CommandPaletteDialog
+from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.icons import get_icon
 
 if TYPE_CHECKING:
@@ -124,18 +125,6 @@ class ActionManager:
         self._f1_shortcut.activated.connect(self.open_command_palette)
         self.command_actions["core.command_palette.open"] = self.command_palette_action
 
-        from setuav_studio.ui.style.theme import current_theme_mode
-
-        cur_mode = current_theme_mode()
-        self.theme_action_group = QActionGroup(self._window)
-        self.theme_action_group.setExclusive(True)
-
-        self.native_theme_action = self._create_theme_action("Native", "native", cur_mode)
-        self.blender_theme_action = self._create_theme_action("Blender", "blender", cur_mode)
-        self.github_theme_action = self._create_theme_action("GitHub", "github", cur_mode)
-        self.monokai_theme_action = self._create_theme_action("Monokai", "monokai", cur_mode)
-        self.nord_theme_action = self._create_theme_action("Nord", "nord", cur_mode)
-
         self.populate_view_menu()
 
         # Tools Menu
@@ -175,44 +164,6 @@ class ActionManager:
         self.update_recent_menu()
         self.update_actions()
 
-    def _create_theme_action(self, title: str, mode: str, cur_mode: str) -> QAction:
-        action = QAction(title, self._window)
-        action.setCheckable(True)
-        action.setChecked(cur_mode == mode)
-        action.triggered.connect(lambda: self.switch_theme(mode))
-        self.theme_action_group.addAction(action)
-        return action
-
-    def switch_theme(self, mode: str) -> None:
-        from setuav_studio.ui.style.theme import apply_theme
-        from setuav_studio.ui.widget.button import refresh_all_button_roles
-
-        app = QApplication.instance()
-        if isinstance(app, QApplication):
-            apply_theme(app, mode)
-            self._window.toolbar_manager.update_main_toolbar_style()
-            self.update_all_icons()
-            self.native_theme_action.setChecked(mode == "native")
-            self.blender_theme_action.setChecked(mode == "blender")
-            self.github_theme_action.setChecked(mode == "github")
-            self.monokai_theme_action.setChecked(mode == "monokai")
-            self.nord_theme_action.setChecked(mode == "nord")
-            self._window.status_manager.refresh_status_color()
-            for widget in app.allWidgets():
-                update_theme_style = getattr(widget, "update_theme_style", None)
-                if callable(update_theme_style):
-                    update_theme_style()
-
-            refresh_all_button_roles(app)
-            self._window.repaint()
-
-            curr_settings = StudioSettings.load()
-            if curr_settings.theme_mode != mode:
-                from dataclasses import replace
-
-                replace(curr_settings, theme_mode=mode).save()
-            self._window.update()
-
     def update_all_icons(self) -> None:
         self.new_project_action.setIcon(get_icon("file_new"))
         self.open_action.setIcon(get_icon("folder_open"))
@@ -230,27 +181,44 @@ class ActionManager:
 
     def populate_view_menu(self) -> None:
         self.view_menu.clear()
-        theme_menu = self.view_menu.addMenu(get_icon("settings_appearance"), "Theme")
-        theme_menu.addAction(self.native_theme_action)
-        theme_menu.addAction(self.blender_theme_action)
-        theme_menu.addAction(self.github_theme_action)
-        theme_menu.addAction(self.monokai_theme_action)
-        theme_menu.addAction(self.nord_theme_action)
-        self.view_menu.addSeparator()
 
-        panels = self._window._panels
-        for cid, (_panel_contrib, dock) in panels.items():
+        for cid in (*self._window._view_panels, *self._window._panels):
             action = self.panel_actions.get(cid)
             if action is not None:
-                action.setChecked(dock.isVisible())
-                self.update_panel_action_icon(cid)
+                self.sync_panel_action(cid)
                 self.view_menu.addAction(action)
 
         self.view_menu.addSeparator()
+        theme_menu = self.view_menu.addMenu("Theme")
+        current = carbon.current_theme()
+        for theme, name in carbon.theme_names().items():
+            theme_action = theme_menu.addAction(name)
+            theme_action.setCheckable(True)
+            theme_action.setChecked(theme == current)
+            theme_action.triggered.connect(
+                lambda _checked=False, value=theme: self.switch_theme(value)
+            )
+
+        self.view_menu.addSeparator()
         reset_layout_action = QAction("Reset Layout", self._window)
-        reset_layout_action.setIcon(get_icon("fa6s.arrow-rotate-left"))
+        reset_layout_action.setIcon(get_icon("reset"))
         reset_layout_action.triggered.connect(self._window.layout_manager.reset_layout)
         self.view_menu.addAction(reset_layout_action)
+
+    def switch_theme(self, theme: str) -> None:
+        """Show Studio in the Carbon ``theme`` now and remember it."""
+        from dataclasses import replace
+
+        from setuav_studio.ui.style.theme import apply_theme
+
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            apply_theme(app, theme)
+            self.update_all_icons()
+        settings = StudioSettings.load()
+        if settings.theme != theme:
+            replace(settings, theme=theme).save()
+        self.populate_view_menu()
 
     def update_view_menu(self) -> None:
         self.populate_view_menu()
@@ -258,15 +226,19 @@ class ActionManager:
     def update_panel_action_icon(self, panel_id: str) -> None:
         action = self.panel_actions.get(panel_id)
         if action is not None:
-            action.setIcon(get_icon("fa6s.square-check" if action.isChecked() else "fa6s.square"))
+            action.setIcon(get_icon("checkbox--checked" if action.isChecked() else "checkbox"))
 
     def sync_panel_action(self, panel_id: str) -> None:
-        entry = self._window._panels.get(panel_id)
         action = self.panel_actions.get(panel_id)
-        if entry is None or action is None or not shiboken6.isValid(action):
+        if action is None or not shiboken6.isValid(action):
             return
-        _, dock = entry
-        action.setChecked(dock.isVisible())
+        if panel_id in self._window._view_panels:
+            shown = self._window.view_area.has_view(panel_id)
+        elif panel_id in self._window._panels:
+            shown = self._window._panels[panel_id][1].isVisible()
+        else:
+            return
+        action.setChecked(shown)
         self.update_panel_action_icon(panel_id)
 
     def update_actions(self) -> None:
@@ -312,10 +284,10 @@ class ActionManager:
             return
         values = dialog.values()
         values.save()
+        if values.theme != carbon.current_theme():
+            self.switch_theme(values.theme)
         dialog.apply_plugin_pages()
         dialog.apply_units()
-        if values.theme_mode != previous.theme_mode:
-            self.switch_theme(values.theme_mode)
         self._window.project_controller.trim_recent_projects(values.recent_project_limit)
         self.update_recent_menu()
 

@@ -12,13 +12,11 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
     QHeaderView,
-    QPushButton,
     QTableWidget,
-    QTableWidgetItem,
 )
 
 from setuav_studio.model.expression import get_expression, set_expression
-from setuav_studio.ui.widget.button import set_native_button
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
@@ -27,50 +25,48 @@ from ...engine.fuselage_geometry import (
     get_default_profile,
 )
 from .host import FuselageEditorHost
+from .polygon_rows import POLYGON_ROW_KEYS, PolygonRowsMixin
 from .profile_editor import (
     OPTIONAL_PROFILE_KEYS,
     POINT_END_CONDITION_OPTIONS,
     PROFILE_FIELDS,
     SUPER_ELLIPSE_EXPONENT_KEYS,
-    format_profile_size,
+    section_list_headers,
+    section_list_item,
+    section_list_row,
 )
-from .section_dialog import FuselageSectionDialog
 
 
-class SectionsSectionMixin(FuselageEditorHost):
+class SectionsSectionMixin(PolygonRowsMixin, FuselageEditorHost):
     """Manages fuselage cross-section stations, transforms, and profiles."""
 
     def _create_sections_section(self) -> None:
-        layout = self._create_section("Sections", "mdi6.vector-polygon")
+        layout = self._create_section("Sections", "draw")
 
-        self.sections_table = self._table(["#", "Profile", "X", "Size"])
-        self.sections_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.sections_table.setColumnWidth(0, 32)
+        self.sections_table = self._table(section_list_headers())
+        self.sections_table.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.ResizeToContents
+        )
         self.sections_table.currentCellChanged.connect(self._on_section_selected)
-        self.sections_table.doubleClicked.connect(self._on_section_double_clicked)
         layout.addWidget(self.sections_table)
 
         section_actions = QHBoxLayout()
         section_actions.setContentsMargins(0, 2, 0, 2)
         section_actions.setSpacing(2)
-        self.inspect_section_button = self._action_button(
-            "mdi6.eye-outline", "Inspect & Edit 2D Cross-Section...", self._inspect_section
-        )
         self.add_section_button = self._action_button("add", "Add section", self._add_section)
         self.duplicate_section_button = self._action_button(
             "instance", "Duplicate section", self._duplicate_section
         )
         self.move_section_up_button = self._action_button(
-            "fa6s.arrow-up", "Move section up", self._move_section_up
+            "arrow--up", "Move section up", self._move_section_up
         )
         self.move_section_down_button = self._action_button(
-            "fa6s.arrow-down", "Move section down", self._move_section_down
+            "arrow--down", "Move section down", self._move_section_down
         )
         self.delete_section_button = self._action_button(
             "remove", "Delete section", self._delete_section
         )
         for button in (
-            self.inspect_section_button,
             self.add_section_button,
             self.duplicate_section_button,
             self.move_section_up_button,
@@ -81,11 +77,11 @@ class SectionsSectionMixin(FuselageEditorHost):
         section_actions.addStretch()
         layout.addLayout(section_actions)
 
-        transform_layout = self._create_section("Transform", "mdi6.axis-arrow")
+        transform_layout = self._create_section("Transform", "move")
         self.transform_table = QTableWidget(2, 3)
         self.transform_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
         self.transform_table.setVerticalHeaderLabels(["Position", "Rotation"])
-        self.transform_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.transform_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.transform_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.transform_table.setEditTriggers(
             QAbstractItemView.EditTrigger.DoubleClicked
@@ -95,59 +91,32 @@ class SectionsSectionMixin(FuselageEditorHost):
         self.transform_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.transform_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.transform_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.transform_table.horizontalHeader().setFixedHeight(23)
+        self.transform_table.horizontalHeader().setFixedHeight(table_header_height())
         self.transform_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        self.transform_table.verticalHeader().setDefaultSectionSize(23)
+        self.transform_table.verticalHeader().setDefaultSectionSize(table_row_height())
         self.transform_table.verticalHeader().setMinimumWidth(82)
-        self.transform_table.setFixedHeight(71)
+        self.transform_table.setFixedHeight(table_header_height() + 2 * table_row_height() + 2)
         transform_layout.addWidget(self.transform_table)
 
-        properties_layout = self._create_section("Section Properties", "fa6s.sliders")
-
-        self.inspect_2d_button = QPushButton("Inspect & Edit 2D Section...")
-        set_native_button(self.inspect_2d_button, "mdi6.vector-polygon")
-        self.inspect_2d_button.setToolTip("Open interactive 2D cross-section inspector & metrics")
-        self.inspect_2d_button.clicked.connect(self._inspect_section)
-        properties_layout.addWidget(self.inspect_2d_button)
+        properties_layout = self._create_section("Section Properties", "settings--adjust")
 
         self.section_properties_table = self._property_table([])
         self.section_properties_table.cellChanged.connect(self._update_section_property)
         properties_layout.addWidget(self.section_properties_table)
 
-        self.vertices_table = self._table(["Y", "Z", "Radius"])
-        self.vertices_table.setVisible(False)
-        properties_layout.addWidget(self.vertices_table)
-
     def _populate_sections(self) -> None:
-        from setuav_studio.units import get_unit_manager
-
-        um = get_unit_manager()
         sections = self._sections()
+        self.sections_table.setHorizontalHeaderLabels(section_list_headers())
         self.sections_table.setRowCount(len(sections))
         for row, section in enumerate(sections):
-            profile = section.get("profile")
-            if not isinstance(profile, dict):
-                profile = {}
-            position = section.get("position")
-            if not isinstance(position, dict):
-                position = {}
-            x_raw = float(position.get("x") or 0.0)
-            disp_x_str = um.format_value(x_raw, "length", 1)
-            values = (
-                str(row + 1),
-                str(profile.get("type") or ""),
-                disp_x_str,
-                self._profile_size(profile),
-            )
-            for column, value in enumerate(values):
-                self.sections_table.setItem(row, column, QTableWidgetItem(value))
+            for column, text in enumerate(section_list_row(row, section)):
+                self.sections_table.setItem(row, column, section_list_item(column, text))
         self._fit_table_height(self.sections_table, len(sections))
 
     def _load_section(self, index: int) -> None:
         sections = self._sections()
         if not 0 <= index < len(sections):
             self._section_index = -1
-            self.vertices_table.setVisible(False)
             return
 
         self._loading = True
@@ -162,7 +131,6 @@ class SectionsSectionMixin(FuselageEditorHost):
             rotation,
         )
         self._populate_section_properties(profile)
-        self._populate_vertices(profile)
         self._loading = False
 
     def _on_section_selected(self, row: int, _column: int, *_previous: int) -> None:
@@ -273,36 +241,11 @@ class SectionsSectionMixin(FuselageEditorHost):
         index = self._section_index
         has_segment = self._current_segment() is not None
         has_section = 0 <= index < len(sections)
-        self.inspect_section_button.setEnabled(has_section)
-        self.inspect_2d_button.setEnabled(has_section)
         self.add_section_button.setEnabled(has_segment)
         self.duplicate_section_button.setEnabled(has_section)
         self.move_section_up_button.setEnabled(has_section and index > 0)
         self.move_section_down_button.setEnabled(has_section and index < len(sections) - 1)
         self.delete_section_button.setEnabled(has_section and len(sections) > 2)
-
-    def _on_section_double_clicked(self, _index: Any = None) -> None:
-        self._inspect_section()
-
-    def _inspect_section(self) -> None:
-        if self._segment_index < 0 or self._section_index < 0:
-            return
-        segs = self._segments()
-        if not (0 <= self._segment_index < len(segs)):
-            return
-        secs = self._sections()
-        if not (0 <= self._section_index < len(secs)):
-            return
-
-        dlg = FuselageSectionDialog(
-            self._api,
-            self._component,
-            segment_index=self._segment_index,
-            section_index=self._section_index,
-            parent=self,
-        )
-        if dlg.exec():
-            self._load_component(preserve_selection=True)
 
     @classmethod
     def _new_section(
@@ -406,8 +349,6 @@ class SectionsSectionMixin(FuselageEditorHost):
                 self._load_section(self._section_index)
                 return
             converted: str | float = value
-        elif key == "vertices":
-            return
         else:
             number = self._parse_number(value)
             if number is None or number < 0:
@@ -545,9 +486,13 @@ class SectionsSectionMixin(FuselageEditorHost):
             if cond_type == "point_tangent":
                 definitions.append(("end_condition_weight", "Tangent Weight"))
         self._configure_property_table(self.section_properties_table, definitions)
-        self.vertices_table.setVisible(profile_type == "polygon")
+        if profile_type == "polygon":
+            self._load_polygon_rows(profile)
         for key, _label in definitions:
-            if key in ("type", "end_condition"):
+            # The polygon rows are loaded together above.
+            if key in ("type", "end_condition") or (
+                profile_type == "polygon" and key in POLYGON_ROW_KEYS
+            ):
                 continue
             elif key == "end_condition_weight":
                 raw_w = get_expression(cond_dict, "weight") or float(cond_dict.get("weight", 1.0))
@@ -581,14 +526,6 @@ class SectionsSectionMixin(FuselageEditorHost):
                     api=self._api,
                     label=_label,
                     unit="mm",
-                )
-            elif key == "vertices":
-                value = len(profile.get("vertices") or [])
-                self._set_property_value(
-                    self.section_properties_table,
-                    key,
-                    str(value),
-                    editable=False,
                 )
             elif key in SUPER_ELLIPSE_EXPONENT_KEYS:
                 is_optional = key in OPTIONAL_PROFILE_KEYS
@@ -762,7 +699,6 @@ class SectionsSectionMixin(FuselageEditorHost):
             change,
         )
         self._refresh_section_row()
-        self.vertices_table.setVisible(profile.get("type") == "polygon")
 
     def _on_section_fillet_changed(self, value: Any) -> None:
         if self._loading:
@@ -792,134 +728,19 @@ class SectionsSectionMixin(FuselageEditorHost):
 
         self._edit_component("Change fuselage end fillet", change)
 
-    def _populate_vertices(self, profile: dict[str, Any]) -> None:
-        is_polygon = profile.get("type") == "polygon"
-        self.vertices_table.setVisible(is_polygon)
-        if not is_polygon:
-            self.vertices_table.setRowCount(0)
-            return
-        self_ref = weakref.ref(self)
-
-        def vertex_callback(row: int, column: int) -> Callable[[Any], None]:
-            def on_changed(value: Any) -> None:
-                editor = self_ref()
-                if editor is not None:
-                    editor._on_vertex_spin_changed(row, column, value)
-
-            return on_changed
-
-        vertices = profile.get("vertices")
-        if not isinstance(vertices, list):
-            vertices = []
-        self.vertices_table.setRowCount(len(vertices))
-        for row, vertex in enumerate(vertices):
-            if not isinstance(vertex, dict):
-                continue
-            set_table_spinbox(
-                self.vertices_table,
-                row,
-                0,
-                float(vertex.get("y") or 0.0),
-                step=1.0,
-                decimals=2,
-                suffix="mm",
-                target_data=vertex,
-                property_key="y",
-                raw_callback=True,
-                on_changed=vertex_callback(row, 0),
-                api=self._api,
-            )
-            set_table_spinbox(
-                self.vertices_table,
-                row,
-                1,
-                float(vertex.get("z") or 0.0),
-                step=1.0,
-                decimals=2,
-                suffix="mm",
-                target_data=vertex,
-                property_key="z",
-                raw_callback=True,
-                on_changed=vertex_callback(row, 1),
-                api=self._api,
-            )
-            set_table_spinbox(
-                self.vertices_table,
-                row,
-                2,
-                float(vertex.get("radius") or 0.0),
-                min_val=0.0,
-                step=0.5,
-                decimals=2,
-                suffix="mm",
-                target_data=vertex,
-                property_key="radius",
-                raw_callback=True,
-                on_changed=vertex_callback(row, 2),
-                api=self._api,
-            )
-        self._fit_table_height(self.vertices_table, len(vertices))
-
-    def _on_vertex_spin_changed(self, row: int, column: int, text: object) -> None:
-        if self._loading:
-            return
-        section = self._current_section()
-        if section is None:
-            return
-        profile = self._object(section, "profile")
-        vertices = profile.get("vertices")
-        if not isinstance(vertices, list) or not 0 <= row < len(vertices):
-            return
-        key = ("y", "z", "radius")[column]
-        vertex = vertices[row]
-        if not isinstance(vertex, dict):
-            return
-        cell = self.vertices_table.cellWidget(row, column)
-        parsed = evaluate_table_cell_input(
-            text,
-            self._api,
-            cell=cell if isinstance(cell, ExpressionPropertyCell) else None,
-            label=f"Vertex {row + 1} {key}",
-            min_val=0.0 if key == "radius" else -1e6,
-            max_val=1e6,
-        )
-        if parsed is None:
-            return
-        value, expression = parsed
-
-        def change() -> None:
-            vertex[key] = value
-            set_expression(vertex, key, expression)
-
-        self._edit_component("Edit polygon vertex", change)
+    def _after_polygon_edit(self) -> None:
+        self._load_section(self._section_index)
+        self._refresh_section_row()
 
     def _refresh_section_row(self) -> None:
         section = self._current_section()
         if section is None:
             return
-        from setuav_studio.units import get_unit_manager
-
-        um = get_unit_manager()
-        position = section.get("position")
-        if not isinstance(position, dict):
-            position = {}
-        profile = section.get("profile")
-        if not isinstance(profile, dict):
-            profile = {}
         row = self._section_index
         if not hasattr(self, "sections_table") or row < 0 or row >= self.sections_table.rowCount():
             return
-        x_raw = float(position.get("x") or 0.0)
-        disp_x_str = um.format_value(x_raw, "length", 1)
-        item1 = self.sections_table.item(row, 1)
-        if item1 is not None:
-            item1.setText(str(profile.get("type") or ""))
-        item2 = self.sections_table.item(row, 2)
-        if item2 is not None:
-            item2.setText(disp_x_str)
-        item3 = self.sections_table.item(row, 3)
-        if item3 is not None:
-            item3.setText(self._profile_size(profile))
+        for column, text in enumerate(section_list_row(row, section)):
+            self.sections_table.setItem(row, column, section_list_item(column, text))
 
     def _sections(self) -> list[dict[str, Any]]:
         segment = self._current_segment()
@@ -936,10 +757,6 @@ class SectionsSectionMixin(FuselageEditorHost):
         if 0 <= self._section_index < len(sections):
             return sections[self._section_index]
         return None
-
-    @staticmethod
-    def _profile_size(profile: dict[str, Any]) -> str:
-        return format_profile_size(profile)
 
     @staticmethod
     def _default_profile(profile_type: str) -> dict[str, Any]:

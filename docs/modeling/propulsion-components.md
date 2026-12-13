@@ -21,12 +21,13 @@ the propulsor's local x axis.
 
 ### General
 
-Select the propulsor itself to see its **General** section.
+Select the propulsor itself to see its **General** section, with its
+**Name** (editable) and **Type** (read-only), and its **Assembly** section.
+
+### Assembly
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
-| Name | — | Propulsor | Name of the component. Editable. |
-| Type | — | — | Component type. Read-only. |
 | Symmetry | — | Follow Parent | **Follow Parent** mirrors the propulsor when attached to a mirrored component; **Bilateral** always models a mirrored pair (2 units, doubling mass and powertrain units); **Single** models one unit. |
 | Mass [Motor + Propeller] | g | 0 | Sum of the motor **Mass** and the propeller **Mass** (doubled when bilateral). Read-only. This is the component mass used in [Mass and Balance](mass-balance.md). |
 | Motor | — | Not selected | Model name of the picked motor. Read-only. |
@@ -35,7 +36,7 @@ Select the propulsor itself to see its **General** section.
 ### Motor
 
 Select the **Motor** node, then click **Choose Motor from Catalog…**. Pick a
-motor and click **Apply to Component**, or double-click the row. All values
+motor and click **Apply**, or double-click the row. All values
 come from the catalog entry and are read-only, except **Mass**. Until you pick
 a motor the fields are empty and **Model** shows "Not selected: pick one from
 the catalog".
@@ -57,7 +58,7 @@ the catalog".
 ### Propeller
 
 Select the **Propeller** node, then click **Choose Propeller from Catalog…**.
-Pick a propeller and click **Apply to Component**, or double-click the row. The
+Pick a propeller and click **Apply**, or double-click the row. The
 catalog has no propeller masses, so enter **Mass** yourself. It is the only
 editable field and becomes editable after a propeller is picked.
 
@@ -88,15 +89,14 @@ override each derived value. The component mass always equals **Pack Mass**.
 |---|---|---|---|
 | Name | — | Battery | Name of the component. Editable. |
 | Type | — | — | Component type. Read-only. |
-| Mass [Pack Mass] | g | derived | Equal to **Pack Mass**. Read-only. |
-| Manufacturer | — | empty | Free text. Not used in analyses. |
-| Model | — | empty | Free text. Not used in analyses. |
+| Chemistry | — | LiPo | Cell chemistry: **LiPo** or **Li-Ion**. It selects the discharge curves and the scaling rules. Changing it clears all overrides in **Cell Properties**. |
 
 ### Pack Configuration
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
-| Chemistry | — | LiPo | Cell chemistry: **LiPo** or **Li-Ion**. It selects the discharge curves and the scaling rules. Changing it clears all overrides in **Cell Properties**. |
+| Manufacturer | — | empty | Free text. Not used in analyses. |
+| Model | — | empty | Free text. Not used in analyses. |
 | Series Count (S) | S | 6 | Cells in series. Sets the pack voltage. Whole number, 1 to 32. |
 | Parallel Count (P) | P | 1 | Cells in parallel. Sets the pack capacity. Whole number, 1 to 64. |
 | Cell Capacity | mAh | 5000 | Rated capacity of one cell. Range 100 to 200000. |

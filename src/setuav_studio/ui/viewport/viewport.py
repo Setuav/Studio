@@ -8,7 +8,7 @@ objects organised by layers.  Plugins should never touch the underlying
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any, Literal, Protocol
 
 from PySide6.QtCore import QSettings, Qt, QTimer, Signal
@@ -390,6 +390,17 @@ class StudioViewport(QWidget):
         if removed:
             self._sync_renderer()
         return removed
+
+    def remove_components(self, component_ids: Collection[str]) -> None:
+        """Remove the objects of the given components in one update."""
+        kept = {
+            object_id: obj
+            for object_id, obj in self._objects.items()
+            if obj.component_id not in component_ids
+        }
+        if len(kept) != len(self._objects):
+            self._objects = kept
+            self._sync_renderer()
 
     def get_object(self, object_id: str) -> SceneObject | None:
         """Look up an object by ID."""

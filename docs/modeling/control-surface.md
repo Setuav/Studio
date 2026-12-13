@@ -5,8 +5,7 @@ elevator, rudder, elevon, or ruddervator. It is cut from its lifting surface
 between two spanwise positions and hinged at a chordwise line. On a mirrored
 surface it is built on both sides.
 
-Select the control surface in the Project Explorer to edit it, or select its
-row in the lifting surface's **Control Surfaces** section.
+Select the control surface in the Project Explorer to edit it.
 
 ## General
 
@@ -15,6 +14,7 @@ row in the lifting surface's **Control Surfaces** section.
 | Name | — | Name of the component. |
 | Type | — | Component type. Read-only. |
 | Lifting Surface | — | The lifting surface the control surface belongs to. |
+| Function | — | **Aileron**, **Flap**, **Elevator**, **Rudder**, **Elevon**, or **Ruddervator**. |
 
 ## Control Surfaces
 
@@ -24,7 +24,6 @@ profile of one side. Fractions of the span are "eta" values: \(\eta = y / s\).
 
 | Parameter | Unit | Description |
 |---|---|---|
-| Type | — | **Aileron**, **Flap**, **Elevator**, **Rudder**, **Elevon**, or **Ruddervator**. |
 | Sizing Driver Mode | — | Which values you edit and which ones are kept when the lifting surface changes. See below. |
 | Area | dm² | Area of the control surface on one side, behind the hinge line the 3D model cuts, integrated along the span. |
 | Area Ratio | % | Area as a share of one side of the lifting surface, the sum of its section trapezoids. Read-only. |
@@ -101,5 +100,5 @@ The button is enabled when a lifting surface is selected.
 | Hinge Sweep, Deflection Angle | 0° |
 | Symmetry Mode | Auto (By Type) |
 
-The add button in the lifting surface's **Control Surfaces** section creates
-a similar aileron, named **Control 1**, **Control 2**, and so on.
+**Add Control Surface** in a lifting surface's right-click menu creates such
+an aileron, named **Control Surface**, **Control Surface 2**, and so on.

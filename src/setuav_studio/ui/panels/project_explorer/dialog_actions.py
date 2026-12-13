@@ -164,6 +164,5 @@ def add_plot_action(
         "name": title,
     }
     api.set_selection(plot_payload)
-    api.show_panel("studio:result")
 
     return new_plot

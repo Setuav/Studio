@@ -552,6 +552,54 @@ class TestStudioViewport(unittest.TestCase):
         self.assertEqual(len(builds), 3)
         viewer.deleteLater()
 
+    def test_an_unchanged_scene_uploads_its_cached_vertex_bytes(self) -> None:
+        """A second upload joins the cached bytes of every object, annotations
+        included, and sends the same buffers."""
+        from unittest.mock import patch
+
+        from setuav_studio.ui.viewport import widget
+        from setuav_studio.ui.viewport.primitives_mesh import build_primitive_annotation_vertices
+
+        viewer = widget.OpenGLViewer()
+        ring = RingPrimitive(center=(0.0, 0.0, 0.0), normal=(1.0, 0.0, 0.0), radius=5.0)
+        box = BoxPrimitive(center=(0.0, 0.0, 0.0), size=(10.0, 10.0, 10.0))
+        viewer.set_scene_objects(
+            {
+                "wing": SceneObject(object_id="wing", component_id="wing", primitives=[box, ring]),
+                "tail": SceneObject(object_id="tail", component_id="tail", primitives=[ring]),
+            }
+        )
+        uploads: list[list[bytes]] = []
+
+        def upload() -> None:
+            sent: list[bytes] = []
+            uploads.append(sent)
+            with patch.object(
+                widget.OpenGLViewer,
+                "_allocate",
+                staticmethod(lambda _buffer, data, stride: sent.append(data) or 0),
+            ):
+                viewer._upload_meshes()
+
+        upload()
+        builders = (
+            "build_primitive_solid_vertices",
+            "build_primitive_wire_vertices",
+            "build_primitive_annotation_vertices",
+        )
+        with (
+            patch.object(widget, builders[0], side_effect=AssertionError),
+            patch.object(widget, builders[1], side_effect=AssertionError),
+            patch.object(widget, builders[2], side_effect=AssertionError),
+        ):
+            upload()
+        self.assertEqual(uploads[0], uploads[1])
+        annotations = widget._float_bytes(
+            build_primitive_annotation_vertices([box, ring, ring], face_style=viewer._face_style)
+        )
+        self.assertIn(annotations, uploads[1])
+        viewer.deleteLater()
+
     def test_objects_follow_the_component_they_draw(self) -> None:
         """Selection, hover picking and envelopes follow ``SceneObject.component_id``."""
         from setuav_studio.ui.viewport.mesh import build_envelope_wire_vertices, hit_test_scene
@@ -877,8 +925,8 @@ class TestStudioViewport(unittest.TestCase):
 
         # Select the box
         viewer.set_selected_component("test.box")
-        hl = viewer._build_highlight_vertices()
-        self.assertEqual(len(hl), 12 * 2 * 6)  # 12 line edges * 2 endpoints * 6 floats
+        hl = b"".join(viewer._build_highlight_vertices())
+        self.assertEqual(len(hl) // 4, 12 * 2 * 6)  # 12 line edges * 2 endpoints * 6 floats
 
         # Deselect
         viewer.set_selected_component(None)

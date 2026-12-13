@@ -6,6 +6,87 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The main window draws its own Carbon title bar instead of the system frame:
+  the application icon, the menus, the centred window title and the minimize,
+  maximize and close buttons in one 40 px row. Drag the bar to move the
+  window, double-click it to maximize or restore, and drag an edge to resize.
+- Key/value property tables no longer show a **Property / Value** column
+  header; the section title names the table. Panel title bars are Carbon panel
+  headers.
+- Studio is drawn in IBM Carbon: a Qt style painting Carbon's controls,
+  tables and trees without style sheets, and the bundled IBM Plex fonts. Pick
+  one of Carbon's four themes -- White, Gray 10, Gray 90 or Gray 100 (the
+  default) -- under **View > Theme** or **Settings > Appearance**; the change
+  applies at once. The Native, Blender, GitHub, Monokai and Nord themes, the
+  Inter font and the `qt-themes` dependency are removed.
+- Panels follow Carbon's layers: the window shell (title bar, toolbar, status
+  bar, the gaps between panels) is the theme's background, every panel one
+  layer above it, and the fields on a panel one more. Section titles sit on
+  the panel without a band, and menus show no access-key underlines.
+- Panels are divided by a 1 px line on the panel surface instead of a dark
+  gap. Tabbed panels (3D Viewer and Result) show 32 px tabs on top in place
+  of their title bars; a panel standing alone keeps its title bar.
+- Section, page and chart titles name one thing, without "&": for example
+  winglet **Orientation** and **Scaling**, Settings **Validation** and
+  **Units**, the expression dialog's **Insert**, the explorer's **Formulas**,
+  and the **Battery Load**, **Thrust Balance** and **Throttle** charts. Bold
+  text uses Carbon's semibold weight, the weight bundled with Studio.
+- Filled buttons write their label and icon in `text-on-color` in every
+  theme, so they stay readable in the light themes.
+- Tool bars and the status bar share the panels' layer; the 3D Viewer's
+  background sits a step darker than the panels around it.
+- Dialogs are Carbon modals: a `layer-01` surface with Studio's own title bar
+  (title and close button; drag to move, drag an edge to resize) instead of the
+  system frame, and their OK, Cancel and Close buttons carry no icons.
+- Editor sections share one title, written as a Carbon data table title above
+  the section's tables; section titles and the component property tabs show no
+  icons.
+- Lifting surface airfoils are typed in as a NACA 4- or 5-digit code (`2412`
+  or `NACA 2412`), or loaded from a .dat coordinates file with **Load .dat…**.
+- The lifting surface **Sections** table lists only each section's **Span**
+  and **Chord**. The selected section is edited below it: its own planform
+  table, where two of Span, Tip Chord, Area, Taper Ratio and Aspect Ratio are
+  drivers (formulas included), its Sweep, Dihedral and Twist, and its tip
+  airfoil, plus the root airfoil on section 1.
+- The fuselage and pod **Sections** tables show **#**, **Profile**, **X**,
+  **Width** and **Height** columns, with the length unit in the headers,
+  instead of a combined size such as "94.7 × 98.6 mm". A point profile shows
+  "—" and profile names are capitalized ("Super Ellipse").
+- Fuselage and pod **Polygon** profiles are regular polygons of 3 to 12
+  **Sides** with a vertex or a flat edge up (**Orientation**), sized by linked
+  **Diameter**, **Edge Length**, **Width** and **Height**, and a **Corner
+  Radius**. The vertex table is gone; Studio builds the corner points the
+  engine receives. Polygons saved as corner points open as a regular polygon
+  with as many corners (3 to 12) and the same outer size, and the project is
+  marked modified.
+- The **Winglet** component is now a **Tip Cap**, whose **Shape** in General
+  is Round, Sharp, Raked or Winglet. Add it from a lifting surface's
+  right-click menu (**Add Tip Cap**); a surface without one ends flat. Projects
+  with a winglet or a wing tip cap setting open with a Tip Cap in its place and
+  are marked modified. Plugins can register such rewrites of older project
+  data with `StudioAPI.register_project_upgrader`.
+- The lifting surface **Planform** table has no header: each value's driver
+  check box sits before its name, drivers are edited in number cells and the
+  calculated values are read-only cells in the same column, so numbers and
+  units line up. Driver names are no longer bold, and **Mean Aerodyn Chord
+  (MAC)** reads **MAC**. Read-only number cells everywhere are drawn as
+  Carbon read-only fields.
+
+### Removed
+
+- The fuselage and pod 2D section inspector (**Inspect & Edit 2D Section...**).
+  Section profiles are edited in the editor's **Section Properties** table.
+- The lifting surface **Airfoil Selector & Manager** dialog, with its preset
+  library, NACA generator and **Apply to All Stations**, and the airfoil
+  presets' categories, which only that dialog used.
+- The lifting surface **Section Profiles** section; the selected section's
+  block holds its airfoils.
+- The lifting surface editor's **End Caps** and **Control Surfaces** sections.
+  The tip is shaped on the Tip Cap component and control surfaces are edited
+  and added from the Project Explorer.
+
 ## [0.2.1] - 2026-11-29
 
 ### Added

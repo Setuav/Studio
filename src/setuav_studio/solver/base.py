@@ -6,16 +6,18 @@ import math
 import uuid
 from abc import ABC, abstractmethod
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from setuav_studio.api.contributions import ParameterField
     from setuav_studio.project.document import ProjectDocument
     from setuav_studio.task.types import CancellationToken
 
-    from .results import SolverResult
+    from .results import SolverResult, SummaryItem
 
 
 class SolverStatus(StrEnum):
@@ -68,6 +70,27 @@ class AbstractSolver(ABC):
     """
 
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = []
+    # The analysis type as the user reads it, e.g. "Flight Performance".
+    LABEL: ClassVar[str] = ""
+    # Summary keys by the group the results summary shows them under, in order.
+    SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {}
+
+    @classmethod
+    def grouped_summary(cls, items: Iterable[SummaryItem]) -> dict[str, SummaryItem]:
+        """``items`` by key, each in its ``SUMMARY_GROUPS`` group and in that order.
+
+        An item no group names keeps its own group and comes after them.
+        """
+        group_of = {key: group for group, keys in cls.SUMMARY_GROUPS.items() for key in keys}
+        order = list(cls.SUMMARY_GROUPS)
+        grouped = [
+            replace(item, group=group_of[item.key]) if item.key in group_of else item
+            for item in items
+        ]
+        grouped.sort(
+            key=lambda item: order.index(item.group) if item.group in order else len(order)
+        )
+        return {item.key: item for item in grouped}
 
     @classmethod
     def default_parameters(cls) -> dict[str, Any]:

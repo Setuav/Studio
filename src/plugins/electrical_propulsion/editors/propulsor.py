@@ -7,8 +7,6 @@ from typing import Any
 
 from PySide6.QtWidgets import (
     QDialog,
-    QHBoxLayout,
-    QLabel,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -27,8 +25,8 @@ from plugins.electrical_propulsion.models.propulsor import (
 )
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.model.expression import set_expression
-from setuav_studio.ui.style.icons import set_label_icon
-from setuav_studio.ui.widget.button import set_button_role
+from setuav_studio.ui.widget.button import button_bar, set_button_role
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 MOTOR_SELECTION_KIND = "propulsor-motor"
@@ -95,26 +93,15 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
         layout = QVBoxLayout(section)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-        icon_label = QLabel()
-        set_label_icon(icon_label, icon_name)
-        icon_label.setFixedSize(14, 14)
-        header_layout.addWidget(icon_label)
-        header_layout.addWidget(QLabel(title))
-        header_layout.addStretch()
+        header = SectionTitle(title)
         layout.addWidget(header)
-        if on_catalog is not None:
-            button = QPushButton(f" Choose {title} from Catalog…", self)
-            set_button_role(button, "primary", "propulsion_component_database")
-            button.clicked.connect(on_catalog)
-            layout.addWidget(button)
         table = self._property_table(rows)
         layout.addWidget(table)
+        if on_catalog is not None:
+            button = QPushButton(f"Choose {title} from Catalog…", self)
+            set_button_role(button, "primary")
+            button.clicked.connect(on_catalog)
+            layout.addWidget(button_bar(button))
         self._content_layout.addWidget(section)
         return table
 
@@ -152,23 +139,30 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
 
 
 class PropulsorEditor(_PropulsorPage):
-    """Name and mass of a propulsor; its motor and propeller have pages of their own."""
+    """A propulsor's identity and assembly, whose mass sums up its motor and
+    propeller; those have pages of their own."""
 
     def __init__(self, api: StudioAPI, component: dict[str, Any]) -> None:
         super().__init__(api, component)
         self.general_table = self._create_section(
             "General",
-            "fa6s.circle-info",
+            "information",
             [
                 ("name", "Name"),
                 ("type", "Type"),
+            ],
+        )
+        self.general_table.cellChanged.connect(self._update_name)
+        self.assembly_table = self._create_section(
+            "Assembly",
+            "propulsion_propulsor",
+            [
                 ("symmetry", "Symmetry"),
                 ("mass", "Mass [Motor + Propeller]"),
                 ("motor", "Motor"),
                 ("propeller", "Propeller"),
             ],
         )
-        self.general_table.cellChanged.connect(self._update_name)
         self._finish()
 
     def _load(self) -> None:
@@ -187,14 +181,14 @@ class PropulsorEditor(_PropulsorPage):
                 else ("bilateral" if is_propulsor_mirrored(params) else "single")
             )
             self._set_property_combo(
-                self.general_table,
+                self.assembly_table,
                 "symmetry",
                 sym_val,
                 list(PROPULSOR_SYMMETRY_OPTIONS),
                 self._on_symmetry_changed,
             )
             self._set_property_spinbox(
-                self.general_table,
+                self.assembly_table,
                 "mass",
                 float(component["mass"]),
                 quantity="mass",
@@ -207,8 +201,8 @@ class PropulsorEditor(_PropulsorPage):
             propeller = (
                 str(params["propeller_catalog_id"]) if has_propeller(params) else "Not selected"
             )
-            self._set_property_value(self.general_table, "motor", motor, editable=False)
-            self._set_property_value(self.general_table, "propeller", propeller, editable=False)
+            self._set_property_value(self.assembly_table, "motor", motor, editable=False)
+            self._set_property_value(self.assembly_table, "propeller", propeller, editable=False)
         finally:
             self._loading = False
 

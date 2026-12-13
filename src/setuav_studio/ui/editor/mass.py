@@ -7,9 +7,7 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QHBoxLayout,
     QHeaderView,
-    QLabel,
     QScrollArea,
     QSizePolicy,
     QTableWidget,
@@ -19,7 +17,8 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api import StudioAPI, StudioEvents
 from setuav_studio.model.expression import get_expression, set_expression
-from setuav_studio.ui.style.icons import set_label_icon
+from setuav_studio.ui.style.theme import table_header_height, table_row_height
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
 from setuav_studio.ui.widget.table import ExpressionPropertyCell, PropertyTableMixin
 from setuav_studio.units import get_unit_manager
@@ -54,7 +53,6 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
             else None
         )
         self._loading = False
-        self._section_icons: list[tuple[QLabel, str]] = []
         # Subparts such as control surfaces carry their own mass; pure geometry
         # features (parameters_only) move and weigh with their parent component.
         mass_subpart_types = frozenset(
@@ -106,10 +104,6 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
             self._component = comp
             self._load_component(comp)
 
-    def update_theme_style(self) -> None:
-        for label, icon_name in self._section_icons:
-            set_label_icon(label, icon_name)
-
     def _create_section(self, title: str, icon_name: str) -> QVBoxLayout:
         section = QWidget()
         section.setSizePolicy(
@@ -120,27 +114,14 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget(section)
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        icon_label = QLabel(header)
-        set_label_icon(icon_label, icon_name)
-        icon_label.setFixedSize(14, 14)
-        self._section_icons.append((icon_label, icon_name))
-        header_layout.addWidget(icon_label)
-        header_layout.addWidget(QLabel(title, header))
-        header_layout.addStretch(1)
+        header = SectionTitle(title, section)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
         return layout
 
     def _create_mass_section(self, component_id: str) -> None:
-        layout = self._create_section("Mass", "fa6s.cubes-stacked")
+        layout = self._create_section("Mass", "scale")
         rows = [("component", "Component"), ("mass", "Mass")]
         if self._has_subparts:
             rows.append(("total_mass", "Total with Subparts"))
@@ -170,22 +151,22 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.mass_table)
 
     def _create_cg_section(self) -> None:
-        layout = self._create_section("Local Center of Gravity", "fa6s.crosshairs")
+        layout = self._create_section("Local Center of Gravity", "center--square")
         self.cg_table = QTableWidget(1, 3)
         self.cg_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
         self.cg_table.setVerticalHeaderLabels(["Position"])
-        self.cg_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.cg_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.cg_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.cg_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.cg_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.cg_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.cg_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.cg_table.horizontalHeader().setFixedHeight(23)
+        self.cg_table.horizontalHeader().setFixedHeight(table_header_height())
         self.cg_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        self.cg_table.verticalHeader().setDefaultSectionSize(23)
+        self.cg_table.verticalHeader().setDefaultSectionSize(table_row_height())
         self.cg_table.verticalHeader().setMinimumWidth(82)
         self.cg_table.setAlternatingRowColors(True)
-        self.cg_table.setFixedHeight(48)
+        self.cg_table.setFixedHeight(table_header_height() + table_row_height() + 2)
 
         self.cg_spins = {
             axis: set_table_spinbox(
@@ -209,7 +190,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.cg_table)
 
     def _create_inertia_section(self) -> None:
-        layout = self._create_section("Inertia Tensor", "fa6s.cube")
+        layout = self._create_section("Inertia Tensor", "cube")
         moment_keys = ("ixx", "iyy", "izz")
         product_keys = ("ixy", "ixz", "iyz")
         self.inertia_moments_table = self._inertia_row_table(
@@ -256,18 +237,18 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         table = QTableWidget(1, 3)
         table.setHorizontalHeaderLabels(headers)
         table.setVerticalHeaderLabels([row_label])
-        table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        table.horizontalHeader().setFixedHeight(23)
+        table.horizontalHeader().setFixedHeight(table_header_height())
         table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        table.verticalHeader().setDefaultSectionSize(23)
+        table.verticalHeader().setDefaultSectionSize(table_row_height())
         table.verticalHeader().setMinimumWidth(82)
         table.setAlternatingRowColors(True)
-        table.setFixedHeight(48)
+        table.setFixedHeight(table_header_height() + table_row_height() + 2)
         return table
 
     def _set_numeric_cell(

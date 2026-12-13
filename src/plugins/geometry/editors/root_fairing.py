@@ -8,7 +8,6 @@ from typing import Any
 
 from PySide6.QtWidgets import (
     QFrame,
-    QHBoxLayout,
     QLabel,
     QScrollArea,
     QSizePolicy,
@@ -20,7 +19,7 @@ from shiboken6 import isValid
 
 from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
 from setuav_studio.model.expression import set_expression
-from setuav_studio.ui.style.icons import set_label_icon
+from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
@@ -50,9 +49,10 @@ _DIRECTION_OPTIONS = (
     ("follow_dihedral", "Follow Dihedral"),
 )
 
+# The main choice of a root extension, shown in General.
 _MODE_FIELD = ParameterField(
     key="fairing_type",
-    label="Mode",
+    label="Shape",
     field_type=str,
     default="fairing",
     options=_FAIRING_TYPE_OPTIONS,
@@ -220,59 +220,47 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = QWidget()
-        header.setProperty("sectionHeader", True)
-        header.setFixedHeight(20)
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(5)
-
-        if icon_name:
-            icon_label = QLabel()
-            set_label_icon(icon_label, icon_name)
-            icon_label.setFixedSize(14, 14)
-            header_layout.addWidget(icon_label)
-
-        title_label = QLabel(title)
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
+        header = SectionTitle(title)
 
         layout.addWidget(header)
         self._content_layout.addWidget(section)
         return section, layout
 
     def _create_general_section(self) -> None:
-        _sec, layout = self._create_section("General", "fa6s.circle-info")
+        _sec, layout = self._create_section("General", "information")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
                 ("type", "Type"),
                 ("attach_to", "Lifting Surface"),
+                (_MODE_FIELD.key, _MODE_FIELD.label),
             ]
         )
         self.general_table.cellChanged.connect(self._update_general)
         layout.addWidget(self.general_table)
-
-    def _create_properties_sections(self) -> None:
-        _sec, layout = self._create_section("Root Extension", "geometry_add_root_fairing")
-        self.properties_table = self._property_table([("fairing_type", "Mode")])
-        layout.addWidget(self.properties_table)
         self.notice_label = QLabel("")
         self.notice_label.setWordWrap(True)
         self.notice_label.setVisible(False)
         layout.addWidget(self.notice_label)
 
-        self._le_section, le_layout = self._create_section("Leading Edge", "fa6s.bezier-curve")
+    def _create_properties_sections(self) -> None:
+        # The fields of the chosen shape: a straight extension's direction or a
+        # blend's span; a continuous extension has none.
+        self._transition_section, layout = self._create_section(
+            "Root Extension", "geometry_add_root_fairing"
+        )
+        self.properties_table = self._property_table([])
+        layout.addWidget(self.properties_table)
+
+        self._le_section, le_layout = self._create_section("Leading Edge", "math-curve")
         self.le_table = self._property_table([(f.key, f.label) for f in _EDGE_FIELDS])
         le_layout.addWidget(self.le_table)
 
-        self._te_section, te_layout = self._create_section("Trailing Edge", "fa6s.bezier-curve")
+        self._te_section, te_layout = self._create_section("Trailing Edge", "math-curve")
         self.te_table = self._property_table([(f.key, f.label) for f in _EDGE_FIELDS])
         te_layout.addWidget(self.te_table)
 
-        self._root_section, root_layout = self._create_section(
-            "Root Profile", "fa6s.arrows-left-right"
-        )
+        self._root_section, root_layout = self._create_section("Root Profile", "arrows--horizontal")
         self.root_table = self._property_table([(f.key, f.label) for f in _ROOT_PROFILE_FIELDS])
         root_layout.addWidget(self.root_table)
 
@@ -369,7 +357,7 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
             else (0.0, 0.0)
         )
 
-        transition_fields: list[ParameterField] = [_MODE_FIELD]
+        transition_fields: list[ParameterField] = []
         transition_view: dict[str, Any] = {"fairing_type": ftype}
 
         if ftype == "straight":
@@ -394,6 +382,7 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
                 transition_view["_expressions"] = {"blend_span": geom_exprs["blend_span"]}
 
         is_fairing = ftype == "fairing"
+        self._transition_section.setVisible(bool(transition_fields))
         self._le_section.setVisible(is_fairing)
         self._te_section.setVisible(is_fairing)
         self._root_section.setVisible(is_fairing)
@@ -407,6 +396,13 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         was_loading = self._loading
         self._loading = True
         try:
+            self._bind_single_parametric_field(
+                self.general_table,
+                _MODE_FIELD,
+                transition_view,
+                self._on_transition_changed,
+                self._api,
+            )
             self.bind_parametric_properties(
                 self.properties_table,
                 transition_view,

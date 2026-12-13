@@ -86,8 +86,9 @@ lines and overlays keep their own colors, for markers and other visual aids.
 
 An `icon` field accepts an icon name, a file path, or a `QIcon`. Names resolve
 in this order: icons registered by plugins, the core icons in
-`src/setuav_studio/assets/icons/`, then QtAwesome specifiers such as
-`fa6s.chart-line`.
+`src/setuav_studio/assets/icons/`, then the IBM Carbon icons in
+`src/setuav_studio/assets/icons/carbon/`, by their Carbon name such as
+`chart--line`. Carbon icons are drawn in the theme's text color.
 
 To ship icons, put one SVG per icon, named after the icon, in a folder of the
 plugin and register the folder:

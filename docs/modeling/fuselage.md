@@ -33,10 +33,14 @@ The last segment cannot be deleted.
 ## Sections
 
 Select a segment to list its sections. The **Sections** table shows each
-section's number, **Profile** type, **X** position, and **Size**.
+section's number, **Profile** type, **X** position, **Width** (along Y) and
+**Height** (along Z), with the length unit in the column headers. A circle's
+width and height are its diameter, a trapezoid's width is its wider edge and a
+polygon's are those of its vertices; a point shows **—**. A pod's **Sections**
+table has the same columns.
 
-The buttons under the table open the 2D inspector, add a section after the
-selected one, duplicate, move up, move down, and delete the selected section.
+The buttons under the table add a section after the selected one, duplicate,
+move up, move down, and delete the selected section.
 A new section is a 100 mm circle. It is placed halfway between its neighbours,
 or 100 mm behind the last section, or 100 mm in front of the first section. A
 segment keeps at least two sections. The selected section is highlighted in
@@ -76,12 +80,21 @@ size.
 | Triangle | Height | mm | Height along Z. Default 100. |
 | Triangle | Orientation | — | **Up** puts the apex at the top, **Down** at the bottom. |
 | Triangle | Corner radius | mm | Radius of the three corners. Default 0. |
-| Polygon | Vertices | — | Number of vertices. Edit them in the vertex table. |
+| Polygon | Sides | — | Number of sides of the regular polygon, 3 to 12. Default 6. |
+| Polygon | Orientation | — | **Vertex Up** puts a corner at the top, **Flat Up** an edge. Default Flat Up. |
+| Polygon | Diameter | mm | Diameter of the circle through the corners of the regular polygon with this width. Default 100. |
+| Polygon | Edge Length | mm | Edge length of the regular polygon with this width. |
+| Polygon | Width, Height | mm | Outer size along Y and Z. Default 100 × 86.6. |
+| Polygon | Corner radius | mm | Radius of every corner. Default 0. |
 
-A polygon profile has a vertex table with **Y**, **Z**, and **Radius** (all in
-mm) for each vertex. Radius rounds that corner. A polygon needs at least three
-vertices; the default is a triangle with vertices at (−50, −50), (50, −50), and
-(0, 50).
+A polygon profile is a regular polygon centred on its outer size. Typing a
+**Diameter** or **Edge Length** makes it regular and sets **Width** and
+**Height**; Diameter and Edge Length take a number only. Typing **Width** or **Height**
+stretches the polygon along that axis, and both take formulas. Changing
+**Sides** or **Orientation** keeps the diameter and the stretch. Studio builds
+the corner points from these values. Projects saved with polygons given by
+their corner points open with a regular polygon of the same number of corners
+(3 to 12) and the same outer size; save them to keep it.
 
 Dimensions must not be negative. Each corner radius is limited so that it fits
 on the edges next to it.
@@ -91,21 +104,6 @@ edge with a rolling-ball fillet. When an end section uses the **Point** profile
 on a **Smooth** loft, **End Condition** switches between **Free (Sharp)** (conical
 tip) and **Point Tangent (Dome)** (G1 tangent to the transverse plane for a
 rounded nose or tail dome), with **Tangent Weight** controlling fullness.
-
-## 2D section inspector
-
-Click **Inspect & Edit 2D Section...**, or double-click a section, to open the
-**Fuselage Section Inspector**. Use **Segment** and the arrow buttons to move
-between sections. The inspector edits the same **Profile Definition** and
-**Section Transform** values as the panel. For a polygon, drag a vertex on the
-canvas to move it, or click an edge to insert a vertex.
-
-**Section Properties & Engineering Metrics** shows the area, perimeter, width
-and height, aspect ratio (W/H), centroid, and hydraulic diameter of the
-section. **Display Options** shows the previous and next sections as ghosts,
-dimension annotations, the centroid, the grid, and the 128 sample points.
-Click **Apply** to keep your changes, **Save & Close** to keep them and close,
-or **Cancel** to discard the changes made since the last **Apply**.
 
 Every fuselage profile is sampled with 128 points around its outline.
 

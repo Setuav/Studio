@@ -8,9 +8,8 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QRegularExpression, Qt, Signal
-from PySide6.QtGui import QColor, QRegularExpressionValidator
+from PySide6.QtGui import QColor, QRegularExpressionValidator, QResizeEvent
 from PySide6.QtWidgets import (
-    QColorDialog,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -18,6 +17,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.style.theme import set_text_style
+from setuav_studio.ui.widget.button import set_swatch_button
+from setuav_studio.ui.widget.color_popup import pick_color
 from setuav_studio.ui.widget.table import FocusAwareLineEdit
 
 
@@ -137,7 +139,6 @@ class ColorPickerWidget(QWidget):
         layout.setSpacing(3)
 
         self.swatch_button = QPushButton(self)
-        self.swatch_button.setFixedSize(22, 18)
         self.swatch_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.swatch_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.swatch_button.clicked.connect(self._open_color_dialog)
@@ -145,9 +146,7 @@ class ColorPickerWidget(QWidget):
 
         self.prefix_label = QLabel("#", self)
         self.prefix_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.prefix_label.setStyleSheet(
-            "color: #888888; font-weight: bold; font-family: monospace; font-size: 13px;"
-        )
+        set_text_style(self.prefix_label, color="text-helper", bold=True, mono=True)
         layout.addWidget(self.prefix_label)
 
         self.line_edit = FocusAwareLineEdit(self, enable_autocomplete=False)
@@ -166,14 +165,10 @@ class ColorPickerWidget(QWidget):
         self._update_display(notify=False)
 
     def _open_color_dialog(self) -> None:
-        """Open the native QColorDialog to pick a color visually or via sliders."""
-        title = f"Select Color — {self._label}" if self._label else "Select Color"
-        dlg = QColorDialog(self._current_color, self.window())
-        dlg.setWindowTitle(title)
-        if dlg.exec():
-            selected = dlg.selectedColor()
-            if selected.isValid():
-                self.set_color(selected, notify=True)
+        """Open the color popup under the swatch."""
+        selected = pick_color(self._current_color, self.swatch_button, self._label)
+        if selected is not None:
+            self.set_color(selected, notify=True)
 
     def _commit_text(self) -> None:
         """Parse the input in the line edit and update color state."""
@@ -197,13 +192,13 @@ class ColorPickerWidget(QWidget):
         if parsed is not None and len(clean) in (3, 6):
             self._apply_swatch_style(parsed)
 
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        # The swatch is a square as tall as the cell.
+        self.swatch_button.setFixedSize(self.height(), self.height())
+
     def _apply_swatch_style(self, color: QColor) -> None:
-        r, g, b = color.red(), color.green(), color.blue()
-        self.swatch_button.setStyleSheet(
-            f"QPushButton {{ background-color: rgb({r}, {g}, {b}); "
-            f"border: 1px solid #555; border-radius: 3px; }} "
-            f"QPushButton:hover {{ border: 1px solid #aaa; }}"
-        )
+        set_swatch_button(self.swatch_button, color.name())
 
     def _update_display(self, notify: bool = False) -> None:
         self._apply_swatch_style(self._current_color)

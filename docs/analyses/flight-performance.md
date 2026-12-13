@@ -237,11 +237,11 @@ airspeeds that are not feasible are shaded.
 | Plot | Series | Shown |
 |---|---|---|
 | Power | Required (W); Available (W) | Always; Available only with a powertrain |
-| Drag & Thrust | Drag (N); Thrust Available (N) | Always; Thrust Available only with a powertrain |
+| Thrust Balance | Drag (N); Thrust Available (N) | Always; Thrust Available only with a powertrain |
 | Rate of Climb | Rate of Climb (m/s) | With a powertrain |
 | Endurance | Endurance (min) | With a powertrain |
 | Range | Range (km) | With a powertrain |
-| Current & Throttle | Current (A) on the left axis; Throttle (%) dashed on the right axis | With a powertrain |
+| Throttle | Current (A) on the left axis; Throttle (%) dashed on the right axis | With a powertrain |
 
 ### Summary
 
