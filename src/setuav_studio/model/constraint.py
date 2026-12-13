@@ -104,23 +104,18 @@ def _is_constant_node(node: ast.AST) -> bool:
     return isinstance(node, ast.UnaryOp) and isinstance(node.operand, ast.Constant)
 
 
-def _is_simple_ref(node: ast.AST) -> bool:
-    if isinstance(node, ast.Name):
-        return True
-    return isinstance(node, ast.Attribute) and _is_simple_ref(node.value)
+def _is_scalar_value(value: Any) -> bool:
+    return isinstance(value, bool) or _is_numeric(value)
 
 
 def _format_symbol_assignments(
     resolved_values: dict[str, Any],
     to_display: Callable[[str], str],
-    *,
-    exclude: set[str] | None = None,
 ) -> str:
-    skip = exclude or set()
     parts = [
         f"{to_display(sym)} = {_fmt_number(val)}"
         for sym, val in resolved_values.items()
-        if sym not in skip
+        if _is_scalar_value(val)
     ]
     return ", ".join(parts)
 
@@ -173,8 +168,7 @@ def _build_constraint_detail(
     passed: bool,
     to_display: Callable[[str], str],
 ) -> str:
-    """Build a human-readable explanation showing current evaluated values and margin/excess."""
-    verb = "satisfies" if passed else "expected"
+    """Build a concise explanation showing evaluated values and margin/excess."""
     try:
         tree = ast.parse(expr, mode="eval").body
     except SyntaxError:
@@ -188,11 +182,8 @@ def _build_constraint_detail(
             rhs_node = tree.comparators[0]
             lhs_ok, lhs_val = _eval_node(lhs_node, evaluator, eval_ctx)
             rhs_ok, rhs_val = _eval_node(rhs_node, evaluator, eval_ctx)
-            if lhs_ok and rhs_ok:
-                lhs_src = to_display(ast.unparse(lhs_node))
-                rhs_src = to_display(ast.unparse(rhs_node))
+            if lhs_ok and rhs_ok and _is_scalar_value(lhs_val) and _is_scalar_value(rhs_val):
                 if _is_constant_node(lhs_node) and not _is_constant_node(rhs_node):
-                    # Flip e.g. `1000 > total_mass` into `total_mass = 1245.3, expected < 1000`
                     flip = {
                         ast.Lt: ast.Gt,
                         ast.LtE: ast.GtE,
@@ -203,40 +194,30 @@ def _build_constraint_detail(
                     }
                     op_type = flip[op_type]
                     op_str = _CMP_SYMBOLS[op_type]
-                    lhs_node, rhs_node = rhs_node, lhs_node
                     lhs_val, rhs_val = rhs_val, lhs_val
-                    lhs_src, rhs_src = rhs_src, lhs_src
 
-                lhs_desc = f"{lhs_src} = {_fmt_number(lhs_val)}"
-                if not _is_simple_ref(lhs_node):
-                    lhs_syms = evaluator.extract_symbols(ast.unparse(lhs_node))
-                    sym_str = ", ".join(
-                        f"{to_display(s)} = {_fmt_number(eval_ctx[s])}"
-                        for s in lhs_syms
-                        if s in eval_ctx
-                    )
-                    if sym_str:
-                        lhs_desc = f"{lhs_desc} ({sym_str})"
-
-                rhs_desc = (
-                    _fmt_number(rhs_val)
-                    if _is_constant_node(rhs_node)
-                    else f"{rhs_src} ({_fmt_number(rhs_val)})"
-                )
+                lhs_text = _fmt_number(lhs_val)
+                rhs_text = _fmt_number(rhs_val)
                 note = ""
                 if _is_numeric(lhs_val) and _is_numeric(rhs_val):
                     note = _comparison_delta_note(
                         op_type, float(lhs_val), float(rhs_val), passed=passed
                     )
                 suffix = f" ({note})" if note else ""
-                return f"{lhs_desc}, {verb} {op_str} {rhs_desc}{suffix}"
+                if passed:
+                    return f"{lhs_text} {op_str} {rhs_text}{suffix}"
+                return f"{lhs_text}, expected {op_str} {rhs_text}{suffix}"
 
     if isinstance(tree, ast.Compare) and len(tree.ops) > 1:
-        sym_str = _format_symbol_assignments(resolved_values, to_display)
-        disp_expr = to_display(expr)
-        if sym_str:
-            return f"{sym_str}, {verb} {disp_expr}"
-        return f"{'Satisfies' if passed else 'Expected'} {disp_expr}"
+        nodes = [tree.left, *tree.comparators]
+        evals = [_eval_node(n, evaluator, eval_ctx) for n in nodes]
+        if all(ok and _is_scalar_value(v) for ok, v in evals):
+            ops = [_CMP_SYMBOLS.get(type(op), "?") for op in tree.ops]
+            parts = [_fmt_number(evals[0][1])]
+            for op_sym, (_ok, v) in zip(ops, evals[1:], strict=True):
+                parts.append(f"{op_sym} {_fmt_number(v)}")
+            chain = " ".join(parts)
+            return chain if passed else f"Failed: {chain}"
 
     sym_str = _format_symbol_assignments(resolved_values, to_display)
     state = "Condition is true" if passed else "Condition is false"
