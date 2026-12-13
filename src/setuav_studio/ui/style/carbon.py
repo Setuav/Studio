@@ -56,6 +56,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QProxyStyle,
     QScrollBar,
+    QSlider,
     QStyle,
     QStyleOption,
     QStyleOptionButton,
@@ -111,6 +112,11 @@ CHECKBOX_SIZE = 16
 RADIO_SIZE = 18
 ACTIVE_BAR_WIDTH = 4
 SCROLL_BAR_EXTENT = SPACING["spacing-04"]
+# Carbon's slider (@carbon/styles components/slider): a 2 px track and a 14 px
+# thumb that grows to 20 px while hovered, focused or dragged.
+SLIDER_TRACK = 2
+SLIDER_THUMB = 14
+SLIDER_THUMB_ACTIVE = 20
 
 _PLEX_FILES = (
     "IBMPlexSans-Light.ttf",
@@ -553,7 +559,7 @@ class CarbonStyle(QProxyStyle):
                 target.setShowGrid(False)
         elif isinstance(
             target,
-            (QAbstractButton, QComboBox, QAbstractSpinBox, QLineEdit, QScrollBar, QTabBar),
+            (QAbstractButton, QComboBox, QAbstractSpinBox, QLineEdit, QScrollBar, QSlider, QTabBar),
         ):
             target.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         if _is_number_cell(target):
@@ -595,6 +601,10 @@ class CarbonStyle(QProxyStyle):
             QStyle.PixelMetric.PM_MenuBarItemSpacing: 0,
             QStyle.PixelMetric.PM_SmallIconSize: ICON_SIZE,
             QStyle.PixelMetric.PM_TabBarTabHSpace: 2 * PADDING,
+            QStyle.PixelMetric.PM_SliderThickness: SLIDER_THUMB_ACTIVE,
+            QStyle.PixelMetric.PM_SliderControlThickness: SLIDER_THUMB_ACTIVE,
+            QStyle.PixelMetric.PM_SliderLength: SLIDER_THUMB_ACTIVE,
+            QStyle.PixelMetric.PM_SliderTickmarkOffset: 0,
         }
         if metric in metrics:
             return metrics[metric]
@@ -732,7 +742,41 @@ class CarbonStyle(QProxyStyle):
                 return rect
         if control == complex_.CC_ScrollBar and isinstance(option, QStyleOptionSlider):
             return self._scroll_bar_rect(option, sub_control)
+        if control == complex_.CC_Slider and isinstance(option, QStyleOptionSlider):
+            return self._slider_rect(option, sub_control)
         return super().subControlRect(control, option, sub_control, widget)  # type: ignore[arg-type]
+
+    @staticmethod
+    def _slider_rect(option: QStyleOptionSlider, sub: QStyle.SubControl) -> QRect:
+        """The groove fills the slider; the handle is the active thumb's square,
+        its centre running from one end of the track to the other."""
+        rect = option.rect
+        horizontal = option.orientation == Qt.Orientation.Horizontal
+        length = rect.width() if horizontal else rect.height()
+        position = QStyle.sliderPositionFromValue(
+            option.minimum,
+            option.maximum,
+            option.sliderPosition,
+            max(0, length - SLIDER_THUMB_ACTIVE),
+            option.upsideDown,
+        )
+        if sub == QStyle.SubControl.SC_SliderHandle:
+            if horizontal:
+                return QRect(
+                    rect.left() + position,
+                    rect.center().y() - SLIDER_THUMB_ACTIVE // 2 + 1,
+                    SLIDER_THUMB_ACTIVE,
+                    SLIDER_THUMB_ACTIVE,
+                )
+            return QRect(
+                rect.center().x() - SLIDER_THUMB_ACTIVE // 2 + 1,
+                rect.top() + position,
+                SLIDER_THUMB_ACTIVE,
+                SLIDER_THUMB_ACTIVE,
+            )
+        if sub == QStyle.SubControl.SC_SliderGroove:
+            return rect
+        return QRect()
 
     def _scroll_bar_rect(self, option: QStyleOptionSlider, sub: QStyle.SubControl) -> QRect:
         """Scroll bars without step buttons: the slider runs the whole groove."""
@@ -929,7 +973,76 @@ class CarbonStyle(QProxyStyle):
         if control == complex_.CC_ScrollBar and isinstance(option, QStyleOptionSlider):
             self._draw_scroll_bar(painter, option, widget)
             return
+        if control == complex_.CC_Slider and isinstance(option, QStyleOptionSlider):
+            self._draw_slider(painter, option, widget)
+            return
         super().drawComplexControl(control, option, painter, widget)
+
+    def _draw_slider(
+        self, painter: QPainter, option: QStyleOptionSlider, widget: QWidget | None
+    ) -> None:
+        """Carbon's slider: a 2 px ``border-subtle`` track, filled up to the thumb
+        in ``layer-selected-inverse`` (``border-interactive`` while focused), and
+        a round thumb of 14 px that grows to 20 px while hovered, focused or
+        dragged. Focused, the thumb turns ``interactive`` with a ``layer`` ring
+        inside; dragged, it keeps its color inside a 2 px ``interactive`` ring."""
+        state = QStyle.StateFlag
+        enabled = bool(option.state & state.State_Enabled)
+        focused = enabled and bool(option.state & state.State_HasFocus)
+        on_handle = bool(option.activeSubControls & QStyle.SubControl.SC_SliderHandle)
+        hovered = enabled and on_handle and bool(option.state & state.State_MouseOver)
+        dragged = enabled and on_handle and bool(option.state & state.State_Sunken)
+        handle = QRectF(self._slider_rect(option, QStyle.SubControl.SC_SliderHandle)).center()
+        rect = QRectF(option.rect)
+        horizontal = option.orientation == Qt.Orientation.Horizontal
+        half = SLIDER_THUMB_ACTIVE / 2
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        if horizontal:
+            start = QPointF(rect.left() + half, handle.y())
+            end = QPointF(rect.right() + 1 - half, handle.y())
+        else:
+            start = QPointF(handle.x(), rect.top() + half)
+            end = QPointF(handle.x(), rect.bottom() + 1 - half)
+        if option.upsideDown:
+            start, end = end, start
+
+        def track(a: QPointF, b: QPointF, fill: QColor) -> None:
+            painter.setBrush(fill)
+            if horizontal:
+                left, right = sorted((a.x(), b.x()))
+                painter.drawRect(QRectF(left, a.y() - SLIDER_TRACK / 2, right - left, SLIDER_TRACK))
+            else:
+                top, bottom = sorted((a.y(), b.y()))
+                painter.drawRect(QRectF(a.x() - SLIDER_TRACK / 2, top, SLIDER_TRACK, bottom - top))
+
+        disabled = color("border-disabled")
+        track(start, end, color("border-subtle-01") if enabled else disabled)
+        fill = color("border-interactive" if focused else "layer-selected-inverse")
+        track(start, handle, fill if enabled else disabled)
+
+        diameter = SLIDER_THUMB_ACTIVE if (hovered or dragged or focused) else SLIDER_THUMB
+        thumb = QRectF(0, 0, diameter, diameter)
+        thumb.moveCenter(handle)
+        if not enabled:
+            painter.setBrush(disabled)
+            painter.drawEllipse(thumb)
+        elif focused:
+            painter.setBrush(color("interactive"))
+            painter.drawEllipse(thumb)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(color("layer-01" if _on_layer(widget) else "background"), 1))
+            painter.drawEllipse(thumb.adjusted(2.5, 2.5, -2.5, -2.5))
+        else:
+            painter.setBrush(color("layer-selected-inverse"))
+            painter.drawEllipse(thumb)
+            if dragged:
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(color("interactive"), 2))
+                painter.drawEllipse(thumb.adjusted(1, 1, -1, -1))
+        painter.restore()
 
     # Pieces -------------------------------------------------------------------
 
