@@ -2030,7 +2030,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         round_max_z = max(pt[2] for sec in rounded_cap.sections for pt in sec.points)
         sharp_max_z = max(pt[2] for sec in sharp_cap.sections for pt in sec.points)
         self.assertGreater(round_max_z, base_max_z + 0.2)
-        self.assertGreater(sharp_max_z, base_max_z + 3.0)
+        self.assertGreater(sharp_max_z, base_max_z + 2.5)
+        sharp_xs = [pt[0] for sec in sharp_cap.sections for pt in sec.points]
+        self.assertLessEqual(max(sharp_xs), max(base_xs) + 1.0)
 
     def test_tip_cap_editor_refreshes_on_undo_redo(self) -> None:
         from plugins.geometry.editors.tip_cap import TipCapEditor

@@ -668,9 +668,11 @@ def build_winglet_tip_cap_loft(
     )
     upper_b, lower_b = split_airfoil_upper_lower(coords)
 
-    le_s_root, le_s_tip, _te_s_root, _te_s_tip = winglet_sweep_angles(
+    le_s_root, le_s_tip, _te_s_root, te_s_tip = winglet_sweep_angles(
         winglet, incoming_le_sweep_deg, incoming_te_sweep_deg
     )
+    le_slope_top = math.tan(math.radians(le_s_tip))
+    te_slope_top = math.tan(math.radians(te_s_tip))
     c1 = tip_chord * winglet.tip_chord_scale
     if c1 <= 1e-3:
         return None
@@ -728,6 +730,9 @@ def build_winglet_tip_cap_loft(
 
     half_thick = max_h * c1 * t_scale
     cap_len = winglet.tip_cap_length if winglet.tip_cap_length > 1e-3 else max(1.0, half_thick)
+    if le_slope_top - te_slope_top > 1e-4:
+        ds_apex = c1 / (le_slope_top - te_slope_top)
+        cap_len = min(cap_len, 0.85 * ds_apex)
 
     num_theta = 17 if winglet.tip_cap == "round" else 3
     cap_sections: list[Section] = []
@@ -743,7 +748,8 @@ def build_winglet_tip_cap_loft(
             h = 0.5 * (z_u - z_l)
             h_ratio = h / max_h
             ds_cap = cap_len * h_ratio * cos_t
-            x_local = x_le_tip + x_rel * c1
+            sweep_slope = le_slope_top + (te_slope_top - le_slope_top) * x_rel
+            x_local = x_le_tip + x_rel * c1 + ds_cap * sweep_slope
             z_local = (z_c + h * sin_t) * c1 * t_scale
             dx_p = x_local - x_pivot
             x_toe = dx_p * cos_toe - z_local * sin_toe + x_pivot
