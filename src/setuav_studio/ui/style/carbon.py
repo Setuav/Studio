@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 import re
+from enum import Enum
 from functools import cache
 from importlib import resources
 from typing import TypeGuard
@@ -86,14 +87,9 @@ _current_theme = DEFAULT_THEME
 
 SANS_FAMILY = "IBM Plex Sans"
 MONO_FAMILY = "IBM Plex Mono"
-# body-compact-01 is 14 px and label-01 12 px; at 96 dpi a point is 4/3 px.
-BODY_POINT_SIZE = 10.5
-LABEL_POINT_SIZE = 9.0
 
 CONTROL_HEIGHT = SIZES["sm"]
 ROW_HEIGHT = SIZES["xs"]
-# heading-compact-02: 16 px.
-TITLE_POINT_SIZE = 12.0
 # Studio's text sizes by id, with their display names and body-compact-01 in
 # px; the other text sizes keep their ratio to the body. Large text still
 # fits Carbon's 24 px rows.
@@ -225,11 +221,40 @@ def scaled_point_size(point_size: float) -> float:
     return point_size * FONT_SIZES[_font_size][1] / FONT_SIZES[DEFAULT_FONT_SIZE][1]
 
 
-def application_font(base: QFont) -> QFont:
-    """``base`` in IBM Plex Sans at Carbon's body-compact-01 size."""
-    font = QFont(base)
-    font.setFamily(load_fonts())
-    font.setPointSizeF(scaled_point_size(BODY_POINT_SIZE))
+class TextRole(Enum):
+    """Studio's kinds of text, each one of Carbon's type tokens. Every text in
+    Studio takes one; :func:`text_font` gives its font."""
+
+    PAGE_TITLE = "heading-03"  # Settings page and About titles
+    SECTION_TITLE = "heading-compact-02"  # editor sections and panel groups
+    HEADING = "heading-compact-01"  # panel, dialog and table titles; emphasis
+    BODY = "body-compact-01"  # everything else
+    LABEL = "label-01"  # hints, notes, units, chart axes
+    CODE = "code-02"  # formulas and other code
+
+
+# Each role's size in points at the default text size (at 96 dpi a point is
+# 4/3 px), its weight and whether it is set in IBM Plex Mono.
+_TEXT_ROLES: dict[TextRole, tuple[float, QFont.Weight, bool]] = {
+    TextRole.PAGE_TITLE: (15.0, QFont.Weight.Normal, False),  # 20 px
+    TextRole.SECTION_TITLE: (12.0, QFont.Weight.DemiBold, False),  # 16 px
+    TextRole.HEADING: (10.5, QFont.Weight.DemiBold, False),  # 14 px
+    TextRole.BODY: (10.5, QFont.Weight.Normal, False),  # 14 px
+    TextRole.LABEL: (9.0, QFont.Weight.Normal, False),  # 12 px
+    TextRole.CODE: (10.5, QFont.Weight.Normal, True),  # 14 px
+}
+
+
+def text_font(role: TextRole) -> QFont:
+    """The font of ``role`` at the text size in effect: IBM Plex Sans, or IBM
+    Plex Mono for code, upright, at the role's size and weight."""
+    point_size, weight, mono = _TEXT_ROLES[role]
+    font = QFont(QApplication.font())
+    sans = load_fonts()
+    font.setFamily(MONO_FAMILY if mono else sans)
+    font.setPointSizeF(scaled_point_size(point_size))
+    font.setWeight(weight)
+    font.setItalic(False)
     return font
 
 
@@ -296,30 +321,11 @@ def menu_palette(base: QPalette) -> QPalette:
     return result
 
 
-def panel_title_font(base: QFont) -> QFont:
-    """The font of a panel or dialog title: Carbon's heading-compact-01."""
-    return _semibold(base)
-
-
-def section_title_font(base: QFont) -> QFont:
-    """The font of a section title: Carbon's heading-compact-02."""
-    font = QFont(base)
-    font.setPointSizeF(scaled_point_size(TITLE_POINT_SIZE))
-    font.setWeight(QFont.Weight.DemiBold)
-    return font
-
-
 def _header_arrow_room(option: QStyleOptionHeader) -> int:
     """Room a header section keeps at its right end for the sort arrow."""
     if option.sortIndicator == QStyleOptionHeader.SortIndicator.None_:
         return 0
     return ICON_SIZE + GAP
-
-
-def _semibold(font: QFont) -> QFont:
-    result = QFont(font)
-    result.setWeight(QFont.Weight.DemiBold)
-    return result
 
 
 def _in_item_view(widget: QWidget | None) -> bool:
@@ -611,7 +617,7 @@ class CarbonStyle(QProxyStyle):
             return metrics[metric]
         if metric == QStyle.PixelMetric.PM_DockWidgetTitleMargin:
             # Panel title bars take Carbon's "sm" height.
-            font = _semibold(widget.font() if widget is not None else QApplication.font())
+            font = text_font(TextRole.HEADING)
             return max(0, (CONTROL_HEIGHT - QFontMetrics(font).height()) // 2)
         if metric == QStyle.PixelMetric.PM_DockWidgetTitleBarButtonMargin:
             return GAP
@@ -662,7 +668,7 @@ class CarbonStyle(QProxyStyle):
             # Wide enough for the label with Carbon's 16 px cell padding.
             base = widget.font() if widget is not None else QApplication.font()
             horizontal = option.orientation == Qt.Orientation.Horizontal
-            metrics = QFontMetricsF(_semibold(base) if horizontal else base)
+            metrics = QFontMetricsF(text_font(TextRole.HEADING) if horizontal else base)
             # Round the label up, or a label a fraction of a pixel wider gets elided.
             width = math.ceil(metrics.horizontalAdvance(option.text)) + 1 + 2 * PADDING
             if horizontal:
@@ -682,10 +688,9 @@ class CarbonStyle(QProxyStyle):
             if isinstance(option, QStyleOptionTab):
                 # The selected tab's label is semibold: every tab is wide enough for it,
                 # so a label is never clipped and tabs keep their width when selected.
-                base = widget.font() if widget is not None else QApplication.font()
-                extra = QFontMetricsF(_semibold(base)).horizontalAdvance(
+                extra = QFontMetricsF(text_font(TextRole.HEADING)).horizontalAdvance(
                     option.text
-                ) - QFontMetricsF(base).horizontalAdvance(option.text)
+                ) - QFontMetricsF(text_font(TextRole.BODY)).horizontalAdvance(option.text)
                 result = QSize(result.width() + math.ceil(extra), result.height())
             if isinstance(widget, QTabBar) and isinstance(widget.parent(), QMainWindow):
                 # Tabbed panels: the tabs stand in for the panel title bar.
@@ -1323,7 +1328,7 @@ class CarbonStyle(QProxyStyle):
         painter.save()
         painter.fillRect(bar, color("layer-01"))
         painter.fillRect(QRect(bar.left(), bar.bottom(), bar.width(), 1), color("border-subtle-01"))
-        painter.setFont(_semibold(dock.font()))
+        painter.setFont(text_font(TextRole.HEADING))
         painter.setPen(color("text-primary"))
         text_rect = QRect(PADDING, rect.top(), rect.right() - PADDING, rect.height())
         text = painter.fontMetrics().elidedText(
@@ -1410,8 +1415,7 @@ class CarbonStyle(QProxyStyle):
         16 px padding."""
         rect = option.rect.adjusted(PADDING, 0, -PADDING, 0)
         painter.save()
-        font = _semibold(widget.font() if widget is not None else painter.font())
-        painter.setFont(font)
+        painter.setFont(text_font(TextRole.HEADING))
         painter.setPen(color("text-primary"))
         if not option.icon.isNull():
             icon_rect = QRect(rect.left(), rect.center().y() - ICON_SIZE // 2, ICON_SIZE, ICON_SIZE)
@@ -1475,8 +1479,7 @@ class CarbonStyle(QProxyStyle):
         tab_option.palette.setColor(QPalette.ColorRole.WindowText, text)
         tab_option.palette.setColor(QPalette.ColorRole.ButtonText, text)
         painter.save()
-        if selected:
-            painter.setFont(_semibold(painter.font()))
+        painter.setFont(text_font(TextRole.HEADING if selected else TextRole.BODY))
         if not tab_option.text and not tab_option.icon.isNull() and not (selected or hovered):
             painter.setOpacity(0.65)
         super().drawControl(QStyle.ControlElement.CE_TabBarTabLabel, tab_option, painter, widget)
@@ -1506,18 +1509,16 @@ class CarbonStyle(QProxyStyle):
 
 
 __all__ = [
-    "BODY_POINT_SIZE",
     "CONTROL_HEIGHT",
     "DEFAULT_FONT_SIZE",
     "FONT_SIZES",
-    "LABEL_POINT_SIZE",
     "MONO_FAMILY",
     "ROW_HEIGHT",
     "SANS_FAMILY",
     "TITLE_PADDING_BOTTOM",
     "TITLE_PADDING_TOP",
     "CarbonStyle",
-    "application_font",
+    "TextRole",
     "color",
     "font_size",
     "item_view_palette",
@@ -1525,6 +1526,6 @@ __all__ = [
     "menu_palette",
     "palette",
     "scaled_point_size",
-    "section_title_font",
     "set_font_size",
+    "text_font",
 ]

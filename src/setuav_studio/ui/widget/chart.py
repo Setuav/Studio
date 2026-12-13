@@ -12,22 +12,14 @@ from PySide6.QtCharts import (
     QValueAxis,
 )
 from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QBrush, QColor, QPainter, QPen
 from PySide6.QtWidgets import (
-    QApplication,
+    QFrame,
     QVBoxLayout,
     QWidget,
 )
 
-from setuav_studio.ui.style.carbon import LABEL_POINT_SIZE, scaled_point_size
-
-
-def _chart_font(point_size: float, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
-    """The application font at ``point_size``, scaled to the text size in effect."""
-    font = QFont(QApplication.font())
-    font.setPointSizeF(scaled_point_size(point_size))
-    font.setWeight(weight)
-    return font
+from setuav_studio.ui.style.carbon import TextRole, text_font
 
 
 class StudioChartWidget(QWidget):
@@ -47,23 +39,25 @@ class StudioChartWidget(QWidget):
         self._mouse_interaction = mouse_interaction
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(2, 2, 2, 2)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
         self.chart = QChart()
         if title:
             self.chart.setTitle(title)
-        self.chart.setTitleFont(_chart_font(LABEL_POINT_SIZE, QFont.Weight.DemiBold))
+        self.chart.setTitleFont(text_font(TextRole.HEADING))
+        self.chart.setBackgroundRoundness(0)
         self.chart.setPlotAreaBackgroundVisible(True)
         self.chart.legend().setVisible(legend_visible)
         self.chart.legend().setAlignment(legend_alignment)
-        self.chart.legend().setFont(_chart_font(8))
+        self.chart.legend().setFont(text_font(TextRole.LABEL))
         if not animated:
             self.chart.setAnimationOptions(QChart.AnimationOption.NoAnimation)
         self.chart.layout().setContentsMargins(0, 0, 0, 0)
         self.chart.setMargins(QChart.margins(self.chart))
 
         self.view = QChartView(self.chart)
+        self.view.setFrameShape(QFrame.Shape.NoFrame)
         self.view.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self._mouse_interaction:
             self.view.setRubberBand(QChartView.RubberBand.RectangleRubberBand)
@@ -106,11 +100,10 @@ class StudioChartWidget(QWidget):
         bg_col = QColor(tok["surface"])
         plot_bg_col = QColor(tok["plot"])
         grid_col = QColor(tok["grid"])
-        border_col = QColor(tok["border"])
 
         self.chart.setTitleBrush(text_col)
         self.chart.setBackgroundBrush(bg_col)
-        self.chart.setBackgroundPen(QPen(border_col))
+        self.chart.setBackgroundPen(Qt.PenStyle.NoPen)
         self.chart.setPlotAreaBackgroundBrush(plot_bg_col)
         self.chart.setDropShadowEnabled(False)
 
@@ -148,7 +141,6 @@ class StudioChartWidget(QWidget):
         self,
         title: str = "",
         show_grid: bool = True,
-        font_size: float = 8,
     ) -> QValueAxis:
         """Create and return a styled QValueAxis."""
         grid_col, dim_col = self.get_theme_colors()
@@ -157,9 +149,9 @@ class StudioChartWidget(QWidget):
         if title:
             axis.setTitleText(title)
             axis.setTitleBrush(dim_col)
-            axis.setTitleFont(_chart_font(font_size))
+            axis.setTitleFont(text_font(TextRole.LABEL))
         axis.setLabelsBrush(dim_col)
-        axis.setLabelsFont(_chart_font(font_size))
+        axis.setLabelsFont(text_font(TextRole.LABEL))
         axis.setGridLineColor(grid_col)
         axis.setGridLineVisible(show_grid)
         axis.setLinePenColor(dim_col)

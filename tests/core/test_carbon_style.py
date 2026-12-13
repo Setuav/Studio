@@ -88,7 +88,7 @@ class CarbonStyleTests(unittest.TestCase):
         self.assertEqual(tokens()["window"], THEME["background"])
         self.assertEqual(semantic_color("primary"), THEME["button-primary"])
         self.assertEqual(app.font().family(), carbon.SANS_FAMILY)
-        self.assertEqual(app.font().pointSizeF(), carbon.BODY_POINT_SIZE)
+        self.assertEqual(app.font(), carbon.text_font(carbon.TextRole.BODY))
         self.assertEqual(table_row_height(), 24)
         self.assertEqual(table_header_height(), 24)
         tree_palette = app.palette("QTreeView")  # type: ignore[call-overload]

@@ -88,7 +88,7 @@ class DialogFrameTests(unittest.TestCase):
 
     def _assert_headers_fit(self, header: QHeaderView) -> None:
         self.assertTrue(header.isVisible())
-        semibold = QFontMetricsF(carbon._semibold(header.font()))
+        semibold = QFontMetricsF(carbon.text_font(carbon.TextRole.HEADING))
         for section in range(header.count()):
             label = header.model().headerData(section, header.orientation())
             with self.subTest(header=label):
@@ -118,7 +118,7 @@ class DialogFrameTests(unittest.TestCase):
 
     def _assert_tabs_fit(self, tabs: QTabWidget) -> None:
         bar = tabs.tabBar()
-        semibold = QFontMetricsF(carbon._semibold(bar.font()))
+        semibold = QFontMetricsF(carbon.text_font(carbon.TextRole.HEADING))
         for index in range(bar.count()):
             with self.subTest(tab=bar.tabText(index)):
                 # Even unselected, a tab is wide enough for its semibold label.

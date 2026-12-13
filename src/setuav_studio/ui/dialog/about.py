@@ -2,11 +2,11 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as distribution_version
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout, QWidget
 
-from setuav_studio.ui.style.carbon import scaled_point_size
+from setuav_studio.ui.style.carbon import TextRole
 from setuav_studio.ui.style.icons import application_icon
+from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.window_frame import (
     apply_window_frame,
     set_dialog_body,
@@ -44,10 +44,7 @@ class AboutDialog(QDialog):
         title = QLabel("Setuav Studio", self)
         title.setObjectName("aboutTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title_font = title.font()
-        title_font.setPointSizeF(scaled_point_size(18))
-        title_font.setWeight(QFont.Weight.DemiBold)
-        title.setFont(title_font)
+        set_text_style(title, role=TextRole.PAGE_TITLE)
         layout.addWidget(title)
 
         version = QLabel(f"Version {application_version()}", self)

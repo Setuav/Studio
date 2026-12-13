@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.model.expression import get_expression, set_expression
+from setuav_studio.ui.style.carbon import TextRole
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import set_native_button
 from setuav_studio.ui.widget.section import SectionTitle
@@ -108,7 +109,7 @@ class _AirfoilCell(QWidget):
         """Mark the typed text erroneous, as a number cell marks a bad value."""
         self.setProperty("expressionError", True)
         self.line_edit.setProperty("expressionError", True)
-        set_text_style(self.line_edit, color="support-error", bold=True)
+        set_text_style(self.line_edit, role=TextRole.HEADING, color="support-error")
         self.line_edit.setToolTip(message)
 
     def clear_error(self) -> None:

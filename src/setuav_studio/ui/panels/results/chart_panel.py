@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.solver.results import PlotDefinition, SolverResult, TableDefinition
+from setuav_studio.ui.style.carbon import TextRole
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.chart import StudioChartWidget
@@ -82,7 +83,7 @@ class AnalysisChartPanel(QWidget):
         tb_layout.addWidget(self._icon_label)
 
         self._title_label = QLabel("Analysis Plot")
-        set_text_style(self._title_label, bold=True)
+        set_text_style(self._title_label, role=TextRole.HEADING)
         tb_layout.addWidget(self._title_label)
 
         tb_layout.addStretch()

@@ -5,7 +5,7 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api import StudioAPI, StudioEvents
 from setuav_studio.model.expression import get_expression, set_expression
+from setuav_studio.ui.style.carbon import TextRole, text_font
 from setuav_studio.ui.style.theme import tokens
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
@@ -465,9 +466,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
 
         label_item = self.properties_table.item(target_row, 0)
         if label_item:
-            font = label_item.font()
-            font.setWeight(QFont.Weight.DemiBold if is_driver else QFont.Weight.Normal)
-            label_item.setFont(font)
+            label_item.setFont(text_font(TextRole.HEADING if is_driver else TextRole.BODY))
             if is_driver:
                 label_item.setForeground(QApplication.palette().text())
             else:

@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QApplication,
     QComboBox,
     QDialog,
     QHBoxLayout,
@@ -29,6 +28,7 @@ from plugins.electrical_propulsion.database import (
     get_motor_database,
     get_propeller_database,
 )
+from setuav_studio.ui.style.carbon import TextRole, text_font
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_button_role
 from setuav_studio.ui.widget.window_frame import (
@@ -351,7 +351,7 @@ class ComponentCatalogDialog(QDialog):
         self.setWindowTitle(title)
         apply_window_frame(self)
         size_tool_dialog(self)
-        self.setFont(QApplication.font())
+        self.setFont(text_font(TextRole.BODY))
 
         main_layout = QVBoxLayout(self)
         set_dialog_body(main_layout)

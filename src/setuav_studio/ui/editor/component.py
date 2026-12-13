@@ -7,7 +7,6 @@ from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QAbstractItemModel, QModelIndex, QPersistentModelIndex, Qt, QTimer
-from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -32,6 +31,7 @@ from setuav_studio.model.expression import (
     set_expression,
 )
 from setuav_studio.model.symbol import build_component_symbol_map
+from setuav_studio.ui.style.carbon import TextRole, color, text_font
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.section import SectionTitle
@@ -449,13 +449,12 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             table.setRowCount(len(rows) + 1)
 
             # Row 0: Dedicated Unit row (matching Result Table style)
-            italic_font = QFont()
-            italic_font.setItalic(True)
-            unit_color = QColor("#888888")
+            unit_font = text_font(TextRole.LABEL)
+            unit_color = color("text-helper")
 
             unit_hdr = QTableWidgetItem("Unit")
             unit_hdr.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            unit_hdr.setFont(italic_font)
+            unit_hdr.setFont(unit_font)
             unit_hdr.setForeground(unit_color)
             unit_hdr.setFlags(
                 unit_hdr.flags() & ~Qt.ItemFlag.ItemIsEditable & ~Qt.ItemFlag.ItemIsSelectable
@@ -469,7 +468,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
                 unit_text = f"[{u}]" if u else "[-]"
                 u_item = QTableWidgetItem(unit_text)
                 u_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                u_item.setFont(italic_font)
+                u_item.setFont(unit_font)
                 u_item.setForeground(unit_color)
                 u_item.setFlags(
                     u_item.flags() & ~Qt.ItemFlag.ItemIsEditable & ~Qt.ItemFlag.ItemIsSelectable

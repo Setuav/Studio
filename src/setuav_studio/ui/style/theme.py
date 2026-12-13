@@ -161,7 +161,7 @@ def section_title_style() -> SectionTitleStyle:
     """
     padding = carbon.PADDING
     return SectionTitleStyle(
-        carbon.section_title_font(QApplication.font()),
+        carbon.text_font(carbon.TextRole.SECTION_TITLE),
         (padding, carbon.TITLE_PADDING_TOP, padding, carbon.TITLE_PADDING_BOTTOM),
     )
 
@@ -174,7 +174,7 @@ def group_title_style() -> SectionTitleStyle:
     """
     padding = carbon.PADDING
     return SectionTitleStyle(
-        carbon.panel_title_font(QApplication.font()),
+        carbon.text_font(carbon.TextRole.HEADING),
         (padding, carbon.GAP, padding, carbon.GAP // 2),
     )
 
@@ -183,8 +183,7 @@ class UnitSuffixStyle(NamedTuple):
     """How a number cell writes its unit (``mm``) after the value."""
 
     color: str
-    bold: bool
-    pixel_size: int | None  # None: the application font's size.
+    role: carbon.TextRole
     margins: tuple[int, int, int, int]
 
 
@@ -196,7 +195,7 @@ def unit_suffix_style(*, formula: bool) -> UnitSuffixStyle:
     """
     token = "support-success" if formula else "text-secondary"
     return UnitSuffixStyle(
-        carbon.THEME[token], False, None, (carbon.GAP // 2, 0, carbon.PADDING, 0)
+        carbon.THEME[token], carbon.TextRole.BODY, (carbon.GAP // 2, 0, carbon.PADDING, 0)
     )
 
 
@@ -208,39 +207,22 @@ def rgba(color: str, alpha: float) -> str:
 def set_text_style(
     widget: QWidget,
     *,
+    role: carbon.TextRole = carbon.TextRole.BODY,
     color: str | None = None,
-    bold: bool = False,
-    italic: bool = False,
-    point_size: float | None = None,
-    mono: bool = False,
 ) -> None:
-    """Set ``widget``'s text color and font through its palette and font, the
-    way Studio styles text instead of a style sheet. ``color`` is a Carbon
-    token (``text-helper``), which follows theme changes, or a fixed color.
-    Unset values take the application's."""
-    widget.setProperty(_TEXT_STYLE_PROPERTY, (color, bold, italic, point_size, mono))
-    _apply_text_style(widget, color, bold, italic, point_size, mono)
+    """Write ``widget``'s text in the font of ``role`` and in ``color``,
+    through its font and palette, the way Studio styles text instead of a
+    style sheet. ``color`` is a Carbon token (``text-helper``), which follows
+    theme changes, or a fixed color; None takes the application's."""
+    widget.setProperty(_TEXT_STYLE_PROPERTY, (role, color))
+    _apply_text_style(widget, role, color)
 
 
 _TEXT_STYLE_PROPERTY = "setuavTextStyle"
 
 
-def _apply_text_style(
-    widget: QWidget,
-    color: str | None,
-    bold: bool,
-    italic: bool,
-    point_size: float | None,
-    mono: bool,
-) -> None:
-    font = QFont(QApplication.font())
-    if mono:
-        font.setFamily(carbon.MONO_FAMILY)
-    if point_size is not None:
-        font.setPointSizeF(carbon.scaled_point_size(point_size))
-    font.setWeight(QFont.Weight.DemiBold if bold else QFont.Weight.Normal)
-    font.setItalic(italic)
-    widget.setFont(font)
+def _apply_text_style(widget: QWidget, role: carbon.TextRole, color: str | None) -> None:
+    widget.setFont(carbon.text_font(role))
     palette = widget.palette()
     text = (
         QApplication.palette(widget).color(QPalette.ColorRole.WindowText)
@@ -250,12 +232,12 @@ def _apply_text_style(
         else QColor(color)
     )
     for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
-        for role in (
+        for role_ in (
             QPalette.ColorRole.WindowText,
             QPalette.ColorRole.Text,
             QPalette.ColorRole.ButtonText,
         ):
-            palette.setColor(group, role, text)
+            palette.setColor(group, role_, text)
     widget.setPalette(palette)
 
 
@@ -288,7 +270,7 @@ def apply_theme(app: QApplication, theme: str | None = None) -> None:
     # Set it even when it is unchanged: a new style makes Qt load the
     # platform's per-class fonts again (GNOME's Ubuntu Sans for item views,
     # headers and menus), and only setting the application font drops them.
-    app.setFont(carbon.application_font(QApplication.font()))
+    app.setFont(carbon.text_font(carbon.TextRole.BODY))
 
     from setuav_studio.ui.style.icons import refresh_label_icon
     from setuav_studio.ui.widget.button import refresh_all_button_roles

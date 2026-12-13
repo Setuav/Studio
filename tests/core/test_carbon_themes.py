@@ -112,30 +112,51 @@ class CarbonThemeTests(unittest.TestCase):
         labels = ["Severity", "Duration", "Enabled"]
         table.setHorizontalHeaderLabels(labels)
         header = table.horizontalHeader()
-        font = carbon._semibold(table.font())
+        font = carbon.text_font(carbon.TextRole.HEADING)
         for index, label in enumerate(labels):
             needed = QFontMetricsF(font).horizontalAdvance(label) + 2 * carbon.PADDING
             self.assertGreaterEqual(header.sectionSizeFromContents(index).width(), needed)
 
+    def test_every_text_role_is_its_carbon_token(self) -> None:
+        role = carbon.TextRole
+        # px at 96 dpi (a point is 4/3 px), semibold, IBM Plex Mono.
+        expected = {
+            role.PAGE_TITLE: (20, False, False),
+            role.SECTION_TITLE: (16, True, False),
+            role.HEADING: (14, True, False),
+            role.BODY: (14, False, False),
+            role.LABEL: (12, False, False),
+            role.CODE: (14, False, True),
+        }
+        self.assertEqual(set(expected), set(role))
+        for text_role, (pixels, semibold, mono) in expected.items():
+            with self.subTest(role=text_role.name):
+                font = carbon.text_font(text_role)
+                self.assertAlmostEqual(font.pointSizeF() * 4 / 3, pixels)
+                self.assertEqual(font.weight() == QFont.Weight.DemiBold, semibold)
+                self.assertEqual(font.family(), carbon.MONO_FAMILY if mono else carbon.SANS_FAMILY)
+                self.assertFalse(font.italic())
+
     def test_every_font_size_scales_all_text_and_fits_a_row(self) -> None:
-        from PySide6.QtGui import QFont, QFontMetrics
+        from PySide6.QtGui import QFontMetrics
 
         self.addCleanup(carbon.set_font_size, carbon.DEFAULT_FONT_SIZE)
+        default_body = carbon.text_font(carbon.TextRole.BODY).pointSizeF()
+        default_label = carbon.text_font(carbon.TextRole.LABEL).pointSizeF()
+        default_title = carbon.text_font(carbon.TextRole.SECTION_TITLE).pointSizeF()
         for size, (_name, pixels) in carbon.FONT_SIZES.items():
             with self.subTest(size=size):
                 carbon.set_font_size(size)
-                body = carbon.application_font(QFont())
+                body = carbon.text_font(carbon.TextRole.BODY)
                 # body-compact-01 at 96 dpi: a point is 4/3 px.
                 self.assertAlmostEqual(body.pointSizeF() * 4 / 3, pixels)
-                ratio = pixels / carbon.FONT_SIZES[carbon.DEFAULT_FONT_SIZE][1]
-                title = carbon.section_title_font(body)
-                self.assertAlmostEqual(title.pointSizeF(), carbon.TITLE_POINT_SIZE * ratio)
+                ratio = body.pointSizeF() / default_body
+                title = carbon.text_font(carbon.TextRole.SECTION_TITLE)
+                self.assertAlmostEqual(title.pointSizeF(), default_title * ratio)
                 label = QLabel()
                 self.addCleanup(label.deleteLater)
-                set_text_style(label, point_size=carbon.LABEL_POINT_SIZE)
-                self.assertAlmostEqual(
-                    label.font().pointSizeF(), carbon.LABEL_POINT_SIZE * ratio, places=2
-                )
+                set_text_style(label, role=carbon.TextRole.LABEL)
+                self.assertAlmostEqual(label.font().pointSizeF(), default_label * ratio, places=2)
                 self.assertLessEqual(QFontMetrics(body).height(), carbon.ROW_HEIGHT)
         with self.assertRaises(ValueError):
             carbon.set_font_size("huge")

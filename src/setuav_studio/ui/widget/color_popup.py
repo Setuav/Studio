@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.ui.style.carbon import GAP, PADDING, color
+from setuav_studio.ui.style.carbon import GAP, PADDING, TextRole, color
 from setuav_studio.ui.style.carbon_tokens import COLORS
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import set_button_role
@@ -42,6 +42,7 @@ FAMILIES = (
     "magenta",
     "gray",
 )
+
 GRADES = (20, 40, 50, 60, 70, 80)
 SWATCH_SIZE = 24
 SWATCH_GAP = 2
@@ -112,7 +113,7 @@ class ColorPopup(QDialog):
         layout.setSpacing(GAP)
         if title:
             heading = QLabel(title, self)
-            set_text_style(heading, bold=True)
+            set_text_style(heading, role=TextRole.HEADING)
             layout.addWidget(heading)
 
         grid = QGridLayout()

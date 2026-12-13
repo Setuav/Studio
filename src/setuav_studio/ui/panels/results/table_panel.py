@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.solver.results import SolverResult, TableDefinition
+from setuav_studio.ui.style.carbon import TextRole, color, text_font
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import set_text_style, table_row_height
 
@@ -160,15 +161,9 @@ class AnalysisTableModel(QAbstractTableModel):
                 elif role == Qt.ItemDataRole.TextAlignmentRole:
                     return int(Qt.AlignmentFlag.AlignCenter)
                 elif role == Qt.ItemDataRole.ForegroundRole:
-                    from PySide6.QtGui import QColor
-
-                    return QColor("#888888")
+                    return color("text-helper")
                 elif role == Qt.ItemDataRole.FontRole:
-                    from PySide6.QtGui import QFont
-
-                    f = QFont()
-                    f.setItalic(True)
-                    return f
+                    return text_font(TextRole.LABEL)
             return None
 
         # Data rows (index.row() >= 1)

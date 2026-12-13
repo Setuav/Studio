@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QCheckBox,
@@ -44,19 +44,13 @@ logger = logging.getLogger(__name__)
 
 VALIDATION_STRICTNESS_LEVELS: tuple[str, ...] = ("strict", "warn", "off")
 
-# Carbon heading-03: 20 px (15 pt at 96 dpi) in the regular weight.
-_PAGE_TITLE_POINT_SIZE = 15.0
-
 
 def page_heading(title: str, parent: QWidget | None = None) -> QLabel:
     """The title of a settings page: Carbon heading-03, indented as far as the
     section titles and table labels below it."""
     heading = QLabel(title, parent)
     heading.setObjectName("settingsPageTitle")
-    font = QFont(heading.font())
-    font.setPointSizeF(carbon.scaled_point_size(_PAGE_TITLE_POINT_SIZE))
-    font.setWeight(QFont.Weight.Normal)
-    heading.setFont(font)
+    set_text_style(heading, role=carbon.TextRole.PAGE_TITLE)
     heading.setContentsMargins(carbon.PADDING, 0, carbon.PADDING, 0)
     return heading
 
@@ -242,7 +236,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
                 group_item = QTreeWidgetItem([group_name])
                 group_item.setFirstColumnSpanned(True)
                 group_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-                group_item.setFont(0, carbon.panel_title_font(group_item.font(0)))
+                group_item.setFont(0, carbon.text_font(carbon.TextRole.HEADING))
                 self.category_tree.addTopLevelItem(group_item)
                 self._group_items[group_name] = group_item
             item = QTreeWidgetItem(group_item, [title])
@@ -353,9 +347,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         # Fonts copied into open widgets keep their size, so a new size waits
         # for a restart rather than showing two sizes at once.
         self.font_size_note = QLabel("The font size takes effect when Studio restarts.")
-        set_text_style(
-            self.font_size_note, color="text-secondary", point_size=carbon.LABEL_POINT_SIZE
-        )
+        set_text_style(self.font_size_note, role=carbon.TextRole.LABEL, color="text-secondary")
         section_layout.addWidget(self.font_size_note)
         layout.addStretch(1)
         self._add_page("appearance", "Appearance", page, "settings_appearance", group="Application")

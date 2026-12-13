@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.ui.style.carbon import GAP, PADDING, color, panel_title_font
+from setuav_studio.ui.style.carbon import GAP, PADDING, TextRole, color, text_font
 from setuav_studio.ui.style.carbon_tokens import SIZES
 
 TITLE_BAR_HEIGHT = SIZES["md"]
@@ -261,7 +261,7 @@ class DialogTitleBar(DragBar):
         layout.setContentsMargins(PADDING, 0, 0, 0)
         layout.setSpacing(0)
         self.title_label = QLabel(dialog.windowTitle(), self)
-        self.title_label.setFont(panel_title_font(dialog.font()))
+        self.title_label.setFont(text_font(TextRole.HEADING))
         layout.addWidget(self.title_label, 1)
         self.close_button = WindowButton("close", self)
         self.close_button.clicked.connect(dialog.close)

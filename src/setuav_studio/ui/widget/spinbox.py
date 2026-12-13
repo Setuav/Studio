@@ -10,7 +10,6 @@ from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
-    QApplication,
     QComboBox,
     QDoubleSpinBox,
     QSizePolicy,
@@ -27,6 +26,7 @@ from setuav_studio.model.expression import (
     evaluate_numeric_input,
     get_expression,
 )
+from setuav_studio.ui.style.carbon import TextRole, text_font
 
 
 class NoWheelComboBox(QComboBox):
@@ -52,7 +52,7 @@ class NumericSpinBox(QDoubleSpinBox):
     ) -> None:
         super().__init__(parent)
         self._quantity = quantity
-        self.setFont(QApplication.font())
+        self.setFont(text_font(TextRole.BODY))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setRange(float(min_value), float(max_value))
         self.setSingleStep(float(step))
