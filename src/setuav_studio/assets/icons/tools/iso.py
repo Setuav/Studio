@@ -1142,35 +1142,29 @@ def arc_pts(cu, cv, r, a0, a1, n=10):
 GLYPH_FIT = 16.5
 
 
-# Parameters group palette: Instrument Amber + machined steel (2.5D technical CAD style)
+# Parameters group palette: Instrument Amber + machined steel (technical CAD style)
 _PARAM_OUTLINE = "#121519"
 _PARAM_AMBER_TOP = "#fcd34d"
 _PARAM_AMBER_MAIN = "#f59e0b"
-_PARAM_AMBER_DARK = "#78350f"
 _PARAM_STEEL_TOP = "#e2e8f0"
 _PARAM_STEEL_MAIN = "#b8c4d4"
-_PARAM_STEEL_DARK = "#424c5a"
 
 
 def icon_constant():
-    """2.5D faceted Instrument Amber pi symbol."""
-    pi = "M 3.0 4.4 H 20.4 V 7.5 H 16.7 V 18.6 H 13.7 V 7.5 H 9.9 V 18.6 H 6.9 V 7.5 H 3.0 Z"
+    """Instrument Amber pi symbol."""
+    pi = "M 3.3 4.9 H 20.7 V 8.0 H 17.0 V 19.1 H 14.0 V 8.0 H 10.2 V 19.1 H 7.2 V 8.0 H 3.3 Z"
     return Raw(
-        f'<g transform="translate(1.4, 1.5)">'
-        f'<path d="{pi}" fill="{_PARAM_AMBER_DARK}" stroke="{_PARAM_OUTLINE}" stroke-width="1.2" stroke-linejoin="miter"/>'
-        "</g>"
         f'<path d="{pi}" fill="{_PARAM_AMBER_MAIN}" stroke="{_PARAM_OUTLINE}" stroke-width="1.05" stroke-linejoin="miter"/>'
-        f'<path d="M 3.6 5.1 H 19.8" stroke="{_PARAM_AMBER_TOP}" stroke-width="0.9"/>'
+        f'<path d="M 3.9 5.6 H 20.1" stroke="{_PARAM_AMBER_TOP}" stroke-width="0.9"/>'
     )
 
 
 def icon_formula():
-    """2.5D technical axes with Instrument Amber parametric curve and fx glyph."""
+    """Technical axes with Instrument Amber parametric curve and fx glyph."""
     return Raw(
         f'<path d="M 4.4 20.0 V 3.2 M 3.0 18.6 H 21.0" stroke="{_PARAM_OUTLINE}" stroke-width="3.0" stroke-linecap="square"/>'
         f'<path d="M 4.4 20.0 V 3.2 M 3.0 18.6 H 21.0" stroke="{_PARAM_STEEL_MAIN}" stroke-width="1.4" stroke-linecap="square"/>'
         f'<path d="M 6.0 16.8 C 8.4 16.4 10.2 12.8 12.6 10.2 C 14.8 7.8 17.2 6.0 20.2 5.4" fill="none" stroke="{_PARAM_OUTLINE}" stroke-width="4.2" stroke-linecap="round"/>'
-        f'<path d="M 6.6 17.4 C 9.0 17.0 10.8 13.4 13.2 10.8 C 15.4 8.4 17.8 6.6 20.8 6.0" fill="none" stroke="{_PARAM_AMBER_DARK}" stroke-width="2.2" stroke-linecap="round"/>'
         f'<path d="M 6.0 16.8 C 8.4 16.4 10.2 12.8 12.6 10.2 C 14.8 7.8 17.2 6.0 20.2 5.4" fill="none" stroke="{_PARAM_AMBER_MAIN}" stroke-width="2.2" stroke-linecap="round"/>'
         f'<text x="6.4" y="9.8" fill="{_PARAM_OUTLINE}" stroke="{_PARAM_OUTLINE}" stroke-width="2.2" stroke-linejoin="round" font-family="DejaVu Serif, Georgia, serif" font-style="italic" font-weight="bold" font-size="9.2">fx</text>'
         f'<text x="6.4" y="9.8" fill="{_PARAM_STEEL_TOP}" font-family="DejaVu Serif, Georgia, serif" font-style="italic" font-weight="bold" font-size="9.2">fx</text>'
@@ -1178,19 +1172,14 @@ def icon_formula():
 
 
 def icon_constraint():
-    """2.5D machined steel boundary walls clamping an Instrument Amber <= limit."""
+    """Machined steel boundary walls clamping an Instrument Amber <= limit."""
     return Raw(
-        f'<path d="M 3.4 4.4 H 6.6 V 21.2 H 3.4 Z" fill="{_PARAM_STEEL_DARK}" stroke="{_PARAM_OUTLINE}" stroke-width="1.1"/>'
-        f'<path d="M 2.2 2.8 H 5.4 V 19.6 H 2.2 Z" fill="{_PARAM_STEEL_MAIN}" stroke="{_PARAM_OUTLINE}" stroke-width="1.05"/>'
-        f'<path d="M 2.8 3.6 V 18.8" stroke="{_PARAM_STEEL_TOP}" stroke-width="0.7"/>'
-        f'<path d="M 18.6 4.4 H 21.8 V 21.2 H 18.6 Z" fill="{_PARAM_STEEL_DARK}" stroke="{_PARAM_OUTLINE}" stroke-width="1.1"/>'
-        f'<path d="M 17.4 2.8 H 20.6 V 19.6 H 17.4 Z" fill="{_PARAM_STEEL_MAIN}" stroke="{_PARAM_OUTLINE}" stroke-width="1.05"/>'
-        f'<path d="M 18.0 3.6 V 18.8" stroke="{_PARAM_STEEL_TOP}" stroke-width="0.7"/>'
-        f'<g transform="translate(0.9, 1.0)">'
-        f'<path d="M 15.2 6.6 L 8.2 10.0 L 15.2 13.2 M 8.2 16.0 H 15.4" fill="none" stroke="{_PARAM_OUTLINE}" stroke-width="3.2" stroke-linecap="square" stroke-linejoin="miter"/>'
-        "</g>"
-        f'<path d="M 15.2 6.6 L 8.2 10.0 L 15.2 13.2 M 8.2 16.0 H 15.4" fill="none" stroke="{_PARAM_OUTLINE}" stroke-width="3.2" stroke-linecap="square" stroke-linejoin="miter"/>'
-        f'<path d="M 15.2 6.6 L 8.2 10.0 L 15.2 13.2 M 8.2 16.0 H 15.4" fill="none" stroke="{_PARAM_AMBER_MAIN}" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter"/>'
+        f'<path d="M 2.8 3.6 H 6.0 V 20.4 H 2.8 Z" fill="{_PARAM_STEEL_MAIN}" stroke="{_PARAM_OUTLINE}" stroke-width="1.05"/>'
+        f'<path d="M 3.4 4.4 V 19.6" stroke="{_PARAM_STEEL_TOP}" stroke-width="0.7"/>'
+        f'<path d="M 18.0 3.6 H 21.2 V 20.4 H 18.0 Z" fill="{_PARAM_STEEL_MAIN}" stroke="{_PARAM_OUTLINE}" stroke-width="1.05"/>'
+        f'<path d="M 18.6 4.4 V 19.6" stroke="{_PARAM_STEEL_TOP}" stroke-width="0.7"/>'
+        f'<path d="M 15.6 7.4 L 8.6 10.8 L 15.6 14.0 M 8.6 16.8 H 15.8" fill="none" stroke="{_PARAM_OUTLINE}" stroke-width="3.2" stroke-linecap="square" stroke-linejoin="miter"/>'
+        f'<path d="M 15.6 7.4 L 8.6 10.8 L 15.6 14.0 M 8.6 16.8 H 15.8" fill="none" stroke="{_PARAM_AMBER_MAIN}" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter"/>'
     )
 
 
