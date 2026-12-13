@@ -103,6 +103,38 @@ class CarbonThemeTests(unittest.TestCase):
                 self.assertTrue(carbon._on_layer(field))
         self.assertFalse(carbon._on_layer(QWidget()))
 
+    def test_switching_between_all_four_themes_updates_layer_and_tooltip_palettes(self) -> None:
+        from PySide6.QtWidgets import QToolTip
+
+        panel = QWidget()
+        self.addCleanup(panel.deleteLater)
+        carbon.mark_layer(panel)
+        panel.ensurePolished()
+
+        for theme in ("g100", "white", "g10", "g90", "white"):
+            with self.subTest(theme=theme):
+                apply_theme(self.app, theme)
+                expected = THEMES[theme]
+                # Layer panel picks up both new layer-01 surface and new text-primary.
+                self.assertEqual(
+                    panel.palette().color(QPalette.ColorRole.Window).name(),
+                    expected["layer-01"],
+                )
+                self.assertEqual(
+                    panel.palette().color(QPalette.ColorRole.WindowText).name(),
+                    expected["text-primary"],
+                )
+                # Tooltips track inverse background and inverse text cleanly in every theme.
+                tip_palette = QToolTip.palette()
+                self.assertEqual(
+                    tip_palette.color(QPalette.ColorRole.ToolTipBase).name(),
+                    expected["background-inverse"],
+                )
+                self.assertEqual(
+                    tip_palette.color(QPalette.ColorRole.ToolTipText).name(),
+                    expected["text-inverse"],
+                )
+
     def test_header_sections_fit_labels_with_fractional_widths(self) -> None:
         from PySide6.QtGui import QFontMetricsF
         from PySide6.QtWidgets import QTableWidget

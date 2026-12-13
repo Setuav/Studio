@@ -164,7 +164,7 @@ def mark_layer(widget: QWidget) -> None:
 
 
 def _apply_layer_palette(widget: QWidget) -> None:
-    layer = QPalette(widget.palette())
+    layer = QPalette(QApplication.palette())
     for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
         layer.setColor(group, QPalette.ColorRole.Window, color("layer-01"))
     widget.setPalette(layer)
