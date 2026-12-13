@@ -340,6 +340,19 @@ class DialogFrameTests(unittest.TestCase):
             self.app.processEvents()
             self._assert_headers_fit(view.horizontalHeader())
 
+    def test_about_dialog_exposes_website_and_docs_links(self) -> None:
+        from PySide6.QtWidgets import QLabel
+
+        from setuav_studio.ui.dialog.about import DOCS_URL, WEBSITE_URL
+
+        dialog = self._keep(AboutDialog())
+        links = dialog.findChild(QLabel, "aboutLinks")
+        self.assertIsNotNone(links)
+        assert links is not None
+        self.assertTrue(links.openExternalLinks())
+        self.assertIn(WEBSITE_URL, links.text())
+        self.assertIn(DOCS_URL, links.text())
+
 
 if __name__ == "__main__":
     unittest.main()

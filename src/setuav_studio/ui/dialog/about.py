@@ -13,6 +13,9 @@ from setuav_studio.ui.widget.window_frame import (
     size_prompt_dialog,
 )
 
+WEBSITE_URL = "https://setuav.tech"
+DOCS_URL = "https://setuav.github.io/Studio/"
+
 
 def application_version() -> str:
     """Return the installed Setuav Studio version."""
@@ -60,6 +63,19 @@ class AboutDialog(QDialog):
         description.setAlignment(Qt.AlignmentFlag.AlignCenter)
         description.setWordWrap(True)
         layout.addWidget(description)
+
+        links = QLabel(
+            f'<a href="{WEBSITE_URL}">Website</a>'
+            f"&nbsp;&nbsp;&middot;&nbsp;&nbsp;"
+            f'<a href="{DOCS_URL}">Documentation</a>',
+            self,
+        )
+        links.setObjectName("aboutLinks")
+        links.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        links.setTextFormat(Qt.TextFormat.RichText)
+        links.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        links.setOpenExternalLinks(True)
+        layout.addWidget(links)
 
         license_notice = QLabel(
             "Copyright © 2026 Setuav contributors\nLicensed under the MIT License.",
