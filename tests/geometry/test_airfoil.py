@@ -392,7 +392,7 @@ class AirfoilTests(unittest.TestCase):
                 mock.patch(
                     f"{module}.QFileDialog.getOpenFileName", return_value=(str(empty_path), "")
                 ),
-                mock.patch(f"{module}.QMessageBox.critical") as critical,
+                mock.patch(f"{module}.MessageDialog.critical") as critical,
             ):
                 cell.load_button.click()
             critical.assert_called_once()

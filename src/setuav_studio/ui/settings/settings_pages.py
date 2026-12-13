@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QMessageBox,
     QScrollArea,
     QSizePolicy,
     QSpinBox,
@@ -28,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import SettingsPageContribution
+from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import set_button_role
@@ -500,7 +500,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
                 logger.exception("Could not apply settings page %s", contribution.id)
                 failures.append(f"{contribution.title}: {exc}")
         if failures:
-            QMessageBox.warning(
+            MessageDialog.warning(
                 self, "Settings", "Some settings could not be applied:\n" + "\n".join(failures)
             )
 

@@ -127,7 +127,7 @@ class CoreSettingsTests(unittest.TestCase):
         )
         with self.assertLogs("setuav_studio.ui.settings.settings_pages", level="ERROR"):
             dialog = SettingsDialog(StudioSettings(), pages=pages)
-            with patch("setuav_studio.ui.settings.settings_pages.QMessageBox.warning") as warning:
+            with patch("setuav_studio.ui.settings.settings_pages.MessageDialog.warning") as warning:
                 dialog.apply_plugin_pages()
         self.addCleanup(dialog.deleteLater)
         # Only the created page's failing apply is reported; "bad" has no page to apply.

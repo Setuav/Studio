@@ -35,6 +35,7 @@ from setuav_studio.task.manager import TaskStatus
 from setuav_studio.ui.dialog.about import AboutDialog
 from setuav_studio.ui.dialog.expression_dialog import AdvancedExpressionDialog
 from setuav_studio.ui.dialog.log import LogEntry, LogWindow, log_signal
+from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
 from setuav_studio.ui.dialog.problems import Problem, ProblemsDialog
 from setuav_studio.ui.dialog.screenshot import ScreenshotDialog
@@ -166,6 +167,18 @@ class DialogFrameTests(unittest.TestCase):
         }
         prompts = {
             "about": lambda: AboutDialog(),
+            "message": lambda: MessageDialog(
+                None,
+                "Unsaved Changes",
+                "Save changes before closing?",
+                kind="question",
+                buttons=(
+                    MessageDialog.StandardButton.Save
+                    | MessageDialog.StandardButton.Discard
+                    | MessageDialog.StandardButton.Cancel
+                ),
+                default_button=MessageDialog.StandardButton.Save,
+            ),
             "screenshot": lambda: ScreenshotDialog(),
             "scale fuselage": lambda: ScaleFuselageDialog(_build_fuselage_component()),
         }

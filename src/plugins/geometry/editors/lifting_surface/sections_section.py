@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLineEdit,
-    QMessageBox,
     QTableWidgetItem,
     QToolButton,
     QVBoxLayout,
@@ -24,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.model.expression import get_expression, set_expression
+from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.carbon import TextRole
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import set_native_button
@@ -624,7 +624,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         try:
             name, points = parse_airfoil_dat(path.read_text(encoding="utf-8", errors="replace"))
         except (OSError, ValueError) as error:
-            QMessageBox.critical(self, "Airfoil Import", str(error))
+            MessageDialog.critical(self, "Airfoil Import", str(error))
             return
         self._set_section_airfoil(
             row,
