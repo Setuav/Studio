@@ -4,7 +4,6 @@ from typing import Any, ClassVar
 
 from setuav_studio.api import (
     ComponentTypeContribution,
-    SettingsPageContribution,
     StudioAPI,
 )
 from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
@@ -18,10 +17,6 @@ from .editors.pod import PodEditor
 from .editors.root_fairing import RootFairingEditor
 from .editors.tip_cap import TipCapEditor
 from .scene_controller import AirframeSceneController
-from .settings import (
-    apply_editor_settings,
-    create_editor_settings_page,
-)
 
 
 class AirframeDesignPlugin:
@@ -52,20 +47,6 @@ class AirframeDesignPlugin:
         api.register_component_menu_provider(
             self.id,
             self._creation_controller.component_menu_items,
-        )
-
-        # Settings
-        api.register_settings_page(
-            SettingsPageContribution(
-                id="airframe_design.settings.editor",
-                title="Airframe Editor",
-                factory=create_editor_settings_page,
-                apply=apply_editor_settings,
-                icon="settings_general",
-                group="Airframe Design",
-                group_icon="vehicle",
-                order=20,
-            )
         )
 
         # Component Types (models, editors, icons)
@@ -223,7 +204,6 @@ class AirframeDesignPlugin:
             unsub()
         self._unsubscribers = []
         self._api = None
-        api.unregister_settings_page("airframe_design.settings.editor")
         for type_id in _GEOMETRY_TYPES:
             api.unregister_component_deriver(type_id)
         api.unregister_project_upgrader(_TIP_CAP_TYPE)

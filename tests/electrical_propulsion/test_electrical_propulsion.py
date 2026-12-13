@@ -1194,6 +1194,49 @@ class TestElectricalPropulsion(unittest.TestCase):
         ]
         self.assertEqual(len(rings_after), 1)
 
+    def test_propulsor_motor_editor_follows_live_component_after_project_list_replacement(
+        self,
+    ) -> None:
+        from plugins.electrical_propulsion.editors.propulsor import PropulsorMotorEditor
+        from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE
+
+        api = StudioAPI()
+        doc = open_project(TEST_PROJECT_PATH)
+        api._host.set_project(doc)
+        propulsor = next(c for c in doc.data["components"] if c.get("type") == PROPULSOR_TYPE)
+        prop_id = str(propulsor["id"])
+        original_mass = float(propulsor["parameters"]["motor_mass"])
+
+        editor = self._page(PropulsorMotorEditor(api, propulsor))
+        # Edit motor_mass through undo stack.
+        editor._on_param_changed(editor.motor_table, "motor_mass", original_mass + 25.0)
+        self.assertEqual(
+            editor._property_numeric(editor.motor_table, "motor_mass"), original_mass + 25.0
+        )
+
+        # Trigger a project-level edit + undo that replaces project.data['components'] with deepcopy.
+        api.edit_project(
+            "Add temp",
+            lambda: doc.data["components"].append(
+                {"id": "temp-comp", "type": "org.setuav.core:point-mass", "name": "Temp"}
+            ),
+        )
+        api.undo()
+
+        # Now edit the live component (or recompute formulas on it): the motor editor must
+        # reflect the live component rather than staying bound to the pre-undo detached dict.
+        live = doc.get_component(prop_id)
+        assert live is not None
+        self.assertIsNot(live, propulsor)
+        api.edit_component(
+            live,
+            "Change motor mass externally",
+            lambda: live["parameters"].__setitem__("motor_mass", original_mass + 99.0),
+        )
+        self.assertEqual(
+            editor._property_numeric(editor.motor_table, "motor_mass"), original_mass + 99.0
+        )
+
     def _drain_events(self, iterations: int = 15) -> None:
         from PySide6.QtCore import QThreadPool
 

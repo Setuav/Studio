@@ -6,11 +6,12 @@ Setuav Studio supports three project forms:
 - a `project.json` file;
 - a portable `.suav` archive.
 
-Use **File → New Project** to create an empty `.suav` archive, or **Open
-Project** to open an existing project folder. **File → Save** writes
+Use **File → New Project** to create an empty `.suav` archive, **Open
+Project** to open a `.suav` archive or `project.json` file, or **Open Project
+Folder** to open an existing project folder. **File → Save** writes
 the current project, while **Save As** creates a copy in another format or
-location. A `project.json` or `.suav` file can also be opened by passing its
-path on the command line.
+location. A `project.json`, `.suav` file, or project folder can also be opened
+by passing its path on the command line.
 
 ## Project format version
 

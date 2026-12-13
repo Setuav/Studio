@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCharts import QLineSeries
@@ -27,6 +28,14 @@ from setuav_studio.ui.widget.chart import StudioChartWidget
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
+
+
+def _is_finite_number(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
+    )
 
 
 class AnalysisChartPanel(QWidget):
@@ -272,7 +281,7 @@ class AnalysisChartPanel(QWidget):
         if not x_vals:
             return
 
-        x_numeric: list[float] = [float(v) for v in x_vals if isinstance(v, (int, float))]
+        x_numeric: list[float] = [float(v) for v in x_vals if _is_finite_number(v)]
         if not x_numeric:
             return
 
@@ -290,7 +299,7 @@ class AnalysisChartPanel(QWidget):
                 for x, y in zip(
                     x_vals, table.get_column_display_values(s_def.y_column), strict=True
                 )
-                if isinstance(x, (int, float)) and isinstance(y, (int, float))
+                if _is_finite_number(x) and _is_finite_number(y)
             ]
             line_style = {
                 "dashed": Qt.PenStyle.DashLine,
@@ -355,7 +364,7 @@ class AnalysisChartPanel(QWidget):
         points = sorted(
             (float(x), bool(valid))
             for x, valid in zip(x_vals, table.get_column(valid_column), strict=True)
-            if isinstance(x, (int, float))
+            if _is_finite_number(x)
         )
         low_x, high_x = axis_x.min(), axis_x.max()
         low_y, high_y = axis_y.min(), axis_y.max()

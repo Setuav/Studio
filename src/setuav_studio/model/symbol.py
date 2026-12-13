@@ -88,6 +88,12 @@ def build_component_symbol_map(project_data: dict[str, Any] | Any) -> ComponentS
         reserved.add(fid)
         reserved.add(fid.replace("-", "_"))
 
+    all_clean_ids: set[str] = set()
+    if isinstance(components, list):
+        for comp in components:
+            if isinstance(comp, dict) and comp.get("id"):
+                all_clean_ids.add(str(comp["id"]).replace("-", "_"))
+
     id_to_symbol: dict[str, str] = {}
     symbol_to_id: dict[str, str] = {}
     used: set[str] = set(reserved)
@@ -104,7 +110,7 @@ def build_component_symbol_map(project_data: dict[str, Any] | Any) -> ComponentS
             base = slugify_identifier(raw_name, fallback=clean_id) if raw_name else clean_id
             candidate = base
             suffix = 2
-            while candidate in used:
+            while candidate in used or (candidate in all_clean_ids and candidate != clean_id):
                 candidate = f"{base}_{suffix}"
                 suffix += 1
             id_to_symbol[clean_id] = candidate

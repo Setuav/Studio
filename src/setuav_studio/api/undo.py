@@ -68,12 +68,20 @@ class _ComponentEditCommand(QUndoCommand):
         description: str,
         changed: Callable[[], None],
         source: dict[str, Any] | None = None,
+        *,
+        project: ProjectDocument | None = None,
+        before_id: str | None = None,
+        after_id: str | None = None,
     ) -> None:
         super().__init__(description)
         self._component = component
         self._diffs = diffs
         self._changed = changed
         self._source = source
+        self._project = project
+        comp_id = str(component.get("id") or "")
+        self._before_id = before_id if before_id is not None else comp_id
+        self._after_id = after_id if after_id is not None else comp_id
         self._applied = False
 
     def undo(self) -> None:
@@ -88,13 +96,24 @@ class _ComponentEditCommand(QUndoCommand):
         self._apply_diffs(forward=True)
         self._changed()
 
+    def _resolve_live_component(self, forward: bool) -> dict[str, Any]:
+        lookup_id = self._before_id if forward else self._after_id
+        if self._project is not None and lookup_id:
+            live = self._project.get_component(lookup_id)
+            if live is not None:
+                return live
+        return self._component
+
     def _apply_diffs(self, forward: bool) -> None:
         items = self._diffs if forward else list(reversed(self._diffs))
+        targets: list[dict[str, Any]] = [self._resolve_live_component(forward)]
+        for extra in (self._component, self._source):
+            if extra is not None and all(extra is not existing for existing in targets):
+                targets.append(extra)
         for path, old_val, new_val in items:
             val = new_val if forward else old_val
-            apply_diff(self._component, path, val)
-            if self._source is not None and self._source is not self._component:
-                apply_diff(self._source, path, val)
+            for target in targets:
+                apply_diff(target, path, val)
 
 
 class _ProjectEditCommand(QUndoCommand):

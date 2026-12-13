@@ -46,7 +46,9 @@ Fields are shown in the display units chosen in **Edit → Settings**.
 
 ## The Mass tab
 
-Every component has a **Mass** tab in the Properties panel:
+Every component with its own mass has a **Mass** tab in the Properties panel
+(pure geometry subparts such as **Tip Cap** and **Root Extension** move and
+weigh with their lifting surface):
 
 | Section | Fields | Unit |
 |---|---|---|
