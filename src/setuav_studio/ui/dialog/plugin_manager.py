@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QListWidget,
-    QMessageBox,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -23,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.plugin import PluginManager
+from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.carbon import PADDING
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_native_button
@@ -172,14 +172,14 @@ class PluginManagerDialog(QDialog):
         try:
             installed = self._manager.install_archive(archive_path)
             self._refresh_plugins()
-            QMessageBox.information(
+            MessageDialog.information(
                 self,
                 "Plugin Installed",
                 f"Successfully installed plugin archive:\n{installed.name}\n\n"
                 f"Directory:\n{installed}",
             )
         except Exception as exc:
-            QMessageBox.critical(
+            MessageDialog.critical(
                 self,
                 "Installation Failed",
                 f"Could not install plugin archive:\n{exc}",
@@ -263,7 +263,7 @@ class PluginManagerDialog(QDialog):
             elif not enabled and self._manager.is_active(plugin_id):
                 self._manager.deactivate(plugin_id)
         except Exception as exc:
-            QMessageBox.critical(self, "Plugin Manager", f"Could not toggle plugin:\n{exc}")
+            MessageDialog.critical(self, "Plugin Manager", f"Could not toggle plugin:\n{exc}")
             checkbox = self.sender()
             if isinstance(checkbox, QCheckBox):
                 with QSignalBlocker(checkbox):

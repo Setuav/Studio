@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import shiboken6
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtWidgets import QFileDialog
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.project import (
@@ -18,6 +18,7 @@ from setuav_studio.project import (
     save_project,
 )
 from setuav_studio.project.validation import validate_project
+from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.settings.settings_pages import StudioSettings
 
 from .validation import (
@@ -59,7 +60,7 @@ class ProjectController:
             doc = create_project(path)
             save_project(doc)
         except ProjectSaveError as exc:
-            QMessageBox.critical(self._window, "Cannot Create Project", str(exc))
+            MessageDialog.critical(self._window, "Cannot Create Project", str(exc))
             return False
         return self.activate_project(doc, confirm_close=False)
 
@@ -88,7 +89,7 @@ class ProjectController:
         try:
             doc = open_project(path, recompute=False)
         except ProjectOpenError as exc:
-            QMessageBox.critical(self._window, "Cannot Open Project", str(exc))
+            MessageDialog.critical(self._window, "Cannot Open Project", str(exc))
             return False
         return self.activate_project(doc)
 
@@ -166,7 +167,7 @@ class ProjectController:
         try:
             save_project(self.project, api=self._api)
         except ProjectSaveError as exc:
-            QMessageBox.critical(self._window, "Cannot Save Project", str(exc))
+            MessageDialog.critical(self._window, "Cannot Save Project", str(exc))
             return False
         self._host.mark_project_saved()
         self.add_recent_project(self.project.location)
@@ -191,7 +192,7 @@ class ProjectController:
         try:
             save_project(self.project, path, api=self._api)
         except ProjectSaveError as exc:
-            QMessageBox.critical(self._window, "Cannot Save Project", str(exc))
+            MessageDialog.critical(self._window, "Cannot Save Project", str(exc))
             return False
         self.project.untitled = False
         self._host.mark_project_saved()
@@ -260,33 +261,33 @@ class ProjectController:
         unsaved_items = self.collect_unsaved_changes()
         proj_name = self.project.name
 
-        msg_box = QMessageBox(self._window)
-        msg_box.setWindowTitle("Unsaved Changes")
-        msg_box.setIcon(QMessageBox.Icon.Question)
-
         if unsaved_items:
             bullet_list = "\n".join(f"  • {item}" for item in unsaved_items[:8])
             if len(unsaved_items) > 8:
                 bullet_list += f"\n  • ... and {len(unsaved_items) - 8} more unsaved items"
-            msg_box.setText(
+            prompt_text = (
                 f"Project '{proj_name}' contains the following unsaved changes:\n\n"
                 f"{bullet_list}\n\n"
                 f"Do you want to save your changes before closing?"
             )
         else:
-            msg_box.setText(f"Save changes to project '{proj_name}' before closing?")
+            prompt_text = f"Save changes to project '{proj_name}' before closing?"
 
-        msg_box.setStandardButtons(
-            QMessageBox.StandardButton.Save
-            | QMessageBox.StandardButton.Discard
-            | QMessageBox.StandardButton.Cancel
+        answer = MessageDialog.question(
+            self._window,
+            "Unsaved Changes",
+            prompt_text,
+            buttons=(
+                MessageDialog.StandardButton.Save
+                | MessageDialog.StandardButton.Discard
+                | MessageDialog.StandardButton.Cancel
+            ),
+            default_button=MessageDialog.StandardButton.Save,
+            button_labels={MessageDialog.StandardButton.Discard: "Close without Saving"},
         )
-        msg_box.setDefaultButton(QMessageBox.StandardButton.Save)
-
-        answer = msg_box.exec()
-        if answer == QMessageBox.StandardButton.Save:
+        if answer == MessageDialog.StandardButton.Save:
             return self.save_project()
-        return answer == QMessageBox.StandardButton.Discard
+        return answer == MessageDialog.StandardButton.Discard
 
     def update_window_title(self) -> None:
         if not shiboken6.isValid(self._window):

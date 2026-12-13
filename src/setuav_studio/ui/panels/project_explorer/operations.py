@@ -3,8 +3,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QMessageBox, QTreeWidgetItem, QWidget
+from PySide6.QtWidgets import QTreeWidgetItem, QWidget
 
+from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.panels.project_explorer.style import (
     format_component_name,
 )
@@ -49,14 +50,15 @@ class ProjectExplorerOperations:
     ) -> bool:
         detail_text = "\n\n" + "\n".join(details) if details else ""
         widget = parent or self._tree
-        answer = QMessageBox.question(
+        answer = MessageDialog.question(
             widget,
             "Delete Project Item",
             f'Delete "{title}"?{detail_text}\n\nThis action can be undone.',
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Cancel,
+            MessageDialog.StandardButton.Yes | MessageDialog.StandardButton.Cancel,
+            MessageDialog.StandardButton.Cancel,
+            button_labels={MessageDialog.StandardButton.Yes: "Delete"},
         )
-        return answer == QMessageBox.StandardButton.Yes
+        return answer == MessageDialog.StandardButton.Yes
 
     def delete_item(self, item: QTreeWidgetItem | None) -> None:
         if item is None:

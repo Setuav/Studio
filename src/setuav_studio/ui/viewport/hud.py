@@ -13,10 +13,10 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QMenu,
-    QMessageBox,
     QToolButton,
 )
 
+from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.viewport.constants import (
     FACE_COLORED,
@@ -363,7 +363,7 @@ class StudioViewportHUD(QFrame):
             transparent_background=transparent,
         )
         if image is None or image.isNull():
-            QMessageBox.warning(
+            MessageDialog.warning(
                 self,
                 "Screenshot",
                 "Could not capture screenshot.\nThe OpenGL context may not be available.",
@@ -380,7 +380,7 @@ class StudioViewportHUD(QFrame):
             return
 
         if not image.save(path):
-            QMessageBox.warning(
+            MessageDialog.warning(
                 self,
                 "Screenshot",
                 f"Failed to save image to:\n{path}",
