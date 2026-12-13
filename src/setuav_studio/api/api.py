@@ -538,6 +538,9 @@ class StudioAPI:
                 description,
                 self._weak_notify_content,
                 source=component if target is not component else None,
+                project=self._project,
+                before_id=str(before.get("id") or ""),
+                after_id=str(target.get("id") or ""),
             )
         )
 

@@ -75,8 +75,15 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
         )
 
     def _on_project_content_changed(self, _project: Any = None) -> None:
-        if not self._loading:
-            self._load()
+        if self._loading:
+            return
+        comp_id = str(self._component.get("id") or "")
+        if comp_id and self._api.project is not None:
+            live = self._api.project.get_component(comp_id)
+            if live is None:
+                return
+            self._component = live
+        self._load()
 
     def _load(self) -> None:
         raise NotImplementedError

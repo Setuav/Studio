@@ -127,6 +127,46 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
 
         self.assertAlmostEqual(sum(s["span"] for s in geometry["sections"]), 700.0)
 
+    def test_a_multi_panel_wing_reports_the_area_of_all_its_panels(self) -> None:
+        # A Hershey-bar inner panel and a tapered tip.
+        geometry = _geometry()
+        geometry["root"]["chord"] = 200.0
+        geometry["sections"] = [
+            _section(300.0, 0.0, 0.0, 0.0, 200.0),
+            _section(200.0, 0.0, 0.0, 0.0, 120.0),
+        ]
+
+        values = layout_planform(geometry, symmetric=False, y_offset=0.0)
+
+        inner_area = 200.0 * 300.0
+        tip_area = 0.5 * (200.0 + 120.0) * 200.0
+        tip_mac = (2.0 / 3.0) * (200.0 + 120.0 - 200.0 * 120.0 / 320.0)
+        area = inner_area + tip_area
+        self.assertAlmostEqual(values["area"], area / 10000.0)
+        self.assertAlmostEqual(values["aspect_ratio"], 500.0**2 / area)
+        self.assertAlmostEqual(values["ave_chord"], area / 500.0)
+        self.assertAlmostEqual(values["mac"], (inner_area * 200.0 + tip_area * tip_mac) / area)
+
+    def test_a_multi_panel_wing_reaches_its_area_and_aspect_ratio_drivers(self) -> None:
+        geometry = _geometry()
+        geometry["planform"]["active_drivers"] = ["span", "taper_ratio", "area"]
+
+        set_planform(geometry, {"area": 12.0}, symmetric=True, y_offset=50.0)
+        values = layout_planform(geometry, symmetric=True, y_offset=50.0)
+        self.assertAlmostEqual(values["area"], 12.0, places=6)
+        self.assertAlmostEqual(values["taper_ratio"], 0.5)
+
+        # Editing the span holds the wing's own area, not a single-trapezoid one.
+        set_planform(geometry, {"span": 2000.0}, symmetric=True, y_offset=50.0)
+        values = layout_planform(geometry, symmetric=True, y_offset=50.0)
+        self.assertAlmostEqual(values["span"], 2000.0)
+        self.assertAlmostEqual(values["area"], 12.0, places=6)
+
+        geometry["planform"]["active_drivers"] = ["span", "root_chord", "aspect_ratio"]
+        set_planform(geometry, {"aspect_ratio": 9.0}, symmetric=True, y_offset=50.0)
+        values = layout_planform(geometry, symmetric=True, y_offset=50.0)
+        self.assertAlmostEqual(values["aspect_ratio"], 9.0, places=6)
+
     def test_inner_chords_keep_their_place_between_root_and_tip(self) -> None:
         geometry = _geometry()
 

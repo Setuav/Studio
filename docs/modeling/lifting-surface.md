@@ -115,17 +115,22 @@ values are editable; the others are calculated and read-only.
 | Taper Ratio | — | Tip chord divided by root chord. |
 | Root Chord | mm | Chord \(c_r\) of the root profile. |
 | Tip Chord | mm | Chord \(c_t\) of the last tip profile. |
-| Average Chord | mm | \((c_r + c_t)/2\). |
-| MAC | mm | Mean aerodynamic chord, \(\tfrac{2}{3}\left(c_r + c_t - \dfrac{c_r c_t}{c_r + c_t}\right)\). |
+| Average Chord | mm | Panel area divided by \(b_p\): \(S_p / b_p\). |
+| MAC | mm | Mean aerodynamic chord: the area-weighted mean of the section MACs, each \(\tfrac{2}{3}\left(c_0 + c_1 - \dfrac{c_0 c_1}{c_0 + c_1}\right)\) for a section from chord \(c_0\) to \(c_1\). On a mirrored surface the centre strip counts with chord \(c_r\). |
 
-The planform values treat the surface as one straight-tapered panel from the
-root chord to the tip chord. With \(b_p\) the sum of the section spans and
-\(y_0\) the Position Y of the component:
+The area adds up every section, so a surface with several sections has its
+real area, not that of one straight-tapered panel from the root chord to the
+tip chord. With \(b_p\) the sum of the section spans, \(S_p\) the sum of the
+section areas \((c_0 + c_1)/2 \cdot \text{span}\), and \(y_0\) the Position Y of
+the component:
 
 | Surface | Span | Area |
 |---|---|---|
-| Single | \(b = b_p\) | \(S = b_p (c_r + c_t)/2\) |
-| Mirrored | \(b = 2(b_p + \lvert y_0 \rvert)\) | \(S = b_p (c_r + c_t) + 2\lvert y_0 \rvert c_r\) |
+| Single | \(b = b_p\) | \(S = S_p\) |
+| Mirrored | \(b = 2(b_p + \lvert y_0 \rvert)\) | \(S = 2 S_p + 2\lvert y_0 \rvert c_r\) |
+
+When Planform Area, Aspect Ratio, Average Chord, or MAC is a driver, the
+sections change until the surface itself has that value.
 
 The default drivers are **Span**, **Root Chord**, and **Tip Chord**. When you
 type a number into a driver, the sections change at once: the span is spread
@@ -156,12 +161,13 @@ planform drivers.
 **Sweep Location** also sets the line each section's **Sweep** is measured on.
 Changing it keeps the section sweep values, so the shape of the surface changes.
 
-## Tip Cap and Root Fairing
+## Tip Cap and Root Extension
 
-Right-click a lifting surface in the Project Explorer to add a **Tip Cap** or a
-**Root Fairing** subpart. Each appears under the lifting surface in the tree
-and opens its own editor. A surface without a tip cap ends flat at its tip
-profile; it can have one tip cap.
+Right-click a lifting surface in the Project Explorer to add a **Tip Cap** or
+(when attached to a fuselage or body) a **Root Extension** subpart. Each
+appears under the lifting surface in the tree and opens its own editor. A
+surface without a tip cap ends flat at its tip profile; it can have one tip cap
+and one root extension.
 
 The tip cap's **General** section holds its **Name**, **Type**, the **Lifting
 Surface** it closes, and its **Shape**. The sections below it show the
@@ -214,9 +220,11 @@ and **Scaling** sections):
 Projects saved with a wing **End Caps** setting or a **Winglet** component open
 with a Tip Cap in their place; save them to keep the new layout.
 
-**Root Fairing** supports **Root Blend (LERX / Fillet)** to flare the root
-chord and thickness into the fuselage and **Carry-Through (Centerline)** to
-bridge an offset root across the center plane.
+**Root Extension** bridges the inboard root of a lifting surface into the
+parent body or across the centerline with three **Shape** modes: **Straight**
+(extrudes the root profile inboard), **Continuous** (continues the inboard
+section's taper and sweep), and **Blend** (flares the leading edge, trailing
+edge, and thickness into the fuselage).
 
 ## Airfoil Shaping
 
@@ -248,7 +256,7 @@ A new part is selected after it is created. Its name gets a number, such as
 | Sweep | −3.15° on the quarter-chord line, which gives a straight leading edge |
 | Sweep Location, Twist Axis Location | Quarter chord |
 | Section Alignment | Planform Parallel |
-| Tip Cap Type | Flat |
+| Tip Cap | None (flat tip profile) |
 | Planform drivers | Span, Root Chord, Tip Chord |
 
 The resulting planform has a span of 1000 mm, an area of 16.5 dm², an aspect

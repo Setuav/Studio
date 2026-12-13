@@ -389,3 +389,97 @@ def test_mirrored_controls_follow_their_symmetry_mode() -> None:
     ]
     mirrored = {control["id"]: control["deflection"] for control in _mirrored_controls(controls)}
     assert mirrored == {"a": -5.0, "f": 5.0, "s": 5.0, "x": -5.0}
+
+
+def test_mirrored_control_surface_envelope_reflects_across_outermost_bilateral_ancestor() -> None:
+    from pathlib import Path
+
+    from plugins.geometry.engine.boom_geometry import build_boom_geometry
+    from plugins.geometry.engine.envelope import sync_component_envelope
+    from plugins.geometry.engine.lifting_surface_geometry import build_lifting_surface_geometry
+    from plugins.geometry.engine.lifting_surface_layout import build_profiles
+    from plugins.geometry.engine.scene import build_project_geometry
+    from setuav_studio.project import ProjectDocument
+
+    root = {"chord": 150.0, "airfoil": "0012"}
+    sections = [
+        {
+            "span": 200.0,
+            "sweep": 0.0,
+            "dihedral": 0.0,
+            "twist": 0.0,
+            "tip": {"chord": 100.0, "airfoil": "0012"},
+        }
+    ]
+    boom = {
+        "id": "boom",
+        "type": "org.setuav.core:boom",
+        "transform": {
+            "position": {"x": 0.0, "y": 300.0, "z": 0.0},
+            "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
+        },
+        "parameters": {
+            "geometry": {
+                "construction": "tube",
+                "length": 500.0,
+                "diameter": 12.0,
+                "mirror": True,
+                "symmetry": "bilateral",
+            }
+        },
+    }
+    fin = {
+        "id": "fin",
+        "type": "org.setuav.core:lifting-surface",
+        "attach_to": "boom",
+        "transform": {
+            "position": {"x": 400.0, "y": 0.0, "z": 0.0},
+            "rotation": {"roll": 90.0, "pitch": 0.0, "yaw": 0.0},
+        },
+        "parameters": {
+            "geometry": {
+                "mirror": True,
+                "sweep_location": 0.25,
+                "twist_location": 0.25,
+                "section_align": "xz",
+                "root": root,
+                "sections": sections,
+                "profiles": build_profiles(root, sections, 0.25, "xz"),
+            }
+        },
+    }
+    rudder = {
+        "id": "rudder",
+        "type": "org.setuav.core:control-surface",
+        "attach_to": "fin",
+        "transform": {
+            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+            "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
+        },
+        "parameters": {
+            "geometry": {
+                "type": "rudder",
+                "sizing_mode": "ratio",
+                "eta_start": 0.1,
+                "eta_end": 0.9,
+                "chord_fraction": 0.3,
+                "hinge_mode": "constant_ratio",
+                "deflection": 0.0,
+                "symmetry_mode": "symmetric",
+            }
+        },
+    }
+    sync_component_envelope(fin)
+    sync_component_envelope(rudder, fin)
+    proj = ProjectDocument(Path("t.json"), "json", {"components": [boom, fin, rudder]})
+    geom = build_project_geometry(
+        proj,
+        {
+            "org.setuav.core:boom": build_boom_geometry,
+            "org.setuav.core:lifting-surface": build_lifting_surface_geometry,
+        },
+    )
+    rudder_env = next(e for e in geom.envelopes if e.component_id == "rudder")
+    ys = [p[1] for seg in rudder_env.lines for p in seg]
+    assert min(ys) < -290.0
+    assert max(ys) > 290.0

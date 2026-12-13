@@ -77,11 +77,14 @@ class SummaryItem:
         """The decimals of the value as stored, carried over to the display unit."""
         if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
             return 0
-        exponent = Decimal(repr(float(self.value))).normalize().as_tuple().exponent
+        raw_value = float(self.value)
+        if not math.isfinite(raw_value) or not math.isfinite(display_value):
+            return 0
+        exponent = Decimal(repr(raw_value)).normalize().as_tuple().exponent
         decimals = max(0, -exponent) if isinstance(exponent, int) else 0
-        if self.value and display_value:
+        if raw_value and display_value:
             # Each factor of ten the display unit is larger takes one more decimal.
-            decimals += round(math.log10(abs(float(self.value) / display_value)))
+            decimals += round(math.log10(abs(raw_value / display_value)))
         return min(max(decimals, 0), _MAX_DECIMALS)
 
     def to_dict(self) -> dict[str, Any]:

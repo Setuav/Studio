@@ -158,3 +158,42 @@ class TestDebugPanel(unittest.TestCase):
         finally:
             units.set_active_preset("si")
             units.units_changed.emit()
+
+    def test_debug_plugin_registered_icons_resolve(self) -> None:
+        from typing import Any
+
+        from setuav_studio.ui.style.icons import get_icon
+
+        registered_panels: list[Any] = []
+        registered_toolbars: list[Any] = []
+        registered_actions: list[Any] = []
+        self.api._register_panel = lambda p: registered_panels.append(p)
+        self.api._register_toolbar_item = lambda item: registered_toolbars.append(item)
+        self.api._register_action = lambda action: registered_actions.append(action)
+
+        self.plugin.activate(self.api)
+        try:
+            icons: list[Any] = []
+            for panel in registered_panels:
+                if panel.icon:
+                    icons.append(panel.icon)
+            for action in registered_actions:
+                if action.icon:
+                    icons.append(action.icon)
+            for item in registered_toolbars:
+                if item.icon:
+                    icons.append(item.icon)
+                for menu_item in item.menu_items:
+                    if menu_item.icon:
+                        icons.append(menu_item.icon)
+            for type_id in self.plugin._component_type_ids:
+                contrib = self.api.get_component_type(type_id)
+                self.assertIsNotNone(contrib)
+                if contrib is not None and contrib.icon:
+                    icons.append(contrib.icon)
+
+            self.assertGreater(len(icons), 0)
+            for icon_name in icons:
+                self.assertFalse(get_icon(icon_name).isNull(), f"Icon {icon_name!r} resolved null")
+        finally:
+            self.plugin.deactivate(self.api)

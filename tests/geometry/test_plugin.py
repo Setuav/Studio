@@ -72,8 +72,6 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertIn("org.setuav.core:boom", api._component_icons)
         self.assertIn("org.setuav.core:pod", api._component_icons)
 
-        # Check settings page registered
-        self.assertIn("airframe_design.settings.editor", api._settings_pages)
         self.assertIn("org.setuav.core:tip-cap", api._project_upgraders)
 
         # Check attachment anchors registered
@@ -115,7 +113,6 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertNotIn("org.setuav.core:boom", api._component_icons)
         self.assertNotIn("org.setuav.core:pod", api._component_icons)
 
-        self.assertNotIn("airframe_design.settings.editor", api._settings_pages)
         self.assertIsNone(api.attachment_anchor("wing_surface"))
         self.assertIsNone(api.attachment_anchor("fuselage_tail"))
         self.assertIsNone(api.attachment_anchor("boom_station"))

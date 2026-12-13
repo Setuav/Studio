@@ -86,6 +86,10 @@ _INSERTED_TIP_CHORD_RATIO = 0.7
 
 # Changes below these are measurement noise, not edits to apply.
 _LENGTH_TOLERANCE = 1e-6
+# Planform values that depend on every panel, not only on the span and end chords.
+_PANEL_KEYS = ("area", "aspect_ratio", "ave_chord", "mac")
+_PANEL_TOLERANCE = 1e-9
+_PANEL_ITERATIONS = 50
 _ANGLE_TOLERANCE = 1e-9
 
 
@@ -261,6 +265,12 @@ def layout_planform(
         is_symmetric=symmetric,
         y_offset=abs(y_offset),
     )
+    # A wing with several panels has another area and chords than one trapezoid
+    # with the same span and end chords.
+    values["area"] = metrics["area"] / _MM2_PER_DM2
+    values["aspect_ratio"] = metrics["aspect_ratio"]
+    values["ave_chord"] = metrics["ave_chord"]
+    values["mac"] = metrics["mac"]
     values["sweep"] = metrics["sweep"]
     values["dihedral"] = metrics["dihedral"]
     values["twist"] = metrics["washout"]
@@ -280,17 +290,31 @@ def set_planform(
     planform. The span is spread over the sections in proportion to their spans and the
     inner chords keep their place between the root and tip chords.
     """
+    drivers = geometry["planform"]["active_drivers"]
     current = layout_planform(geometry, symmetric=symmetric, y_offset=y_offset)
-    solved = solve_8_parameter_driver(
-        geometry["planform"]["active_drivers"],
-        {**current, **targets},
-        current,
-        is_symmetric=symmetric,
-        y_offset=abs(y_offset),
-    )
-    panel_span = solved["span"] / 2.0 - abs(y_offset) if symmetric else solved["span"]
-    _scale_spans(geometry["sections"], panel_span)
-    _morph_chords(geometry["root"], geometry["sections"], solved["root_chord"], solved["tip_chord"])
+    wanted = {**current, **targets}
+    # The driver solver knows one trapezoid; its area, aspect ratio and chord targets
+    # are corrected until the wing, with all its panels, has the wanted values.
+    goals = {key: wanted[key] for key in drivers if key in _PANEL_KEYS}
+    inputs = dict(wanted)
+    for _ in range(_PANEL_ITERATIONS):
+        solved = solve_8_parameter_driver(
+            drivers, inputs, current, is_symmetric=symmetric, y_offset=abs(y_offset)
+        )
+        panel_span = solved["span"] / 2.0 - abs(y_offset) if symmetric else solved["span"]
+        _scale_spans(geometry["sections"], panel_span)
+        _morph_chords(
+            geometry["root"], geometry["sections"], solved["root_chord"], solved["tip_chord"]
+        )
+        reached = layout_planform(geometry, symmetric=symmetric, y_offset=y_offset)
+        if all(
+            abs(reached[key] - goal) <= _PANEL_TOLERANCE * max(abs(goal), 1.0)
+            for key, goal in goals.items()
+        ):
+            return
+        for key, goal in goals.items():
+            inputs[key] *= goal / reached[key]
+    raise ValueError(f"The wing's sections cannot reach its {', '.join(sorted(goals))}")
 
 
 def set_overall_angle(geometry: dict[str, Any], key: str, target: float) -> None:

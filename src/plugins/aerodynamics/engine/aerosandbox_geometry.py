@@ -8,6 +8,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
 from plugins.geometry.engine.control_surface_geometry import hinge_fraction_at, span_follows_ratio
+from setuav_studio.utilities.mass_balance import resolve_mirror_frame
 from setuav_studio.utilities.transform import (
     Point3D,
     Rotation3D,
@@ -88,12 +89,22 @@ class AeroSandboxGeometryMixin:
     ) -> dict[str, Any]:
         target_pos, target_rot = self._attach_frame(comp, comp_by_id)
         local_pos, local_rot = metric_frame(*get_local_transform(comp))
+        right_pos = target_pos + target_rot @ local_pos
+        right_rot = target_rot @ local_rot
         mirror = np.diag([1.0, -1.0, 1.0])
+        mirror_frame = resolve_mirror_frame(comp, comp_by_id)
+        if mirror_frame is not None:
+            frame_pos, frame_rot = metric_frame(*mirror_frame)
+            left_pos = frame_pos + frame_rot @ (mirror @ (frame_rot.T @ (right_pos - frame_pos)))
+            left_rot = frame_rot @ mirror @ frame_rot.T @ right_rot
+        else:
+            left_pos = target_pos + target_rot @ (mirror @ local_pos)
+            left_rot = target_rot @ mirror @ local_rot
         return {
-            "right_pos": target_pos + target_rot @ local_pos,
-            "right_rot": target_rot @ local_rot,
-            "left_pos": target_pos + target_rot @ (mirror @ local_pos),
-            "left_rot": target_rot @ mirror @ local_rot,
+            "right_pos": right_pos,
+            "right_rot": right_rot,
+            "left_pos": left_pos,
+            "left_rot": left_rot,
         }
 
     def _lifting_surface_stations(
@@ -155,6 +166,15 @@ class AeroSandboxGeometryMixin:
             station["eta"] = float(index / max(len(stations) - 1, 1))
         return total_span
 
+    @staticmethod
+    def _wing_span_m(stations: list[dict[str, Any]], root_station_index: int) -> float:
+        root = stations[root_station_index]
+        tip = stations[-1]
+        y_delta = tip["local_y"] - root["local_y"]
+        if abs(y_delta) > 1e-9:
+            return max(abs(y_delta) / 1000.0, 1e-4)
+        return max(float(np.linalg.norm(tip["xyz_le"] - root["xyz_le"])), 1e-4)
+
     def _collect_control_surfaces(
         self,
         comp: dict[str, Any],
@@ -191,9 +211,11 @@ class AeroSandboxGeometryMixin:
         condition: FlightCondition | None,
         total_span: float,
         profiles: list[dict[str, Any]],
+        *,
+        root_eta: float = 0.0,
     ) -> list[dict[str, Any]]:
         return [
-            self._parse_control_surface(control, condition, total_span, profiles)
+            self._parse_control_surface(control, condition, total_span, profiles, root_eta=root_eta)
             for control in controls
         ]
 
@@ -203,6 +225,8 @@ class AeroSandboxGeometryMixin:
         condition: FlightCondition | None,
         total_span: float,
         profiles: list[dict[str, Any]],
+        *,
+        root_eta: float = 0.0,
     ) -> dict[str, Any]:
         control_type = ControlSurfaceType.from_str(control.get("type")) or ControlSurfaceType.FLAP
         control_id = str(control["id"])
@@ -215,7 +239,10 @@ class AeroSandboxGeometryMixin:
             inputs,
             symmetry_mode,
         )
-        eta_start, eta_end = self._control_span_range(control, total_span)
+        wing_eta_start, wing_eta_end = self._control_span_range(control, total_span)
+        eta_scale = 1.0 - root_eta
+        eta_start = root_eta + eta_scale * wing_eta_start
+        eta_end = root_eta + eta_scale * wing_eta_end
         return {
             "id": control_id,
             "name": control_name,
@@ -223,6 +250,7 @@ class AeroSandboxGeometryMixin:
             "symmetry_mode": symmetry_mode,
             "eta_start": eta_start,
             "eta_end": eta_end,
+            "root_eta": root_eta,
             # The control's own sizing on its lifting surface gives the hinge line.
             "geometry": control,
             "profiles": profiles,
@@ -309,8 +337,10 @@ class AeroSandboxGeometryMixin:
     @staticmethod
     def _hinge_point(control: dict[str, Any], eta: float) -> float:
         """Hinge as a fraction of the local chord, on the hinge line of the 3D model."""
+        root_eta = float(control.get("root_eta", 0.0))
+        wing_eta = float(np.clip((eta - root_eta) / max(1.0 - root_eta, 1e-9), 0.0, 1.0))
         return hinge_fraction_at(
-            control["geometry"], control["profiles"], eta * control["semi_span"]
+            control["geometry"], control["profiles"], wing_eta * control["semi_span"]
         )
 
     @staticmethod
@@ -500,6 +530,7 @@ class AeroSandboxGeometryMixin:
 
         # Include inboard root transition stations (straight / continue_wing / fairing) when present.
         effective_profiles = list(profiles)
+        root_station_index = 0
         wing_id = str(comp.get("id") or "")
         fairing = next(
             (
@@ -527,17 +558,23 @@ class AeroSandboxGeometryMixin:
             )
             if len(inboard) >= 2:
                 # Drop trailing duplicate of profiles[0] and keep clean monotonic inboard stations.
-                effective_profiles = [*inboard[:-1], *profiles]
+                inboard_prefix = inboard[:-1]
+                root_station_index = sum(1 for p in inboard_prefix if isinstance(p, dict))
+                effective_profiles = [*inboard_prefix, *profiles]
 
         station_raw = self._lifting_surface_stations(effective_profiles, geometry, frames)
         if len(station_raw) < 2:
             return None
 
-        total_span = self._assign_span_coordinates(station_raw)
+        self._assign_span_coordinates(station_raw)
+        root_eta = float(station_raw[root_station_index]["eta"])
+        wing_span = self._wing_span_m(station_raw, root_station_index)
 
         cs_list = self._collect_control_surfaces(comp, comp_by_id)
 
-        parsed_cs = self._parse_control_surfaces(cs_list, condition, total_span, profiles)
+        parsed_cs = self._parse_control_surfaces(
+            cs_list, condition, wing_span, profiles, root_eta=root_eta
+        )
 
         breakpoints = self._station_breakpoints(station_raw, parsed_cs)
         right_stations = [

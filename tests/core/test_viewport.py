@@ -1301,3 +1301,38 @@ class TestStudioViewport(unittest.TestCase):
         self.assertEqual(len(prop_dots), 1)
         self.assertAlmostEqual(prop_dots[0].center[0], 80.0, places=5)
         self.assertAlmostEqual(prop_dots[0].center[1], 20.0, places=5)
+
+    def test_triangle_and_line_primitive_envelopes_center_on_geometry_bounds(self) -> None:
+        from setuav_studio.ui.viewport.envelope_mesh import build_envelope_wire_vertices
+
+        tri_obj = SceneObject(
+            object_id="tri-1",
+            component_id="comp-tri",
+            primitives=[
+                TrianglesPrimitive(
+                    triangles=(
+                        ((100.0, 200.0, 300.0), (160.0, 200.0, 300.0), (100.0, 240.0, 320.0)),
+                    )
+                )
+            ],
+        )
+        tri_env = tri_obj.compute_envelope()
+        assert tri_env is not None
+        self.assertEqual(tri_env["offset_mm"], {"x": 130.0, "y": 220.0, "z": 310.0})
+
+        tri_wire = build_envelope_wire_vertices({"tri-1": tri_obj}, "comp-tri")
+        xs = [tri_wire[i] for i in range(0, len(tri_wire), 6)]
+        ys = [tri_wire[i + 1] for i in range(0, len(tri_wire), 6)]
+        zs = [tri_wire[i + 2] for i in range(0, len(tri_wire), 6)]
+        self.assertAlmostEqual((min(xs) + max(xs)) * 0.5, 130.0, places=5)
+        self.assertAlmostEqual((min(ys) + max(ys)) * 0.5, 220.0, places=5)
+        self.assertAlmostEqual((min(zs) + max(zs)) * 0.5, 310.0, places=5)
+
+        line_obj = SceneObject(
+            object_id="line-1",
+            component_id="comp-line",
+            primitives=[LineSegmentsPrimitive(lines=(((50.0, -40.0, 10.0), (90.0, -20.0, 30.0)),))],
+        )
+        line_env = line_obj.compute_envelope()
+        assert line_env is not None
+        self.assertEqual(line_env["offset_mm"], {"x": 70.0, "y": -30.0, "z": 20.0})
