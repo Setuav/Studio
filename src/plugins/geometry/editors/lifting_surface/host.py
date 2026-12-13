@@ -24,12 +24,20 @@ if TYPE_CHECKING:
         _component: dict[str, Any]
         _loading: bool
         _section_index: int
+        _whole_surface_container: QWidget
+        _section_container: QWidget
 
         # SectionsSectionMixin
         sections_table: QTableWidget
 
         # LiftingSurfaceEditor
-        def _create_section(self, title: str, icon_name: str | None = None) -> QVBoxLayout: ...
+        def _create_section(
+            self,
+            title: str,
+            icon_name: str | None = None,
+            *,
+            parent_layout: QVBoxLayout | None = None,
+        ) -> QVBoxLayout: ...
 
         @staticmethod
         def _action_button(
@@ -54,6 +62,11 @@ if TYPE_CHECKING:
         @staticmethod
         def _clear_property_values(table: QTableWidget) -> None: ...
 
+        # GeneralSectionMixin
+        def _load_symmetry(self) -> None: ...
+
+        def _update_mirror(self, is_mirrored: bool) -> None: ...
+
         # PlanformSectionMixin
         def _refresh_planform_table(self) -> None: ...
 
@@ -67,6 +80,12 @@ if TYPE_CHECKING:
         def _populate_sections(self) -> None: ...
 
         def _load_section(self, idx: int) -> None: ...
+
+        def _show_detail_for_row(self, row: int) -> None: ...
+
+        def select_whole_surface(self) -> None: ...
+
+        def select_section(self, idx: int) -> None: ...
 
 else:
     LiftingSurfaceEditorHost = object

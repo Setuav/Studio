@@ -37,10 +37,11 @@ ANGLE_KEYS = ("sweep", "dihedral", "twist")
 SECTION_ALIGNS = ("xz", "normal")
 DEFAULT_ACTIVE_DRIVERS = ("span", "root_chord", "tip_chord")
 
-# A section's planform values, two of which drive it. Area is in dm², one side.
-SECTION_PARAM_KEYS = ("span", "tip_chord", "area", "taper_ratio", "aspect_ratio")
+# A section's planform values, three of which drive it. Area is in dm², one side.
+SECTION_PARAM_KEYS = ("span", "root_chord", "tip_chord", "area", "taper_ratio", "aspect_ratio")
 SECTION_PARAM_LABELS = {
     "span": "Span",
+    "root_chord": "Root Chord",
     "tip_chord": "Tip Chord",
     "area": "Area",
     "taper_ratio": "Taper Ratio",
@@ -48,16 +49,20 @@ SECTION_PARAM_LABELS = {
 }
 SECTION_PARAM_UNITS = {
     "span": "mm",
+    "root_chord": "mm",
     "tip_chord": "mm",
     "area": "dm²",
     "taper_ratio": "",
     "aspect_ratio": "",
 }
-DEFAULT_SECTION_DRIVERS = ("span", "tip_chord")
-# Both set the tip chord, so they cannot be the two drivers.
-SECTION_DEPENDENT_DRIVERS = frozenset({"tip_chord", "taper_ratio"})
-# The section drivers whose formula is stored on the section itself; span and tip chord
-# formulas stay on the span and the tip profile's chord.
+DEFAULT_SECTION_DRIVERS = ("span", "root_chord", "tip_chord")
+# Triplets whose three values are algebraically dependent and cannot determine a section.
+SECTION_DEPENDENT_GROUPS: tuple[frozenset[str], ...] = (
+    frozenset({"root_chord", "tip_chord", "taper_ratio"}),
+    frozenset({"span", "area", "aspect_ratio"}),
+)
+# The section drivers whose formula is stored on the section itself; span, root chord and
+# tip chord formulas stay on the span and profile chords.
 _SECTION_FORMULA_KEYS = ("area", "taper_ratio", "aspect_ratio")
 _MM2_PER_DM2 = 10_000.0
 
@@ -142,17 +147,25 @@ def section_root(
 
 
 def section_drivers(section: dict[str, Any]) -> list[str]:
-    """The two values that drive a section's planform."""
-    return list(section.get("active_drivers", DEFAULT_SECTION_DRIVERS))
+    """The three values that drive a section's planform."""
+    raw = section.get("active_drivers")
+    if not isinstance(raw, list) or not raw:
+        return list(DEFAULT_SECTION_DRIVERS)
+    drivers = list(raw)
+    # Upgrade legacy 2-driver sections where root_chord was fixed implicitly.
+    if len(drivers) == 2 and "root_chord" not in drivers:
+        drivers.insert(0, "root_chord")
+    return drivers
 
 
 def section_parameters(root_chord: float, section: dict[str, Any]) -> dict[str, float]:
-    """A section's span, tip chord, area (dm², one side), taper ratio and aspect ratio."""
+    """A section's span, root/tip chords, area (dm², one side), taper ratio and aspect ratio."""
     span = float(section["span"])
     tip_chord = float(section["tip"]["chord"])
     area_mm2 = span * (root_chord + tip_chord) / 2.0
     return {
         "span": span,
+        "root_chord": root_chord,
         "tip_chord": tip_chord,
         "area": area_mm2 / _MM2_PER_DM2,
         "taper_ratio": tip_chord / root_chord,
@@ -160,54 +173,111 @@ def section_parameters(root_chord: float, section: dict[str, Any]) -> dict[str, 
     }
 
 
-def solve_section(root_chord: float, values: dict[str, float], label: str) -> tuple[float, float]:
-    """The span and tip chord a section with ``root_chord`` gets from two driver values."""
+def _solve_chords_for_span(
+    span: float,
+    area: float | None,
+    root: float | None,
+    tip: float | None,
+    taper: float | None,
+) -> tuple[float, float]:
+    """Solve ``(root_chord, tip_chord)`` when ``span`` is known."""
+    if root is not None and tip is not None:
+        return root, tip
+    if root is not None and taper is not None:
+        return root, taper * root
+    if tip is not None and taper is not None:
+        return tip / taper, tip
+    assert area is not None
+    if root is not None:
+        return root, 2.0 * area / span - root
+    if tip is not None:
+        return 2.0 * area / span - tip, tip
+    assert taper is not None
+    root_val = 2.0 * area / (span * (1.0 + taper))
+    return root_val, taper * root_val
+
+
+def solve_section(values: dict[str, float], label: str) -> tuple[float, float, float]:
+    """The ``(span, root_chord, tip_chord)`` a section gets from three independent driver values."""
     keys = set(values)
-    if len(keys) != 2 or not keys <= set(SECTION_PARAM_KEYS):
+    if len(keys) != 3 or not keys <= set(SECTION_PARAM_KEYS):
         raise ValueError(
-            f"{label} needs two of {', '.join(SECTION_PARAM_KEYS)}, got {sorted(keys)}"
+            f"{label} needs three of {', '.join(SECTION_PARAM_KEYS)}, got {sorted(keys)}"
         )
-    if keys == SECTION_DEPENDENT_DRIVERS:
-        raise ValueError(f"{label} tip chord and taper ratio both set the tip chord")
+    if keys in SECTION_DEPENDENT_GROUPS:
+        names = ", ".join(SECTION_PARAM_LABELS[k].lower() for k in SECTION_PARAM_KEYS if k in keys)
+        raise ValueError(f"{label} {names} are dependent and cannot all drive the section")
     for key, value in values.items():
         _positive(value, f"{label} {SECTION_PARAM_LABELS[key].lower()}")
+
     span = values.get("span")
+    root = values.get("root_chord")
     tip = values.get("tip_chord")
-    if "taper_ratio" in values:
-        tip = values["taper_ratio"] * root_chord
+    taper = values.get("taper_ratio")
     area = values["area"] * _MM2_PER_DM2 if "area" in values else None
     aspect_ratio = values.get("aspect_ratio")
-    if span is None:
-        if tip is not None and area is not None:
-            span = 2.0 * area / (root_chord + tip)
-        elif tip is not None and aspect_ratio is not None:
-            span = aspect_ratio * (root_chord + tip) / 2.0
-        else:
-            assert area is not None and aspect_ratio is not None
-            span = math.sqrt(aspect_ratio * area)
-    if tip is None:
-        if area is not None:
-            tip = 2.0 * area / span - root_chord
-        else:
-            assert aspect_ratio is not None
-            tip = 2.0 * span / aspect_ratio - root_chord
-    return _positive(span, f"{label} span"), _positive(tip, f"{label} tip chord")
+
+    if span is not None:
+        if area is None and aspect_ratio is not None:
+            area = span * span / aspect_ratio
+        root, tip = _solve_chords_for_span(span, area, root, tip, taper)
+    elif area is not None and aspect_ratio is not None:
+        span = math.sqrt(aspect_ratio * area)
+        root, tip = _solve_chords_for_span(span, area, root, tip, taper)
+    else:
+        if root is not None and taper is not None:
+            tip = taper * root
+        elif tip is not None and taper is not None:
+            root = tip / taper
+        assert root is not None and tip is not None
+        span = (
+            2.0 * area / (root + tip) if area is not None else aspect_ratio * (root + tip) / 2.0  # type: ignore[operator]
+        )
+
+    return (
+        _positive(span, f"{label} span"),
+        _positive(root, f"{label} root chord"),
+        _positive(tip, f"{label} tip chord"),
+    )
+
+
+def _check_shared_root_writable(geometry: dict[str, Any], index: int) -> None:
+    """Refuse changing section ``index``'s root chord when section ``index - 1`` drives it."""
+    if index <= 0:
+        return
+    previous = geometry["sections"][index - 1]
+    if "tip_chord" not in section_drivers(previous):
+        for key in _SECTION_FORMULA_KEYS:
+            if get_expression(previous, key) is not None:
+                raise ValueError(
+                    f"Section {index} {SECTION_PARAM_LABELS[key].lower()} formula drives "
+                    f"its tip chord; clear it before editing section {index + 1} root chord"
+                )
 
 
 def set_section_drivers(geometry: dict[str, Any], index: int, drivers: list[str]) -> None:
-    """Make ``drivers`` the two values that drive section ``index``.
+    """Make ``drivers`` the three values that drive section ``index``.
 
     A value that stops being a driver loses its formula.
     """
     label = f"Section {index + 1}"
-    if len(set(drivers)) != 2 or not set(drivers) <= set(SECTION_PARAM_KEYS):
-        raise ValueError(f"{label} needs two drivers out of {', '.join(SECTION_PARAM_KEYS)}")
-    if set(drivers) == SECTION_DEPENDENT_DRIVERS:
-        raise ValueError(f"{label} tip chord and taper ratio both set the tip chord")
-    section = geometry["sections"][index]
+    if len(set(drivers)) != 3 or not set(drivers) <= set(SECTION_PARAM_KEYS):
+        raise ValueError(f"{label} needs three drivers out of {', '.join(SECTION_PARAM_KEYS)}")
+    if set(drivers) in SECTION_DEPENDENT_GROUPS:
+        names = ", ".join(
+            SECTION_PARAM_LABELS[k].lower() for k in SECTION_PARAM_KEYS if k in drivers
+        )
+        raise ValueError(f"{label} {names} are dependent and cannot all drive the section")
+    sections = geometry["sections"]
+    section = sections[index]
     section["active_drivers"] = list(drivers)
     if "span" not in drivers:
         set_expression(section, "span", None)
+    if "root_chord" not in drivers and (
+        index == 0 or "tip_chord" not in section_drivers(sections[index - 1])
+    ):
+        # Keep the shared station's formula if the previous section still drives it as tip_chord.
+        set_expression(section_root(geometry["root"], sections, index), "chord", None)
     if "tip_chord" not in drivers:
         set_expression(section["tip"], "chord", None)
     for key in _SECTION_FORMULA_KEYS:
@@ -221,22 +291,29 @@ def set_section_value(
 ) -> None:
     """Set driver ``key`` of section ``index`` to ``value`` or its ``expression``.
 
-    The section's other driver keeps its value; its span and tip chord follow.
+    The section's other two drivers keep their values; span, root chord and tip chord follow.
     """
-    section = geometry["sections"][index]
+    sections = geometry["sections"]
+    section = sections[index]
     label = f"Section {index + 1}"
     drivers = section_drivers(section)
     if key not in drivers:
         raise ValueError(f"{label} {SECTION_PARAM_LABELS[key].lower()} is not one of its drivers")
-    root_chord = float(section_root(geometry["root"], geometry["sections"], index)["chord"])
-    current = section_parameters(root_chord, section)
-    span, tip_chord = solve_section(
-        root_chord, {driver: current[driver] for driver in drivers} | {key: value}, label
+    root_profile = section_root(geometry["root"], sections, index)
+    old_root_chord = float(root_profile["chord"])
+    current = section_parameters(old_root_chord, section)
+    span, new_root_chord, tip_chord = solve_section(
+        {driver: current[driver] for driver in drivers} | {key: value}, label
     )
+    if key == "root_chord" or abs(new_root_chord - old_root_chord) > _LENGTH_TOLERANCE:
+        _check_shared_root_writable(geometry, index)
+    root_profile["chord"] = new_root_chord
     section["span"] = span
     section["tip"]["chord"] = tip_chord
     if key == "span":
         set_expression(section, "span", expression)
+    elif key == "root_chord":
+        set_expression(root_profile, "chord", expression)
     elif key == "tip_chord":
         set_expression(section["tip"], "chord", expression)
     else:
@@ -245,6 +322,26 @@ def set_section_value(
             section.pop(key, None)
         else:
             section[key] = value
+
+
+def _apply_section_formula_updates(
+    geometry: dict[str, Any], index: int, updates: dict[str, float]
+) -> None:
+    """Re-solve section ``index`` with evaluated formula values for its section-level drivers."""
+    sections = geometry["sections"]
+    section = sections[index]
+    drivers = section_drivers(section)
+    root_profile = section_root(geometry["root"], sections, index)
+    old_root_chord = float(root_profile["chord"])
+    current = section_parameters(old_root_chord, section)
+    span, new_root_chord, tip_chord = solve_section(
+        {driver: current[driver] for driver in drivers} | updates, f"Section {index + 1}"
+    )
+    if abs(new_root_chord - old_root_chord) > _LENGTH_TOLERANCE:
+        _check_shared_root_writable(geometry, index)
+    root_profile["chord"] = new_root_chord
+    section["span"] = span
+    section["tip"]["chord"] = tip_chord
 
 
 def layout_planform(
@@ -347,9 +444,13 @@ def apply_wing_formulas(geometry: dict[str, Any], *, symmetric: bool, y_offset: 
     section; that would leave two formulas for one value.
     """
     for index, section in enumerate(geometry["sections"]):
-        for key in _SECTION_FORMULA_KEYS:
-            if (expression := get_expression(section, key)) is not None:
-                set_section_value(geometry, index, key, float(section[key]), expression)
+        formula_updates = {
+            key: float(section[key])
+            for key in _SECTION_FORMULA_KEYS
+            if get_expression(section, key) is not None
+        }
+        if formula_updates:
+            _apply_section_formula_updates(geometry, index, formula_updates)
     planform = geometry["planform"]
     targets = {
         key: float(planform[key])

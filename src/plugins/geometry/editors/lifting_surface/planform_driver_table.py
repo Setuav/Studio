@@ -1,5 +1,5 @@
-"""A planform driver table: the wing's eight values with three drivers, or a
-section's five values with two.
+"""A planform driver table: the lifting surface's eight values or a section's six,
+driven by three checked values.
 
 Each row is a value of the planform. Column 0 holds its name behind a check
 box that makes it a driver; once the drivers are complete, and for a value
@@ -51,15 +51,14 @@ class DriverPlanformTable(QTableWidget):
         labels: dict[str, str] = PLANFORM_PARAM_LABELS,
         units: dict[str, str] = PLANFORM_PARAM_UNITS,
         max_drivers: int = 3,
-        dependent: frozenset[str] = frozenset(),
+        dependent_groups: tuple[frozenset[str], ...] = (),
     ) -> None:
-        """``dependent`` holds two values that set the same thing and so
-        cannot both be drivers."""
+        """``dependent_groups`` holds groups of values that cannot all be drivers at once."""
         self._keys = tuple(keys)
         self._labels = labels
         self._units = units
         self._max_drivers = max_drivers
-        self._dependent = dependent
+        self._dependent_groups = dependent_groups
         super().__init__(len(self._keys), 2, parent)
         self._api = api
         self._active_drivers = list(active_drivers)
@@ -156,10 +155,13 @@ class DriverPlanformTable(QTableWidget):
         """Why ``key`` cannot become a driver now; empty when it can."""
         if len(self._active_drivers) >= self._max_drivers:
             return f"{self._max_drivers} values set the planform: uncheck one of them first."
-        if key in self._dependent:
-            other = next(iter(self._dependent - {key}))
-            if other in self._active_drivers:
-                return f"{self._labels[other]} sets the same value: uncheck it first."
+        active = set(self._active_drivers)
+        for group in self._dependent_groups:
+            if key in group and (group - {key}) <= active:
+                others = " and ".join(
+                    self._labels[k] for k in self._keys if k in group and k != key
+                )
+                return f"{others} already set this value: uncheck one first."
         return ""
 
     def _can_check(self, key: str) -> bool:

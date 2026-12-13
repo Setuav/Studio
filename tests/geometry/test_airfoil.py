@@ -291,16 +291,23 @@ class AirfoilTests(unittest.TestCase):
         cell.line_edit.setText(text)
         cell.line_edit.editingFinished.emit()
 
-    def test_section_airfoils_show_the_root_only_for_section_one(self) -> None:
-        _api, editor, _geometry = self._wing_editor()
+    def test_section_airfoils_show_root_and_tip_for_every_section(self) -> None:
+        api, editor, geometry = self._wing_editor()
         table = editor.section_airfoil_table
         self.assertEqual(
             [editor._property_key(table, row) for row in range(table.rowCount())],
             ["root_airfoil", "tip_airfoil"],
         )
-        # Section 2 starts from section 1's tip airfoil, edited on section 1.
-        self.assertTrue(table.isRowHidden(0))
-        editor.sections_table.selectRow(0)
+        # Section 2 shows both its shared root airfoil and its tip airfoil.
+        self.assertFalse(table.isRowHidden(0))
+        self.assertFalse(table.isRowHidden(1))
+        self.assertEqual(self._airfoil_cell(editor, 0).line_edit.text(), "Clark-Y")
+        # Editing Section 2's root airfoil updates the shared Section 1 tip airfoil.
+        self._enter(self._airfoil_cell(editor, 0), "2412")
+        self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], "2412")
+        api.undo()
+
+        editor.sections_table.selectRow(1)
         self.assertFalse(table.isRowHidden(0))
         self.assertEqual(self._airfoil_cell(editor, 1).line_edit.text(), "Clark-Y")
 
@@ -318,7 +325,7 @@ class AirfoilTests(unittest.TestCase):
         self._enter(tip_cell, "NACA 4415")
 
         # The kink airfoil is section 1's tip: station 1.
-        editor.sections_table.selectRow(0)
+        editor.sections_table.selectRow(1)
         kink_cell = self._airfoil_cell(editor, 1)
         self._enter(kink_cell, "naca 23012")
         self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], "23012")
@@ -357,7 +364,7 @@ class AirfoilTests(unittest.TestCase):
     def test_airfoil_cell_loads_a_dat_file(self) -> None:
         api, editor, geometry = self._wing_editor()
         kink_airfoil = deepcopy(geometry["sections"][0]["tip"]["airfoil"])
-        editor.sections_table.selectRow(0)
+        editor.sections_table.selectRow(1)
         cell = self._airfoil_cell(editor, 1)
         module = "plugins.geometry.editors.lifting_surface.sections_section"
 
@@ -401,9 +408,9 @@ class AirfoilTests(unittest.TestCase):
 
     def test_airfoil_cell_focus_highlights_its_station(self) -> None:
         api, editor, _geometry = self._wing_editor()
-        for section, row, station in ((1, 1, 2), (0, 0, 0), (0, 1, 1)):
+        for section, row, station in ((1, 1, 2), (1, 0, 1), (0, 0, 0), (0, 1, 1)):
             with self.subTest(section=section, row=row):
-                editor.sections_table.selectRow(section)
+                editor.select_section(section)
                 QApplication.sendEvent(
                     self._airfoil_cell(editor, row).line_edit,
                     QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.MouseFocusReason),

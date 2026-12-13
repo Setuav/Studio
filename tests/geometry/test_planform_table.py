@@ -76,6 +76,49 @@ class PlanformTableTests(unittest.TestCase):
         self.assertEqual(self.changed[-1], ["root_chord", "tip_chord"])
         self.assertTrue(area.flags() & Qt.ItemFlag.ItemIsUserCheckable)
 
+    def test_dependent_groups_block_algebraically_redundant_third_driver(self) -> None:
+        from plugins.geometry.editors.lifting_surface.planform_driver_table import (
+            DriverPlanformTable,
+        )
+        from plugins.geometry.engine.lifting_surface_layout import (
+            SECTION_DEPENDENT_GROUPS,
+            SECTION_PARAM_KEYS,
+            SECTION_PARAM_LABELS,
+            SECTION_PARAM_UNITS,
+        )
+
+        table = DriverPlanformTable(
+            ["root_chord", "tip_chord"],
+            lambda *_args: None,
+            lambda *_args: None,
+            StudioAPI(),
+            keys=SECTION_PARAM_KEYS,
+            labels=SECTION_PARAM_LABELS,
+            units=SECTION_PARAM_UNITS,
+            max_drivers=3,
+            dependent_groups=SECTION_DEPENDENT_GROUPS,
+        )
+        self.addCleanup(table.deleteLater)
+        table.set_parameters(
+            {
+                "span": 500.0,
+                "root_chord": 200.0,
+                "tip_chord": 100.0,
+                "area": 7.5,
+                "taper_ratio": 0.5,
+                "aspect_ratio": 500.0**2 / 75_000.0,
+            },
+            active_drivers=["root_chord", "tip_chord"],
+            expressions={},
+        )
+        taper_item = table.item(SECTION_PARAM_KEYS.index("taper_ratio"), 0)
+        span_item = table.item(SECTION_PARAM_KEYS.index("span"), 0)
+        assert taper_item is not None and span_item is not None
+        # With root_chord + tip_chord active, taper_ratio is dependent and blocked; span is allowed.
+        self.assertFalse(taper_item.flags() & Qt.ItemFlag.ItemIsUserCheckable)
+        self.assertIn("Root Chord and Tip Chord", taper_item.toolTip())
+        self.assertTrue(span_item.flags() & Qt.ItemFlag.ItemIsUserCheckable)
+
 
 if __name__ == "__main__":
     unittest.main()

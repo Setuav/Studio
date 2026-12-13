@@ -159,13 +159,21 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             editor.section_planform_table, SECTION_PARAM_KEYS.index(key), 1, ExpressionPropertyCell
         )
 
-    def test_sections_table_lists_span_and_chord_in_display_units(self) -> None:
+    def test_sections_table_lists_whole_surface_and_sections_in_display_units(self) -> None:
         from setuav_studio.units import get_unit_manager
 
         _api, editor, _wing = self._fixture_wing_editor()
         um = get_unit_manager()
         length_unit = um.get_display_unit("length")
         try:
+            # Opens on Whole Surface (row 0) by default.
+            self.assertEqual(editor.sections_table.currentRow(), 0)
+            self.assertFalse(editor._whole_surface_container.isHidden())
+            self.assertTrue(editor._section_container.isHidden())
+            self.assertFalse(editor.split_section_button.isEnabled())
+            self.assertFalse(editor.delete_section_button.isEnabled())
+            self.assertTrue(editor.insert_section_button.isEnabled())
+
             um.set_display_unit("length", "in")
             editor._populate_sections()
             headers = [
@@ -173,18 +181,117 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                 for column in range(editor.sections_table.columnCount())
                 if (item := editor.sections_table.horizontalHeaderItem(column)) is not None
             ]
-            self.assertEqual(headers, ["#", "Span [in]", "Chord [in]"])
+            self.assertEqual(headers, ["Item", "Span [in]", "Root [in]", "Tip [in]"])
+            whole_item = editor.sections_table.item(0, 0)
+            sec1_label = editor.sections_table.item(1, 0)
+            sec1_span = editor.sections_table.item(1, 1)
+            sec1_root = editor.sections_table.item(1, 2)
+            sec1_tip = editor.sections_table.item(1, 3)
+            assert (
+                whole_item is not None
+                and sec1_label is not None
+                and sec1_span is not None
+                and sec1_root is not None
+                and sec1_tip is not None
+            )
+            self.assertEqual(whole_item.text(), "Whole Surface")
+            self.assertEqual(sec1_label.text(), "Section 1")
             span = editor._get_sections()[0]["span"]
-            item = editor.sections_table.item(0, 1)
-            assert item is not None
-            self.assertEqual(item.text(), um.format_number(span, "mm", 1))
+            root_chord = editor._geometry()["root"]["chord"]
+            tip_chord = editor._get_sections()[0]["tip"]["chord"]
+            self.assertEqual(sec1_span.text(), um.format_number(span, "mm", 1))
+            self.assertEqual(sec1_root.text(), um.format_number(root_chord, "mm", 1))
+            self.assertEqual(sec1_tip.text(), um.format_number(tip_chord, "mm", 1))
 
+            editor.sections_table.selectRow(1)
+            self.assertTrue(editor._whole_surface_container.isHidden())
+            self.assertFalse(editor._section_container.isHidden())
             self._type_into(self._section_cell(editor, "span"), "10")
             self.assertAlmostEqual(editor._get_sections()[0]["span"], 254.0, places=3)
             self._type_into(self._section_cell(editor, "span"), "=wide")
             self.assertAlmostEqual(editor._get_sections()[0]["span"], 254.0, places=3)
         finally:
             um.set_display_unit("length", length_unit)
+
+    def test_section_root_chord_edits_root_and_shared_kink_with_formulas(self) -> None:
+        api, editor, wing = self._fixture_wing_editor()
+        geometry = wing["parameters"]["geometry"]
+        editor._insert_section()
+        self.assertEqual(editor.sections_table.rowCount(), 3)  # Whole Surface + Section 1 + 2
+
+        # Section 1 root_chord driver edits geometry["root"]["chord"] and updates the master table.
+        editor.sections_table.selectRow(1)
+        orig_root = geometry["root"]["chord"]
+        self._type_into(self._section_cell(editor, "root_chord"), "260")
+        self.assertAlmostEqual(geometry["root"]["chord"], 260.0)
+        self.assertAlmostEqual(geometry["profiles"][0]["chord"], 260.0)
+        root_cell_row0 = editor.sections_table.item(0, 2)
+        root_cell_row1 = editor.sections_table.item(1, 2)
+        assert root_cell_row0 is not None and root_cell_row1 is not None
+        self.assertEqual(root_cell_row0.text(), "260.0")
+        self.assertEqual(root_cell_row1.text(), "260.0")
+        api.undo()
+        self.assertAlmostEqual(geometry["root"]["chord"], orig_root)
+
+        # Section 2 root_chord driver edits the shared Section 1 tip chord, including formulas.
+        api.edit_project(
+            "Set kink chord param",
+            lambda: api.project.data["parameters"].__setitem__("kink_c", 145.0),
+        )
+        editor.sections_table.selectRow(2)
+        self._type_into(self._section_cell(editor, "root_chord"), "=kink_c")
+        self.assertEqual(get_expression(geometry["sections"][0]["tip"], "chord"), "=kink_c")
+        self.assertAlmostEqual(geometry["sections"][0]["tip"]["chord"], 145.0)
+        self.assertAlmostEqual(geometry["profiles"][1]["chord"], 145.0)
+        sec1_tip_cell = editor.sections_table.item(1, 3)
+        sec2_root_cell = editor.sections_table.item(2, 2)
+        assert sec1_tip_cell is not None and sec2_root_cell is not None
+        self.assertEqual(sec1_tip_cell.text(), "145.0")
+        self.assertEqual(sec2_root_cell.text(), "145.0")
+
+        # Switching back to Whole Surface clears the 3D section highlight and restores whole view.
+        editor.sections_table.selectRow(0)
+        self.assertIsNone(api.current_section_selection)
+        self.assertFalse(editor._whole_surface_container.isHidden())
+        self.assertTrue(editor._section_container.isHidden())
+
+    def test_sweep_and_twist_references_live_only_on_whole_surface(self) -> None:
+        _api, editor, wing = self._fixture_wing_editor()
+        geometry = wing["parameters"]["geometry"]
+
+        # Whole Surface angles table uses Sweep Reference / Twist Reference labels.
+        whole_labels = [
+            item.text()
+            for r in range(editor.angles_table.rowCount())
+            if (item := editor.angles_table.item(r, 0)) is not None
+        ]
+        self.assertEqual(
+            whole_labels,
+            [
+                "Sweep Angle",
+                "Sweep Reference",
+                "Dihedral Angle",
+                "Twist / Washout",
+                "Twist Reference",
+            ],
+        )
+
+        whole_sweep_ref = cell_widget(editor.angles_table, 1, 1, QComboBox)
+        whole_sweep_ref.setCurrentIndex(whole_sweep_ref.findData("0.5"))
+        self.assertAlmostEqual(geometry["sweep_location"], 0.5)
+
+        whole_twist_ref = cell_widget(editor.angles_table, 4, 1, QComboBox)
+        whole_twist_ref.setCurrentIndex(whole_twist_ref.findData("0.75"))
+        self.assertAlmostEqual(geometry["twist_location"], 0.75)
+
+        # Section angles table holds only the section's Sweep, Dihedral, and Twist.
+        editor.select_section(0)
+        sec_labels = [
+            item.text()
+            for r in range(editor.section_angles_table.rowCount())
+            if (item := editor.section_angles_table.item(r, 0)) is not None
+        ]
+        self.assertEqual(sec_labels, ["Sweep", "Dihedral", "Twist"])
 
     def test_section_drivers_set_each_section_tip_chord(self) -> None:
         api, editor, wing = self._fixture_wing_editor()
@@ -193,7 +300,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertEqual(editor.section_title.label.text(), "Section 2")
 
         # The kink chord: section 1's tip, station 1.
-        editor.sections_table.selectRow(0)
+        editor.sections_table.selectRow(1)
         self.assertEqual(editor.section_title.label.text(), "Section 1")
         kink_chord = geometry["sections"][0]["tip"]["chord"]
         self._type_into(self._section_cell(editor, "tip_chord"), "150")
@@ -210,7 +317,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             )
 
         set_parameter(90.0)
-        editor.sections_table.selectRow(1)
+        editor.sections_table.selectRow(2)
         self._type_into(self._section_cell(editor, "tip_chord"), "=tip_c")
         tip = geometry["sections"][1]["tip"]
         self.assertEqual(get_expression(tip, "chord"), "=tip_c")
@@ -226,7 +333,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
     def test_section_area_driver_keeps_the_tip_chord(self) -> None:
         _api, editor, wing = self._fixture_wing_editor()
         section = wing["parameters"]["geometry"]["sections"][0]
-        editor.sections_table.selectRow(0)
+        editor.sections_table.selectRow(1)
         table = editor.section_planform_table
         area_label = table.item(SECTION_PARAM_KEYS.index("area"), 0)
         span_label = table.item(SECTION_PARAM_KEYS.index("span"), 0)
@@ -236,7 +343,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # Swap the span driver for area: uncheck span, then check area.
         span_label.setCheckState(Qt.CheckState.Unchecked)
         area_label.setCheckState(Qt.CheckState.Checked)
-        self.assertEqual(section["active_drivers"], ["tip_chord", "area"])
+        self.assertEqual(section["active_drivers"], ["root_chord", "tip_chord", "area"])
         self.assertTrue(self._section_cell(editor, "span").isReadOnly())
 
         tip_chord = section["tip"]["chord"]
@@ -278,7 +385,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             )
 
         set_parameter(600.0)
-        editor.sections_table.selectRow(0)
+        editor.sections_table.selectRow(1)
         self._type_into(self._section_cell(editor, "span"), "=panel_span")
         self.assertEqual(get_expression(geometry["sections"][0], "span"), "=panel_span")
         self.assertAlmostEqual(geometry["profiles"][-1]["position"]["y"], 600.0)
@@ -287,7 +394,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(geometry["sections"][0]["span"], 700.0)
         self.assertAlmostEqual(geometry["profiles"][-1]["position"]["y"], 700.0)
 
-        # A wing span formula would change the section's span formula: refused.
+        # A whole-surface span formula would change the section's span formula: refused.
+        editor.sections_table.selectRow(0)
         span_row = PLANFORM_PARAM_KEYS.index("span")
         self._type_into(
             cell_widget(editor.planform_table, span_row, 1, ExpressionPropertyCell), "=2000"
@@ -317,9 +425,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertEqual(get_expression(geometry["planform"], "twist"), "=-2")
         self.assertAlmostEqual(geometry["profiles"][-1]["rotation"]["y"], -2.0)
 
-        # Sections and the profiles of the selected one
-        self.assertGreaterEqual(editor.sections_table.rowCount(), 1)
-        editor._load_section(0)
+        # Master table lists Whole Surface + each section; selecting Section 1 enables Split.
+        self.assertGreaterEqual(editor.sections_table.rowCount(), 2)
+        editor.select_section(0)
         self.assertEqual(editor.section_airfoil_table.rowCount(), 2)
         self.assertTrue(editor.insert_section_button.isEnabled())
         self.assertTrue(editor.split_section_button.isEnabled())
@@ -328,6 +436,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(editor._get_sections()[0]["span"], 600.0)
 
         # The planform table allows three drivers: a fourth is blocked until one is freed.
+        editor.select_whole_surface()
         init_drivers = list(editor.planform_table.get_active_drivers())
         self.assertEqual(len(init_drivers), 3)
         editor.planform_table._on_driver_toggled("area", True)
@@ -338,17 +447,19 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertEqual(geometry["planform"]["active_drivers"], ["span", "root_chord", "area"])
 
         # Control surfaces and the tip cap are components of their own, added from the
-        # explorer; the wing editor lists neither.
+        # explorer; the lifting surface editor lists neither.
         self.assertFalse(hasattr(editor, "control_surfaces_table"))
         self.assertFalse(hasattr(editor, "tip_caps_table"))
 
         # Section Selection in 3D Viewport
-        editor._on_section_selected(0, 0)
+        editor.select_section(0)
         self.assertEqual(api.current_section_selection, ("main-wing", 0, 0))
+        editor.select_whole_surface()
+        self.assertIsNone(api.current_section_selection)
 
-        # General holds only the identity; Symmetry / Mirror leads the Planform.
-        self.assertEqual(editor.general_table.rowCount(), 2)
-        mirror_combo = cell_widget(editor.symmetry_table, 0, 1, QComboBox)
+        # General holds Name, Type, and Symmetry.
+        self.assertEqual(editor.general_table.rowCount(), 3)
+        mirror_combo = cell_widget(editor.general_table, 2, 1, QComboBox)
         self.assertIsNotNone(mirror_combo)
         self.assertEqual(mirror_combo.currentData(), "true")
         self.assertEqual(mirror_combo.currentText(), "Bilateral")
@@ -360,19 +471,19 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertTrue(editor._is_symmetric())
 
         # A section's tip chord is the next station's chord.
-        editor.sections_table.selectRow(0)
+        editor.sections_table.selectRow(1)
         self._type_into(self._section_cell(editor, "tip_chord"), "180")
         self.assertEqual(geometry["profiles"][1]["chord"], 180.0)
 
         # Split section
-        init_secs = editor.sections_table.rowCount()
-        editor._load_section(0)
+        init_rows = editor.sections_table.rowCount()
+        editor.select_section(0)
         editor._split_section()
-        self.assertEqual(editor.sections_table.rowCount(), init_secs + 1)
+        self.assertEqual(editor.sections_table.rowCount(), init_rows + 1)
 
         # Delete section
         editor._delete_section()
-        self.assertEqual(editor.sections_table.rowCount(), init_secs)
+        self.assertEqual(editor.sections_table.rowCount(), init_rows)
 
     def test_planform_metrics_and_sweep_conversion(self) -> None:
         from plugins.geometry.engine.lifting_surface_planform_engine import (
@@ -1671,9 +1782,11 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         api._host.set_project(doc)
 
         ctrl = AirframeCreationController(api)
-        # Detached wing cannot add Root Fairing.
-        detached_menu = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
-        self.assertFalse(detached_menu["Add Root Extension"].enabled)
+        # Detached wing cannot add Root Extension (grouped under the Add submenu).
+        detached_top = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
+        self.assertIn("Add", detached_top)
+        detached_add = {child.title: child for child in detached_top["Add"].children}
+        self.assertFalse(detached_add["Root Extension"].enabled)
         ctrl.add_root_fairing("main-wing")
         self.assertEqual(len(doc.data["components"]), 2)
 
@@ -1689,9 +1802,10 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         ctrl.add_tip_cap("main-wing")
         self.assertEqual(len(doc.data["components"]), 4)
 
-        menu_items = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
-        self.assertFalse(menu_items["Add Root Extension"].enabled)
-        self.assertFalse(menu_items["Add Tip Cap"].enabled)
+        menu_top = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
+        menu_add = {child.title: child for child in menu_top["Add"].children}
+        self.assertFalse(menu_add["Root Extension"].enabled)
+        self.assertFalse(menu_add["Tip Cap"].enabled)
 
         rf_comp = next(
             c for c in doc.data["components"] if c["type"] == "org.setuav.core:root-fairing"
