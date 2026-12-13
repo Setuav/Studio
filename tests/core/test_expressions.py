@@ -323,6 +323,28 @@ def test_violated_constraint() -> None:
     results = checker.check_all(project_data)
     assert not results[0].passed
     assert "Wing Loading Limit" in results[0].name
+    assert "40" in results[0].message
+    assert "mtow = 80" in results[0].message
+    assert "expected <= 30" in results[0].message
+    assert "exceeds by 10" in results[0].message
+
+    # Simple variable comparison shows current value and excess directly.
+    mass_res = checker.check_constraint(
+        {"id": "c_mass", "name": "Mass", "expression": "total_mass < 1000"},
+        {"parameters": {"total_mass": 1245.3}},
+    )
+    assert not mass_res.passed
+    assert mass_res.message == "total_mass = 1245.3, expected < 1000.0 (exceeds by 245.3)"
+    assert mass_res.detail == mass_res.message
+
+    # Passing comparison includes current value and margin in detail.
+    pass_res = checker.check_constraint(
+        {"id": "c_mass", "name": "Mass", "expression": "total_mass < 1000"},
+        {"parameters": {"total_mass": 850.0}},
+    )
+    assert pass_res.passed
+    assert pass_res.message == ""
+    assert pass_res.detail == "total_mass = 850.0, satisfies < 1000.0 (margin: 150.0)"
 
 
 def test_constraint_syntax_or_unknown_variable() -> None:
@@ -818,8 +840,18 @@ def test_parameter_and_constraint_editors_follow_undo(tmp_path: Path) -> None:
     const_editor = ConstraintPropertyEditor(api, {"id": "c1"})
     const_editor._on_expression_changed("k >= 15")
     assert proj.data["constraints"][0]["expression"] == "k >= 15"
+    status_item = const_editor.rule_table.item(1, 1)
+    assert status_item is not None
+    assert status_item.text() == "Violated"
+    assert "k = 10" in const_editor.status_detail_label.text()
+    assert "short by 5" in const_editor.status_detail_label.text()
     api.undo()
     assert proj.data["constraints"][0]["expression"] == "k >= 5"
+    status_item = const_editor.rule_table.item(1, 1)
+    assert status_item is not None
+    assert status_item.text() == "Passed"
+    assert "k = 10" in const_editor.status_detail_label.text()
+    assert "margin: 5" in const_editor.status_detail_label.text()
     expr_widget = const_editor.rule_table.cellWidget(0, 1)
     assert isinstance(expr_widget, ConstraintExpressionCell)
     assert expr_widget.text() == "k >= 5"
