@@ -28,6 +28,7 @@ from .contributions import (
     ComponentTreeProvider,
     ComponentTypeContribution,
     PanelContribution,
+    ProjectDeriver,
     ProjectTreeNodeContribution,
     ProjectTreeProvider,
     ProjectUpgrader,
@@ -136,6 +137,7 @@ class StudioAPI:
         self._component_tree_providers: dict[str, ComponentTreeProvider] = {}
         self._component_menu_providers: dict[str, ComponentMenuProvider] = {}
         self._component_derivers: dict[str, ComponentDeriver] = {}
+        self._project_derivers: dict[str, ProjectDeriver] = {}
         self._project_upgraders: dict[str, ProjectUpgrader] = {}
         self._attachment_anchors: dict[str, AttachmentAnchorContribution] = {}
         self._project_tree_providers: dict[str, ProjectTreeProvider] = {}
@@ -1277,6 +1279,16 @@ class StudioAPI:
         """Unregister the deriver of a component type."""
         self._component_derivers.pop(type_id, None)
 
+    def register_project_deriver(self, deriver_id: str, deriver: ProjectDeriver) -> None:
+        """Register a project-wide deriver that runs before formula evaluation."""
+        if deriver_id in self._project_derivers:
+            raise ValueError(f"A project deriver is already registered for: {deriver_id}")
+        self._project_derivers[deriver_id] = deriver
+
+    def unregister_project_deriver(self, deriver_id: str) -> None:
+        """Unregister a project-wide deriver by ID."""
+        self._project_derivers.pop(deriver_id, None)
+
     def register_project_upgrader(self, upgrader_id: str, upgrader: ProjectUpgrader) -> None:
         """Register how a plugin rewrites project data saved in an older layout.
 
@@ -1376,7 +1388,9 @@ class StudioAPI:
         """Run registered attachment anchors and component derivers in parent-first order."""
         target_project = project if project is not None else self._project
         if target_project is None or (
-            not self._component_derivers and not self._attachment_anchors
+            not self._component_derivers
+            and not self._attachment_anchors
+            and not self._project_derivers
         ):
             return []
         components = [c for c in target_project.data["components"] if isinstance(c, dict)]
@@ -1405,6 +1419,11 @@ class StudioAPI:
                     deriver(component, by_id)
             except ValueError as exc:
                 failures.append(f"{component.get('name') or component['id']}: {exc}")
+        for deriver_id, project_deriver in list(self._project_derivers.items()):
+            try:
+                project_deriver(target_project)
+            except ValueError as exc:
+                failures.append(f"{deriver_id}: {exc}")
         if failures and report_errors:
             self.show_status("Cannot update " + "; ".join(failures), "error", 8000)
         return failures
