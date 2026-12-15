@@ -355,6 +355,12 @@ class BoomTests(unittest.TestCase):
             # Re-attaching to fuselage updates Follow Parent symmetry to Single (mirror=False).
             tf_editor._on_attach_to_changed("fuselage")
             self.assertIs(boom["parameters"]["geometry"]["mirror"], False)
+            fuselage_anchor_ids = [
+                a.id for a in api.attachment_anchors_for("org.setuav.core:fuselage")
+            ]
+            self.assertEqual(fuselage_anchor_ids, ["fuselage_nose", "fuselage_tail"])
+            tf_editor._on_anchor_mode_changed("fuselage_nose")
+            self.assertAlmostEqual(boom["transform"]["position"]["x"], 0.0, delta=0.5)
             tf_editor._on_anchor_mode_changed("fuselage_tail")
             self.assertAlmostEqual(boom["transform"]["position"]["x"], 600.0, delta=0.5)
 
