@@ -128,6 +128,32 @@ class GeometryCreationTests(unittest.TestCase):
         self.assertEqual(cs["envelope"]["shape"], "box")
         self.assertEqual(cs["attach_to"], wing["id"])
 
+    def test_add_control_surface_toolbar_action_ignores_qt_checked_arg(self) -> None:
+        from PySide6.QtGui import QAction
+
+        self.controller.add_lifting_surface()
+        wing = next(
+            c
+            for c in self.project.data["components"]
+            if c.get("type") == "org.setuav.core:lifting-surface"
+        )
+        self.api.set_selection(wing)
+
+        cs_contrib = self.controller.contributions()[2]
+        assert cs_contrib.callback is not None
+        action = QAction(cs_contrib.title)
+        # Simulates Qt's QAction.triggered(bool) emitting False on click.
+        action.triggered.connect(cs_contrib.callback)
+        action.trigger()
+
+        control_surfaces = [
+            c
+            for c in self.project.data["components"]
+            if c.get("type") == "org.setuav.core:control-surface"
+        ]
+        self.assertEqual(len(control_surfaces), 1)
+        self.assertEqual(control_surfaces[0]["attach_to"], wing["id"])
+
     def _assert_valid_physical_contract(self, comp: dict) -> None:
         self.assertIn("mass", comp)
         self.assertIsInstance(comp["mass"], (int, float))

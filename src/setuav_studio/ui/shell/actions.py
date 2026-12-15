@@ -242,10 +242,14 @@ class ActionManager:
         if panel_id in self._window._view_panels:
             shown = self._window.view_area.has_view(panel_id)
         elif panel_id in self._window._panels:
-            shown = self._window._panels[panel_id][1].isVisible()
+            shown = not self._window._panels[panel_id][1].isHidden()
         else:
             return
-        action.setChecked(shown)
+        was_blocked = action.blockSignals(True)
+        try:
+            action.setChecked(shown)
+        finally:
+            action.blockSignals(was_blocked)
         self.update_panel_action_icon(panel_id)
 
     def update_actions(self) -> None:
@@ -349,7 +353,8 @@ class ActionManager:
         if contribution.shortcut:
             action.setShortcut(QKeySequence(contribution.shortcut))
 
-        action.triggered.connect(contribution.callback)
+        cb = contribution.callback
+        action.triggered.connect(lambda _checked=False, callback=cb: callback())
 
     def _live_menu(self, path_key: str) -> QMenu | None:
         menu = self.menus.get(path_key)

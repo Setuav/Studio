@@ -49,7 +49,8 @@ class CarbonThemeTests(unittest.TestCase):
         self.addCleanup(label.deleteLater)
         set_text_style(label, color="text-helper")
 
-        for theme, values in THEMES.items():
+        for theme in THEMES:
+            values = carbon.theme_tokens(theme)
             with self.subTest(theme=theme):
                 apply_theme(self.app, theme)
                 self.assertEqual(carbon.current_theme(), theme)
@@ -98,10 +99,62 @@ class CarbonThemeTests(unittest.TestCase):
             with self.subTest(theme=theme):
                 apply_theme(self.app, theme)
                 layer = panel.palette().color(QPalette.ColorRole.Window)
-                self.assertEqual(layer.name(), THEMES[theme]["layer-01"])
+                self.assertEqual(layer.name(), carbon.theme_tokens(theme)["layer-01"])
                 self.assertTrue(panel.autoFillBackground())
                 self.assertTrue(carbon._on_layer(field))
         self.assertFalse(carbon._on_layer(QWidget()))
+
+    def test_themes_step_strictly_from_lightest_to_darkest(self) -> None:
+        from PySide6.QtGui import QColor
+
+        order = ("white", "g10", "g90", "g100")
+        panels: list[int] = []
+        windows: list[int] = []
+        viewers: list[int] = []
+        for theme in order:
+            apply_theme(self.app, theme)
+            panels.append(QColor(carbon.THEME["layer-01"]).lightness())
+            windows.append(QColor(carbon.THEME["background"]).lightness())
+            viewers.append(QColor(tokens()["viewer"]).lightness())
+
+        self.assertEqual(panels, sorted(panels, reverse=True))
+        self.assertEqual(len(set(panels)), len(order))
+        self.assertEqual(windows, sorted(windows, reverse=True))
+        self.assertEqual(len(set(windows)), len(order))
+        self.assertEqual(viewers, sorted(viewers, reverse=True))
+        self.assertEqual(len(set(viewers)), len(order))
+
+    def test_switching_between_all_four_themes_updates_layer_and_tooltip_palettes(self) -> None:
+        from PySide6.QtWidgets import QToolTip
+
+        panel = QWidget()
+        self.addCleanup(panel.deleteLater)
+        carbon.mark_layer(panel)
+        panel.ensurePolished()
+
+        for theme in ("g100", "white", "g10", "g90", "white"):
+            with self.subTest(theme=theme):
+                apply_theme(self.app, theme)
+                expected = carbon.theme_tokens(theme)
+                # Layer panel picks up both new layer-01 surface and new text-primary.
+                self.assertEqual(
+                    panel.palette().color(QPalette.ColorRole.Window).name(),
+                    expected["layer-01"],
+                )
+                self.assertEqual(
+                    panel.palette().color(QPalette.ColorRole.WindowText).name(),
+                    expected["text-primary"],
+                )
+                # Tooltips track inverse background and inverse text cleanly in every theme.
+                tip_palette = QToolTip.palette()
+                self.assertEqual(
+                    tip_palette.color(QPalette.ColorRole.ToolTipBase).name(),
+                    expected["background-inverse"],
+                )
+                self.assertEqual(
+                    tip_palette.color(QPalette.ColorRole.ToolTipText).name(),
+                    expected["text-inverse"],
+                )
 
     def test_header_sections_fit_labels_with_fractional_widths(self) -> None:
         from PySide6.QtGui import QFontMetricsF

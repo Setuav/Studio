@@ -15,7 +15,7 @@ from typing import Any
 
 from setuav_studio.model.component import Component, GenericComponent
 from setuav_studio.model.expression import STANDARD_SYMBOLS, rewrite_root_identifiers
-from setuav_studio.model.scope import extension_features
+from setuav_studio.model.scope import extension_alias, extension_features
 
 _TURKISH_ASCII = str.maketrans(
     {
@@ -82,6 +82,9 @@ def build_component_symbol_map(project_data: dict[str, Any] | Any) -> ComponentS
         for k in raw_exts:
             reserved.add(str(k))
             reserved.add(str(k).replace("-", "_"))
+            alias = extension_alias(str(k))
+            if alias:
+                reserved.add(alias)
     components = p_dict.get("components", [])
     for _cid, feature in extension_features(components):
         fid = str(feature["id"])
@@ -307,6 +310,16 @@ def get_available_symbols_metadata(  # noqa: C901
                                 }
                             )
 
+            # E) Plugin extension scalar metrics/properties (e.g. main_wing.print3d.total_mass)
+            comp_exts = comp.get("extensions")
+            if isinstance(comp_exts, dict):
+                _append_extension_properties(
+                    props,
+                    seen_props,
+                    comp_exts,
+                    root_prefix=symbol,
+                )
+
             child_aliases: list[str] = []
             if parent_id and parent_id in models_by_id:
                 parent_model = models_by_id[parent_id]
@@ -345,8 +358,88 @@ def get_available_symbols_metadata(  # noqa: C901
             }
         )
 
+    # 4. Project-level plugin extensions with scalar/summary metrics
+    raw_project_exts = p_dict.get("extensions")
+    if isinstance(raw_project_exts, dict):
+        for ext_ns, ext_val in raw_project_exts.items():
+            if not isinstance(ext_val, dict):
+                continue
+            alias = extension_alias(str(ext_ns))
+            if not alias:
+                continue
+            ext_props: list[dict[str, Any]] = []
+            _collect_nested_scalars(ext_props, set(), ext_val, prefix="", expr_prefix=alias)
+            if ext_props:
+                components_list.append(
+                    {
+                        "id": alias,
+                        "symbol": alias,
+                        "raw_id": str(ext_ns),
+                        "name": alias,
+                        "type": "extension",
+                        "parent_id": None,
+                        "child_aliases": [],
+                        "properties": ext_props,
+                    }
+                )
+
     return {
         "constants": constants_list,
         "components": components_list,
         "context": context,
     }
+
+
+def _append_extension_properties(
+    props: list[dict[str, Any]],
+    seen_props: set[str],
+    extensions: dict[str, Any],
+    *,
+    root_prefix: str,
+) -> None:
+    for ext_ns, ext_val in extensions.items():
+        if not isinstance(ext_val, dict):
+            continue
+        alias = extension_alias(str(ext_ns))
+        if not alias:
+            continue
+        _collect_nested_scalars(
+            props,
+            seen_props,
+            ext_val,
+            prefix=alias,
+            expr_prefix=f"{root_prefix}.{alias}",
+        )
+
+
+def _collect_nested_scalars(
+    props: list[dict[str, Any]],
+    seen_props: set[str],
+    mapping: dict[str, Any],
+    *,
+    prefix: str,
+    expr_prefix: str,
+    depth: int = 0,
+) -> None:
+    if depth > 2:
+        return
+    for key, value in mapping.items():
+        if not isinstance(key, str) or key.startswith("_") or key == "features":
+            continue
+        if not key.isidentifier():
+            continue
+        dotted_key = f"{prefix}.{key}" if prefix else key
+        dotted_expr = f"{expr_prefix}.{key}"
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            if dotted_key not in seen_props:
+                props.append({"key": dotted_key, "value": value, "expression": dotted_expr})
+                seen_props.add(dotted_key)
+        elif isinstance(value, dict):
+            _collect_nested_scalars(
+                props,
+                seen_props,
+                value,
+                prefix=dotted_key,
+                expr_prefix=dotted_expr,
+                depth=depth + 1,
+            )

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QTimer
@@ -17,6 +18,72 @@ if TYPE_CHECKING:
         StudioAPI,
     )
     from setuav_studio.ui.panels.project_explorer.tree import ProjectExplorer
+
+
+def delete_component_with_confirmation(
+    api: StudioAPI,
+    element: dict[str, Any],
+    parent: QWidget | None = None,
+    *,
+    tree: ProjectExplorer | None = None,
+    confirm: Callable[[str, list[str]], bool] | None = None,
+) -> bool:
+    """Confirm and delete a component (plus dependents), returning True if confirmed."""
+    project = api.project
+    if project is None:
+        return False
+    if project.read_only:
+        api.show_status("This project is read-only", "warning", 3000)
+        return False
+    element_id = str(element.get("id") or "")
+    if not element_id:
+        return False
+    element_name = str(element.get("name") or element_id)
+    component_ids = api.component_deletion_scope({element_id})
+    details = ProjectExplorerOperations.deletion_details(component_ids)
+
+    pdata = project.data
+    from setuav_studio.model.expression import find_symbol_usages_in_project
+
+    all_usages: list[tuple[str, str]] = []
+    for cid in component_ids:
+        all_usages.extend(find_symbol_usages_in_project(pdata, cid))
+
+    if all_usages:
+        details.append(f"WARNING: Referenced in {len(all_usages)} expression(s):")
+        for loc, expr in all_usages[:5]:
+            details.append(f"• {loc}: {expr}")
+        if len(all_usages) > 5:
+            details.append(f"... and {len(all_usages) - 5} more")
+        details.append("Deleting will break these expressions (#REF!).")
+
+    if confirm is not None:
+        confirmed = confirm(element_name, details)
+    else:
+        detail_text = "\n\n" + "\n".join(details) if details else ""
+        answer = MessageDialog.question(
+            parent or tree,
+            "Delete Project Item",
+            f'Delete "{element_name}"?{detail_text}\n\nThis action can be undone.',
+            MessageDialog.StandardButton.Yes | MessageDialog.StandardButton.Cancel,
+            MessageDialog.StandardButton.Cancel,
+            button_labels={MessageDialog.StandardButton.Yes: "Delete"},
+        )
+        confirmed = answer == MessageDialog.StandardButton.Yes
+    if not confirmed:
+        return False
+
+    # The components leave the tree, the editor and the 3D view at once;
+    # the edit, with the listeners it runs, follows once those repainted.
+    api.set_selection(None)
+    if tree is not None:
+        tree.hide_components(component_ids)
+    viewport = api.viewport
+    if viewport is not None:
+        viewport.remove_components(component_ids)
+    api.show_status(f'Deleted "{element_name}"', "success", 3000)
+    QTimer.singleShot(0, lambda: api.delete_components(component_ids, f"Delete {element_name}"))
+    return True
 
 
 class ProjectExplorerOperations:
@@ -148,41 +215,13 @@ class ProjectExplorerOperations:
         self._api.show_status(f'Deleted constraint "{cname}"', "success", 3000)
 
     def delete_component_item(self, element: dict[str, Any]) -> None:
-        element_id = str(element.get("id") or "")
-        if not element_id:
-            return
-        element_name = str(element.get("name") or element_id)
-        component_ids = self._api.component_deletion_scope({element_id})
-        details = self.deletion_details(component_ids)
-
-        pdata = self._api.project.data if self._api.project else {}
-        from setuav_studio.model.expression import find_symbol_usages_in_project
-
-        all_usages: list[tuple[str, str]] = []
-        for cid in component_ids:
-            all_usages.extend(find_symbol_usages_in_project(pdata, cid))
-
-        if all_usages:
-            details.append(f"WARNING: Referenced in {len(all_usages)} expression(s):")
-            for loc, expr in all_usages[:5]:
-                details.append(f"• {loc}: {expr}")
-            if len(all_usages) > 5:
-                details.append(f"... and {len(all_usages) - 5} more")
-            details.append("Deleting will break these expressions (#REF!).")
-
-        if not self.confirm_delete(element_name, details):
-            return
-
-        # The components leave the tree, the editor and the 3D view at once;
-        # the edit, with the listeners it runs, follows once those repainted.
-        self._api.set_selection(None)
-        self._tree.hide_components(component_ids)
-        viewport = self._api.viewport
-        if viewport is not None:
-            viewport.remove_components(component_ids)
-        self._api.show_status(f'Deleted "{element_name}"', "success", 3000)
-        api = self._api
-        QTimer.singleShot(0, lambda: api.delete_components(component_ids, f"Delete {element_name}"))
+        delete_component_with_confirmation(
+            self._api,
+            element,
+            self._tree,
+            tree=self._tree,
+            confirm=self.confirm_delete,
+        )
 
     def delete_analysis_config_item(self, element: dict[str, Any]) -> None:
         config_id = str(element["config_id"])

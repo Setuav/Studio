@@ -28,6 +28,7 @@ __all__ = [
     "ComponentTypeContribution",
     "PanelContribution",
     "ParameterField",
+    "ProjectDeriver",
     "ProjectTreeNodeContribution",
     "ProjectTreeProvider",
     "ProjectUpgrader",
@@ -253,6 +254,10 @@ class ComponentMenuItemContribution:
 #: Callback that updates the data a component derives from its parameters, such as its
 #: envelope, given the component and every component of the project by id.
 ComponentDeriver = Callable[[dict[str, Any], Mapping[str, dict[str, Any]]], None]
+
+#: Callback that updates project-wide derived data (e.g. plugin extension metrics)
+#: given the active ``ProjectDocument`` before parametric expressions evaluate.
+ProjectDeriver = Callable[[Any], None]
 
 #: Callback that rewrites project data saved in an older layout of a plugin's
 #: components into the current one, in place. It returns whether it changed anything,

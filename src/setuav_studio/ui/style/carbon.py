@@ -81,8 +81,65 @@ from setuav_studio.ui.style.carbon_tokens import COLORS, SIZES, SPACING, THEME_N
 
 DEFAULT_THEME = "g100"
 LIGHT_THEMES = frozenset({"white", "g10"})
+# Carbon's web themes invert background and layer-01 between White and Gray 10
+# (White puts #f4f4f4 cards on a #ffffff page; Gray 10 puts #ffffff cards on a
+# #f4f4f4 page). Because Studio's desktop workspace is mostly layer-01 panels
+# plus a background-toned shell/viewer, that inversion makes "Light Gray" appear
+# brighter than "Light". Align both light themes to the same monotonic surface
+# progression as Dark (g100) and Dark Gray (g90): shell/viewer one Carbon step
+# darker than panels, and Light strictly brighter than Light Gray.
+_DESKTOP_LAYER_OVERRIDES: dict[str, dict[str, str]] = {
+    "white": {
+        "background": COLORS["gray-10"],
+        "layer-01": COLORS["white"],
+        "layer-02": COLORS["gray-10"],
+        "layer-03": COLORS["white"],
+        "field-01": COLORS["white"],
+        "field-02": COLORS["gray-10"],
+        "field-03": COLORS["white"],
+        "layer-background-01": COLORS["gray-10"],
+        "layer-background-02": COLORS["white"],
+        "layer-background-03": COLORS["gray-10"],
+        "border-subtle-00": COLORS["gray-30"],
+        "border-subtle-01": COLORS["gray-20"],
+        "border-subtle-02": COLORS["gray-30"],
+        "border-subtle-03": COLORS["gray-20"],
+        "border-tile-01": COLORS["gray-40"],
+        "border-tile-02": COLORS["gray-30"],
+        "border-tile-03": COLORS["gray-40"],
+    },
+    "g10": {
+        "background": COLORS["gray-20"],
+        "layer-01": COLORS["gray-10"],
+        "layer-02": COLORS["white"],
+        "layer-03": COLORS["gray-10"],
+        "field-01": COLORS["gray-10"],
+        "field-02": COLORS["white"],
+        "field-03": COLORS["gray-10"],
+        "layer-background-01": COLORS["gray-20"],
+        "layer-background-02": COLORS["gray-10"],
+        "layer-background-03": COLORS["white"],
+        "border-subtle-00": COLORS["gray-40"],
+        "border-subtle-01": COLORS["gray-30"],
+        "border-subtle-02": COLORS["gray-20"],
+        "border-subtle-03": COLORS["gray-30"],
+        "border-tile-01": COLORS["gray-30"],
+        "border-tile-02": COLORS["gray-40"],
+        "border-tile-03": COLORS["gray-30"],
+    },
+}
+
+
+def theme_tokens(name: str) -> dict[str, str]:
+    """Effective Carbon tokens for ``name`` in Studio's desktop shell."""
+    if name not in THEMES:
+        raise ValueError(f"Unknown Carbon theme {name!r}; expected one of {', '.join(THEMES)}")
+    overrides = _DESKTOP_LAYER_OVERRIDES.get(name)
+    return {**THEMES[name], **overrides} if overrides else dict(THEMES[name])
+
+
 # The tokens of the theme in effect; set_theme replaces them in place.
-THEME: dict[str, str] = dict(THEMES[DEFAULT_THEME])
+THEME: dict[str, str] = theme_tokens(DEFAULT_THEME)
 _current_theme = DEFAULT_THEME
 
 SANS_FAMILY = "IBM Plex Sans"
@@ -135,10 +192,9 @@ _SWATCH_PROPERTY = "setuavColorSwatch"
 def set_theme(name: str) -> None:
     """Make ``name`` (``white``, ``g10``, ``g90`` or ``g100``) the theme in effect."""
     global _current_theme
-    if name not in THEMES:
-        raise ValueError(f"Unknown Carbon theme {name!r}; expected one of {', '.join(THEMES)}")
+    resolved = theme_tokens(name)
     THEME.clear()
-    THEME.update(THEMES[name])
+    THEME.update(resolved)
     _current_theme = name
 
 
@@ -164,7 +220,7 @@ def mark_layer(widget: QWidget) -> None:
 
 
 def _apply_layer_palette(widget: QWidget) -> None:
-    layer = QPalette(widget.palette())
+    layer = QPalette(QApplication.palette())
     for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
         layer.setColor(group, QPalette.ColorRole.Window, color("layer-01"))
     widget.setPalette(layer)
@@ -1118,9 +1174,10 @@ class CarbonStyle(QProxyStyle):
             return False
         swatch = widget.property(_SWATCH_PROPERTY) if widget is not None else None
         if element == QStyle.ControlElement.CE_PushButtonBevel:
-            self._draw_button(painter, option, widget)
             if isinstance(swatch, str):
-                self._draw_swatch_label(painter, option, QColor(swatch))
+                self._draw_swatch_button(painter, option, widget, QColor(swatch))
+            else:
+                self._draw_button(painter, option, widget)
             return True
         if element == QStyle.ControlElement.CE_PushButtonLabel and isinstance(swatch, str):
             return True  # Drawn with the bevel, over the whole button.
@@ -1132,23 +1189,45 @@ class CarbonStyle(QProxyStyle):
         return False
 
     @staticmethod
-    def _draw_swatch_label(painter: QPainter, option: QStyleOptionButton, value: QColor) -> None:
-        """A color swatch button: a square of the color at the left edge, as
-        tall as the button, and the text after it."""
+    def _draw_swatch_button(
+        painter: QPainter,
+        option: QStyleOptionButton,
+        widget: QWidget | None,
+        value: QColor,
+    ) -> None:
+        """A color swatch button drawn as a Carbon field: swatch square at the
+        left edge, field surface and primary text following it."""
         rect = option.rect
+        state = option.state
+        enabled = bool(state & QStyle.StateFlag.State_Enabled)
+        on_layer = _on_layer(widget)
+        if not enabled:
+            bg = color("button-disabled")
+        elif state & QStyle.StateFlag.State_Sunken:
+            bg = color("layer-active-02" if on_layer else "layer-active-01")
+        elif state & QStyle.StateFlag.State_MouseOver:
+            bg = color("field-hover-02" if on_layer else "field-hover-01")
+        else:
+            bg = color("field-02" if on_layer else "field-01")
+        painter.fillRect(rect, bg)
+        CarbonStyle._draw_border(painter, rect)
         square = QRect(rect.left(), rect.top(), rect.height(), rect.height())
         painter.fillRect(square, value)
-        if not option.text:
-            return
-        label = _on_color_label(option)
-        painter.save()
-        painter.setPen(label.palette.color(QPalette.ColorRole.ButtonText))
-        painter.drawText(
-            rect.adjusted(square.width() + GAP, 0, 0, 0),
-            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-            option.text,
-        )
-        painter.restore()
+        if option.text:
+            painter.save()
+            painter.setPen(color("text-primary" if enabled else "text-disabled"))
+            painter.drawText(
+                rect.adjusted(square.width() + GAP, 0, -GAP, 0),
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                option.text,
+            )
+            painter.restore()
+        if (
+            enabled
+            and state & QStyle.StateFlag.State_HasFocus
+            and state & QStyle.StateFlag.State_KeyboardFocusChange
+        ):
+            _focus_outline(painter, rect)
 
     @staticmethod
     def _draw_button(painter: QPainter, option: QStyleOptionButton, widget: QWidget | None) -> None:

@@ -182,7 +182,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                 for column in range(editor.sections_table.columnCount())
                 if (item := editor.sections_table.horizontalHeaderItem(column)) is not None
             ]
-            self.assertEqual(headers, ["Item", "Span [in]", "Root [in]", "Tip [in]"])
+            self.assertEqual(headers, ["Item", "Span", "Root", "Tip"])
             whole_item = editor.sections_table.item(0, 0)
             sec1_label = editor.sections_table.item(1, 0)
             sec1_span = editor.sections_table.item(1, 1)
@@ -200,9 +200,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             span = editor._get_sections()[0]["span"]
             root_chord = editor._geometry()["root"]["chord"]
             tip_chord = editor._get_sections()[0]["tip"]["chord"]
-            self.assertEqual(sec1_span.text(), um.format_number(span, "mm", 1))
-            self.assertEqual(sec1_root.text(), um.format_number(root_chord, "mm", 1))
-            self.assertEqual(sec1_tip.text(), um.format_number(tip_chord, "mm", 1))
+            self.assertEqual(sec1_span.text(), um.format_value(span, "mm", 1))
+            self.assertEqual(sec1_root.text(), um.format_value(root_chord, "mm", 1))
+            self.assertEqual(sec1_tip.text(), um.format_value(tip_chord, "mm", 1))
 
             editor.sections_table.selectRow(1)
             self.assertTrue(editor._whole_surface_container.isHidden())
@@ -229,8 +229,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         root_cell_row0 = editor.sections_table.item(0, 2)
         root_cell_row1 = editor.sections_table.item(1, 2)
         assert root_cell_row0 is not None and root_cell_row1 is not None
-        self.assertEqual(root_cell_row0.text(), "260.0")
-        self.assertEqual(root_cell_row1.text(), "260.0")
+        self.assertEqual(root_cell_row0.text(), "260.0 mm")
+        self.assertEqual(root_cell_row1.text(), "260.0 mm")
         api.undo()
         self.assertAlmostEqual(geometry["root"]["chord"], orig_root)
 
@@ -247,8 +247,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         sec1_tip_cell = editor.sections_table.item(1, 3)
         sec2_root_cell = editor.sections_table.item(2, 2)
         assert sec1_tip_cell is not None and sec2_root_cell is not None
-        self.assertEqual(sec1_tip_cell.text(), "145.0")
-        self.assertEqual(sec2_root_cell.text(), "145.0")
+        self.assertEqual(sec1_tip_cell.text(), "145.0 mm")
+        self.assertEqual(sec2_root_cell.text(), "145.0 mm")
 
         # Switching back to Whole Surface clears the 3D section highlight and restores whole view.
         editor.sections_table.selectRow(0)
