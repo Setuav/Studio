@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import weakref
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -101,6 +102,17 @@ _TUBE_ROUND_FIELDS: tuple[ParameterField, ...] = (
         step=1.0,
         decimals=1,
     ),
+    ParameterField(
+        key="inner_diameter",
+        label="Inner Diameter",
+        quantity="length",
+        default=0.0,
+        min_value=0.0,
+        max_value=5000.0,
+        step=1.0,
+        decimals=1,
+        tooltip="Bore of the tube, the room for cables. 0 for a solid rod.",
+    ),
 )
 
 _TUBE_SQUARE_FIELDS: tuple[ParameterField, ...] = (
@@ -114,6 +126,11 @@ _TUBE_SQUARE_FIELDS: tuple[ParameterField, ...] = (
         max_value=5000.0,
         step=1.0,
         decimals=1,
+    ),
+    replace(
+        _TUBE_ROUND_FIELDS[2],
+        label="Inner Width",
+        tooltip="Inside width of the tube, the room for cables. 0 for a solid rod.",
     ),
 )
 
