@@ -591,6 +591,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
             return
 
         contrib = self._api.attachment_anchor(anchor_id) if anchor_id else None
+        comp_contrib = self._api.get_component_type(str(component.get("type") or ""))
         comp_name = str(component.get("name") or component.get("id") or "component")
 
         def change() -> None:
@@ -598,6 +599,10 @@ class TransformEditor(PropertyTableMixin, QWidget):
                 component.pop("anchor", None)
             else:
                 component["anchor"] = contrib.create_default()
+            if comp_contrib is not None and comp_contrib.on_anchor_changed is not None:
+                comp_contrib.on_anchor_changed(
+                    component, contrib.id if contrib is not None else None
+                )
 
         self._api.edit_component(
             component,

@@ -58,6 +58,26 @@ def _resolve_rgba(value: object, default: Color) -> Color:
     return default
 
 
+def propulsor_mounting_offset(parameters: Mapping[str, Any]) -> float:
+    """Distance along local +X from the propeller center (origin) to the motor mounting face."""
+    front = (
+        0.5 * _hub_thickness(float(parameters["propeller_diameter"]))
+        if has_propeller(parameters)
+        else 0.0
+    )
+    kind = motor_type(parameters)
+    if kind == MOTOR_TYPE_CLOSED_CAN:
+        back = front + float(parameters["motor_body_length"])
+    elif kind == MOTOR_TYPE_OPEN_BELL:
+        back = (
+            front + float(parameters["motor_body_length"]) + float(parameters["motor_base_height"])
+        )
+    else:
+        return front
+    plate = float(parameters["motor_x_mount_thickness"]) if parameters.get("motor_x_mount") else 0.0
+    return back + plate
+
+
 # Divisible by the window counts of both motor types.
 _SEGMENTS = 60
 _SMALL_SEGMENTS = 16
@@ -430,5 +450,6 @@ __all__ = [
     "DEFAULT_PROPELLER_COLOR",
     "Shape",
     "default_motor_colors",
+    "propulsor_mounting_offset",
     "propulsor_shapes",
 ]

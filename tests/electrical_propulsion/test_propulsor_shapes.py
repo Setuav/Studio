@@ -16,18 +16,23 @@ from plugins.electrical_propulsion.models.propulsor import (
     PropulsorModel,
     motor_type_parameters,
 )
+from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
 from plugins.electrical_propulsion.scene_controller import _propulsor_primitives
 from plugins.electrical_propulsion.shapes import (
     _STEEL,
     DEFAULT_PROPELLER_COLOR,
     Shape,
     default_motor_colors,
+    propulsor_mounting_offset,
     propulsor_shapes,
 )
+from plugins.geometry import AirframeDesignPlugin
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.appearance import hex_to_rgb
 from setuav_studio.project import open_project
+from setuav_studio.ui.editor.transform import TransformEditor
 from setuav_studio.ui.viewport import LoftPrimitive, RingPrimitive, TrianglesPrimitive
+from setuav_studio.utilities.transform import euler_to_matrix, rotate_vector
 from tests._common import TEST_PROJECT_PATH, get_qapp
 
 Point = tuple[float, float, float]
@@ -185,6 +190,101 @@ def test_the_geometry_section_follows_the_motor_type() -> None:
     api.undo()
     assert parameters["motor_bolt_circle"] == 16.0
     editor.deleteLater()
+
+
+def test_propulsor_mounting_offset_matches_motor_and_propeller_geometry() -> None:
+    assert propulsor_mounting_offset(_motor("none")) == pytest.approx(0.0)
+    assert propulsor_mounting_offset(_with_propeller(_motor("none"))) == pytest.approx(5.08)
+    assert propulsor_mounting_offset(_motor("open_bell")) == pytest.approx(26.0)
+    assert propulsor_mounting_offset(_with_propeller(_motor("open_bell"))) == pytest.approx(
+        5.08 + 26.0
+    )
+    assert propulsor_mounting_offset(
+        _motor("open_bell", motor_x_mount=True, motor_x_mount_thickness=2.5)
+    ) == pytest.approx(28.5)
+    assert propulsor_mounting_offset(_motor("closed_can")) == pytest.approx(43.0)
+    assert propulsor_mounting_offset(_motor("closed_can", motor_x_mount=False)) == pytest.approx(
+        40.0
+    )
+
+
+def test_fuselage_nose_and_tail_anchors_align_mounting_face_flush() -> None:
+    get_qapp()
+    api = StudioAPI()
+    airframe = AirframeDesignPlugin()
+    propulsion = ElectricalPropulsionPlugin()
+    airframe.activate(api)
+    propulsion.activate(api)
+    try:
+        project = open_project(TEST_PROJECT_PATH)
+        api._host.set_project(project)
+        fuselage = next(
+            c for c in project.data["components"] if c["type"] == "org.setuav.core:fuselage"
+        )
+        propulsor = next(c for c in project.data["components"] if c["type"] == PROPULSOR_TYPE)
+        propulsor["parameters"].update(_with_propeller(_motor("open_bell")))
+        propulsor["attach_to"] = fuselage["id"]
+
+        nose_anchor = api.attachment_anchor("fuselage_nose")
+        tail_anchor = api.attachment_anchor("fuselage_tail")
+        assert nose_anchor is not None and tail_anchor is not None
+        nose_base = nose_anchor.resolve(propulsor, fuselage, {}, {})
+        tail_base = tail_anchor.resolve(propulsor, fuselage, {}, {})
+        assert nose_base is not None and tail_base is not None
+
+        tf_editor = TransformEditor(api, propulsor)
+        try:
+            # 1. Fuselage Tail defaults yaw to 180° (pusher) and places mounting face flush on tail.
+            tf_editor._on_anchor_mode_changed("fuselage_tail")
+            assert propulsor["transform"]["rotation"]["yaw"] == pytest.approx(180.0)
+            mount_offset = propulsor_mounting_offset(propulsor["parameters"])
+            pos = propulsor["transform"]["position"]
+            assert pos["x"] == pytest.approx(tail_base[0] + mount_offset, abs=1e-3)
+            assert pos["y"] == pytest.approx(tail_base[1], abs=1e-3)
+            assert pos["z"] == pytest.approx(tail_base[2], abs=1e-3)
+
+            # Re-deriving is idempotent (does not drift).
+            api.derive_components()
+            assert propulsor["transform"]["position"]["x"] == pytest.approx(
+                tail_base[0] + mount_offset, abs=1e-3
+            )
+
+            # 2. Updating motor dimensions keeps the mounting face flush on the tail.
+            propulsor["parameters"]["motor_body_length"] += 10.0
+            api.derive_components()
+            mount_offset_long = propulsor_mounting_offset(propulsor["parameters"])
+            assert mount_offset_long == pytest.approx(mount_offset + 10.0)
+            assert propulsor["transform"]["position"]["x"] == pytest.approx(
+                tail_base[0] + mount_offset_long, abs=1e-3
+            )
+
+            # 3. With thrust pitch + offset, mounting face still lands at tail_base + offset.
+            propulsor["transform"]["rotation"]["pitch"] = 5.0
+            propulsor["anchor"]["offset"] = {"x": 2.0, "y": -1.5, "z": 3.0}
+            api.derive_components()
+            pos = propulsor["transform"]["position"]
+            rot = propulsor["transform"]["rotation"]
+            dx, dy, dz = rotate_vector(
+                (mount_offset_long, 0.0, 0.0),
+                euler_to_matrix(rot["roll"], rot["pitch"], rot["yaw"]),
+            )
+            assert pos["x"] + dx == pytest.approx(tail_base[0] + 2.0, abs=2e-3)
+            assert pos["y"] + dy == pytest.approx(tail_base[1] - 1.5, abs=2e-3)
+            assert pos["z"] + dz == pytest.approx(tail_base[2] + 3.0, abs=2e-3)
+
+            # 4. Switching to Fuselage Nose defaults yaw to 0° (tractor) and aligns flush on nose.
+            propulsor["transform"]["rotation"]["pitch"] = 0.0
+            tf_editor._on_anchor_mode_changed("fuselage_nose")
+            assert propulsor["transform"]["rotation"]["yaw"] == pytest.approx(0.0)
+            pos = propulsor["transform"]["position"]
+            assert pos["x"] == pytest.approx(nose_base[0] - mount_offset_long, abs=1e-3)
+            assert pos["y"] == pytest.approx(nose_base[1], abs=1e-3)
+            assert pos["z"] == pytest.approx(nose_base[2], abs=1e-3)
+        finally:
+            tf_editor.deleteLater()
+    finally:
+        propulsion.deactivate(api)
+        airframe.deactivate(api)
 
 
 def test_dual_motor_colors_and_independent_propeller_color() -> None:

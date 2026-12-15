@@ -27,6 +27,7 @@ from plugins.electrical_propulsion.models.propulsor import (
 )
 from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 from plugins.electrical_propulsion.scene_controller import PropulsionSceneController
+from plugins.electrical_propulsion.shapes import propulsor_mounting_offset
 from setuav_studio.api import (
     ComponentTreeNodeContribution,
     ComponentTypeContribution,
@@ -34,11 +35,14 @@ from setuav_studio.api import (
     StudioPlugin,
     ToolContribution,
 )
+from setuav_studio.model.expression import set_expression
 from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
+from setuav_studio.utilities.transform import euler_to_matrix, rotate_vector
 
 _ANALYSIS_TOOLBAR_PREFIX = "propulsion.add-"
 _ANALYSIS_KEYS = ("throttle-sweep", "airspeed-sweep", "operating-point")
 _TREE_PROVIDER_ID = "org.setuav.studio.electrical_propulsion.propulsor-parts"
+_FUSELAGE_END_ANCHORS = frozenset({"fuselage_nose", "fuselage_tail"})
 _PART_ICONS = {
     MOTOR_SELECTION_KIND: "propulsion_motor",
     PROPELLER_SELECTION_KIND: "propulsion_propeller",
@@ -83,6 +87,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 category="Propulsion",
                 derived_mass=True,
                 can_be_attach_target=False,
+                on_anchor_changed=_on_propulsor_anchor_changed,
             ),
             ComponentTypeContribution(
                 id=BATTERY_TYPE,
@@ -97,9 +102,11 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         ]
         for ct in self._component_types:
             api.register_component_type(ct)
-        # A propulsor's and a battery's mass follow from their parameters,
-        # including parameters given by formulas.
-        api.register_component_deriver(PROPULSOR_TYPE, _derive_propulsor_mass)
+        # A propulsor's fuselage-end mount alignment, symmetry and mass follow from
+        # its parameters, including parameters given by formulas.
+        api.register_component_deriver(
+            PROPULSOR_TYPE, lambda comp, comps: _derive_propulsor(api, comp, comps)
+        )
         api.register_component_deriver(BATTERY_TYPE, _derive_battery_mass)
         api.derive_components()
 
@@ -295,6 +302,94 @@ def _selected_propulsor(api: StudioAPI, selection: dict[str, Any]) -> dict[str, 
     if component is None:
         raise LookupError(f"Propulsor '{selection['component_id']}' is not in the project.")
     return component
+
+
+def _on_propulsor_anchor_changed(component: dict[str, Any], anchor_id: str | None) -> None:
+    """Point a propulsor forward on the fuselage nose (tractor) or aft on the tail (pusher)."""
+    if anchor_id not in _FUSELAGE_END_ANCHORS:
+        return
+    tf = component.setdefault("transform", {})
+    if not isinstance(tf, dict):
+        tf = {}
+        component["transform"] = tf
+    rot = tf.setdefault("rotation", {})
+    if not isinstance(rot, dict):
+        rot = {}
+        tf["rotation"] = rot
+    rot["yaw"] = 180.0 if anchor_id == "fuselage_tail" else 0.0
+    set_expression(rot, "yaw", None)
+
+
+def _anchor_offset_xyz(anchor: Mapping[str, Any]) -> tuple[float, float, float]:
+    raw = anchor.get("offset")
+    if isinstance(raw, Mapping):
+        return (
+            float(raw.get("x", 0.0)),
+            float(raw.get("y", 0.0)),
+            float(raw.get("z", 0.0)),
+        )
+    if isinstance(raw, (list, tuple)) and len(raw) >= 3:
+        return (float(raw[0]), float(raw[1]), float(raw[2]))
+    return (0.0, 0.0, 0.0)
+
+
+def _align_fuselage_end_mount(
+    api: StudioAPI,
+    component: dict[str, Any],
+    components: Mapping[str, Any],
+) -> None:
+    """Shift a fuselage-nose/tail propulsor so its motor mounting face sits flush on the surface."""
+    anchor = component.get("anchor")
+    if not isinstance(anchor, Mapping):
+        return
+    anchor_id = str(anchor.get("type") or "")
+    if anchor_id not in _FUSELAGE_END_ANCHORS:
+        return
+    contrib = api.attachment_anchor(anchor_id)
+    if contrib is None:
+        return
+    target_id = str(component.get("attach_to") or "")
+    target = components.get(target_id) if target_id else None
+    if target is None or str(target.get("type") or "") != contrib.target_type:
+        return
+    base = contrib.resolve(component, target, anchor, dict(components))
+    if base is None:
+        return
+
+    mount_offset = propulsor_mounting_offset(component["parameters"])
+    tf = component.setdefault("transform", {})
+    if not isinstance(tf, dict):
+        tf = {}
+        component["transform"] = tf
+    pos = tf.setdefault("position", {})
+    if not isinstance(pos, dict):
+        pos = {}
+        tf["position"] = pos
+    rot = tf.get("rotation")
+    roll = float(rot.get("roll", 0.0)) if isinstance(rot, Mapping) else 0.0
+    pitch = float(rot.get("pitch", 0.0)) if isinstance(rot, Mapping) else 0.0
+    yaw = float(rot.get("yaw", 0.0)) if isinstance(rot, Mapping) else 0.0
+
+    dx, dy, dz = rotate_vector((mount_offset, 0.0, 0.0), euler_to_matrix(roll, pitch, yaw))
+    ox, oy, oz = _anchor_offset_xyz(anchor)
+    nx = round(base[0] + ox - dx, 3)
+    ny = round(base[1] + oy - dy, 3)
+    nz = round(base[2] + oz - dz, 3)
+    if pos.get("x") != nx or pos.get("y") != ny or pos.get("z") != nz:
+        pos["x"] = nx
+        pos["y"] = ny
+        pos["z"] = nz
+        pos.pop("_expressions", None)
+
+
+def _derive_propulsor(
+    api: StudioAPI,
+    component: dict[str, Any],
+    components: Mapping[str, Any],
+) -> None:
+    """Align fuselage-end mounts, sync symmetry, and derive propulsor mass."""
+    _align_fuselage_end_mount(api, component, components)
+    _derive_propulsor_mass(component, components)
 
 
 def _derive_propulsor_mass(

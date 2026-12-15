@@ -82,6 +82,9 @@ class ComponentTypeContribution:
     # The type label of one component when it depends on its data, e.g. a
     # control surface's kind; without it every component shows ``name``.
     describe: Callable[[dict[str, Any]], str] | None = None
+    # Optional callback invoked inside the undo transaction when the user changes
+    # a component's attachment anchor mode (receives component and new anchor ID or None).
+    on_anchor_changed: Callable[[dict[str, Any], str | None], None] | None = None
 
 
 @dataclass(frozen=True)
