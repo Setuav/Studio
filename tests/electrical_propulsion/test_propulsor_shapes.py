@@ -1,0 +1,266 @@
+"""The propulsor's motor geometry: its parameters, its editor and its 3D shapes."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from typing import Any
+
+import pytest
+
+from plugins.electrical_propulsion.editors.propulsor import (
+    PropulsorMotorEditor,
+    PropulsorPropellerEditor,
+)
+from plugins.electrical_propulsion.models.propulsor import (
+    PROPULSOR_TYPE,
+    PropulsorModel,
+    motor_type_parameters,
+)
+from plugins.electrical_propulsion.scene_controller import _propulsor_primitives
+from plugins.electrical_propulsion.shapes import (
+    _STEEL,
+    DEFAULT_PROPELLER_COLOR,
+    Shape,
+    default_motor_colors,
+    propulsor_shapes,
+)
+from setuav_studio.api import StudioAPI
+from setuav_studio.model.appearance import hex_to_rgb
+from setuav_studio.project import open_project
+from setuav_studio.ui.viewport import LoftPrimitive, RingPrimitive, TrianglesPrimitive
+from tests._common import TEST_PROJECT_PATH, get_qapp
+
+Point = tuple[float, float, float]
+
+
+def _points(shapes: list[Any] | tuple[Shape, ...]) -> list[Point]:
+    points: list[Point] = []
+    for shape in shapes:
+        if isinstance(shape, LoftPrimitive):
+            points.extend(point for section in shape.sections for point in section)
+        elif isinstance(shape, TrianglesPrimitive):
+            points.extend(point for triangle in shape.triangles for point in triangle)
+    return points
+
+
+def _motor(motor_type: str, **changes: Any) -> dict[str, Any]:
+    return {
+        **PropulsorModel.default_parameters(),
+        **motor_type_parameters(motor_type),
+        **changes,
+    }
+
+
+def _with_propeller(parameters: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **parameters,
+        "propeller_catalog_id": "APC_8x6E",
+        "propeller_diameter": 203.2,
+        "propeller_pitch": 152.4,
+        "propeller_blade_count": 2,
+    }
+
+
+def _propulsor() -> tuple[StudioAPI, dict[str, Any]]:
+    get_qapp()
+    api = StudioAPI()
+    project = open_project(TEST_PROJECT_PATH)
+    api._host.set_project(project)
+    return api, next(c for c in project.data["components"] if c["type"] == PROPULSOR_TYPE)
+
+
+def test_the_avenger_is_as_long_and_wide_as_its_drawing() -> None:
+    points = _points(propulsor_shapes(_motor("open_bell"), pusher=False))
+    xs = [p[0] for p in points]
+    # 16 mm shaft + 26 mm body and base; the bolt holes stand 0.2 mm out of the base.
+    assert min(xs) == pytest.approx(-16.0)
+    assert max(xs) == pytest.approx(26.2)
+    assert 2.0 * max(abs(p[1]) for p in points) == pytest.approx(33.9)
+
+
+def test_the_x_mount_is_drawn_only_when_fitted() -> None:
+    fitted = _points(propulsor_shapes(_motor("closed_can"), pusher=False))
+    bare = _points(propulsor_shapes(_motor("closed_can", motor_x_mount=False), pusher=False))
+
+    def reach(points: list[Point]) -> float:
+        return 2.0 * max((p[1] ** 2 + p[2] ** 2) ** 0.5 for p in points)
+
+    assert reach(bare) == pytest.approx(35.0)
+    assert reach(fitted) == pytest.approx(44.0 + 7.5)
+    assert max(p[0] for p in fitted) == pytest.approx(43.2)
+
+
+@pytest.mark.parametrize("diameter", [5.0, 12.5, 100.0])
+@pytest.mark.parametrize("motor_type", ["closed_can", "open_bell"])
+def test_unusual_sizes_still_have_a_shape(motor_type: str, diameter: float) -> None:
+    changes: dict[str, Any] = {"motor_body_diameter": diameter}
+    if motor_type == "closed_can":
+        changes["motor_boss_height"] = 0.0
+    assert propulsor_shapes(_motor(motor_type, **changes), pusher=False)
+
+
+@pytest.mark.parametrize(("pusher", "thrust_x"), [(False, -1.0), (True, 1.0)])
+def test_the_blades_lead_into_the_thrust(pusher: bool, thrust_x: float) -> None:
+    parameters = _with_propeller(_motor("none"))
+    hub, *blades = propulsor_shapes(parameters, pusher=pusher)
+    assert isinstance(hub, LoftPrimitive)
+    assert len(blades) == 2
+    reach = max((p[1] ** 2 + p[2] ** 2) ** 0.5 for p in _points(tuple(blades)))
+    assert reach == pytest.approx(101.6, abs=0.1)
+    for blade in blades:
+        assert isinstance(blade, LoftPrimitive)
+        section = blade.sections[len(blade.sections) // 2]
+        trailing, leading = section[0], section[10]
+        assert (leading[0] - trailing[0]) * thrust_x > 0.0
+
+
+def test_the_motor_stands_behind_the_propeller_of_a_pusher() -> None:
+    _api, propulsor = _propulsor()
+    propulsor = deepcopy(propulsor)
+    propulsor.pop("attach_to", None)
+    propulsor.pop("anchor", None)
+    propulsor["transform"] = {
+        "position": {"x": 820.0, "y": 0.0, "z": 15.0},
+        "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 180.0},
+    }
+    propulsor["parameters"] = _with_propeller(_motor("open_bell"))
+    primitives = _propulsor_primitives(propulsor, {propulsor["id"]: propulsor})
+    assert isinstance(primitives[0], RingPrimitive)
+    xs = [p[0] for p in _points(primitives)]
+    # Half the 10.2 mm hub, then the 26 mm motor, toward the nose.
+    assert min(xs) == pytest.approx(820.0 - 5.08 - 26.2)
+
+
+def test_a_mirrored_propulsor_has_two_symmetric_motors() -> None:
+    _api, propulsor = _propulsor()
+    propulsor = deepcopy(propulsor)
+    propulsor.pop("attach_to", None)
+    propulsor.pop("anchor", None)
+    propulsor["transform"] = {
+        "position": {"x": 0.0, "y": 300.0, "z": 0.0},
+        "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 5.0},
+    }
+    propulsor["parameters"] = {**_motor("open_bell"), "mirror": True}
+    points = _points(_propulsor_primitives(propulsor, {propulsor["id"]: propulsor}))
+    right, left = points[: len(points) // 2], points[len(points) // 2 :]
+    assert min(p[1] for p in right) > 270.0
+    for a, b in zip(right, left, strict=True):
+        assert b == pytest.approx((a[0], -a[1], a[2]))
+
+
+def test_a_project_saved_without_motor_geometry_draws_only_the_propeller() -> None:
+    _api, propulsor = _propulsor()
+    assert "motor_type" not in propulsor["parameters"]
+    shapes = propulsor_shapes(propulsor["parameters"], pusher=False)
+    assert len(shapes) == 1 + propulsor["parameters"]["propeller_blade_count"]
+
+
+def test_the_geometry_section_follows_the_motor_type() -> None:
+    api, propulsor = _propulsor()
+    editor = PropulsorMotorEditor(api, propulsor)
+    table = editor.geometry_table
+
+    def rows() -> list[str]:
+        return [editor._property_key(table, row) for row in range(table.rowCount())]
+
+    parameters = propulsor["parameters"]
+    assert rows() == ["motor_type"]
+
+    editor._on_geometry_changed("motor_type", "open_bell", None)
+    assert parameters["motor_bolt_circle"] == 19.0
+    assert "motor_bolt_circle" in rows()
+    assert "motor_bolt_spacing_a" not in rows()
+    assert "motor_x_mount_span" not in rows()
+
+    editor._on_geometry_changed("motor_x_mount", True, None)
+    assert "motor_x_mount_span" in rows()
+
+    editor._on_geometry_changed("motor_bolt_circle", 16.0, "=8*2")
+    assert parameters["_expressions"]["motor_bolt_circle"] == "=8*2"
+    editor._on_geometry_changed("motor_type", "closed_can", None)
+    assert parameters["motor_bolt_circle"] is None
+    assert "motor_bolt_circle" not in parameters.get("_expressions", {})
+    assert parameters["motor_bolt_spacing_b"] == 25.0
+
+    api.undo()
+    assert parameters["motor_bolt_circle"] == 16.0
+    editor.deleteLater()
+
+
+def test_dual_motor_colors_and_independent_propeller_color() -> None:
+    body_hex, top_hex, prop_hex = "#112233", "#CC2222", "#E6B800"
+    body_rgba = (*hex_to_rgb(body_hex), 1.0)
+    top_rgba = (*hex_to_rgb(top_hex), 1.0)
+    prop_rgba = (*hex_to_rgb(prop_hex), 1.0)
+
+    for kind in ("open_bell", "closed_can"):
+        params = _with_propeller(
+            _motor(
+                kind,
+                motor_color=body_hex,
+                motor_accent_color=top_hex,
+                propeller_color=prop_hex,
+            )
+        )
+        shapes = propulsor_shapes(params, pusher=False)
+        prop_shapes = shapes[: 1 + params["propeller_blade_count"]]
+        motor_shapes = shapes[1 + params["propeller_blade_count"] :]
+
+        assert all(s.color == pytest.approx(prop_rgba) for s in prop_shapes)
+        motor_colors = [s.color for s in motor_shapes]
+        assert any(c == pytest.approx(body_rgba) for c in motor_colors)
+        assert any(c == pytest.approx(top_rgba) for c in motor_colors)
+        # Mounting base stays metallic gray regardless of chosen motor colors.
+        assert any(c == pytest.approx(_STEEL) for c in motor_colors)
+
+    # Editors expose body/top motor color pickers and propeller color picker with reset + undo.
+    api, propulsor = _propulsor()
+    propulsor["parameters"].update(_with_propeller(_motor("open_bell")))
+    motor_editor = PropulsorMotorEditor(api, propulsor)
+    prop_editor = PropulsorPropellerEditor(api, propulsor)
+    try:
+        default_body, default_top = default_motor_colors("open_bell")
+        assert motor_editor.body_color_button.text() == default_body
+        assert motor_editor.top_color_button.text() == default_top
+        assert not motor_editor.default_body_color_button.isEnabled()
+        assert prop_editor.color_button.text() == DEFAULT_PROPELLER_COLOR
+        assert not prop_editor.default_color_button.isEnabled()
+
+        motor_editor._set_color_param("motor_color", body_hex, "Motor Body Color")
+        motor_editor._set_color_param("motor_accent_color", top_hex, "Motor Top Color")
+        prop_editor._set_color_param("propeller_color", prop_hex, "Propeller Color")
+        assert propulsor["parameters"]["motor_color"] == body_hex
+        assert propulsor["parameters"]["motor_accent_color"] == top_hex
+        assert propulsor["parameters"]["propeller_color"] == prop_hex
+        assert motor_editor.body_color_button.text() == body_hex
+        assert motor_editor.top_color_button.text() == top_hex
+        assert motor_editor.default_body_color_button.isEnabled()
+        assert prop_editor.color_button.text() == prop_hex
+        assert prop_editor.default_color_button.isEnabled()
+
+        motor_editor._set_color_param("motor_accent_color", None, "Motor Top Color")
+        assert propulsor["parameters"]["motor_accent_color"] is None
+        assert motor_editor.top_color_button.text() == default_top
+        api.undo()
+        assert propulsor["parameters"]["motor_accent_color"] == top_hex
+    finally:
+        motor_editor.deleteLater()
+        prop_editor.deleteLater()
+
+
+def test_propulsor_component_color_only_colors_the_propeller_disk_ring() -> None:
+    _api, propulsor = _propulsor()
+    propulsor = deepcopy(propulsor)
+    propulsor.pop("attach_to", None)
+    propulsor.pop("anchor", None)
+    propulsor["parameters"] = _with_propeller(_motor("open_bell"))
+    ring_hex = "#FF66AA"
+    ring_rgba = (*hex_to_rgb(ring_hex), 1.0)
+    propulsor["color"] = ring_hex
+
+    primitives = _propulsor_primitives(propulsor, {propulsor["id"]: propulsor})
+    rings = [p for p in primitives if isinstance(p, RingPrimitive)]
+    body_shapes = [p for p in primitives if not isinstance(p, RingPrimitive)]
+    assert len(rings) == 1
+    assert rings[0].color == pytest.approx(ring_rgba)
+    assert all(shape.color != pytest.approx(ring_rgba) for shape in body_shapes)

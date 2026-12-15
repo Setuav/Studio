@@ -5,8 +5,10 @@ from __future__ import annotations
 import weakref
 from typing import Any
 
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QDialog,
+    QHBoxLayout,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -22,10 +24,21 @@ from plugins.electrical_propulsion.models.propulsor import (
     has_motor,
     has_propeller,
     is_propulsor_mirrored,
+    motor_geometry_keys,
+    motor_type,
+    motor_type_parameters,
 )
+from plugins.electrical_propulsion.shapes import DEFAULT_PROPELLER_COLOR, default_motor_colors
 from setuav_studio.api import ParameterField, StudioAPI
+from setuav_studio.model.appearance import is_hex_color
 from setuav_studio.model.expression import set_expression
-from setuav_studio.ui.widget.button import button_bar, set_button_role
+from setuav_studio.ui.widget.button import (
+    button_bar,
+    set_button_role,
+    set_native_button,
+    set_swatch_button,
+)
+from setuav_studio.ui.widget.color_popup import pick_color
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
@@ -144,6 +157,67 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
 
         self._api.edit_component(self._component, f"Set {key}", apply_edit)
 
+    def _add_color_row(
+        self,
+        table: QTableWidget,
+        row: int,
+        param_key: str,
+        title: str,
+        default_getter: Any,
+    ) -> tuple[QPushButton, QPushButton]:
+        cell = QWidget(table)
+        cell_layout = QHBoxLayout(cell)
+        cell_layout.setContentsMargins(2, 1, 2, 1)
+        cell_layout.setSpacing(4)
+        swatch_btn = QPushButton(cell)
+        swatch_btn.setToolTip(f"Choose {title.lower()}")
+        default_btn = QPushButton("Default", cell)
+        default_btn.setFlat(True)
+        set_native_button(default_btn)
+        default_btn.setToolTip(f"Reset {title.lower()} to default")
+
+        def choose() -> None:
+            current_hex = self._resolved_color(param_key, str(default_getter()))
+            chosen = pick_color(QColor(current_hex), swatch_btn, title)
+            if chosen is not None:
+                self._set_color_param(param_key, chosen.name().upper(), title)
+
+        def reset() -> None:
+            self._set_color_param(param_key, None, title)
+
+        swatch_btn.clicked.connect(choose)
+        default_btn.clicked.connect(reset)
+        cell_layout.addWidget(swatch_btn, 1)
+        cell_layout.addWidget(default_btn)
+        table.setCellWidget(row, 1, cell)
+        return swatch_btn, default_btn
+
+    def _resolved_color(self, param_key: str, default_hex: str) -> str:
+        raw = self._component["parameters"].get(param_key)
+        return str(raw).upper() if is_hex_color(raw) else default_hex
+
+    def _refresh_color_row(
+        self,
+        swatch_btn: QPushButton,
+        default_btn: QPushButton,
+        param_key: str,
+        default_hex: str,
+    ) -> None:
+        raw = self._component["parameters"].get(param_key)
+        color = str(raw).upper() if is_hex_color(raw) else default_hex
+        swatch_btn.setText(color)
+        set_swatch_button(swatch_btn, color)
+        default_btn.setEnabled(is_hex_color(raw))
+
+    def _set_color_param(self, param_key: str, color: str | None, label: str) -> None:
+        if self._loading:
+            return
+
+        def apply_edit() -> None:
+            self._component["parameters"][param_key] = color
+
+        self._api.edit_component(self._component, f"Set {label}", apply_edit)
+
 
 class PropulsorEditor(_PropulsorPage):
     """A propulsor's identity and assembly, whose mass sums up its motor and
@@ -241,7 +315,8 @@ class PropulsorEditor(_PropulsorPage):
 
 
 class PropulsorMotorEditor(_PropulsorPage):
-    """The propulsor's motor: picked from the catalog, with an editable mass."""
+    """The propulsor's motor: picked from the catalog, with an editable mass, and its
+    geometry, which the catalog does not have."""
 
     _KEYS = (
         "motor_manufacturer",
@@ -261,12 +336,55 @@ class PropulsorMotorEditor(_PropulsorPage):
             [(key, _FIELDS[key].label) for key in self._KEYS],
             self._open_catalog,
         )
+        self.geometry_table = self._create_section("Geometry", "propulsion_motor", [])
+        self.appearance_table = self._create_section(
+            "Appearance",
+            "view_colored",
+            [
+                ("motor_color", "Body Color"),
+                ("motor_accent_color", "Top Color"),
+            ],
+        )
+        self.body_color_button, self.default_body_color_button = self._add_color_row(
+            self.appearance_table,
+            0,
+            "motor_color",
+            "Motor Body Color",
+            lambda: default_motor_colors(motor_type(self._component["parameters"]))[0],
+        )
+        self.top_color_button, self.default_top_color_button = self._add_color_row(
+            self.appearance_table,
+            1,
+            "motor_accent_color",
+            "Motor Top Color",
+            lambda: default_motor_colors(motor_type(self._component["parameters"]))[1],
+        )
         self._finish()
 
     def _load(self) -> None:
         self._loading = True
         try:
             params = self._component["parameters"]
+            self.bind_parametric_properties(
+                self.geometry_table,
+                params,
+                [_FIELDS[key] for key in ("motor_type", *motor_geometry_keys(params))],
+                on_changed=self._on_geometry_changed,
+                api=self._api,
+            )
+            body_default, top_default = default_motor_colors(motor_type(params))
+            self._refresh_color_row(
+                self.body_color_button,
+                self.default_body_color_button,
+                "motor_color",
+                body_default,
+            )
+            self._refresh_color_row(
+                self.top_color_button,
+                self.default_top_color_button,
+                "motor_accent_color",
+                top_default,
+            )
             picked = has_motor(params)
             self._set_property_value(
                 self.motor_table,
@@ -284,6 +402,24 @@ class PropulsorMotorEditor(_PropulsorPage):
                 self._load_number(self.motor_table, key, editable=picked and key == "motor_mass")
         finally:
             self._loading = False
+
+    def _on_geometry_changed(self, key: str, value: Any, expression: str | None) -> None:
+        if self._loading:
+            return
+
+        def apply_edit() -> None:
+            params = self._component["parameters"]
+            if key == "motor_type":
+                # Another type has other dimensions; it starts from its own.
+                dimensions = motor_type_parameters(str(value))
+                for name in dimensions:
+                    set_expression(params, name, None)
+                params.update(dimensions)
+                return
+            set_expression(params, key, expression)
+            params[key] = value
+
+        self._api.edit_component(self._component, f"Set {_FIELDS[key].label}", apply_edit)
 
     def _open_catalog(self) -> None:
         dialog = ComponentCatalogDialog(component_type="motor", parent=self.window())
@@ -327,6 +463,18 @@ class PropulsorPropellerEditor(_PropulsorPage):
             [(key, _FIELDS[key].label) for key in self._KEYS],
             self._open_catalog,
         )
+        self.appearance_table = self._create_section(
+            "Appearance",
+            "view_colored",
+            [("propeller_color", "Color")],
+        )
+        self.color_button, self.default_color_button = self._add_color_row(
+            self.appearance_table,
+            0,
+            "propeller_color",
+            "Propeller Color",
+            lambda: DEFAULT_PROPELLER_COLOR,
+        )
         self._finish()
 
     def _load(self) -> None:
@@ -344,6 +492,12 @@ class PropulsorPropellerEditor(_PropulsorPage):
                 self._load_number(
                     self.propeller_table, key, editable=picked and key == "propeller_mass"
                 )
+            self._refresh_color_row(
+                self.color_button,
+                self.default_color_button,
+                "propeller_color",
+                DEFAULT_PROPELLER_COLOR,
+            )
         finally:
             self._loading = False
 
