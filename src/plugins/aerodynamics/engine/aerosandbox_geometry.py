@@ -150,14 +150,42 @@ class AeroSandboxGeometryMixin:
         }
 
     @staticmethod
-    def _assign_span_coordinates(stations: list[dict[str, Any]]) -> float:
+    def _assign_span_coordinates(
+        stations: list[dict[str, Any]],
+        *,
+        tip_station_index: int | None = None,
+    ) -> float:
+        tip_idx = len(stations) - 1 if tip_station_index is None else tip_station_index
         y_start = stations[0]["local_y"]
-        y_delta = stations[-1]["local_y"] - y_start
+        y_delta = stations[tip_idx]["local_y"] - y_start
         if abs(y_delta) > 1e-9:
-            total_span = max(abs(y_delta) / 1000.0, 1e-4)
-            for station in stations:
-                station["eta"] = float(np.clip((station["local_y"] - y_start) / y_delta, 0.0, 1.0))
-            return total_span
+            params: list[float] = [
+                abs(station["local_y"] - y_start) for station in stations[: tip_idx + 1]
+            ]
+        else:
+            params = [0.0]
+            for idx in range(1, tip_idx + 1):
+                step_mm = (
+                    float(np.linalg.norm(stations[idx]["xyz_le"] - stations[idx - 1]["xyz_le"]))
+                    * 1000.0
+                )
+                params.append(params[-1] + step_mm)
+
+        # Extend span coordinate monotonically along any winglet using 3D arc length
+        # so canted or 90-deg vertical winglets never collapse onto a single eta.
+        for idx in range(tip_idx + 1, len(stations)):
+            step_mm = (
+                float(np.linalg.norm(stations[idx]["xyz_le"] - stations[idx - 1]["xyz_le"]))
+                * 1000.0
+            )
+            params.append(params[-1] + step_mm)
+
+        total_param = params[-1]
+        if total_param > 1e-9:
+            for station, param in zip(stations, params, strict=True):
+                station["eta"] = float(np.clip(param / total_param, 0.0, 1.0))
+            return max(total_param / 1000.0, 1e-4)
+
         total_span = max(
             float(np.linalg.norm(stations[-1]["xyz_le"] - stations[0]["xyz_le"])),
             1e-4,
@@ -167,9 +195,14 @@ class AeroSandboxGeometryMixin:
         return total_span
 
     @staticmethod
-    def _wing_span_m(stations: list[dict[str, Any]], root_station_index: int) -> float:
+    def _wing_span_m(
+        stations: list[dict[str, Any]],
+        root_station_index: int,
+        tip_station_index: int | None = None,
+    ) -> float:
+        tip_idx = len(stations) - 1 if tip_station_index is None else tip_station_index
         root = stations[root_station_index]
-        tip = stations[-1]
+        tip = stations[tip_idx]
         y_delta = tip["local_y"] - root["local_y"]
         if abs(y_delta) > 1e-9:
             return max(abs(y_delta) / 1000.0, 1e-4)
@@ -213,9 +246,17 @@ class AeroSandboxGeometryMixin:
         profiles: list[dict[str, Any]],
         *,
         root_eta: float = 0.0,
+        tip_eta: float = 1.0,
     ) -> list[dict[str, Any]]:
         return [
-            self._parse_control_surface(control, condition, total_span, profiles, root_eta=root_eta)
+            self._parse_control_surface(
+                control,
+                condition,
+                total_span,
+                profiles,
+                root_eta=root_eta,
+                tip_eta=tip_eta,
+            )
             for control in controls
         ]
 
@@ -227,6 +268,7 @@ class AeroSandboxGeometryMixin:
         profiles: list[dict[str, Any]],
         *,
         root_eta: float = 0.0,
+        tip_eta: float = 1.0,
     ) -> dict[str, Any]:
         control_type = ControlSurfaceType.from_str(control.get("type")) or ControlSurfaceType.FLAP
         control_id = str(control["id"])
@@ -240,7 +282,7 @@ class AeroSandboxGeometryMixin:
             symmetry_mode,
         )
         wing_eta_start, wing_eta_end = self._control_span_range(control, total_span)
-        eta_scale = 1.0 - root_eta
+        eta_scale = max(tip_eta - root_eta, 0.0)
         eta_start = root_eta + eta_scale * wing_eta_start
         eta_end = root_eta + eta_scale * wing_eta_end
         return {
@@ -251,6 +293,7 @@ class AeroSandboxGeometryMixin:
             "eta_start": eta_start,
             "eta_end": eta_end,
             "root_eta": root_eta,
+            "tip_eta": tip_eta,
             # The control's own sizing on its lifting surface gives the hinge line.
             "geometry": control,
             "profiles": profiles,
@@ -338,7 +381,8 @@ class AeroSandboxGeometryMixin:
     def _hinge_point(control: dict[str, Any], eta: float) -> float:
         """Hinge as a fraction of the local chord, on the hinge line of the 3D model."""
         root_eta = float(control.get("root_eta", 0.0))
-        wing_eta = float(np.clip((eta - root_eta) / max(1.0 - root_eta, 1e-9), 0.0, 1.0))
+        tip_eta = float(control.get("tip_eta", 1.0))
+        wing_eta = float(np.clip((eta - root_eta) / max(tip_eta - root_eta, 1e-9), 0.0, 1.0))
         return hinge_fraction_at(
             control["geometry"], control["profiles"], wing_eta * control["semi_span"]
         )
@@ -347,11 +391,16 @@ class AeroSandboxGeometryMixin:
     def _station_breakpoints(
         stations: list[dict[str, Any]], controls: list[dict[str, Any]]
     ) -> list[float]:
-        values = {round(station["eta"], 4) for station in stations}
-        for control in controls:
-            values.add(round(control["eta_start"], 4))
-            values.add(round(control["eta_end"], 4))
-        return sorted(values)
+        raw = sorted(
+            [float(station["eta"]) for station in stations]
+            + [float(control["eta_start"]) for control in controls]
+            + [float(control["eta_end"]) for control in controls]
+        )
+        deduped: list[float] = []
+        for val in raw:
+            if not deduped or abs(val - deduped[-1]) > 1e-6:
+                deduped.append(val)
+        return deduped
 
     @staticmethod
     def _interpolate_station(
@@ -602,22 +651,223 @@ class AeroSandboxGeometryMixin:
         sampled.append(blend[-1])
         return [*prefix, *sampled]
 
-    def _convert_lifting_surface(
+    @staticmethod
+    def _station_pos(station: dict[str, Any]) -> tuple[float, float, float]:
+        pos = station.get("position")
+        pos_d = pos if isinstance(pos, dict) else {}
+        return (
+            float(pos_d.get("x", 0.0)),
+            float(pos_d.get("y", 0.0)),
+            float(pos_d.get("z", 0.0)),
+        )
+
+    @staticmethod
+    def _station_rot(station: dict[str, Any]) -> tuple[float, float, float]:
+        rot = station.get("rotation")
+        rot_d = rot if isinstance(rot, dict) else {}
+        return (
+            float(rot_d.get("x", 0.0)),
+            float(rot_d.get("y", 0.0)),
+            float(rot_d.get("z", 0.0)),
+        )
+
+    @classmethod
+    def _interp_station_by_y(
+        cls,
+        stations: list[dict[str, Any]],
+        y_target: float,
+    ) -> dict[str, Any]:
+        for left, right in pairwise(stations):
+            yl, yr = cls._station_pos(left)[1], cls._station_pos(right)[1]
+            lo, hi = (yl, yr) if yl <= yr else (yr, yl)
+            if lo - 1e-6 <= y_target <= hi + 1e-6:
+                denom = yr - yl
+                t = float(np.clip((y_target - yl) / denom, 0.0, 1.0)) if abs(denom) > 1e-9 else 0.0
+                pl, pr = cls._station_pos(left), cls._station_pos(right)
+                rl, rr = cls._station_rot(left), cls._station_rot(right)
+                cl = float(left.get("chord", 100.0))
+                cr = float(right.get("chord", 100.0))
+                return {
+                    "position": {
+                        "x": (1.0 - t) * pl[0] + t * pr[0],
+                        "y": (1.0 - t) * pl[1] + t * pr[1],
+                        "z": (1.0 - t) * pl[2] + t * pr[2],
+                    },
+                    "chord": (1.0 - t) * cl + t * cr,
+                    "rotation": {
+                        "x": (1.0 - t) * rl[0] + t * rr[0],
+                        "y": (1.0 - t) * rl[1] + t * rr[1],
+                        "z": (1.0 - t) * rl[2] + t * rr[2],
+                    },
+                    "airfoil": left.get("airfoil"),
+                }
+        return stations[-1]
+
+    @staticmethod
+    def _centerline_carry_through_station(
+        root_profile: dict[str, Any],
+        frames: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Build a constant-chord carry-through station of ``root_profile`` at ``Y_world = 0``."""
+        pos0 = root_profile.get("position")
+        pos0_d = pos0 if isinstance(pos0, dict) else {}
+        rot0 = root_profile.get("rotation")
+        rot0_d = rot0 if isinstance(rot0, dict) else {}
+        p0_local = np.array(
+            [
+                float(pos0_d.get("x", 0.0)) / 1000.0,
+                float(pos0_d.get("y", 0.0)) / 1000.0,
+                float(pos0_d.get("z", 0.0)) / 1000.0,
+            ]
+        )
+        p0_world = frames["right_rot"] @ p0_local + frames["right_pos"]
+        delta_world = np.array([0.0, -float(p0_world[1]), 0.0])
+        delta_local_mm = (frames["right_rot"].T @ delta_world) * 1000.0
+        return {
+            "position": {
+                "x": float(pos0_d.get("x", 0.0)) + float(delta_local_mm[0]),
+                "y": float(pos0_d.get("y", 0.0)) + float(delta_local_mm[1]),
+                "z": float(pos0_d.get("z", 0.0)) + float(delta_local_mm[2]),
+            },
+            "chord": float(root_profile.get("chord", 100.0)),
+            "rotation": dict(rot0_d),
+            "airfoil": root_profile.get("airfoil"),
+        }
+
+    @classmethod
+    def _build_option_a_fairing_stations(
+        cls,
+        inboard: list[dict[str, Any]],
+        root_profile: dict[str, Any],
+        frames: dict[str, Any],
+        *,
+        y_root_abs: float,
+        y_body: float,
+    ) -> list[dict[str, Any]]:
+        """Keep constant main-wing root chord inside the fuselage wall and exposed fairing outside."""
+        if y_root_abs <= 1e-3 or y_body <= 1e-3:
+            return cls._resample_aero_fairing_stations(inboard)
+
+        centerline = cls._centerline_carry_through_station(root_profile, frames)
+        if y_body >= y_root_abs - 1e-3:
+            return [centerline, inboard[-1]]
+
+        y0_local = cls._station_pos(inboard[0])[1]
+        y_root_local = cls._station_pos(inboard[-1])[1]
+        wall_frac = y_body / y_root_abs
+        y_wall_local = y0_local + wall_frac * (y_root_local - y0_local)
+        exposed_span = max(0.0, y_root_abs - y_body)
+        n_segments = max(1, min(3, round(exposed_span / 15.0)))
+
+        sampled_exposed: list[dict[str, Any]] = [cls._interp_station_by_y(inboard, y_wall_local)]
+        for step in range(1, n_segments):
+            y_target = y_wall_local + (step / n_segments) * (y_root_local - y_wall_local)
+            sampled_exposed.append(cls._interp_station_by_y(inboard, y_target))
+        sampled_exposed.append(inboard[-1])
+        return [centerline, *sampled_exposed]
+
+    @staticmethod
+    def _wing_world_matrix_mm(
+        frames: dict[str, Any],
+    ) -> tuple[tuple[float, float, float, float], ...]:
+        rot = frames["right_rot"]
+        pos = frames["right_pos"]
+        return (
+            (float(rot[0, 0]), float(rot[0, 1]), float(rot[0, 2]), float(pos[0]) * 1000.0),
+            (float(rot[1, 0]), float(rot[1, 1]), float(rot[1, 2]), float(pos[1]) * 1000.0),
+            (float(rot[2, 0]), float(rot[2, 1]), float(rot[2, 2]), float(pos[2]) * 1000.0),
+            (0.0, 0.0, 0.0, 1.0),
+        )
+
+    def _build_wing_from_profiles(
+        self,
+        name: str,
+        profiles: list[dict[str, Any]],
+        geometry: dict[str, Any],
+        frames: dict[str, Any],
+        *,
+        mirror: bool,
+    ) -> list[Any]:
+        """Build minimal AeroSandbox wing(s) from raw profiles (used for clean reference dims)."""
+        stations = self._lifting_surface_stations(profiles, geometry, frames)
+        if len(stations) < 2:
+            return []
+        self._assign_span_coordinates(stations)
+        right = [
+            {
+                "xyz_le": st["xyz_le"],
+                "chord": st["chord"],
+                "twist": st["twist"],
+                "airfoil": st["airfoil"],
+                "eta": st["eta"],
+            }
+            for st in stations
+        ]
+        if not mirror:
+            return [
+                asb.Wing(
+                    name=name,
+                    xsecs=self._build_wing_xsecs(right, [], "right", "native"),
+                    symmetric=False,
+                )
+            ]
+        left = [
+            {
+                "xyz_le": st["xyz_le_left"],
+                "chord": st["chord"],
+                "twist": st["twist"],
+                "airfoil": st["airfoil"],
+                "eta": st["eta"],
+            }
+            for st in stations
+        ]
+        global_reflection_matches = all(
+            np.allclose(
+                lf["xyz_le"],
+                [rt["xyz_le"][0], -rt["xyz_le"][1], rt["xyz_le"][2]],
+                atol=1e-9,
+            )
+            for rt, lf in zip(right, left, strict=True)
+        )
+        if global_reflection_matches:
+            return [
+                asb.Wing(
+                    name=name,
+                    xsecs=self._build_wing_xsecs(right, [], "right", "native", mirrored=True),
+                    symmetric=True,
+                )
+            ]
+        return [
+            asb.Wing(
+                name=f"{name}{SPLIT_RIGHT_SUFFIX}",
+                xsecs=self._build_wing_xsecs(right, [], "right", "native"),
+                symmetric=False,
+            ),
+            asb.Wing(
+                name=f"{name}{SPLIT_LEFT_SUFFIX}",
+                xsecs=self._build_wing_xsecs(left, [], "left", "native", reverse=True),
+                symmetric=False,
+            ),
+        ]
+
+    def _convert_lifting_surface_with_reference(
         self,
         comp: dict[str, Any],
         comp_by_id: dict[str, dict[str, Any]],
         condition: FlightCondition | None = None,
         control_encoding: str = "native",
-    ) -> Any:
-        """Convert a single lifting surface and its control surfaces into AeroSandbox Wing(s)."""
+    ) -> tuple[list[Any], list[Any]]:
+        """Convert a lifting surface into ``(aero_wings, base_reference_wings)``."""
         geometry, profiles = self._lifting_surface_geometry(comp)
         if profiles is None:
-            return None
+            return [], []
         mirror = bool(geometry.get("mirror", False))
         frames = self._lifting_surface_frames(comp, comp_by_id)
+        twist_location = float(geometry.get("twist_location", 0.25))
 
-        # Include inboard root transition stations (straight / continue_wing / fairing) when present.
+        # 1. Inboard root transition (straight / continue_wing / Option-A fairing).
         effective_profiles = list(profiles)
+        base_ref_profiles = list(profiles)
         root_station_index = 0
         wing_id = str(comp.get("id") or "")
         fairing = next(
@@ -633,36 +883,102 @@ class AeroSandboxGeometryMixin:
         if fairing is not None:
             from plugins.geometry.engine.lifting_surface_root_fairing import (
                 compute_root_transition_stations,
+                fuselage_half_width_at_wing,
                 resolve_parent_body,
+                root_fairing_exposed_span,
+                root_fairing_type,
             )
 
             parent_body = resolve_parent_body(comp, comp_by_id)
+            wing_mat = self._wing_world_matrix_mm(frames)
             inboard = compute_root_transition_stations(
                 comp,
                 profiles,
                 fairing,
                 parent_body=parent_body,
-                twist_location=float(geometry.get("twist_location", 0.25)),
+                wing_world_matrix=wing_mat,
+                twist_location=twist_location,
             )
             if len(inboard) >= 2:
-                inboard = self._resample_aero_fairing_stations(inboard)
+                f_params = fairing.get("parameters")
+                f_geom = f_params.get("geometry") if isinstance(f_params, dict) else {}
+                f_type = root_fairing_type(f_geom) if isinstance(f_geom, dict) else ""
+                if f_type == "fairing":
+                    y_root_abs, _exposed = root_fairing_exposed_span(
+                        comp, profiles, parent_body, wing_world_matrix=wing_mat
+                    )
+                    y_body = (
+                        fuselage_half_width_at_wing(parent_body, comp, profiles, wing_mat)
+                        if parent_body is not None
+                        else 0.0
+                    )
+                    inboard = self._build_option_a_fairing_stations(
+                        inboard,
+                        profiles[0],
+                        frames,
+                        y_root_abs=y_root_abs,
+                        y_body=y_body,
+                    )
+                    # Reference planform uses straight root carry-through (no fairing bulge).
+                    centerline_ref = self._centerline_carry_through_station(profiles[0], frames)
+                    base_ref_profiles = [centerline_ref, *profiles]
+                else:
+                    inboard = self._resample_aero_fairing_stations(inboard)
+                    base_ref_profiles = [*inboard[:-1], *profiles]
+
                 # Drop trailing duplicate of profiles[0] and keep clean monotonic inboard stations.
                 inboard_prefix = inboard[:-1]
                 root_station_index = sum(1 for p in inboard_prefix if isinstance(p, dict))
                 effective_profiles = [*inboard_prefix, *profiles]
 
+        tip_station_index = root_station_index + sum(1 for p in profiles if isinstance(p, dict)) - 1
+
+        # 2. Outboard winglet (tip-cap with type == "winglet").
+        tip_cap = next(
+            (
+                other
+                for other in comp_by_id.values()
+                if isinstance(other, dict)
+                and other.get("type") == "org.setuav.core:tip-cap"
+                and str(other.get("attach_to") or "") == wing_id
+            ),
+            None,
+        )
+        if tip_cap is not None:
+            tip_params = tip_cap.get("parameters")
+            tip_geom = tip_params.get("geometry") if isinstance(tip_params, dict) else None
+            if isinstance(tip_geom, dict) and tip_geom.get("type") == "winglet":
+                from plugins.geometry.engine.lifting_surface_tips import (
+                    compute_winglet_aero_stations,
+                    winglet_parameters,
+                )
+
+                try:
+                    wl_params = winglet_parameters(tip_geom)
+                except ValueError:
+                    wl_params = None
+                if wl_params is not None:
+                    wl_stations = compute_winglet_aero_stations(
+                        profiles,
+                        wl_params,
+                        twist_location=twist_location,
+                    )
+                    if wl_stations:
+                        effective_profiles = [*effective_profiles, *wl_stations]
+
         station_raw = self._lifting_surface_stations(effective_profiles, geometry, frames)
         if len(station_raw) < 2:
-            return None
+            return [], []
 
-        self._assign_span_coordinates(station_raw)
+        self._assign_span_coordinates(station_raw, tip_station_index=tip_station_index)
         root_eta = float(station_raw[root_station_index]["eta"])
-        wing_span = self._wing_span_m(station_raw, root_station_index)
+        tip_eta = float(station_raw[tip_station_index]["eta"])
+        wing_span = self._wing_span_m(station_raw, root_station_index, tip_station_index)
 
         cs_list = self._collect_control_surfaces(comp, comp_by_id)
 
         parsed_cs = self._parse_control_surfaces(
-            cs_list, condition, wing_span, profiles, root_eta=root_eta
+            cs_list, condition, wing_span, profiles, root_eta=root_eta, tip_eta=tip_eta
         )
 
         breakpoints = self._station_breakpoints(station_raw, parsed_cs)
@@ -670,9 +986,13 @@ class AeroSandboxGeometryMixin:
             self._interpolate_station(station_raw, eta, "right") for eta in breakpoints
         ]
         name = self._component_label(comp)
+        ref_wings = self._build_wing_from_profiles(
+            name, base_ref_profiles, geometry, frames, mirror=mirror
+        )
         if not mirror:
             xsecs = self._build_wing_xsecs(right_stations, parsed_cs, "right", control_encoding)
-            return asb.Wing(name=name, xsecs=xsecs, symmetric=False)
+            aero_wings = [asb.Wing(name=name, xsecs=xsecs, symmetric=False)]
+            return aero_wings, (ref_wings or aero_wings)
 
         left_stations = [self._interpolate_station(station_raw, eta, "left") for eta in breakpoints]
         # Wing.symmetric mirrors in the global XZ plane. Setuav mirrors in the frame
@@ -690,13 +1010,33 @@ class AeroSandboxGeometryMixin:
             xsecs = self._build_wing_xsecs(
                 right_stations, parsed_cs, "right", control_encoding, mirrored=True
             )
-            return asb.Wing(name=name, xsecs=xsecs, symmetric=True)
+            aero_wings = [asb.Wing(name=name, xsecs=xsecs, symmetric=True)]
+            return aero_wings, (ref_wings or aero_wings)
 
         xsecs_right = self._build_wing_xsecs(right_stations, parsed_cs, "right", control_encoding)
         xsecs_left = self._build_wing_xsecs(
             left_stations, parsed_cs, "left", control_encoding, reverse=True
         )
-        return [
+        aero_wings = [
             asb.Wing(name=f"{name}{SPLIT_RIGHT_SUFFIX}", xsecs=xsecs_right, symmetric=False),
             asb.Wing(name=f"{name}{SPLIT_LEFT_SUFFIX}", xsecs=xsecs_left, symmetric=False),
         ]
+        return aero_wings, (ref_wings or aero_wings)
+
+    def _convert_lifting_surface(
+        self,
+        comp: dict[str, Any],
+        comp_by_id: dict[str, dict[str, Any]],
+        condition: FlightCondition | None = None,
+        control_encoding: str = "native",
+    ) -> Any:
+        """Convert a single lifting surface and its control surfaces into AeroSandbox Wing(s)."""
+        aero_wings, _ref_wings = self._convert_lifting_surface_with_reference(
+            comp,
+            comp_by_id=comp_by_id,
+            condition=condition,
+            control_encoding=control_encoding,
+        )
+        if not aero_wings:
+            return None
+        return aero_wings[0] if len(aero_wings) == 1 else aero_wings

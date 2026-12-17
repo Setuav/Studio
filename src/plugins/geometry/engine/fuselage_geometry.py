@@ -2,8 +2,11 @@ import itertools
 import math
 from typing import Any
 
+import numpy as np
+from numpy.typing import NDArray
+
 from .data import LoftGeometry, Section
-from .end_fillet import apply_rolling_end_fillets
+from .end_fillet import apply_rolling_end_fillets, sample_segment_rings
 from .polygon_profile import new_polygon_profile, sync_polygon_vertices
 from .transforms import number_field, section_transform, transform_point
 
@@ -64,6 +67,80 @@ def build_fuselage_geometry(
             )
         )
     return tuple(lofts)
+
+
+def sample_fuselage_segment_loft(
+    segment: dict[str, Any],
+    *,
+    station_spacing: float = 10.0,
+) -> tuple[NDArray[np.float64], list[int], bool, bool] | None:
+    """Evaluate smooth/filleted intermediate 3D rings for one fuselage/pod segment.
+
+    Returns ``(rings_mm, station_indices, has_front_curve, has_rear_curve)`` when smooth
+    lofting, ``point_tangent`` end conditions, or rolling end fillets curve the segment,
+    or ``None`` for linear/ruled segments that need no intermediate stations.
+    """
+    values = segment.get("sections")
+    if not isinstance(values, list):
+        return None
+    built = [
+        (value, section)
+        for value in values
+        if isinstance(value, dict) and (section := _build_section(value)) is not None
+    ]
+    if len(built) < 2:
+        return None
+
+    sections = tuple(section for _val, section in built)
+    loft = segment.get("loft")
+    loft = loft if isinstance(loft, dict) else {}
+    interp = "linear" if loft.get("method") == "ruled" else "smooth"
+    front_r = _section_fillet_radius(built[0][0])
+    rear_r = _section_fillet_radius(built[-1][0])
+    start_cond = loft.get("start_condition")
+    end_cond = loft.get("end_condition")
+    start_cond_d = start_cond if isinstance(start_cond, dict) else None
+    end_cond_d = end_cond if isinstance(end_cond, dict) else None
+
+    has_start_pt = (
+        interp == "smooth"
+        and start_cond_d is not None
+        and str(start_cond_d.get("type") or "").lower() == "point_tangent"
+    )
+    has_end_pt = (
+        interp == "smooth"
+        and end_cond_d is not None
+        and str(end_cond_d.get("type") or "").lower() == "point_tangent"
+    )
+    has_front_curve = front_r > 1e-4 or has_start_pt
+    has_rear_curve = rear_r > 1e-4 or has_end_pt
+
+    if not ((interp == "smooth" and len(built) > 2) or has_front_curve or has_rear_curve):
+        return None
+
+    final_sections, final_interp, final_spacing = apply_rolling_end_fillets(
+        sections,
+        interp,
+        front_radius=front_r,
+        rear_radius=rear_r,
+        start_condition=start_cond_d,
+        end_condition=end_cond_d,
+        station_spacing=station_spacing,
+    )
+    if final_spacing <= 0.0:
+        rings = np.asarray([sec.points for sec in final_sections], dtype=np.float64)
+        station_indices = [idx for idx, sec in enumerate(final_sections) if sec.is_station]
+        return rings, station_indices, has_front_curve, has_rear_curve
+
+    if final_interp != "smooth" or len(final_sections) <= 2:
+        return None
+
+    rings, _s, _st_s, _ctrl, _params, _sigma, station_indices = sample_segment_rings(
+        final_sections,
+        "smooth",
+        final_spacing,
+    )
+    return rings, station_indices, has_front_curve, has_rear_curve
 
 
 def _section_fillet_radius(section: dict[str, Any]) -> float:

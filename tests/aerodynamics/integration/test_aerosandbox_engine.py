@@ -614,12 +614,18 @@ class AeroSandboxEngineTests(unittest.TestCase):
         # Attachment offsets are part of the component frame and must survive
         # the mirrored conversion; they are not forced onto the centerline.
         self.assertAlmostEqual(float(airplane.wings[0].xsecs[0].xyz_le[1]), 0.075, places=6)
-        self.assertAlmostEqual(float(airplane.wings[0].xsecs[-1].xyz_le[1]), 0.751190, places=5)
+        # Main wing tip is preserved at xsecs[5] and followed by the 70 mm winglet.
+        self.assertAlmostEqual(float(airplane.wings[0].xsecs[5].xyz_le[1]), 0.751190, places=5)
+        self.assertGreater(float(airplane.wings[0].xsecs[-1].xyz_le[1]), 0.80)
+        self.assertGreater(
+            float(airplane.wings[0].xsecs[-1].xyz_le[2]),
+            float(airplane.wings[0].xsecs[5].xyz_le[2]) + 0.02,
+        )
         self.assertAlmostEqual(float(airplane.wings[1].xsecs[0].xyz_le[1]), 0.038, places=6)
 
-        # The fixture uses rounded rectangular body sections.  Native
-        # FuselageXSec cannot encode the exact arc/line outline, but the
-        # rounded superellipse approximation and section normal are retained.
+        # Smooth fuselage resampling inserts intermediate stations while preserving
+        # the exact user section shape and normal at the nose.
+        self.assertGreater(len(airplane.fuselages[0].xsecs), 12)
         self.assertGreater(float(airplane.fuselages[0].xsecs[0].shape), 2.0)
         self.assertAlmostEqual(float(airplane.fuselages[0].xsecs[0].xyz_normal[0]), 1.0, places=6)
 
@@ -1146,14 +1152,26 @@ class AeroReferenceTests(unittest.TestCase):
     """Coefficients, drag breakdown and stability share one reference surface."""
 
     def test_reference_is_the_main_wing(self) -> None:
-        airplane = AeroSandboxEngine()._build_airplane(_fixture_components())
-        main_wing = max(airplane.wings, key=lambda wing: wing.area())
+        components = _fixture_components()
+        airplane = AeroSandboxEngine()._build_airplane(components)
+        without_winglet = [
+            comp for comp in components if comp.get("type") != "org.setuav.core:tip-cap"
+        ]
+        base_airplane = AeroSandboxEngine()._build_airplane(without_winglet)
+        base_main_wing = max(base_airplane.wings, key=lambda wing: wing.area())
+        aero_main_wing = max(airplane.wings, key=lambda wing: wing.area())
 
-        self.assertAlmostEqual(airplane.s_ref, main_wing.area(), places=9)
+        # Reference geometry stays anchored to the base main wing (excluding winglets),
+        # while the aerodynamic wing itself includes the winglet area.
+        self.assertAlmostEqual(airplane.s_ref, base_airplane.s_ref, places=9)
+        self.assertAlmostEqual(airplane.b_ref, base_airplane.b_ref, places=9)
+        self.assertAlmostEqual(airplane.c_ref, base_airplane.c_ref, places=9)
+        self.assertAlmostEqual(airplane.s_ref, base_main_wing.area(), places=6)
         self.assertAlmostEqual(
-            airplane.b_ref, main_wing.span(include_centerline_distance=True), places=9
+            airplane.b_ref, base_main_wing.span(include_centerline_distance=True), places=6
         )
-        self.assertAlmostEqual(airplane.c_ref, main_wing.mean_aerodynamic_chord(), places=9)
+        self.assertAlmostEqual(airplane.c_ref, base_main_wing.mean_aerodynamic_chord(), places=6)
+        self.assertGreater(aero_main_wing.area(), airplane.s_ref)
 
     def test_aileron_deflection_keeps_the_reference(self) -> None:
         main_area = AeroSandboxEngine()._build_airplane(_fixture_components()).s_ref
@@ -1737,6 +1755,296 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
         # Lift increases monotonically with AoA.
         cls = [p.cl for p in result.polar_points]
         self.assertEqual(cls, sorted(cls))
+
+    def test_smooth_fuselage_resamples_point_tangent_nose_and_interior_intervals(self) -> None:
+        """Smooth fuselages with point_tangent noses resample rounded nose and body stations."""
+        smooth_fuse = {
+            "id": "fuse-smooth",
+            "name": "Smooth Fuselage",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {
+                "geometry": {
+                    "segments": [
+                        {
+                            "loft": {
+                                "method": "smooth",
+                                "start_condition": {"type": "point_tangent", "weight": 1.0},
+                            },
+                            "sections": [
+                                {
+                                    "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "point"},
+                                },
+                                {
+                                    "position": {"x": 50.0, "y": 0.0, "z": 0.0},
+                                    "profile": {
+                                        "type": "super_ellipse",
+                                        "width": 70.0,
+                                        "height": 65.0,
+                                        "n": 3.0,
+                                    },
+                                },
+                                {
+                                    "position": {"x": 250.0, "y": 0.0, "z": 0.0},
+                                    "profile": {
+                                        "type": "super_ellipse",
+                                        "width": 100.0,
+                                        "height": 100.0,
+                                        "n": 3.0,
+                                    },
+                                },
+                                {
+                                    "position": {"x": 500.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "circle", "diameter": 50.0},
+                                },
+                            ],
+                        }
+                    ]
+                }
+            },
+        }
+        ruled_fuse = {
+            "id": "fuse-ruled",
+            "name": "Ruled Fuselage",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {
+                "geometry": {
+                    "segments": [
+                        {
+                            "loft": {"method": "ruled"},
+                            "sections": smooth_fuse["parameters"]["geometry"]["segments"][0][
+                                "sections"
+                            ],
+                        }
+                    ]
+                }
+            },
+        }
+        engine = AeroSandboxEngine()
+        smooth_ap = engine._build_airplane([smooth_fuse])
+        ruled_ap = engine._build_airplane([ruled_fuse])
+
+        smooth_xsecs = smooth_ap.fuselages[0].xsecs
+        ruled_xsecs = ruled_ap.fuselages[0].xsecs
+        self.assertEqual(len(ruled_xsecs), 4)
+        self.assertGreater(len(smooth_xsecs), 10)
+
+        # Rounded point_tangent nose is substantially fuller than a linear cone near the apex.
+        nose_mid = [xs for xs in smooth_xsecs if 0.003 < float(xs.xyz_c[0]) < 0.035]
+        self.assertTrue(nose_mid)
+        for xs in nose_mid:
+            linear_cone_width = (float(xs.xyz_c[0]) / 0.050) * 0.070
+            self.assertGreater(float(xs.width), linear_cone_width * 1.25)
+
+        # Interior intervals (50..250 and 250..500 mm) also receive smooth intermediate stations.
+        interior_mid = [xs for xs in smooth_xsecs if 0.060 < float(xs.xyz_c[0]) < 0.240]
+        self.assertGreaterEqual(len(interior_mid), 2)
+
+    def test_winglet_tip_cap_appends_aero_stations_without_shifting_controls(self) -> None:
+        """Attached winglets (including 90-deg vertical) appear in aero without shifting controls."""
+        wing = {
+            "id": "wing-1",
+            "name": "Main Wing",
+            "type": "org.setuav.core:lifting-surface",
+            "transform": {"position": {"x": 300.0, "y": 0.0, "z": 0.0}},
+            "parameters": {
+                "geometry": {
+                    "mirror": True,
+                    "profiles": [
+                        {
+                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                            "chord": 220.0,
+                            "airfoil": "2412",
+                        },
+                        {
+                            "position": {"x": 20.0, "y": 700.0, "z": 0.0},
+                            "chord": 160.0,
+                            "airfoil": "2412",
+                        },
+                    ],
+                }
+            },
+        }
+        aileron = {
+            "id": "ail-1",
+            "name": "Aileron",
+            "type": "org.setuav.core:control-surface",
+            "attach_to": "wing-1",
+            "parameters": {
+                "geometry": {
+                    "type": "aileron",
+                    "sizing_mode": "ratio",
+                    "eta_start": 0.55,
+                    "eta_end": 0.95,
+                    "chord_fraction": 0.28,
+                    "hinge_mode": "constant_ratio",
+                }
+            },
+        }
+        vertical_winglet = {
+            "id": "wl-1",
+            "name": "Winglet",
+            "type": "org.setuav.core:tip-cap",
+            "attach_to": "wing-1",
+            "parameters": {
+                "geometry": {
+                    "anchor": "wing_tip",
+                    "type": "winglet",
+                    "winglet_height": 80.0,
+                    "match_wing_tangent": False,
+                    "cant_root": 0.0,
+                    "cant_tip": 90.0,
+                    "blend_radius": 20.0,
+                    "le_sweep_root": 20.0,
+                    "le_sweep_tip": 45.0,
+                    "le_curvature": 0.0,
+                    "te_sweep_root": 10.0,
+                    "te_sweep_tip": 20.0,
+                    "te_curvature": 0.0,
+                    "toe_root": 0.0,
+                    "toe_tip": -2.0,
+                    "root_chord_scale": 1.0,
+                    "tip_chord_scale": 0.35,
+                    "tip_thickness_scale": 0.7,
+                }
+            },
+        }
+        engine = AeroSandboxEngine()
+        base_ap = engine._build_airplane([wing, aileron])
+        wl_ap = engine._build_airplane([wing, aileron, vertical_winglet])
+
+        # Reference dimensions stay anchored to the base wing (excluding the winglet).
+        self.assertAlmostEqual(wl_ap.s_ref, base_ap.s_ref, places=6)
+        self.assertAlmostEqual(wl_ap.b_ref, base_ap.b_ref, places=6)
+        self.assertAlmostEqual(wl_ap.c_ref, base_ap.c_ref, places=6)
+
+        asb_wing = wl_ap.wings[0]
+        # Vertical winglet stations must not collapse onto a single eta and must rise in +Z.
+        self.assertGreater(len(asb_wing.xsecs), len(base_ap.wings[0].xsecs) + 1)
+        self.assertGreater(float(asb_wing.xsecs[-1].xyz_le[2]), 0.06)
+
+        # Aileron span stays strictly on the main wing (0.55..0.95 of 0.70 m -> 0.385..0.665 m).
+        ail_spans = [
+            (float(x0.xyz_le[1]), float(x1.xyz_le[1]))
+            for x0, x1 in zip(asb_wing.xsecs[:-1], asb_wing.xsecs[1:], strict=True)
+            if any(cs.name == "Aileron" for cs in x0.control_surfaces)
+        ]
+        self.assertEqual(len(ail_spans), 1)
+        self.assertAlmostEqual(ail_spans[0][0], 0.385, places=4)
+        self.assertAlmostEqual(ail_spans[0][1], 0.665, places=4)
+
+        result = engine.analyze(
+            [wing, aileron, vertical_winglet],
+            FlightCondition(velocity=20.0, alpha=2.0, sweep_steps=1),
+            method=AnalysisMethod.VLM,
+            include_stability=False,
+        )
+        self.assertTrue(result.polar_points[0].converged)
+
+    def test_root_fairing_option_a_keeps_root_chord_inside_fuselage_and_clean_reference(
+        self,
+    ) -> None:
+        """Option-A root fairing keeps main-wing chord inside the body wall and clean s_ref."""
+        fuselage = {
+            "id": "fuse-1",
+            "name": "Fuselage",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {
+                "geometry": {
+                    "segments": [
+                        {
+                            "loft": {"method": "ruled"},
+                            "sections": [
+                                {
+                                    "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {
+                                        "type": "ellipse",
+                                        "width": 100.0,
+                                        "height": 100.0,
+                                    },
+                                },
+                                {
+                                    "position": {"x": 800.0, "y": 0.0, "z": 0.0},
+                                    "profile": {
+                                        "type": "ellipse",
+                                        "width": 100.0,
+                                        "height": 100.0,
+                                    },
+                                },
+                            ],
+                        }
+                    ]
+                }
+            },
+        }
+        wing = {
+            "id": "wing-1",
+            "name": "Main Wing",
+            "type": "org.setuav.core:lifting-surface",
+            "attach_to": "fuse-1",
+            "transform": {"position": {"x": 300.0, "y": 70.0, "z": 0.0}},
+            "parameters": {
+                "geometry": {
+                    "mirror": True,
+                    "profiles": [
+                        {
+                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                            "chord": 230.0,
+                            "airfoil": "2412",
+                        },
+                        {
+                            "position": {"x": 28.0, "y": 630.0, "z": 0.0},
+                            "chord": 170.0,
+                            "airfoil": "2412",
+                        },
+                    ],
+                }
+            },
+        }
+        fairing = {
+            "id": "rf-1",
+            "name": "Root Fairing",
+            "type": "org.setuav.core:root-fairing",
+            "attach_to": "wing-1",
+            "parameters": {
+                "geometry": {
+                    "anchor": "wing_root",
+                    "type": "fairing",
+                    "blend_span": 45.0,
+                    "thickness_scale": 1.0,
+                    "le": {"extension": 0.1, "angle_deg": 90.0, "fullness": 0.7, "z_offset": 0.0},
+                    "te": {"extension": 0.5, "angle_deg": 90.0, "fullness": 0.7, "z_offset": -5.0},
+                }
+            },
+        }
+        straight_fairing = {
+            "id": "rf-1",
+            "name": "Root Fairing",
+            "type": "org.setuav.core:root-fairing",
+            "attach_to": "wing-1",
+            "parameters": {"geometry": {"type": "straight", "direction": "horizontal"}},
+        }
+        engine = AeroSandboxEngine()
+        ap_fairing = engine._build_airplane([fuselage, wing, fairing])
+        ap_straight = engine._build_airplane([fuselage, wing, straight_fairing])
+
+        asb_wing = ap_fairing.wings[0]
+        # Inside fuselage at centerline Y=0: constant main-wing root chord (230 mm) and 0 twist,
+        # NOT the buried 368 mm CAD fairing chord.
+        self.assertAlmostEqual(float(asb_wing.xsecs[0].xyz_le[1]), 0.0, places=5)
+        self.assertAlmostEqual(float(asb_wing.xsecs[0].chord), 0.230, places=4)
+        self.assertAlmostEqual(float(asb_wing.xsecs[0].twist), 0.0, places=4)
+
+        # At fuselage wall (Y = 0.050 m), exposed fairing blend chord is present (> 230 mm, < 300 mm).
+        wall_xsec = asb_wing.xsecs[1]
+        self.assertAlmostEqual(float(wall_xsec.xyz_le[1]), 0.050, places=3)
+        self.assertGreater(float(wall_xsec.chord), 0.235)
+        self.assertLess(float(wall_xsec.chord), 0.300)
+
+        # Reference s_ref / b_ref / c_ref match the straight carry-through base wing (no inflation).
+        self.assertAlmostEqual(ap_fairing.s_ref, ap_straight.s_ref, places=6)
+        self.assertAlmostEqual(ap_fairing.b_ref, ap_straight.b_ref, places=6)
+        self.assertAlmostEqual(ap_fairing.c_ref, ap_straight.c_ref, places=6)
 
 
 if __name__ == "__main__":
