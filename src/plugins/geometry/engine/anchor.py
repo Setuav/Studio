@@ -2,7 +2,7 @@
 
 Contributes ``AttachmentAnchorContribution`` types to core's Transform editor:
 - ``wing_surface`` on ``org.setuav.core:lifting-surface``
-- ``fuselage_tail`` on ``org.setuav.core:fuselage``
+- ``fuselage_nose`` and ``fuselage_tail`` on ``org.setuav.core:fuselage``
 - ``boom_station`` and ``between_booms`` (bilateral only) on ``org.setuav.core:boom``
 - ``pod_station`` and ``between_pods`` (bilateral only) on ``org.setuav.core:pod``
 
@@ -176,6 +176,17 @@ def new_wing_surface_anchor(
     return payload
 
 
+def new_fuselage_nose_anchor(
+    *,
+    offset: tuple[float, float, float] | Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return a canonical ``fuselage_nose`` anchor payload."""
+    return {
+        "type": "fuselage_nose",
+        "offset": _offset_dict(offset),
+    }
+
+
 def new_fuselage_tail_anchor(
     *,
     offset: tuple[float, float, float] | Mapping[str, Any] | None = None,
@@ -344,13 +355,12 @@ def resolve_wing_surface_base(
     return (round(pt_mid[0], 3), round(pt_mid[1], 3), round(pt_mid[2], 3))
 
 
-def resolve_fuselage_tail_base(
-    _component: Mapping[str, Any],
+def _fuselage_end_base(
     fuselage: Mapping[str, Any],
-    _anchor: Mapping[str, Any],
-    _components: Mapping[str, dict[str, Any]] | None = None,
+    *,
+    aft: bool,
 ) -> tuple[float, float, float] | None:
-    """Resolve the aftmost fuselage cross-section center in the fuselage's local frame."""
+    """Resolve the foremost (``aft=False``) or aftmost (``aft=True``) fuselage section center."""
     params = fuselage.get("parameters")
     geom = params.get("geometry") if isinstance(params, Mapping) else None
     if not isinstance(geom, Mapping):
@@ -359,7 +369,7 @@ def resolve_fuselage_tail_base(
     if not isinstance(segments, list) or not segments:
         return None
 
-    aft_pos: tuple[float, float, float] | None = None
+    best_pos: tuple[float, float, float] | None = None
     for seg in segments:
         if not isinstance(seg, Mapping):
             continue
@@ -375,12 +385,32 @@ def resolve_fuselage_tail_base(
             px = float(pos.get("x", 0.0))
             py = float(pos.get("y", 0.0))
             pz = float(pos.get("z", 0.0))
-            if aft_pos is None or px > aft_pos[0]:
-                aft_pos = (px, py, pz)
+            if best_pos is None or (px > best_pos[0] if aft else px < best_pos[0]):
+                best_pos = (px, py, pz)
 
-    if aft_pos is None:
+    if best_pos is None:
         return None
-    return (round(aft_pos[0], 3), round(aft_pos[1], 3), round(aft_pos[2], 3))
+    return (round(best_pos[0], 3), round(best_pos[1], 3), round(best_pos[2], 3))
+
+
+def resolve_fuselage_nose_base(
+    _component: Mapping[str, Any],
+    fuselage: Mapping[str, Any],
+    _anchor: Mapping[str, Any],
+    _components: Mapping[str, dict[str, Any]] | None = None,
+) -> tuple[float, float, float] | None:
+    """Resolve the foremost fuselage cross-section center in the fuselage's local frame."""
+    return _fuselage_end_base(fuselage, aft=False)
+
+
+def resolve_fuselage_tail_base(
+    _component: Mapping[str, Any],
+    fuselage: Mapping[str, Any],
+    _anchor: Mapping[str, Any],
+    _components: Mapping[str, dict[str, Any]] | None = None,
+) -> tuple[float, float, float] | None:
+    """Resolve the aftmost fuselage cross-section center in the fuselage's local frame."""
+    return _fuselage_end_base(fuselage, aft=True)
 
 
 def _boom_station_x(boom: Mapping[str, Any], anchor: Mapping[str, Any]) -> float | None:
@@ -714,6 +744,14 @@ def airframe_anchor_contributions() -> tuple[AttachmentAnchorContribution, ...]:
             on_field_changed=_on_wing_surface_field_changed,
         ),
         AttachmentAnchorContribution(
+            id="fuselage_nose",
+            name="Fuselage Nose",
+            target_type=_FUSELAGE_TYPE,
+            fields=(),
+            create_default=new_fuselage_nose_anchor,
+            resolve=resolve_fuselage_nose_base,
+        ),
+        AttachmentAnchorContribution(
             id="fuselage_tail",
             name="Fuselage Tail",
             target_type=_FUSELAGE_TYPE,
@@ -749,6 +787,7 @@ def airframe_anchor_contributions() -> tuple[AttachmentAnchorContribution, ...]:
             create_default=new_between_booms_anchor,
             resolve=resolve_between_booms_base,
             available_when=_is_mirrored_target,
+            component_types=frozenset({_LIFTING_SURFACE_TYPE}),
         ),
         AttachmentAnchorContribution(
             id="pod_station",
@@ -778,6 +817,7 @@ def airframe_anchor_contributions() -> tuple[AttachmentAnchorContribution, ...]:
             create_default=new_between_pods_anchor,
             resolve=resolve_between_pods_base,
             available_when=_is_mirrored_target,
+            component_types=frozenset({_LIFTING_SURFACE_TYPE}),
         ),
     )
 
@@ -820,12 +860,14 @@ __all__ = [
     "new_between_booms_anchor",
     "new_between_pods_anchor",
     "new_boom_station_anchor",
+    "new_fuselage_nose_anchor",
     "new_fuselage_tail_anchor",
     "new_pod_station_anchor",
     "new_wing_surface_anchor",
     "resolve_between_booms_base",
     "resolve_between_pods_base",
     "resolve_boom_station_base",
+    "resolve_fuselage_nose_base",
     "resolve_fuselage_tail_base",
     "resolve_pod_station_base",
     "resolve_symmetry",

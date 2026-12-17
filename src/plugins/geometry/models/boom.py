@@ -41,6 +41,10 @@ class BoomModel(Component):
         return boom_parameters(self.geometry).diameter
 
     @property
+    def inner_diameter(self) -> float:
+        return boom_parameters(self.geometry).inner_diameter
+
+    @property
     def root_diameter(self) -> float:
         return boom_parameters(self.geometry).root_diameter
 
@@ -72,6 +76,7 @@ class BoomModel(Component):
                 "forward_extension": params.forward_extension,
                 "aft_length": params.aft_length,
                 "diameter": params.diameter,
+                "inner_diameter": params.inner_diameter,
                 "root_diameter": params.root_diameter,
                 "tip_diameter": params.tip_diameter,
                 "aspect_ratio": params.aspect_ratio,

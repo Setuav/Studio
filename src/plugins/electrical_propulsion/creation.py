@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from plugins.electrical_propulsion.models.battery import BatteryModel, battery_pack
+from plugins.electrical_propulsion.models.battery import (
+    BatteryModel,
+    battery_geometry,
+    battery_pack,
+)
 from plugins.electrical_propulsion.models.propulsor import (
     PROPULSOR_TYPE,
     PropulsorModel,
@@ -132,6 +136,7 @@ def new_propulsor(component_id: str, name: str) -> dict[str, Any]:
 def new_battery(component_id: str, name: str) -> dict[str, Any]:
     """Return a battery pack component with the default chemistry and cell."""
     params = BatteryModel.default_parameters()
+    geom = battery_geometry(params)
     return {
         "kind": "component",
         "id": component_id,
@@ -141,7 +146,11 @@ def new_battery(component_id: str, name: str) -> dict[str, Any]:
         "transform": _origin_transform(),
         "envelope": {
             "shape": "box",
-            "size_mm": {"x": 150.0, "y": 50.0, "z": 50.0},
+            "size_mm": {
+                "x": geom.length_mm,
+                "y": geom.width_mm,
+                "z": geom.height_mm,
+            },
             "offset_mm": {"x": 0.0, "y": 0.0, "z": 0.0},
         },
         "parameters": params,

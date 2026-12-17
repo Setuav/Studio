@@ -1576,3 +1576,94 @@ def test_subpart_symbols_and_indexed_paths_in_fx_metadata(tmp_path: Path) -> Non
         )
     finally:
         plugin.deactivate(api)
+
+
+def test_plugin_extension_aliases_and_project_deriver_feed_formulas(tmp_path: Path) -> None:
+    """Plugin extensions expose short namespace aliases on components/project and run via project derivers."""
+    from setuav_studio.api import StudioAPI
+
+    proj = ProjectDocument(
+        tmp_path / "plugin_ext_formula.json",
+        "json",
+        {
+            "parameters": {"density_scale": 1.0},
+            "extensions": {
+                "com.example.print3d": {
+                    "slicer": {"infill_percent": 4.0},
+                    "summary": {"structural_mass": 0.0},
+                }
+            },
+            "components": [
+                {
+                    "id": "main-wing",
+                    "name": "Main Wing",
+                    "type": "org.setuav.core:lifting-surface",
+                    "mass": 100.0,
+                    "_expressions": {"mass": "= main_wing.print3d.total_mass"},
+                    "extensions": {
+                        "com.example.print3d": {
+                            "printed_mass": 0.0,
+                            "carbon_mass": 20.0,
+                            "total_mass": 0.0,
+                        }
+                    },
+                },
+                {
+                    "id": "ballast",
+                    "name": "Ballast",
+                    "type": "org.setuav.core:point-mass",
+                    "mass": 0.0,
+                    "_expressions": {"mass": "= print3d.summary.structural_mass * 0.1"},
+                },
+            ],
+        },
+    )
+
+    def fake_print3d_deriver(doc: ProjectDocument) -> None:
+        scale = float(doc.data.get("parameters", {}).get("density_scale", 1.0))
+        infill = float(
+            doc.data["extensions"]["com.example.print3d"]["slicer"].get("infill_percent", 4.0)
+        )
+        wing_ext = doc.data["components"][0]["extensions"]["com.example.print3d"]
+        printed = round(100.0 * scale + infill * 5.0, 2)
+        carbon = float(wing_ext["carbon_mass"])
+        wing_ext["printed_mass"] = printed
+        wing_ext["total_mass"] = round(printed + carbon, 2)
+        doc.data["extensions"]["com.example.print3d"]["summary"]["structural_mass"] = wing_ext[
+            "total_mass"
+        ]
+
+    api = StudioAPI()
+    api.register_project_deriver("com.example.print3d.mass", fake_print3d_deriver)
+    try:
+        api._host.set_project(proj)
+        assert api.expression_diagnostics == []
+        # 100*1 + 4*5 = 120 printed + 20 carbon = 140 total; ballast = 14.
+        assert math.isclose(proj.data["components"][0]["mass"], 140.0)
+        assert math.isclose(proj.data["components"][1]["mass"], 14.0)
+
+        # Updating extension setting re-runs the project deriver and updates linked formulas.
+        api.edit_project_extension(
+            "com.example.print3d",
+            "Change infill",
+            lambda ext: ext["slicer"].__setitem__("infill_percent", 10.0),
+        )
+        assert math.isclose(proj.data["components"][0]["mass"], 170.0)
+        assert math.isclose(proj.data["components"][1]["mass"], 17.0)
+
+        # Undo restores both extension setting and derived linked masses.
+        api.undo()
+        assert math.isclose(proj.data["components"][0]["mass"], 140.0)
+        assert math.isclose(proj.data["components"][1]["mass"], 14.0)
+
+        # Formula Assistant metadata exposes component and project extension properties.
+        meta = get_available_symbols_metadata(proj.data, api=api)
+        by_id = {c["id"]: c for c in meta["components"]}
+        wing_exprs = {p["expression"]: p["value"] for p in by_id["main_wing"]["properties"]}
+        assert wing_exprs["main_wing.print3d.total_mass"] == 140.0
+        assert wing_exprs["main_wing.print3d.printed_mass"] == 120.0
+        assert wing_exprs["main_wing.print3d.carbon_mass"] == 20.0
+        ext_exprs = {p["expression"]: p["value"] for p in by_id["print3d"]["properties"]}
+        assert ext_exprs["print3d.summary.structural_mass"] == 140.0
+    finally:
+        api.unregister_project_deriver("com.example.print3d.mass")

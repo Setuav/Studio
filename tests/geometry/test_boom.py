@@ -91,6 +91,12 @@ class BoomTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             boom_parameters({"diameter": 0.0})
         with self.assertRaises(ValueError):
+            boom_parameters({"diameter": 12.0, "inner_diameter": 12.0})
+        # A boom saved before tubes had a bore is solid; a lofted boom has none.
+        self.assertEqual(boom_parameters({"diameter": 12.0}).inner_diameter, 0.0)
+        boom_parameters({"construction": "lofted", "diameter": 8.0, "inner_diameter": 10.0})
+        self.assertEqual(new_boom_geometry(diameter=20.0)["inner_diameter"], 18.0)
+        with self.assertRaises(ValueError):
             boom_parameters({"symmetry": "invalid"})
         with self.assertRaises(ValueError):
             boom_parameters({"mirror": 1})
@@ -208,7 +214,7 @@ class BoomTests(unittest.TestCase):
         self.assertEqual(props["diameter"], 18.0)
         self.assertEqual(props["aft_length"], 550.0)
         self.assertNotIn("wall_thickness", props)
-        self.assertNotIn("inner_diameter", props)
+        self.assertEqual(props["inner_diameter"], 16.0)
 
     def test_boom_editor_tube_lofted_expressions_and_undo(self) -> None:
         api = StudioAPI()
@@ -251,7 +257,7 @@ class BoomTests(unittest.TestCase):
 
             self.assertIn("diameter", geom_keys())
             self.assertNotIn("wall_thickness", geom_keys())
-            self.assertNotIn("inner_diameter", geom_keys())
+            self.assertIn("inner_diameter", geom_keys())
             self.assertNotIn("root_diameter", geom_keys())
 
             length_cell = cell_widget(editor.geometry_table, 0, 1, ExpressionPropertyCell)
@@ -271,6 +277,7 @@ class BoomTests(unittest.TestCase):
             self.assertIn("root_diameter", geom_keys())
             self.assertIn("tip_diameter", geom_keys())
             self.assertNotIn("diameter", geom_keys())
+            self.assertNotIn("inner_diameter", geom_keys())
 
             api.undo()
             self.assertEqual(boom["parameters"]["geometry"]["construction"], "tube")
@@ -355,6 +362,12 @@ class BoomTests(unittest.TestCase):
             # Re-attaching to fuselage updates Follow Parent symmetry to Single (mirror=False).
             tf_editor._on_attach_to_changed("fuselage")
             self.assertIs(boom["parameters"]["geometry"]["mirror"], False)
+            fuselage_anchor_ids = [
+                a.id for a in api.attachment_anchors_for("org.setuav.core:fuselage")
+            ]
+            self.assertEqual(fuselage_anchor_ids, ["fuselage_nose", "fuselage_tail"])
+            tf_editor._on_anchor_mode_changed("fuselage_nose")
+            self.assertAlmostEqual(boom["transform"]["position"]["x"], 0.0, delta=0.5)
             tf_editor._on_anchor_mode_changed("fuselage_tail")
             self.assertAlmostEqual(boom["transform"]["position"]["x"], 600.0, delta=0.5)
 

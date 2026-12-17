@@ -273,10 +273,12 @@ class TransformEditor(PropertyTableMixin, QWidget):
         if target is None:
             return ()
         all_anchors = self._api.attachment_anchors_for(str(target.get("type") or ""))
+        comp_type = str(component.get("type") or "")
         return tuple(
             anchor
             for anchor in all_anchors
-            if anchor.available_when is None or anchor.available_when(target)
+            if (anchor.component_types is None or comp_type in anchor.component_types)
+            and (anchor.available_when is None or anchor.available_when(target))
         )
 
     def _active_anchor(
@@ -295,10 +297,17 @@ class TransformEditor(PropertyTableMixin, QWidget):
 
     def _anchor_fields(
         self,
+        component: dict[str, Any],
         contrib: AttachmentAnchorContribution,
         anchor: dict[str, Any],
     ) -> tuple[ParameterField, ...]:
-        return contrib.fields(anchor) if callable(contrib.fields) else contrib.fields
+        base = contrib.fields(anchor) if callable(contrib.fields) else contrib.fields
+        comp_contrib = self._api.get_component_type(str(component.get("type") or ""))
+        if comp_contrib is not None and comp_contrib.anchor_fields is not None:
+            extra = comp_contrib.anchor_fields(anchor, contrib.id)
+            if extra:
+                return (*base, *extra)
+        return base
 
     def _set_transform_spin(
         self,
@@ -356,7 +365,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         available = self._available_anchors(component, components)
         active_contrib, anchor = self._active_anchor(component, available)
         fields = (
-            self._anchor_fields(active_contrib, anchor)
+            self._anchor_fields(component, active_contrib, anchor)
             if active_contrib is not None and anchor is not None
             else ()
         )
@@ -591,6 +600,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
             return
 
         contrib = self._api.attachment_anchor(anchor_id) if anchor_id else None
+        comp_contrib = self._api.get_component_type(str(component.get("type") or ""))
         comp_name = str(component.get("name") or component.get("id") or "component")
 
         def change() -> None:
@@ -598,6 +608,10 @@ class TransformEditor(PropertyTableMixin, QWidget):
                 component.pop("anchor", None)
             else:
                 component["anchor"] = contrib.create_default()
+            if comp_contrib is not None and comp_contrib.on_anchor_changed is not None:
+                comp_contrib.on_anchor_changed(
+                    component, contrib.id if contrib is not None else None
+                )
 
         self._api.edit_component(
             component,

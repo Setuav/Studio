@@ -17,9 +17,19 @@ from PySide6.QtWidgets import (
 
 from plugins.electrical_propulsion.chemistry import CHEMISTRIES
 from plugins.electrical_propulsion.models.battery import (
+    BATTERY_CYLINDRICAL_OVERRIDES,
     BATTERY_OVERRIDES,
+    BATTERY_POUCH_OVERRIDES,
+    CELL_SIZE_AUTO,
+    CELL_SIZE_OPTIONS,
+    PACK_FORMAT_AUTO,
+    PACK_FORMAT_CYLINDRICAL,
+    PACK_FORMAT_OPTIONS,
+    PACK_FORMAT_POUCH,
+    BatteryGeometry,
     BatteryModel,
     BatteryPack,
+    battery_geometry,
     battery_pack,
 )
 from setuav_studio.api import StudioAPI
@@ -46,6 +56,20 @@ _PACK_VALUES = (
     ("energy", "Energy", "Wh", "energy", 1),
 )
 _OVERRIDE_TOOLTIP = "Check to override the value derived from the chemistry."
+_GEOMETRY_OVERRIDE_TOOLTIP = "Check to override the dimension derived from the cells."
+# Geometry override rows: (key, label, min_val, max_val, step, decimals).
+_POUCH_GEOMETRY_PROPERTIES = (
+    ("pack_length", "Length (X)", 5.0, 2000.0, 1.0, 1),
+    ("pack_width", "Width (Y)", 5.0, 2000.0, 1.0, 1),
+    ("pack_height", "Height (Z)", 2.0, 2000.0, 1.0, 1),
+    ("pack_corner_radius", "Corner Radius", 0.0, 100.0, 0.5, 1),
+)
+_CYLINDRICAL_GEOMETRY_PROPERTIES = (
+    ("cell_diameter", "Cell Diameter", 5.0, 200.0, 0.5, 1),
+    ("cell_height", "Cell Height", 10.0, 500.0, 1.0, 1),
+    ("cell_spacing", "Cell Spacing", 0.0, 50.0, 0.5, 1),
+)
+_GEOMETRY_OVERRIDES = (*BATTERY_POUCH_OVERRIDES, *BATTERY_CYLINDRICAL_OVERRIDES)
 
 
 class BatteryEditor(PropertyTableMixin, QWidget):
@@ -61,6 +85,7 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         self._api = api
         self._component = component
         self._loading = False
+        self._geometry_format: str | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -80,6 +105,7 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         self._create_configuration_section()
         self._create_cell_section()
         self._create_pack_section()
+        self._create_geometry_section()
 
         self._content_layout.addStretch()
         self._load_battery()
@@ -159,6 +185,12 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         self.pack_table = self._property_table([(key, label) for key, label, *_ in _PACK_VALUES])
         layout.addWidget(self.pack_table)
 
+    def _create_geometry_section(self) -> None:
+        layout = self._create_section("Geometry", "battery--full")
+        self.geometry_table = self._property_table([("pack_format", "Pack Format")])
+        self.geometry_table.itemChanged.connect(self._on_geometry_override_toggled)
+        layout.addWidget(self.geometry_table)
+
     @staticmethod
     def _label_item(table: QTableWidget, key: str) -> QTableWidgetItem:
         for row in range(table.rowCount()):
@@ -175,12 +207,14 @@ class BatteryEditor(PropertyTableMixin, QWidget):
             self._load_configuration(params)
             try:
                 pack = battery_pack(params)
+                geom = battery_geometry(params)
             except ValueError as exc:
                 # Keep the configuration editable so the value can be corrected.
                 self._api.show_status(f"{self._component.get('name')}: {exc}", "error", 8000)
                 return
             self._load_cell_properties(params, pack)
             self._load_pack_values(pack)
+            self._load_geometry(params, geom)
         finally:
             self._loading = False
 
@@ -285,6 +319,72 @@ class BatteryEditor(PropertyTableMixin, QWidget):
                 read_only=True,
             )
 
+    def _load_geometry(self, params: dict[str, Any], geom: BatteryGeometry) -> None:
+        if geom.pack_format == PACK_FORMAT_POUCH:
+            specs = _POUCH_GEOMETRY_PROPERTIES
+        elif geom.pack_format == PACK_FORMAT_CYLINDRICAL:
+            specs = _CYLINDRICAL_GEOMETRY_PROPERTIES
+        else:
+            specs = ()
+
+        if self._geometry_format != geom.pack_format:
+            rows = [("pack_format", "Pack Format")]
+            if geom.pack_format == PACK_FORMAT_CYLINDRICAL:
+                rows.append(("cell_size", "Cell Size"))
+            rows.extend((key, label) for key, label, *_ in specs)
+            self._configure_property_table(self.geometry_table, rows)
+            for key, *_ in specs:
+                item = self._label_item(self.geometry_table, key)
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setToolTip(_GEOMETRY_OVERRIDE_TOOLTIP)
+            self._geometry_format = geom.pack_format
+
+        raw_format = str(params.get("pack_format") or PACK_FORMAT_AUTO)
+        self._set_property_combo(
+            self.geometry_table,
+            "pack_format",
+            raw_format,
+            list(PACK_FORMAT_OPTIONS),
+            self._on_pack_format_changed,
+        )
+        if geom.pack_format == PACK_FORMAT_CYLINDRICAL:
+            raw_cell_size = str(params.get("cell_size") or CELL_SIZE_AUTO)
+            self._set_property_combo(
+                self.geometry_table,
+                "cell_size",
+                raw_cell_size,
+                list(CELL_SIZE_OPTIONS),
+                self._on_cell_size_changed,
+            )
+        values = {
+            "pack_length": geom.length_mm,
+            "pack_width": geom.width_mm,
+            "pack_height": geom.height_mm,
+            "pack_corner_radius": geom.corner_radius_mm,
+            "cell_diameter": geom.cell_diameter_mm,
+            "cell_height": geom.cell_height_mm,
+            "cell_spacing": geom.cell_spacing_mm,
+        }
+        for key, _label, min_val, max_val, step, decimals in specs:
+            overridden = params.get(key) is not None
+            self._label_item(self.geometry_table, key).setCheckState(
+                Qt.CheckState.Checked if overridden else Qt.CheckState.Unchecked
+            )
+            self._set_property_spinbox(
+                self.geometry_table,
+                key,
+                values[key],
+                min_val=min_val,
+                max_val=max_val,
+                step=step,
+                decimals=decimals,
+                quantity="length",
+                unit="mm",
+                target_data=params,
+                on_changed=lambda v, k=key: self._on_param_changed(self.geometry_table, k, v),
+                read_only=not overridden,
+            )
+
     def _update_text(self, table: QTableWidget, row: int, column: int) -> None:
         """Store an edited name, manufacturer or model."""
         if self._loading or column != 1:
@@ -383,4 +483,75 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         self._api.edit_component(
             self._component, f"Set battery chemistry '{chemistry}'", apply_edit
         )
+        self._load_battery()
+
+    def _on_pack_format_changed(self, pack_format: str) -> None:
+        if self._loading:
+            return
+
+        def apply_edit() -> None:
+            self._component["parameters"]["pack_format"] = pack_format
+
+        self._api.edit_component(
+            self._component, f"Set battery pack format '{pack_format}'", apply_edit
+        )
+        self._load_battery()
+
+    def _on_cell_size_changed(self, cell_size: str) -> None:
+        if self._loading:
+            return
+
+        def apply_edit() -> None:
+            params = self._component["parameters"]
+            params["cell_size"] = cell_size
+            for key in ("cell_diameter", "cell_height"):
+                set_expression(params, key, None)
+                params[key] = None
+
+        self._api.edit_component(
+            self._component, f"Set battery cell size '{cell_size}'", apply_edit
+        )
+        self._load_battery()
+
+    def _on_geometry_override_toggled(self, item: QTableWidgetItem) -> None:
+        if self._loading or item.column() != 0:
+            return
+        key = item.data(Qt.ItemDataRole.UserRole)
+        if key not in _GEOMETRY_OVERRIDES:
+            return
+        params = self._component["parameters"]
+        overridden = item.checkState() == Qt.CheckState.Checked
+        if overridden == (params.get(key) is not None):
+            return
+        try:
+            geom = battery_geometry(params)
+        except ValueError as exc:
+            self._api.show_status(f"{self._component.get('name')}: {exc}", "error", 8000)
+            was_loading = self._loading
+            self._loading = True
+            try:
+                item.setCheckState(
+                    Qt.CheckState.Checked
+                    if params.get(key) is not None
+                    else Qt.CheckState.Unchecked
+                )
+            finally:
+                self._loading = was_loading
+            return
+        current = {
+            "pack_length": geom.length_mm,
+            "pack_width": geom.width_mm,
+            "pack_height": geom.height_mm,
+            "pack_corner_radius": geom.corner_radius_mm,
+            "cell_diameter": geom.cell_diameter_mm,
+            "cell_height": geom.cell_height_mm,
+            "cell_spacing": geom.cell_spacing_mm,
+        }[key]
+
+        def apply_edit() -> None:
+            set_expression(params, key, None)
+            params[key] = current if overridden else None
+
+        label = "Override" if overridden else "Use default"
+        self._api.edit_component(self._component, f"{label} {key}", apply_edit)
         self._load_battery()

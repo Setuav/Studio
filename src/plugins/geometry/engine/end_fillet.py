@@ -467,4 +467,6 @@ def apply_rolling_end_fillets(
     return tuple(out), "linear", 0.0
 
 
-__all__ = ["apply_rolling_end_fillets"]
+sample_segment_rings = _sample_segment_rings
+
+__all__ = ["apply_rolling_end_fillets", "sample_segment_rings"]

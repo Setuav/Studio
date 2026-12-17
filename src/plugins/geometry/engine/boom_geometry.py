@@ -24,6 +24,8 @@ class BoomParameters:
     length: float
     forward_extension: float
     diameter: float
+    # Bore of a tube; 0 for a solid rod.
+    inner_diameter: float
     root_diameter: float
     tip_diameter: float
     aspect_ratio: float
@@ -47,6 +49,7 @@ BOOM_DEFAULTS: Final = BoomParameters(
     length=500.0,
     forward_extension=0.0,
     diameter=12.0,
+    inner_diameter=10.0,
     root_diameter=16.0,
     tip_diameter=12.0,
     aspect_ratio=1.0,
@@ -71,13 +74,19 @@ def new_boom_geometry(
     length: float = BOOM_DEFAULTS.length,
     forward_extension: float = BOOM_DEFAULTS.forward_extension,
     diameter: float = BOOM_DEFAULTS.diameter,
+    inner_diameter: float | None = None,
     root_diameter: float = BOOM_DEFAULTS.root_diameter,
     tip_diameter: float = BOOM_DEFAULTS.tip_diameter,
     aspect_ratio: float = BOOM_DEFAULTS.aspect_ratio,
     symmetry: str = BOOM_DEFAULTS.symmetry,
     mirror: bool = BOOM_DEFAULTS.mirror,
 ) -> dict[str, Any]:
-    """Return a canonical ``parameters.geometry`` payload for a ``boom`` component."""
+    """Return a canonical ``parameters.geometry`` payload for a ``boom`` component.
+
+    Without ``inner_diameter`` a tube gets the default tube's wall."""
+    if inner_diameter is None:
+        wall = BOOM_DEFAULTS.diameter - BOOM_DEFAULTS.inner_diameter
+        inner_diameter = max(0.0, diameter - wall)
     params = boom_parameters(
         {
             "construction": construction,
@@ -85,6 +94,7 @@ def new_boom_geometry(
             "length": length,
             "forward_extension": forward_extension,
             "diameter": diameter,
+            "inner_diameter": inner_diameter,
             "root_diameter": root_diameter,
             "tip_diameter": tip_diameter,
             "aspect_ratio": aspect_ratio,
@@ -98,6 +108,7 @@ def new_boom_geometry(
         "length": params.length,
         "forward_extension": params.forward_extension,
         "diameter": params.diameter,
+        "inner_diameter": params.inner_diameter,
         "root_diameter": params.root_diameter,
         "tip_diameter": params.tip_diameter,
         "aspect_ratio": params.aspect_ratio,
@@ -173,6 +184,15 @@ def boom_parameters(geometry: Mapping[str, Any]) -> BoomParameters:
     if diameter <= 1e-6:
         raise ValueError(f"Boom 'diameter' must be > 0, got {diameter}")
 
+    inner_diameter = _check_finite("inner_diameter", geometry.get("inner_diameter", 0.0))
+    if inner_diameter < 0.0:
+        raise ValueError(f"Boom 'inner_diameter' must be >= 0, got {inner_diameter}")
+    if construction == "tube" and inner_diameter >= diameter:
+        raise ValueError(
+            f"Boom 'inner_diameter' ({inner_diameter}) must be smaller than its "
+            f"'diameter' ({diameter})"
+        )
+
     root_diameter = _check_finite(
         "root_diameter", geometry.get("root_diameter", BOOM_DEFAULTS.root_diameter)
     )
@@ -205,6 +225,7 @@ def boom_parameters(geometry: Mapping[str, Any]) -> BoomParameters:
         length=length,
         forward_extension=forward_extension,
         diameter=diameter,
+        inner_diameter=inner_diameter,
         root_diameter=root_diameter,
         tip_diameter=tip_diameter,
         aspect_ratio=aspect_ratio,

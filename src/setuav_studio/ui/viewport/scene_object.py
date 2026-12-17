@@ -110,6 +110,8 @@ class SceneObject:
     # The component's envelope: wire lines in world coordinates, or an envelope
     # definition (shape, size_mm, offset_mm). Without one it follows the primitives.
     envelope: EnvelopeWireGeometry | dict[str, Any] | None = None
+    # Draw each primitive in its own color instead of the component's single color.
+    own_colors: bool = False
 
     def get_envelope(self) -> EnvelopeWireGeometry | dict[str, Any] | None:
         """Return the explicit envelope, or the one computed from the visual primitives."""

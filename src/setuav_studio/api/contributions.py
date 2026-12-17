@@ -28,6 +28,7 @@ __all__ = [
     "ComponentTypeContribution",
     "PanelContribution",
     "ParameterField",
+    "ProjectDeriver",
     "ProjectTreeNodeContribution",
     "ProjectTreeProvider",
     "ProjectUpgrader",
@@ -81,6 +82,12 @@ class ComponentTypeContribution:
     # The type label of one component when it depends on its data, e.g. a
     # control surface's kind; without it every component shows ``name``.
     describe: Callable[[dict[str, Any]], str] | None = None
+    # Optional callback invoked inside the undo transaction when the user changes
+    # a component's attachment anchor mode (receives component and new anchor ID or None).
+    on_anchor_changed: Callable[[dict[str, Any], str | None], None] | None = None
+    # Optional callback returning extra anchor fields for this component type when
+    # attached via a given anchor ID (receives anchor dict and anchor ID).
+    anchor_fields: Callable[[Mapping[str, Any], str], tuple["ParameterField", ...]] | None = None
 
 
 @dataclass(frozen=True)
@@ -254,6 +261,10 @@ class ComponentMenuItemContribution:
 #: envelope, given the component and every component of the project by id.
 ComponentDeriver = Callable[[dict[str, Any], Mapping[str, dict[str, Any]]], None]
 
+#: Callback that updates project-wide derived data (e.g. plugin extension metrics)
+#: given the active ``ProjectDocument`` before parametric expressions evaluate.
+ProjectDeriver = Callable[[Any], None]
+
 #: Callback that rewrites project data saved in an older layout of a plugin's
 #: components into the current one, in place. It returns whether it changed anything,
 #: and changes nothing in data already in the current layout.
@@ -287,6 +298,8 @@ class AttachmentAnchorContribution:
     resolve: AnchorResolver
     on_field_changed: Callable[[dict[str, Any], str, Any], None] | None = None
     available_when: Callable[[Mapping[str, Any]], bool] | None = None
+    # Optional whitelist of attached component type IDs allowed to use this anchor.
+    component_types: frozenset[str] | tuple[str, ...] | None = None
 
 
 #: Callback that contributes virtual nodes beneath a component.

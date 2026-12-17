@@ -1301,7 +1301,7 @@ class OpenGLViewer(QOpenGLWidget):
                     bool(self._hovered_component_id)
                     and obj.component_id == self._hovered_component_id
                 )
-                body_color = self._body_color(obj.component_id)
+                body_color = None if obj.own_colors else self._body_color(obj.component_id)
                 primitive_solid_values.append(
                     self._object_vertices(
                         "solid",

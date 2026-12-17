@@ -15,9 +15,18 @@ In the Project Explorer the propulsor has two nodes below it, **Motor** and
 **Propeller**. Each opens its own page in the Properties panel. See
 [Interface](../user-guide/interface.md) for the panels.
 
-Once a propeller is picked, the 3D Viewer draws the propeller disk as a ring at
-the propulsor's position. The ring has the propeller's diameter, and its axis is
-the propulsor's local x axis.
+The 3D Viewer draws the propulsor at its position, which is the center of the
+propeller. Its axis is the propulsor's local x axis, with the motor behind the
+propeller along +x:
+
+- the **propeller**, once picked: a ring with its diameter, and blades shaped from
+  its diameter, pitch and blade count. The catalog has no blade shapes, so the
+  chord and the airfoil are those of a typical propeller. With the motor ahead of
+  the propeller (a pusher) the blades are reversed, so they still push forward.
+- the **motor**, once its [geometry](#motor-geometry) is set.
+
+Set the colors of the motor and the propeller in the **Appearance** section of their
+own pages. The propulsor's own color applies to the ring only.
 
 ### General
 
@@ -54,6 +63,35 @@ the catalog".
 !!! warning "Motors without a rated current"
     Some catalog motors have no maximum current (0 A). The analyses cannot
     judge such a motor and stop with an error asking for another motor.
+
+#### Motor geometry
+
+The catalog has no motor dimensions. Pick a **Motor Type** in the **Geometry**
+section and enter the dimensions from the motor's datasheet. A type starts with
+the dimensions of a common motor of that type, and changing the type starts over.
+Picking another motor from the catalog keeps the geometry.
+
+- **Closed Can**: a long can on a flat base, such as the SunnySky X2820.
+- **Open Bell**: a short bell on a base with four feet, such as the BrotherHobby
+  Avenger V3 2812.
+
+| Parameter | Unit | Closed Can | Open Bell | Description |
+|---|---|---|---|---|
+| Body Diameter | mm | 35 | 33.9 | Outer diameter of the can or bell. |
+| Body Length | mm | 40 | 19.5 | Length of the can or bell, without shaft and base. |
+| Base Height | mm | — | 6.5 | From the back of the bell to the mounting face. |
+| Shaft Diameter | mm | 5 | 5 | Diameter of the shaft. |
+| Shaft Length | mm | 18.5 | 16 | From the front of the body to the shaft's tip. |
+| Rear Boss Diameter | mm | 11 | — | Bearing boss under the motor base. |
+| Rear Boss Height | mm | 2 | — | 0 for no boss. |
+| Bolt Spacing A, B | mm | 19, 25 | — | Between the two bolts on each diagonal. |
+| Bolt Circle | mm | — | 19 | Diameter of the circle through the four bolts. |
+| Bolt Diameter | mm | 3 | 3 | Thread of the mounting bolts: 3 for M3. |
+| X Mount | — | True | False | The X-shaped adapter plate between the motor and the airframe. |
+| X Mount Hole Span | mm | 44 | 44 | Between opposite airframe holes. Shown with **X Mount** on, as are the next three. |
+| X Mount Thickness | mm | 3 | 3 | Thickness of the plate. |
+| X Mount Arm Width | mm | 7.5 | 7.5 | Width of each arm. |
+| X Mount Hole | mm | 3.2 | 3.2 | Diameter of the airframe holes. |
 
 ### Propeller
 

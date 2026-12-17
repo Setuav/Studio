@@ -76,6 +76,7 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
 
         # Check attachment anchors registered
         self.assertIsNotNone(api.attachment_anchor("wing_surface"))
+        self.assertIsNotNone(api.attachment_anchor("fuselage_nose"))
         self.assertIsNotNone(api.attachment_anchor("fuselage_tail"))
         self.assertIsNotNone(api.attachment_anchor("boom_station"))
         self.assertIsNotNone(api.attachment_anchor("between_booms"))
@@ -114,6 +115,7 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertNotIn("org.setuav.core:pod", api._component_icons)
 
         self.assertIsNone(api.attachment_anchor("wing_surface"))
+        self.assertIsNone(api.attachment_anchor("fuselage_nose"))
         self.assertIsNone(api.attachment_anchor("fuselage_tail"))
         self.assertIsNone(api.attachment_anchor("boom_station"))
         self.assertIsNone(api.attachment_anchor("between_booms"))

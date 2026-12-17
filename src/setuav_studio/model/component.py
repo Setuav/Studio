@@ -430,6 +430,15 @@ class Component:
         name_lower = name.lower()
         if hasattr(self, "_children") and name_lower in self._children:
             return self._children[name_lower]
+        raw_exts = self._raw_data.get("extensions")
+        if isinstance(raw_exts, dict):
+            from setuav_studio.model.scope import extension_alias, to_dot_dict
+
+            for ext_ns, ext_val in raw_exts.items():
+                if not isinstance(ext_val, dict):
+                    continue
+                if ext_ns == name or extension_alias(str(ext_ns)).lower() == name_lower:
+                    return to_dot_dict(ext_val)
         prefix, _, index = name.partition("_")
         if prefix == "profile" and index.isdigit() and int(index) < len(self.profiles):
             return self.profiles[int(index)]

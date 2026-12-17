@@ -68,6 +68,17 @@ def to_dot_dict(val: Any) -> Any:
     return val
 
 
+def extension_alias(namespace: str) -> str:
+    """Short Python-identifier alias for an extension namespace.
+
+    Reverse-domain namespaces such as ``"com.setuav.print3d"`` map to their
+    final segment (``"print3d"``); hyphens become underscores. Returns ``""``
+    if the resulting token is not a valid identifier.
+    """
+    tail = str(namespace).rsplit(".", 1)[-1].replace("-", "_").strip()
+    return tail if tail.isidentifier() else ""
+
+
 def _populate_extension_scope(scope: dict[str, Any], extensions: Any) -> None:
     if not isinstance(extensions, dict):
         return
@@ -79,6 +90,9 @@ def _populate_extension_scope(scope: dict[str, Any], extensions: Any) -> None:
         scope[clean_ext_key] = ext_dot
         if ext_key != clean_ext_key:
             scope[ext_key] = ext_dot
+        alias = extension_alias(str(ext_key))
+        if alias and alias not in scope:
+            scope[alias] = ext_dot
 
         cfg = ext_val.get("configuration")
         if isinstance(cfg, dict):
@@ -219,6 +233,7 @@ __all__ = [
     "build_project_base_scope",
     "build_universal_scope",
     "build_universal_scope_with_diagnostics",
+    "extension_alias",
     "extension_features",
     "to_dot_dict",
 ]

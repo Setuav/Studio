@@ -12,6 +12,7 @@ from plugins.geometry.engine.airfoil import (
     sample_airfoil_points,
 )
 from plugins.geometry.engine.boom_geometry import boom_parameters, boom_to_fuselage_segments
+from plugins.geometry.engine.fuselage_geometry import sample_fuselage_segment_loft
 from plugins.geometry.engine.pod_geometry import pod_to_fuselage_segments
 from setuav_studio.utilities.mass_balance import resolve_mirror_frame
 from setuav_studio.utilities.transform import euler_to_matrix, resolve_world_transform
@@ -68,9 +69,9 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
         """Convert Setuav Studio components list to AeroSandbox Airplane object with attachment hierarchy and control surfaces."""
         wings: list[Any] = []
         fuselages: list[Any] = []
-        # The AeroSandbox wings made from each lifting surface. A mirrored
-        # surface may become two wings; it stays one reference surface.
-        surfaces: list[list[Any]] = []
+        # Each entry pairs the aerodynamic wing(s) built from one lifting surface
+        # with the base reference wing(s) (excluding root-fairing bulge and winglets).
+        surfaces: list[tuple[list[Any], list[Any]]] = []
 
         comp_by_id = {
             str(comp.get("id")): comp
@@ -83,17 +84,15 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
                 continue
             comp_type = comp.get("type", "")
             if comp_type == "org.setuav.core:lifting-surface":
-                wing_res = self._convert_lifting_surface(
+                surface, ref_surface = self._convert_lifting_surface_with_reference(
                     comp,
                     comp_by_id=comp_by_id,
                     condition=condition,
                     control_encoding=control_encoding,
                 )
-                surface = wing_res if isinstance(wing_res, list) else [wing_res]
-                surface = [wing for wing in surface if wing is not None]
                 if surface:
                     wings.extend(surface)
-                    surfaces.append(surface)
+                    surfaces.append((surface, ref_surface or surface))
             elif comp_type == "org.setuav.core:fuselage":
                 fuselage = self._convert_fuselage(comp, comp_by_id=comp_by_id)
                 if isinstance(fuselage, list):
@@ -106,18 +105,24 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
         if not wings:
             return asb.Airplane(name="Studio Aircraft", wings=[], fuselages=fuselages)
 
-        # The lifting surface with the largest planform area is the reference. Its
+        # The lifting surface with the largest base planform area is the reference. Its
         # wings come first, so per-wing results such as the Oswald efficiency of
         # ``wing_aero_components[0]`` belong to it whatever the component order.
-        main_surface = max(surfaces, key=lambda surface: sum(w.area() for w in surface))
+        main_entry = max(surfaces, key=lambda entry: sum(w.area() for w in entry[1]))
+        main_surface, main_ref_surface = main_entry
         wings = [
             *main_surface,
-            *(wing for surface in surfaces if surface is not main_surface for wing in surface),
+            *(
+                wing
+                for surface, _ref in surfaces
+                if surface is not main_surface
+                for wing in surface
+            ),
         ]
-        s_ref, b_ref, c_ref = self._surface_reference(main_surface)
+        s_ref, b_ref, c_ref = self._surface_reference(main_ref_surface)
 
         # Without a mass CG, moments are taken about the main surface's root quarter chord.
-        root_xsec = main_surface[0].xsecs[0]
+        root_xsec = main_ref_surface[0].xsecs[0]
         reference_xyz = xyz_ref or (
             float(root_xsec.xyz_le[0]) + 0.25 * float(root_xsec.chord),
             0.0,
@@ -229,38 +234,11 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
         for segment_index, seg in enumerate(segments):
             if not isinstance(seg, dict):
                 continue
-            sections = seg.get("sections", [])
+            station_specs = self._fuselage_segment_stations(seg, base_pos, base_rot)
             xsecs: list[Any] = []
             mirrored_xsecs: list[Any] = []
             max_mirror_y = 0.0
-            for sec in sections:
-                if not isinstance(sec, dict):
-                    continue
-                sec_pos = sec.get("position")
-                sec_pos = sec_pos if isinstance(sec_pos, dict) else {}
-                sec_prof = sec.get("profile")
-                sec_prof = sec_prof if isinstance(sec_prof, dict) else {}
-
-                raw_xyz = np.array(
-                    [
-                        float(sec_pos.get("x", 0.0)) / 1000.0,
-                        float(sec_pos.get("y", 0.0)) / 1000.0,
-                        float(sec_pos.get("z", 0.0)) / 1000.0,
-                    ]
-                )
-                xyz_c = base_rot @ raw_xyz + base_pos
-
-                p_type = str(sec_prof.get("type", "circle")).lower()
-                w, h, shape = self._fuselage_profile_parameters(sec_prof)
-
-                xyz_normal = self._fuselage_section_normal(sec, base_rot)
-                meta = {
-                    "setuav": {
-                        "profile_type": p_type,
-                        "source_profile": deepcopy(sec_prof),
-                        "loft": deepcopy(seg.get("loft", {})),
-                    }
-                }
+            for xyz_c, w, h, shape, xyz_normal, meta in station_specs:
                 xsecs.append(
                     asb.FuselageXSec(
                         xyz_c=[float(xyz_c[0]), float(xyz_c[1]), float(xyz_c[2])],
@@ -306,6 +284,202 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
                     fuselages.append(asb.Fuselage(name=segment_name, xsecs=xsecs))
 
         return fuselages
+
+    @staticmethod
+    def _interp_fuselage_shape(
+        rec_a: tuple[Any, float, float, float, Any, str, dict[str, Any]],
+        rec_b: tuple[Any, float, float, float, Any, str, dict[str, Any]],
+        frac: float,
+    ) -> float:
+        if rec_a[5] == "point" and rec_b[5] != "point":
+            return rec_b[3]
+        if rec_b[5] == "point" and rec_a[5] != "point":
+            return rec_a[3]
+        return (1.0 - frac) * rec_a[3] + frac * rec_b[3]
+
+    @staticmethod
+    def _interp_fuselage_normal(n_a: Any, n_b: Any, frac: float) -> Any:
+        blended = (1.0 - frac) * n_a + frac * n_b
+        length = float(np.linalg.norm(blended))
+        return blended / length if length > 1e-9 else n_a
+
+    @classmethod
+    def _sample_fuselage_ring_span(
+        cls,
+        sub_rings: Any,
+        rec_a: tuple[Any, float, float, float, Any, str, dict[str, Any]],
+        rec_b: tuple[Any, float, float, float, Any, str, dict[str, Any]],
+        n_mid: int,
+        base_pos: Any,
+        base_rot: Any,
+        loft_meta: dict[str, Any],
+    ) -> list[tuple[Any, float, float, float, Any, dict[str, Any]]]:
+        if n_mid <= 0 or len(sub_rings) <= 2:
+            return []
+        xs = sub_rings[:, :, 0].mean(axis=1)
+        ys_min = sub_rings[:, :, 1].min(axis=1)
+        ys_max = sub_rings[:, :, 1].max(axis=1)
+        zs_min = sub_rings[:, :, 2].min(axis=1)
+        zs_max = sub_rings[:, :, 2].max(axis=1)
+        cy = 0.5 * (ys_min + ys_max)
+        cz = 0.5 * (zs_min + zs_max)
+        w_mm = ys_max - ys_min
+        h_mm = zs_max - zs_min
+
+        ds = np.sqrt(
+            np.diff(xs) ** 2
+            + np.diff(cy) ** 2
+            + np.diff(cz) ** 2
+            + (0.5 * np.diff(w_mm)) ** 2
+            + (0.5 * np.diff(h_mm)) ** 2
+        )
+        cum_s = np.concatenate(([0.0], np.cumsum(ds)))
+        total_s = float(cum_s[-1])
+        if total_s <= 1e-4:
+            return []
+
+        mid_specs: list[tuple[Any, float, float, float, Any, dict[str, Any]]] = []
+        prev_xyz = rec_a[0]
+        for step in range(1, n_mid + 1):
+            frac = step / (n_mid + 1)
+            s_target = frac * total_s
+            raw_xyz = np.array(
+                [
+                    float(np.interp(s_target, cum_s, xs)) / 1000.0,
+                    float(np.interp(s_target, cum_s, cy)) / 1000.0,
+                    float(np.interp(s_target, cum_s, cz)) / 1000.0,
+                ]
+            )
+            xyz_c = base_rot @ raw_xyz + base_pos
+            if float(np.linalg.norm(xyz_c - prev_xyz)) <= 1e-4:
+                continue
+            if float(np.linalg.norm(xyz_c - rec_b[0])) <= 1e-4:
+                continue
+            w_m = max(float(np.interp(s_target, cum_s, w_mm)) / 1000.0, 1e-4)
+            h_m = max(float(np.interp(s_target, cum_s, h_mm)) / 1000.0, 1e-4)
+            shape = cls._interp_fuselage_shape(rec_a, rec_b, frac)
+            normal = cls._interp_fuselage_normal(rec_a[4], rec_b[4], frac)
+            meta = {"setuav": {"profile_type": "interpolated", "loft": deepcopy(loft_meta)}}
+            mid_specs.append((xyz_c, w_m, h_m, shape, normal, meta))
+            prev_xyz = xyz_c
+        return mid_specs
+
+    @staticmethod
+    def _fuselage_interval_mid_count(
+        sub: Any,
+        seg_len_mm: float,
+        *,
+        is_end_curve: bool,
+    ) -> int:
+        if len(sub) <= 2:
+            return 0
+        if is_end_curve:
+            xs = sub[:, :, 0].mean(axis=1)
+            w_mm = sub[:, :, 1].max(axis=1) - sub[:, :, 1].min(axis=1)
+            h_mm = sub[:, :, 2].max(axis=1) - sub[:, :, 2].min(axis=1)
+            curve_len = float(
+                np.sum(
+                    np.sqrt(
+                        np.diff(xs) ** 2 + (0.5 * np.diff(w_mm)) ** 2 + (0.5 * np.diff(h_mm)) ** 2
+                    )
+                )
+            )
+            return min(len(sub) - 2, max(4, min(8, round(curve_len / 12.0))))
+        if seg_len_mm >= 15.0:
+            return min(len(sub) - 2, max(1, min(4, round(seg_len_mm / 50.0))))
+        return 0
+
+    def _fuselage_segment_stations(
+        self,
+        seg: dict[str, Any],
+        base_pos: Any,
+        base_rot: Any,
+    ) -> list[tuple[Any, float, float, float, Any, dict[str, Any]]]:
+        """Build ordered ``(xyz_c, width, height, shape, normal, meta)`` for one segment.
+
+        Smooth lofts, ``point_tangent`` domes, and rolling end fillets are resampled along
+        Studio's exact spline rings so AeroSandbox receives rounded noses and smooth body
+        transitions rather than polygonal chords between raw user stations.
+        """
+        sections = seg.get("sections", [])
+        if not isinstance(sections, list):
+            return []
+
+        loft_meta = deepcopy(seg.get("loft", {}))
+        user_records: list[tuple[Any, float, float, float, Any, str, dict[str, Any]]] = []
+        for sec in sections:
+            if not isinstance(sec, dict):
+                continue
+            sec_pos = sec.get("position")
+            sec_pos = sec_pos if isinstance(sec_pos, dict) else {}
+            sec_prof = sec.get("profile")
+            sec_prof = sec_prof if isinstance(sec_prof, dict) else {}
+
+            raw_xyz = np.array(
+                [
+                    float(sec_pos.get("x", 0.0)) / 1000.0,
+                    float(sec_pos.get("y", 0.0)) / 1000.0,
+                    float(sec_pos.get("z", 0.0)) / 1000.0,
+                ]
+            )
+            xyz_c = base_rot @ raw_xyz + base_pos
+            p_type = str(sec_prof.get("type", "circle")).lower()
+            w, h, shape = self._fuselage_profile_parameters(sec_prof)
+            xyz_normal = self._fuselage_section_normal(sec, base_rot)
+            meta = {
+                "setuav": {
+                    "profile_type": p_type,
+                    "source_profile": deepcopy(sec_prof),
+                    "loft": deepcopy(loft_meta),
+                }
+            }
+            user_records.append((xyz_c, w, h, shape, xyz_normal, p_type, meta))
+
+        if len(user_records) < 2:
+            return [(c, w, h, s, n, m) for c, w, h, s, n, _pt, m in user_records]
+
+        try:
+            sampled = sample_fuselage_segment_loft(seg)
+        except ValueError:
+            sampled = None
+        if sampled is None:
+            return [(c, w, h, s, n, m) for c, w, h, s, n, _pt, m in user_records]
+
+        rings_mm, station_indices, has_front_curve, has_rear_curve = sampled
+        out: list[tuple[Any, float, float, float, Any, dict[str, Any]]] = []
+        if len(station_indices) == len(user_records):
+            last_interval = len(user_records) - 2
+            for idx in range(len(user_records) - 1):
+                rec_a, rec_b = user_records[idx], user_records[idx + 1]
+                out.append((rec_a[0], rec_a[1], rec_a[2], rec_a[3], rec_a[4], rec_a[6]))
+                sub = rings_mm[station_indices[idx] : station_indices[idx + 1] + 1]
+                n_mid = self._fuselage_interval_mid_count(
+                    sub,
+                    float(np.linalg.norm(rec_b[0] - rec_a[0])) * 1000.0,
+                    is_end_curve=(idx == 0 and has_front_curve)
+                    or (idx == last_interval and has_rear_curve),
+                )
+                out.extend(
+                    self._sample_fuselage_ring_span(
+                        sub, rec_a, rec_b, n_mid, base_pos, base_rot, loft_meta
+                    )
+                )
+            last = user_records[-1]
+            out.append((last[0], last[1], last[2], last[3], last[4], last[6]))
+            return out
+
+        # Fallback when rolling end fillets span across an interior user station.
+        first, last = user_records[0], user_records[-1]
+        out.append((first[0], first[1], first[2], first[3], first[4], first[6]))
+        total_len_mm = float(np.linalg.norm(last[0] - first[0])) * 1000.0
+        n_mid = min(len(rings_mm) - 2, max(8, min(24, round(total_len_mm / 35.0))))
+        out.extend(
+            self._sample_fuselage_ring_span(
+                rings_mm, first, last, n_mid, base_pos, base_rot, loft_meta
+            )
+        )
+        out.append((last[0], last[1], last[2], last[3], last[4], last[6]))
+        return out
 
     def _fuselage_section_normal(self, section: dict[str, Any], base_rotation: Any) -> Any:
         rotation = section.get("rotation")
