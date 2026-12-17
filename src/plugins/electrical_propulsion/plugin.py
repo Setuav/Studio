@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -25,9 +26,11 @@ from plugins.electrical_propulsion.models.battery import (
     battery_pack,
 )
 from plugins.electrical_propulsion.models.propulsor import (
+    MOTOR_TYPE_NONE,
     PROPULSION_MODE_PULLER,
     PROPULSION_MODE_PUSHER,
     PROPULSOR_TYPE,
+    motor_type,
     orientation_for_thrust,
     propulsor_mass,
     resolve_propulsor_symmetry,
@@ -35,6 +38,7 @@ from plugins.electrical_propulsion.models.propulsor import (
 from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 from plugins.electrical_propulsion.scene_controller import PropulsionSceneController
 from plugins.electrical_propulsion.shapes import propulsor_mounting_offset
+from plugins.geometry.engine.boom_geometry import boom_parameters
 from setuav_studio.api import (
     ComponentTreeNodeContribution,
     ComponentTypeContribution,
@@ -51,6 +55,9 @@ _ANALYSIS_TOOLBAR_PREFIX = "propulsion.add-"
 _ANALYSIS_KEYS = ("throttle-sweep", "airspeed-sweep", "operating-point")
 _TREE_PROVIDER_ID = "org.setuav.studio.electrical_propulsion.propulsor-parts"
 _FUSELAGE_END_ANCHORS = frozenset({"fuselage_nose", "fuselage_tail"})
+_BOOM_STATION_ANCHOR = "boom_station"
+# A motor whose axis is closer than 45° to the boom's stands on its end face.
+_AXIAL_COSINE = math.sqrt(0.5)
 _PART_ICONS = {
     MOTOR_SELECTION_KIND: "propulsion_motor",
     PROPELLER_SELECTION_KIND: "propulsion_propeller",
@@ -110,7 +117,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         ]
         for ct in self._component_types:
             api.register_component_type(ct)
-        # A propulsor's fuselage-end mount alignment, symmetry and mass follow from
+        # A propulsor's fuselage-end and boom mount alignment, symmetry and mass follow from
         # its parameters, including parameters given by formulas.
         api.register_component_deriver(
             PROPULSOR_TYPE, lambda comp, comps: _derive_propulsor(api, comp, comps)
@@ -313,15 +320,25 @@ def _selected_propulsor(api: StudioAPI, selection: dict[str, Any]) -> dict[str, 
 
 
 def _on_propulsor_anchor_changed(component: dict[str, Any], anchor_id: str | None) -> None:
-    """Orient a propulsor forward on the fuselage nose (puller) or aft on the tail (pusher)."""
-    if anchor_id not in _FUSELAGE_END_ANCHORS:
-        return
-    mode = PROPULSION_MODE_PUSHER if anchor_id == "fuselage_tail" else PROPULSION_MODE_PULLER
+    """Orient a propulsor forward on the fuselage nose (puller) or aft on the tail
+    (pusher), and upward on a boom, keeping its configuration there."""
     params = component.get("parameters")
+    if anchor_id in _FUSELAGE_END_ANCHORS:
+        thrust = "-x"
+        mode = PROPULSION_MODE_PUSHER if anchor_id == "fuselage_tail" else PROPULSION_MODE_PULLER
+    elif anchor_id == _BOOM_STATION_ANCHOR:
+        thrust = "+z"
+        mode = (
+            str(params.get("propulsion_mode") or PROPULSION_MODE_PULLER)
+            if isinstance(params, dict)
+            else PROPULSION_MODE_PULLER
+        )
+    else:
+        return
     if isinstance(params, dict):
-        params["thrust_direction"] = "-x"
+        params["thrust_direction"] = thrust
         params["propulsion_mode"] = mode
-    roll, pitch, yaw = orientation_for_thrust("-x", mode)
+    roll, pitch, yaw = orientation_for_thrust(thrust, mode)
     tf = component.setdefault("transform", {})
     if not isinstance(tf, dict):
         tf = {}
@@ -371,6 +388,83 @@ def _align_fuselage_end_mount(
     if base is None:
         return
 
+    _seat_mounting_face(component, anchor, base)
+
+
+def _align_boom_mount(
+    api: StudioAPI,
+    component: dict[str, Any],
+    components: Mapping[str, Any],
+) -> None:
+    """Seat a boom-station propulsor's motor mounting face on the boom.
+
+    A motor across the boom stands on its surface, on the side its mounting face
+    looks to: on top for an upward puller, beneath for an upward pusher. Near an
+    end it moves inward until its body no longer overhangs the end. A motor along
+    the boom stands on the station itself, the boom's end face at either end.
+    """
+    anchor = component.get("anchor")
+    if not isinstance(anchor, Mapping) or anchor.get("type") != _BOOM_STATION_ANCHOR:
+        return
+    contrib = api.attachment_anchor(_BOOM_STATION_ANCHOR)
+    if contrib is None:
+        return
+    target_id = str(component.get("attach_to") or "")
+    target = components.get(target_id) if target_id else None
+    if target is None or str(target.get("type") or "") != contrib.target_type:
+        return
+    base = contrib.resolve(component, target, anchor, dict(components))
+    if base is None:
+        return
+
+    ax, ay, az = _motor_axis(component)
+    if abs(ax) >= _AXIAL_COSINE:
+        _seat_mounting_face(component, anchor, base)
+        return
+
+    boom = boom_parameters(target["parameters"]["geometry"])
+    x_front, x_rear = -boom.forward_extension, boom.aft_length
+    params = component["parameters"]
+    radius = (
+        0.5 * float(params["motor_body_diameter"]) if motor_type(params) != MOTOR_TYPE_NONE else 0.0
+    )
+    if x_rear - x_front <= 2.0 * radius:
+        x = 0.5 * (x_front + x_rear)
+    else:
+        x = min(max(base[0], x_front + radius), x_rear - radius)
+
+    # Half width and height of the boom's section at x.
+    if boom.construction == "tube":
+        half_y = half_z = 0.5 * boom.diameter
+    else:
+        t = (x - x_front) / (x_rear - x_front)
+        diameter = boom.root_diameter + t * (boom.tip_diameter - boom.root_diameter)
+        half_y, half_z = 0.5 * diameter, 0.5 * diameter * boom.aspect_ratio
+    # The face looks along the axis into the boom, so it lies against the axis.
+    across = math.hypot(ay, az)
+    uy, uz = ay / across, az / across
+    reach = math.hypot(half_y * uy, half_z * uz)
+    _seat_mounting_face(component, anchor, (x, -uy * reach, -uz * reach))
+
+
+def _motor_axis(component: Mapping[str, Any]) -> tuple[float, float, float]:
+    """The direction from the propeller to the motor's mounting face, in the frame
+    of the component the propulsor is attached to."""
+    tf = component.get("transform")
+    rot = tf.get("rotation") if isinstance(tf, Mapping) else None
+    roll = float(rot.get("roll", 0.0)) if isinstance(rot, Mapping) else 0.0
+    pitch = float(rot.get("pitch", 0.0)) if isinstance(rot, Mapping) else 0.0
+    yaw = float(rot.get("yaw", 0.0)) if isinstance(rot, Mapping) else 0.0
+    return rotate_vector((1.0, 0.0, 0.0), euler_to_matrix(roll, pitch, yaw))
+
+
+def _seat_mounting_face(
+    component: dict[str, Any],
+    anchor: Mapping[str, Any],
+    face: tuple[float, float, float],
+) -> None:
+    """Place the propulsor so its motor mounting face sits on ``face``, moved by
+    the anchor's offset."""
     mount_offset = propulsor_mounting_offset(component["parameters"])
     tf = component.setdefault("transform", {})
     if not isinstance(tf, dict):
@@ -380,16 +474,12 @@ def _align_fuselage_end_mount(
     if not isinstance(pos, dict):
         pos = {}
         tf["position"] = pos
-    rot = tf.get("rotation")
-    roll = float(rot.get("roll", 0.0)) if isinstance(rot, Mapping) else 0.0
-    pitch = float(rot.get("pitch", 0.0)) if isinstance(rot, Mapping) else 0.0
-    yaw = float(rot.get("yaw", 0.0)) if isinstance(rot, Mapping) else 0.0
 
-    dx, dy, dz = rotate_vector((mount_offset, 0.0, 0.0), euler_to_matrix(roll, pitch, yaw))
+    ax, ay, az = _motor_axis(component)
     ox, oy, oz = _anchor_offset_xyz(anchor)
-    nx = round(base[0] + ox - dx, 3)
-    ny = round(base[1] + oy - dy, 3)
-    nz = round(base[2] + oz - dz, 3)
+    nx = round(face[0] + ox - mount_offset * ax, 3)
+    ny = round(face[1] + oy - mount_offset * ay, 3)
+    nz = round(face[2] + oz - mount_offset * az, 3)
     if pos.get("x") != nx or pos.get("y") != ny or pos.get("z") != nz:
         pos["x"] = nx
         pos["y"] = ny
@@ -402,8 +492,9 @@ def _derive_propulsor(
     component: dict[str, Any],
     components: Mapping[str, Any],
 ) -> None:
-    """Align fuselage-end mounts, sync symmetry, and derive propulsor mass."""
+    """Align fuselage-end and boom mounts, sync symmetry, and derive propulsor mass."""
     _align_fuselage_end_mount(api, component, components)
+    _align_boom_mount(api, component, components)
     _derive_propulsor_mass(component, components)
 
 

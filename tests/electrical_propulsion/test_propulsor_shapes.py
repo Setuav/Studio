@@ -39,6 +39,7 @@ from plugins.electrical_propulsion.shapes import (
     propulsor_shapes,
 )
 from plugins.geometry import AirframeDesignPlugin
+from plugins.geometry.engine.boom_geometry import new_boom_geometry
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.appearance import hex_to_rgb
 from setuav_studio.project import open_project
@@ -296,6 +297,73 @@ def test_fuselage_nose_and_tail_anchors_align_mounting_face_flush() -> None:
             assert pos["x"] == pytest.approx(nose_base[0] - mount_offset_long, abs=1e-3)
             assert pos["y"] == pytest.approx(nose_base[1], abs=1e-3)
             assert pos["z"] == pytest.approx(nose_base[2], abs=1e-3)
+        finally:
+            tf_editor.deleteLater()
+    finally:
+        propulsion.deactivate(api)
+        airframe.deactivate(api)
+
+
+def test_boom_station_seats_the_motor_on_the_boom() -> None:
+    get_qapp()
+    api = StudioAPI()
+    airframe = AirframeDesignPlugin()
+    propulsion = ElectricalPropulsionPlugin()
+    airframe.activate(api)
+    propulsion.activate(api)
+    try:
+        project = open_project(TEST_PROJECT_PATH)
+        boom = {
+            "kind": "component",
+            "id": "boom_test",
+            "name": "Boom",
+            "type": "org.setuav.core:boom",
+            "mass": 10.0,
+            "transform": {
+                "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
+            },
+            "parameters": {
+                "geometry": new_boom_geometry(length=400.0, forward_extension=100.0, diameter=16.0)
+            },
+        }
+        project.data["components"].append(boom)
+        api._host.set_project(project)
+        propulsor = next(c for c in project.data["components"] if c["type"] == PROPULSOR_TYPE)
+        propulsor["parameters"].update(_with_propeller(_motor("open_bell")))
+        propulsor["attach_to"] = boom["id"]
+        radius = 0.5 * propulsor["parameters"]["motor_body_diameter"]
+        reach = propulsor_mounting_offset(propulsor["parameters"])
+
+        tf_editor = TransformEditor(api, propulsor)
+        try:
+            # On a boom the thrust points up: a puller stands on top, at the rear
+            # end moved inward so the motor does not overhang the end.
+            tf_editor._on_anchor_mode_changed("boom_station")
+            assert propulsor["parameters"]["thrust_direction"] == "+z"
+            propulsor["anchor"]["fraction"] = 1.0
+            api.derive_components()
+            pos = propulsor["transform"]["position"]
+            assert pos["x"] == pytest.approx(300.0 - radius, abs=1e-3)
+            assert pos["y"] == pytest.approx(0.0, abs=1e-3)
+            assert pos["z"] == pytest.approx(8.0 + reach, abs=1e-3)
+
+            # Mid boom the motor stays at its station; the offset moves it.
+            propulsor["anchor"]["fraction"] = 0.5
+            propulsor["anchor"]["offset"] = {"x": 0.0, "y": 0.0, "z": 2.0}
+            api.derive_components()
+            pos = propulsor["transform"]["position"]
+            assert pos["x"] == pytest.approx(100.0, abs=1e-3)
+            assert pos["z"] == pytest.approx(10.0 + reach, abs=1e-3)
+
+            # A pusher hangs beneath the boom.
+            propulsor["anchor"]["offset"] = {"x": 0.0, "y": 0.0, "z": 0.0}
+            propulsor["parameters"]["propulsion_mode"] = "pusher"
+            roll, pitch, yaw = orientation_for_thrust("+z", "pusher")
+            propulsor["transform"]["rotation"] = {"roll": roll, "pitch": pitch, "yaw": yaw}
+            api.derive_components()
+            pos = propulsor["transform"]["position"]
+            assert pos["z"] == pytest.approx(-8.0 - reach, abs=1e-3)
         finally:
             tf_editor.deleteLater()
     finally:
