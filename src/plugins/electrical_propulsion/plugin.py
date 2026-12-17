@@ -19,9 +19,16 @@ from plugins.electrical_propulsion.editors.propulsor import (
     propulsor_part_nodes,
 )
 from plugins.electrical_propulsion.models import BatteryModel, PropulsorModel
-from plugins.electrical_propulsion.models.battery import battery_pack
+from plugins.electrical_propulsion.models.battery import (
+    PACK_FORMAT_NONE,
+    battery_geometry,
+    battery_pack,
+)
 from plugins.electrical_propulsion.models.propulsor import (
+    PROPULSION_MODE_PULLER,
+    PROPULSION_MODE_PUSHER,
     PROPULSOR_TYPE,
+    orientation_for_thrust,
     propulsor_mass,
     resolve_propulsor_symmetry,
 )
@@ -37,6 +44,7 @@ from setuav_studio.api import (
 )
 from setuav_studio.model.expression import set_expression
 from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
+from setuav_studio.utilities.envelope import resolve_envelope_definition
 from setuav_studio.utilities.transform import euler_to_matrix, rotate_vector
 
 _ANALYSIS_TOOLBAR_PREFIX = "propulsion.add-"
@@ -305,9 +313,15 @@ def _selected_propulsor(api: StudioAPI, selection: dict[str, Any]) -> dict[str, 
 
 
 def _on_propulsor_anchor_changed(component: dict[str, Any], anchor_id: str | None) -> None:
-    """Point a propulsor forward on the fuselage nose (tractor) or aft on the tail (pusher)."""
+    """Orient a propulsor forward on the fuselage nose (puller) or aft on the tail (pusher)."""
     if anchor_id not in _FUSELAGE_END_ANCHORS:
         return
+    mode = PROPULSION_MODE_PUSHER if anchor_id == "fuselage_tail" else PROPULSION_MODE_PULLER
+    params = component.get("parameters")
+    if isinstance(params, dict):
+        params["thrust_direction"] = "-x"
+        params["propulsion_mode"] = mode
+    roll, pitch, yaw = orientation_for_thrust("-x", mode)
     tf = component.setdefault("transform", {})
     if not isinstance(tf, dict):
         tf = {}
@@ -316,8 +330,9 @@ def _on_propulsor_anchor_changed(component: dict[str, Any], anchor_id: str | Non
     if not isinstance(rot, dict):
         rot = {}
         tf["rotation"] = rot
-    rot["yaw"] = 180.0 if anchor_id == "fuselage_tail" else 0.0
-    set_expression(rot, "yaw", None)
+    for axis, angle in (("roll", roll), ("pitch", pitch), ("yaw", yaw)):
+        rot[axis] = angle
+        set_expression(rot, axis, None)
 
 
 def _anchor_offset_xyz(anchor: Mapping[str, Any]) -> tuple[float, float, float]:
@@ -402,5 +417,27 @@ def _derive_propulsor_mass(
 
 
 def _derive_battery_mass(component: dict[str, Any], _components: Mapping[str, Any]) -> None:
-    """Set the battery's mass to its pack mass."""
-    component["mass"] = battery_pack(component["parameters"]).mass_g
+    """Set the battery's mass to its pack mass and keep its box envelope aligned."""
+    params = component["parameters"]
+    component["mass"] = battery_pack(params).mass_g
+    geom = battery_geometry(params)
+    if geom.pack_format == PACK_FORMAT_NONE:
+        return
+    existing = component.get("envelope")
+    raw_offset = existing.get("offset_mm") if isinstance(existing, Mapping) else None
+    offset: Mapping[str, Any] = raw_offset if isinstance(raw_offset, Mapping) else {}
+    component["envelope"] = resolve_envelope_definition(
+        {
+            "shape": "box",
+            "size_mm": {
+                "x": geom.length_mm,
+                "y": geom.width_mm,
+                "z": geom.height_mm,
+            },
+            "offset_mm": {
+                "x": float(offset.get("x", 0.0)),
+                "y": float(offset.get("y", 0.0)),
+                "z": float(offset.get("z", 0.0)),
+            },
+        }
+    )

@@ -14,6 +14,12 @@ from typing import Any
 
 import numpy as np
 
+from plugins.electrical_propulsion.models.battery import (
+    PACK_FORMAT_CYLINDRICAL,
+    PACK_FORMAT_NONE,
+    PACK_FORMAT_POUCH,
+    battery_geometry,
+)
 from plugins.electrical_propulsion.models.propulsor import (
     MOTOR_TYPE_CLOSED_CAN,
     MOTOR_TYPE_NONE,
@@ -36,6 +42,8 @@ _BLACK: Color = (0.15, 0.15, 0.17, 1.0)
 _COPPER: Color = (0.70, 0.40, 0.20, 1.0)
 _HOLE: Color = (0.05, 0.05, 0.06, 1.0)
 _BLADE: Color = (0.22, 0.23, 0.25, 1.0)
+_LIPO_WRAP: Color = (0.18, 0.18, 0.20, 1.0)
+_LIION_CELL: Color = (0.20, 0.75, 0.30, 1.0)
 
 DEFAULT_PROPELLER_COLOR = "#383B40"
 
@@ -107,10 +115,16 @@ _BLADE_AXIS = 0.35
 _BLADE_ROOT_TWIST = 0.2
 
 
-def propulsor_shapes(parameters: Mapping[str, Any], *, pusher: bool) -> tuple[Shape, ...]:
+def propulsor_shapes(
+    parameters: Mapping[str, Any],
+    *,
+    pusher: bool,
+    clockwise: bool = False,
+) -> tuple[Shape, ...]:
     """The motor and the propeller, each when it is known.
 
     ``pusher`` propellers push toward their motor; the others pull away from it.
+    ``clockwise`` sets spin direction viewed from the shaft tip looking toward the motor.
     """
     shapes: list[Shape] = []
     front = 0.0
@@ -124,12 +138,126 @@ def propulsor_shapes(parameters: Mapping[str, Any], *, pusher: bool) -> tuple[Sh
                 float(parameters["propeller_pitch"]),
                 int(parameters["propeller_blade_count"]),
                 pusher,
+                clockwise,
                 prop_color,
             )
         )
     if motor_type(parameters) != MOTOR_TYPE_NONE:
         shapes.extend(_motor(parameters, front))
     return tuple(shapes)
+
+
+def battery_shapes(
+    parameters: Mapping[str, Any],
+    *,
+    body_color: object = None,
+) -> tuple[Shape, ...]:
+    """3D pack shapes for a battery in its local frame (centered on the origin).
+
+    Matches ``setuav-cad`` pouch (rounded wrap + dual side labels) and cylindrical
+    (S x P cell matrix) geometry without wires or connectors.
+    """
+    geom = battery_geometry(parameters)
+    if geom.pack_format == PACK_FORMAT_NONE:
+        return ()
+    if geom.pack_format == PACK_FORMAT_POUCH:
+        wrap = _resolve_rgba(body_color, _LIPO_WRAP)
+        return tuple(
+            _pouch_battery(
+                geom.length_mm,
+                geom.width_mm,
+                geom.height_mm,
+                geom.corner_radius_mm,
+                wrap,
+            )
+        )
+    if geom.pack_format == PACK_FORMAT_CYLINDRICAL:
+        cell_color = _resolve_rgba(body_color, _LIION_CELL)
+        return tuple(
+            _cylindrical_battery(
+                geom.cell_diameter_mm,
+                geom.cell_height_mm,
+                geom.series,
+                geom.parallel,
+                geom.cell_spacing_mm,
+                cell_color,
+            )
+        )
+    raise ValueError(f"Unknown battery pack format {geom.pack_format!r}")
+
+
+def _rounded_rect_xy(
+    length: float, width: float, radius: float, *, arc_steps: int = 6
+) -> list[tuple[float, float]]:
+    """Counter-clockwise 2D perimeter of a centered ``length x width`` rectangle with corner arcs."""
+    hx, hy = 0.5 * length, 0.5 * width
+    r = min(max(0.0, radius), min(hx, hy) - 0.05)
+    if r <= 1e-4:
+        return [(hx, hy), (-hx, hy), (-hx, -hy), (hx, -hy)]
+    corners = (
+        (hx - r, hy - r, 0.0),
+        (-hx + r, hy - r, 0.5 * math.pi),
+        (-hx + r, -hy + r, math.pi),
+        (hx - r, -hy + r, 1.5 * math.pi),
+    )
+    points: list[tuple[float, float]] = []
+    for cx, cy, start in corners:
+        for step in range(arc_steps + 1):
+            angle = start + 0.5 * math.pi * step / arc_steps
+            points.append((cx + r * math.cos(angle), cy + r * math.sin(angle)))
+    return points
+
+
+def _pouch_battery(
+    length: float,
+    width: float,
+    height: float,
+    corner_radius: float,
+    body_color: Color,
+) -> Iterator[Shape]:
+    """Prismatic LiPo pack with filleted vertical corners."""
+    perimeter = _rounded_rect_xy(length, width, corner_radius)
+    hz = 0.5 * height
+    yield _loft(
+        [
+            tuple((x, y, -hz) for x, y in perimeter),
+            tuple((x, y, hz) for x, y in perimeter),
+        ],
+        body_color,
+    )
+
+
+def _cylindrical_battery(
+    cell_diameter: float,
+    cell_height: float,
+    series: int,
+    parallel: int,
+    cell_spacing: float,
+    cell_color: Color,
+) -> Iterator[Shape]:
+    """Matrix of ``series`` (along X) x ``parallel`` (along Y) cylindrical cells along Z."""
+    step = cell_diameter + cell_spacing
+    total_x = series * step - cell_spacing
+    total_y = parallel * step - cell_spacing
+    start_x = -0.5 * total_x + 0.5 * cell_diameter
+    start_y = -0.5 * total_y + 0.5 * cell_diameter
+    radius = 0.5 * cell_diameter
+    hz = 0.5 * cell_height
+    segments = 24
+    turns = [2.0 * math.pi * i / segments for i in range(segments)]
+    unit_circle = [(radius * math.cos(t), radius * math.sin(t)) for t in turns]
+
+    for s_idx in range(series):
+        cx = start_x + s_idx * step
+        for p_idx in range(parallel):
+            cy = start_y + p_idx * step
+            yield _loft(
+                [
+                    tuple((cx + dx, cy + dy, -hz) for dx, dy in unit_circle),
+                    tuple((cx + dx, cy + dy, hz) for dx, dy in unit_circle),
+                ],
+                cell_color,
+            )
 
 
 # --- propeller ----------------------------------------------------------------------
@@ -145,6 +273,7 @@ def _propeller(
     pitch: float,
     blade_count: int,
     pusher: bool,
+    clockwise: bool = False,
     color: Color = _BLADE,
 ) -> tuple[LoftPrimitive, ...]:
     hub_radius = 0.5 * (8.0 + 0.035 * diameter)
@@ -159,6 +288,7 @@ def _propeller(
                 0.5 * hub_radius,
                 2.0 * math.pi * i / blade_count,
                 pusher,
+                clockwise,
                 color,
             )
             for i in range(blade_count)
@@ -172,14 +302,16 @@ def _blade(
     root: float,
     azimuth: float,
     pusher: bool,
+    clockwise: bool = False,
     color: Color = _BLADE,
 ) -> LoftPrimitive:
     """Airfoil sections from the hub to the tip, each at the angle the pitch gives there."""
     fractions, chords, thicknesses = zip(*_BLADE_PLAN, strict=True)
     airfoil = naca4(_BLADE_AIRFOIL, 10)
     thrust_x = 1.0 if pusher else -1.0
+    spin = 1.0 if clockwise else -1.0
     radial = (math.cos(azimuth), math.sin(azimuth))
-    rotation = (-math.sin(azimuth), math.cos(azimuth))
+    rotation = (-spin * math.sin(azimuth), spin * math.cos(azimuth))
     sections: list[tuple[Point3D, ...]] = []
     for index in range(_BLADE_STATIONS):
         # Stations close up toward the tip, where the outline rounds off.
@@ -449,6 +581,7 @@ def _stadium(half_length: float, half_width: float, angle: float) -> list[tuple[
 __all__ = [
     "DEFAULT_PROPELLER_COLOR",
     "Shape",
+    "battery_shapes",
     "default_motor_colors",
     "propulsor_mounting_offset",
     "propulsor_shapes",

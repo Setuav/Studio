@@ -68,7 +68,22 @@ class PropulsionCreationTests(unittest.TestCase):
         self.assertIs(params["mirror"], False)
         self.assertEqual(params["motor_type"], "none")
         self.assertIs(params["motor_x_mount"], False)
-        chosen = {"symmetry", "mirror", "motor_type", "motor_x_mount"}
+        self.assertEqual(params["thrust_direction"], "-x")
+        self.assertEqual(params["propulsion_mode"], "puller")
+        self.assertEqual(params["rotation_direction"], "ccw")
+        self.assertEqual(params["mirror_rotation"], "counter")
+        self.assertIs(params["show_arrows"], True)
+        chosen = {
+            "symmetry",
+            "mirror",
+            "motor_type",
+            "motor_x_mount",
+            "thrust_direction",
+            "propulsion_mode",
+            "rotation_direction",
+            "mirror_rotation",
+            "show_arrows",
+        }
         self.assertTrue(all(value is None for key, value in params.items() if key not in chosen))
         self.assertEqual(propulsor["mass"], 0.0)
         self.assertIs(self.api.current_selection, propulsor)

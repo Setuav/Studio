@@ -20,6 +20,52 @@ PROPULSOR_SYMMETRY_OPTIONS = (
     ("single", "Single"),
 )
 
+THRUST_DIRECTIONS = ("-x", "+x", "+z", "-z", "+y", "-y")
+THRUST_DIRECTION_OPTIONS = (
+    ("-x", "-X (Forward)"),
+    ("+x", "+X (Aft)"),
+    ("+z", "+Z (Up)"),
+    ("-z", "-Z (Down)"),
+    ("+y", "+Y (Right)"),
+    ("-y", "-Y (Left)"),
+)
+PROPULSION_MODE_PULLER = "puller"
+PROPULSION_MODE_PUSHER = "pusher"
+PROPULSION_MODE_OPTIONS = (
+    (PROPULSION_MODE_PULLER, "Puller"),
+    (PROPULSION_MODE_PUSHER, "Pusher"),
+)
+ROTATION_CCW = "ccw"
+ROTATION_CW = "cw"
+ROTATION_DIRECTION_OPTIONS = (
+    (ROTATION_CCW, "CCW"),
+    (ROTATION_CW, "CW"),
+)
+MIRROR_ROTATION_COUNTER = "counter"
+MIRROR_ROTATION_SAME = "same"
+MIRROR_ROTATION_OPTIONS = (
+    (MIRROR_ROTATION_COUNTER, "Counter-Rotating"),
+    (MIRROR_ROTATION_SAME, "Co-Rotating"),
+)
+
+_THRUST_VECTORS: dict[str, tuple[int, int, int]] = {
+    "-x": (-1, 0, 0),
+    "+x": (1, 0, 0),
+    "+y": (0, 1, 0),
+    "-y": (0, -1, 0),
+    "+z": (0, 0, 1),
+    "-z": (0, 0, -1),
+}
+# Euler (roll, pitch, yaw) in degrees mapping local +X (motor axis) to each unit vector.
+_MOTOR_AXIS_ROTATION: dict[tuple[int, int, int], tuple[float, float, float]] = {
+    (1, 0, 0): (0.0, 0.0, 0.0),
+    (-1, 0, 0): (0.0, 0.0, 180.0),
+    (0, 1, 0): (0.0, 0.0, 90.0),
+    (0, -1, 0): (0.0, 0.0, -90.0),
+    (0, 0, 1): (0.0, -90.0, 0.0),
+    (0, 0, -1): (0.0, 90.0, 0.0),
+}
+
 MOTOR_TYPE_NONE = "none"
 MOTOR_TYPE_CLOSED_CAN = "closed_can"
 MOTOR_TYPE_OPEN_BELL = "open_bell"
@@ -69,6 +115,59 @@ MOTOR_TYPE_DIMENSIONS: dict[str, dict[str, Any]] = {
 def is_propulsor_mirrored(parameters: Mapping[str, Any]) -> bool:
     """Whether the propulsor represents a bilateral pair of motor+propeller units."""
     return bool(parameters.get("mirror", False))
+
+
+def thrust_direction(parameters: Mapping[str, Any]) -> str:
+    """Target thrust axis (``-x``, ``+x``, ``+y``, ``-y``, ``+z``, ``-z``)."""
+    raw = str(parameters.get("thrust_direction") or "-x").lower()
+    return raw if raw in _THRUST_VECTORS else "-x"
+
+
+def propulsion_mode(parameters: Mapping[str, Any]) -> str:
+    """Propulsor configuration: ``puller`` (thrust away from motor) or ``pusher`` (toward motor)."""
+    raw = str(parameters.get("propulsion_mode") or PROPULSION_MODE_PULLER).lower()
+    return (
+        raw if raw in (PROPULSION_MODE_PULLER, PROPULSION_MODE_PUSHER) else PROPULSION_MODE_PULLER
+    )
+
+
+def is_pusher(parameters: Mapping[str, Any]) -> bool:
+    """Whether thrust pushes toward the motor (``pusher``) rather than away (``puller``)."""
+    return propulsion_mode(parameters) == PROPULSION_MODE_PUSHER
+
+
+def rotation_direction(parameters: Mapping[str, Any]) -> str:
+    """Spin direction viewed from the shaft tip toward the motor: ``ccw`` or ``cw``."""
+    raw = str(parameters.get("rotation_direction") or ROTATION_CCW).lower()
+    return raw if raw in (ROTATION_CCW, ROTATION_CW) else ROTATION_CCW
+
+
+def is_clockwise(parameters: Mapping[str, Any]) -> bool:
+    """Whether the propeller spins clockwise when viewed from the shaft tip toward the motor."""
+    return rotation_direction(parameters) == ROTATION_CW
+
+
+def mirror_rotation(parameters: Mapping[str, Any]) -> str:
+    """How the mirrored twin spins: ``counter`` (opposite) or ``same`` (co-rotating)."""
+    raw = str(parameters.get("mirror_rotation") or MIRROR_ROTATION_COUNTER).lower()
+    return (
+        raw if raw in (MIRROR_ROTATION_COUNTER, MIRROR_ROTATION_SAME) else MIRROR_ROTATION_COUNTER
+    )
+
+
+def show_arrows(parameters: Mapping[str, Any]) -> bool:
+    """Whether to draw the 3D spin and thrust direction arrows in the viewport."""
+    raw = parameters.get("show_arrows")
+    return True if raw is None else bool(raw)
+
+
+def orientation_for_thrust(direction: str, mode: str) -> tuple[float, float, float]:
+    """Return ``(roll, pitch, yaw)`` in degrees that orients motor and propeller for
+    ``direction`` and ``mode`` (``puller`` or ``pusher``).
+    """
+    tx, ty, tz = _THRUST_VECTORS[direction]
+    motor_vec = (tx, ty, tz) if mode == PROPULSION_MODE_PUSHER else (-tx, -ty, -tz)
+    return _MOTOR_AXIS_ROTATION[motor_vec]
 
 
 def propulsor_unit_count(parameters: Mapping[str, Any]) -> int:
@@ -360,6 +459,45 @@ class PropulsorModel(Component):
         tooltip="Propeller hub and blade color (#RRGGBB).",
     )
 
+    thrust_direction = ParameterField(
+        key="thrust_direction",
+        label="Thrust Direction",
+        field_type=str,
+        default="-x",
+        options=THRUST_DIRECTION_OPTIONS,
+        tooltip="Target thrust axis in the parent frame (-X is forward, +Z is up).",
+    )
+    propulsion_mode = ParameterField(
+        key="propulsion_mode",
+        label="Configuration",
+        field_type=str,
+        default=PROPULSION_MODE_PULLER,
+        options=PROPULSION_MODE_OPTIONS,
+        tooltip="Puller pulls away from the motor; Pusher pushes toward the motor.",
+    )
+    rotation_direction = ParameterField(
+        key="rotation_direction",
+        label="Rotation",
+        field_type=str,
+        default=ROTATION_CCW,
+        options=ROTATION_DIRECTION_OPTIONS,
+        tooltip="Spin direction viewed from the shaft tip looking toward the motor (top-down for vertical rotors).",
+    )
+    mirror_rotation = ParameterField(
+        key="mirror_rotation",
+        label="Mirror Spin",
+        field_type=str,
+        default=MIRROR_ROTATION_COUNTER,
+        options=MIRROR_ROTATION_OPTIONS,
+        tooltip="Counter-Rotating cancels torque on bilateral pairs; Co-Rotating uses identical propellers.",
+    )
+    show_arrows = ParameterField(
+        key="show_arrows",
+        label="Show Arrows",
+        field_type=bool,
+        default=True,
+        tooltip="Show 3D rotation and thrust direction arrows in the viewport.",
+    )
     symmetry = ParameterField(
         key="symmetry",
         label="Symmetry",

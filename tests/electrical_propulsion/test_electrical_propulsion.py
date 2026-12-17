@@ -524,8 +524,8 @@ class TestElectricalPropulsion(unittest.TestCase):
         battery_comp = next(
             c for c in doc.data["components"] if c.get("type") == "org.setuav.core:battery"
         )
-        self.assertEqual(
-            {f.key for f in BatteryModel.get_fields()}, set(battery_comp["parameters"])
+        self.assertTrue(
+            set(battery_comp["parameters"]).issubset({f.key for f in BatteryModel.get_fields()})
         )
 
         model = BatteryModel(deepcopy(battery_comp))

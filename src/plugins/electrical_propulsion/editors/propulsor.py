@@ -7,6 +7,7 @@ from typing import Any
 
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QHBoxLayout,
     QPushButton,
@@ -19,14 +20,24 @@ from PySide6.QtWidgets import (
 
 from plugins.electrical_propulsion.catalog_dialog import ComponentCatalogDialog
 from plugins.electrical_propulsion.models.propulsor import (
+    MIRROR_ROTATION_OPTIONS,
+    PROPULSION_MODE_OPTIONS,
     PROPULSOR_SYMMETRY_OPTIONS,
+    ROTATION_DIRECTION_OPTIONS,
+    THRUST_DIRECTION_OPTIONS,
     PropulsorModel,
     has_motor,
     has_propeller,
     is_propulsor_mirrored,
+    mirror_rotation,
     motor_geometry_keys,
     motor_type,
     motor_type_parameters,
+    orientation_for_thrust,
+    propulsion_mode,
+    rotation_direction,
+    show_arrows,
+    thrust_direction,
 )
 from plugins.electrical_propulsion.shapes import DEFAULT_PROPELLER_COLOR, default_motor_colors
 from setuav_studio.api import ParameterField, StudioAPI
@@ -238,12 +249,33 @@ class PropulsorEditor(_PropulsorPage):
             "Assembly",
             "propulsion_propulsor",
             [
+                ("thrust_direction", "Thrust Direction"),
+                ("propulsion_mode", "Configuration"),
+                ("rotation_direction", "Rotation"),
                 ("symmetry", "Symmetry"),
+                ("mirror_rotation", "Mirror Spin"),
+                ("show_arrows", "Show Arrows"),
                 ("mass", "Mass [Motor + Propeller]"),
                 ("motor", "Motor"),
                 ("propeller", "Propeller"),
             ],
         )
+        arrows_row = next(
+            r
+            for r in range(self.assembly_table.rowCount())
+            if self._property_key(self.assembly_table, r) == "show_arrows"
+        )
+        arrows_cell = QWidget(self.assembly_table)
+        arrows_layout = QHBoxLayout(arrows_cell)
+        arrows_layout.setContentsMargins(6, 0, 6, 0)
+        self.show_arrows_checkbox = QCheckBox(arrows_cell)
+        self.show_arrows_checkbox.setToolTip(
+            "Show 3D rotation and thrust direction arrows in the viewport"
+        )
+        self.show_arrows_checkbox.toggled.connect(self._on_show_arrows_changed)
+        arrows_layout.addWidget(self.show_arrows_checkbox)
+        arrows_layout.addStretch(1)
+        self.assembly_table.setCellWidget(arrows_row, 1, arrows_cell)
         self._finish()
 
     def _load(self) -> None:
@@ -254,6 +286,27 @@ class PropulsorEditor(_PropulsorPage):
             self._set_property_value(self.general_table, "name", str(component.get("name") or ""))
             self._set_property_value(
                 self.general_table, "type", str(component["type"]), editable=False
+            )
+            self._set_property_combo(
+                self.assembly_table,
+                "thrust_direction",
+                thrust_direction(params),
+                list(THRUST_DIRECTION_OPTIONS),
+                self._on_thrust_direction_changed,
+            )
+            self._set_property_combo(
+                self.assembly_table,
+                "propulsion_mode",
+                propulsion_mode(params),
+                list(PROPULSION_MODE_OPTIONS),
+                self._on_propulsion_mode_changed,
+            )
+            self._set_property_combo(
+                self.assembly_table,
+                "rotation_direction",
+                rotation_direction(params),
+                list(ROTATION_DIRECTION_OPTIONS),
+                self._on_rotation_direction_changed,
             )
             raw_sym = params.get("symmetry")
             sym_val = (
@@ -268,6 +321,22 @@ class PropulsorEditor(_PropulsorPage):
                 list(PROPULSOR_SYMMETRY_OPTIONS),
                 self._on_symmetry_changed,
             )
+            self._set_property_combo(
+                self.assembly_table,
+                "mirror_rotation",
+                mirror_rotation(params),
+                list(MIRROR_ROTATION_OPTIONS),
+                self._on_mirror_rotation_changed,
+            )
+            mirror_row = next(
+                r
+                for r in range(self.assembly_table.rowCount())
+                if self._property_key(self.assembly_table, r) == "mirror_rotation"
+            )
+            mirror_widget = self.assembly_table.cellWidget(mirror_row, 1)
+            if mirror_widget is not None:
+                mirror_widget.setEnabled(is_propulsor_mirrored(params))
+            self.show_arrows_checkbox.setChecked(show_arrows(params))
             self._set_property_spinbox(
                 self.assembly_table,
                 "mass",
@@ -312,6 +381,71 @@ class PropulsorEditor(_PropulsorPage):
             self._component["parameters"]["symmetry"] = symmetry
 
         self._api.edit_component(self._component, "Change propulsor symmetry", apply_edit)
+
+    def _apply_orientation(self, direction: str, mode: str) -> None:
+        roll, pitch, yaw = orientation_for_thrust(direction, mode)
+        tf = self._component.setdefault("transform", {})
+        if not isinstance(tf, dict):
+            tf = {}
+            self._component["transform"] = tf
+        rot = tf.setdefault("rotation", {})
+        if not isinstance(rot, dict):
+            rot = {}
+            tf["rotation"] = rot
+        for axis, angle in (("roll", roll), ("pitch", pitch), ("yaw", yaw)):
+            rot[axis] = angle
+            set_expression(rot, axis, None)
+
+    def _on_thrust_direction_changed(self, direction: str) -> None:
+        if self._loading:
+            return
+
+        def apply_edit() -> None:
+            params = self._component["parameters"]
+            params["thrust_direction"] = direction
+            self._apply_orientation(direction, propulsion_mode(params))
+
+        self._api.edit_component(self._component, f"Set thrust direction '{direction}'", apply_edit)
+
+    def _on_propulsion_mode_changed(self, mode: str) -> None:
+        if self._loading:
+            return
+
+        def apply_edit() -> None:
+            params = self._component["parameters"]
+            params["propulsion_mode"] = mode
+            self._apply_orientation(thrust_direction(params), mode)
+
+        self._api.edit_component(self._component, f"Set propulsor mode '{mode}'", apply_edit)
+
+    def _on_rotation_direction_changed(self, direction: str) -> None:
+        if self._loading:
+            return
+
+        def apply_edit() -> None:
+            self._component["parameters"]["rotation_direction"] = direction
+
+        self._api.edit_component(
+            self._component, f"Set propulsor rotation '{direction}'", apply_edit
+        )
+
+    def _on_mirror_rotation_changed(self, mode: str) -> None:
+        if self._loading:
+            return
+
+        def apply_edit() -> None:
+            self._component["parameters"]["mirror_rotation"] = mode
+
+        self._api.edit_component(self._component, f"Set mirror spin '{mode}'", apply_edit)
+
+    def _on_show_arrows_changed(self, checked: bool) -> None:
+        if self._loading:
+            return
+
+        def apply_edit() -> None:
+            self._component["parameters"]["show_arrows"] = bool(checked)
+
+        self._api.edit_component(self._component, "Toggle propulsor arrows", apply_edit)
 
 
 class PropulsorMotorEditor(_PropulsorPage):

@@ -8,16 +8,28 @@ from typing import Any
 import pytest
 
 from plugins.electrical_propulsion.editors.propulsor import (
+    PropulsorEditor,
     PropulsorMotorEditor,
     PropulsorPropellerEditor,
 )
 from plugins.electrical_propulsion.models.propulsor import (
+    MIRROR_ROTATION_COUNTER,
+    MIRROR_ROTATION_SAME,
+    PROPULSION_MODE_PULLER,
+    PROPULSION_MODE_PUSHER,
     PROPULSOR_TYPE,
+    ROTATION_CCW,
+    ROTATION_CW,
+    THRUST_DIRECTIONS,
     PropulsorModel,
     motor_type_parameters,
+    orientation_for_thrust,
 )
 from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
-from plugins.electrical_propulsion.scene_controller import _propulsor_primitives
+from plugins.electrical_propulsion.scene_controller import (
+    _THRUST_ARROW_COLOR,
+    _propulsor_primitives,
+)
 from plugins.electrical_propulsion.shapes import (
     _STEEL,
     DEFAULT_PROPELLER_COLOR,
@@ -31,7 +43,11 @@ from setuav_studio.api import StudioAPI
 from setuav_studio.model.appearance import hex_to_rgb
 from setuav_studio.project import open_project
 from setuav_studio.ui.editor.transform import TransformEditor
-from setuav_studio.ui.viewport import LoftPrimitive, RingPrimitive, TrianglesPrimitive
+from setuav_studio.ui.viewport import (
+    LoftPrimitive,
+    RingPrimitive,
+    TrianglesPrimitive,
+)
 from setuav_studio.utilities.transform import euler_to_matrix, rotate_vector
 from tests._common import TEST_PROJECT_PATH, get_qapp
 
@@ -360,7 +376,139 @@ def test_propulsor_component_color_only_colors_the_propeller_disk_ring() -> None
 
     primitives = _propulsor_primitives(propulsor, {propulsor["id"]: propulsor})
     rings = [p for p in primitives if isinstance(p, RingPrimitive)]
-    body_shapes = [p for p in primitives if not isinstance(p, RingPrimitive)]
+    # Exclude the propeller disk ring, its 2 spin cones (same ring color), and the 2 thrust arrow primitives.
+    body_shapes = [
+        p
+        for p in primitives
+        if not isinstance(p, RingPrimitive)
+        and p.color != pytest.approx(_THRUST_ARROW_COLOR)
+        and p.color != pytest.approx(ring_rgba)
+    ]
     assert len(rings) == 1
     assert rings[0].color == pytest.approx(ring_rgba)
-    assert all(shape.color != pytest.approx(ring_rgba) for shape in body_shapes)
+    assert len(body_shapes) == len(
+        propulsor_shapes(propulsor["parameters"], pusher=False, clockwise=False)
+    )
+
+
+@pytest.mark.parametrize("direction", THRUST_DIRECTIONS)
+@pytest.mark.parametrize("mode", [PROPULSION_MODE_PULLER, PROPULSION_MODE_PUSHER])
+def test_orientation_for_thrust_matches_all_six_axes(direction: str, mode: str) -> None:
+    expected = {
+        "-x": (-1.0, 0.0, 0.0),
+        "+x": (1.0, 0.0, 0.0),
+        "+y": (0.0, 1.0, 0.0),
+        "-y": (0.0, -1.0, 0.0),
+        "+z": (0.0, 0.0, 1.0),
+        "-z": (0.0, 0.0, -1.0),
+    }[direction]
+    roll, pitch, yaw = orientation_for_thrust(direction, mode)
+    local_thrust = (1.0, 0.0, 0.0) if mode == PROPULSION_MODE_PUSHER else (-1.0, 0.0, 0.0)
+    world_thrust = rotate_vector(local_thrust, euler_to_matrix(roll, pitch, yaw))
+    assert world_thrust == pytest.approx(expected, abs=1e-6)
+
+
+@pytest.mark.parametrize(("clockwise", "expected_sign"), [(False, -1.0), (True, 1.0)])
+def test_blade_leading_edge_follows_cw_ccw_spin(clockwise: bool, expected_sign: float) -> None:
+    parameters = _with_propeller(_motor("none"))
+    _hub, first_blade, *_ = propulsor_shapes(parameters, pusher=False, clockwise=clockwise)
+    assert isinstance(first_blade, LoftPrimitive)
+    section = first_blade.sections[len(first_blade.sections) // 2]
+    trailing, leading = section[0], section[10]
+    # At azimuth=0 (+Y), CW moves toward +Z and CCW moves toward -Z.
+    assert (leading[2] - trailing[2]) * expected_sign > 0.0
+
+
+def test_thrust_and_spin_arrows_and_editor_auto_orientation() -> None:
+    api, propulsor = _propulsor()
+    propulsor = deepcopy(propulsor)
+    propulsor.pop("attach_to", None)
+    propulsor.pop("anchor", None)
+    propulsor["parameters"].update(_with_propeller(_motor("open_bell")))
+    assert api.project is not None
+    api.project.data["components"] = [
+        propulsor if c["id"] == propulsor["id"] else c for c in api.project.data["components"]
+    ]
+
+    editor = PropulsorEditor(api, propulsor)
+    try:
+        # Vertical VTOL puller (+Z Up) auto-orients pitch to +90°, thrust arrow points +Z.
+        editor._on_thrust_direction_changed("+z")
+        editor._on_propulsion_mode_changed(PROPULSION_MODE_PULLER)
+        assert propulsor["transform"]["rotation"]["pitch"] == pytest.approx(90.0)
+        assert propulsor["transform"]["rotation"]["yaw"] == pytest.approx(0.0)
+
+        prims = _propulsor_primitives(propulsor, {propulsor["id"]: propulsor})
+        thrust_cones = [
+            p
+            for p in prims
+            if isinstance(p, TrianglesPrimitive) and p.color == pytest.approx(_THRUST_ARROW_COLOR)
+        ]
+        assert len(thrust_cones) == 1
+        # Side triangle 0 has (base_a, base_b, tip); base cap triangle 1 has (base_center, ...).
+        base_z = thrust_cones[0].triangles[1][0][2]
+        tip_z = thrust_cones[0].triangles[0][2][2]
+        assert tip_z > base_z
+
+        # Flipping to Pusher keeps thrust +Z while flipping pitch to -90°.
+        editor._on_propulsion_mode_changed(PROPULSION_MODE_PUSHER)
+        assert propulsor["transform"]["rotation"]["pitch"] == pytest.approx(-90.0)
+        prims_push = _propulsor_primitives(propulsor, {propulsor["id"]: propulsor})
+        thrust_push = next(
+            p
+            for p in prims_push
+            if isinstance(p, TrianglesPrimitive) and p.color == pytest.approx(_THRUST_ARROW_COLOR)
+        )
+        assert thrust_push.triangles[0][2][2] > thrust_push.triangles[1][0][2]
+
+        # 3D spin cones reflect CW vs CCW and bilateral counter vs co-rotating.
+        editor._on_thrust_direction_changed("-x")
+        editor._on_propulsion_mode_changed(PROPULSION_MODE_PULLER)
+        editor._on_rotation_direction_changed(ROTATION_CW)
+        propulsor["transform"]["position"]["y"] = 250.0
+        propulsor["parameters"]["mirror"] = True
+        propulsor["parameters"]["symmetry"] = "bilateral"
+
+        def _top_cone_dy(mirror_mode: str) -> tuple[float, float]:
+            propulsor["parameters"]["mirror_rotation"] = mirror_mode
+            pr = _propulsor_primitives(propulsor, {propulsor["id"]: propulsor})
+            spin_cones = [
+                p
+                for p in pr
+                if isinstance(p, TrianglesPrimitive)
+                and p.color == pytest.approx((1.0, 1.0, 1.0, 1.0))
+            ]
+            # 2 cones per unit × 2 mirrored units = 4 cones; index 0 and 2 are the top cones.
+            assert len(spin_cones) == 4
+            return (
+                spin_cones[0].triangles[0][2][1] - spin_cones[0].triangles[1][0][1],
+                spin_cones[2].triangles[0][2][1] - spin_cones[2].triangles[1][0][1],
+            )
+
+        dy_primary, dy_counter = _top_cone_dy(MIRROR_ROTATION_COUNTER)
+        assert dy_primary * dy_counter < 0.0
+        dy_primary_same, dy_same = _top_cone_dy(MIRROR_ROTATION_SAME)
+        assert dy_primary_same * dy_same > 0.0
+
+        editor._on_rotation_direction_changed(ROTATION_CCW)
+        assert propulsor["parameters"]["rotation_direction"] == ROTATION_CCW
+        api.undo()
+        assert propulsor["parameters"]["rotation_direction"] == ROTATION_CW
+
+        # Unchecking Show Arrows hides both thrust and spin arrows while keeping ring + shapes.
+        assert editor.show_arrows_checkbox.isChecked()
+        editor.show_arrows_checkbox.setChecked(False)
+        assert propulsor["parameters"]["show_arrows"] is False
+        pr_hidden = _propulsor_primitives(propulsor, {propulsor["id"]: propulsor})
+        assert not any(
+            getattr(p, "color", None) == pytest.approx(_THRUST_ARROW_COLOR) for p in pr_hidden
+        )
+        assert not any(
+            isinstance(p, TrianglesPrimitive) and p.color == pytest.approx((1.0, 1.0, 1.0, 1.0))
+            for p in pr_hidden
+        )
+        assert any(isinstance(p, RingPrimitive) for p in pr_hidden)
+        api.undo()
+        assert propulsor["parameters"]["show_arrows"] is True
+    finally:
+        editor.deleteLater()
