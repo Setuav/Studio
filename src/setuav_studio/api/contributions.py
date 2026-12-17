@@ -85,6 +85,9 @@ class ComponentTypeContribution:
     # Optional callback invoked inside the undo transaction when the user changes
     # a component's attachment anchor mode (receives component and new anchor ID or None).
     on_anchor_changed: Callable[[dict[str, Any], str | None], None] | None = None
+    # Optional callback returning extra anchor fields for this component type when
+    # attached via a given anchor ID (receives anchor dict and anchor ID).
+    anchor_fields: Callable[[Mapping[str, Any], str], tuple["ParameterField", ...]] | None = None
 
 
 @dataclass(frozen=True)
@@ -295,6 +298,8 @@ class AttachmentAnchorContribution:
     resolve: AnchorResolver
     on_field_changed: Callable[[dict[str, Any], str, Any], None] | None = None
     available_when: Callable[[Mapping[str, Any]], bool] | None = None
+    # Optional whitelist of attached component type IDs allowed to use this anchor.
+    component_types: frozenset[str] | tuple[str, ...] | None = None
 
 
 #: Callback that contributes virtual nodes beneath a component.

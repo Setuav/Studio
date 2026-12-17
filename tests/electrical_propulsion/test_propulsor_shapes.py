@@ -305,6 +305,8 @@ def test_fuselage_nose_and_tail_anchors_align_mounting_face_flush() -> None:
 
 
 def test_boom_station_seats_the_motor_on_the_boom() -> None:
+    from PySide6.QtWidgets import QComboBox
+
     get_qapp()
     api = StudioAPI()
     airframe = AirframeDesignPlugin()
@@ -324,7 +326,9 @@ def test_boom_station_seats_the_motor_on_the_boom() -> None:
                 "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
             },
             "parameters": {
-                "geometry": new_boom_geometry(length=400.0, forward_extension=100.0, diameter=16.0)
+                "geometry": new_boom_geometry(
+                    length=400.0, forward_extension=100.0, diameter=16.0, mirror=True
+                )
             },
         }
         project.data["components"].append(boom)
@@ -337,33 +341,66 @@ def test_boom_station_seats_the_motor_on_the_boom() -> None:
 
         tf_editor = TransformEditor(api, propulsor)
         try:
-            # On a boom the thrust points up: a puller stands on top, at the rear
-            # end moved inward so the motor does not overhang the end.
+            # A propulsor attached to a bilateral boom cannot bridge between booms.
+            anchor_combo = tf_editor.reference_table.cellWidget(2, 1)
+            assert isinstance(anchor_combo, QComboBox)
+            anchor_ids = {str(anchor_combo.itemData(i)) for i in range(anchor_combo.count())}
+            assert "boom_station" in anchor_ids
+            assert "between_booms" not in anchor_ids
+
+            # On a boom the thrust points up: a puller stands over the boom with
+            # standard 5 mm clearance, pulled inward by radius + 10 mm at boom ends.
             tf_editor._on_anchor_mode_changed("boom_station")
             assert propulsor["parameters"]["thrust_direction"] == "+z"
             propulsor["anchor"]["fraction"] = 1.0
-            api.derive_components()
+            api.notify_project_content_changed()
+            assert "anchor:end_placement" in tf_editor._reference_row_keys
+            assert "anchor:end_offset" not in tf_editor._reference_row_keys
             pos = propulsor["transform"]["position"]
-            assert pos["x"] == pytest.approx(300.0 - radius, abs=1e-3)
+            assert pos["x"] == pytest.approx(300.0 - radius - 10.0, abs=1e-3)
             assert pos["y"] == pytest.approx(0.0, abs=1e-3)
-            assert pos["z"] == pytest.approx(8.0 + reach, abs=1e-3)
+            assert pos["z"] == pytest.approx(8.0 + 5.0 + reach, abs=1e-3)
 
-            # Mid boom the motor stays at its station; the offset moves it.
+            # Mid boom hides end_placement and stays at its station; offset shifts it.
             propulsor["anchor"]["fraction"] = 0.5
             propulsor["anchor"]["offset"] = {"x": 0.0, "y": 0.0, "z": 2.0}
-            api.derive_components()
+            api.notify_project_content_changed()
+            assert "anchor:end_placement" not in tf_editor._reference_row_keys
             pos = propulsor["transform"]["position"]
             assert pos["x"] == pytest.approx(100.0, abs=1e-3)
-            assert pos["z"] == pytest.approx(10.0 + reach, abs=1e-3)
+            assert pos["z"] == pytest.approx(8.0 + 5.0 + 2.0 + reach, abs=1e-3)
 
-            # A pusher hangs beneath the boom.
+            # A pusher hangs beneath the boom with the same 5 mm clearance.
             propulsor["anchor"]["offset"] = {"x": 0.0, "y": 0.0, "z": 0.0}
             propulsor["parameters"]["propulsion_mode"] = "pusher"
             roll, pitch, yaw = orientation_for_thrust("+z", "pusher")
             propulsor["transform"]["rotation"] = {"roll": roll, "pitch": pitch, "yaw": yaw}
             api.derive_components()
             pos = propulsor["transform"]["position"]
-            assert pos["z"] == pytest.approx(-8.0 - reach, abs=1e-3)
+            assert pos["z"] == pytest.approx(-(8.0 + 5.0) - reach, abs=1e-3)
+
+            # Boom End (Inline) at fraction=1 extends past the rear tip by end_offset
+            # and aligns the motor inline with the boom rather than over/under it.
+            propulsor["parameters"]["propulsion_mode"] = "puller"
+            roll, pitch, yaw = orientation_for_thrust("+z", "puller")
+            propulsor["transform"]["rotation"] = {"roll": roll, "pitch": pitch, "yaw": yaw}
+            propulsor["anchor"]["fraction"] = 1.0
+            propulsor["anchor"]["end_placement"] = "boom_end"
+            propulsor["anchor"]["end_offset"] = 6.0
+            api.notify_project_content_changed()
+            assert "anchor:end_placement" in tf_editor._reference_row_keys
+            assert "anchor:end_offset" in tf_editor._reference_row_keys
+            pos = propulsor["transform"]["position"]
+            assert pos["x"] == pytest.approx(300.0 + radius + 6.0, abs=1e-3)
+            assert pos["z"] == pytest.approx(-8.0 + reach, abs=1e-3)
+
+            # Front boom end (fraction=0) extends forward of x_front = -100 mm.
+            propulsor["anchor"]["fraction"] = 0.0
+            propulsor["anchor"]["end_offset"] = 5.0
+            api.derive_components()
+            pos = propulsor["transform"]["position"]
+            assert pos["x"] == pytest.approx(-100.0 - radius - 5.0, abs=1e-3)
+            assert pos["z"] == pytest.approx(-8.0 + reach, abs=1e-3)
         finally:
             tf_editor.deleteLater()
     finally:

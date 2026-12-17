@@ -787,6 +787,7 @@ def airframe_anchor_contributions() -> tuple[AttachmentAnchorContribution, ...]:
             create_default=new_between_booms_anchor,
             resolve=resolve_between_booms_base,
             available_when=_is_mirrored_target,
+            component_types=frozenset({_LIFTING_SURFACE_TYPE}),
         ),
         AttachmentAnchorContribution(
             id="pod_station",
@@ -816,6 +817,7 @@ def airframe_anchor_contributions() -> tuple[AttachmentAnchorContribution, ...]:
             create_default=new_between_pods_anchor,
             resolve=resolve_between_pods_base,
             available_when=_is_mirrored_target,
+            component_types=frozenset({_LIFTING_SURFACE_TYPE}),
         ),
     )
 

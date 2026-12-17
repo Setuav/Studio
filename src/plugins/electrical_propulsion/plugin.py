@@ -27,6 +27,7 @@ from plugins.electrical_propulsion.models.battery import (
 )
 from plugins.electrical_propulsion.models.propulsor import (
     MOTOR_TYPE_NONE,
+    MOTOR_TYPE_OPEN_BELL,
     PROPULSION_MODE_PULLER,
     PROPULSION_MODE_PUSHER,
     PROPULSOR_TYPE,
@@ -42,6 +43,7 @@ from plugins.geometry.engine.boom_geometry import boom_parameters
 from setuav_studio.api import (
     ComponentTreeNodeContribution,
     ComponentTypeContribution,
+    ParameterField,
     StudioAPI,
     StudioPlugin,
     ToolContribution,
@@ -56,6 +58,14 @@ _ANALYSIS_KEYS = ("throttle-sweep", "airspeed-sweep", "operating-point")
 _TREE_PROVIDER_ID = "org.setuav.studio.electrical_propulsion.propulsor-parts"
 _FUSELAGE_END_ANCHORS = frozenset({"fuselage_nose", "fuselage_tail"})
 _BOOM_STATION_ANCHOR = "boom_station"
+_BOOM_END_PLACEMENT_OPTIONS = (
+    ("on_boom", "Over / Under Boom"),
+    ("boom_end", "Boom End (Inline)"),
+)
+# Standard geometric clearances for boom-mounted propulsors (independent of 3D Print).
+_BOOM_MOUNT_CLEARANCE_MM = 5.0
+_BOOM_END_INSET_MM = 10.0
+_BOOM_END_OFFSET_DEFAULT_MM = 5.0
 # A motor whose axis is closer than 45° to the boom's stands on its end face.
 _AXIAL_COSINE = math.sqrt(0.5)
 _PART_ICONS = {
@@ -103,6 +113,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 derived_mass=True,
                 can_be_attach_target=False,
                 on_anchor_changed=_on_propulsor_anchor_changed,
+                anchor_fields=_propulsor_anchor_fields,
             ),
             ComponentTypeContribution(
                 id=BATTERY_TYPE,
@@ -391,17 +402,64 @@ def _align_fuselage_end_mount(
     _seat_mounting_face(component, anchor, base)
 
 
+def _boom_station_fraction(anchor: Mapping[str, Any]) -> float:
+    raw = anchor.get("fraction", 1.0)
+    try:
+        val = float(1.0 if raw is None else raw)
+    except (TypeError, ValueError):
+        val = 1.0
+    return max(0.0, min(1.0, val))
+
+
+def _propulsor_anchor_fields(
+    anchor: Mapping[str, Any],
+    anchor_id: str,
+) -> tuple[ParameterField, ...]:
+    """Return boom-end placement fields when a propulsor sits at a boom end (0 or 1)."""
+    if anchor_id != _BOOM_STATION_ANCHOR:
+        return ()
+    frac = _boom_station_fraction(anchor)
+    if 1e-6 < frac < 1.0 - 1e-6:
+        return ()
+    fields: list[ParameterField] = [
+        ParameterField(
+            key="end_placement",
+            label="End Placement",
+            field_type=str,
+            default="on_boom",
+            options=_BOOM_END_PLACEMENT_OPTIONS,
+        )
+    ]
+    if str(anchor.get("end_placement") or "on_boom") == "boom_end":
+        fields.append(
+            ParameterField(
+                key="end_offset",
+                label="End Offset",
+                unit="mm",
+                quantity="length",
+                default=_BOOM_END_OFFSET_DEFAULT_MM,
+                min_value=0.0,
+                max_value=500.0,
+                step=1.0,
+                decimals=1,
+            )
+        )
+    return tuple(fields)
+
+
 def _align_boom_mount(
     api: StudioAPI,
     component: dict[str, Any],
     components: Mapping[str, Any],
 ) -> None:
-    """Seat a boom-station propulsor's motor mounting face on the boom.
+    """Seat a boom-station propulsor's motor mounting face relative to the boom.
 
-    A motor across the boom stands on its surface, on the side its mounting face
-    looks to: on top for an upward puller, beneath for an upward pusher. Near an
-    end it moves inward until its body no longer overhangs the end. A motor along
-    the boom stands on the station itself, the boom's end face at either end.
+    - Over/under boom (default): a motor across the boom stands on the side its
+      mounting face looks to with standard mount clearance, pulled inward near
+      boom ends so its body and mounting hardware stay on the boom.
+    - Boom end (inline, when fraction is 0 or 1 and ``end_placement == 'boom_end'``):
+      the motor extends past the boom tip by ``end_offset`` and sits inline with
+      the boom centerline rather than perched above/below it.
     """
     anchor = component.get("anchor")
     if not isinstance(anchor, Mapping) or anchor.get("type") != _BOOM_STATION_ANCHOR:
@@ -417,34 +475,74 @@ def _align_boom_mount(
     if base is None:
         return
 
-    ax, ay, az = _motor_axis(component)
-    if abs(ax) >= _AXIAL_COSINE:
-        _seat_mounting_face(component, anchor, base)
-        return
-
     boom = boom_parameters(target["parameters"]["geometry"])
     x_front, x_rear = -boom.forward_extension, boom.aft_length
-    params = component["parameters"]
-    radius = (
-        0.5 * float(params["motor_body_diameter"]) if motor_type(params) != MOTOR_TYPE_NONE else 0.0
-    )
-    if x_rear - x_front <= 2.0 * radius:
-        x = 0.5 * (x_front + x_rear)
-    else:
-        x = min(max(base[0], x_front + radius), x_rear - radius)
+    frac = _boom_station_fraction(anchor)
+    at_front = frac <= 1e-6
+    at_rear = frac >= 1.0 - 1e-6
+    inline_end = (at_front or at_rear) and str(
+        anchor.get("end_placement") or "on_boom"
+    ) == "boom_end"
+    raw_end_offset = anchor.get("end_offset", _BOOM_END_OFFSET_DEFAULT_MM)
+    try:
+        end_offset = max(
+            0.0, float(_BOOM_END_OFFSET_DEFAULT_MM if raw_end_offset is None else raw_end_offset)
+        )
+    except (TypeError, ValueError):
+        end_offset = _BOOM_END_OFFSET_DEFAULT_MM
 
-    # Half width and height of the boom's section at x.
-    if boom.construction == "tube":
-        half_y = half_z = 0.5 * boom.diameter
-    else:
-        t = (x - x_front) / (x_rear - x_front)
+    ax, ay, az = _motor_axis(component)
+    if abs(ax) >= _AXIAL_COSINE:
+        if inline_end:
+            x_axial = (x_front - end_offset) if at_front else (x_rear + end_offset)
+            _seat_mounting_face(component, anchor, (x_axial, 0.0, 0.0))
+        else:
+            _seat_mounting_face(component, anchor, base)
+        return
+
+    params = component["parameters"]
+    kind = motor_type(params)
+    has_motor_geom = kind != MOTOR_TYPE_NONE
+    radius = 0.5 * float(params["motor_body_diameter"]) if has_motor_geom else 0.0
+
+    def _boom_half_yz(x_val: float) -> tuple[float, float]:
+        if boom.construction == "tube":
+            return 0.5 * boom.diameter, 0.5 * boom.diameter
+        span_x = x_rear - x_front
+        t = max(0.0, min(1.0, (x_val - x_front) / span_x)) if span_x > 1e-9 else 0.0
         diameter = boom.root_diameter + t * (boom.tip_diameter - boom.root_diameter)
-        half_y, half_z = 0.5 * diameter, 0.5 * diameter * boom.aspect_ratio
-    # The face looks along the axis into the boom, so it lies against the axis.
+        return 0.5 * diameter, 0.5 * diameter * boom.aspect_ratio
+
     across = math.hypot(ay, az)
     uy, uz = ay / across, az / across
+
+    if inline_end:
+        x = (x_front - radius - end_offset) if at_front else (x_rear + radius + end_offset)
+        half_y, half_z = _boom_half_yz(x_front if at_front else x_rear)
+        reach = math.hypot(half_y * uy, half_z * uz)
+        if has_motor_geom:
+            body_h = float(params["motor_body_length"]) + (
+                float(params["motor_base_height"]) if kind == MOTOR_TYPE_OPEN_BELL else 0.0
+            )
+            inline_reach = min(reach, 0.5 * body_h)
+        else:
+            inline_reach = 0.0
+        _seat_mounting_face(component, anchor, (x, uy * inline_reach, uz * inline_reach))
+        return
+
+    inset = (radius + _BOOM_END_INSET_MM) if has_motor_geom else 0.0
+    if x_rear - x_front <= 2.0 * inset:
+        x = 0.5 * (x_front + x_rear)
+    else:
+        x = min(max(base[0], x_front + inset), x_rear - inset)
+
+    half_y, half_z = _boom_half_yz(x)
     reach = math.hypot(half_y * uy, half_z * uz)
-    _seat_mounting_face(component, anchor, (x, -uy * reach, -uz * reach))
+    clearance = _BOOM_MOUNT_CLEARANCE_MM if has_motor_geom else 0.0
+    # The face looks along the axis into the boom, so it lies against the axis.
+    _seat_mounting_face(
+        component, anchor, (x, -uy * (reach + clearance), -uz * (reach + clearance))
+    )
 
 
 def _motor_axis(component: Mapping[str, Any]) -> tuple[float, float, float]:
