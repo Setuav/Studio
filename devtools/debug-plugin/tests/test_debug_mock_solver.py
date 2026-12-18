@@ -148,6 +148,7 @@ class TestDebugMockSolver(unittest.TestCase):
             name="Async Mock Analysis",
             parameters={"duration": 0.05, "rows": 30, "columns": 4},
         )
+        self.api.add_solver_config(config)
         solver = MockGeneratorSolver(config)
 
         completed_results = []

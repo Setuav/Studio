@@ -178,7 +178,11 @@ def test_solver_runner_executes_and_adds_result_to_project() -> None:
 
     runner = SolverRunner(studio_api)
     config = SolverConfig(solver_id="org.test:aero", name="Async Run")
+    project.add_solver_config(config)
     solver = SuccessSolver(config)
+    # A configuration the project does not have: its result reaches the
+    # callback but is not kept in the project.
+    ad_hoc = SolverConfig(solver_id="org.test:aero", name="Script Run")
 
     completed_results: list[SolverResult] = []
 
@@ -187,19 +191,20 @@ def test_solver_runner_executes_and_adds_result_to_project() -> None:
         solver,
         on_complete=completed_results.append,
     )
+    _ = runner.run_solver(SuccessSolver(ad_hoc), on_complete=completed_results.append)
 
     # Wait for the task to finish on Qt thread pool
     assert studio_api.tasks.wait_for_done(5)
     get_qapp().processEvents()
 
-    # Result was passed to callback
-    assert len(completed_results) == 1
-    res = completed_results[0]
+    # Results were passed to the callback
+    assert len(completed_results) == 2
+    res = next(r for r in completed_results if r.config.config_id == config.config_id)
     assert res.status == SolverStatus.COMPLETED
     assert res.summary["lift"].value == 120.0
 
-    # Result was automatically added to current project
-    assert res.id in project.solver_results
+    # The analysis's result was added to the current project, the other not
+    assert list(project.solver_results) == [res.id]
 
 
 def test_solver_runner_reports_failure_through_on_error() -> None:

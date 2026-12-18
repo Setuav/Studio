@@ -113,6 +113,22 @@ class ProjectDocument:
         self.data["solver_results"][result.id] = result.to_dict()
         self.modified = True
 
+    def drop_results_without_analysis(self) -> list[str]:
+        """Remove the results whose analysis the project no longer has; return their ids.
+
+        A result belongs to its analysis: it does not outlive it, however the
+        analysis went, by a removal, an undo or an older project file.
+        """
+        analyses = self.solver_configs
+        orphans = [
+            result_id
+            for result_id, result in self.solver_results.items()
+            if result.config.config_id not in analyses
+        ]
+        for result_id in orphans:
+            self.remove_solver_result(result_id)
+        return orphans
+
     def results_of_config(self, config_id: str) -> list[SolverResult]:
         """The results of the analysis configuration ``config_id``, oldest first."""
         return [r for r in self.solver_results.values() if r.config.config_id == config_id]

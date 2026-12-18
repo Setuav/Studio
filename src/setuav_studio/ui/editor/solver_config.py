@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
@@ -47,10 +46,8 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         self._api = api
         if isinstance(config_item, dict):
             self._config_id = str(config_item["config_id"])
-            self._result_id: str | None = config_item.get("result_id")
         else:
             self._config_id = config_item.config_id
-            self._result_id = None
 
         self._loading = False
         self._cached_result: SolverResult | None = None
@@ -199,22 +196,16 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             live = self._api.project.get_solver_config(self._config_id)
             if live is not None:
                 return SolverConfig.from_dict(live.to_dict())
-        if self._result_id:
-            res = self._api.get_solver_result(self._result_id)
-            if res is not None:
-                return SolverConfig.from_dict(res.config.to_dict())
         return None
 
     def _load_data(self) -> None:
         config = self._get_config()
         if config is None:
             return
-        is_live = self._has_live_config()
-
         self._loading = True
         try:
             # 1. General Details
-            self._set_property_value(self.general_table, "name", config.name, editable=is_live)
+            self._set_property_value(self.general_table, "name", config.name, editable=True)
             self._set_property_value(
                 self.general_table, "solver_id", self._solver_label(config), editable=False
             )
@@ -222,11 +213,8 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             # 2. Analysis Parameters
             fields = self._parameter_fields(config)
             if fields:
-                bound_fields = (
-                    fields if is_live else [dataclasses.replace(f, readonly=True) for f in fields]
-                )
                 field_groups: dict[str, list[ParameterField]] = {}
-                for f in bound_fields:
+                for f in fields:
                     field_groups.setdefault(f.group, []).append(f)
                 layout = [(g, [f.key for f in fs]) for g, fs in field_groups.items()]
                 if layout != self._parameter_layout:

@@ -91,6 +91,7 @@ class StudioAPI:
         self._component_types: dict[str, ComponentTypeContribution] = {}
         self._component_models: dict[str, Any] = {}
         self._component_tree_providers: dict[str, ComponentTreeProvider] = {}
+        self._result_providers: dict[str, Callable[[str], SolverResult | None]] = {}
         self._component_menu_providers: dict[str, ComponentMenuProvider] = {}
         self._component_derivers: dict[str, ComponentDeriver] = {}
         self._project_derivers: dict[str, ProjectDeriver] = {}
@@ -742,14 +743,51 @@ class StudioAPI:
         return self._project.solver_results
 
     def get_solver_result(self, result_id: str) -> SolverResult | None:
-        """Retrieve a solver result by ID from the current project."""
+        """Retrieve a solver result by ID: one of the project's analyses, else
+        one a registered result provider gives."""
         if self._project is None:
             return None
-        return self._project.get_solver_result(result_id)
+        result = self._project.get_solver_result(result_id)
+        if result is not None:
+            return result
+        for provider in list(self._result_providers.values()):
+            provided = provider(result_id)
+            if provided is not None:
+                return provided
+        return None
+
+    def register_result_provider(
+        self, provider_id: str, provider: Callable[[str], SolverResult | None]
+    ) -> None:
+        """Register a provider of results that are not an analysis's.
+
+        The project keeps only its analyses' results, and a result goes with
+        its analysis. A plugin that shows other tables and summaries in
+        Studio's result views, a bill of materials for example, keeps them in
+        its own extension data and gives them as a ``SolverResult`` here:
+        ``provider(result_id)`` returns the result with that id, or None.
+        """
+        if provider_id in self._result_providers:
+            raise ValueError(f"A result provider is already registered for: {provider_id}")
+        self._result_providers[provider_id] = provider
+        self._track_entry(
+            self._result_providers, provider_id, provider, self.unregister_result_provider
+        )
+
+    def unregister_result_provider(self, provider_id: str) -> None:
+        """Unregister a result provider by ID."""
+        self._result_providers.pop(provider_id, None)
 
     def add_solver_result(self, result: SolverResult) -> None:
-        """Add or update a solver result in the current project."""
-        if self._project is None:
+        """Add or update a result of one of the current project's analyses.
+
+        A result of an analysis the project does not have, from a script that
+        ran a configuration of its own for example, is not kept.
+        """
+        if (
+            self._project is None
+            or self._project.get_solver_config(result.config.config_id) is None
+        ):
             return
         self._project.add_solver_result(result)
         self._dirty_outside_undo = True
@@ -871,6 +909,9 @@ class StudioAPI:
     def _notify_project_content_changed(self) -> None:
         if self._project is None:
             return
+        if self._project.drop_results_without_analysis():
+            self._dirty_outside_undo = True
+            self._sync_modified_state()
 
         if not self._is_recomputing_expressions:
             self._is_recomputing_expressions = True

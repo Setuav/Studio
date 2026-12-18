@@ -75,10 +75,11 @@ class _StudioHost:
         api._project = project
         api._plugin_problems.clear()
         upgraded = api._upgrade_project_data(project.data)
+        dropped = project.drop_results_without_analysis()
         # Opening evaluated the formulas without the plugins' component models;
         # run the convergent evaluate + derive pipeline with plugins active.
         api.recompute_project_expressions()
-        api._dirty_outside_undo = upgraded
+        api._dirty_outside_undo = upgraded or bool(dropped)
         api._undo_stack.clear()
         api._undo_stack.set_clean()
         api._sync_modified_state(force_notify=True)

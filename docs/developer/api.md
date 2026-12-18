@@ -26,11 +26,17 @@ is deactivated; see [Cleanup](index.md#cleanup).
 |---|---|---|
 | Components | `register_component_type`, `register_component_model`, `register_component_deriver` | `ComponentTypeContribution`, `ComponentDeriver` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
-| Analyses | `register_solver`, `add_solver_config`, `run_solver`, `get_solver_results` | `AbstractSolver`, `SolverConfig` |
+| Analyses | `register_solver`, `add_solver_config`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
 | Appearance | `component_color`, `set_component_color` | — |
 | Events | `subscribe`, `publish`, `on_project_changed`, `on_selection_changed`, `set_selection` | `StudioEvents` |
 | Feedback | `show_status`, `report_progress`, `tasks.submit` | — |
+
+The project keeps only its analyses' results, and a result goes with its
+analysis: removing it, undoing its creation or opening a file that lacks it.
+A plugin that shows other tables in Studio's result views, a bill of
+materials for example, keeps them in its own `extensions` data and gives
+them with `register_result_provider`.
 
 ## StudioUI
 
