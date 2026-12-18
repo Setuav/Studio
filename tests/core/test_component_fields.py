@@ -1,0 +1,121 @@
+"""A component's parameter fields: one way to read and write them, whatever the type."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from setuav_studio.api import ComponentTypeContribution, ParameterField, StudioAPI
+from setuav_studio.model.component import Component
+from setuav_studio.project import ProjectDocument
+
+
+class _Sensor(Component):
+    COMPONENT_TYPE = "org.test:sensor"
+
+    range_m = ParameterField(label="Range", unit="m", min_value=1.0, max_value=500.0, default=50.0)
+    mode = ParameterField(label="Mode", field_type=str, options=("scan", "track"), default="scan")
+    gain = ParameterField(label="Gain", path="electronics.gain", default=1.0)
+
+
+def _wing_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+    """Span and area: one drives, the other is computed, as the component says."""
+    drivers = component.get("parameters", {}).get("planform", {}).get("drivers", ["span"])
+    return tuple(
+        ParameterField(
+            key=key, label=key.title(), path=f"planform.{key}", readonly=key not in drivers
+        )
+        for key in ("span", "area")
+    )
+
+
+def _studio(*components: dict[str, Any]) -> StudioAPI:
+    api = StudioAPI()
+    api.register_component_type(
+        ComponentTypeContribution("org.test:sensor", "Sensor", model=_Sensor)
+    )
+    api.register_component_type(
+        ComponentTypeContribution("org.test:wing", "Wing", fields=_wing_fields)
+    )
+    api._host.set_project(
+        ProjectDocument(Path("fields.json"), "json", {"components": list(components)})
+    )
+    return api
+
+
+def test_a_models_fields_are_read_and_written_with_undo() -> None:
+    sensor: dict[str, Any] = {"id": "s", "type": "org.test:sensor", "parameters": {}}
+    api = _studio(sensor)
+
+    assert [f.key for f in api.component_fields(sensor)] == ["range_m", "mode", "gain"]
+    assert api.get_field(sensor, "range_m") == 50.0, "the default before it is set"
+    api.set_field(sensor, "range_m", 120)
+    api.set_field(sensor, "gain", 2.5)
+
+    assert sensor["parameters"] == {"range_m": 120.0, "electronics": {"gain": 2.5}}
+    assert _Sensor(sensor).gain == 2.5, "the model reads the same place"
+    api.undo()
+    api.undo()
+    assert api.get_field(sensor, "range_m") == 50.0
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    [
+        ("range_m", 900, "at most 500"),
+        ("range_m", "far", "takes a number"),
+        ("mode", "sleep", "takes one of"),
+    ],
+)
+def test_a_value_the_field_does_not_take_is_refused(key: str, value: Any, message: str) -> None:
+    sensor: dict[str, Any] = {"id": "s", "type": "org.test:sensor", "parameters": {}}
+    api = _studio(sensor)
+
+    with pytest.raises(ValueError, match=message):
+        api.set_field(sensor, key, value)
+    assert sensor["parameters"] == {}
+
+
+def test_a_types_fields_follow_the_component_and_computed_ones_are_refused() -> None:
+    wing: dict[str, Any] = {"id": "w", "type": "org.test:wing", "parameters": {}}
+    api = _studio(wing)
+
+    api.set_field(wing, "span", 1200.0)
+    with pytest.raises(ValueError, match="Area is not set directly"):
+        api.set_field(wing, "area", 30.0)
+
+    wing["parameters"]["planform"]["drivers"] = ["area"]
+    api.set_field(wing, "area", 30.0)
+    assert wing["parameters"]["planform"] == {"span": 1200.0, "area": 30.0, "drivers": ["area"]}
+
+
+def test_a_formula_is_stored_and_evaluated_with_the_others() -> None:
+    sensor: dict[str, Any] = {
+        "id": "s",
+        "name": "Sensor",
+        "type": "org.test:sensor",
+        "parameters": {},
+    }
+    api = _studio(sensor)
+
+    api.set_field(sensor, "gain", formula="= 2 * 3")
+
+    assert api.get_field(sensor, "gain") == 6.0
+    assert sensor["parameters"]["electronics"]["_expressions"] == {"gain": "= 2 * 3"}
+    api.set_field(sensor, "gain", 1.5)
+    assert (
+        "_expressions" not in sensor["parameters"]["electronics"]
+        or not sensor["parameters"]["electronics"]["_expressions"]
+    )
+
+
+def test_an_unknown_field_is_named() -> None:
+    sensor: dict[str, Any] = {"id": "s", "name": "Front", "type": "org.test:sensor"}
+    api = _studio(sensor)
+
+    with pytest.raises(KeyError, match="Front has no field 'zoom'"):
+        api.set_field(sensor, "zoom", 2)
+    assert api.component_fields({"id": "x", "type": "org.test:unknown"}) == ()

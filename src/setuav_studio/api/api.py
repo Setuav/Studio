@@ -19,11 +19,13 @@ from .contributions import (
     ComponentTreeNodeContribution,
     ComponentTreeProvider,
     ComponentTypeContribution,
+    ParameterField,
     ProjectDeriver,
     ProjectTreeNodeContribution,
     ProjectTreeProvider,
     ProjectUpgrader,
     SceneContribution,
+    TableParameterField,
 )
 from .events import StudioEvents
 from .problem import Problem
@@ -1090,6 +1092,66 @@ class StudioAPI:
         if contrib.derive is not None and self._component_derivers.get(type_id) == contrib.derive:
             del self._component_derivers[type_id]
 
+    def component_fields(self, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+        """The parameter fields of ``component`` as they are now: its type's
+        ``fields``, else its model's; none for a type without either."""
+        contribution = self._component_types.get(str(component.get("type", "")))
+        if contribution is not None and contribution.fields is not None:
+            return contribution.fields(component)
+        from setuav_studio.model.component import Component
+
+        model = self._component_models.get(str(component.get("type", "")))
+        if isinstance(model, type) and issubclass(model, Component):
+            return model.get_fields()
+        return ()
+
+    def get_field(self, component: Mapping[str, Any], key: str) -> Any:
+        """The value of the parameter field ``key`` of ``component``.
+
+        @throws KeyError The component has no such field.
+        """
+        parameters = component.get("parameters")
+        return self._field(component, key).read(parameters if isinstance(parameters, dict) else {})
+
+    def set_field(
+        self,
+        component: dict[str, Any],
+        key: str,
+        value: Any = None,
+        *,
+        formula: str | None = None,
+    ) -> None:
+        """Set the parameter field ``key`` of ``component`` to ``value``, or to the
+        ``formula`` it is evaluated from, as one undoable edit.
+
+        A formula is stored as the field's expression, and Studio evaluates it with
+        the others; a value clears the expression.
+
+        @throws KeyError The component has no such field.
+        @throws ValueError The field is read-only now, or the value is not one it takes.
+        """
+        field = self._field(component, key)
+        if field.readonly:
+            raise ValueError(f"{field.label} is not set directly: it is computed or read-only")
+        if formula is None:
+            value = _checked_field_value(field, value)
+        elif not field.allow_formula:
+            raise ValueError(f"{field.label} does not take a formula")
+        from setuav_studio.model.expression import set_expression
+
+        def change() -> None:
+            parameters = component.setdefault("parameters", {})
+            node = field.write(parameters, field.read(parameters) if formula else value)
+            set_expression(node, field.location[-1], formula)
+
+        self.edit_component(component, f"Set {field.label}", change)
+
+    def _field(self, component: Mapping[str, Any], key: str) -> ParameterField:
+        for field in self.component_fields(component):
+            if field.key == key:
+                return field
+        raise KeyError(f"{component.get('name') or component.get('id')} has no field {key!r}")
+
     def get_component_type(self, type_id: str) -> ComponentTypeContribution | None:
         """Retrieve a registered component type contribution by ID."""
         return self._component_types.get(type_id)
@@ -1472,3 +1534,29 @@ def _anchor_offset_xyz(anchor: dict[str, Any]) -> tuple[float, float, float]:
 
 
 __all__ = ["StudioAPI"]
+
+
+def _checked_field_value(field: ParameterField, value: Any) -> Any:
+    """``value`` as the field stores it.
+
+    @throws ValueError It is not of the field's type, outside its limits, or not
+        one of its options.
+    """
+    if field.optional and value is None:
+        return None
+    if field.field_type in (float, int) and not isinstance(field, TableParameterField):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{field.label} takes a number, not {value!r}")
+        number = field.field_type(value)
+        if field.min_value is not None and number < field.min_value:
+            raise ValueError(f"{field.label} is at least {field.min_value:g}, not {number:g}")
+        if field.max_value is not None and number > field.max_value:
+            raise ValueError(f"{field.label} is at most {field.max_value:g}, not {number:g}")
+        return number
+    if field.field_type is bool and not isinstance(value, bool):
+        raise ValueError(f"{field.label} takes true or false, not {value!r}")
+    if field.options:
+        allowed = [option[0] if isinstance(option, tuple) else option for option in field.options]
+        if value not in allowed:
+            raise ValueError(f"{field.label} takes one of {allowed}, not {value!r}")
+    return value

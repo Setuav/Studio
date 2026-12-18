@@ -91,6 +91,10 @@ class ComponentTypeContribution:
     # Optional callback returning extra anchor fields for this component type when
     # attached via a given anchor ID (receives anchor dict and anchor ID).
     anchor_fields: Callable[[Mapping[str, Any], str], tuple["ParameterField", ...]] | None = None
+    # Optional callback returning the parameter fields of one component of this type,
+    # as they are now: some may be read-only for this component, such as values its
+    # deriver computes from others. Without it the fields are the model's.
+    fields: Callable[[Mapping[str, Any]], tuple["ParameterField", ...]] | None = None
 
 
 @dataclass(frozen=True)
@@ -118,6 +122,32 @@ class ParameterField:
     optional: bool = False
     # The titled group an editor shows the field under; "" for none.
     group: str = ""
+    # Where the value is within the component's parameters, as dotted keys such as
+    # "geometry.planform.span"; "" for ``parameters[key]``.
+    path: str = ""
+
+    @property
+    def location(self) -> tuple[str, ...]:
+        """The keys leading to the value within the component's parameters."""
+        return tuple(self.path.split(".")) if self.path else (self.key,)
+
+    def read(self, parameters: Mapping[str, Any]) -> Any:
+        """The value in ``parameters``, or the default when it is not there."""
+        node: Any = parameters
+        for step in self.location:
+            if not isinstance(node, Mapping) or step not in node:
+                return self.default
+            node = node[step]
+        return node
+
+    def write(self, parameters: dict[str, Any], value: Any) -> dict[str, Any]:
+        """Put ``value`` in ``parameters``, creating the dictionaries on the way; return
+        the dictionary that holds it."""
+        node = parameters
+        for step in self.location[:-1]:
+            node = node.setdefault(step, {})
+        node[self.location[-1]] = value
+        return node
 
     def __set_name__(self, owner: type, name: str) -> None:
         if not self.key:
@@ -130,13 +160,13 @@ class ParameterField:
             return self
         params = getattr(instance, "parameters", None)
         if isinstance(params, dict):
-            return params.get(self.key, self.default)
+            return self.read(params)
         return self.default
 
     def __set__(self, instance: Any, value: Any) -> None:
         params = getattr(instance, "parameters", None)
         if isinstance(params, dict):
-            params[self.key] = value
+            self.write(params, value)
 
 
 @dataclass(frozen=True)

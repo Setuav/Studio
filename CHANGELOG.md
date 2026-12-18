@@ -58,6 +58,11 @@ These affect plugins; projects open as before.
   the next start and reported, and a disabled plugin is not loaded.
 - `setuav_studio.plugin.module_command` runs a plugin's module in a process
   of its own, in the packaged Studio too.
+- A component's parameters are read and written the same way for every
+  type: `api.component_fields`, `get_field` and `set_field`. A
+  `ParameterField` can point into nested parameters with `path`, and a
+  component type can give each component's fields, read-only where derived,
+  with `ComponentTypeContribution.fields`.
 - `api.register_scene_provider` gives the 3D Viewer a layer that Studio
   fills from the project and keeps up to date; it needs no Qt.
 - `api.register_result_provider` lets a plugin show tables that are no

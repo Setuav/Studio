@@ -16,13 +16,22 @@ time.
 
 ## StudioAPI
 
+A component's parameters are read and written through its fields, the same
+for every component type: `component_fields(component)` lists them,
+`get_field` reads one, and `set_field` writes a value or a formula as one
+undoable edit. A field's `path` says where its value is within the
+component's parameters (`"geometry.planform.span"`); a type's `fields`
+callback gives the fields of one component as they are now, read-only where
+its deriver computes the value. `set_field` refuses a read-only field and a
+value outside the field's type, limits or options.
+
 What a plugin registers while its `activate` runs is removed by Studio when the
 plugin is deactivated, so there are no `unregister_*` methods; see
 [Cleanup](index.md#cleanup).
 
 | Area | `StudioAPI` members | Descriptor |
 |---|---|---|
-| Components | `register_component_type` (its `model`, `icon` and `derive` included) | `ComponentTypeContribution`, `ComponentDeriver` |
+| Components | `register_component_type` (its `model`, `icon`, `derive` and `fields` included), `component_fields`, `get_field`, `set_field` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
 | Analyses | `register_solver`, `add_solver_config`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
