@@ -600,7 +600,7 @@ def test_a_project_records_the_installed_plugins_it_uses() -> None:
     ] + [{"id": "org.test.elsewhere", "version": ">=2.0", "package": "elsewhere"}]
     data["plugins"] = plugins
     assert manager.check_project_requirements(data) == ["Missing plugin: org.test.elsewhere"]
-    assert manager.missing_project_plugins(data) == [plugins[-1]]
+    assert manager.missing_project_plugins(data) == ["elsewhere>=2.0"]
 
 
 def test_saving_a_project_writes_the_plugins_it_needs(tmp_path: Path) -> None:
@@ -628,3 +628,38 @@ def test_a_project_needing_a_newer_plugin_reports_it() -> None:
     )
 
     assert issues == ["Incompatible plugin: org.test.old 1.4.0 (requires >=2.0)"]
+
+
+def test_only_a_plain_package_name_is_offered_for_installation() -> None:
+    manager = PluginManager(StudioAPI())
+    entries = [
+        {"id": "a", "package": "evil @ https://attacker.example/evil.whl"},
+        {"id": "b", "package": "/home/someone/plugin"},
+        {"id": "c", "package": ""},
+        {"id": "d", "package": "acme", "version": "; rm -rf"},
+        {"id": "e", "package": ["acme"]},
+        {"id": "f", "package": "acme-tools", "version": ">=1.2"},
+        {"id": "g", "package": "acme.other"},
+        {"id": "h", "version": ">=1.0"},
+    ]
+
+    assert manager.missing_project_plugins({"plugins": entries}) == [
+        "acme-tools>=1.2",
+        "acme.other",
+    ]
+
+
+def test_a_plugin_from_a_development_folder_records_no_package() -> None:
+    from setuav_studio.plugin import PluginInfo, PluginSource
+    from setuav_studio.plugin.sources import Candidate
+
+    manager = PluginManager(StudioAPI())
+    plugin = DummyMockPlugin("org.test.dev")
+    manager._activate_candidates(
+        [Candidate(plugin.id, plugin, PluginInfo(PluginSource.DEVELOPMENT, "dev-tools", "0.2.0"))],
+        [],
+    )
+
+    assert manager.project_plugins({"extensions": {"org.test.dev": {"x": 1}}}) == [
+        {"id": "org.test.dev", "version": ">=0.2.0"}
+    ]

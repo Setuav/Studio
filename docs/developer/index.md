@@ -97,9 +97,14 @@ analysis of a solver it registered, or data under its `id` in the project's or
 a component's `extensions`; keep a plugin's project data there, under its
 `id`. Built-in plugins are not listed.
 
+Only plugins installed in Studio's plugin environment record their
+`package`; one loaded from a development folder may not be published.
+
 A missing or older plugin is reported as a project issue, and the project
-still opens. When the plugin is not installed at all, Studio offers to install
-its package.
+still opens. When the plugin is not installed at all and its entry names a
+package, Studio offers to install `package` with `version`. It offers only a
+plain package name, never a URL or a path, since a project file may come from
+anyone.
 
 A plugin can also declare `provides = {"com.acme.uav-tools": "1.2.0"}`; the
 key is a capability another plugin can list in `requires`, or a project in

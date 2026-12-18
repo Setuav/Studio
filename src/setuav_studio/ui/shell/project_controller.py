@@ -166,24 +166,20 @@ class ProjectController:
         manager = actions.plugin_manager
         if manager is None:
             return
-        packages = list(
-            dict.fromkeys(
-                entry["package"] for entry in manager.missing_project_plugins(project.data)
-            )
-        )
-        if not packages:
+        requirements = manager.missing_project_plugins(project.data)
+        if not requirements:
             return
         install = MessageDialog.StandardButton.Yes
         answer = MessageDialog.question(
             self._window,
             "Install Plugins",
-            f"{project.name} uses plugins that are not installed: {', '.join(packages)}."
+            f"{project.name} uses plugins that are not installed: {', '.join(requirements)}."
             " Install them?",
             default_button=install,
             button_labels={install: "Install"},
         )
         if answer == install:
-            actions.install_plugins(*packages)
+            actions.install_plugins(*requirements)
 
     def save_project(self) -> bool:
         if self.project is None:

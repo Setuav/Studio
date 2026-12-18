@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.utils import canonicalize_name
 
 from setuav_studio.settings import app_data_dir, load_settings, save_settings
@@ -261,6 +263,8 @@ class PluginManager:
         in the project's or a component's ``extensions``. Studio's built-in
         plugins are not listed, and entries of plugins that are not active are
         kept, since Studio cannot tell whether the project still uses them.
+        Only installed plugins name their package: one loaded from a
+        development folder or Studio's own environment may not be published.
         """
         used = self._plugins_used_by(data)
         entries: list[dict[str, str]] = []
@@ -271,7 +275,7 @@ class PluginManager:
             entry = {"id": plugin_id}
             if info.version:
                 entry["version"] = f">={info.version}"
-            if info.distribution:
+            if info.distribution and info.source is PluginSource.INSTALLED:
                 entry["package"] = info.distribution
             entries.append(entry)
         previous = data.get("plugins")
@@ -280,18 +284,27 @@ class PluginManager:
                 entries.append(entry)
         return entries
 
-    def missing_project_plugins(self, data: dict[str, Any]) -> list[dict[str, str]]:
-        """The entries of ``data``'s ``plugins`` list that name a package to install
-        for a plugin Studio has not found at all."""
-        requirements = data.get("plugins")
-        return [
-            entry
-            for entry in (requirements if isinstance(requirements, list) else ())
-            if isinstance(entry, dict)
-            and isinstance(entry.get("package"), str)
-            and entry.get("id") not in self._providers
-            and entry.get("id") not in self._info
-        ]
+    def missing_project_plugins(self, data: dict[str, Any]) -> list[str]:
+        """What to install for the plugins in ``data``'s ``plugins`` list that
+        Studio has not found at all, as ``package>=version`` requirements.
+
+        A project file may come from anyone, so an entry is offered only when
+        its ``package`` is a plain package name and its ``version`` a version
+        specifier: never a URL or a path.
+        """
+        entries = data.get("plugins")
+        requirements: list[str] = []
+        for entry in entries if isinstance(entries, list) else ():
+            if (
+                not isinstance(entry, dict)
+                or entry.get("id") in self._providers
+                or entry.get("id") in self._info
+            ):
+                continue
+            requirement = _package_requirement(entry.get("package"), entry.get("version"))
+            if requirement is not None and requirement not in requirements:
+                requirements.append(requirement)
+        return requirements
 
     def _active_version(self, plugin_id: str) -> str | None:
         """An active plugin's version, "" when it is unknown; None when it is not active."""
@@ -513,6 +526,25 @@ class PluginManager:
 def _activation_marker() -> Path:
     """The file naming the plugin being activated, while one is."""
     return app_data_dir() / "plugin-activating"
+
+
+_PACKAGE_NAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
+
+
+def _package_requirement(package: object, version: object) -> str | None:
+    """``package`` with ``version``, if one is a plain package name and the other,
+    when given, a version specifier; None otherwise."""
+    if not isinstance(package, str) or not _PACKAGE_NAME.match(package):
+        return None
+    if version is None or version == "":
+        return package
+    if not isinstance(version, str):
+        return None
+    try:
+        specifier = SpecifierSet(version)
+    except InvalidSpecifier:
+        return None
+    return f"{package}{specifier}"
 
 
 __all__ = ["PluginManager"]

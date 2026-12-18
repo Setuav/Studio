@@ -52,8 +52,8 @@ class MainTests(unittest.TestCase):
         ):
             self.assertTrue(window.project_controller.activate_project(project))
 
-        self.assertIn("acme-tools", question.call_args.args[2])
-        install.assert_called_once_with("acme-tools")
+        self.assertIn("acme-tools>=1.0", question.call_args.args[2])
+        install.assert_called_once_with("acme-tools>=1.0")
 
     def test_accepts_optional_project_path(self) -> None:
         arguments = _parse_arguments(["example/project.json"])
