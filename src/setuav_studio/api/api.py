@@ -1198,8 +1198,10 @@ class StudioAPI:
         """Set the parameter field ``key`` of ``component``, or of a record, to ``value``,
         or to the ``formula`` it is evaluated from, as one undoable edit.
 
-        A formula is stored as the field's expression, and Studio evaluates it with
-        the others; a value clears the expression.
+        A formula names components by their formula symbols, as the editors show
+        them; it is stored with their ids, as the editors store it, so it holds
+        when a component is renamed. Studio evaluates it with the others; a value
+        clears the expression.
 
         @throws KeyError The component has no such field.
         @throws ValueError The field is read-only now, or the value is not one it takes.
@@ -1213,6 +1215,10 @@ class StudioAPI:
             raise ValueError(f"{field.label} does not take a formula")
         elif not formula.strip():
             raise ValueError(f"{field.label} formula cannot be empty")
+        elif self._project is not None:
+            from setuav_studio.model.symbol import build_component_symbol_map
+
+            formula = build_component_symbol_map(self._project.data).to_storage(formula)
         from setuav_studio.model.expression import set_expression
 
         def apply_to(target: dict[str, Any]) -> None:
@@ -1234,6 +1240,25 @@ class StudioAPI:
             self.edit_project(f"Set {field.label}", change_record)
         else:
             self.edit_component(component, f"Set {field.label}", lambda: apply_to(component))
+
+    def field_formula(self, component: Mapping[str, Any], key: str) -> str | None:
+        """The formula of the field ``key`` of ``component``, or of a record, as the
+        editors show it, with formula symbols; None when it holds a value.
+
+        @throws KeyError The component has no such field.
+        """
+        from setuav_studio.model.expression import get_expression
+        from setuav_studio.model.symbol import build_component_symbol_map
+
+        field = self._field(component, key)
+        parameters = component.get("parameters")
+        node: Any = parameters if isinstance(parameters, dict) else {}
+        for step in field.location[:-1]:
+            node = node.get(step) if isinstance(node, dict) else None
+        formula = get_expression(node, field.location[-1]) if isinstance(node, dict) else None
+        if formula is None or self._project is None:
+            return formula
+        return build_component_symbol_map(self._project.data).to_display(formula)
 
     def _is_record(self, item: Mapping[str, Any]) -> bool:
         return str(item.get("type", "")) in self._record_types

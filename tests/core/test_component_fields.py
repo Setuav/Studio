@@ -281,3 +281,30 @@ def test_a_field_checks_a_value_by_its_type() -> None:
     with pytest.raises(ValueError, match="takes a list"):
         ParameterField(key="l", label="Items", field_type=list, default=[]).check("a")
     assert ParameterField(key="o", field_type=str, optional=True, default="").check(None) is None
+
+
+def test_a_formula_is_stored_with_ids_and_shown_with_formula_symbols() -> None:
+    wing: dict[str, Any] = {
+        "id": "wing-1",
+        "name": "Main Wing",
+        "type": "org.test:sensor",
+        "parameters": {"range_m": 100.0},
+    }
+    sensor: dict[str, Any] = {
+        "id": "s",
+        "name": "Sensor",
+        "type": "org.test:sensor",
+        "parameters": {},
+    }
+    api = _studio(wing, sensor)
+
+    api.set_field(sensor, "gain", formula="= main_wing.range_m / 50")
+
+    assert sensor["parameters"]["electronics"]["_expressions"] == {"gain": "= wing_1.range_m / 50"}
+    assert api.get_field(sensor, "gain") == 2.0
+    assert api.field_formula(sensor, "gain") == "= main_wing.range_m / 50"
+    assert api.project is not None
+    project = api.project
+    api.edit_project("Rename", lambda: project.data["components"][0].update(name="Front Wing"))
+    assert api.field_formula(sensor, "gain") == "= front_wing.range_m / 50", "it follows the name"
+    assert api.field_formula(sensor, "range_m") is None
