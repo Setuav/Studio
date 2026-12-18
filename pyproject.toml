@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "setuav-studio"
-version = "0.3.1"
+version = "0.4.0.dev0"
 description = "Plugin-based UAV design and analysis studio"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
