@@ -17,7 +17,7 @@ from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument
 
 _HINGE = RecordTypeContribution(
-    id="org.test:hinge",
+    id="org.test.tools:hinge",
     name="Hinge",
     fields=(
         ParameterField(
@@ -34,7 +34,7 @@ _HINGE = RecordTypeContribution(
     targets=("org.test:wing",),
 )
 _TOLERANCES = RecordTypeContribution(
-    id="org.test:tolerances",
+    id="org.test.tools:tolerances",
     name="Tolerances",
     fields=(ParameterField(key="clearance", label="Clearance", unit="mm", default=0.2),),
     project_wide=True,
@@ -67,46 +67,46 @@ def _studio() -> tuple[StudioAPI, PluginManager]:
 def test_a_record_is_added_about_a_component_and_written_through_its_fields() -> None:
     api, _manager = _studio()
 
-    hinge = api.add_record("org.test:hinge", "wing", parameters={"pin_diameter": 3.0})
+    hinge = api.add_record("org.test.tools:hinge", "wing", parameters={"pin_diameter": 3.0})
     api.set_field(hinge, "pin_diameter", 4.0)
 
     assert hinge == {
         "id": "hinge",
-        "type": "org.test:hinge",
+        "type": "org.test.tools:hinge",
         "target": "wing",
         "parameters": {"pin_diameter": 4.0},
     }
     assert api.records(target="wing") == [hinge]
-    assert api.add_record("org.test:hinge", "tail")["id"] == "hinge-2"
+    assert api.add_record("org.test.tools:hinge", "tail")["id"] == "hinge-2"
     with pytest.raises(ValueError, match=r"at least 0\.5"):
         api.set_field(hinge, "pin_diameter", 0.1)
     api.undo()
     api.undo()
     (restored,) = api.records()
     assert api.get_field(restored, "pin_diameter") == 3.0
-    assert api.add_record("org.test:hinge", "tail", id="tail-hinge")["id"] == "tail-hinge"
+    assert api.add_record("org.test.tools:hinge", "tail", id="tail-hinge")["id"] == "tail-hinge"
 
 
 def test_a_record_goes_only_where_its_type_allows() -> None:
     api, _manager = _studio()
 
     with pytest.raises(ValueError, match="cannot be on a body"):
-        api.add_record("org.test:hinge", "body")
+        api.add_record("org.test.tools:hinge", "body")
     with pytest.raises(ValueError, match="needs a component"):
-        api.add_record("org.test:hinge")
+        api.add_record("org.test.tools:hinge")
     with pytest.raises(ValueError, match="about the project"):
-        api.add_record("org.test:tolerances", "wing")
-    api.add_record("org.test:tolerances")
+        api.add_record("org.test.tools:tolerances", "wing")
+    api.add_record("org.test.tools:tolerances")
     with pytest.raises(ValueError, match="already has a Tolerances"):
-        api.add_record("org.test:tolerances")
+        api.add_record("org.test.tools:tolerances")
     with pytest.raises(ValueError, match="Unknown record type"):
-        api.add_record("org.test:nothing", "wing")
+        api.add_record("org.test.tools:nothing", "wing")
 
 
 def test_formulas_name_a_record_by_its_id_and_fill_its_fields() -> None:
     api, _manager = _studio()
-    tolerances = api.add_record("org.test:tolerances", parameters={"clearance": 0.3})
-    hinge = api.add_record("org.test:hinge", "wing")
+    tolerances = api.add_record("org.test.tools:tolerances", parameters={"clearance": 0.3})
+    hinge = api.add_record("org.test.tools:hinge", "wing")
 
     api.set_field(hinge, "pin_diameter", formula="= tolerances.clearance * 10")
 
@@ -117,8 +117,8 @@ def test_formulas_name_a_record_by_its_id_and_fill_its_fields() -> None:
 
 def test_a_record_goes_with_its_component_and_a_broken_reference_is_reported() -> None:
     api, _manager = _studio()
-    api.add_record("org.test:hinge", "wing", parameters={"partner": "tail"})
-    api.add_record("org.test:hinge", "tail")
+    api.add_record("org.test.tools:hinge", "wing", parameters={"partner": "tail"})
+    api.add_record("org.test.tools:hinge", "tail")
 
     api.delete_components(["tail"], "Delete tail")
 
@@ -133,7 +133,7 @@ def test_a_record_goes_with_its_component_and_a_broken_reference_is_reported() -
 
 def test_records_mark_their_plugin_as_needed_and_stay_without_it() -> None:
     api, manager = _studio()
-    hinge = api.add_record("org.test:hinge", "wing")
+    hinge = api.add_record("org.test.tools:hinge", "wing")
     assert api.project is not None
 
     assert manager._plugins_used_by(api.project.data) == {"org.test.tools"}
@@ -147,7 +147,7 @@ def test_records_mark_their_plugin_as_needed_and_stay_without_it() -> None:
 
 def test_a_record_is_removed_with_undo() -> None:
     api, _manager = _studio()
-    record: dict[str, Any] = api.add_record("org.test:hinge", "wing")
+    record: dict[str, Any] = api.add_record("org.test.tools:hinge", "wing")
 
     api.remove_record(record["id"])
     assert api.records() == []
@@ -155,3 +155,22 @@ def test_a_record_is_removed_with_undo() -> None:
     assert api.records() == [record]
     with pytest.raises(KeyError):
         api.remove_record("nothing")
+
+
+def test_a_plugins_record_types_are_named_after_it_and_show_it_needed_while_off() -> None:
+    api, manager = _studio()
+    api.add_record("org.test.tools:hinge", "wing")
+    manager.deactivate("org.test.tools")
+
+    class _Stray:
+        id = "org.test.stray"
+
+        def activate(self, api: StudioAPI) -> None:
+            api.register_record_type(RecordTypeContribution("org.other:thing", "Thing"))
+
+    with pytest.raises(ValueError, match=r"must be named org\.test\.stray:<name>"):
+        manager.activate(_Stray())
+    from setuav_studio.plugin.manager import _extension_ids
+
+    assert api.project is not None
+    assert "org.test.tools" in _extension_ids(api.project.data)

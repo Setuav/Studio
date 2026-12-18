@@ -667,13 +667,18 @@ class PluginManager:
 
 
 def _extension_ids(data: dict[str, Any]) -> set[str]:
-    """The ids under which project ``data`` or its components hold extension data."""
+    """The plugin ids under which project ``data`` holds data: its and its components'
+    extensions, and its records, whose types are named ``<plugin id>:<name>``."""
     ids: set[str] = set()
     holders = [data, *(c for c in data.get("components") or () if isinstance(c, dict))]
     for holder in holders:
         extensions = holder.get("extensions")
         if isinstance(extensions, dict):
             ids.update(str(key) for key, value in extensions.items() if value)
+    for record in data.get("records") or ():
+        record_type = str(record.get("type", "")) if isinstance(record, dict) else ""
+        if ":" in record_type:
+            ids.add(record_type.rsplit(":", 1)[0])
     return ids
 
 

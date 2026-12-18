@@ -492,7 +492,8 @@ class RecordTypeContribution:
     registers the type shows and draws its records.
 
     @ingroup contributions
-    @param id Fully-qualified record type id, e.g. ``com.acme.tools:hinge``.
+    @param id ``<plugin id>:<name>``, e.g. ``com.acme.tools:hinge``: a project's
+        records tell which plugin they need by it.
     @param name Human-readable name, also the base of new records' ids.
     @param fields The parameter fields of its records, or a function giving those
         of one record as it is now.

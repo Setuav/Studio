@@ -1518,7 +1518,16 @@ class StudioAPI:
         self.edit_project(description, change)
 
     def register_record_type(self, contribution: RecordTypeContribution) -> None:
-        """Register a type of record; see :class:`RecordTypeContribution`."""
+        """Register a type of record; see :class:`RecordTypeContribution`.
+
+        A plugin names its record types after itself, ``<plugin id>:<name>``, so a
+        project's records tell which plugin they need even while it is not active.
+        """
+        owner = self._registering_for
+        if owner is not None and not contribution.id.startswith(f"{owner}:"):
+            raise ValueError(
+                f"Record type {contribution.id!r} of plugin {owner} must be named {owner}:<name>"
+            )
         if contribution.id in self._record_types:
             raise ValueError(f"A record type is already registered for: {contribution.id}")
         self._record_types[contribution.id] = contribution
