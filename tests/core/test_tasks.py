@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import unittest
+from typing import Any
 
 from PySide6.QtCore import QCoreApplication
 
@@ -332,3 +333,104 @@ def test_what_a_finished_task_held_is_freed_on_the_dispatcher_thread() -> None:
     while queued:
         queued.pop(0)()  # type: ignore[operator]
     assert freed_on == [threading.get_ident()]
+
+
+class _Queued:
+    """A dispatcher that keeps the calls until :meth:`settle` runs them here."""
+
+    def __init__(self, api: StudioAPI) -> None:
+        self.api = api
+        self.calls: list[Any] = []
+        api.tasks.set_dispatcher(self.calls.append)
+
+    def settle(self) -> None:
+        for _ in range(50):
+            self.api.tasks.wait_for_done(5)
+            while self.calls:
+                self.calls.pop(0)()
+            if not self.api.tasks.active_tasks:
+                return
+
+
+def _chain_studio() -> tuple[StudioAPI, list[str], _Queued]:
+    get_qapp()
+    api = StudioAPI()
+    return api, [], _Queued(api)
+
+
+def test_a_task_runs_after_the_one_it_waits_for() -> None:
+    import threading
+
+    api, ran, queue = _chain_studio()
+    gate = threading.Event()
+    first = api.tasks.submit("first", lambda _t: (gate.wait(5), ran.append("first")))
+    second = api.tasks.submit("second", lambda _t: ran.append("second"), after=first)
+
+    assert second.status == TaskStatus.PENDING
+    gate.set()
+    queue.settle()
+
+    assert ran == ["first", "second"]
+    assert second.status == TaskStatus.SUCCESS
+
+
+def test_what_waits_for_a_failed_task_is_skipped_and_for_a_cancelled_one_cancelled() -> None:
+    api, ran, queue = _chain_studio()
+    called: list[str] = []
+
+    def fail(_token: object) -> None:
+        raise RuntimeError("no engine")
+
+    failed = api.tasks.submit("build", fail)
+    split = api.tasks.submit(
+        "split",
+        lambda _t: ran.append("split"),
+        after=failed,
+        on_cancelled=lambda: called.append("split"),
+    )
+    slice_ = api.tasks.submit("slice", lambda _t: ran.append("slice"), after=split)
+    queue.settle()
+
+    assert (failed.status, split.status, slice_.status) == (
+        TaskStatus.ERROR,
+        TaskStatus.SKIPPED,
+        TaskStatus.SKIPPED,
+    )
+    assert ran == [] and called == ["split"]
+
+    import threading
+
+    gate = threading.Event()
+    build = api.tasks.submit("build", lambda t: gate.wait(5) or t.check_cancelled())
+    after = api.tasks.submit("split", lambda _t: ran.append("split"), after=build)
+    api.tasks.cancel(build.id)
+    gate.set()
+    queue.settle()
+    assert (build.status, after.status) == (TaskStatus.CANCELLED, TaskStatus.CANCELLED)
+
+    done = api.tasks.submit("done", lambda _t: None)
+    queue.settle()
+    waiting = api.tasks.submit("waits", lambda _t: ran.append("ran"), after=done)
+    queue.settle()
+    assert waiting.status == TaskStatus.SUCCESS and ran == ["ran"], "after an ended task it runs"
+
+
+def test_a_waiting_task_is_cancelled_alone_with_what_waits_for_it() -> None:
+    import threading
+
+    api, ran, queue = _chain_studio()
+    gate = threading.Event()
+    build = api.tasks.submit("build", lambda _t: gate.wait(5))
+    split = api.tasks.submit("split", lambda _t: ran.append("split"), after=build)
+    slice_ = api.tasks.submit("slice", lambda _t: ran.append("slice"), after=split)
+
+    api.tasks.cancel(split.id)
+    gate.set()
+    queue.settle()
+
+    assert (build.status, split.status, slice_.status) == (
+        TaskStatus.SUCCESS,
+        TaskStatus.CANCELLED,
+        TaskStatus.CANCELLED,
+    )
+    assert ran == []

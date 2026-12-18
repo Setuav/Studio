@@ -43,6 +43,7 @@ _PROGRESS_COLUMN_WIDTH = 200
 _STATUSES = {
     "success": ("Succeeded", "success"),
     "cancelled": ("Cancelled", "warning"),
+    "skipped": ("Skipped", "warning"),
 }
 
 

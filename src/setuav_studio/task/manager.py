@@ -57,6 +57,9 @@ class _TaskCancellationToken(CancellationToken):
 
 Dispatcher = Callable[[Callable[[], None]], None]
 
+# The statuses of a task that has ended.
+_ENDED = (TaskStatus.SUCCESS, TaskStatus.CANCELLED, TaskStatus.ERROR, TaskStatus.SKIPPED)
+
 
 def _call_now(call: Callable[[], None]) -> None:
     call()
@@ -219,6 +222,8 @@ class TaskManager:
         self._tokens: dict[str, _TaskCancellationToken] = {}
         self._callbacks: dict[str, dict[str, Any]] = {}
         self._history_order: list[str] = []
+        # The tasks waiting for each task to end, with how to start each.
+        self._waiting: dict[str, list[tuple[str, Callable[[], None]]]] = {}
         self._lock = threading.Lock()
 
     @property
@@ -275,11 +280,7 @@ class TaskManager:
     def clear_history(self) -> None:
         """Remove completed, cancelled, and errored tasks from storage."""
         with self._lock:
-            removable_ids = [
-                tid
-                for tid, h in self._handles.items()
-                if h.status in (TaskStatus.SUCCESS, TaskStatus.CANCELLED, TaskStatus.ERROR)
-            ]
+            removable_ids = [tid for tid, h in self._handles.items() if h.status in _ENDED]
             for tid in removable_ids:
                 self._handles.pop(tid, None)
                 self._tokens.pop(tid, None)
@@ -297,8 +298,15 @@ class TaskManager:
         on_error: Callable[[Exception], None] | None = None,
         on_progress: Callable[[TaskProgress], None] | None = None,
         on_cancelled: Callable[[], None] | None = None,
+        after: TaskHandleImpl[Any] | None = None,
     ) -> TaskHandleImpl[T]:
-        """Submit a background callable to the centralized thread pool."""
+        """Submit a background callable to the centralized thread pool.
+
+        With ``after`` it waits, pending, until that task ends: it runs when that
+        one succeeded, is cancelled when that one was, and is skipped, never
+        running, when that one failed or was skipped. ``on_cancelled`` is called
+        for a skipped task too.
+        """
         task_id = str(uuid.uuid4())[:8]
         token = _TaskCancellationToken(task_id, self)
         handle = TaskHandleImpl[T](task_id, name, self, token, priority)
@@ -314,7 +322,20 @@ class TaskManager:
             }
             self._history_order.append(task_id)
 
-        self._pool.start(lambda: self._run(task_id, name, target, token), priority.value)
+        def start() -> None:
+            self._pool.start(lambda: self._run(task_id, name, target, token), priority.value)
+
+        with self._lock:
+            waits = after is not None and after.status not in _ENDED
+            if after is not None and waits:
+                self._waiting.setdefault(after.id, []).append((task_id, start))
+        if after is None or after.status == TaskStatus.SUCCESS:
+            start()
+        elif not waits:
+            ended = (
+                TaskStatus.CANCELLED if after.status == TaskStatus.CANCELLED else TaskStatus.SKIPPED
+            )
+            self._dispatch(lambda: self._end_unstarted(task_id, ended))
         self.tasks_count_changed.emit(len(self.active_tasks))
         return handle
 
@@ -348,16 +369,59 @@ class TaskManager:
             self._dispatch(lambda: self._on_task_finished(task_id, result))
 
     def cancel(self, task_id: str) -> bool:
-        """Request cancellation for a task by ID."""
+        """Request cancellation for a task by ID; one waiting for another ends at once."""
         with self._lock:
             token = self._tokens.get(task_id)
             handle = self._handles.get(task_id)
             if token is None or handle is None:
                 return False
-            if handle.status in (TaskStatus.SUCCESS, TaskStatus.CANCELLED, TaskStatus.ERROR):
+            if handle.status in _ENDED:
                 return False
             token.cancel()
-            return True
+            waiting = any(
+                waiter_id == task_id
+                for waiters in self._waiting.values()
+                for waiter_id, _start in waiters
+            )
+        if waiting:
+            self._dispatch(lambda: self._end_unstarted(task_id, TaskStatus.CANCELLED))
+        return True
+
+    def _end_unstarted(self, task_id: str, status: TaskStatus) -> None:
+        """End a task that never started: cancelled or skipped."""
+        with self._lock:
+            for waiters in self._waiting.values():
+                waiters[:] = [(tid, start) for tid, start in waiters if tid != task_id]
+        if status == TaskStatus.CANCELLED:
+            self._on_task_cancelled(task_id)
+            return
+        handle = self._handles.get(task_id)
+        if handle is not None and handle.status not in _ENDED:
+            handle._status = TaskStatus.SKIPPED
+            handle._completed_at = time.time()
+            self.task_cancelled.emit(task_id)
+            self._publish_event(
+                StudioEvents.TASK_CANCELLED,
+                {"task_id": task_id, "name": handle.name, "skipped": True},
+            )
+            self.tasks_count_changed.emit(len(self.active_tasks))
+            cb = self._callbacks.get(task_id, {}).get("cancelled")
+            if cb is not None:
+                cb()
+        self._release_waiting(task_id, TaskStatus.SKIPPED)
+        self._cleanup_task(task_id)
+
+    def _release_waiting(self, task_id: str, status: TaskStatus) -> None:
+        """Start, cancel or skip the tasks waiting for ``task_id``, which ended with ``status``."""
+        with self._lock:
+            waiters = self._waiting.pop(task_id, [])
+        for waiter_id, start in waiters:
+            if status == TaskStatus.SUCCESS:
+                start()
+            elif status == TaskStatus.CANCELLED:
+                self._end_unstarted(waiter_id, TaskStatus.CANCELLED)
+            else:
+                self._end_unstarted(waiter_id, TaskStatus.SKIPPED)
 
     def cancel_all(self) -> None:
         """Cancel all pending and running tasks."""
@@ -424,11 +488,7 @@ class TaskManager:
         result: Any,
     ) -> None:
         handle = self._handles.get(task_id)
-        if handle is not None and handle.status not in (
-            TaskStatus.SUCCESS,
-            TaskStatus.CANCELLED,
-            TaskStatus.ERROR,
-        ):
+        if handle is not None and handle.status not in _ENDED:
             if handle.is_cancelled:
                 self._on_task_cancelled(task_id)
                 return
@@ -444,6 +504,7 @@ class TaskManager:
             cb = self._callbacks.get(task_id, {}).get("finished")
             if cb is not None:
                 cb(result)
+            self._release_waiting(task_id, TaskStatus.SUCCESS)
         self._cleanup_task(task_id)
 
     def _on_task_error(
@@ -452,11 +513,7 @@ class TaskManager:
         exc: Exception,
     ) -> None:
         handle = self._handles.get(task_id)
-        if handle is not None and handle.status not in (
-            TaskStatus.SUCCESS,
-            TaskStatus.CANCELLED,
-            TaskStatus.ERROR,
-        ):
+        if handle is not None and handle.status not in _ENDED:
             if handle.is_cancelled:
                 self._on_task_cancelled(task_id)
                 return
@@ -472,6 +529,7 @@ class TaskManager:
             cb = self._callbacks.get(task_id, {}).get("error")
             if cb is not None:
                 cb(exc)
+            self._release_waiting(task_id, TaskStatus.ERROR)
         self._cleanup_task(task_id)
 
     def _on_task_cancelled(
@@ -479,11 +537,7 @@ class TaskManager:
         task_id: str,
     ) -> None:
         handle = self._handles.get(task_id)
-        if handle is not None and handle.status not in (
-            TaskStatus.SUCCESS,
-            TaskStatus.CANCELLED,
-            TaskStatus.ERROR,
-        ):
+        if handle is not None and handle.status not in _ENDED:
             handle._status = TaskStatus.CANCELLED
             handle._completed_at = time.time()
             self.task_cancelled.emit(task_id)
@@ -495,6 +549,7 @@ class TaskManager:
             cb = self._callbacks.get(task_id, {}).get("cancelled")
             if cb is not None:
                 cb()
+            self._release_waiting(task_id, TaskStatus.CANCELLED)
         self._cleanup_task(task_id)
 
     def _cleanup_task(self, task_id: str) -> None:

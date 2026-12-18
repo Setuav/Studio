@@ -63,6 +63,9 @@ These affect plugins; projects open as before.
   `ParameterField` can point into nested parameters with `path`, and a
   component type can give each component's fields, read-only where derived,
   with `ComponentTypeContribution.fields`.
+- A background task can wait for another: `api.tasks.submit(..., after=task)`
+  runs it when that one succeeded, cancels it with it, and skips it when it
+  failed.
 - Records: a plugin's data about a component or the project, with fields,
   formula names, undo and references to components; `register_record_type`,
   `add_record`, `remove_record` and `records`.

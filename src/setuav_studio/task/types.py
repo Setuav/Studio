@@ -19,6 +19,8 @@ class TaskStatus(StrEnum):
     SUCCESS = "success"
     CANCELLED = "cancelled"
     ERROR = "error"
+    # Never ran: the task it waited for failed.
+    SKIPPED = "skipped"
 
 
 class TaskPriority(IntEnum):
