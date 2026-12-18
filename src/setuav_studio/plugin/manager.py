@@ -171,9 +171,11 @@ class PluginManager:
             raise ValueError(
                 f"Cannot activate {plugin.id}: requires active plugin(s): {', '.join(missing)}"
             )
-        was_disabled = plugin.id in self._disabled_plugins
+        # A discovery limited to some plugins activates them without enabling them.
+        was_disabled = self._only is None and plugin.id in self._disabled_plugins
         self._candidates[plugin.id] = plugin
-        self._disabled_plugins.discard(plugin.id)
+        if was_disabled:
+            self._disabled_plugins.discard(plugin.id)
         logger.info("Activating plugin: %s", plugin.id)
         host = self._api._host
         try:
