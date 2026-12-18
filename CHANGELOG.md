@@ -6,6 +6,40 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Breaking changes
+
+These affect plugins; projects open as before.
+
+- `StudioAPI` no longer depends on Qt, and the user interface moved to
+  `api.ui` (`StudioUI`): panels, toolbar items, actions, tools, settings
+  pages, component and kind editors, component icons and the 3D viewport.
+  Check `api.has_ui` before using it; without a user interface `api.ui`
+  raises. `PanelContribution` and `SettingsPageContribution` moved to
+  `setuav_studio.ui.api`.
+- `ComponentTypeContribution.editor` is removed; register an editor with
+  `api.ui.register_component_editor`.
+- The scene model (`SceneObject`, its primitives and layers) moved from
+  `setuav_studio.ui.viewport` to `setuav_studio.scene`.
+- `Problem` moved from the problems dialog to `setuav_studio.api`.
+- Background tasks run on plain threads. Their callbacks arrive on the UI
+  thread when Studio has a user interface, and on the worker thread
+  without one; `api.tasks.wait_for_done()` waits for them.
+- Core objects notify through `setuav_studio.signal.Signal` instead of Qt
+  signals, and the undo history is a plain-Python stack. An undo group
+  without steps is no longer recorded.
+
+### Added
+
+- Studio's core and its built-in plugins run without Qt: a script can create
+  a `StudioAPI`, discover the plugins, open a project and run an analysis.
+
+### Changed
+
+- The display units and plugin choices are kept in `settings.json` in
+  Studio's data folder, which `SETUAV_STUDIO_DATA_DIR` can move. The first
+  start copies them from the earlier Qt settings. The log file is written to
+  the same folder.
+
 ## [0.3.1] - 2026-12-18
 
 ### Added
