@@ -19,6 +19,10 @@ class _Sensor(Component):
     range_m = ParameterField(label="Range", unit="m", min_value=1.0, max_value=500.0, default=50.0)
     mode = ParameterField(label="Mode", field_type=str, options=("scan", "track"), default="scan")
     gain = ParameterField(label="Gain", path="electronics.gain", default=1.0)
+    blades = ParameterField(
+        label="Blades", field_type=int, options=(2, 3, 4), min_value=2, max_value=10, default=2
+    )
+    tag = ParameterField(label="Tag", field_type=str, default="")
 
 
 def _wing_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
@@ -50,7 +54,13 @@ def test_a_models_fields_are_read_and_written_with_undo() -> None:
     sensor: dict[str, Any] = {"id": "s", "type": "org.test:sensor", "parameters": {}}
     api = _studio(sensor)
 
-    assert [f.key for f in api.component_fields(sensor)] == ["range_m", "mode", "gain"]
+    assert [f.key for f in api.component_fields(sensor)] == [
+        "range_m",
+        "mode",
+        "gain",
+        "blades",
+        "tag",
+    ]
     assert api.get_field(sensor, "range_m") == 50.0, "the default before it is set"
     api.set_field(sensor, "range_m", 120)
     api.set_field(sensor, "gain", 2.5)
@@ -158,3 +168,32 @@ def test_set_field_refuses_empty_or_whitespace_formula(empty_formula: str) -> No
     with pytest.raises(ValueError, match="formula"):
         api.set_field(sensor, "range_m", formula=empty_formula)
     assert sensor["parameters"] == {}
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    [
+        ("blades", 5, "takes one of"),
+        ("blades", 2.5, "whole number"),
+        ("blades", 10.9, "whole number"),
+        ("tag", 123, "takes text"),
+        ("tag", None, "takes text"),
+    ],
+)
+def test_checked_field_value_validates_numeric_options_int_and_str(
+    key: str, value: Any, message: str
+) -> None:
+    """Ö5: numeric options, non-integral floats for int, and non-str values for str are rejected."""
+    sensor: dict[str, Any] = {"id": "s", "type": "org.test:sensor", "parameters": {}}
+    api = _studio(sensor)
+    with pytest.raises(ValueError, match=message):
+        api.set_field(sensor, key, value)
+    assert sensor["parameters"] == {}
+
+
+def test_int_field_accepts_integral_float() -> None:
+    sensor: dict[str, Any] = {"id": "s", "type": "org.test:sensor", "parameters": {}}
+    api = _studio(sensor)
+    api.set_field(sensor, "blades", 3.0)
+    assert sensor["parameters"]["blades"] == 3
+    assert isinstance(sensor["parameters"]["blades"], int)
