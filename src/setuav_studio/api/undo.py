@@ -148,7 +148,12 @@ class UndoStack:
         self._notify(was_clean)
 
     def clear(self) -> None:
-        """Forget every step; the empty stack is clean."""
+        """Forget every step; the empty stack is clean.
+
+        Clearing while a group is open would leave its steps nowhere to go.
+        """
+        if self._macro is not None:
+            raise RuntimeError("clear() while a macro is open")
         was_clean = self.is_clean
         self._commands.clear()
         self._index = 0

@@ -905,3 +905,20 @@ def test_undo_stack_groups_macros_and_tracks_the_saved_state() -> None:
     assert not stack.is_clean
     stack.undo()
     assert not stack.is_clean, "the saved state was dropped with the undone steps"
+
+    stack.begin_macro("Open")
+    with pytest.raises(RuntimeError):
+        stack.clear()
+    stack.end_macro()
+    with pytest.raises(RuntimeError):
+        stack.end_macro()
+
+    events: list[str] = []
+    stack.changed.connect(lambda: events.append("changed"))
+    stack.clean_changed.connect(lambda clean: events.append(f"clean={clean}"))
+    stack.clear()
+    assert (stack.count, stack.can_undo, stack.can_redo, stack.is_clean) == (0, False, False, True)
+    assert events == ["clean=True", "changed"]
+    stack.undo()
+    stack.redo()
+    assert values == []
