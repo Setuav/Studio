@@ -4,8 +4,6 @@ import weakref
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtGui import QUndoStack
-
 from setuav_studio.project import ProjectDocument
 
 from .contributions import (
@@ -15,6 +13,7 @@ from .contributions import (
     ToolbarContribution,
 )
 from .events import StudioEvents
+from .undo import UndoStack
 
 if TYPE_CHECKING:
     from .api import StudioAPI
@@ -39,7 +38,7 @@ class _StudioHost:
         return api
 
     @property
-    def undo_stack(self) -> QUndoStack:
+    def undo_stack(self) -> UndoStack:
         return self._api._undo_stack
 
     def bind_panel_handlers(
@@ -103,7 +102,7 @@ class _StudioHost:
         api.recompute_project_expressions()
         api._dirty_outside_undo = upgraded
         api._undo_stack.clear()
-        api._undo_stack.setClean()
+        api._undo_stack.set_clean()
         api._sync_modified_state(force_notify=True)
         api.set_selection(None)
         api.set_section_selection(None)
@@ -114,7 +113,7 @@ class _StudioHost:
 
     def mark_project_saved(self) -> None:
         self._api._dirty_outside_undo = False
-        self._api._undo_stack.setClean()
+        self._api._undo_stack.set_clean()
         self._api._sync_modified_state(force_notify=True)
 
     def refresh_after_plugin_change(self) -> None:

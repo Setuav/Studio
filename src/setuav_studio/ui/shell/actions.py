@@ -155,11 +155,7 @@ class ActionManager:
         self.about_action.triggered.connect(self.open_about)
         self.command_actions["core.help.about"] = self.about_action
 
-        # Undo stack connections
-        self._host.undo_stack.canUndoChanged.connect(self.undo_action.setEnabled)
-        self._host.undo_stack.canRedoChanged.connect(self.redo_action.setEnabled)
-        self._host.undo_stack.undoTextChanged.connect(self.set_undo_text)
-        self._host.undo_stack.redoTextChanged.connect(self.set_redo_text)
+        self._host.undo_stack.changed.connect(self.sync_undo_actions)
 
         self.update_recent_menu()
         self.update_actions()
@@ -258,13 +254,15 @@ class ActionManager:
         self.save_as_action.setEnabled(has_project)
         self._window.toolbar_manager.update_toolbar_states()
 
-    def set_undo_text(self, text: str) -> None:
+    def sync_undo_actions(self) -> None:
+        """Enable and name Undo and Redo after the steps they take."""
+        stack = self._host.undo_stack
         if shiboken6.isValid(self.undo_action):
-            self.undo_action.setText(f"Undo {text}" if text else "Undo")
-
-    def set_redo_text(self, text: str) -> None:
+            self.undo_action.setEnabled(stack.can_undo)
+            self.undo_action.setText(f"Undo {stack.undo_text}" if stack.undo_text else "Undo")
         if shiboken6.isValid(self.redo_action):
-            self.redo_action.setText(f"Redo {text}" if text else "Redo")
+            self.redo_action.setEnabled(stack.can_redo)
+            self.redo_action.setText(f"Redo {stack.redo_text}" if stack.redo_text else "Redo")
 
     def update_recent_menu(self) -> None:
         if not shiboken6.isValid(self.recent_menu):

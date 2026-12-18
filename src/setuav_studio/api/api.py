@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
 import shiboken6
 from PySide6.QtCore import QObject
-from PySide6.QtGui import QIcon, QUndoStack
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QWidget
 
 from setuav_studio.project import ProjectDocument
@@ -47,6 +47,7 @@ if TYPE_CHECKING:
 
 from .host import _StudioHost
 from .undo import (
+    UndoStack,
     _ComponentEditCommand,
     _ProjectEditCommand,
     apply_diff,
@@ -151,7 +152,7 @@ class StudioAPI:
 
         self._solver_runner = SolverRunner(self)
         api_ref = weakref.ref(self)
-        self._undo_stack = QUndoStack()
+        self._undo_stack = UndoStack()
 
         def _on_clean(clean: bool) -> None:
             if (api := api_ref()) is not None:
@@ -161,10 +162,9 @@ class StudioAPI:
             if (api := api_ref()) is not None:
                 api._notify_project_content_changed()
 
-        # Keep Qt-owned undo commands and signals off a strong reference cycle to self
-        # so PySide6's cyclic GC never tears down QUndoStack/QUndoCommand out of order.
+        # Undo commands and the stack's listeners refer to self weakly, off a cycle.
         self._weak_notify_content: Callable[[], None] = _notify_content
-        self._undo_stack.cleanChanged.connect(_on_clean)
+        self._undo_stack.clean_changed.connect(_on_clean)
         self._host = _StudioHost(self)
         self._viewport: Any | None = None
         from setuav_studio.units import get_unit_manager
@@ -179,13 +179,6 @@ class StudioAPI:
             api.publish(StudioEvents.UNITS_CHANGED)
 
         unit_manager.units_changed.connect(_on_units_changed)
-
-    def __del__(self, _is_valid: Callable[[object], bool] = shiboken6.isValid) -> None:
-        # Clear QUndoStack before cyclic GC tears down Python-subclassed QUndoCommands
-        # out of order relative to their owning C++ QUndoStack.
-        undo_stack = getattr(self, "_undo_stack", None)
-        if undo_stack is not None and _is_valid(undo_stack):
-            undo_stack.clear()
 
     @property
     def units(self) -> UnitManager:
@@ -668,11 +661,11 @@ class StudioAPI:
 
     def begin_macro(self, description: str) -> None:
         """Begin a compound Undo macro."""
-        self._undo_stack.beginMacro(description)
+        self._undo_stack.begin_macro(description)
 
     def end_macro(self) -> None:
         """End the current compound Undo macro."""
-        self._undo_stack.endMacro()
+        self._undo_stack.end_macro()
 
     def _resolve_live_selection(self, selection: Any | None) -> Any | None:
         """Return the live project object for ``selection``, or None if it was deleted."""
@@ -708,40 +701,40 @@ class StudioAPI:
 
     def undo(self) -> None:
         """Undo the most recent project or component edit when available."""
-        if self._undo_stack.canUndo():
+        if self._undo_stack.can_undo:
             self._undo_stack.undo()
             self.set_selection(self._resolve_live_selection(self.current_selection))
 
     def redo(self) -> None:
         """Redo the most recently undone edit when available."""
-        if self._undo_stack.canRedo():
+        if self._undo_stack.can_redo:
             self._undo_stack.redo()
             self.set_selection(self._resolve_live_selection(self.current_selection))
 
     @property
     def can_undo(self) -> bool:
         """Return whether an undo step is currently available."""
-        return self._undo_stack.canUndo()
+        return self._undo_stack.can_undo
 
     @property
     def can_redo(self) -> bool:
         """Return whether a redo step is currently available."""
-        return self._undo_stack.canRedo()
+        return self._undo_stack.can_redo
 
     @property
     def undo_count(self) -> int:
         """Return the number of commands currently on the undo stack."""
-        return self._undo_stack.count()
+        return self._undo_stack.count
 
     @property
     def undo_text(self) -> str:
         """Return the description of the next command to undo, if any."""
-        return self._undo_stack.undoText()
+        return self._undo_stack.undo_text
 
     @property
     def redo_text(self) -> str:
         """Return the description of the next command to redo, if any."""
-        return self._undo_stack.redoText()
+        return self._undo_stack.redo_text
 
     def notify_project_content_changed(self) -> None:
         """Explicitly notify listeners that project content was updated or needs refresh."""
@@ -1001,7 +994,7 @@ class StudioAPI:
         force_notify: bool = False,
     ) -> None:
         if clean is None:
-            clean = self._undo_stack.isClean() if shiboken6.isValid(self._undo_stack) else True
+            clean = self._undo_stack.is_clean
         modified = (not clean) or self._dirty_outside_undo
         if self._project is not None:
             self._project.modified = modified

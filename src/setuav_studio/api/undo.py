@@ -1,10 +1,11 @@
+"""Undoable edits of project data, and the stack that records them."""
+
 from collections.abc import Callable
 from copy import deepcopy
 from typing import Any
 
-from PySide6.QtGui import QUndoCommand
-
 from setuav_studio.project import ProjectDocument
+from setuav_studio.signal import Signal
 
 _ABSENT = object()
 
@@ -60,7 +61,146 @@ def apply_diff(target: dict[str, Any], path: tuple[str, ...], value: Any) -> Non
         curr[last_key] = deepcopy(value) if isinstance(value, (dict, list)) else value
 
 
-class _ComponentEditCommand(QUndoCommand):
+class UndoCommand:
+    """One undoable step; ``redo`` applies it and runs once as it is pushed."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def undo(self) -> None:
+        raise NotImplementedError
+
+    def redo(self) -> None:
+        raise NotImplementedError
+
+
+class _MacroCommand(UndoCommand):
+    """Steps grouped into one: undone last to first, redone first to last."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(text)
+        self.children: list[UndoCommand] = []
+
+    def undo(self) -> None:
+        for child in reversed(self.children):
+            child.undo()
+
+    def redo(self) -> None:
+        for child in self.children:
+            child.redo()
+
+
+class UndoStack:
+    """The undoable steps taken, and the position of the clean, saved state.
+
+    ``changed`` is emitted after every change to what can be undone or redone;
+    ``clean_changed`` with the new state when the stack becomes clean or not.
+    """
+
+    def __init__(self) -> None:
+        self._commands: list[UndoCommand] = []
+        self._index = 0
+        self._clean_index: int | None = 0
+        self._macro: _MacroCommand | None = None
+        self._macro_depth = 0
+        self.changed = Signal()
+        self.clean_changed = Signal()
+
+    def push(self, command: UndoCommand) -> None:
+        """Apply ``command`` and record it, dropping the steps that were undone."""
+        command.redo()
+        if self._macro is not None:
+            self._macro.children.append(command)
+            return
+        self._record(command)
+
+    def begin_macro(self, text: str) -> None:
+        """Group the steps pushed until the matching :meth:`end_macro` into one."""
+        if self._macro_depth == 0:
+            self._macro = _MacroCommand(text)
+        self._macro_depth += 1
+
+    def end_macro(self) -> None:
+        """Close the group :meth:`begin_macro` opened; a group without steps is dropped."""
+        if self._macro_depth == 0:
+            raise RuntimeError("end_macro() without begin_macro()")
+        self._macro_depth -= 1
+        if self._macro_depth > 0:
+            return
+        macro, self._macro = self._macro, None
+        if macro is not None and macro.children:
+            self._record(macro)
+
+    def undo(self) -> None:
+        if not self.can_undo:
+            return
+        was_clean = self.is_clean
+        self._index -= 1
+        self._commands[self._index].undo()
+        self._notify(was_clean)
+
+    def redo(self) -> None:
+        if not self.can_redo:
+            return
+        was_clean = self.is_clean
+        self._commands[self._index].redo()
+        self._index += 1
+        self._notify(was_clean)
+
+    def clear(self) -> None:
+        """Forget every step; the empty stack is clean."""
+        was_clean = self.is_clean
+        self._commands.clear()
+        self._index = 0
+        self._clean_index = 0
+        self._notify(was_clean)
+
+    def set_clean(self) -> None:
+        """Mark the current state as the saved one."""
+        was_clean = self.is_clean
+        self._clean_index = self._index
+        self._notify(was_clean)
+
+    @property
+    def is_clean(self) -> bool:
+        return self._clean_index == self._index
+
+    @property
+    def can_undo(self) -> bool:
+        return self._macro is None and self._index > 0
+
+    @property
+    def can_redo(self) -> bool:
+        return self._macro is None and self._index < len(self._commands)
+
+    @property
+    def undo_text(self) -> str:
+        return self._commands[self._index - 1].text if self.can_undo else ""
+
+    @property
+    def redo_text(self) -> str:
+        return self._commands[self._index].text if self.can_redo else ""
+
+    @property
+    def count(self) -> int:
+        return len(self._commands)
+
+    def _record(self, command: UndoCommand) -> None:
+        was_clean = self.is_clean
+        del self._commands[self._index :]
+        if self._clean_index is not None and self._clean_index > self._index:
+            self._clean_index = None
+        self._commands.append(command)
+        self._index += 1
+        self._notify(was_clean)
+
+    def _notify(self, was_clean: bool) -> None:
+        if self.is_clean != was_clean:
+            self.clean_changed.emit(self.is_clean)
+        self.changed.emit()
+
+
+class _ComponentEditCommand(UndoCommand):
     def __init__(
         self,
         component: dict[str, Any],
@@ -116,7 +256,7 @@ class _ComponentEditCommand(QUndoCommand):
                 apply_diff(target, path, val)
 
 
-class _ProjectEditCommand(QUndoCommand):
+class _ProjectEditCommand(UndoCommand):
     def __init__(
         self,
         project: ProjectDocument,
@@ -152,6 +292,8 @@ class _ProjectEditCommand(QUndoCommand):
 
 
 __all__ = [
+    "UndoCommand",
+    "UndoStack",
     "_ComponentEditCommand",
     "_ProjectEditCommand",
     "apply_diff",

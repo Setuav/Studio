@@ -324,7 +324,7 @@ class TestComponentEditor(unittest.TestCase):
         self.assertEqual(comp["parameters"]["length"], 200.0)
         self.assertIsNone(get_expression(comp, "mass"))
         self.assertIsNone(get_expression(comp["parameters"], "length"))
-        self.assertFalse(api._host.undo_stack.canUndo())
+        self.assertFalse(api._host.undo_stack.can_undo)
 
         # Valid expressions store value + formula together and undo atomically.
         editor._on_mass_changed("=base_mass * 3")
@@ -416,7 +416,7 @@ class TestComponentEditor(unittest.TestCase):
 
         self.assertEqual(comp["parameters"]["voltage"], 11.100000000000001)
         self.assertEqual(comp["parameters"]["series"], "3S1P")
-        self.assertFalse(api._host.undo_stack.canUndo())
+        self.assertFalse(api._host.undo_stack.can_undo)
 
     def test_altitude_is_stored_in_meters_and_shown_in_the_altitude_unit(self) -> None:
         from setuav_studio.units import get_unit_manager

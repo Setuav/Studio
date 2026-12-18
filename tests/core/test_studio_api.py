@@ -861,3 +861,46 @@ def test_a_widget_going_away_stops_hearing_project_changes() -> None:
     assert heard == ["other"]
     editor.deleteLater()
     other.deleteLater()
+
+
+def test_undo_stack_groups_macros_and_tracks_the_saved_state() -> None:
+    from setuav_studio.api.undo import UndoCommand, UndoStack
+
+    values: list[int] = []
+
+    class Append(UndoCommand):
+        def __init__(self, value: int) -> None:
+            super().__init__(f"Append {value}")
+            self.value = value
+
+        def redo(self) -> None:
+            values.append(self.value)
+
+        def undo(self) -> None:
+            values.remove(self.value)
+
+    stack = UndoStack()
+    stack.push(Append(1))
+    stack.set_clean()
+    stack.begin_macro("Append two")
+    stack.push(Append(2))
+    stack.begin_macro("inner")
+    stack.push(Append(3))
+    stack.end_macro()
+    assert not stack.can_undo
+    stack.end_macro()
+    assert (values, stack.count, stack.undo_text) == ([1, 2, 3], 2, "Append two")
+
+    stack.begin_macro("Nothing")
+    stack.end_macro()
+    assert stack.count == 2
+
+    stack.undo()
+    assert values == [1]
+    assert stack.is_clean
+    stack.undo()
+    stack.push(Append(4))
+    assert values == [4]
+    assert not stack.is_clean
+    stack.undo()
+    assert not stack.is_clean, "the saved state was dropped with the undone steps"

@@ -795,13 +795,13 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         cs_geom = cs_comp["parameters"]["geometry"]
         self.assertAlmostEqual(cs_geom["eta_start"], 0.5)
         self.assertIsNone(get_expression(cs_geom, "eta_start"))
-        self.assertFalse(api._host.undo_stack.canUndo())
+        self.assertFalse(api._host.undo_stack.can_undo)
 
         # Valid expression writes both numeric value and formula inside one undo step.
         editor._on_prop_spinbox_changed("eta_start", "=ref_eta + 0.1")
         self.assertAlmostEqual(cs_geom["eta_start"], 0.6)
         self.assertEqual(get_expression(cs_geom, "eta_start"), "=ref_eta + 0.1")
-        self.assertTrue(api._host.undo_stack.canUndo())
+        self.assertTrue(api._host.undo_stack.can_undo)
 
         api.undo()
         self.assertAlmostEqual(cs_geom["eta_start"], 0.5)
