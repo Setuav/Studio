@@ -1188,6 +1188,8 @@ class StudioAPI:
             value = _checked_field_value(field, value)
         elif not field.allow_formula:
             raise ValueError(f"{field.label} does not take a formula")
+        elif not formula.strip():
+            raise ValueError(f"{field.label} formula cannot be empty")
         from setuav_studio.model.expression import set_expression
 
         def change() -> None:

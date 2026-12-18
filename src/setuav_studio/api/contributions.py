@@ -4,6 +4,7 @@
 @brief Immutable descriptors registered by a plugin during activation.
 """
 
+import math
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -139,6 +140,8 @@ class ParameterField:
         """Why the number ``value`` is outside the field's range; None when it is in."""
         low, high = self.min_value, self.max_value
         name = self.label or self.key
+        if not math.isfinite(value):
+            return f"{name} must be a finite number, not {value:g}"
         if low is not None and (value <= low if self.exclusive_min else value < low):
             bound = "above" if self.exclusive_min else "at least"
             return f"{name} is {bound} {low:g}, not {value:g}"

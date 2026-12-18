@@ -135,3 +135,26 @@ def test_an_exclusive_bound_refuses_the_bound_itself() -> None:
     assert field.range_error(10.0) == "Diameter is below 10, not 10"
     assert field.range_error(5.0) is None
     assert ParameterField(key="d", label="D", min_value=0.0).range_error(0.0) is None
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_range_error_and_set_field_refuse_non_finite_numbers(bad: float) -> None:
+    """K4: NaN and ±inf must be rejected by range_error() and set_field()."""
+    field = ParameterField(key="d", label="Diameter", min_value=0.0, exclusive_min=True)
+    assert field.range_error(bad) is not None
+
+    sensor: dict[str, Any] = {"id": "s", "type": "org.test:sensor", "parameters": {}}
+    api = _studio(sensor)
+    with pytest.raises(ValueError, match="finite"):
+        api.set_field(sensor, "range_m", bad)
+    assert sensor["parameters"] == {}
+
+
+@pytest.mark.parametrize("empty_formula", ["", "   "])
+def test_set_field_refuses_empty_or_whitespace_formula(empty_formula: str) -> None:
+    """K5: empty/whitespace formula must raise ValueError instead of writing None."""
+    sensor: dict[str, Any] = {"id": "s", "type": "org.test:sensor", "parameters": {}}
+    api = _studio(sensor)
+    with pytest.raises(ValueError, match="formula"):
+        api.set_field(sensor, "range_m", formula=empty_formula)
+    assert sensor["parameters"] == {}
