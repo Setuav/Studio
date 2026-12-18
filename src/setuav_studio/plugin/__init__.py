@@ -5,6 +5,7 @@ from __future__ import annotations
 from .environment import InstalledPackage, PluginEnvironment, PluginInstallError
 from .manager import PluginManager
 from .plugin import PLUGIN_ENTRY_POINT_GROUP, StudioPlugin
+from .process import module_command
 from .requirements import (
     PluginLoadIssue,
     _plugin_requires,
@@ -26,4 +27,5 @@ __all__ = [
     "_plugin_requires",
     "_plugin_sort_key",
     "_version_satisfies",
+    "module_command",
 ]

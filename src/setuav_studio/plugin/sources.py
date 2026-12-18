@@ -116,6 +116,12 @@ def plugin_entry_points() -> list[metadata.EntryPoint]:
     return list(metadata.entry_points(group=PLUGIN_ENTRY_POINT_GROUP))
 
 
+def development_source_root(project: Path) -> Path:
+    """Where a plugin project's packages are imported from: ``src/`` when there
+    is one, else the project folder."""
+    return project / "src" if (project / "src").is_dir() else project
+
+
 def development_candidates(
     project: Path,
     load: Callable[[str, metadata.EntryPoint], object] = lambda _name, ep: ep.load(),
@@ -138,7 +144,7 @@ def development_candidates(
         raise ValueError(
             f"Not a plugin project: it declares no {PLUGIN_ENTRY_POINT_GROUP} entry point"
         )
-    source_root = project / "src" if (project / "src").is_dir() else project
+    source_root = development_source_root(project)
     if str(source_root) not in sys.path:
         sys.path.insert(0, str(source_root))
     info = PluginInfo(
@@ -165,6 +171,7 @@ __all__ = [
     "built_in_candidate",
     "built_in_modules",
     "development_candidates",
+    "development_source_root",
     "entry_point_info",
     "incompatibility",
     "plugin_entry_points",

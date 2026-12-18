@@ -122,6 +122,10 @@ def main() -> int:
 
         _attach_console()
         return plugin_main(sys.argv[2:])
+    if sys.argv[1:2] == ["--run-module"]:
+        from setuav_studio.plugin.process import run_module
+
+        return run_module(sys.argv[2:])
     arguments = _parse_arguments(sys.argv[1:])
 
     from PySide6.QtCore import QTimer

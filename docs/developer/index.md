@@ -122,6 +122,24 @@ The host records these failures as load issues shown in the Plugin Manager.
 Plugins should check their optional dependencies before registering UI and
 report actionable errors with `api.show_status`.
 
+## A process of its own
+
+A plugin that opens a window in a separate process, or runs other long work
+there, starts it with `setuav_studio.plugin.module_command`:
+
+```python
+import subprocess
+
+from setuav_studio.plugin import module_command
+
+subprocess.Popen(module_command("acme_tools.viewer", str(path)))
+```
+
+The module runs as `__main__` with the arguments in `sys.argv[1:]`, on
+Studio's Python with the installed plugins and development folders
+importable. Use it rather than `sys.executable`: in the packaged Studio that
+is Studio itself, not a Python.
+
 ## Testing a plugin
 
 `setuav_studio.testing` holds the helpers the project from
