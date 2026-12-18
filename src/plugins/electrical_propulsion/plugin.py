@@ -8,6 +8,8 @@ from typing import Any
 
 from plugins.electrical_propulsion.creation import (
     PropulsionCreationController,
+    new_battery,
+    new_propulsor,
 )
 from plugins.electrical_propulsion.models import BatteryModel, PropulsorModel
 from plugins.electrical_propulsion.models.battery import (
@@ -97,6 +99,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             ComponentTypeContribution(
                 id=PROPULSOR_TYPE,
                 name="Propulsor",
+                create=new_propulsor,
                 icon="propulsion_propulsor",
                 model=PropulsorModel,
                 # A propulsor's fuselage-end and boom mount alignment, symmetry and mass
@@ -111,6 +114,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             ComponentTypeContribution(
                 id=BATTERY_TYPE,
                 name="Battery",
+                create=new_battery,
                 icon="propulsion_battery",
                 model=BatteryModel,
                 derive=_derive_battery_mass,

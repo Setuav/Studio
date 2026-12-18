@@ -187,7 +187,13 @@ class TestElectricalPropulsion(unittest.TestCase):
         from plugins.electrical_propulsion.creation import new_propulsor
 
         api, _propulsor = self._propulsor()
-        empty = new_propulsor("propulsor-2", "Propulsor 2")
+        empty = {
+            **new_propulsor(None, None),
+            "kind": "component",
+            "id": "propulsor-2",
+            "name": "Propulsor 2",
+            "type": "org.setuav.core:propulsor",
+        }
         assert api.project is not None
         api.project.data["components"].append(empty)
         motor = self._page(PropulsorMotorEditor(api, empty))

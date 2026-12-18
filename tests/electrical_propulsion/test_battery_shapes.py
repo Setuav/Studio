@@ -35,6 +35,16 @@ from tests._common import TEST_PROJECT_PATH, get_qapp
 Point = tuple[float, float, float]
 
 
+def _battery() -> dict[str, Any]:
+    return {
+        **new_battery(None, None),
+        "kind": "component",
+        "id": "bat-1",
+        "name": "Main Battery",
+        "type": "org.setuav.core:battery",
+    }
+
+
 def _points(shapes: list[Any] | tuple[Shape, ...]) -> list[Point]:
     points: list[Point] = []
     for shape in shapes:
@@ -125,7 +135,7 @@ def test_cylindrical_battery_shapes_form_series_by_parallel_cell_matrix() -> Non
 
 
 def test_battery_deriver_syncs_envelope_and_scene_primitives() -> None:
-    battery = new_battery("bat-1", "Main Battery")
+    battery = _battery()
     battery["transform"]["position"] = {"x": 200.0, "y": 0.0, "z": -10.0}
     battery["parameters"]["pack_length"] = 135.0
     battery["parameters"]["pack_width"] = 44.0
@@ -152,7 +162,7 @@ def test_propulsion_scene_objects_reports_battery_value_error(
 
     from plugins.electrical_propulsion import scene_objects
 
-    battery = new_battery("bat-1", "Main Battery")
+    battery = _battery()
     doc = SimpleNamespace(data={"components": [battery]})
 
     def _boom(_comp: dict[str, object], _by_id: dict[str, dict[str, object]]) -> tuple[()]:

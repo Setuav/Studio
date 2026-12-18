@@ -9,6 +9,7 @@ from plugins.electrical_propulsion.creation import PropulsionCreationController
 from plugins.electrical_propulsion.models import BatteryModel, PropulsorModel
 from plugins.electrical_propulsion.models.battery import BATTERY_OVERRIDES, battery_pack
 from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE
+from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.project import ProjectDocument
 from tests._common import get_qapp
@@ -26,6 +27,8 @@ class PropulsionCreationTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.api = StudioAPI()
+        plugin = ElectricalPropulsionPlugin()
+        plugin.activate(self.api)
         self.statuses: list[tuple[str, str, int]] = []
         self.api._host.bind_status_handler(
             lambda message, level, timeout: self.statuses.append((message, level, timeout))
