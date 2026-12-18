@@ -27,11 +27,29 @@ These affect plugins; projects open as before.
 - Core objects notify through `setuav_studio.signal.Signal` instead of Qt
   signals, and the undo history is a plain-Python stack. An undo group
   without steps is no longer recorded.
+- Plugins are installed as packages into Studio's plugin environment. Plugin
+  archives, the user plugin folder and `SETUAV_STUDIO_PLUGINS_DIR` are gone;
+  load a plugin from its source with the Plugin Manager's **Development
+  Folders**.
 
 ### Added
 
 - Studio's core and its built-in plugins run without Qt: a script can create
   a `StudioAPI`, discover the plugins, open a project and run an analysis.
+- The Plugin Manager installs, updates and removes plugins with their
+  dependencies, from a package index or a wheel; `setuav-studio plugin`
+  does the same from the command line.
+- A plugin's `setuav-studio` requirement is checked: a plugin made for
+  another Studio version is listed but not activated or installed.
+- Studio undoes what a plugin registered while it activated, and the icons
+  registered under its id, when the plugin is deactivated or its activation
+  fails; `deactivate` is optional.
+- A plugin that crashed Studio while activating is disabled at the next
+  start and reported.
+- Saved projects list the installed plugins they use, and opening a project
+  offers to install the ones that are missing.
+- `setuav-studio plugin new` starts a plugin project with tests, and
+  `setuav_studio.testing` checks a plugin's lifecycle and Qt-free imports.
 
 ### Changed
 

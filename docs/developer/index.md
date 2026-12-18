@@ -8,6 +8,8 @@ plugins in `src/plugins/` use the same interface;
 
 - [Writing a Plugin](writing-a-plugin.md) builds a complete plugin that adds
   an analysis.
+- [Packaging and Publishing](publishing.md) builds the plugin into a wheel
+  and shares it.
 - [API Reference](api.md) lists what `StudioAPI` offers.
 
 ## Plugin lifecycle
@@ -34,7 +36,10 @@ sequenceDiagram
 
 ### Installed packages
 
-Declare the entry point in the package's `pyproject.toml`:
+Studio activates the plugins installed in its plugin environment, from the
+Plugin Manager or with `setuav-studio plugin install`, and those in the Python
+environment it runs in. Declare the entry point in the package's
+`pyproject.toml`:
 
 ```toml
 [project]
@@ -76,12 +81,12 @@ Studio records every `register_*` call and listener subscription a plugin
 makes through `StudioAPI` and `api.ui` while its `activate` runs, and undoes
 them, the last first, after the plugin is deactivated, or right away when
 `activate` raises. A registration another plugin has replaced since is left
-alone.
+alone. The icons `register_plugin_icons` registered under the plugin's `id`
+are removed too.
 
-Release the rest in `deactivate(api)`: plugin icons
-(`unregister_plugin_icons`), viewport layers, scene objects, open windows,
-threads, and anything registered after `activate` returned, such as from a
-toolbar callback.
+Release the rest in `deactivate(api)`: viewport layers, scene objects, open
+windows, threads, and anything registered after `activate` returned, such as
+from a toolbar callback or when a project opens.
 
 ### Project requirements
 
@@ -112,13 +117,24 @@ report actionable errors with `api.show_status`.
 
 ## Testing a plugin
 
-Verify that the plugin can be activated, deactivated, and activated again.
-Activate and deactivate it through a `PluginManager`, as Studio does, so the
-registrations are undone; calling `plugin.deactivate(api)` alone runs only
-the plugin's own cleanup.
+`setuav_studio.testing` holds the helpers the project from
+`setuav-studio plugin new` uses. It imports without Qt.
 
-Test it both ways: with `StudioAPI()` alone, as scripts run Studio, and with a
-user interface attached by `StudioUI(api)` from `setuav_studio.ui.api`.
+- `studio(ui=False)`: a new Studio with no plugins; `ui=True` attaches a user
+  interface, which needs a `QApplication`.
+- `activate(plugin, api)`: activates the plugin as Studio does, after the
+  built-in plugins it `requires`, and returns the `PluginManager`; its
+  `deactivate(plugin.id)` undoes what the plugin registered. Calling
+  `plugin.deactivate(api)` alone runs only the plugin's own cleanup.
+- `check_lifecycle(make_plugin, api, project=None)`: activates, deactivates
+  and activates the plugin again, and fails when a registration outlives the
+  plugin. Pass a `project` to open one while the plugin is active.
+- `check_imports_without_qt(modules)`: imports the modules in a new Python
+  process without Qt, and fails with the tracebacks of those that need it.
+
+Test the plugin both ways: with `studio()`, as scripts run Studio, and with
+`studio(ui=True)`. Give each test its own Studio data folder by setting
+`SETUAV_STUDIO_DATA_DIR`, as the template's `tests/conftest.py` does.
 
 ## Security
 

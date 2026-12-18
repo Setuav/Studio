@@ -16,6 +16,12 @@ def build_parser(parser: argparse.ArgumentParser) -> None:
 
     commands.add_parser("list", help="list the plugins and the installed packages")
 
+    new = commands.add_parser("new", help="start a plugin project, with tests")
+    new.add_argument("folder", type=Path, metavar="FOLDER", help="named after the package")
+    new.add_argument(
+        "--id", required=True, dest="plugin_id", help="the plugin id, such as com.acme.tools"
+    )
+
     install = commands.add_parser("install", help="install plugin packages")
     install.add_argument(
         "requirements",
@@ -51,6 +57,8 @@ def build_parser(parser: argparse.ArgumentParser) -> None:
 
 def run(arguments: argparse.Namespace) -> int:
     """Run a parsed ``plugin`` command; return the process exit code."""
+    if arguments.command == "new":
+        return _new(arguments.folder, arguments.plugin_id)
     environment = _environment(arguments)
     try:
         if arguments.command == "install":
@@ -81,6 +89,18 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="setuav-studio plugin")
     build_parser(parser)
     return run(parser.parse_args(argv))
+
+
+def _new(folder: Path, plugin_id: str) -> int:
+    from .template import new_plugin_project
+
+    try:
+        new_plugin_project(folder.resolve(), plugin_id)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"Created {plugin_id} in {folder}")
+    return 0
 
 
 def _environment(arguments: argparse.Namespace) -> PluginEnvironment:

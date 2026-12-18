@@ -76,3 +76,44 @@ def test_the_application_hands_plugin_commands_to_the_cli(
     monkeypatch.setattr(sys, "argv", ["setuav-studio", "plugin", "list"])
     assert application_main() == 0
     assert capsys.readouterr().out.startswith("PLUGIN")
+
+
+def test_new_writes_a_plugin_project_whose_tests_pass(tmp_path: Path) -> None:
+    import subprocess
+
+    from setuav_studio.api import StudioAPI
+    from setuav_studio.plugin import PluginManager
+
+    folder = tmp_path / "acme-hello"
+    assert main(["new", str(folder), "--id", "com.acme.hello"]) == 0
+    assert main(["new", str(folder), "--id", "com.acme.hello"]) == 1, "not empty"
+
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    manager = PluginManager(StudioAPI())
+    manager.add_development_folder(folder)
+    try:
+        assert manager.discover() == []
+        assert manager.is_active("com.acme.hello")
+    finally:
+        sys.modules.pop("acme_hello.plugin", None)
+        sys.modules.pop("acme_hello", None)
+
+
+@pytest.mark.parametrize(
+    ("version", "specifier"),
+    [("0.4.0", ">=0.4,<0.5"), ("0.4.0.dev0", ">=0.4.0.dev0,<0.5"), ("1.2.3", ">=1.2,<2")],
+)
+def test_new_plugins_run_on_the_studio_releases_that_keep_its_api(
+    version: str, specifier: str
+) -> None:
+    from setuav_studio.cli.template import studio_specifier
+
+    assert studio_specifier(version) == specifier
