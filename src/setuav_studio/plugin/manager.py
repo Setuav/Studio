@@ -215,14 +215,16 @@ class PluginManager:
             if callable(deactivate):
                 deactivate(self._api)
         finally:
-            self._api._host.release_registrations(plugin_id)
-            self._plugins.pop(plugin_id, None)
-            self._disabled_plugins.add(plugin_id)
-            self._save_disabled_plugins()
-            for provided_id in self._plugin_providers.pop(plugin_id, {}):
-                self._providers.pop(provided_id, None)
-            if self._api.project is not None:
-                self._api._host.refresh_after_plugin_change()
+            try:
+                self._api._host.release_registrations(plugin_id)
+            finally:
+                self._plugins.pop(plugin_id, None)
+                self._disabled_plugins.add(plugin_id)
+                self._save_disabled_plugins()
+                for provided_id in self._plugin_providers.pop(plugin_id, {}):
+                    self._providers.pop(provided_id, None)
+                if self._api.project is not None:
+                    self._api._host.refresh_after_plugin_change()
 
     def _load_icons(self, plugin: StudioPlugin) -> None:
         """Register the SVG icons in the folder the plugin's ``icons`` names, relative

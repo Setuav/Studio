@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import weakref
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -48,13 +49,40 @@ class _StudioHost:
 
     def release_registrations(self, plugin_id: str) -> None:
         """Undo what ``plugin_id`` registered while it activated, the last first,
-        and remove the problems reported and the icons registered under its id."""
+        and remove the problems reported and the icons registered under its id.
+
+        Every release callback runs even if one raises; the first error is re-raised
+        after all cleanup finishes.
+        """
         api = self._api
-        for release in reversed(api._releases.pop(plugin_id, [])):
-            release()
-        api.clear_problems(plugin_id)
-        if api._ui is not None:
-            api._ui._release_plugin_icons(plugin_id)
+        first_error: Exception | None = None
+        previous_releasing, api._releasing = api._releasing, True
+        try:
+            for release in reversed(api._releases.pop(plugin_id, [])):
+                try:
+                    release()
+                except Exception as exc:
+                    if first_error is None:
+                        first_error = exc
+                    else:
+                        logging.getLogger(__name__).exception(
+                            "Error releasing registration for plugin %s", plugin_id
+                        )
+            try:
+                api.clear_problems(plugin_id)
+            except Exception as exc:
+                if first_error is None:
+                    first_error = exc
+            if api._ui is not None:
+                try:
+                    api._ui._release_plugin_icons(plugin_id)
+                except Exception as exc:
+                    if first_error is None:
+                        first_error = exc
+        finally:
+            api._releasing = previous_releasing
+        if first_error is not None:
+            raise first_error
 
     def bind_status_handler(self, handler: Callable[[str, str, int], None]) -> None:
         self._api._status_handler = handler

@@ -916,3 +916,56 @@ def test_a_plugins_icons_load_before_it_activates_and_go_with_it(
 
     with pytest.raises(ValueError, match="test_iconic"):
         get_icon("test_iconic")
+
+
+def test_deactivating_plugin_with_tree_provider_does_not_notify_mid_teardown() -> None:
+    """Ö2-1: removing a project_tree_provider during release must not call still-registered derivers."""
+    from setuav_studio.project import ProjectDocument
+
+    api = StudioAPI()
+    api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
+    called_after_deactivate: list[bool] = []
+
+    class _Plugin:
+        id = "org.test.tree"
+        deactivated = False
+
+        def activate(self, api: StudioAPI) -> None:
+            api.register_project_deriver("org.test.tree.d", self._derive)
+            api.register_project_tree_provider("org.test.tree.t", lambda _p: ())
+
+        def _derive(self, _project: Any) -> None:
+            if self.deactivated:
+                called_after_deactivate.append(True)
+
+        def deactivate(self, _api: StudioAPI) -> None:
+            self.deactivated = True
+
+    manager = PluginManager(api)
+    manager.activate(_Plugin())
+    manager.deactivate("org.test.tree")
+
+    assert called_after_deactivate == []
+
+
+def test_release_registrations_completes_cleanup_when_one_release_raises() -> None:
+    """Ö2-2: an exception in one release callback must not abort remaining cleanup or leave plugin active."""
+    api = StudioAPI()
+    ran: list[str] = []
+
+    class _Plugin:
+        id = "org.test.failing-release"
+
+        def activate(self, api: StudioAPI) -> None:
+            api._tracked(lambda: ran.append("first"))
+            api._tracked(lambda: (_ for _ in ()).throw(RuntimeError("release boom")))
+            api._tracked(lambda: ran.append("third"))
+
+    manager = PluginManager(api)
+    manager.activate(_Plugin())
+
+    with pytest.raises(RuntimeError, match="release boom"):
+        manager.deactivate("org.test.failing-release")
+
+    assert ran == ["third", "first"]
+    assert not manager.is_active("org.test.failing-release")

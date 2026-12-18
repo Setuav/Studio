@@ -113,6 +113,7 @@ class StudioAPI:
         )
         # The plugin whose activate() is running, and what to undo when each plugin goes.
         self._registering_for: str | None = None
+        self._releasing: bool = False
         self._releases: dict[str, list[Callable[[], None]]] = {}
         # The plugin that registered each component type and solver, for project requirements.
         self._owners: dict[tuple[str, str], str] = {}
@@ -1743,7 +1744,7 @@ class StudioAPI:
     def _remove_project_tree_provider(self, provider_id: str) -> None:
         """Unregister a project-tree provider and refresh the project tree."""
         removed = self._project_tree_providers.pop(provider_id, None)
-        if removed is not None and self._project is not None:
+        if removed is not None and self._project is not None and not self._releasing:
             self.notify_project_content_changed()
 
     def project_tree_nodes(
