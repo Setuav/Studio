@@ -7,7 +7,6 @@ from pathlib import Path
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.solver import SolverConfig
 from setuav_studio.solver.launch import analysis_available
-from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
 
 from .solver import SOLVER_ID_FLIGHT_PERFORMANCE, FlightPerformanceSolver
 
@@ -32,6 +31,8 @@ class FlightPerformancePlugin:
             SOLVER_ID_FLIGHT_PERFORMANCE, FlightPerformanceSolver, icon="flight_performance"
         )
         if api.has_ui:
+            from setuav_studio.ui.style.icons import register_plugin_icons
+
             register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
             api.ui.register_toolbar_item(
                 ToolbarContribution(
@@ -47,6 +48,8 @@ class FlightPerformancePlugin:
 
     def deactivate(self, api: StudioAPI) -> None:
         if api.has_ui:
+            from setuav_studio.ui.style.icons import unregister_plugin_icons
+
             api.ui.unregister_toolbar_item(_TOOLBAR_ID)
             unregister_plugin_icons(self.id)
         api.unregister_solver(SOLVER_ID_FLIGHT_PERFORMANCE)
