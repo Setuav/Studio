@@ -81,8 +81,10 @@ Studio records every `register_*` call and listener subscription a plugin
 makes through `StudioAPI` and `api.ui` while its `activate` runs, and undoes
 them, the last first, after the plugin is deactivated, or right away when
 `activate` raises. A registration another plugin has replaced since is left
-alone. The icons `register_plugin_icons` registered under the plugin's `id`
-are removed too.
+alone, and a component type the plugin overrode comes back. What listeners of
+others register while they run during `activate` stays theirs. The problems
+reported with `set_problems` and the icons `register_plugin_icons` registered
+under the plugin's `id` are removed too.
 
 Release the rest in `deactivate(api)`: viewport layers, scene objects, open
 windows, threads, and anything registered after `activate` returned, such as

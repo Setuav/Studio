@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from PySide6.QtWidgets import QWidget
 
-from setuav_studio.api import StudioAPI
+from setuav_studio.api import Problem, StudioAPI, ToolbarContribution
 from setuav_studio.plugin import PluginManager
 from tests._common import get_qapp
 
@@ -520,13 +520,14 @@ class _RegisteringPlugin:
         self.heard: list[Any] = []
 
     def activate(self, api: StudioAPI) -> None:
-        from setuav_studio.api import ComponentTypeContribution, ToolbarContribution
+        from setuav_studio.api import ComponentTypeContribution
 
         api.register_component_type(ComponentTypeContribution(id="org.test:part", name="Part"))
         api.register_component_deriver("org.test:part", lambda component, project: None)
         api.register_solver("org.test.solver", object)
         api.subscribe("org.test.event", self.heard.append)
         api.on_project_content_changed(self.heard.append)
+        api.set_problems(self.id, [Problem("p", "Problem", "From the plugin")])
         if api.has_ui:
             api.ui.register_kind_editor("org.test.kind", _no_editor)
             api.ui.register_toolbar_item(
@@ -543,6 +544,7 @@ def _registered(api: StudioAPI) -> dict[str, bool]:
         "solver": api.get_solver_class("org.test.solver") is not None,
         "event": bool(api._event_subscribers.get("org.test.event")),
         "content": bool(api._project_content_listeners),
+        "problems": bool(api.plugin_problems()),
         "kind editor": api.ui.has_kind_editor("org.test.kind"),
         "toolbar": any(i.id == "org.test.tool" for i in api.ui._pending_toolbar_items),
     }
@@ -585,9 +587,81 @@ def test_a_registration_another_plugin_replaced_is_left_alone() -> None:
         return QWidget()
 
     api.ui.register_kind_editor("org.test.kind", replacement)
+    tool = ToolbarContribution(id="org.test.tool", title="Other", callback=lambda: None)
+    api.ui.register_toolbar_item(tool)
     manager.deactivate("org.test.registering")
 
     assert api.ui._kind_editors["org.test.kind"] is replacement
+    assert tool in api.ui._pending_toolbar_items
+
+
+def test_overriding_a_native_component_type_ends_with_the_plugin() -> None:
+    from setuav_studio.api import ComponentTypeContribution
+    from setuav_studio.api.native import POINT_MASS_TYPE
+
+    api = StudioAPI()
+    native = api.get_component_type(POINT_MASS_TYPE)
+    native_model = api._component_models.get(POINT_MASS_TYPE)
+    assert native is not None
+
+    class _Overriding:
+        id = "org.test.overriding"
+
+        def activate(self, api: StudioAPI) -> None:
+            api.register_component_type(
+                ComponentTypeContribution(id=POINT_MASS_TYPE, name="Better", model=dict)
+            )
+
+    manager = PluginManager(api)
+    manager.activate(_Overriding())
+    assert api.get_component_type_label(POINT_MASS_TYPE) == "Better"
+
+    manager.deactivate("org.test.overriding")
+
+    assert api.get_component_type(POINT_MASS_TYPE) is native
+    assert api._component_models.get(POINT_MASS_TYPE) is native_model
+
+
+def test_what_others_register_while_a_plugin_activates_stays_theirs() -> None:
+    api = StudioAPI()
+    heard: list[Any] = []
+
+    # Studio's own listener subscribes in response to the plugin's event.
+    def on_ready(_payload: object) -> None:
+        api.subscribe("org.test.later", heard.append)
+
+    api.subscribe("org.test.ready", on_ready)
+
+    class _Announcing:
+        id = "org.test.announcing"
+
+        def activate(self, api: StudioAPI) -> None:
+            api.publish("org.test.ready")
+
+    manager = PluginManager(api)
+    manager.activate(_Announcing())
+    manager.deactivate("org.test.announcing")
+
+    api.publish("org.test.later", 1)
+    assert heard == [1]
+
+
+def test_a_listener_that_raises_when_first_called_is_removed() -> None:
+    api = StudioAPI()
+
+    def fails(_selection: object) -> None:
+        raise RuntimeError("first call")
+
+    class _Listening:
+        id = "org.test.listening"
+
+        def activate(self, api: StudioAPI) -> None:
+            api.on_selection_changed(fails)
+
+    with pytest.raises(RuntimeError, match="first call"):
+        PluginManager(api).activate(_Listening())
+
+    assert fails not in api._selection_listeners
 
 
 class _ContributingPlugin:

@@ -91,7 +91,7 @@ def application_icon() -> QIcon:
 
 
 _PLUGIN_ICON_MAP: dict[str, Path] = {}
-_PLUGIN_ICON_NAMES: dict[str, tuple[str, ...]] = {}
+_PLUGIN_ICON_NAMES: dict[str, dict[str, Path]] = {}
 
 
 def register_icon(name: str, icon_path_or_specifier: str | Path | QIcon) -> None:
@@ -115,14 +115,16 @@ def register_plugin_icons(plugin_id: str, assets_dir: Path | str) -> None:
     icons = {path.stem: path for path in sorted(dir_path.glob("*.svg"))}
     if not icons:
         raise FileNotFoundError(f"Plugin {plugin_id!r} has no SVG icons in {dir_path}")
-    _PLUGIN_ICON_NAMES[plugin_id] = tuple(icons)
+    _PLUGIN_ICON_NAMES[plugin_id] = icons
     _PLUGIN_ICON_MAP.update(icons)
 
 
 def unregister_plugin_icons(plugin_id: str) -> None:
-    """Remove the icons :func:`register_plugin_icons` registered for ``plugin_id``."""
-    for name in _PLUGIN_ICON_NAMES.pop(plugin_id, ()):
-        _PLUGIN_ICON_MAP.pop(name, None)
+    """Remove the icons :func:`register_plugin_icons` registered for ``plugin_id``,
+    leaving a name another plugin registered since to that plugin."""
+    for name, path in _PLUGIN_ICON_NAMES.pop(plugin_id, {}).items():
+        if _PLUGIN_ICON_MAP.get(name) == path:
+            del _PLUGIN_ICON_MAP[name]
 
 
 def _asset_icon(

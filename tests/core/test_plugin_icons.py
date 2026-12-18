@@ -24,6 +24,22 @@ def test_every_svg_registers_under_its_file_name_until_unregistered(tmp_path: Pa
         get_icon("test_gear")
 
 
+def test_an_icon_another_plugin_registered_since_stays(tmp_path: Path) -> None:
+    get_qapp()
+    for plugin in ("first", "second"):
+        (tmp_path / plugin).mkdir()
+        (tmp_path / plugin / "test_shared.svg").write_text(_SVG)
+    register_plugin_icons("org.test.first", tmp_path / "first")
+    register_plugin_icons("org.test.second", tmp_path / "second")
+
+    unregister_plugin_icons("org.test.first")
+    assert not get_icon("test_shared").isNull()
+
+    unregister_plugin_icons("org.test.second")
+    with pytest.raises(ValueError, match="test_shared"):
+        get_icon("test_shared")
+
+
 def test_a_folder_without_svg_icons_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match=r"org\.test\.empty"):
         register_plugin_icons("org.test.empty", tmp_path)

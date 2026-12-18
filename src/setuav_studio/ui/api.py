@@ -73,6 +73,8 @@ class StudioUI:
         self._register_panel: Callable[[PanelContribution], None] | None = None
         self._unregister_panel: Callable[[str], None] | None = None
         self._show_panel: Callable[[str], None] | None = None
+        # The latest panel, toolbar item and menu action registered under each key.
+        self._contributions: dict[tuple[str, ...], object] = {}
         self._pending_panels: list[PanelContribution] = []
         self._register_toolbar_item: Callable[[ToolbarContribution], None] | None = None
         self._unregister_toolbar_item: Callable[[str], None] | None = None
@@ -113,7 +115,9 @@ class StudioUI:
             self._register_panel(contribution)
         else:
             self._pending_panels.append(contribution)
-        self._api._tracked(lambda: self.unregister_panel(contribution.id))
+        self._track(
+            ("panel", contribution.id), contribution, lambda: self.unregister_panel(contribution.id)
+        )
 
     def unregister_panel(self, panel_id: str) -> None:
         """Unregister a previously contributed panel by ID."""
@@ -132,7 +136,11 @@ class StudioUI:
             self._register_toolbar_item(contribution)
         else:
             self._pending_toolbar_items.append(contribution)
-        self._api._tracked(lambda: self.unregister_toolbar_item(contribution.id))
+        self._track(
+            ("toolbar", contribution.id),
+            contribution,
+            lambda: self.unregister_toolbar_item(contribution.id),
+        )
 
     def unregister_toolbar_item(self, contribution_id: str) -> None:
         """Unregister a previously contributed toolbar action by ID."""
@@ -153,7 +161,11 @@ class StudioUI:
             self._register_action(contribution)
         else:
             self._pending_actions.append(contribution)
-        self._api._tracked(lambda: self.unregister_action(contribution.menu, contribution.title))
+        self._track(
+            ("action", contribution.menu, contribution.title),
+            contribution,
+            lambda: self.unregister_action(contribution.menu, contribution.title),
+        )
 
     def unregister_action(self, menu: str, title: str) -> None:
         """Unregister a contributed menu action by menu path and title."""
@@ -327,6 +339,19 @@ class StudioUI:
             return get_icon(self._kind_icons[component_kind])
 
         return get_icon("component")
+
+    def _track(
+        self, key: tuple[str, ...], contribution: object, unregister: Callable[[], None]
+    ) -> None:
+        """Run ``unregister`` when the plugin activating now goes, unless a later
+        registration under ``key`` replaced ``contribution``."""
+        self._contributions[key] = contribution
+
+        def release(_key: object) -> None:
+            del self._contributions[key]
+            unregister()
+
+        self._api._track_entry(self._contributions, key, contribution, release)
 
     def _release_plugin_icons(self, plugin_id: str) -> None:
         from setuav_studio.ui.style.icons import unregister_plugin_icons

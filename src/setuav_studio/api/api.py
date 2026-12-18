@@ -231,6 +231,20 @@ class StudioAPI:
             self._releases.setdefault(self._registering_for, []).append(release)
         return release
 
+    def _dispatch(self, listeners: list[Callable[..., Any]], *args: Any) -> None:
+        """Call ``listeners``, attributing what they register to no activating plugin:
+        each belongs to whoever registered it."""
+        with self._not_registering():
+            dispatch_listeners(listeners, *args)
+
+    @contextmanager
+    def _not_registering(self) -> Generator[None]:
+        previous, self._registering_for = self._registering_for, None
+        try:
+            yield
+        finally:
+            self._registering_for = previous
+
     def _own(self, kind: str, key: str) -> None:
         """Note the plugin activating now as the one that registered ``key``."""
         if self._registering_for is None:
@@ -280,7 +294,7 @@ class StudioAPI:
 
     def publish(self, event_name: str, payload: Any = None) -> None:
         """Publish an event to all subscribed listeners; a subscriber's error propagates."""
-        dispatch_listeners(self._event_subscribers.get(event_name, []), payload)
+        self._dispatch(self._event_subscribers.get(event_name, []), payload)
 
     def on_project_changed(
         self, listener: Callable[[ProjectDocument], None]
@@ -292,9 +306,10 @@ class StudioAPI:
         if listener not in self._project_listeners:
             self._project_listeners.append(listener)
             self._bind_destroyed("project", listener, lambda api: api._project_listeners)
+        release = self._tracked(lambda: self.remove_project_listener(listener))
         if self._project is not None:
             listener(self._project)
-        return self._tracked(lambda: self.remove_project_listener(listener))
+        return release
 
     def on_project_content_changed(
         self,
@@ -328,8 +343,9 @@ class StudioAPI:
         if listener not in self._modified_listeners:
             self._modified_listeners.append(listener)
             self._bind_destroyed("modified", listener, lambda api: api._modified_listeners)
+        release = self._tracked(lambda: self.remove_modified_listener(listener))
         listener(bool(self._project and self._project.modified))
-        return self._tracked(lambda: self.remove_modified_listener(listener))
+        return release
 
     def remove_modified_listener(self, listener: Callable[[bool], None]) -> None:
         """Unsubscribe a project modified-state listener."""
@@ -780,7 +796,7 @@ class StudioAPI:
         """Set the active solver config selection by ID and notify listeners."""
         self.current_solver_config_id = config_id
         active_config = self.get_current_solver_config()
-        dispatch_listeners(self._solver_config_selection_listeners, active_config)
+        self._dispatch(self._solver_config_selection_listeners, active_config)
 
     def get_current_solver_config(self) -> SolverConfig | None:
         """Return the currently selected SolverConfig, or None."""
@@ -863,7 +879,7 @@ class StudioAPI:
             finally:
                 self._is_recomputing_expressions = False
 
-        dispatch_listeners(self._project_content_listeners, self._project)
+        self._dispatch(self._project_content_listeners, self._project)
         self.publish(StudioEvents.PROJECT_CONTENT_CHANGED, self._project)
         if (
             self.current_selection is not None
@@ -884,7 +900,7 @@ class StudioAPI:
             self._project.modified = modified
         if force_notify or self._last_notified_modified != modified:
             self._last_notified_modified = modified
-            dispatch_listeners(self._modified_listeners, modified)
+            self._dispatch(self._modified_listeners, modified)
             self.publish(StudioEvents.PROJECT_MODIFIED, modified)
 
     def _on_clean_changed(self, clean: bool) -> None:
@@ -898,8 +914,9 @@ class StudioAPI:
         if listener not in self._selection_listeners:
             self._selection_listeners.append(listener)
             self._bind_destroyed("selection", listener, lambda api: api._selection_listeners)
+        release = self._tracked(lambda: self.remove_selection_listener(listener))
         listener(self.current_selection)
-        return self._tracked(lambda: self.remove_selection_listener(listener))
+        return release
 
     def set_selection(self, selection: Any | None) -> None:
         """Set the application selection and notify listeners."""
@@ -912,7 +929,7 @@ class StudioAPI:
             )
             if selected_id != self.current_section_selection[0]:
                 self.set_section_selection(None)
-        dispatch_listeners(self._selection_listeners, selection)
+        self._dispatch(self._selection_listeners, selection)
         self.publish(StudioEvents.SELECTION_CHANGED, selection)
 
     def on_section_selection_changed(
@@ -928,8 +945,9 @@ class StudioAPI:
             self._bind_destroyed(
                 "section_selection", listener, lambda api: api._section_selection_listeners
             )
+        release = self._tracked(lambda: self.remove_section_selection_listener(listener))
         listener(self.current_section_selection)
-        return self._tracked(lambda: self.remove_section_selection_listener(listener))
+        return release
 
     def remove_section_selection_listener(
         self,
@@ -946,7 +964,7 @@ class StudioAPI:
     ) -> None:
         """Set the selected component, section, and side tuple."""
         self.current_section_selection = selection
-        dispatch_listeners(self._section_selection_listeners, selection)
+        self._dispatch(self._section_selection_listeners, selection)
         self.publish(StudioEvents.SECTION_SELECTION_CHANGED, selection)
 
     def register_component_type(
@@ -961,15 +979,33 @@ class StudioAPI:
         @param override Whether to override or enrich an existing component type registration.
                         Defaults to True to allow plugins to register implementations for native types.
         """
-        if contribution.id in self._component_types and not override:
-            raise ValueError(f"A component type is already registered for: {contribution.id}")
-        self._component_types[contribution.id] = contribution
+        type_id = contribution.id
+        if type_id in self._component_types and not override:
+            raise ValueError(f"A component type is already registered for: {type_id}")
+        previous = self._component_types.get(type_id)
+        previous_owner = self._owner("component_type", type_id)
+        previous_model = self._component_models.get(type_id)
+        self._component_types[type_id] = contribution
         if contribution.model is not None:
-            self._component_models[contribution.id] = contribution.model
-        self._own("component_type", contribution.id)
-        self._track_entry(
-            self._component_types, contribution.id, contribution, self.unregister_component_type
-        )
+            self._component_models[type_id] = contribution.model
+        self._own("component_type", type_id)
+
+        def release() -> None:
+            """Unregister it, and bring back the type it overrode if that one's
+            owner, Studio or a plugin, is still active."""
+            if self._component_types.get(type_id) is not contribution:
+                return
+            self.unregister_component_type(type_id)
+            if previous_owner is not None and previous_owner not in self._releases:
+                return
+            if previous is not None:
+                self._component_types[type_id] = previous
+                if previous_owner is not None:
+                    self._owners[("component_type", type_id)] = previous_owner
+            if previous_model is not None and type_id not in self._component_models:
+                self._component_models[type_id] = previous_model
+
+        self._tracked(release)
 
     def unregister_component_type(self, type_id: str) -> None:
         """Unregister a component type descriptor and the model it registered."""
@@ -1193,6 +1229,16 @@ class StudioAPI:
 
         for component in components:
             place(component)
+        with self._not_registering():
+            return self._run_derivers(target_project, ordered, by_id, report_errors)
+
+    def _run_derivers(
+        self,
+        target_project: ProjectDocument,
+        ordered: list[dict[str, Any]],
+        by_id: dict[str, dict[str, Any]],
+        report_errors: bool,
+    ) -> list[str]:
         failures: list[str] = []
         for component in ordered:
             try:

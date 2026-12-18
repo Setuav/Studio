@@ -48,10 +48,11 @@ class _StudioHost:
 
     def release_registrations(self, plugin_id: str) -> None:
         """Undo what ``plugin_id`` registered while it activated, the last first,
-        and remove the icons registered under its id."""
+        and remove the problems reported and the icons registered under its id."""
         api = self._api
         for release in reversed(api._releases.pop(plugin_id, [])):
             release()
+        api.clear_problems(plugin_id)
         if api._ui is not None:
             api._ui._release_plugin_icons(plugin_id)
 
