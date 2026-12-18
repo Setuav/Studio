@@ -990,3 +990,20 @@ def test_a_discovery_limited_to_some_plugins_leaves_the_settings_as_they_are(
         ("org.test.absent", "No such plugin is installed")
     ]
     assert load_settings()["plugins/disabled"] == ["org.setuav.studio.airframe_design"]
+
+
+def test_a_limited_discovery_leaves_the_marks_of_crashed_loads_for_studio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from setuav_studio.plugin.manager import _MARKER_PREFIX
+    from setuav_studio.settings import app_data_dir, load_settings
+
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    app_data_dir().mkdir(parents=True, exist_ok=True)
+    marker = app_data_dir() / f"{_MARKER_PREFIX}999999"
+    marker.write_text("org.test.crashed", "utf-8")
+
+    PluginManager(StudioAPI()).discover(only=["org.setuav.studio.airframe_design"])
+
+    assert marker.is_file(), "Studio's next start handles it"
+    assert "plugins/disabled" not in load_settings()

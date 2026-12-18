@@ -264,27 +264,31 @@ class PluginManager:
         """
         logger.info("Discovering plugins")
         self._only = frozenset(only) if only is not None else None
-        issues = [
-            PluginLoadIssue(
-                plugin_id,
-                "Setuav Studio closed while loading or activating it last time, so it "
-                "is disabled; enable it again to retry",
-            )
-            for plugin_id in self._disable_plugins_that_crashed()
-        ]
-        candidates = self._find(issues)
-        self._discovering = True
         try:
-            self._activate_candidates(candidates, issues)
-        finally:
-            self._discovering = False
-        if self._only is not None:
-            found = set(self._candidates) | set(self._plugins)
-            issues += [
-                PluginLoadIssue(plugin_id, "No such plugin is installed")
-                for plugin_id in sorted(self._only - found)
+            # A limited discovery leaves the marks of crashed loads for Studio.
+            crashed = self._disable_plugins_that_crashed() if self._only is None else []
+            issues = [
+                PluginLoadIssue(
+                    plugin_id,
+                    "Setuav Studio closed while loading or activating it last time, so it "
+                    "is disabled; enable it again to retry",
+                )
+                for plugin_id in crashed
             ]
-        self._only = None
+            candidates = self._find(issues)
+            self._discovering = True
+            try:
+                self._activate_candidates(candidates, issues)
+            finally:
+                self._discovering = False
+            if self._only is not None:
+                found = set(self._candidates) | set(self._plugins)
+                issues += [
+                    PluginLoadIssue(plugin_id, "No such plugin is installed")
+                    for plugin_id in sorted(self._only - found)
+                ]
+        finally:
+            self._only = None
         self._load_issues = issues
         if self._api.project is not None:
             self._api._host.refresh_after_plugin_change()
