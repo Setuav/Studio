@@ -63,10 +63,16 @@ def _call_now(call: Callable[[], None]) -> None:
 
 
 class _WorkerPool:
-    """Daemon worker threads running queued jobs, the highest priority first."""
+    """Daemon worker threads running queued jobs, the highest priority first.
 
-    def __init__(self, max_workers: int) -> None:
+    A finished job is released through ``release``: the job holds the task's
+    target and what it refers to, widgets included, which must not be
+    deleted on a worker thread.
+    """
+
+    def __init__(self, max_workers: int, release: Dispatcher) -> None:
         self.max_workers = max_workers
+        self._release = release
         self._queue: queue.PriorityQueue[tuple[int, int, Callable[[], None]]] = (
             queue.PriorityQueue()
         )
@@ -101,6 +107,12 @@ class _WorkerPool:
             try:
                 job()
             finally:
+                # Hand the last reference to the job over, so that whatever it
+                # held is freed on the release thread rather than here.
+                held = [job]
+                del job
+                self._release(held.clear)
+                del held
                 with self._lock:
                     self._unfinished -= 1
                     self._lock.notify_all()
@@ -195,7 +207,7 @@ class TaskManager:
 
     def __init__(self, api: StudioAPI | None = None) -> None:
         self._api_ref = weakref.ref(api) if api is not None else None
-        self._pool = _WorkerPool(os.cpu_count() or 4)
+        self._pool = _WorkerPool(os.cpu_count() or 4, lambda call: self._dispatch(call))
         self._dispatch: Dispatcher = _call_now
         self.task_started = Signal()  # (task_id, name)
         self.task_progress = Signal()  # (task_id, current, total, message)
