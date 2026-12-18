@@ -839,16 +839,19 @@ class StudioAPI:
         )
         self.set_current_solver_config(config.config_id)
 
-    def remove_solver_config(self, config_id: str) -> bool:
-        """Remove a SolverConfig by ID from the current project as one undoable edit."""
+    def remove_solver_config(self, config_id: str, description: str = "Remove analysis") -> bool:
+        """Remove a SolverConfig by ID, and its results, from the current project
+        as one undoable edit."""
         project = self._project
         if project is None or project.get_solver_config(config_id) is None:
             return False
 
         def change() -> None:
+            for result in project.results_of_config(config_id):
+                project.remove_solver_result(result.id)
             project.remove_solver_config(config_id)
 
-        self.edit_project("Remove analysis", change)
+        self.edit_project(description, change)
         if self.current_solver_config_id == config_id:
             self.set_current_solver_config(None)
         return True

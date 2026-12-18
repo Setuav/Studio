@@ -345,8 +345,10 @@ def test_solver_config_editor_prefers_live_config_and_keeps_snapshot_readonly(
     editor.deleteLater()
 
     # 2. Orphaned result snapshot (live config removed) must be read-only and never
-    #    write back into project.solver_configs.
-    studio_api.remove_solver_config(config.config_id)
+    #    write back into project.solver_configs. The API removes results with
+    #    their analysis, so the project loses the analysis alone.
+    assert studio_api.project is not None
+    studio_api.project.remove_solver_config(config.config_id)
     snap_editor = SolverConfigPropertyEditor(
         studio_api,
         {
@@ -635,10 +637,21 @@ def test_solver_config_edits_are_undoable() -> None:
     assert project.get_solver_config(config.config_id) is None
     api.redo()
 
+    api.add_solver_result(
+        SolverResult(
+            solver_id=config.solver_id,
+            config=config,
+            id="cruise-result",
+            name="Cruise",
+            status=SolverStatus.COMPLETED,
+        )
+    )
     assert api.remove_solver_config(config.config_id)
     assert project.get_solver_config(config.config_id) is None
+    assert project.solver_results == {}, "its results go with it"
     api.undo()
     assert project.get_solver_config(config.config_id) is not None
+    assert list(project.solver_results) == ["cruise-result"]
 
 
 def test_summary_and_table_display_unit_conversion() -> None:
