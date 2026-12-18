@@ -6,6 +6,7 @@
 
 import math
 from collections.abc import Callable, Iterable, Mapping
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -278,6 +279,42 @@ class TableParameterField(ParameterField):
         params = getattr(instance, "parameters", None)
         if isinstance(params, dict):
             params[self.key] = value
+
+    def check(self, value: Any) -> Any:
+        """``value`` as the table stores it: a list of rows, each a mapping whose
+        columns each take their value.
+
+        @throws ValueError It is not a list of mappings, has too few or too many
+            rows, or a column does not take a row's value.
+        """
+        if self.optional and value is None:
+            return None
+        name = self.label or self.key
+        if not isinstance(value, (list, tuple)) or not all(isinstance(r, Mapping) for r in value):
+            raise ValueError(f"{name} takes a list of rows, each a mapping, not {value!r}")
+        if len(value) < self.min_rows:
+            raise ValueError(f"{name} needs at least {self.min_rows} rows, got {len(value)}")
+        if self.max_rows is not None and len(value) > self.max_rows:
+            raise ValueError(f"{name} takes at most {self.max_rows} rows, got {len(value)}")
+        rows: list[dict[str, Any]] = []
+        for index, raw in enumerate(value):
+            row = deepcopy(dict(raw))
+            for column in self.columns:
+                node: Any = row
+                for step in column.location[:-1]:
+                    node = node.get(step) if isinstance(node, Mapping) else None
+                if (
+                    column.readonly
+                    or not isinstance(node, Mapping)
+                    or column.location[-1] not in node
+                ):
+                    continue
+                try:
+                    column.write(row, column.check(node[column.location[-1]]))
+                except ValueError as error:
+                    raise ValueError(f"{name} row {index + 1}: {error}") from error
+            rows.append(row)
+        return rows
 
 
 @dataclass(frozen=True)
