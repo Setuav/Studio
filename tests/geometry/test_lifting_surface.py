@@ -28,7 +28,7 @@ from plugins.geometry.engine.lifting_surface_tips import (
     winglet_sweep_angles,
 )
 from plugins.geometry.engine.scene import build_project_geometry
-from plugins.geometry.ui.scene_controller import _collect_primitives
+from plugins.geometry.engine.scene_objects import _collect_primitives
 from setuav_studio.model.expression import get_expression
 from setuav_studio.project import ProjectDocument, open_project
 from setuav_studio.testing import activate

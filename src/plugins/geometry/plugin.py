@@ -1,15 +1,13 @@
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import Any, ClassVar
 
 from setuav_studio.api import (
     ComponentTypeContribution,
+    SceneContribution,
     StudioAPI,
 )
 
 from .creation import AirframeCreationController
-
-if TYPE_CHECKING:
-    from .ui.scene_controller import AirframeSceneController
 
 
 class AirframeDesignPlugin:
@@ -19,7 +17,6 @@ class AirframeDesignPlugin:
 
     def __init__(self) -> None:
         self._api: StudioAPI | None = None
-        self._scene_controller: AirframeSceneController | None = None
         self._creation_controller: AirframeCreationController | None = None
 
     def activate(self, api: StudioAPI) -> None:
@@ -141,15 +138,20 @@ class AirframeDesignPlugin:
             _POD_TYPE: build_pod_geometry,
         }
 
-        # Central Viewport Synchronization
-        if api.has_ui:
-            from .ui.scene_controller import AirframeSceneController
+        # The airframe's layer of the 3D Viewer, which Studio keeps up to date.
+        from .engine.scene_objects import (
+            GEOMETRY_LAYER,
+            GEOMETRY_LAYER_NAME,
+            airframe_scene_objects,
+        )
 
-            self._scene_controller = AirframeSceneController(api, providers)
-            api.on_project_changed(self._scene_controller.on_project_changed)
-            api.on_project_content_changed(self._scene_controller.on_project_content_changed)
-            if api.project is not None:
-                self._scene_controller.sync(api.project)
+        api.register_scene_provider(
+            SceneContribution(
+                GEOMETRY_LAYER,
+                GEOMETRY_LAYER_NAME,
+                lambda project: airframe_scene_objects(project, providers),
+            )
+        )
 
         # Attachment anchors contributed to core's Transform editor
         from .engine.anchor import airframe_anchor_contributions
@@ -168,12 +170,9 @@ class AirframeDesignPlugin:
         api.derive_components()
 
     def deactivate(self, api: StudioAPI) -> None:
-        """Remove the airframe scene; Studio undoes the registrations."""
+        """Drop the references; Studio undoes the registrations."""
         self._creation_controller = None
         self._api = None
-        if self._scene_controller is not None:
-            self._scene_controller.dispose()
-            self._scene_controller = None
 
 
 def _editors() -> dict[str, Callable[[StudioAPI, dict[str, Any]], Any]]:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 from unittest import mock
 
 from PySide6.QtCore import Qt
@@ -148,7 +148,7 @@ class GeometrySceneTests(unittest.TestCase):
 
     def test_3d_section_selection_highlight(self) -> None:
         """A selected wing section is ringed on the wing's scene object."""
-        from plugins.geometry.ui.scene_controller import _collect_primitives
+        from plugins.geometry.engine.scene_objects import _collect_primitives
         from setuav_studio.scene import SceneObject
         from setuav_studio.ui.viewport.mesh import build_section_ring_vertices
 
@@ -264,42 +264,6 @@ class GeometrySceneTests(unittest.TestCase):
         self.assertIsNotNone(mirrored_aileron_loft)
 
 
-class _FakeViewport:
-    def __init__(self) -> None:
-        self.layers: set[str] = set()
-        self.objects: dict[str, Any] = {}
-        self.cleared: list[str | None] = []
-
-    def has_layer(self, layer: str) -> bool:
-        return layer in self.layers
-
-    def add_layer(self, layer: str, name: str = "", visible: bool = True) -> None:
-        self.layers.add(layer)
-
-    def clear(self, layer: str | None = None) -> None:
-        self.cleared.append(layer)
-        self.objects.clear()
-
-    def object_ids(self, layer: str | None = None) -> list[str]:
-        return list(self.objects)
-
-    def remove(self, object_id: str) -> None:
-        self.objects.pop(object_id, None)
-
-    def add_object(self, obj: Any) -> None:
-        self.objects[obj.object_id] = obj
-
-
-class _FakeApi:
-    def __init__(self, project: Any) -> None:
-        self.ui = SimpleNamespace(viewport=_FakeViewport())
-        self.project = project
-        self.statuses: list[tuple[str, str]] = []
-
-    def show_status(self, message: str, level: str = "info", timeout_ms: int = 5000) -> None:
-        self.statuses.append((message, level))
-
-
 def _fuselage_project(profile: dict[str, Any]) -> SimpleNamespace:
     sections = [
         {"position": {"x": x, "y": 0.0, "z": 0.0}, "profile": dict(profile)} for x in (0.0, 300.0)
@@ -317,36 +281,23 @@ def _fuselage_project(profile: dict[str, Any]) -> SimpleNamespace:
     )
 
 
-class AirframeSceneControllerTests(unittest.TestCase):
-    def _controller(self, project: Any) -> tuple[Any, _FakeApi]:
+class AirframeSceneObjectsTests(unittest.TestCase):
+    def _objects(self, project: Any) -> list[Any]:
         from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
-        from plugins.geometry.ui.scene_controller import AirframeSceneController
+        from plugins.geometry.engine.scene_objects import airframe_scene_objects
 
-        api = _FakeApi(project)
-        controller = AirframeSceneController(
-            cast(Any, api), {"org.setuav.core:fuselage": build_fuselage_geometry}
+        return airframe_scene_objects(
+            project, {"org.setuav.core:fuselage": build_fuselage_geometry}
         )
-        return controller, api
 
     def test_valid_geometry_is_drawn(self) -> None:
-        controller, api = self._controller(_fuselage_project({"type": "circle", "diameter": 80.0}))
-        controller.sync()
-        self.assertIn("body", api.ui.viewport.objects)
-        self.assertEqual(api.statuses, [])
+        objects = self._objects(_fuselage_project({"type": "circle", "diameter": 80.0}))
+        self.assertEqual([obj.object_id for obj in objects], ["body"])
+        self.assertEqual(objects[0].layer, "geometry")
 
-    def test_invalid_geometry_clears_airframe_and_reports_error(self) -> None:
-        controller, api = self._controller(_fuselage_project({"type": "circle", "diameter": 80.0}))
-        controller.sync()
-        self.assertIn("body", api.ui.viewport.objects)
-
-        api.project = _fuselage_project({"type": "hexagon"})
-        controller.sync()
-
-        self.assertEqual(api.ui.viewport.objects, {})
-        self.assertEqual(len(api.statuses), 1)
-        message, level = api.statuses[0]
-        self.assertEqual(level, "error")
-        self.assertIn("hexagon", message)
+    def test_invalid_geometry_raises_for_studio_to_report(self) -> None:
+        with self.assertRaisesRegex(ValueError, "hexagon"):
+            self._objects(_fuselage_project({"type": "hexagon"}))
 
 
 class NumberFieldTests(unittest.TestCase):
