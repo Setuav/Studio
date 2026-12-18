@@ -61,9 +61,12 @@ class Chain:
         project = self._api.project
         results = project.results_of_config(config_id) if project is not None else []
         latest = results[-1] if results else None
-        if latest is not None and latest.fingerprint == self._fingerprints.get(config_id):
-            return latest
-        return None
+        if latest is None or latest.fingerprint != self._fingerprints.get(config_id):
+            return None
+        solver_cls = self._api.get_solver_class(latest.config.solver_id)
+        if solver_cls is not None and not solver_cls.result_usable(latest):
+            return None
+        return latest
 
     def stale(self) -> list[SolverConfig]:
         """The analyses to run, inputs first: the target, and each input without a

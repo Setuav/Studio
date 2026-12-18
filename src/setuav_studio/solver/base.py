@@ -118,6 +118,12 @@ class AbstractSolver(ABC):
         return project_state(project)
 
     @classmethod
+    def result_usable(cls, result: SolverResult) -> bool:
+        """Whether ``result`` can still be used, as a later step's input: a solver
+        whose result points at files says False once they are gone."""
+        return True
+
+    @classmethod
     def unmet_requirement(cls, project: ProjectDocument) -> str | None:
         """What the design lacks for this analysis, as a sentence, or None when it can run.
 

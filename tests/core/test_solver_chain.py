@@ -156,3 +156,23 @@ def test_a_solver_that_reads_less_stays_current_when_the_rest_changes() -> None:
     _run(api, split)
 
     assert RUNS == ["split"], "the build read only the span"
+
+
+def test_a_result_no_longer_usable_is_run_again() -> None:
+    api, _build, split = _studio()
+    usable = {"value": True}
+
+    class _Files(_Build):
+        @classmethod
+        def result_usable(cls, result: SolverResult) -> bool:
+            return usable["value"]
+
+    api._solver_runner.unregister_solver("test.build")
+    api.register_solver("test.build", _Files)
+    _run(api, split)
+    usable["value"] = False
+    RUNS.clear()
+
+    _run(api, split)
+
+    assert RUNS == ["build", "split"], "its files are gone"
