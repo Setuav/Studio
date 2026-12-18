@@ -7,7 +7,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtCore import QSettings
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QColorDialog, QDialogButtonBox
 
@@ -36,8 +35,6 @@ class ColorPopupTests(unittest.TestCase):
 
     def setUp(self) -> None:
         apply_theme(self.app, carbon.DEFAULT_THEME)
-        QSettings().remove("appearance/recent_colors")
-        self.addCleanup(QSettings().remove, "appearance/recent_colors")
 
     def _popup(self, current: str) -> ColorPopup:
         popup = ColorPopup(QColor(current), "Component Color")

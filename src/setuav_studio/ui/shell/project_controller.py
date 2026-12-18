@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import shiboken6
-from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QFileDialog
 
 from setuav_studio.api.events import StudioEvents
@@ -18,6 +17,7 @@ from setuav_studio.project import (
     save_project,
 )
 from setuav_studio.project.validation import validate_project
+from setuav_studio.settings import load_settings, remove_settings, save_settings
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.settings.settings_pages import StudioSettings
 
@@ -335,7 +335,7 @@ class ProjectController:
         self._window.setWindowTitle(f"{name}{modified} — Setuav Studio")
 
     def recent_projects(self) -> list[str]:
-        value = QSettings().value("recent_projects", [])
+        value = load_settings().get("recent_projects", [])
         if isinstance(value, str):
             return [value]
         if not isinstance(value, list):
@@ -347,15 +347,15 @@ class ProjectController:
         recent = [item for item in self.recent_projects() if item != path_text]
         recent.insert(0, path_text)
         limit = StudioSettings.load().recent_project_limit
-        QSettings().setValue("recent_projects", recent[:limit])
+        save_settings({"recent_projects": recent[:limit]})
         self._window.action_manager.update_recent_menu()
 
     def clear_recent_projects(self) -> None:
-        QSettings().remove("recent_projects")
+        remove_settings("recent_projects")
         self._window.action_manager.update_recent_menu()
 
     def trim_recent_projects(self, limit: int) -> None:
-        QSettings().setValue("recent_projects", self.recent_projects()[:limit])
+        save_settings({"recent_projects": self.recent_projects()[:limit]})
 
 
 __all__ = ["ProjectController"]

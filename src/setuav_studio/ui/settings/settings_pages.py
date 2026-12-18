@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.settings import load_settings, save_settings
 from setuav_studio.ui.api import SettingsPageContribution
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style import carbon
@@ -77,35 +78,34 @@ class StudioSettings:
 
     @classmethod
     def load(cls) -> "StudioSettings":
-        from PySide6.QtCore import QSettings
-
-        settings = QSettings()
-        strictness = str(settings.value("general/validation_strictness", "strict"))
+        settings = load_settings()
+        strictness = str(settings.get("general/validation_strictness", "strict"))
         if strictness not in VALIDATION_STRICTNESS_LEVELS:
             strictness = "strict"
-        theme = str(settings.value("appearance/theme", carbon.DEFAULT_THEME))
+        theme = str(settings.get("appearance/theme", carbon.DEFAULT_THEME))
         if theme not in carbon.theme_names():
             theme = carbon.DEFAULT_THEME
-        font_size = str(settings.value("appearance/font_size", carbon.DEFAULT_FONT_SIZE))
+        font_size = str(settings.get("appearance/font_size", carbon.DEFAULT_FONT_SIZE))
         if font_size not in carbon.FONT_SIZES:
             font_size = carbon.DEFAULT_FONT_SIZE
         return cls(
-            reopen_last_project=_as_bool(settings.value("general/reopen_last_project", False)),
-            recent_project_limit=int(str(settings.value("general/recent_project_limit", 10))),
+            reopen_last_project=_as_bool(settings.get("general/reopen_last_project", False)),
+            recent_project_limit=int(str(settings.get("general/recent_project_limit", 10))),
             validation_strictness=strictness,
             theme=theme,
             font_size=font_size,
         )
 
     def save(self) -> None:
-        from PySide6.QtCore import QSettings
-
-        settings = QSettings()
-        settings.setValue("general/reopen_last_project", self.reopen_last_project)
-        settings.setValue("general/recent_project_limit", self.recent_project_limit)
-        settings.setValue("general/validation_strictness", self.validation_strictness)
-        settings.setValue("appearance/theme", self.theme)
-        settings.setValue("appearance/font_size", self.font_size)
+        save_settings(
+            {
+                "general/reopen_last_project": self.reopen_last_project,
+                "general/recent_project_limit": self.recent_project_limit,
+                "general/validation_strictness": self.validation_strictness,
+                "appearance/theme": self.theme,
+                "appearance/font_size": self.font_size,
+            }
+        )
 
 
 class SettingsDialog(PropertyTableMixin, QDialog):

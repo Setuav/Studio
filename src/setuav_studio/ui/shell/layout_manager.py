@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtCore import QByteArray, Qt, QTimer
 from PySide6.QtWidgets import QDockWidget
+
+from setuav_studio.settings import load_settings, remove_settings, save_settings
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -25,17 +27,15 @@ class LayoutManager:
 
     def restore_window_geometry(self) -> None:
         """Restore only the top-level window geometry."""
-        settings = QSettings()
-        geometry = settings.value("main_window/geometry")
+        geometry = stored_bytes("main_window/geometry")
         if geometry is not None:
             self._window.restoreGeometry(geometry)
 
     def restore_dock_layout(self) -> None:
         """Restore the unified dock layout from settings, or apply default layout."""
-        settings = QSettings()
-        self._check_version_reset(settings)
+        self._check_version_reset()
 
-        saved_state = settings.value("main_window/state")
+        saved_state = stored_bytes("main_window/state")
         self.restoring_layout = True
         try:
             restored = False
@@ -47,12 +47,12 @@ class LayoutManager:
             self.restoring_layout = False
         self._window.capture_normal_state()
 
-    def _check_version_reset(self, settings: QSettings) -> None:
+    def _check_version_reset(self) -> None:
         """Clear saved dock state when layout version upgrades."""
-        if str(settings.value(self.LAYOUT_DEFAULTS_KEY, "")) == str(self.LAYOUT_VERSION):
+        if str(load_settings().get(self.LAYOUT_DEFAULTS_KEY, "")) == str(self.LAYOUT_VERSION):
             return
-        settings.remove("main_window/state")
-        settings.setValue(self.LAYOUT_DEFAULTS_KEY, self.LAYOUT_VERSION)
+        remove_settings("main_window/state")
+        save_settings({self.LAYOUT_DEFAULTS_KEY: self.LAYOUT_VERSION})
 
     def apply_default_layout(self) -> None:
         """Arrange panels into standard unified CAE workbench positions."""
@@ -107,16 +107,14 @@ class LayoutManager:
         self.layout_save_scheduled = False
         if self.restoring_layout or self._window.isMaximized() or self._window.isFullScreen():
             return
-        state = self._window.saveState(self.LAYOUT_VERSION)
-        QSettings().setValue("main_window/state", state)
+        store_bytes("main_window/state", self._window.saveState(self.LAYOUT_VERSION))
 
     def enable_layout_persistence(self) -> None:
         self.layout_persistence_enabled = True
 
     def reset_layout(self) -> None:
         """Reset the dock layout to the standard default configuration."""
-        settings = QSettings()
-        settings.remove("main_window/state")
+        remove_settings("main_window/state")
         self.restoring_layout = True
         try:
             self.apply_default_layout()
@@ -129,4 +127,17 @@ class LayoutManager:
         return self._window.findChild(QDockWidget, panel_id)
 
 
-__all__ = ["LayoutManager"]
+def stored_bytes(key: str) -> QByteArray | None:
+    """The Qt byte array stored under ``key`` as base64 text, such as a window's geometry."""
+    value = load_settings().get(key)
+    if not isinstance(value, str) or not value:
+        return None
+    return QByteArray.fromBase64(value.encode("ascii"))
+
+
+def store_bytes(key: str, data: QByteArray) -> None:
+    """Store the Qt byte array ``data`` under ``key`` as base64 text."""
+    save_settings({key: bytes(data.toBase64().data()).decode("ascii")})
+
+
+__all__ = ["LayoutManager", "store_bytes", "stored_bytes"]

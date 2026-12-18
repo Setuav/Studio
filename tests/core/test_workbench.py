@@ -101,27 +101,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
     def test_default_layout_shows_both_left_and_right_panels_on_fresh_or_upgraded_settings(
         self,
     ) -> None:
-        from PySide6.QtCore import QSettings
-
-        settings = QSettings()
-        old_version = settings.value("workbench_layout_version")
-        old_state = settings.value("main_window/state")
-
-        def _restore_settings() -> None:
-            if old_version is None:
-                settings.remove("workbench_layout_version")
-            else:
-                settings.setValue("workbench_layout_version", old_version)
-            if old_state is None:
-                settings.remove("main_window/state")
-            else:
-                settings.setValue("main_window/state", old_state)
-
-        self.addCleanup(_restore_settings)
-
-        settings.remove("workbench_layout_version")
-        settings.remove("main_window/state")
-
+        # Each test starts with a settings file of its own, without a saved layout.
         win = MainWindow(StudioAPI())
         self.addCleanup(win.close)
         win.resize(1400, 900)

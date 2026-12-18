@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QByteArray, QChildEvent, QEvent, QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QByteArray, QChildEvent, QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -23,7 +23,7 @@ from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.carbon import TextRole, text_font
 
 from .actions import ActionManager
-from .layout_manager import LayoutManager
+from .layout_manager import LayoutManager, store_bytes
 from .native_registrations import register_native_contributions
 from .project_controller import ProjectController
 from .status_bar import StatusBarManager
@@ -412,11 +412,10 @@ class MainWindow(QMainWindow):
 
         self._api.tasks.cancel_all()
         self._detach_api_listeners()
-        settings = QSettings()
         if not self.isMaximized() and not self.isFullScreen():
-            settings.setValue("main_window/geometry", self.saveGeometry())
+            store_bytes("main_window/geometry", self.saveGeometry())
         elif self._normal_geometry is not None:
-            settings.setValue("main_window/geometry", self._normal_geometry)
+            store_bytes("main_window/geometry", self._normal_geometry)
         self.layout_manager.save_layout()
 
         for _, dock in self._panels.values():

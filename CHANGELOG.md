@@ -66,10 +66,12 @@ These affect plugins; projects open as before.
   older file is dropped when it opens.
 - On Windows, `setuav-studio.exe` is a console program, the command line;
   the Start menu shortcut starts the windowed `Setuav Studio.exe`.
-- The display units and plugin choices are kept in `settings.json` in
-  Studio's data folder, which `SETUAV_STUDIO_DATA_DIR` can move. The first
-  start copies them from the earlier Qt settings. The log file is written to
-  the same folder.
+- All of Studio's settings are kept in `settings.json` in Studio's data
+  folder, which `SETUAV_STUDIO_DATA_DIR` can move: display units, plugin
+  choices, theme and font size, recent projects and colors, the window's
+  layout and the 3D Viewer's display options. The first start copies them
+  from the earlier Qt settings, once. The log file is written to the same
+  folder.
 
 ## [0.3.1] - 2026-12-18
 

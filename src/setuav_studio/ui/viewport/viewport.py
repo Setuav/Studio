@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from typing import Any, Literal, Protocol
 
-from PySide6.QtCore import QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QKeyEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QGridLayout, QWidget
 
@@ -31,6 +31,7 @@ from setuav_studio.scene.primitives import (
 )
 from setuav_studio.scene.scene_object import SceneObject
 from setuav_studio.scene.types import EnvelopeWireGeometry
+from setuav_studio.settings import load_settings, save_settings
 
 from .constants import (
     FACE_COLORED,
@@ -144,17 +145,17 @@ class StudioViewport(QWidget):
         self._selected_envelope_component_id: str | None = None
 
         # Camera & Display state
-        settings = QSettings()
+        settings = load_settings()
         self._azimuth: float = 210.0
         self._elevation: float = 20.0
-        self._orthographic: bool = _as_bool(settings.value(_SETTING_ORTHO, True), True)
-        self._show_solid: bool = _as_bool(settings.value(_SETTING_SOLID, True), True)
-        self._show_wireframe: bool = _as_bool(settings.value(_SETTING_WIRE, True), True)
-        raw_wire_mode = str(settings.value(_SETTING_WIRE_MODE, WIRE_FEATURE)).lower()
+        self._orthographic: bool = _as_bool(settings.get(_SETTING_ORTHO, True), True)
+        self._show_solid: bool = _as_bool(settings.get(_SETTING_SOLID, True), True)
+        self._show_wireframe: bool = _as_bool(settings.get(_SETTING_WIRE, True), True)
+        raw_wire_mode = str(settings.get(_SETTING_WIRE_MODE, WIRE_FEATURE)).lower()
         self._wire_mode: WireMode = WIRE_FULL if raw_wire_mode == WIRE_FULL else WIRE_FEATURE
-        self._show_grid: bool = _as_bool(settings.value(_SETTING_GRID, True), True)
+        self._show_grid: bool = _as_bool(settings.get(_SETTING_GRID, True), True)
         self._transparent: bool = False
-        raw_face = str(settings.value(_SETTING_FACE_STYLE, FACE_COLORED)).lower()
+        raw_face = str(settings.get(_SETTING_FACE_STYLE, FACE_COLORED)).lower()
         self._face_style: str = (
             raw_face if raw_face in (FACE_COLORED, FACE_MONOCHROME) else FACE_COLORED
         )
@@ -511,7 +512,7 @@ class StudioViewport(QWidget):
     def set_orthographic(self, enabled: bool) -> None:
         """Switch between orthographic (True) and perspective (False) projection."""
         self._orthographic = bool(enabled)
-        QSettings().setValue(_SETTING_ORTHO, self._orthographic)
+        save_settings({_SETTING_ORTHO: self._orthographic})
         self._renderer.set_orthographic(self._orthographic)
 
     def is_orthographic(self) -> bool:
@@ -521,7 +522,7 @@ class StudioViewport(QWidget):
     def set_show_solid(self, show: bool) -> None:
         """Toggle solid surface rendering."""
         self._show_solid = bool(show)
-        QSettings().setValue(_SETTING_SOLID, self._show_solid)
+        save_settings({_SETTING_SOLID: self._show_solid})
         self._renderer.set_show_solid(self._show_solid)
 
     def is_show_solid(self) -> bool:
@@ -531,7 +532,7 @@ class StudioViewport(QWidget):
     def set_show_wireframe(self, show: bool) -> None:
         """Toggle wireframe lines."""
         self._show_wireframe = bool(show)
-        QSettings().setValue(_SETTING_WIRE, self._show_wireframe)
+        save_settings({_SETTING_WIRE: self._show_wireframe})
         self._renderer.set_show_wireframe(self._show_wireframe)
 
     def is_show_wireframe(self) -> bool:
@@ -543,7 +544,7 @@ class StudioViewport(QWidget):
         if mode not in (WIRE_FEATURE, WIRE_FULL):
             raise ValueError(f"Unknown wire mode: {mode}. Must be 'feature' or 'full'.")
         self._wire_mode = mode
-        QSettings().setValue(_SETTING_WIRE_MODE, self._wire_mode)
+        save_settings({_SETTING_WIRE_MODE: self._wire_mode})
         self._renderer.set_wire_mode(mode)
 
     def wire_mode(self) -> WireMode:
@@ -553,7 +554,7 @@ class StudioViewport(QWidget):
     def set_show_grid(self, show: bool) -> None:
         """Toggle 3D ground reference grid."""
         self._show_grid = bool(show)
-        QSettings().setValue(_SETTING_GRID, self._show_grid)
+        save_settings({_SETTING_GRID: self._show_grid})
         self._renderer.set_show_grid(self._show_grid)
 
     def is_show_grid(self) -> bool:
@@ -574,7 +575,7 @@ class StudioViewport(QWidget):
         if style not in (FACE_COLORED, FACE_MONOCHROME):
             raise ValueError(f"Unknown face style: {style}. Must be 'colored' or 'monochrome'.")
         self._face_style = style
-        QSettings().setValue(_SETTING_FACE_STYLE, self._face_style)
+        save_settings({_SETTING_FACE_STYLE: self._face_style})
         self._renderer.set_face_style(style)
 
     def face_style(self) -> str:

@@ -7,7 +7,7 @@ dialog (never the desktop's native one) for a color by hue and saturation.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, QRegularExpression, QSettings, QSize, Qt
+from PySide6.QtCore import QPoint, QRect, QRegularExpression, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen, QRegularExpressionValidator
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.settings import load_settings, save_settings
 from setuav_studio.ui.style.carbon import GAP, PADDING, TextRole, color
 from setuav_studio.ui.style.carbon_tokens import COLORS
 from setuav_studio.ui.style.theme import set_text_style
@@ -52,7 +53,7 @@ _RECENT_KEY = "appearance/recent_colors"
 
 def recent_colors() -> list[str]:
     """Colors picked lately, newest first, as ``#RRGGBB``."""
-    stored = QSettings().value(_RECENT_KEY, [])
+    stored = load_settings().get(_RECENT_KEY, [])
     # One stored value reads back as a string, several as a list.
     values = [stored] if isinstance(stored, str) else stored if isinstance(stored, list) else []
     return [str(value) for value in values if QColor(str(value)).isValid()][:RECENT_LIMIT]
@@ -62,7 +63,7 @@ def remember_color(value: QColor) -> None:
     """Put ``value`` first among the recent colors."""
     name = value.name().upper()
     rest = [recent for recent in recent_colors() if recent != name]
-    QSettings().setValue(_RECENT_KEY, [name, *rest][:RECENT_LIMIT])
+    save_settings({_RECENT_KEY: [name, *rest][:RECENT_LIMIT]})
 
 
 class ColorSwatch(QAbstractButton):

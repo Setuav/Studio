@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from typing import Any, cast
 
-from PySide6.QtCore import QSettings, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -122,28 +122,11 @@ class TestStudioViewport(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls._app = QApplication.instance() or QApplication([])
 
-    @staticmethod
-    def _clear_viewport_settings() -> None:
-        settings = QSettings()
-        for key in (
-            "studio_viewport_orthographic",
-            "studio_viewport_show_solid",
-            "studio_viewport_show_wireframe",
-            "studio_viewport_wire_mode",
-            "studio_viewport_show_grid",
-            "studio_viewport_face_style",
-        ):
-            settings.remove(key)
-
     def setUp(self) -> None:
-        self._clear_viewport_settings()
+        # Each test has a settings file of its own (tests/conftest.py).
         self.viewport = StudioViewport()
         self.mock_renderer = MockRenderer()
         self.viewport.attach_renderer(self.mock_renderer)
-
-    def tearDown(self) -> None:
-        self._clear_viewport_settings()
-        super().tearDown()
 
     def test_initial_state(self) -> None:
         self.assertEqual(self.viewport.layers(), ["default", "mass"])
@@ -795,37 +778,23 @@ class TestStudioViewport(unittest.TestCase):
         self.assertIs(api.ui.viewport, self.viewport)
 
     def test_viewport_settings_persistence(self) -> None:
-        from PySide6.QtCore import QSettings
+        from setuav_studio.settings import load_settings
 
-        settings = QSettings()
         self.viewport.set_orthographic(False)
-        self.assertFalse(self.viewport.is_orthographic())
-        self.assertEqual(settings.value("studio_viewport_orthographic"), False)
-
         self.viewport.set_show_grid(False)
-        self.assertFalse(self.viewport.is_show_grid())
-        self.assertEqual(settings.value("studio_viewport_show_grid"), False)
-
         self.viewport.set_show_solid(False)
-        self.assertFalse(self.viewport.is_show_solid())
-        self.assertEqual(settings.value("studio_viewport_show_solid"), False)
-
         self.viewport.set_wire_mode("full")
-        self.assertEqual(self.viewport.wire_mode(), "full")
-        self.assertEqual(settings.value("studio_viewport_wire_mode"), "full")
-
         self.viewport.set_face_style("monochrome")
-        self.assertEqual(self.viewport.face_style(), "monochrome")
-        self.assertEqual(settings.value("studio_viewport_face_style"), "monochrome")
 
-        for key in (
-            "studio_viewport_orthographic",
-            "studio_viewport_show_grid",
-            "studio_viewport_show_solid",
-            "studio_viewport_wire_mode",
-            "studio_viewport_face_style",
-        ):
-            settings.remove(key)
+        stored = load_settings()
+        assert stored["studio_viewport_orthographic"] is False
+        assert stored["studio_viewport_show_grid"] is False
+        assert stored["studio_viewport_show_solid"] is False
+        assert stored["studio_viewport_wire_mode"] == "full"
+        assert stored["studio_viewport_face_style"] == "monochrome"
+        again = StudioViewport()
+        assert not again.is_orthographic() and not again.is_show_grid()
+        assert again.wire_mode() == "full" and again.face_style() == "monochrome"
 
     def test_primitive_mesh_generation_display_modes(self) -> None:
         from setuav_studio.ui.viewport.mesh import (

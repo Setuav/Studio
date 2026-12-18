@@ -49,7 +49,17 @@ def load_settings() -> dict[str, Any]:
 
 def save_settings(values: Mapping[str, Any]) -> None:
     """Store ``values`` over the saved settings, keeping the other keys."""
-    merged = {**load_settings(), **values}
+    _write({**load_settings(), **values})
+
+
+def remove_settings(*keys: str) -> None:
+    """Remove ``keys`` from the saved settings; a key not stored is ignored."""
+    stored = load_settings()
+    if any(key in stored for key in keys):
+        _write({key: value for key, value in stored.items() if key not in keys})
+
+
+def _write(merged: Mapping[str, Any]) -> None:
     path = settings_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
@@ -59,4 +69,4 @@ def save_settings(values: Mapping[str, Any]) -> None:
     Path(handle.name).replace(path)
 
 
-__all__ = ["app_data_dir", "load_settings", "save_settings", "settings_file"]
+__all__ = ["app_data_dir", "load_settings", "remove_settings", "save_settings", "settings_file"]

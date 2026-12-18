@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import unittest
-from typing import Any, ClassVar, cast
+from typing import Any, cast
 from unittest.mock import patch
 
 from PySide6.QtCore import Qt
@@ -17,20 +17,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.settings import load_settings, save_settings
 from setuav_studio.ui.api import SettingsPageContribution
 from setuav_studio.ui.settings.settings_pages import SettingsDialog, StudioSettings, _as_bool
 from setuav_studio.ui.widget.window_frame import DialogTitleBar
 from tests._common import get_qapp
-
-
-class _FakeSettings:
-    values: ClassVar[dict[str, object]] = {}
-
-    def value(self, key: str, fallback: object = None) -> object:
-        return self.values.get(key, fallback)
-
-    def setValue(self, key: str, value: object) -> None:
-        self.values[key] = value
 
 
 class CoreSettingsTests(unittest.TestCase):
@@ -38,39 +29,41 @@ class CoreSettingsTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.app = get_qapp()
 
-    def setUp(self) -> None:
-        _FakeSettings.values = {}
-
     def test_settings_load_save_and_normalize_values(self) -> None:
-        _FakeSettings.values = {
-            "general/reopen_last_project": "yes",
-            "general/recent_project_limit": "14",
-            "general/validation_strictness": "warn",
-            "appearance/theme": "g10",
-            "appearance/font_size": "large",
-        }
-        with patch("PySide6.QtCore.QSettings", _FakeSettings):
-            values = StudioSettings.load()
-            values.save()
+        # Values as Studio moved them from Qt's settings file, as text.
+        save_settings(
+            {
+                "general/reopen_last_project": "yes",
+                "general/recent_project_limit": "14",
+                "general/validation_strictness": "warn",
+                "appearance/theme": "g10",
+                "appearance/font_size": "large",
+            }
+        )
+        values = StudioSettings.load()
+        values.save()
 
         self.assertEqual(
             values,
             StudioSettings(True, 14, "warn", "g10", "large"),
         )
-        self.assertEqual(_FakeSettings.values["appearance/theme"], "g10")
-        self.assertEqual(_FakeSettings.values["appearance/font_size"], "large")
+        stored = load_settings()
+        self.assertIs(stored["general/reopen_last_project"], True)
+        self.assertEqual(stored["general/recent_project_limit"], 14)
+        self.assertEqual(stored["appearance/theme"], "g10")
         self.assertTrue(_as_bool(True))
         self.assertTrue(_as_bool("1"))
         self.assertFalse(_as_bool("off"))
 
     def test_settings_load_rejects_unknown_modes(self) -> None:
-        _FakeSettings.values = {
-            "general/validation_strictness": "invalid",
-            "appearance/theme": "solarized",
-            "appearance/font_size": "huge",
-        }
-        with patch("PySide6.QtCore.QSettings", _FakeSettings):
-            values = StudioSettings.load()
+        save_settings(
+            {
+                "general/validation_strictness": "invalid",
+                "appearance/theme": "solarized",
+                "appearance/font_size": "huge",
+            }
+        )
+        values = StudioSettings.load()
 
         self.assertEqual(values.validation_strictness, "strict")
         self.assertEqual(values.theme, "g100")
@@ -238,29 +231,71 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_units_and_plugin_choices_move_from_qsettings_to_the_settings_file_once() -> None:
-    from PySide6.QtCore import QSettings
+def test_studios_settings_move_from_qsettings_to_the_settings_file_once() -> None:
+    from PySide6.QtCore import QByteArray, QSettings
 
-    from setuav_studio.settings import load_settings, save_settings
-    from setuav_studio.ui.settings.migration import migrate_core_settings
+    from setuav_studio.settings import load_settings, remove_settings, save_settings
+    from setuav_studio.ui.settings.migration import MOVED_MARKER, migrate_core_settings
 
     qsettings = QSettings()
-    qsettings.setValue("units/length", "in")
-    qsettings.setValue("plugins/disabled", ["org.example.a", "org.example.b"])
-    qsettings.setValue("appearance/theme", "g10")
-    save_settings({"print3d/printer": "kept"})
+    old = {
+        "units/length": "in",
+        "plugins/disabled": ["org.example.a", "org.example.b"],
+        "appearance/theme": "g10",
+        "general/recent_project_limit": "7",
+        "general/reopen_last_project": "true",
+        "recent_projects": ["/a.suav", "/b.suav"],
+        "studio_viewport_show_grid": "false",
+        "main_window/geometry": QByteArray(b"\x01\x02geometry"),
+        "print3d/printer": "a plugin moves its own",
+    }
+    for key, value in old.items():
+        qsettings.setValue(key, value)
+    save_settings({"units/length": "mm"})
     try:
         migrate_core_settings()
         moved = load_settings()
         assert moved == {
-            "print3d/printer": "kept",
-            "units/length": "in",
+            "units/length": "mm",
             "plugins/disabled": ["org.example.a", "org.example.b"],
-        }, "a settings file another part wrote first does not stop the move"
+            "appearance/theme": "g10",
+            "general/recent_project_limit": 7,
+            "general/reopen_last_project": True,
+            "recent_projects": ["/a.suav", "/b.suav"],
+            "studio_viewport_show_grid": False,
+            "main_window/geometry": "AQJnZW9tZXRyeQ==",
+            MOVED_MARKER: True,
+        }, "the file's own values win, and values come with their JSON types"
 
-        save_settings({"units/length": "mm"})
+        remove_settings("recent_projects")
         migrate_core_settings()
-        assert load_settings()["units/length"] == "mm"
+        assert "recent_projects" not in load_settings(), "moved once: a removal stays"
     finally:
-        for key in ("units/length", "plugins/disabled", "appearance/theme"):
+        for key in old:
             qsettings.remove(key)
+
+
+def test_studio_keeps_its_settings_in_the_settings_file_alone() -> None:
+    """QSettings is left only to move the settings of earlier versions, and in the
+    plugin template's tests."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "src"
+    users = sorted(
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*.py")
+        if "QSettings" in path.read_text("utf-8")
+    )
+    assert users == ["setuav_studio/cli/template.py", "setuav_studio/ui/settings/migration.py"]
+
+
+def test_a_windows_geometry_is_stored_as_base64_text() -> None:
+    from PySide6.QtCore import QByteArray
+
+    from setuav_studio.ui.shell.layout_manager import store_bytes, stored_bytes
+
+    assert stored_bytes("main_window/geometry") is None
+    store_bytes("main_window/geometry", QByteArray(b"\x00\x01window"))
+
+    assert load_settings()["main_window/geometry"] == "AAF3aW5kb3c="
+    assert stored_bytes("main_window/geometry") == QByteArray(b"\x00\x01window")
