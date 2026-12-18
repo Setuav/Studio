@@ -18,10 +18,9 @@ from plugins.aerodynamics.solver import (
 from setuav_studio.api import StudioAPI, ToolbarContribution, ToolContribution
 from setuav_studio.solver import SolverConfig
 from setuav_studio.solver.launch import analysis_available
-from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
 
 if TYPE_CHECKING:
-    from .airfoil_analysis_tool import AirfoilAnalysisToolWindow
+    from .ui.airfoil_analysis_tool import AirfoilAnalysisToolWindow
 
 
 class AerodynamicsPlugin:
@@ -54,6 +53,8 @@ class AerodynamicsPlugin:
 
     def _activate_ui(self, api: StudioAPI) -> None:
         """Contribute the analysis toolbar items and the airfoil analysis tool."""
+        from setuav_studio.ui.style.icons import register_plugin_icons
+
         register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
 
         # 2. Solver Config Creation Callbacks
@@ -182,6 +183,8 @@ class AerodynamicsPlugin:
         self._api = None
 
     def _deactivate_ui(self, api: StudioAPI) -> None:
+        from setuav_studio.ui.style.icons import unregister_plugin_icons
+
         for toolbar_id in self._analysis_toolbar_ids:
             api.ui.unregister_toolbar_item(toolbar_id)
         self._analysis_toolbar_ids.clear()
@@ -198,7 +201,7 @@ class AerodynamicsPlugin:
     def _open_airfoil_analysis_tool(self) -> None:
         if self._api is None:
             return
-        from .airfoil_analysis_tool import AirfoilAnalysisToolWindow
+        from .ui.airfoil_analysis_tool import AirfoilAnalysisToolWindow
 
         window = AirfoilAnalysisToolWindow(self._api)
         self._tool_windows.add(window)

@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
     QTabWidget,
 )
 
-from plugins.aerodynamics.airfoil_analysis_tool import AirfoilAnalysisToolWindow
+from plugins.aerodynamics.ui.airfoil_analysis_tool import AirfoilAnalysisToolWindow
 from plugins.electrical_propulsion.catalog_dialog import ComponentCatalogDialog
 from plugins.geometry.editors.fuselage.scale_dialog import ScaleFuselageDialog
 from setuav_studio.api import Problem, StudioAPI

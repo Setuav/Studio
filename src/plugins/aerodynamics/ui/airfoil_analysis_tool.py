@@ -52,8 +52,8 @@ from setuav_studio.ui.widget.progress import ProgressBar
 from setuav_studio.ui.widget.spinbox import NumericSpinBox
 from setuav_studio.ui.widget.window_frame import apply_window_frame, set_dialog_body
 
-from .engine.aerosandbox_engine import AeroSandboxEngine
-from .engine.airfoil_engine import AirfoilAnalysisEngine
+from ..engine.aerosandbox_engine import AeroSandboxEngine
+from ..engine.airfoil_engine import AirfoilAnalysisEngine
 
 if TYPE_CHECKING:
     from setuav_studio.task.types import CancellationToken

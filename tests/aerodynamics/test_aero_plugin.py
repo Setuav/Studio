@@ -11,9 +11,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication, QComboBox, QMenu
 
-from plugins.aerodynamics.airfoil_analysis_tool import (
-    AirfoilAnalysisToolWindow,
-)
 from plugins.aerodynamics.engine.aerosandbox_engine import (
     AeroSandboxEngine,
 )
@@ -39,6 +36,9 @@ from plugins.aerodynamics.solver import (
     BetaSweepSolver,
     ControlDeflectionSolver,
     OperatingPointSolver,
+)
+from plugins.aerodynamics.ui.airfoil_analysis_tool import (
+    AirfoilAnalysisToolWindow,
 )
 from setuav_studio.api import ActionContribution, ToolbarContribution
 from setuav_studio.project import ProjectDocument
@@ -362,7 +362,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
         sd7037 = load_database_airfoil("sd7037")
         assert sd7037 is not None
         with mock.patch(
-            "plugins.aerodynamics.airfoil_analysis_tool.pick_airfoil",
+            "plugins.aerodynamics.ui.airfoil_analysis_tool.pick_airfoil",
             return_value=sd7037,
         ) as picker:
             tool.browse_button.click()
@@ -389,7 +389,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
 
         def run(result: object) -> None:
             with mock.patch(
-                "plugins.aerodynamics.airfoil_analysis_tool.analyze_airfoil_request",
+                "plugins.aerodynamics.ui.airfoil_analysis_tool.analyze_airfoil_request",
                 side_effect=[result],
             ):
                 tool._run_analysis()
@@ -409,7 +409,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
         )
         self.assertEqual(tool.results_table.rowCount(), 1)
 
-        with mock.patch("plugins.aerodynamics.airfoil_analysis_tool.MessageDialog.critical"):
+        with mock.patch("plugins.aerodynamics.ui.airfoil_analysis_tool.MessageDialog.critical"):
             run(RuntimeError("no converged points"))
         self.assertIn("no converged points", tool.status_label.text())
         tool.close()
@@ -432,7 +432,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
         tool = AirfoilAnalysisToolWindow(self.api)
         try:
             with mock.patch(
-                "plugins.aerodynamics.airfoil_analysis_tool.analyze_airfoil_request",
+                "plugins.aerodynamics.ui.airfoil_analysis_tool.analyze_airfoil_request",
                 side_effect=slow_analysis,
             ):
                 tool._run_analysis()
@@ -847,7 +847,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
 
         from PySide6.QtCharts import QLineSeries, QValueAxis
 
-        from plugins.aerodynamics.airfoil_analysis_tool import SingleChartWidget
+        from plugins.aerodynamics.ui.airfoil_analysis_tool import SingleChartWidget
 
         chart_widget = SingleChartWidget("L/D")
         try:
