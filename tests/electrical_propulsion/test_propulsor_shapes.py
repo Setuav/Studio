@@ -43,12 +43,8 @@ from plugins.geometry.engine.boom_geometry import new_boom_geometry
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.appearance import hex_to_rgb
 from setuav_studio.project import open_project
+from setuav_studio.scene import LoftPrimitive, RingPrimitive, TrianglesPrimitive
 from setuav_studio.ui.editor.transform import TransformEditor
-from setuav_studio.ui.viewport import (
-    LoftPrimitive,
-    RingPrimitive,
-    TrianglesPrimitive,
-)
 from setuav_studio.utilities.transform import euler_to_matrix, rotate_vector
 from tests._common import TEST_PROJECT_PATH, get_qapp
 

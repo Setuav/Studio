@@ -15,7 +15,7 @@ from plugins.geometry.engine.lifting_surface_geometry import (
 )
 from plugins.geometry.engine.scene import GeometryProvider, build_project_geometry
 from setuav_studio.project import open_project
-from setuav_studio.ui.viewport import LoftPrimitive
+from setuav_studio.scene import LoftPrimitive
 from setuav_studio.ui.viewport.mesh import build_primitive_solid_vertices
 from tests._common import TEST_PROJECT_PATH, get_qapp
 
@@ -149,7 +149,7 @@ class GeometrySceneTests(unittest.TestCase):
     def test_3d_section_selection_highlight(self) -> None:
         """A selected wing section is ringed on the wing's scene object."""
         from plugins.geometry.scene_controller import _collect_primitives
-        from setuav_studio.ui.viewport import SceneObject
+        from setuav_studio.scene import SceneObject
         from setuav_studio.ui.viewport.mesh import build_section_ring_vertices
 
         doc = open_project(TEST_PROJECT_PATH)

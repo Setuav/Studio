@@ -15,7 +15,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.spatial import Delaunay
 
-from setuav_studio.ui.viewport.loft_mesh import tessellated_loops
+from setuav_studio.scene.tessellation import tessellated_loops
 
 from .data import LoftGeometry, Point3D, SurfaceMeshGeometry
 from .lifting_surface_root_fillet import FuselageFilletHole

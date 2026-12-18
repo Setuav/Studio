@@ -16,19 +16,8 @@ from PySide6.QtGui import QImage, QKeyEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QGridLayout, QWidget
 
 from setuav_studio.model.appearance import component_color, hex_to_rgb
-
-from .constants import (
-    FACE_COLORED,
-    FACE_MONOCHROME,
-    VIEW_PRESETS,
-    WIRE_FEATURE,
-    WIRE_FULL,
-    ViewPreset,
-    WireMode,
-)
-from .hud import StudioViewportHUD
-from .layer import DEFAULT_LAYER, MASS_LAYER, Layer
-from .primitives import (
+from setuav_studio.scene.layer import DEFAULT_LAYER, MASS_LAYER, Layer
+from setuav_studio.scene.primitives import (
     BoxPrimitive,
     ColorRGBA,
     CylinderPrimitive,
@@ -40,8 +29,19 @@ from .primitives import (
     TrianglesPrimitive,
     VisualPrimitive,
 )
-from .scene_object import SceneObject
-from .types import EnvelopeWireGeometry
+from setuav_studio.scene.scene_object import SceneObject
+from setuav_studio.scene.types import EnvelopeWireGeometry
+
+from .constants import (
+    FACE_COLORED,
+    FACE_MONOCHROME,
+    VIEW_PRESETS,
+    WIRE_FEATURE,
+    WIRE_FULL,
+    ViewPreset,
+    WireMode,
+)
+from .hud import StudioViewportHUD
 from .view_cube import ViewCubeWidget
 from .widget import OpenGLViewer
 
@@ -1003,7 +1003,7 @@ class StudioViewport(QWidget):
         if project is None:
             self.clear_overlays("component_cg")
             return
-        from .cg_marker import build_component_cg_primitives
+        from setuav_studio.scene.cg_marker import build_component_cg_primitives
 
         prims = build_component_cg_primitives(component_id, project, self._api.subpart_types)
         if prims:
@@ -1030,7 +1030,7 @@ class StudioViewport(QWidget):
         if project is None:
             self.clear_overlays("aircraft_cg")
             return
-        from .cg_marker import build_aircraft_cg_primitives
+        from setuav_studio.scene.cg_marker import build_aircraft_cg_primitives
 
         prims = build_aircraft_cg_primitives(project)
         if prims:

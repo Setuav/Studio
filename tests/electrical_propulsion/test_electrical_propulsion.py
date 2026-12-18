@@ -1079,7 +1079,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         )
         from plugins.geometry import AirframeDesignPlugin
         from plugins.geometry.engine.anchor import new_pod_station_anchor
-        from setuav_studio.ui.viewport import RingPrimitive
+        from setuav_studio.scene import RingPrimitive
         from setuav_studio.utilities.mass_balance import (
             resolve_component_intrinsic_mass_properties,
         )

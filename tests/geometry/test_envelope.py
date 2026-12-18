@@ -847,7 +847,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
 
     def test_build_envelope_wire_vertices_and_colors(self) -> None:
         from plugins.geometry.engine.data import EnvelopeWireGeometry
-        from setuav_studio.ui.viewport import SceneObject
+        from setuav_studio.scene import SceneObject
         from setuav_studio.ui.viewport.mesh import (
             ENVELOPE_HIGHLIGHT,
             build_envelope_wire_vertices,
@@ -877,7 +877,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
 
     def test_envelope_wire_skips_boxes_for_the_other_objects_of_a_component(self) -> None:
         from plugins.geometry.engine.data import EnvelopeWireGeometry
-        from setuav_studio.ui.viewport import BoxPrimitive, SceneObject
+        from setuav_studio.scene import BoxPrimitive, SceneObject
         from setuav_studio.ui.viewport.envelope_mesh import build_envelope_wire_vertices
 
         env = EnvelopeWireGeometry(
@@ -917,7 +917,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         assert renderer is not None
         from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
         from plugins.geometry.engine.scene import build_project_geometry
-        from setuav_studio.ui.viewport import LoftPrimitive, SceneObject
+        from setuav_studio.scene import LoftPrimitive, SceneObject
 
         geom = build_project_geometry(doc, {"org.setuav.core:fuselage": build_fuselage_geometry})
         loft = geom.lofts[0]

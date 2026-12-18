@@ -6,8 +6,7 @@ import math
 from collections.abc import Mapping
 from itertools import pairwise
 
-from .loft_mesh import _centroid, tessellated_loops
-from .primitives import (
+from setuav_studio.scene.primitives import (
     BoxPrimitive,
     CylinderPrimitive,
     LoftPrimitive,
@@ -16,9 +15,11 @@ from .primitives import (
     RingPrimitive,
     TrianglesPrimitive,
     VisualPrimitive,
+    _ortho_basis,
 )
-from .scene_object import SceneObject
-from .types import LoftGeometry, Section
+from setuav_studio.scene.scene_object import SceneObject
+from setuav_studio.scene.tessellation import _centroid, tessellated_loops
+from setuav_studio.scene.types import LoftGeometry, Section
 
 
 def _dot(left: Point3D, right: Point3D) -> float:
@@ -35,32 +36,6 @@ def _cross(left: Point3D, right: Point3D) -> Point3D:
 
 def _subtract(left: Point3D, right: Point3D) -> Point3D:
     return (left[0] - right[0], left[1] - right[1], left[2] - right[2])
-
-
-def _ortho_basis(normal: Point3D) -> tuple[Point3D, Point3D]:
-    nx, ny, nz = normal
-    length = math.sqrt(nx * nx + ny * ny + nz * nz)
-    if length > 1e-9:
-        nx, ny, nz = nx / length, ny / length, nz / length
-    else:
-        nx, ny, nz = 0.0, 0.0, 1.0
-
-    if abs(nx) < 0.9:
-        ax, ay, az = 1.0, 0.0, 0.0
-    else:
-        ax, ay, az = 0.0, 1.0, 0.0
-
-    ux = ny * az - nz * ay
-    uy = nz * ax - nx * az
-    uz = nx * ay - ny * ax
-    u_len = math.sqrt(ux * ux + uy * uy + uz * uz)
-    u = (ux / u_len, uy / u_len, uz / u_len)
-
-    vx = ny * u[2] - nz * u[1]
-    vy = nz * u[0] - nx * u[2]
-    vz = nx * u[1] - ny * u[0]
-    v = (vx, vy, vz)
-    return u, v
 
 
 def _box_corners(

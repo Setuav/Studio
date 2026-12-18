@@ -17,7 +17,8 @@ from setuav_debug.components.loft import (
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import create_project
-from setuav_studio.ui.viewport import LoftPrimitive, StudioViewport
+from setuav_studio.scene import LoftPrimitive
+from setuav_studio.ui.viewport import StudioViewport
 
 
 def _item(table: QTableWidget, row: int, column: int) -> QTableWidgetItem:

@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtWidgets import QWidget
 
 from setuav_studio.api import Component, ParameterField
-from setuav_studio.ui.viewport import Point3D, StudioViewport
+from setuav_studio.scene import Point3D
+from setuav_studio.ui.viewport import StudioViewport
 
 from .common import (
     DEBUG_LAYER,

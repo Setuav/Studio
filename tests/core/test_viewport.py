@@ -8,11 +8,8 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QWidget
 
 from setuav_studio.api import StudioAPI
-from setuav_studio.ui.viewport import (
-    SceneObject,
-    StudioViewport,
-)
-from setuav_studio.ui.viewport.primitives import (
+from setuav_studio.scene import SceneObject
+from setuav_studio.scene.primitives import (
     BoxPrimitive,
     CylinderPrimitive,
     LineSegmentsPrimitive,
@@ -21,6 +18,7 @@ from setuav_studio.ui.viewport.primitives import (
     RingPrimitive,
     TrianglesPrimitive,
 )
+from setuav_studio.ui.viewport import StudioViewport
 
 
 class MockRenderer(QWidget):
@@ -393,9 +391,9 @@ class TestStudioViewport(unittest.TestCase):
         self.assertIsNone(self.mock_renderer.selected_section)
 
     def test_build_section_ring_vertices_cyan_only(self) -> None:
+        from setuav_studio.scene.primitives import LoftPrimitive
+        from setuav_studio.scene.scene_object import SceneObject
         from setuav_studio.ui.viewport.mesh import build_section_ring_vertices
-        from setuav_studio.ui.viewport.primitives import LoftPrimitive
-        from setuav_studio.ui.viewport.scene_object import SceneObject
 
         # Wing with 3 station loops
         loop0 = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 0.1), (0.0, 0.0, 0.1))
@@ -1248,8 +1246,8 @@ class TestStudioViewport(unittest.TestCase):
         api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
 
     def test_component_cg_marker_follows_mirror_frame_and_propulsor_symmetry(self) -> None:
-        from setuav_studio.ui.viewport.cg_marker import build_component_cg_primitives
-        from setuav_studio.ui.viewport.primitives import BoxPrimitive, LineSegmentsPrimitive
+        from setuav_studio.scene.cg_marker import build_component_cg_primitives
+        from setuav_studio.scene.primitives import BoxPrimitive, LineSegmentsPrimitive
 
         components = [
             {

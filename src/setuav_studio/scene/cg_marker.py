@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Any
 
-from setuav_studio.ui.viewport.primitives import (
+from setuav_studio.scene.primitives import (
     BoxPrimitive,
     LineSegmentsPrimitive,
     Point3D,

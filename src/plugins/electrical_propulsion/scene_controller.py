@@ -18,7 +18,7 @@ from plugins.electrical_propulsion.models.propulsor import (
 from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 from plugins.electrical_propulsion.shapes import Shape, battery_shapes, propulsor_shapes
 from setuav_studio.model.appearance import hex_to_rgb, is_hex_color
-from setuav_studio.ui.viewport import (
+from setuav_studio.scene import (
     LoftPrimitive,
     RingPrimitive,
     SceneObject,

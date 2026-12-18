@@ -9,8 +9,8 @@ from pathlib import Path
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.appearance import DEFAULT_COMPONENT_COLOR, component_color, hex_to_rgb
 from setuav_studio.project import create_project
+from setuav_studio.scene.primitives import BoxPrimitive, RingPrimitive
 from setuav_studio.ui.viewport import FACE_COLORED, FACE_MONOCHROME
-from setuav_studio.ui.viewport.primitives import BoxPrimitive, RingPrimitive
 from setuav_studio.ui.viewport.primitives_mesh import build_primitive_solid_vertices
 from tests._common import get_qapp
 from tests.core.test_viewport import MockRenderer

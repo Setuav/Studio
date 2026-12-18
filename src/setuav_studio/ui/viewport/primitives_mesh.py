@@ -5,6 +5,21 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
+from setuav_studio.scene.primitives import (
+    BoxPrimitive,
+    CylinderPrimitive,
+    LineSegmentsPrimitive,
+    LoftPrimitive,
+    PlanePrimitive,
+    Point3D,
+    RingPrimitive,
+    TrianglesPrimitive,
+    VisualPrimitive,
+    _ortho_basis,
+)
+from setuav_studio.scene.tessellation import tessellated_loops
+from setuav_studio.scene.types import LoftGeometry, Section
+
 from .constants import (
     FACE_COLORED,
     FACE_TRANSPARENT,
@@ -23,23 +38,10 @@ from .loft_mesh import (
     _append_loft_wire,
     _append_ring,
     _cap_loop,
-    tessellated_loops,
     theme_annotation_color,
     theme_wire_grey,
 )
-from .primitives import (
-    BoxPrimitive,
-    CylinderPrimitive,
-    LineSegmentsPrimitive,
-    LoftPrimitive,
-    PlanePrimitive,
-    Point3D,
-    RingPrimitive,
-    TrianglesPrimitive,
-    VisualPrimitive,
-)
-from .raycast import _box_corners, _ortho_basis
-from .types import LoftGeometry, Section
+from .raycast import _box_corners
 
 
 def _append_triangles_solid(

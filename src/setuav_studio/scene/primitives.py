@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Literal
 
@@ -108,3 +109,29 @@ VisualPrimitive = (
     | TrianglesPrimitive
     | LoftPrimitive
 )
+
+
+def _ortho_basis(normal: Point3D) -> tuple[Point3D, Point3D]:
+    nx, ny, nz = normal
+    length = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if length > 1e-9:
+        nx, ny, nz = nx / length, ny / length, nz / length
+    else:
+        nx, ny, nz = 0.0, 0.0, 1.0
+
+    if abs(nx) < 0.9:
+        ax, ay, az = 1.0, 0.0, 0.0
+    else:
+        ax, ay, az = 0.0, 1.0, 0.0
+
+    ux = ny * az - nz * ay
+    uy = nz * ax - nx * az
+    uz = nx * ay - ny * ax
+    u_len = math.sqrt(ux * ux + uy * uy + uz * uz)
+    u = (ux / u_len, uy / u_len, uz / u_len)
+
+    vx = ny * u[2] - nz * u[1]
+    vy = nz * u[0] - nx * u[2]
+    vz = nx * u[1] - ny * u[0]
+    v = (vx, vy, vz)
+    return u, v

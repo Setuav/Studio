@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QToolButton,
 )
 
+from setuav_studio.scene.layer import MASS_LAYER
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.viewport.constants import (
@@ -25,7 +26,6 @@ from setuav_studio.ui.viewport.constants import (
     WIRE_FULL,
     WireMode,
 )
-from setuav_studio.ui.viewport.layer import MASS_LAYER
 
 if TYPE_CHECKING:
     from setuav_studio.ui.viewport.viewport import StudioViewport

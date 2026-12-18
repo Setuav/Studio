@@ -29,7 +29,7 @@ from plugins.electrical_propulsion.models.propulsor import (
 )
 from plugins.geometry.engine.airfoil import naca4
 from setuav_studio.model.appearance import hex_to_rgb, is_hex_color
-from setuav_studio.ui.viewport import LoftPrimitive, TrianglesPrimitive
+from setuav_studio.scene import LoftPrimitive, TrianglesPrimitive
 
 Point3D = tuple[float, float, float]
 Color = tuple[float, float, float, float]

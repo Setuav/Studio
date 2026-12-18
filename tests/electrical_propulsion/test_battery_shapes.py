@@ -28,7 +28,7 @@ from plugins.electrical_propulsion.shapes import (
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.appearance import hex_to_rgb
 from setuav_studio.project import open_project
-from setuav_studio.ui.viewport import LoftPrimitive, TrianglesPrimitive
+from setuav_studio.scene import LoftPrimitive, TrianglesPrimitive
 from tests._common import TEST_PROJECT_PATH, get_qapp
 
 Point = tuple[float, float, float]

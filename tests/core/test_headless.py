@@ -14,6 +14,7 @@ _NOT_YET_HEADLESS = (
     "setuav_studio.api",
     "setuav_studio.model",
     "setuav_studio.project",
+    "setuav_studio.scene.cg_marker",
     "setuav_studio.solver",
     "setuav_studio.task",
     "setuav_studio.utilities",

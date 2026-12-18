@@ -798,7 +798,7 @@ class FuselageGeometryTests(unittest.TestCase):
         )
 
         # 4. Unequally-spaced smooth body: adding a front fillet does NOT alter body spline shape!
-        from setuav_studio.ui.viewport.loft_mesh import tessellated_loops
+        from setuav_studio.scene.tessellation import tessellated_loops
 
         def make_unequal(front_r: float) -> dict:
             return {

@@ -16,6 +16,7 @@ from .primitives import (
     RingPrimitive,
     TrianglesPrimitive,
     VisualPrimitive,
+    _ortho_basis,
 )
 from .types import EnvelopeWireGeometry
 
@@ -141,8 +142,6 @@ class SceneObject:
             return _loft_envelope(prim)
 
         if isinstance(prim, PlanePrimitive):
-            from .raycast import _ortho_basis
-
             nx, ny, nz = prim.normal
             norm_len = math.sqrt(nx * nx + ny * ny + nz * nz)
             if norm_len > 1e-6:
