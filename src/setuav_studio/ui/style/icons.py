@@ -121,9 +121,17 @@ def register_plugin_icons(plugin_id: str, assets_dir: Path | str) -> None:
 
 def unregister_plugin_icons(plugin_id: str) -> None:
     """Remove the icons :func:`register_plugin_icons` registered for ``plugin_id``,
-    leaving a name another plugin registered since to that plugin."""
+    restoring any icon shadowed from another still-registered plugin."""
     for name, path in _PLUGIN_ICON_NAMES.pop(plugin_id, {}).items():
-        if _PLUGIN_ICON_MAP.get(name) == path:
+        if _PLUGIN_ICON_MAP.get(name) != path:
+            continue
+        fallback = next(
+            (icons[name] for icons in reversed(_PLUGIN_ICON_NAMES.values()) if name in icons),
+            None,
+        )
+        if fallback is not None:
+            _PLUGIN_ICON_MAP[name] = fallback
+        else:
             del _PLUGIN_ICON_MAP[name]
 
 

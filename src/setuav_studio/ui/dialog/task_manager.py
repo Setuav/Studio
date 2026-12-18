@@ -175,6 +175,9 @@ class TaskManagerDialog(QDialog):
             if handle.is_cancelled:
                 prog_widget.setRange(0, 0)
                 step = "Cancelling…"
+            elif handle.status == "pending":
+                prog_widget.setRange(0, 0)
+                step = "Waiting…"
             elif handle.progress is not None and handle.progress.total > 0:
                 prog_widget.setRange(0, handle.progress.total)
                 prog_widget.setValue(handle.progress.current)
@@ -242,6 +245,8 @@ class TaskManagerDialog(QDialog):
                 detail = "Completed"
             elif st == "cancelled":
                 detail = "Cancelled by user"
+            elif st == "skipped":
+                detail = "Skipped"
             self._history_table.setItem(row, 4, QTableWidgetItem(detail))
 
 

@@ -162,9 +162,16 @@ class ParameterField:
     def write(self, parameters: dict[str, Any], value: Any) -> dict[str, Any]:
         """Put ``value`` in ``parameters``, creating the dictionaries on the way; return
         the dictionary that holds it."""
-        node = parameters
+        node: Any = parameters
         for step in self.location[:-1]:
-            node = node.setdefault(step, {})
+            if step not in node:
+                node[step] = {}
+            next_node = node[step]
+            if not isinstance(next_node, dict):
+                raise ValueError(
+                    f"Cannot write {'.'.join(self.location)!r}: {step!r} is not a mapping"
+                )
+            node = next_node
         node[self.location[-1]] = value
         return node
 

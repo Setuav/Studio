@@ -349,7 +349,8 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         self.font_size_combo = QComboBox()
         for size, (name, _pixels) in carbon.FONT_SIZES.items():
             self.font_size_combo.addItem(name, size)
-        self.font_size_combo.setCurrentIndex(self.font_size_combo.findData(values.font_size))
+        font_index = self.font_size_combo.findData(values.font_size)
+        self.font_size_combo.setCurrentIndex(font_index if font_index >= 0 else 0)
         table.setCellWidget(1, 1, self.font_size_combo)
         self._fit_table_height(table, 2)
         section_layout.addWidget(table)

@@ -133,7 +133,7 @@ class Chain:
         state = solver_cls.input_state(self._project)
         parts = [state, json.dumps(config.to_dict(), sort_keys=True, default=str)]
         parts += [self._fingerprints[config.inputs[name]] for name in sorted(declared)]
-        self._fingerprints[config_id] = hashlib.sha256("|".join(parts).encode()).hexdigest()
+        self._fingerprints[config_id] = hashlib.sha256(json.dumps(parts).encode()).hexdigest()
         self._configs[config_id] = config
         self._declared[config_id] = declared
         self.order.append(config)

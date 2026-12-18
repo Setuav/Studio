@@ -266,3 +266,9 @@ def test_create_component_editor_uses_contribution_fields_and_nested_path() -> N
     assert wing["parameters"]["planform"]["span"] == 1500.0
     assert "span" not in wing["parameters"]
     editor.deleteLater()
+
+
+def test_parameter_field_write_rejects_non_dict_intermediate_node() -> None:
+    field = ParameterField(key="span", path="planform.span", field_type=float)
+    with pytest.raises(ValueError, match="planform"):
+        field.write({"planform": "bad"}, 100.0)

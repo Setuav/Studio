@@ -562,3 +562,32 @@ def test_cancelling_waiting_task_ahead_of_queued_error_ends_as_cancelled() -> No
     assert a.status == TaskStatus.ERROR
     assert b.status == TaskStatus.CANCELLED
     assert ran == []
+
+
+def test_task_manager_dialog_shows_waiting_and_skipped_details() -> None:
+    api, _ran, queue = _chain_studio()
+    dlg = TaskManagerDialog(api)
+
+    def fail(_token: CancellationToken) -> None:
+        raise RuntimeError("boom")
+
+    a = api.tasks.submit("a", fail)
+    b = api.tasks.submit("b", lambda _t: None, after=a)
+    dlg._refresh_all()
+    active_steps = {
+        dlg._active_table.item(row, 0).text(): dlg._active_table.item(row, 2).text()
+        for row in range(dlg._active_table.rowCount())
+        if dlg._active_table.item(row, 0) and dlg._active_table.item(row, 2)
+    }
+    assert active_steps["b"] == "Waiting…"
+
+    queue.settle()
+    assert b.status == TaskStatus.SKIPPED
+    dlg._refresh_all()
+    history_details = {
+        dlg._history_table.item(row, 1).text(): dlg._history_table.item(row, 4).text()
+        for row in range(dlg._history_table.rowCount())
+        if dlg._history_table.item(row, 1) and dlg._history_table.item(row, 4)
+    }
+    assert history_details["b"] == "Skipped"
+    dlg.deleteLater()

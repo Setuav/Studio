@@ -145,6 +145,24 @@ def test_battery_deriver_syncs_envelope_and_scene_primitives() -> None:
     assert 0.5 * (min(zs) + max(zs)) == pytest.approx(-10.0)
 
 
+def test_propulsion_scene_objects_reports_battery_value_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from plugins.electrical_propulsion import scene_objects
+
+    battery = new_battery("bat-1", "Main Battery")
+    doc = SimpleNamespace(data={"components": [battery]})
+
+    def _boom(_comp: dict[str, object], _by_id: dict[str, dict[str, object]]) -> tuple[()]:
+        raise ValueError("bad battery shape")
+
+    monkeypatch.setattr(scene_objects, "_battery_primitives", _boom)
+    with pytest.raises(ValueError, match="bad battery shape"):
+        scene_objects.propulsion_scene_objects(doc)
+
+
 def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> None:
     get_qapp()
     api = StudioAPI()

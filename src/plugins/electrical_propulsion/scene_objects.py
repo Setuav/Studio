@@ -351,10 +351,7 @@ def propulsion_scene_objects(project: Any) -> list[SceneObject]:
         if ctype == PROPULSOR_TYPE:
             primitives = _propulsor_primitives(comp, comps_by_id)
         else:
-            try:
-                primitives = _battery_primitives(comp, comps_by_id)
-            except ValueError:
-                continue
+            primitives = _battery_primitives(comp, comps_by_id)
         # Without a geometry there is nothing to draw.
         if not primitives:
             continue

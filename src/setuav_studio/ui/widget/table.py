@@ -342,7 +342,17 @@ class FocusAwareLineEdit(QLineEdit):
                 items.append((name, f"{name:<18} ({_completion_value(constant['value'])})"))
             for component in metadata["components"]:
                 component_sym = str(component.get("symbol") or component["id"])
-                type_label = resolved_api.get_component_type_label(str(component["type"]))
+                type_id = str(component["type"])
+                record_type = (
+                    resolved_api.get_record_type(type_id)
+                    if resolved_api.get_component_type(type_id) is None
+                    else None
+                )
+                type_label = (
+                    record_type.name
+                    if record_type is not None and record_type.name
+                    else resolved_api.get_component_type_label(type_id)
+                )
                 items.append((component_sym, f"{component_sym:<18} [{type_label}]"))
                 for prop in component["properties"]:
                     # Formulas compute with numbers; text values only lengthen the list.

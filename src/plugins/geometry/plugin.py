@@ -145,6 +145,14 @@ class AirframeDesignPlugin:
             _POD_TYPE: build_pod_geometry,
         }
 
+        # Attachment anchors contributed to core's Transform editor
+        from .engine.anchor import airframe_anchor_contributions
+
+        for anchor_contrib in airframe_anchor_contributions():
+            api.register_attachment_anchor(anchor_contrib)
+
+        api.derive_components()
+
         # The airframe's layer of the 3D Viewer, which Studio keeps up to date.
         from .engine.scene_objects import (
             GEOMETRY_LAYER,
@@ -159,14 +167,6 @@ class AirframeDesignPlugin:
                 lambda project: airframe_scene_objects(project, providers),
             )
         )
-
-        # Attachment anchors contributed to core's Transform editor
-        from .engine.anchor import airframe_anchor_contributions
-
-        for anchor_contrib in airframe_anchor_contributions():
-            api.register_attachment_anchor(anchor_contrib)
-
-        api.derive_components()
 
     def deactivate(self, api: StudioAPI) -> None:
         """Drop the references; Studio undoes the registrations."""
@@ -246,15 +246,6 @@ _BOOM_TYPE = "org.setuav.core:boom"
 _POD_TYPE = "org.setuav.core:pod"
 # The project upgrader id of the polygon profiles given by their vertices.
 _POLYGON_PROFILE_UPGRADE = "org.setuav.core:polygon-profile"
-_GEOMETRY_TYPES = (
-    _FUSELAGE_TYPE,
-    _LIFTING_SURFACE_TYPE,
-    _CONTROL_SURFACE_TYPE,
-    _ROOT_FAIRING_TYPE,
-    _TIP_CAP_TYPE,
-    _BOOM_TYPE,
-    _POD_TYPE,
-)
 
 
 def _derive_envelope(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:

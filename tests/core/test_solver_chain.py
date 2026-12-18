@@ -354,3 +354,34 @@ def test_run_chain_evaluates_fresh_result_once_and_clones_input_results() -> Non
 
     assert calls == 1
     assert seen_same_object == [False]
+
+
+def test_chain_fingerprint_avoids_pipe_delimiter_collisions() -> None:
+    import hashlib
+    import json
+
+    api = StudioAPI()
+
+    class _DelimA(AbstractSolver):
+        INPUTS: ClassVar[dict[str, str]] = {}
+
+        @classmethod
+        def input_state(cls, project: Any) -> str:
+            return str(project.data.get("a", ""))
+
+        def run(self, config: SolverConfig, project: Any, **kwargs: Any) -> SolverResult:
+            raise AssertionError("not run")
+
+    api.register_solver("test.da", _DelimA)
+    api._host.set_project(ProjectDocument(Path("p.suav"), "suav", data={"a": "x|y"}))
+    cfg = SolverConfig(solver_id="test.da", name="A")
+    api.add_solver_config(cfg)
+    a_id = cfg.config_id
+
+    from setuav_studio.solver.chain import Chain
+
+    expected_parts = ["x|y", json.dumps(cfg.to_dict(), sort_keys=True, default=str)]
+    assert (
+        Chain(api, a_id).fingerprint(a_id)
+        == hashlib.sha256(json.dumps(expected_parts).encode()).hexdigest()
+    )

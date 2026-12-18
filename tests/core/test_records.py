@@ -293,3 +293,14 @@ def test_record_type_rejects_empty_or_extra_colon_and_core_record_not_missing() 
         )
         == []
     )
+
+
+def test_project_wide_record_metadata_has_none_parent_id() -> None:
+    from setuav_studio.model.symbol import get_available_symbols_metadata
+
+    api, _manager = _studio()
+    api.add_record("org.test.tools:tolerances", id="tol")
+    assert api.project is not None
+    metadata = get_available_symbols_metadata(api.project.data, api=api)
+    tol_meta = next(entry for entry in metadata["components"] if entry["raw_id"] == "tol")
+    assert tol_meta["parent_id"] is None

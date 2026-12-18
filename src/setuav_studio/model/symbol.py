@@ -362,7 +362,9 @@ def get_available_symbols_metadata(  # noqa: C901
                 "raw_id": str(record["id"]),
                 "name": str(record.get("name") or record_id),
                 "type": str(record.get("type") or ""),
-                "parent_id": str(record.get("target") or "").replace("-", "_"),
+                "parent_id": str(record["target"]).replace("-", "_")
+                if record.get("target")
+                else None,
                 "properties": [
                     {"key": key, "value": value, "expression": f"{record_id}.{key}"}
                     for key, value in record_parameters_with_defaults(record, api).items()
