@@ -503,3 +503,57 @@ def test_task_result_and_error_are_visible_before_terminal_status() -> None:
     assert observed[1][0] == TaskStatus.ERROR
     assert observed[1][2] is boom
     assert observed[1][3] is not None
+
+
+def test_callback_exception_still_releases_waiting_tasks_and_cleans_up() -> None:
+    """Ö7: an exception in a task callback must not leave waiters stuck PENDING."""
+    api, _ran, queue = _chain_studio()
+
+    def bad_on_error(_exc: Exception) -> None:
+        raise RuntimeError("callback boom")
+
+    def fail(_token: CancellationToken) -> None:
+        raise ValueError("work boom")
+
+    a = api.tasks.submit("a", fail, on_error=bad_on_error)
+    b = api.tasks.submit("b", lambda _t: None, after=a)
+    c = api.tasks.submit("c", lambda _t: None, after=a, on_cancelled=lambda: (_ for _ in ()).throw(RuntimeError("w1")))
+    d = api.tasks.submit("d", lambda _t: None, after=a)
+
+    api.tasks.wait_for_done(5)
+    errors: list[Exception] = []
+    while queue.calls:
+        call = queue.calls.pop(0)
+        try:
+            call()
+        except RuntimeError as exc:
+            errors.append(exc)
+
+    assert a.status == TaskStatus.ERROR
+    assert b.status == TaskStatus.SKIPPED
+    assert c.status == TaskStatus.SKIPPED
+    assert d.status == TaskStatus.SKIPPED
+    assert api.tasks.active_tasks == ()
+    assert a.id not in api.tasks._callbacks
+    assert errors
+
+
+def test_cancelling_waiting_task_ahead_of_queued_error_ends_as_cancelled() -> None:
+    """Ö7: explicit cancel on a waiting task must end as CANCELLED even if predecessor error runs first."""
+    api, ran, queue = _chain_studio()
+
+    def fail(_token: CancellationToken) -> None:
+        raise RuntimeError("upstream failed")
+
+    a = api.tasks.submit("a", fail)
+    b = api.tasks.submit("b", lambda _t: ran.append("b"), after=a)
+    # Wait for A's worker to fail and enqueue _on_task_error(A) BEFORE cancelling B.
+    api.tasks.wait_for_done(5)
+    assert api.tasks.cancel(b.id) is True
+    # B must already be removed from _waiting.
+    assert all(tid != b.id for waiters in api.tasks._waiting.values() for tid, _ in waiters)
+    queue.settle()
+
+    assert a.status == TaskStatus.ERROR
+    assert b.status == TaskStatus.CANCELLED
+    assert ran == []
