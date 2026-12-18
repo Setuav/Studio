@@ -23,6 +23,7 @@ from .contributions import (
     ProjectTreeNodeContribution,
     ProjectTreeProvider,
     ProjectUpgrader,
+    SceneContribution,
 )
 from .events import StudioEvents
 from .problem import Problem
@@ -92,6 +93,7 @@ class StudioAPI:
         self._component_models: dict[str, Any] = {}
         self._component_tree_providers: dict[str, ComponentTreeProvider] = {}
         self._result_providers: dict[str, Callable[[str], SolverResult | None]] = {}
+        self._scene_providers: dict[str, SceneContribution] = {}
         self._component_menu_providers: dict[str, ComponentMenuProvider] = {}
         self._component_derivers: dict[str, ComponentDeriver] = {}
         self._project_derivers: dict[str, ProjectDeriver] = {}
@@ -774,6 +776,25 @@ class StudioAPI:
             self._result_providers, provider_id, provider, self.unregister_result_provider
         )
 
+    def register_scene_provider(self, contribution: SceneContribution) -> None:
+        """Register a layer of the 3D Viewer that Studio fills from the project.
+
+        See :class:`SceneContribution`. Without a user interface Studio keeps it
+        and draws nothing.
+        """
+        if contribution.id in self._scene_providers:
+            raise ValueError(f"A scene provider is already registered for: {contribution.id}")
+        self._scene_providers[contribution.id] = contribution
+        self._track_entry(
+            self._scene_providers, contribution.id, contribution, self._unregister_scene_provider
+        )
+        if self._ui is not None:
+            self._ui._sync_scene(contribution.id)
+
+    def _unregister_scene_provider(self, provider_id: str) -> None:
+        if self._scene_providers.pop(provider_id, None) is not None and self._ui is not None:
+            self._ui._drop_scene_layer(provider_id)
+
     def unregister_result_provider(self, provider_id: str) -> None:
         """Unregister a result provider by ID."""
         self._result_providers.pop(provider_id, None)
@@ -924,6 +945,8 @@ class StudioAPI:
                 self._is_recomputing_expressions = False
 
         self._dispatch(self._project_content_listeners, self._project)
+        if self._ui is not None:
+            self._ui._sync_scene()
         self.publish(StudioEvents.PROJECT_CONTENT_CHANGED, self._project)
         if (
             self.current_selection is not None

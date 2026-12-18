@@ -403,6 +403,20 @@ class StudioViewport(QWidget):
         self._sync_renderer()
         return obj
 
+    def set_layer_objects(self, layer_id: str, objects: Sequence[SceneObject]) -> None:
+        """Make ``objects`` the objects of the layer ``layer_id``, in one update.
+
+        Every object must be on that layer, which must be registered.
+        """
+        self._registered_layer(layer_id)
+        kept = {oid: obj for oid, obj in self._objects.items() if obj.layer != layer_id}
+        for obj in objects:
+            if obj.layer != layer_id:
+                raise ValueError(f"Scene object {obj.object_id!r} is not on layer {layer_id!r}")
+            kept[obj.object_id] = obj
+        self._objects = kept
+        self._sync_renderer()
+
     def remove(self, object_id: str) -> bool:
         """Remove a single object.  Returns ``True`` if it existed."""
         removed = self._objects.pop(object_id, None) is not None

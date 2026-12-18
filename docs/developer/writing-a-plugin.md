@@ -268,7 +268,10 @@ When it works, [package and publish it](publishing.md).
 - Ship your own icons by naming their folder in the plugin's `icons`; see
   [Icons](api.md#icons).
 - Add a component type with `register_component_type`, its editor with
-  `api.ui.register_component_editor` and its scene objects; the 3D Viewer colors them with the component's color, see
+  `api.ui.register_component_editor`, and draw it with
+  `register_scene_provider`: a function from the project to the scene objects
+  of the plugin's layer, which Studio keeps up to date. The 3D Viewer colors
+  them with the component's color, see
   [Component colors](api.md#component-colors).
 - Keep data the plugin stores in a project under its `id` in the project's or
   a component's `extensions`, so the project records that it needs the

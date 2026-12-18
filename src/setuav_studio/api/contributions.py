@@ -4,13 +4,14 @@
 @brief Immutable descriptors registered by a plugin during activation.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from setuav_studio.project.document import ProjectDocument
+    from setuav_studio.scene.scene_object import SceneObject
 
 __all__ = [
     "ActionContribution",
@@ -27,6 +28,7 @@ __all__ = [
     "ProjectTreeNodeContribution",
     "ProjectTreeProvider",
     "ProjectUpgrader",
+    "SceneContribution",
     "TableParameterField",
     "ToolContribution",
     "ToolbarContribution",
@@ -414,3 +416,25 @@ class ActionContribution:
     callback: Callable[[], None]
     icon: IconSource = None
     shortcut: str | None = None
+
+
+@dataclass(frozen=True)
+class SceneContribution:
+    """A layer of the 3D Viewer that Studio fills from the project.
+
+    ``objects(project)`` returns the scene objects of the layer; Studio calls it
+    whenever the project changes, puts the objects on the layer named ``id``,
+    removes those that went, and removes the layer when the plugin that
+    registered it is deactivated. Objects are plain data of
+    ``setuav_studio.scene`` and need no Qt. A ``ValueError`` from ``objects``
+    empties the layer and is reported in the status bar.
+
+    @ingroup contributions
+    @param id Layer id, unique among the layers.
+    @param name Layer name shown to the user.
+    @param objects The layer's scene objects for a project.
+    """
+
+    id: str
+    name: str
+    objects: Callable[["ProjectDocument"], Iterable["SceneObject"]]

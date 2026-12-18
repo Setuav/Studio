@@ -24,6 +24,7 @@ is deactivated; see [Cleanup](index.md#cleanup).
 |---|---|---|
 | Components | `register_component_type`, `register_component_model`, `register_component_deriver` | `ComponentTypeContribution`, `ComponentDeriver` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
+| 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
 | Analyses | `register_solver`, `add_solver_config`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
 | Appearance | `component_color`, `set_component_color` | — |
@@ -39,8 +40,8 @@ them with `register_result_provider`.
 ## StudioUI
 
 Studio also runs without a user interface, from scripts and tests. A plugin
-registers its models, derivers and solvers on `StudioAPI` always, and its
-panels, editors, toolbar items and scene objects on `api.ui` only when
+registers its models, derivers, solvers and scene providers on `StudioAPI`
+always, and its panels, editors and toolbar items on `api.ui` only when
 `api.has_ui` is true; `api.ui` raises `RuntimeError` otherwise. Import the
 plugin's Qt modules inside that branch, so the plugin loads without Qt.
 

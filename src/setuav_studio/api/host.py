@@ -88,6 +88,8 @@ class _StudioHost:
         from setuav_studio.utilities.listeners import dispatch_listeners
 
         dispatch_listeners(api._project_listeners, project)
+        if api._ui is not None:
+            api._ui._sync_scene()
         api.publish(StudioEvents.PROJECT_OPENED, project)
 
     def mark_project_saved(self) -> None:

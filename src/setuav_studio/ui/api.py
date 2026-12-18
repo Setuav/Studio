@@ -5,6 +5,7 @@ from __future__ import annotations
 import weakref
 from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -18,6 +19,7 @@ from setuav_studio.api.contributions import (
     ToolbarContribution,
     ToolContribution,
 )
+from setuav_studio.scene.scene_object import SceneObject
 from setuav_studio.ui.contributions import PanelContribution, SettingsPageContribution
 from setuav_studio.ui.dispatch import UiThreadDispatcher
 from setuav_studio.ui.style.icons import get_icon
@@ -353,6 +355,37 @@ class StudioUI:
 
         self._api._track_entry(self._contributions, key, contribution, release)
 
+    def _sync_scene(self, *provider_ids: str) -> None:
+        """Fill the layers of the given scene providers, or of all, from the project.
+
+        Studio calls it when a project opens and after every change to it.
+        """
+        viewport = self._viewport
+        if viewport is None:
+            return
+        api = self._api
+        providers = api._scene_providers
+        for provider_id in provider_ids or tuple(providers):
+            contribution = providers.get(provider_id)
+            if contribution is None:
+                continue
+            if not viewport.has_layer(contribution.id):
+                viewport.add_layer(contribution.id, name=contribution.name)
+            objects: list[SceneObject] = []
+            if api.project is not None:
+                try:
+                    objects = [
+                        obj if obj.layer == contribution.id else replace(obj, layer=contribution.id)
+                        for obj in contribution.objects(api.project)
+                    ]
+                except ValueError as exc:
+                    api.show_status(f"Cannot draw {contribution.name}: {exc}", "error", 6000)
+            viewport.set_layer_objects(contribution.id, objects)
+
+    def _drop_scene_layer(self, provider_id: str) -> None:
+        if self._viewport is not None:
+            self._viewport.remove_layer(provider_id)
+
     def _load_plugin_icons(self, plugin_id: str, folder: Path) -> None:
         from setuav_studio.ui.style.icons import register_plugin_icons
 
@@ -487,6 +520,7 @@ class _StudioUIHost:
         api = ui._api
         if api.project is not None:
             dispatch_listeners(api._project_listeners, api.project)
+        ui._sync_scene()
 
     def settings_pages(self) -> tuple[SettingsPageContribution, ...]:
         return tuple(
