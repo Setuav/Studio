@@ -197,3 +197,27 @@ def test_int_field_accepts_integral_float() -> None:
     api.set_field(sensor, "blades", 3.0)
     assert sensor["parameters"]["blades"] == 3
     assert isinstance(sensor["parameters"]["blades"], int)
+
+
+def test_out_of_range_formula_writes_value_and_emits_warning_diagnostic() -> None:
+    """Decision 2: out-of-range formula results are kept and reported as a warning diagnostic."""
+    sensor: dict[str, Any] = {
+        "id": "s",
+        "name": "Sensor",
+        "type": "org.test:sensor",
+        "parameters": {},
+    }
+    api = _studio(sensor)
+
+    api.set_field(sensor, "range_m", formula="= -5")
+
+    assert api.get_field(sensor, "range_m") == -5.0
+    assert len(api.expression_diagnostics) == 1
+    diag = api.expression_diagnostics[0]
+    assert diag["component_id"] == "s"
+    assert diag["path"] == "parameters.range_m"
+    assert diag["message"] == "Range is at least 1, not -5"
+    assert diag["severity"] == "warning"
+
+    api.set_field(sensor, "range_m", formula="= 10")
+    assert api.expression_diagnostics == []

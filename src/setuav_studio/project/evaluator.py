@@ -105,11 +105,60 @@ def recompute_project_expressions(
             current.diagnostics.append(changed.diagnostic(CIRCULAR_DEPENDENCY_MESSAGE))
         _run_derive(report_errors=False)
 
+    if api is not None:
+        current.diagnostics.extend(_range_diagnostics(project.data, api))
+
     if last_derive_failures and api is not None and callable(getattr(api, "show_status", None)):
         api.show_status("Cannot update " + "; ".join(last_derive_failures), "error", 8000)
 
     project.expression_diagnostics = list(current.diagnostics)
     return current.diagnostics
+
+
+def _range_diagnostics(data: dict[str, Any], api: Any) -> list[dict[str, str]]:
+    """Warn when a formula's evaluated result falls outside its field's declared bounds."""
+    diagnostics: list[dict[str, str]] = []
+    groups = (
+        (data.get("components"), getattr(api, "component_fields", None)),
+        (data.get("records"), getattr(api, "record_fields", None)),
+    )
+    for items, get_fields in groups:
+        if not isinstance(items, list) or not callable(get_fields):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            params = item.get("parameters")
+            if not isinstance(params, dict):
+                continue
+            item_id = str(item.get("id") or "")
+            for field_spec in get_fields(item):
+                if field_spec.min_value is None and field_spec.max_value is None:
+                    continue
+                node: Any = params
+                for step in field_spec.location[:-1]:
+                    node = node.get(step) if isinstance(node, dict) else None
+                if not isinstance(node, dict):
+                    continue
+                leaf = field_spec.location[-1]
+                expr = get_expression(node, leaf)
+                if expr is None:
+                    continue
+                val = node.get(leaf)
+                if isinstance(val, bool) or not isinstance(val, (int, float)):
+                    continue
+                error = field_spec.range_error(val)
+                if error is not None:
+                    diagnostics.append(
+                        {
+                            "component_id": item_id,
+                            "path": f"parameters.{'.'.join(field_spec.location)}",
+                            "expression": expr,
+                            "message": error,
+                            "severity": "warning",
+                        }
+                    )
+    return diagnostics
 
 
 @dataclass

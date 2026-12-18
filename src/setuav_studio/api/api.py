@@ -657,9 +657,13 @@ class StudioAPI:
             else first.get("path", "")
         )
         extra = f" (+{len(diagnostics) - 1} more)" if len(diagnostics) > 1 else ""
+        level = (
+            "warning" if all(d.get("severity") == "warning" for d in diagnostics) else "error"
+        )
+        prefix = "Expression warning" if level == "warning" else "Expression error"
         self.show_status(
-            f"Expression error at {loc}: {first['message']}{extra}",
-            "error",
+            f"{prefix} at {loc}: {first['message']}{extra}",
+            level,
             6000,
         )
 

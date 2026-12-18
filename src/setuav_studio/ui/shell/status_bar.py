@@ -406,12 +406,18 @@ class StatusBarManager:
                     if diag.get("component_id")
                     else diag.get("path", "")
                 )
+                severity = diag.get("severity", "error")
+                title = (
+                    f"Expression Warning ({loc})"
+                    if severity == "warning"
+                    else f"Expression Error ({loc})"
+                )
                 problems.append(
                     Problem(
                         id=f"expr_error_{idx}",
-                        title=f"Expression Error ({loc})",
+                        title=title,
                         message=diag["message"],
-                        severity="error",
+                        severity=severity,
                         source="Expression",
                     )
                 )
