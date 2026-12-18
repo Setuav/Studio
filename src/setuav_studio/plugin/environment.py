@@ -80,6 +80,11 @@ class PluginEnvironment:
         self._find_links = tuple(find_links)
         self._no_index = no_index
 
+    @property
+    def index_url(self) -> str | None:
+        """The package index used instead of PyPI, None for PyPI."""
+        return self._index_url
+
     @classmethod
     def from_settings(cls) -> PluginEnvironment:
         """The environment in the data folder, with the package index set in Studio's settings."""

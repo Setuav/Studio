@@ -93,9 +93,8 @@ def built_in_candidate(module_name: str) -> Candidate | None:
     target = getattr(import_module(module_name), "PLUGIN", None)
     if target is None:
         return None
-    return Candidate(
-        str(getattr(target, "id", module_name)), target, PluginInfo(PluginSource.BUILT_IN)
-    )
+    info = PluginInfo(PluginSource.BUILT_IN, STUDIO_DISTRIBUTION, studio_version())
+    return Candidate(str(getattr(target, "id", module_name)), target, info)
 
 
 def entry_point_info(entry_point: metadata.EntryPoint, installed_root: Path | None) -> PluginInfo:

@@ -338,6 +338,23 @@ class PluginManager:
     def _save_development_folders(self) -> None:
         save_settings({_DEVELOPMENT_FOLDERS_KEY: [str(p) for p in self._development_folders]})
 
+    def set_enabled(self, plugin_id: str, enabled: bool) -> None:
+        """Enable or disable a plugin from now on.
+
+        Enabling activates it when it was discovered; disabling deactivates it
+        when it is active. Either way the choice is saved for the next start.
+        """
+        if enabled and plugin_id in self._candidates and not self.is_active(plugin_id):
+            self.activate_plugin(plugin_id)
+        elif not enabled and self.is_active(plugin_id):
+            self.deactivate(plugin_id)
+        elif enabled:
+            self._disabled_plugins.discard(plugin_id)
+            self._save_disabled_plugins()
+        else:
+            self._disabled_plugins.add(plugin_id)
+            self._save_disabled_plugins()
+
     def activate_plugin(self, plugin_id: str) -> None:
         """Activate a previously discovered plugin by ID."""
         plugin = self._candidates.get(plugin_id)

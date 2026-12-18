@@ -1,0 +1,154 @@
+"""``setuav-studio plugin``: install, update, remove and list plugins without the user interface."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from setuav_studio.plugin import PluginEnvironment, PluginInstallError, PluginManager
+
+
+def build_parser(parser: argparse.ArgumentParser) -> None:
+    """Add the ``plugin`` commands to ``parser``."""
+    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    commands.add_parser("list", help="list the plugins and the installed packages")
+
+    install = commands.add_parser("install", help="install plugin packages")
+    install.add_argument(
+        "requirements",
+        nargs="+",
+        metavar="PACKAGE",
+        help="a package name with an optional version, or the path of a wheel or project folder",
+    )
+    update = commands.add_parser("update", help="update installed packages")
+    update.add_argument("names", nargs="*", metavar="NAME", help="packages to update; all if none")
+    remove = commands.add_parser("remove", help="remove installed plugin packages")
+    remove.add_argument("names", nargs="+", metavar="NAME")
+    commands.add_parser("sync", help="resolve the installed packages again for this Studio")
+
+    for name, verb in (("enable", "enable"), ("disable", "disable")):
+        command = commands.add_parser(name, help=f"{verb} a plugin from the next start")
+        command.add_argument("plugin_id", metavar="PLUGIN_ID")
+
+    for command in (install, update, commands.choices["sync"]):
+        sources = command.add_argument_group("package sources")
+        sources.add_argument(
+            "--index-url", help="package index to use instead of the configured one"
+        )
+        sources.add_argument(
+            "--find-links",
+            action="append",
+            default=[],
+            type=Path,
+            metavar="FOLDER",
+            help="also look for wheels in FOLDER; may be repeated",
+        )
+        sources.add_argument("--no-index", action="store_true", help="use only --find-links")
+
+
+def run(arguments: argparse.Namespace) -> int:
+    """Run a parsed ``plugin`` command; return the process exit code."""
+    environment = _environment(arguments)
+    try:
+        if arguments.command == "install":
+            for requirement in arguments.requirements:
+                name = environment.install(requirement)
+                print(f"Installed {name}")
+        elif arguments.command == "update":
+            environment.update(arguments.names)
+            print("Updated")
+        elif arguments.command == "remove":
+            for name in arguments.names:
+                environment.remove(name)
+                print(f"Removed {name}")
+        elif arguments.command == "sync":
+            environment.sync()
+            print("Synced")
+        elif arguments.command in ("enable", "disable"):
+            _set_enabled(environment, arguments.plugin_id, arguments.command == "enable")
+        else:
+            _list(environment)
+    except PluginInstallError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="setuav-studio plugin")
+    build_parser(parser)
+    return run(parser.parse_args(argv))
+
+
+def _environment(arguments: argparse.Namespace) -> PluginEnvironment:
+    configured = PluginEnvironment.from_settings()
+    index_url = getattr(arguments, "index_url", None)
+    find_links = getattr(arguments, "find_links", [])
+    no_index = getattr(arguments, "no_index", False)
+    if index_url is None and not find_links and not no_index:
+        return configured
+    return PluginEnvironment(
+        configured.root,
+        index_url=index_url or configured.index_url,
+        find_links=find_links,
+        no_index=no_index,
+    )
+
+
+def _manager(environment: PluginEnvironment) -> PluginManager:
+    from setuav_studio.api import StudioAPI
+
+    return PluginManager(StudioAPI(), environment)
+
+
+def _set_enabled(environment: PluginEnvironment, plugin_id: str, enabled: bool) -> None:
+    manager = _manager(environment)
+    manager.set_enabled(plugin_id, enabled)
+    print(f"{'Enabled' if enabled else 'Disabled'} {plugin_id}")
+
+
+def _list(environment: PluginEnvironment) -> None:
+    manager = _manager(environment)
+    issues = manager.discover()
+    rows = [("PLUGIN", "VERSION", "SOURCE", "STATE")]
+    for plugin in manager.known_plugins:
+        info = manager.info(plugin.id)
+        if manager.incompatibility(plugin.id):
+            state = "incompatible"
+        elif manager.is_active(plugin.id):
+            state = "active"
+        else:
+            state = "disabled"
+        version = info.version if info is not None and info.version else "-"
+        source = str(info.source) if info is not None else "-"
+        rows.append((plugin.id, version, source, state))
+    _print_table(rows)
+
+    packages = environment.packages()
+    if packages:
+        print()
+        _print_table(
+            [
+                ("PACKAGE", "VERSION", "INSTALLED AS"),
+                *(
+                    (p.name, p.version, "requested" if p.requested else "dependency")
+                    for p in packages
+                ),
+            ]
+        )
+    for issue in issues:
+        print(f"issue: {issue.source}: {issue.message}", file=sys.stderr)
+
+
+def _print_table(rows: Sequence[Sequence[str]]) -> None:
+    widths = [max(len(row[column]) for row in rows) for column in range(len(rows[0]))]
+    for row in rows:
+        print(
+            "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip()
+        )
+
+
+__all__ = ["build_parser", "main", "run"]

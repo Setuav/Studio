@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import base64
-import hashlib
 import json
 import sys
-import zipfile
 from collections.abc import Iterator
 from importlib import metadata
 from pathlib import Path
@@ -22,68 +19,21 @@ from setuav_studio.plugin import (
     PluginSource,
 )
 from setuav_studio.plugin.environment import python_platform
-
-
-def _wheel(
-    folder: Path,
-    name: str,
-    version: str,
-    *,
-    requires: tuple[str, ...] = (),
-    plugin_id: str | None = None,
-) -> Path:
-    """Write a pure-Python wheel; with ``plugin_id`` its module holds a plugin and an entry point."""
-    module = name.replace("-", "_")
-    dist_info = f"{module}-{version}.dist-info"
-    code = ""
-    if plugin_id is not None:
-        code = (
-            "class Plugin:\n"
-            f"    id = {plugin_id!r}\n"
-            "    def activate(self, api):\n"
-            "        pass\n"
-            "    def deactivate(self, api):\n"
-            "        pass\n"
-        )
-    files = {
-        f"{module}/__init__.py": code,
-        f"{dist_info}/METADATA": "Metadata-Version: 2.1\n"
-        f"Name: {name}\nVersion: {version}\n"
-        + "".join(f"Requires-Dist: {line}\n" for line in requires),
-        f"{dist_info}/WHEEL": "Wheel-Version: 1.0\nGenerator: tests\n"
-        "Root-Is-Purelib: true\nTag: py3-none-any\n",
-    }
-    if plugin_id is not None:
-        files[f"{dist_info}/entry_points.txt"] = (
-            f"[setuav_studio.plugins]\n{plugin_id} = {module}:Plugin\n"
-        )
-    record = []
-    for path, text in files.items():
-        data = text.encode()
-        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
-        record.append(f"{path},sha256={digest},{len(data)}")
-    record.append(f"{dist_info}/RECORD,,")
-    files[f"{dist_info}/RECORD"] = "\n".join(record) + "\n"
-    folder.mkdir(parents=True, exist_ok=True)
-    wheel = folder / f"{module}-{version}-py3-none-any.whl"
-    with zipfile.ZipFile(wheel, "w") as archive:
-        for path, text in files.items():
-            archive.writestr(path, text)
-    return wheel
+from tests._plugin_wheels import write_wheel
 
 
 @pytest.fixture
 def wheels(tmp_path: Path) -> Path:
     """A folder of wheels: a plugin, a helper it needs, and a package Studio also runs on."""
     folder = tmp_path / "wheels"
-    _wheel(
+    write_wheel(
         folder,
         "acme-tools",
         "1.0.0",
         requires=("acme-helper>=1", "packaging>=20", "setuav-studio>=0.1"),
         plugin_id="com.acme.tools",
     )
-    _wheel(folder, "acme-helper", "1.0.0")
+    write_wheel(folder, "acme-helper", "1.0.0")
     return folder
 
 
@@ -122,8 +72,8 @@ def test_a_package_that_needs_another_studio_package_version_is_refused(
     environment: PluginEnvironment, wheels: Path
 ) -> None:
     environment.install("acme-tools")
-    _wheel(wheels, "acme-old", "1.0.0", requires=("packaging<1",))
-    _wheel(wheels, "acme-future", "1.0.0", requires=("setuav-studio>=99",))
+    write_wheel(wheels, "acme-old", "1.0.0", requires=("packaging<1",))
+    write_wheel(wheels, "acme-future", "1.0.0", requires=("setuav-studio>=99",))
 
     with pytest.raises(PluginInstallError, match=r"acme-old 1.0.0 needs packaging<1; Setuav"):
         environment.install("acme-old")
@@ -150,7 +100,7 @@ def test_a_wheel_file_is_installed_by_its_path(
 
 def test_versions_stay_until_updated(environment: PluginEnvironment, wheels: Path) -> None:
     environment.install("acme-tools")
-    _wheel(wheels, "acme-helper", "1.1.0")
+    write_wheel(wheels, "acme-helper", "1.1.0")
 
     environment.sync()
     assert _versions(environment)["acme-helper"] == "1.0.0"
