@@ -79,7 +79,11 @@ def test_install_then_remove_a_plugin(
 
     dialog.install("acme-dialog")
     assert not dialog._install.isEnabled(), "the buttons wait while a task runs"
+    assert not dialog._close.isEnabled() and not dialog._plugins.isEnabled()
+    assert not dialog._add_folder_btn.isEnabled()
     assert dialog._activity.text() == "Installing acme-dialog…"
+    dialog.reject()
+    assert dialog.result() == 0 and dialog.busy, "it stays open while the install runs"
     _wait(manager)
 
     assert messages == ["Installed acme-dialog."]
@@ -96,6 +100,27 @@ def test_install_then_remove_a_plugin(
     assert not manager.is_active("com.acme.dialog")
     assert _row(dialog, "com.acme.dialog") is None
     assert manager.environment.packages() == []
+    dialog.deleteLater()
+
+
+def test_a_plugin_that_does_not_start_after_installing_is_reported(
+    manager: PluginManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from setuav_studio.plugin.requirements import PluginLoadIssue
+
+    warnings: list[str] = []
+    monkeypatch.setattr(MessageDialog, "warning", lambda _p, _t, text, **_k: warnings.append(text))
+    discover = manager.discover
+    issue = PluginLoadIssue("com.acme.dialog", "activate() failed")
+    monkeypatch.setattr(manager, "discover", lambda: [*discover(), issue])
+    dialog = PluginManagerDialog(manager)
+
+    dialog.install("acme-dialog")
+    _wait(manager)
+
+    assert warnings == [
+        "Installed acme-dialog. Some did not start:\ncom.acme.dialog: activate() failed"
+    ]
     dialog.deleteLater()
 
 

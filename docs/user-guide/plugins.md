@@ -15,7 +15,8 @@ status:
 The **Enabled** check box turns a plugin on or off; Studio remembers the
 choice. A plugin made for another Studio version is listed as
 **Incompatible** and cannot be enabled; its tooltip says which versions it
-needs.
+needs. A plugin that is enabled but could not start is listed as **Failed**,
+with the reason in its tooltip and under **Issues**.
 
 ## Installing, updating and removing
 
@@ -27,7 +28,8 @@ needs.
 - The trash button at the end of the **Plugins** title removes the selected
   installed plugin, with the packages only it needs.
 
-These run in the background; the buttons wait until one finishes. A plugin
+These run in the background; the dialog waits, and stays open, until one
+finishes. A plugin
 that needs a different version of a package Studio itself uses is not
 installed, and the message says which package and version.
 

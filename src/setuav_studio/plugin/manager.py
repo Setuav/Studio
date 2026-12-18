@@ -120,6 +120,15 @@ class PluginManager:
         """Return whether a plugin was explicitly disabled by the user."""
         return plugin_id in self._disabled_plugins
 
+    def status(self, plugin_id: str) -> str:
+        """``"incompatible"``, ``"active"``, ``"disabled"`` by the user, or ``"failed"``:
+        enabled but not active, its reason among :attr:`load_issues`."""
+        if self.incompatibility(plugin_id):
+            return "incompatible"
+        if self.is_active(plugin_id):
+            return "active"
+        return "disabled" if self.is_disabled(plugin_id) else "failed"
+
     def activate(self, plugin: StudioPlugin) -> None:
         if plugin.id in self._plugins:
             raise ValueError(f"Plugin is already active: {plugin.id}")

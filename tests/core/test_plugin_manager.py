@@ -710,3 +710,16 @@ def test_releasing_a_package_deactivates_its_plugins_dependents_first() -> None:
     with pytest.raises(ValueError, match=r"org\.test\.user requires org\.test\.lone"):
         manager.release_package("acme-lone")
     assert manager.is_active("org.test.lone")
+
+
+def test_a_plugin_that_failed_to_start_is_not_shown_as_disabled() -> None:
+    manager = PluginManager(StudioAPI())
+    issues: list[Any] = []
+    manager._activate_candidates(
+        _candidates(FailingMockPlugin(), DummyMockPlugin("org.test.ok")), issues
+    )
+    manager.set_enabled("org.test.ok", False)
+
+    assert manager.status("org.test.failing") == "failed"
+    assert manager.status("org.test.ok") == "disabled"
+    assert [issue.source for issue in issues] == ["org.test.failing"]

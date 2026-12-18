@@ -325,7 +325,7 @@ class ActionManager:
         if self._plugin_manager_dialog is None:
             self._plugin_manager_dialog = PluginManagerDialog(self.plugin_manager, self._window)
         self._plugin_manager_dialog.refresh()
-        if requirements:
+        if requirements and not self._plugin_manager_dialog.busy:
             self._plugin_manager_dialog.install(*requirements)
         self._plugin_manager_dialog.exec()
 

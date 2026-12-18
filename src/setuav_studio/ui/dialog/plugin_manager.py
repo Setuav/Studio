@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QSignalBlocker, Qt
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -131,6 +132,7 @@ class PluginManagerDialog(QDialog):
         actions.addButton(self._update, QDialogButtonBox.ButtonRole.ActionRole)
         actions.addButton(self._install, QDialogButtonBox.ButtonRole.ActionRole)
         actions.rejected.connect(self.reject)
+        self._close = actions.button(QDialogButtonBox.StandardButton.Close)
         layout.addWidget(actions)
 
         self._rescan.clicked.connect(self._discover_plugins)
@@ -147,19 +149,50 @@ class PluginManagerDialog(QDialog):
         """Refresh the displayed state without reactivating plugins."""
         self._refresh_plugins()
 
+    @property
+    def busy(self) -> bool:
+        """Whether an install, update or removal is running."""
+        return self._busy
+
     def install(self, *requirements: str) -> None:
-        """Install ``requirements`` in the background, then activate what they bring."""
+        """Install ``requirements`` in the background, then activate what they bring.
+
+        Does nothing while another change runs.
+        """
+        if self._busy:
+            return
         environment = self._manager.environment
+        known = set(self._manager.load_issues)
 
         def finished(names: Any) -> None:
-            self._manager.discover()
-            self._finish(f"Installed {', '.join(names)}.")
+            new_issues = [i for i in self._manager.discover() if i not in known]
+            message = f"Installed {', '.join(names)}."
+            if not new_issues:
+                self._finish(message)
+                return
+            self._set_busy(None)
+            self._refresh_plugins()
+            details = "\n".join(f"{issue.source}: {issue.message}" for issue in new_issues)
+            MessageDialog.warning(
+                self, "Plugin Manager", f"{message} Some did not start:\n{details}"
+            )
 
         self._run(
             f"Installing {', '.join(requirements)}…",
             lambda: environment.install(*requirements),
             finished,
         )
+
+    def reject(self) -> None:
+        """Close, unless a change is running: it reports to this dialog when it ends."""
+        if not self._busy:
+            super().reject()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if self._busy:
+            event.ignore()
+            return
+        super().closeEvent(event)
 
     def _discover_plugins(self) -> None:
         self._manager.discover()
@@ -250,6 +283,11 @@ class PluginManagerDialog(QDialog):
         self._update.setEnabled(idle and bool(self._manager.environment.requested()))
         self._remove.setEnabled(idle and self._selected_package() is not None)
         self._rescan.setEnabled(idle)
+        self._close.setEnabled(idle)
+        self._add_folder_btn.setEnabled(idle)
+        self._remove_folder_btn.setEnabled(idle and bool(self._manager.development_folders))
+        # The check boxes and the selection wait too.
+        self._plugins.setEnabled(idle)
 
     def _add_development_folder(self) -> None:
         folder_path = QFileDialog.getExistingDirectory(
@@ -272,17 +310,13 @@ class PluginManagerDialog(QDialog):
         for plugin in self._manager.known_plugins:
             info = self._manager.info(plugin.id)
             incompatibility = self._manager.incompatibility(plugin.id)
-            if incompatibility:
-                status = "Incompatible"
-            elif self._manager.is_active(plugin.id):
-                status = "Active"
-            else:
-                status = "Disabled"
+            status = self._manager.status(plugin.id)
             version = info.version if info is not None and info.version else "—"
             source = str(info.source).capitalize() if info is not None else "—"
-            item = QTreeWidgetItem(["", plugin.id, version, source, status])
-            if incompatibility:
-                item.setToolTip(4, incompatibility)
+            item = QTreeWidgetItem(["", plugin.id, version, source, status.capitalize()])
+            reasons = [i.message for i in self._manager.load_issues if i.source == plugin.id]
+            if incompatibility or reasons:
+                item.setToolTip(4, incompatibility or "\n".join(reasons))
             requires = [str(dep) for dep in getattr(plugin, "requires", ()) or ()]
             if requires:
                 item.setToolTip(1, "Requires " + ", ".join(requires))
@@ -309,7 +343,6 @@ class PluginManagerDialog(QDialog):
         table = self._development_folders_table
         table.setRowCount(len(folders))
         table.setVisible(bool(folders))
-        self._remove_folder_btn.setEnabled(bool(folders))
         for row, folder in enumerate(folders):
             path_item = QTableWidgetItem(str(folder))
             path_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)

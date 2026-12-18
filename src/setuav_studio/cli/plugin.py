@@ -134,12 +134,7 @@ def _list(environment: PluginEnvironment) -> None:
     rows = [("PLUGIN", "VERSION", "SOURCE", "STATE")]
     for plugin in manager.known_plugins:
         info = manager.info(plugin.id)
-        if manager.incompatibility(plugin.id):
-            state = "incompatible"
-        elif manager.is_active(plugin.id):
-            state = "active"
-        else:
-            state = "disabled"
+        state = manager.status(plugin.id)
         version = info.version if info is not None and info.version else "-"
         source = str(info.source) if info is not None else "-"
         rows.append((plugin.id, version, source, state))

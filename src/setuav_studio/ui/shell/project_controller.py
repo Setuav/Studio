@@ -43,6 +43,9 @@ class ProjectController:
         self._api = api
         self._host = api._host
         self.project: ProjectDocument | None = None
+        # Whether the status bar shows that the open project lacks plugins.
+        self._showing_degraded = False
+        api.subscribe(StudioEvents.PLUGINS_CHANGED, self._on_plugins_changed)
 
     def new_project(self) -> bool:
         path, _ = QFileDialog.getSaveFileName(
@@ -148,17 +151,27 @@ class ProjectController:
         elif self._api.expression_diagnostics:
             self._host.show_expression_diagnostics()
         elif project.degraded:
-            self._api.show_status(
-                "Degraded mode — " + "; ".join(project.plugin_issues),
-                "warning",
-                0,
-            )
+            self._show_degraded(project)
         elif project.untitled:
             self._api.show_status("New project ready", "info", 4000)
         elif not project.read_only:
             self._api.show_status(f"Project opened: {project.name}", "info", 4000)
         self._offer_missing_plugins(project)
         return True
+
+    def _show_degraded(self, project: ProjectDocument) -> None:
+        self._api.show_status("Degraded mode — " + "; ".join(project.plugin_issues), "warning", 0)
+        self._showing_degraded = True
+
+    def _on_plugins_changed(self, project: ProjectDocument) -> None:
+        """Keep the status bar's word on the project's missing plugins current."""
+        if project is not self.project:
+            return
+        if project.degraded:
+            self._show_degraded(project)
+        elif self._showing_degraded:
+            self._showing_degraded = False
+            self._api.show_status("The project has the plugins it needs.", "success", 4000)
 
     def _offer_missing_plugins(self, project: ProjectDocument) -> None:
         """Offer to install the plugins ``project`` needs that Studio has not found."""
