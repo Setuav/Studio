@@ -69,10 +69,8 @@ class StudioAPI:
     :attr:`has_ui`.
 
     Registration identifiers must be globally unique and should use the
-    plugin's reverse-domain namespace. With a user interface, QObject-bound
-    listeners are removed automatically when their owner is destroyed; other
-    listeners and contributions should still be removed during plugin
-    deactivation.
+    plugin's reverse-domain namespace. Studio automatically removes what a
+    plugin registered while ``activate`` ran when it is deactivated.
     """
 
     def __init__(self) -> None:
@@ -760,8 +758,8 @@ class StudioAPI:
         takes results from whose latest result is missing or stale.
 
         ``on_step(config, outcome, detail)`` reports each step as it ends, with
-        outcome ``"completed"`` (detail: the result), ``"failed"`` (the error) or
-        ``"cancelled"``. Returns the task of the last step.
+        outcome ``"completed"`` (detail: the result), ``"failed"`` (the error),
+        ``"cancelled"`` or ``"skipped"``. Returns the task of the last step.
 
         @throws ValueError Its inputs name no suitable analysis, or loop.
         """

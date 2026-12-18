@@ -60,17 +60,32 @@ These affect plugins; projects open as before.
   of its own, in the packaged Studio too.
 - A component's parameters are read and written the same way for every
   type: `api.component_fields`, `get_field` and `set_field`. A
-  `ParameterField` can point into nested parameters with `path`, and a
-  component type can give each component's fields, read-only where derived,
-  with `ComponentTypeContribution.fields`.
+  `ParameterField` can point into nested parameters with `path`, declare
+  exclusive bounds with `exclusive_min`/`exclusive_max` and check values with
+  `range_error()`, and a component type can give each component's fields,
+  read-only where derived, with `ComponentTypeContribution.fields`.
 - An analysis can take other analyses' results: `run_analysis` runs it after
-  the ones whose result is missing or stale, as a chain of tasks.
-- A background task can wait for another: `api.tasks.submit(..., after=task)`
-  runs it when that one succeeded, cancels it with it, and skips it when it
-  failed.
+  the ones whose result is missing or stale, as a chain of tasks. Solvers
+  can declare `input_state(project)` and `result_usable(result)`; plugins can
+  register internal step analyses with `add_solver_config(..., undoable=False, activate=False)`.
+- A background task can wait for another: `api.tasks.submit(..., after=task, on_skipped=...)`
+  runs it when that one succeeded, cancels it with it, and skips it
+  (`TaskStatus.SKIPPED`) when it failed.
 - Records: a plugin's data about a component or the project, with fields,
-  formula names, undo and references to components; `register_record_type`,
-  `add_record`, `remove_record` and `records`.
+  formula names (including defaults), undo and references to components;
+  `register_record_type` (requiring `<plugin id>:<name>` with a single-segment
+  name), `get_record_type`, `add_record(..., id=...)`, `remove_record` and
+  `records`.
+- `Problem.target` links problems (deriver errors, broken record references,
+  expression diagnostics, plugin issues) to components or records; the Project
+  Explorer highlights targeted rows with a fading status gradient and marks
+  collapsed branches, and clicking a targeted row in Problems selects it.
+  `StudioEvents.PROBLEMS_CHANGED` notifies listeners when problems update.
+- Evaluated formulas whose result falls outside a field's bounds are kept and
+  reported as a warning expression diagnostic in Problems.
+- Unreadable `settings.json` files are backed up to `settings.json.bad`, a
+  warning is logged and shown in the status bar, and Studio starts with
+  defaults.
 - `api.register_scene_provider` gives the 3D Viewer a layer that Studio
   fills from the project and keeps up to date; it needs no Qt.
 - `api.register_result_provider` lets a plugin show tables that are no

@@ -1,6 +1,6 @@
 # API Reference
 
-Plugins use five modules:
+Plugins use four modules:
 
 - `setuav_studio.api`: `StudioAPI`, the contribution descriptors, and
   `StudioPlugin`. It does not need Qt.
@@ -22,22 +22,31 @@ for every component type: `component_fields(component)` lists them,
 undoable edit. A field's `path` says where its value is within the
 component's parameters (`"geometry.planform.span"`); a type's `fields`
 callback gives the fields of one component as they are now, read-only where
-its deriver computes the value. `set_field` refuses a read-only field and a
-value outside the field's type, limits or options.
+its deriver computes the value. `ParameterField` also supports
+`exclusive_min`, `exclusive_max` and `range_error(value)`. `set_field` refuses
+a read-only field, non-finite numbers, empty formulas, and a value outside the
+field's type, limits or options. Evaluated formulas whose result falls outside
+a field's bounds are kept and reported as a warning expression diagnostic.
 
 An analysis can take the results of others: its solver's `INPUTS` maps input
 names to solver ids, its `SolverConfig.inputs` names the analyses that give
 them, and the solver reads them in `self.inputs`. `run_analysis` runs the
 analysis after those whose latest result is missing or stale, each as a task
-that waits for the one before; a result is stale when the project, the
-configuration or an input changed since it was computed, as its
-`fingerprint` records. A step that fails skips the steps after it.
+that waits for the one before; a result is stale when the project
+(`AbstractSolver.input_state(project)`), the configuration or an input changed
+since it was computed, as its `fingerprint` records, or when
+`AbstractSolver.result_usable(result)` returns `False`. Planning starts at the
+target and reuses a fresh input without inspecting that input's own inputs. A
+step that fails skips the steps after it (`outcome="skipped"`). Plugins adding
+internal step analyses pass `add_solver_config(..., undoable=False, activate=False)`.
 
 A record is a plugin's data about a component, its `target`, or about the
-project: a hinge on a wing, a project's print tolerances. It is no component:
-it has no place, mass or attachments, only its parameters, read and written
-through its fields like a component's, and named in formulas by its id
-(`hinge.pin_diameter`). Studio deletes a record with its target, reports one
+project: a hinge on a wing, a project's print tolerances. Record type ids must
+be named `<plugin id>:<name>` with a non-empty name containing no `:`. It is no
+component: it has no place, mass or attachments, only its parameters, read and
+written through its fields like a component's, and named in formulas by its id
+(suggested with `add_record(..., id=...)` and normalized to avoid collisions in
+the formula scope). Studio deletes a record with its target, reports one
 whose component references (fields with `component_type`) are broken, and
 records the plugin as needed by the project. The plugin shows its records in
 the tree and draws them.
@@ -51,12 +60,12 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | Components | `register_component_type` (its `model`, `icon`, `derive` and `fields` included), `component_fields`, `get_field`, `set_field` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
-| Records | `register_record_type`, `records`, `add_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
+| Records | `register_record_type`, `get_record_type`, `records`, `add_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
 | Analyses | `register_solver`, `add_solver_config`, `run_analysis`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
 | Appearance | `component_color`, `set_component_color` | — |
-| Events | `subscribe`, `publish`, `on_project_changed`, `on_selection_changed`, `set_selection` | `StudioEvents` |
-| Feedback | `show_status`, `report_progress`, `tasks.submit` | — |
+| Events | `subscribe`, `publish`, `on_project_changed`, `on_selection_changed`, `set_selection` | `StudioEvents` (incl. `PROBLEMS_CHANGED`) |
+| Feedback | `show_status`, `report_progress`, `set_problems`, `clear_problems`, `tasks.submit` (`after`, `on_skipped`, `TaskStatus.SKIPPED`) | `Problem` (optional `target`) |
 
 The project keeps only its analyses' results, and a result goes with its
 analysis: removing it, undoing its creation or opening a file that lacks it.

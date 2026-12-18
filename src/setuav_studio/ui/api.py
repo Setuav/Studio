@@ -192,8 +192,9 @@ class StudioUI:
     def register_settings_page(self, contribution: SettingsPageContribution) -> None:
         """Register a category to the application Settings dialog.
 
-        Plugins may register pages during ``activate`` and remove them during
-        ``deactivate``. Pages are created lazily when the dialog is opened.
+        Plugins may register pages during ``activate``; Studio removes them
+        automatically when the plugin is deactivated. Pages are created lazily
+        when the dialog is opened.
         """
         if contribution.id in self._settings_pages:
             raise ValueError(f"A settings page is already registered for: {contribution.id}")

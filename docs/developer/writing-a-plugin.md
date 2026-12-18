@@ -273,6 +273,7 @@ When it works, [package and publish it](publishing.md).
   of the plugin's layer, which Studio keeps up to date. The 3D Viewer colors
   them with the component's color, see
   [Component colors](api.md#component-colors).
-- Keep data the plugin stores in a project under its `id` in the project's or
-  a component's `extensions`, so the project records that it needs the
-  plugin; see [Project requirements](index.md#project-requirements).
+- Keep data the plugin stores in a project as records (`register_record_type`
+  with ids `<plugin id>:<name>`) or under its `id` in the project's or a
+  component's `extensions`, so the project records that it needs the plugin;
+  see [Project requirements](index.md#project-requirements).

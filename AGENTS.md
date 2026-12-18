@@ -47,7 +47,7 @@ Operating instructions for coding agents working on Setuav Studio. Keep this fil
 - **Do not modify:** `uv.lock` unless dependencies intentionally change; generated/local dirs (`build/`, `dist/`, `htmlcov/`, `.docs/`).
 - **Conventions:**
   - **Core & plugin decoupling:** Keep `src/setuav_studio/` decoupled from `src/plugins/`; domain assets/data (e.g., `src/plugins/geometry/data/airfoils`) and plugin icons (`src/plugins/<plugin>/assets/icons/`) stay inside their plugin directory.
-  - **Style & icons:** Resolve theme and icons via `setuav_studio.ui.style` (`icons`, `theme`); each icon is one SVG named after the icon (`<name>.svg`): core icons in `src/setuav_studio/assets/icons/`, plugin icons in the plugin's icon folder, registered with `register_plugin_icons(plugin_id, folder)`. Regenerate the isometric icons with `src/setuav_studio/assets/icons/tools/iso.py`.
+  - **Style & icons:** Resolve theme and icons via `setuav_studio.ui.style` (`icons`, `theme`); each icon is one SVG named after the icon (`<name>.svg`): core icons in `src/setuav_studio/assets/icons/`, plugin icons in the plugin's icon folder named by its `icons` attribute. Regenerate the isometric icons with `src/setuav_studio/assets/icons/tools/iso.py`.
   - **Plugin API & thread safety:** Keep `setuav_studio.api` (`StudioAPI`) single and canonical (no legacy names or aliases); never run blocking calls (`time.sleep`, synchronous locks) on the main Qt UI event loop thread.
   - **No symptom masking:** Never swallow exceptions silently, remove failing tests, or return dummy fallbacks; fix underlying root causes.
 

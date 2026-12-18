@@ -56,6 +56,7 @@ The target may be a plugin class or instance with:
 
 - `id`: stable reverse-domain identifier.
 - `requires`: optional tuple of plugin IDs that must be active before this plugin activates.
+- `icons`: optional folder path (relative to the plugin module) holding SVG icons named `<name>.svg`.
 - `activate(api)`, and optionally `deactivate(api)`.
 
 The `setuav-studio` requirement states the Studio versions the plugin runs
@@ -95,10 +96,11 @@ from a toolbar callback or when a project opens.
 
 When a project is saved, Studio lists the plugins it needs under `plugins`,
 as `{"id": ..., "version": ">=1.2.0", "package": "acme-uav-tools"}`. A plugin
-is needed when the project has a component of a type it registered, an
-analysis of a solver it registered, or data under its `id` in the project's or
-a component's `extensions`; keep a plugin's project data there, under its
-`id`. Built-in plugins are not listed.
+is needed when the project has a component of a type it registered, a record of
+a type it registered, an analysis of a solver it registered, or data under its
+`id` in the project's or a component's `extensions`; keep a plugin's project data
+there, under its `id` (or as records named `<plugin id>:<name>`). Built-in
+plugins are not listed.
 
 Only plugins installed in Studio's plugin environment record their
 `package`; one loaded from a development folder may not be published.
