@@ -78,6 +78,7 @@ def test_a_record_is_added_about_a_component_and_written_through_its_fields() ->
     }
     assert api.records(target="wing") == [hinge]
     assert api.add_record("org.test:hinge", "tail")["id"] == "hinge-2"
+    assert api.add_record("org.test:hinge", "tail", id="tail-hinge")["id"] == "tail-hinge"
     with pytest.raises(ValueError, match=r"at least 0\.5"):
         api.set_field(hinge, "pin_diameter", 0.1)
     api.undo()

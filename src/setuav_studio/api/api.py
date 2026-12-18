@@ -1555,12 +1555,13 @@ class StudioAPI:
         *,
         parameters: Mapping[str, Any] | None = None,
         name: str | None = None,
+        id: str | None = None,
     ) -> dict[str, Any]:
         """Add a record of ``type_id`` about the component ``target``, or about the
         project for a project-wide type, as one undoable edit; return it.
 
-        Its id comes from the type's name and is unique among the project's
-        components and records; formulas name the record by it.
+        Its id comes from ``id``, else from the type's name, made unique among the
+        project's components and records; formulas name the record by it.
 
         @throws ValueError The type is not registered, or does not allow this target.
         """
@@ -1587,7 +1588,7 @@ class StudioAPI:
                 raise ValueError(
                     f"{component.get('name') or target} already has a {contribution.name}"
                 )
-        record: dict[str, Any] = {"id": self._new_item_id(contribution.name), "type": type_id}
+        record: dict[str, Any] = {"id": self._new_item_id(id or contribution.name), "type": type_id}
         if target is not None:
             record["target"] = target
         if name:
