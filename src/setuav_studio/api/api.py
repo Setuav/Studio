@@ -1192,15 +1192,25 @@ class StudioAPI:
             raise ValueError(f"{field.label} formula cannot be empty")
         from setuav_studio.model.expression import set_expression
 
-        def change() -> None:
-            parameters = component.setdefault("parameters", {})
+        def apply_to(target: dict[str, Any]) -> None:
+            parameters = target.setdefault("parameters", {})
             node = field.write(parameters, field.read(parameters) if formula else value)
             set_expression(node, field.location[-1], formula)
 
         if self._is_record(component):
-            self.edit_project(f"Set {field.label}", change)
+            record_id = str(component.get("id") or "")
+            live = self._project.get_record(record_id) if self._project is not None else None
+            if live is None:
+                raise KeyError(f"No record {record_id!r} in the project")
+
+            def change_record() -> None:
+                apply_to(live)
+                if live is not component:
+                    apply_to(component)
+
+            self.edit_project(f"Set {field.label}", change_record)
         else:
-            self.edit_component(component, f"Set {field.label}", change)
+            self.edit_component(component, f"Set {field.label}", lambda: apply_to(component))
 
     def _is_record(self, item: Mapping[str, Any]) -> bool:
         return str(item.get("type", "")) in self._record_types

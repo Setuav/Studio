@@ -174,3 +174,21 @@ def test_a_plugins_record_types_are_named_after_it_and_show_it_needed_while_off(
 
     assert api.project is not None
     assert "org.test.tools" in _extension_ids(api.project.data)
+
+
+def test_set_field_on_record_after_unrelated_undo_updates_live_record() -> None:
+    """K6: undo replaces project.data['records'], so set_field must resolve the live record."""
+    api, _manager = _studio()
+    r1 = api.add_record("org.test.tools:hinge", "wing", parameters={"pin_diameter": 3.0})
+    api.add_record("org.test.tools:hinge", "tail")
+    api.undo()
+
+    api.set_field(r1, "pin_diameter", 9.0)
+
+    (live,) = api.records()
+    assert api.get_field(live, "pin_diameter") == 9.0
+    assert api.get_field(r1, "pin_diameter") == 9.0
+
+    api.remove_record(live["id"])
+    with pytest.raises(KeyError, match="hinge"):
+        api.set_field(live, "pin_diameter", 5.0)
