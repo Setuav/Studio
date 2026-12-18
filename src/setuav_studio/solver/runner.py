@@ -184,31 +184,19 @@ class SolverRunner:
             if on_complete:
                 on_complete(result)
 
-        def _on_err(exc: Exception) -> None:
+        def _end(callback: Callable[..., None] | None, *args: Any) -> None:
             _release_tracking()
-            if on_error:
-                on_error(exc)
-
-        def _on_cancelled() -> None:
-            _release_tracking()
-            if on_cancelled:
-                on_cancelled()
-
-        def _on_skipped() -> None:
-            _release_tracking()
-            if on_skipped:
-                on_skipped()
-            elif on_cancelled:
-                on_cancelled()
+            if callback is not None:
+                callback(*args)
 
         handle = api.tasks.submit(
             name=name,
             target=partial(_execute_with_inputs, solver, inputs, fingerprint),
             priority=priority,
             on_finished=_on_finished,
-            on_error=_on_err,
-            on_cancelled=_on_cancelled,
-            on_skipped=_on_skipped,
+            on_error=partial(_end, on_error),
+            on_cancelled=partial(_end, on_cancelled),
+            on_skipped=partial(_end, on_skipped or on_cancelled),
             after=after,
         )
         with self._active_tasks_lock:

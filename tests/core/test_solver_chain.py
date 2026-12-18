@@ -256,7 +256,9 @@ def test_three_step_chain_uses_fresh_middle_result_without_checking_its_inputs()
                 solver_id="test.c",
                 config=self.config,
                 status=SolverStatus.COMPLETED,
-                summary={"v": SummaryItem(key="v", value=self.inputs["b"].summary["v"].value + 1)},
+                summary={
+                    "v": SummaryItem(key="v", value=float(self.inputs["b"].summary["v"].value) + 1)
+                },
             )
 
     RUNS.clear()
@@ -302,7 +304,7 @@ def test_unregistered_or_unmet_step_prevents_any_step_from_starting() -> None:
     api, _build, split = _studio()
     api._solver_runner.unregister_solver("test.split")
 
-    with pytest.raises(ValueError, match="No registered solver found for 'test.split'"):
+    with pytest.raises(ValueError, match=r"No registered solver found for 'test\.split'"):
         api.run_analysis(split.config_id)
     assert api.tasks.wait_for_done(5)
     assert RUNS == []

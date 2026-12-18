@@ -14,6 +14,8 @@ import json
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from .results import SolverResult
+
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
     from setuav_studio.project import ProjectDocument
@@ -30,9 +32,6 @@ def project_state(project: ProjectDocument) -> str:
     }
     text = json.dumps(data, sort_keys=True, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-from .results import SolverResult
 
 
 def _clone_result(result: SolverResult) -> SolverResult:

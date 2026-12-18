@@ -517,7 +517,12 @@ def test_callback_exception_still_releases_waiting_tasks_and_cleans_up() -> None
 
     a = api.tasks.submit("a", fail, on_error=bad_on_error)
     b = api.tasks.submit("b", lambda _t: None, after=a)
-    c = api.tasks.submit("c", lambda _t: None, after=a, on_cancelled=lambda: (_ for _ in ()).throw(RuntimeError("w1")))
+    c = api.tasks.submit(
+        "c",
+        lambda _t: None,
+        after=a,
+        on_cancelled=lambda: (_ for _ in ()).throw(RuntimeError("w1")),
+    )
     d = api.tasks.submit("d", lambda _t: None, after=a)
 
     api.tasks.wait_for_done(5)
