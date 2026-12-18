@@ -63,6 +63,8 @@ These affect plugins; projects open as before.
   `ParameterField` can point into nested parameters with `path`, and a
   component type can give each component's fields, read-only where derived,
   with `ComponentTypeContribution.fields`.
+- An analysis can take other analyses' results: `run_analysis` runs it after
+  the ones whose result is missing or stale, as a chain of tasks.
 - A background task can wait for another: `api.tasks.submit(..., after=task)`
   runs it when that one succeeded, cancels it with it, and skips it when it
   failed.

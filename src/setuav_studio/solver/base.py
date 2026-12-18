@@ -41,15 +41,21 @@ class SolverConfig:
     name: str = "Analysis Config"
     parameters: dict[str, Any] = field(default_factory=dict)
     config_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    # The analyses whose results this one takes, by the input names its solver's
+    # ``INPUTS`` declares: input name -> config id.
+    inputs: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize configuration to a dictionary."""
-        return {
+        data = {
             "config_id": self.config_id,
             "solver_id": self.solver_id,
             "name": self.name,
             "parameters": deepcopy(self.parameters),
         }
+        if self.inputs:
+            data["inputs"] = dict(self.inputs)
+        return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SolverConfig:
@@ -59,6 +65,7 @@ class SolverConfig:
             solver_id=str(data["solver_id"]),
             name=str(data["name"]),
             parameters=deepcopy(data["parameters"]),
+            inputs={str(k): str(v) for k, v in (data.get("inputs") or {}).items()},
         )
 
 
@@ -70,6 +77,10 @@ class AbstractSolver(ABC):
     """
 
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = []
+    # The results the solver takes from other analyses: input name -> solver id.
+    # Its configuration names the analyses in ``inputs``; Studio runs those first
+    # when their results are missing or stale, and gives them in ``self.inputs``.
+    INPUTS: ClassVar[dict[str, str]] = {}
     # The analysis type as the user reads it, e.g. "Flight Performance".
     LABEL: ClassVar[str] = ""
     # Summary keys by the group the results summary shows them under, in order.
@@ -126,6 +137,8 @@ class AbstractSolver(ABC):
         self.error_message: str | None = None
         self._cancel_requested: bool = False
         self.token: CancellationToken | None = None
+        # The results of the analyses named in the configuration's inputs.
+        self.inputs: dict[str, SolverResult] = {}
 
     @property
     def is_cancel_requested(self) -> bool:

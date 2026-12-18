@@ -25,6 +25,14 @@ callback gives the fields of one component as they are now, read-only where
 its deriver computes the value. `set_field` refuses a read-only field and a
 value outside the field's type, limits or options.
 
+An analysis can take the results of others: its solver's `INPUTS` maps input
+names to solver ids, its `SolverConfig.inputs` names the analyses that give
+them, and the solver reads them in `self.inputs`. `run_analysis` runs the
+analysis after those whose latest result is missing or stale, each as a task
+that waits for the one before; a result is stale when the project, the
+configuration or an input changed since it was computed, as its
+`fingerprint` records. A step that fails skips the steps after it.
+
 A record is a plugin's data about a component, its `target`, or about the
 project: a hinge on a wing, a project's print tolerances. It is no component:
 it has no place, mass or attachments, only its parameters, read and written
@@ -44,7 +52,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
 | Records | `register_record_type`, `records`, `add_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
-| Analyses | `register_solver`, `add_solver_config`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
+| Analyses | `register_solver`, `add_solver_config`, `run_analysis`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
 | Appearance | `component_color`, `set_component_color` | — |
 | Events | `subscribe`, `publish`, `on_project_changed`, `on_selection_changed`, `set_selection` | `StudioEvents` |

@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 import weakref
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api.events import StudioEvents
@@ -16,6 +17,20 @@ from .results import SolverResult
 
 if TYPE_CHECKING:
     from setuav_studio.api.api import StudioAPI
+
+
+def _execute_with_inputs(
+    solver: AbstractSolver,
+    inputs: Callable[[], dict[str, SolverResult]] | None,
+    fingerprint: str,
+    token: CancellationToken,
+) -> SolverResult:
+    """Give ``solver`` its inputs, run it, and stamp the result with ``fingerprint``."""
+    if inputs is not None:
+        solver.inputs = inputs()
+    result = execute_solver(solver, token)
+    result.fingerprint = fingerprint
+    return result
 
 
 def execute_solver(solver: AbstractSolver, token: CancellationToken) -> SolverResult:
@@ -121,8 +136,16 @@ class SolverRunner:
         on_error: Callable[[Exception], None] | None = None,
         on_cancelled: Callable[[], None] | None = None,
         priority: TaskPriority = TaskPriority.NORMAL,
+        *,
+        after: Any = None,
+        inputs: Callable[[], dict[str, SolverResult]] | None = None,
+        fingerprint: str = "",
     ) -> Any:
-        """Submit a solver instance to run asynchronously on an isolated snapshot."""
+        """Submit a solver instance to run asynchronously on an isolated snapshot.
+
+        With ``after`` it waits for that task; ``inputs`` gives the solver its input
+        results when it starts, and ``fingerprint`` is stamped on its result.
+        """
         api = self._api
         target_project = api.project
         source_project = solver.project if solver.project is not None else target_project
@@ -166,11 +189,12 @@ class SolverRunner:
 
         handle = api.tasks.submit(
             name=name,
-            target=lambda token: execute_solver(solver, token),
+            target=partial(_execute_with_inputs, solver, inputs, fingerprint),
             priority=priority,
             on_finished=_on_finished,
             on_error=_on_err,
             on_cancelled=_on_cancelled,
+            after=after,
         )
         task_id_box.append(handle.id)
         self._active_tasks[handle.id] = (target_project_ref, handle)

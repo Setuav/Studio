@@ -391,8 +391,12 @@ class SolverResult:
         tables: dict[str, TableDefinition] | None = None,
         plots: dict[str, PlotDefinition] | None = None,
         artifacts: dict[str, str] | None = None,
+        fingerprint: str = "",
     ) -> None:
         self.solver_id = solver_id
+        # What the result was computed from: the project, the configuration and the
+        # inputs' fingerprints; a result whose fingerprint differs from now is stale.
+        self.fingerprint = fingerprint
         self.config = config
         self.id = id or str(uuid.uuid4())
         self.name = name
@@ -508,6 +512,7 @@ class SolverResult:
             "plots": {k: plot.to_dict() for k, plot in self.plots.items()},
             "initial_plots": {k: plot.to_dict() for k, plot in self._initial_plots.items()},
             "artifacts": self.artifacts,
+            "fingerprint": self.fingerprint,
         }
 
     @classmethod
@@ -529,6 +534,7 @@ class SolverResult:
             },
             plots=_plots_from_dict(data["plots"]),
             artifacts={str(k): str(v) for k, v in data["artifacts"].items()},
+            fingerprint=str(data.get("fingerprint", "")),
         )
         res._initial_plots = _plots_from_dict(data["initial_plots"])
         return res

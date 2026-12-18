@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
 
-    from .base import AbstractSolver
+    from .base import AbstractSolver, SolverConfig
 
 
 def analysis_available(api: StudioAPI, solver_cls: type[AbstractSolver]) -> bool:
@@ -48,11 +48,17 @@ def run_analysis(api: StudioAPI, config_id: str | None = None) -> None:
         api.show_status(f"Analysis '{name}' cannot run. {reason}", "warning", 5000)
         return
     api.show_status(f"Starting analysis '{name}'...", "info", 3000)
-    api.run_solver(
-        solver_cls(config),
-        on_complete=lambda res: api.show_status(
-            f"Analysis '{name}' completed ({res.execution_time_ms:.1f} ms).", "success", 4000
-        ),
-        on_error=lambda err: api.show_status(f"Analysis '{name}' failed: {err}", "error", 5000),
-        on_cancelled=lambda: api.show_status(f"Analysis '{name}' cancelled.", "warning", 3000),
-    )
+
+    def report(step: SolverConfig, outcome: str, detail: Any) -> None:
+        if outcome == "completed":
+            message = f"Analysis '{step.name}' completed ({detail.execution_time_ms:.1f} ms)."
+            api.show_status(message, "success", 4000)
+        elif outcome == "failed":
+            api.show_status(f"Analysis '{step.name}' failed: {detail}", "error", 5000)
+        else:
+            api.show_status(f"Analysis '{step.name}' cancelled.", "warning", 3000)
+
+    try:
+        api.run_analysis(config.config_id, on_step=report)
+    except ValueError as exc:
+        api.show_status(f"Analysis '{name}' cannot run. {exc}", "warning", 5000)
