@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -31,7 +30,7 @@ from setuav_studio.ui.widget.spinbox import (
     set_table_spinbox,
 )
 from setuav_studio.ui.widget.table import ExpressionPropertyCell, PropertyTableMixin
-from setuav_studio.utilities.transform import attached_component_ids, components_by_id
+from setuav_studio.utilities.transform import anchor_offset, components_by_id
 
 _VEHICLE_LABEL = "Vehicle"
 _ORIGIN_ANCHOR_LABEL = "Origin"
@@ -242,73 +241,6 @@ class TransformEditor(PropertyTableMixin, QWidget):
             tf["rotation"] = rot
         return rot
 
-    def _anchor_offset(self, anchor: dict[str, Any]) -> dict[str, Any]:
-        raw = anchor.get("offset")
-        if isinstance(raw, dict):
-            return raw
-        if isinstance(raw, (list, tuple)) and len(raw) >= 3:
-            offset: dict[str, Any] = {
-                "x": _number(raw[0]),
-                "y": _number(raw[1]),
-                "z": _number(raw[2]),
-            }
-        else:
-            offset = {
-                "x": _number(anchor.get("x_offset")),
-                "y": _number(anchor.get("y_offset")),
-                "z": _number(anchor.get("z_offset")),
-            }
-        anchor["offset"] = offset
-        return offset
-
-    def _available_anchors(
-        self,
-        component: dict[str, Any],
-        components: dict[str, dict[str, Any]],
-    ) -> tuple[AttachmentAnchorContribution, ...]:
-        if component.get("type") in self._api.subpart_types:
-            return ()
-        target_id = str(component.get("attach_to") or "")
-        target = components.get(target_id) if target_id else None
-        if target is None:
-            return ()
-        all_anchors = self._api.attachment_anchors_for(str(target.get("type") or ""))
-        comp_type = str(component.get("type") or "")
-        return tuple(
-            anchor
-            for anchor in all_anchors
-            if (anchor.component_types is None or comp_type in anchor.component_types)
-            and (anchor.available_when is None or anchor.available_when(target))
-        )
-
-    def _active_anchor(
-        self,
-        component: dict[str, Any],
-        available: Sequence[AttachmentAnchorContribution],
-    ) -> tuple[AttachmentAnchorContribution | None, dict[str, Any] | None]:
-        raw_anchor = component.get("anchor")
-        if not isinstance(raw_anchor, dict):
-            return None, None
-        anchor_id = str(raw_anchor.get("type") or "")
-        for contrib in available:
-            if contrib.id == anchor_id:
-                return contrib, raw_anchor
-        return None, None
-
-    def _anchor_fields(
-        self,
-        component: dict[str, Any],
-        contrib: AttachmentAnchorContribution,
-        anchor: dict[str, Any],
-    ) -> tuple[ParameterField, ...]:
-        base = contrib.fields(anchor) if callable(contrib.fields) else contrib.fields
-        comp_contrib = self._api.get_component_type(str(component.get("type") or ""))
-        if comp_contrib is not None and comp_contrib.anchor_fields is not None:
-            extra = comp_contrib.anchor_fields(anchor, contrib.id)
-            if extra:
-                return (*base, *extra)
-        return base
-
     def _set_transform_spin(
         self,
         *,
@@ -362,13 +294,9 @@ class TransformEditor(PropertyTableMixin, QWidget):
         project = self._api.project
         assert project is not None
         components = components_by_id(project)
-        available = self._available_anchors(component, components)
-        active_contrib, anchor = self._active_anchor(component, available)
-        fields = (
-            self._anchor_fields(component, active_contrib, anchor)
-            if active_contrib is not None and anchor is not None
-            else ()
-        )
+        available = self._api.component_anchors(component)
+        active_contrib, anchor = self._api.component_anchor(component)
+        fields = self._api.anchor_fields(component)
 
         rows: list[tuple[str, str]] = [
             ("component", "Component"),
@@ -451,7 +379,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
     ) -> None:
         using_offset = active_contrib is not None and anchor is not None
         pos_data = (
-            self._anchor_offset(anchor) if using_offset and anchor is not None else self._position()
+            anchor_offset(anchor) if using_offset and anchor is not None else self._position()
         )
         rot = self._rotation()
 
@@ -516,15 +444,11 @@ class TransformEditor(PropertyTableMixin, QWidget):
         if spin is not None and expr_to_store is None and spin.value() != num_val:
             spin.setText(str(num_val))
         component = self._component
-        project = self._api.project
-        components = components_by_id(project) if project is not None else {}
-        active_contrib, anchor = self._active_anchor(
-            component, self._available_anchors(component, components)
-        )
+        active_contrib, anchor = self._api.component_anchor(component)
 
         def change() -> None:
             if kind == "position" and active_contrib is not None and anchor is not None:
-                target = self._anchor_offset(anchor)
+                target = anchor_offset(anchor)
             else:
                 target = self._position() if kind == "position" else self._rotation()
             target[axis] = num_val
@@ -551,26 +475,11 @@ class TransformEditor(PropertyTableMixin, QWidget):
             name = str(target.get("name") or current) if target else _VEHICLE_LABEL
             self._set_property_value(self.reference_table, "attach_to", name, editable=False)
             return
-        component_id = str(component["id"])
-        excluded = {component_id} | attached_component_ids(component_id, components)
-        comp_contrib = self._api.get_component_type(str(component.get("type") or ""))
-        allowed_targets = (
-            set(comp_contrib.attachable_targets)
-            if comp_contrib is not None and comp_contrib.attachable_targets is not None
-            else None
-        )
+        allowed = set(self._api.attach_targets(component))
         options = [("", _VEHICLE_LABEL)] + [
             (other_id, str(other.get("name") or other_id))
             for other_id, other in components.items()
-            if other_id not in excluded
-            and other.get("type") not in self._api.subpart_types
-            and (
-                other_id == current
-                or (
-                    self._is_attachable_target(str(other.get("type") or ""))
-                    and (allowed_targets is None or str(other.get("type") or "") in allowed_targets)
-                )
-            )
+            if other_id == current or other_id in allowed
         ]
         self._set_property_combo(
             self.reference_table, "attach_to", current, options, self._on_attach_to_changed
@@ -599,25 +508,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         if anchor_id == current_id:
             return
 
-        contrib = self._api.attachment_anchor(anchor_id) if anchor_id else None
-        comp_contrib = self._api.get_component_type(str(component.get("type") or ""))
-        comp_name = str(component.get("name") or component.get("id") or "component")
-
-        def change() -> None:
-            if contrib is None:
-                component.pop("anchor", None)
-            else:
-                component["anchor"] = contrib.create_default()
-            if comp_contrib is not None and comp_contrib.on_anchor_changed is not None:
-                comp_contrib.on_anchor_changed(
-                    component, contrib.id if contrib is not None else None
-                )
-
-        self._api.edit_component(
-            component,
-            f"Set {comp_name} anchor to {contrib.name if contrib else _ORIGIN_ANCHOR_LABEL}",
-            change,
-        )
+        self._api.set_component_anchor(component, anchor_id or None)
 
     def _on_anchor_combo_changed(
         self,
@@ -630,14 +521,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         anchor = self._component.get("anchor")
         if not isinstance(anchor, dict) or str(anchor.get(key, "")) == value:
             return
-        component = self._component
-
-        def change() -> None:
-            anchor[key] = value
-            if contrib.on_field_changed is not None:
-                contrib.on_field_changed(anchor, key, value)
-
-        self._api.edit_component(component, f"Change anchor {key}", change)
+        self._api.set_anchor_field(self._component, key, value)
 
     def _on_anchor_numeric_changed(
         self,
@@ -664,15 +548,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         num_val, expr = parsed
         if cell is not None and expr is None and cell.value() != num_val:
             cell.setText(str(num_val))
-        component = self._component
-
-        def change() -> None:
-            anchor[field.key] = num_val
-            set_expression(anchor, field.key, expr)
-            if contrib.on_field_changed is not None:
-                contrib.on_field_changed(anchor, field.key, num_val)
-
-        self._api.edit_component(component, f"Change anchor {field.key}", change)
+        self._api.set_anchor_field(self._component, field.key, num_val, expression=expr)
 
     def _set_enabled(self, enabled: bool) -> None:
         self.reference_table.setEnabled(enabled)

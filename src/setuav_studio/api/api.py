@@ -473,6 +473,14 @@ class StudioAPI:
 
         if self._project is None:
             raise RuntimeError("No project is open.")
+        if target_id != (component.get("attach_to") or None):
+            contribution = self._component_types.get(str(component.get("type", "")))
+            if contribution is not None and contribution.subpart:
+                raise ValueError(f"A {contribution.name} stays on the component it is part of")
+            if target_id is not None:
+                target = self._project.get_component(target_id)
+                if contribution is not None and target is not None:
+                    self._check_attachment(contribution, target)
 
         comp_name = str(component.get("name") or component.get("id") or "component")
         cmd_desc = description or f"Attach {comp_name} to {target_id or 'Vehicle'}"
@@ -1375,9 +1383,186 @@ class StudioAPI:
         label = target_contribution.name if target_contribution else target_type
         if target_contribution is not None and not target_contribution.can_be_attach_target:
             raise ValueError(f"Nothing attaches to a {label}")
+        if target_contribution is not None and target_contribution.subpart:
+            raise ValueError(f"Nothing attaches to a {label}, a part of another component")
         allowed = contribution.attachable_targets
         if allowed is not None and target_type not in allowed:
             raise ValueError(f"A {contribution.name} does not attach to a {label}")
+
+    def attach_targets(self, component: Mapping[str, Any]) -> tuple[str, ...]:
+        """The ids of the components ``component`` can attach to now: not itself or
+        what is attached to it, and only what its type and theirs allow; none for a
+        subpart, which stays on its owner."""
+        from setuav_studio.utilities.transform import attached_component_ids, components_by_id
+
+        project = self._project
+        contribution = self._component_types.get(str(component.get("type", "")))
+        if project is None or (contribution is not None and contribution.subpart):
+            return ()
+        components = components_by_id(project)
+        component_id = str(component.get("id") or "")
+        excluded = {component_id} | attached_component_ids(component_id, components)
+        targets: list[str] = []
+        for other_id, other in components.items():
+            if other_id in excluded:
+                continue
+            if contribution is not None:
+                try:
+                    self._check_attachment(contribution, other)
+                except ValueError:
+                    continue
+            elif other.get("type") in self.subpart_types:
+                continue
+            targets.append(other_id)
+        return tuple(targets)
+
+    def component_anchors(
+        self, component: Mapping[str, Any]
+    ) -> tuple[AttachmentAnchorContribution, ...]:
+        """The anchors ``component`` can take on what it is attached to; none for a
+        subpart or a component on the vehicle."""
+        project = self._project
+        if project is None or component.get("type") in self.subpart_types:
+            return ()
+        target_id = str(component.get("attach_to") or "")
+        target = project.get_component(target_id) if target_id else None
+        if target is None:
+            return ()
+        comp_type = str(component.get("type") or "")
+        return tuple(
+            anchor
+            for anchor in self.attachment_anchors_for(str(target.get("type") or ""))
+            if (anchor.component_types is None or comp_type in anchor.component_types)
+            and (anchor.available_when is None or anchor.available_when(target))
+        )
+
+    def component_anchor(
+        self, component: Mapping[str, Any]
+    ) -> tuple[AttachmentAnchorContribution | None, dict[str, Any] | None]:
+        """The anchor ``component`` is placed by, and its data; (None, None) when it
+        is placed by its position."""
+        raw = component.get("anchor")
+        if not isinstance(raw, dict):
+            return None, None
+        anchor_id = str(raw.get("type") or "")
+        for contribution in self.component_anchors(component):
+            if contribution.id == anchor_id:
+                return contribution, raw
+        return None, None
+
+    def anchor_fields(self, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+        """The fields of the anchor ``component`` is placed by, with those its type
+        adds; none without an anchor."""
+        contribution, anchor = self.component_anchor(component)
+        if contribution is None or anchor is None:
+            return ()
+        fields = contribution.fields
+        base = fields(anchor) if callable(fields) else fields
+        comp_contribution = self._component_types.get(str(component.get("type") or ""))
+        if comp_contribution is not None and comp_contribution.anchor_fields is not None:
+            extra = comp_contribution.anchor_fields(anchor, contribution.id)
+            if extra:
+                return (*base, *extra)
+        return tuple(base)
+
+    def set_component_anchor(self, component: dict[str, Any], anchor_id: str | None) -> None:
+        """Place ``component`` by the anchor ``anchor_id`` with its defaults, or by its
+        position when None, as one undoable edit.
+
+        @throws ValueError ``component`` cannot take that anchor.
+        """
+        contribution = None
+        if anchor_id is not None:
+            contribution = next(
+                (a for a in self.component_anchors(component) if a.id == anchor_id), None
+            )
+            if contribution is None:
+                raise ValueError(
+                    f"{component.get('name') or component.get('id')} cannot take the anchor {anchor_id!r}"
+                )
+        comp_contribution = self._component_types.get(str(component.get("type") or ""))
+        name = str(component.get("name") or component.get("id") or "component")
+
+        def change() -> None:
+            if contribution is None:
+                component.pop("anchor", None)
+            else:
+                component["anchor"] = contribution.create_default()
+            if comp_contribution is not None and comp_contribution.on_anchor_changed is not None:
+                comp_contribution.on_anchor_changed(component, anchor_id)
+
+        label = contribution.name if contribution is not None else "Position"
+        self.edit_component(component, f"Set {name} anchor to {label}", change)
+
+    def set_anchor_field(
+        self, component: dict[str, Any], key: str, value: Any, *, expression: str | None = None
+    ) -> None:
+        """Set the field ``key`` of the anchor ``component`` is placed by to ``value``,
+        as one undoable edit; ``expression`` is the formula it was evaluated from, as
+        the editors store it, and None clears it.
+
+        @throws KeyError The anchor has no such field, or there is no anchor.
+        @throws ValueError The value is not one the field takes.
+        """
+        from setuav_studio.model.expression import set_expression
+
+        contribution, anchor = self.component_anchor(component)
+        field = next((f for f in self.anchor_fields(component) if f.key == key), None)
+        if contribution is None or anchor is None or field is None:
+            raise KeyError(
+                f"{component.get('name') or component.get('id')} has no anchor field {key!r}"
+            )
+        value = field.check(value)
+
+        def change() -> None:
+            anchor[key] = value
+            set_expression(anchor, key, expression)
+            if contribution.on_field_changed is not None:
+                contribution.on_field_changed(anchor, key, value)
+
+        self.edit_component(component, f"Change anchor {key}", change)
+
+    def place_component(
+        self,
+        component: dict[str, Any],
+        position: Mapping[str, float] | None = None,
+        rotation: Mapping[str, float] | None = None,
+    ) -> None:
+        """Set ``component``'s position (mm, its anchor's offset when it has one) and
+        rotation (degrees) by axis, as one undoable edit; a value clears the formula
+        of its axis.
+
+        @throws ValueError An axis is unknown or its value not a number.
+        """
+        from setuav_studio.model.expression import set_expression
+        from setuav_studio.utilities.transform import anchor_offset
+
+        checked: dict[str, dict[str, float]] = {}
+        for kind, values, axes in (
+            ("position", position, ("x", "y", "z")),
+            ("rotation", rotation, ("roll", "pitch", "yaw")),
+        ):
+            for axis, value in (values or {}).items():
+                if axis not in axes:
+                    raise ValueError(f"Unknown {kind} axis {axis!r}: expected {', '.join(axes)}")
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise ValueError(f"{kind.title()} {axis} must be a number, got {value!r}")
+                checked.setdefault(kind, {})[axis] = float(value)
+        _contribution, anchor = self.component_anchor(component)
+
+        def change() -> None:
+            transform = component.setdefault("transform", {})
+            for kind, values in checked.items():
+                if kind == "position" and anchor is not None:
+                    target = anchor_offset(anchor)
+                else:
+                    target = transform.setdefault(kind, {})
+                for axis, value in values.items():
+                    target[axis] = value
+                    set_expression(target, axis, None)
+
+        name = str(component.get("name") or component.get("id") or "component")
+        self.edit_component(component, f"Edit transform of {name}", change)
 
     def component_types(self) -> tuple[ComponentTypeContribution, ...]:
         """The registered component types, by id."""

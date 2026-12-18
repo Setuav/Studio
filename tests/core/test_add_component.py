@@ -72,7 +72,7 @@ def test_a_subpart_goes_on_its_owner_and_takes_its_id() -> None:
     api.add_component(POINT_MASS_TYPE)
     with pytest.raises(ValueError, match="Nothing attaches to a Point Mass"):
         api.add_component("org.test:wing", "point-mass")
-    with pytest.raises(ValueError, match="does not attach to a Flap"):
+    with pytest.raises(ValueError, match="Nothing attaches to a Flap, a part of another component"):
         api.add_component("org.test:flap", "main-wing-flap")
     with pytest.raises(KeyError):
         api.add_component("org.test:flap", "missing")
