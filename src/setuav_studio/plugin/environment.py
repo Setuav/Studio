@@ -10,7 +10,9 @@ left out of what is installed.
 
 The folder also holds what the user asked for (``requested.txt``), the last
 resolution (``resolved.txt``), which later installs keep unless asked to
-update, and the Studio version they were made for (``environment.json``).
+update, the Studio version they were made for (``environment.json``), and a
+copy of each wheel file installed (``wheels/``), so later changes do not
+depend on where the file was.
 """
 
 from __future__ import annotations
@@ -18,11 +20,13 @@ from __future__ import annotations
 import importlib
 import json
 import logging
+import os
 import platform
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -30,7 +34,7 @@ from importlib import metadata
 from pathlib import Path
 
 from packaging.requirements import InvalidRequirement, Requirement
-from packaging.utils import canonicalize_name, parse_wheel_filename
+from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel_filename
 from packaging.version import InvalidVersion, Version
 
 from setuav_studio.settings import app_data_dir, load_settings
@@ -142,12 +146,12 @@ class PluginEnvironment:
         """Install a plugin package and what it needs; return its normalized name.
 
         ``requirement`` is a package name with an optional version specifier,
-        or the path of a wheel or a plugin project folder. Installing a
-        package again replaces its requirement.
+        or the path of a wheel file, which is copied into the environment.
+        Installing a package again replaces its requirement.
 
         @throws PluginInstallError It cannot be installed; nothing changed.
         """
-        line = _requirement_line(requirement)
+        line = _requirement_line(requirement, self.root / "wheels")
         name = _requirement_name(line)
         if name in _studio_packages(self.site_packages):
             raise PluginInstallError(f"{name} is part of Setuav Studio, not a plugin package")
@@ -181,6 +185,7 @@ class PluginEnvironment:
         resolved_file = self.root / "resolved.txt"
         previous_resolved = resolved_file.read_text("utf-8") if resolved_file.is_file() else None
         studio = _studio_packages(self.site_packages)
+        syncing = False
         try:
             with tempfile.TemporaryDirectory(prefix="setuav-plugins-") as work:
                 folder = Path(work)
@@ -197,12 +202,16 @@ class PluginEnvironment:
                 else:
                     (folder / "resolved.txt").write_text("", "utf-8")
                 resolved = _without(studio, (folder / "resolved.txt").read_text("utf-8"))
+                syncing = True
                 self._sync(resolved, folder)
         except PluginInstallError:
-            self._restore(previous_resolved)
+            if syncing:
+                self._restore(previous_resolved)
+            self._drop_unused_wheels(self.requested())
             raise
         resolved_file.write_text(resolved, "utf-8")
         (self.root / "requested.txt").write_text("".join(f"{r}\n" for r in requested), "utf-8")
+        self._drop_unused_wheels(requested)
         (self.root / "environment.json").write_text(
             json.dumps({"studio_version": studio_version()}, indent=2) + "\n", "utf-8"
         )
@@ -231,6 +240,16 @@ class PluginEnvironment:
                 f"{exc}\n\nSetuav Studio's own packages keep the versions it has "
                 "(the == versions above); a package that needs others cannot be installed."
             ) from exc
+
+    def _drop_unused_wheels(self, requested: list[str]) -> None:
+        """Delete the copied wheel files no requirement in ``requested`` points to."""
+        folder = self.root / "wheels"
+        if not folder.is_dir():
+            return
+        used = {Requirement(line).url for line in requested}
+        for wheel in folder.glob("*.whl"):
+            if wheel.resolve().as_uri() not in used:
+                wheel.unlink()
 
     def _sync(self, resolved: str, folder: Path) -> None:
         (folder / "install.txt").write_text(resolved, "utf-8")
@@ -301,12 +320,24 @@ def python_platform() -> str:
         return f"{arch}-pc-windows-msvc"
     if sys.platform == "darwin":
         return f"{arch}-apple-darwin"
-    libc, version = platform.libc_ver()
-    if libc != "glibc":
+    minor = _glibc_minor()
+    if minor is None:
         return f"{arch}-unknown-linux-musl"
-    minor = int(version.split(".")[1])
     supported = max((m for m in _MANYLINUX_MINORS if m <= minor), default=17)
     return f"{arch}-manylinux_2_{supported}"
+
+
+def _glibc_minor() -> int | None:
+    """The minor version of the glibc 2 Studio runs on; None without glibc."""
+    try:
+        text = os.confstr("CS_GNU_LIBC_VERSION") or ""
+    except (AttributeError, OSError, ValueError):
+        text = ""
+    if not text:
+        libc, version = platform.libc_ver()
+        text = f"{libc} {version}"
+    match = re.match(r"glibc 2\.(\d+)", text)
+    return int(match.group(1)) if match else None
 
 
 def _studio_packages(site_packages: Path) -> dict[str, str]:
@@ -364,31 +395,31 @@ def _upgrade_args(upgrade: bool | tuple[str, ...]) -> list[str]:
     return [arg for name in upgrade for arg in ("--upgrade-package", name)]
 
 
-def _requirement_line(requirement: str) -> str:
-    """``requirement`` as a line of ``requested.txt``: a local path becomes ``name @ file://``."""
+def _requirement_line(requirement: str, wheels: Path) -> str:
+    """``requirement`` as a line of ``requested.txt``.
+
+    A wheel file is copied into ``wheels`` and becomes ``name @ file://`` of
+    the copy.
+    """
     path = Path(requirement).expanduser()
     looks_like_path = path.suffix == ".whl" or any(sep in requirement for sep in ("/", "\\"))
     if looks_like_path:
-        if not path.exists():
-            raise PluginInstallError(f"No such file or folder: {requirement}")
-        path = path.resolve()
-        return f"{_local_package_name(path)} @ {path.as_uri()}"
+        if not path.is_file() or path.suffix != ".whl":
+            raise PluginInstallError(f"Not a wheel file: {requirement}")
+        try:
+            name = parse_wheel_filename(path.name)[0]
+        except InvalidWheelFilename as exc:
+            raise PluginInstallError(f"Not a valid wheel file name: {path.name}") from exc
+        wheels.mkdir(parents=True, exist_ok=True)
+        copy = wheels / path.name
+        if path.resolve() != copy.resolve():
+            shutil.copyfile(path, copy)
+        return f"{name} @ {copy.resolve().as_uri()}"
     try:
         Requirement(requirement)
     except InvalidRequirement as exc:
-        raise PluginInstallError(f"Not a package name or an existing path: {requirement}") from exc
+        raise PluginInstallError(f"Not a package name or a wheel file: {requirement}") from exc
     return requirement
-
-
-def _local_package_name(path: Path) -> str:
-    if path.is_file() and path.suffix == ".whl":
-        return str(parse_wheel_filename(path.name)[0])
-    pyproject = path / "pyproject.toml"
-    if path.is_dir() and pyproject.is_file():
-        name = tomllib.loads(pyproject.read_text("utf-8")).get("project", {}).get("name")
-        if isinstance(name, str) and name:
-            return str(canonicalize_name(name))
-    raise PluginInstallError(f"Not a wheel or a Python project: {path}")
 
 
 def _requirement_name(line: str) -> str:

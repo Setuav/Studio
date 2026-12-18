@@ -106,18 +106,51 @@ def test_a_studio_package_is_not_installed_as_a_plugin(environment: PluginEnviro
     assert environment.requested() == []
 
 
-def test_a_wheel_file_is_installed_by_its_path(
-    environment: PluginEnvironment, wheels: Path
+def test_a_wheel_file_is_installed_from_a_copy(
+    environment: PluginEnvironment, tmp_path: Path, wheels: Path
 ) -> None:
-    wheel = next(wheels.glob("acme_tools-*.whl"))
+    download = tmp_path / "downloads"
+    download.mkdir()
+    wheel = download / next(wheels.glob("acme_tools-*.whl")).name
+    wheel.write_bytes(next(wheels.glob("acme_tools-*.whl")).read_bytes())
 
     assert environment.install(str(wheel)) == "acme-tools"
+    wheel.unlink()
+    environment.sync()
 
-    assert environment.requested() == [f"acme-tools @ {wheel.resolve().as_uri()}"]
-    with pytest.raises(PluginInstallError, match="No such file"):
+    copy = environment.root / "wheels" / wheel.name
+    assert environment.requested() == [f"acme-tools @ {copy.as_uri()}"]
+    assert "acme-tools" in _versions(environment)
+    environment.remove("acme-tools")
+    assert not copy.exists()
+
+
+def test_only_package_names_and_wheel_files_are_installed(
+    environment: PluginEnvironment, tmp_path: Path, wheels: Path
+) -> None:
+    bad_name = tmp_path / "not-a-wheel.whl"
+    bad_name.write_bytes(b"")
+
+    with pytest.raises(PluginInstallError, match="Not a wheel file"):
         environment.install(str(wheels / "missing-1.0-py3-none-any.whl"))
+    with pytest.raises(PluginInstallError, match="Not a wheel file"):
+        environment.install(str(tmp_path))
+    with pytest.raises(PluginInstallError, match="Not a valid wheel file name"):
+        environment.install(str(bad_name))
+    with pytest.raises(PluginInstallError, match="Not a package name"):
+        environment.install("acme tools!")
     with pytest.raises(PluginInstallError, match="not an installed plugin package"):
         environment.remove("acme-helper")
+
+
+def test_a_failed_first_resolution_leaves_no_environment(
+    environment: PluginEnvironment,
+) -> None:
+    with pytest.raises(PluginInstallError):
+        environment.install("acme-missing")
+
+    assert not environment.site_packages.exists()
+    assert environment.requested() == []
 
 
 def test_versions_stay_until_updated(environment: PluginEnvironment, wheels: Path) -> None:
@@ -163,6 +196,29 @@ def test_the_python_platform_matches_this_machine() -> None:
     platform = python_platform()
     expected = {"win32": "pc-windows-msvc", "darwin": "apple-darwin"}.get(sys.platform, "linux")
     assert expected in platform or "manylinux" in platform
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux libc")
+@pytest.mark.parametrize(
+    ("confstr", "libc_ver", "expected"),
+    [
+        ("glibc 2.39", ("", ""), "manylinux_2_39"),
+        ("glibc 2.30", ("", ""), "manylinux_2_28"),
+        ("", ("glibc", "2.17"), "manylinux_2_17"),
+        ("", ("glibc", "2"), "unknown-linux-musl"),
+        ("", ("", ""), "unknown-linux-musl"),
+    ],
+)
+def test_the_linux_platform_follows_the_glibc_version(
+    monkeypatch: pytest.MonkeyPatch, confstr: str, libc_ver: tuple[str, str], expected: str
+) -> None:
+    import os
+    import platform
+
+    monkeypatch.setattr(os, "confstr", lambda _name: confstr)
+    monkeypatch.setattr(platform, "libc_ver", lambda: libc_ver)
+
+    assert python_platform().endswith(expected)
 
 
 def _versions(environment: PluginEnvironment) -> dict[str, str]:

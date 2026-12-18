@@ -27,7 +27,7 @@ def build_parser(parser: argparse.ArgumentParser) -> None:
         "requirements",
         nargs="+",
         metavar="PACKAGE",
-        help="a package name with an optional version, or the path of a wheel or project folder",
+        help="a package name with an optional version, or the path of a wheel file",
     )
     update = commands.add_parser("update", help="update installed packages")
     update.add_argument("names", nargs="*", metavar="NAME", help="packages to update; all if none")
