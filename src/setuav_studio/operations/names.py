@@ -115,6 +115,16 @@ class Names:
             )
         return matches[0]
 
+    def component(self, name: str) -> Item:
+        """The component ``name`` names.
+
+        @throws OperationError as :meth:`item`, or ``invalid_value`` for a record.
+        """
+        item = self.item(name)
+        if item.kind != "component":
+            raise OperationError(INVALID_VALUE, f"{item.name} is a record, not a component")
+        return item
+
     def analysis(self, name: str) -> SolverConfig:
         """The analysis ``name`` names: its name as shown, or ``#<config id>``.
 
