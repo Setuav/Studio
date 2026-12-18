@@ -68,6 +68,14 @@ def main() -> int:
     ]
     if not metadata_files:
         missing.append("setuav_studio distribution metadata")
+    # Plugin installs read the metadata of every package Studio runs on.
+    if not any(next(root.glob("numpy-*.dist-info/METADATA"), None) for root in internal_roots):
+        missing.append("numpy distribution metadata")
+    uv_name = "uv.exe" if os.name == "nt" else "uv"
+    if not any(
+        (root / "setuav_studio" / "plugin" / "bin" / uv_name).is_file() for root in internal_roots
+    ):
+        missing.append(f"setuav_studio/plugin/bin/{uv_name}")
     plugin_package_root = PROJECT_ROOT / "src" / "plugins"
     expected_plugin_resources = {
         path.relative_to(plugin_package_root)

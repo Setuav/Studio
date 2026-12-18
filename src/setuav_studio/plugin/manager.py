@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from setuav_studio.settings import load_settings, save_settings
 
+from .environment import PluginEnvironment
 from .plugin import StudioPlugin
 from .requirements import (
     PluginLoadIssue,
@@ -35,8 +36,12 @@ _DEVELOPMENT_FOLDERS_KEY = "plugins/development_folders"
 
 
 class PluginManager:
-    def __init__(self, api: StudioAPI) -> None:
+    def __init__(self, api: StudioAPI, environment: PluginEnvironment | None = None) -> None:
+        """Manage the plugins of ``api``; installed ones come from ``environment``,
+        by default the plugin environment in Studio's data folder."""
         self._api = api
+        self._environment = environment or PluginEnvironment.from_settings()
+        self._environment.activate()
         self._plugins: dict[str, StudioPlugin] = {}
         self._candidates: dict[str, StudioPlugin] = {}
         self._disabled_plugins = self._load_disabled_plugins()
@@ -58,6 +63,11 @@ class PluginManager:
     def known_plugins(self) -> tuple[StudioPlugin, ...]:
         """Return discovered plugin candidates ordered by plugin ID."""
         return tuple(sorted(self._candidates.values(), key=_plugin_sort_key))
+
+    @property
+    def environment(self) -> PluginEnvironment:
+        """Where installed plugins and their dependencies live."""
+        return self._environment
 
     @property
     def development_folders(self) -> tuple[Path, ...]:
@@ -167,6 +177,15 @@ class PluginManager:
         """
         logger.info("Discovering plugins")
         issues: list[PluginLoadIssue] = []
+        self._environment.activate()
+        if self._environment.is_stale:
+            issues.append(
+                PluginLoadIssue(
+                    "Installed plugins",
+                    f"Installed for Setuav Studio {self._environment.installed_for}; "
+                    "update them for this version",
+                )
+            )
         candidates = [
             *self._built_in_candidates(issues),
             *self._development_candidates(issues),
@@ -233,17 +252,12 @@ class PluginManager:
         for entry_point in plugin_entry_points():
             try:
                 logger.info("Loading entry-point plugin: %s", entry_point.name)
-                info = entry_point_info(entry_point, self._installed_root())
+                info = entry_point_info(entry_point, self._environment.site_packages)
                 candidates.append(Candidate(entry_point.name, entry_point.load(), info))
             except Exception as exc:
                 logger.warning("Failed to load entry-point plugin %s: %s", entry_point.name, exc)
                 issues.append(PluginLoadIssue(entry_point.name, str(exc)))
         return candidates
-
-    @staticmethod
-    def _installed_root() -> Path | None:
-        """The folder the plugin environment installs packages into."""
-        return None
 
     def _activate_candidates(
         self,

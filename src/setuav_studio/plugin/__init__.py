@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .environment import InstalledPackage, PluginEnvironment, PluginInstallError
 from .manager import PluginManager
 from .plugin import PLUGIN_ENTRY_POINT_GROUP, StudioPlugin
 from .requirements import (
@@ -14,7 +15,10 @@ from .sources import PluginInfo, PluginSource
 
 __all__ = [
     "PLUGIN_ENTRY_POINT_GROUP",
+    "InstalledPackage",
+    "PluginEnvironment",
     "PluginInfo",
+    "PluginInstallError",
     "PluginLoadIssue",
     "PluginManager",
     "PluginSource",

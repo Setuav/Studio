@@ -10,6 +10,7 @@ from PyInstaller.utils.hooks import (
     collect_submodules,
     copy_metadata,
 )
+from uv import find_uv_bin
 
 
 SPEC_DIR = Path(SPEC).resolve().parent
@@ -24,7 +25,9 @@ APPLICATION_ICON = (
 )
 PACKAGE_DATA = [
     (str(PROJECT_ROOT / "LICENSE"), "."),
-    *copy_metadata("setuav-studio"),
+    # Every package Studio runs on, so plugins installed later are checked
+    # against them and never install them again.
+    *copy_metadata("setuav-studio", recursive=True),
     *collect_data_files("setuav_studio", subdir="assets"),
     *collect_data_files("setuav_studio", subdir="data"),
     *collect_data_files("plugins"),
@@ -43,7 +46,8 @@ CASADI_RUNTIME_LIBRARIES = [
 analysis = Analysis(
     [str(SOURCE_ROOT / "setuav_studio" / "__main__.py")],
     pathex=[str(SOURCE_ROOT)],
-    binaries=CASADI_RUNTIME_LIBRARIES,
+    # uv installs plugins; setuav_studio.plugin.environment finds it there.
+    binaries=[*CASADI_RUNTIME_LIBRARIES, (find_uv_bin(), "setuav_studio/plugin/bin")],
     datas=PACKAGE_DATA,
     hiddenimports=collect_submodules("plugins"),
     hookspath=[],
