@@ -61,7 +61,7 @@ _RUN_WITHOUT_QT = _BLOCK_QT + textwrap.dedent(
 
     from plugins.aerodynamics import AerodynamicsPlugin
     from plugins.electrical_propulsion import ElectricalPropulsionPlugin
-    from plugins.flight_performance.plugin import FlightPerformancePlugin
+    from plugins.flight_performance import FlightPerformancePlugin
     from plugins.geometry import AirframeDesignPlugin
     from setuav_studio.api import StudioAPI
     from setuav_studio.plugin.manager import PluginManager

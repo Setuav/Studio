@@ -16,7 +16,7 @@ from .primitives import (
     RingPrimitive,
     TrianglesPrimitive,
     VisualPrimitive,
-    _ortho_basis,
+    ortho_basis,
 )
 from .types import EnvelopeWireGeometry
 
@@ -148,7 +148,7 @@ class SceneObject:
                 norm = (nx / norm_len, ny / norm_len, nz / norm_len)
             else:
                 norm = (0.0, 0.0, 1.0)
-            u, v = _ortho_basis(norm)
+            u, v = ortho_basis(norm)
             thick = 5.0
             w, h = float(prim.width), float(prim.height)
             sx = w * abs(u[0]) + h * abs(v[0]) + thick * abs(norm[0])

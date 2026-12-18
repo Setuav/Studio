@@ -10,7 +10,7 @@ from setuav_studio.scene.primitives import (
     PlanePrimitive,
     Point3D,
     RingPrimitive,
-    _ortho_basis,
+    ortho_basis,
 )
 from setuav_studio.scene.scene_object import SceneObject
 from setuav_studio.scene.types import EnvelopeWireGeometry
@@ -31,7 +31,7 @@ def _append_cylinder_wire(
     axis: Point3D = (0.0, 0.0, 1.0),
     segments: int = 24,
 ) -> None:
-    u, v = _ortho_basis(axis)
+    u, v = ortho_basis(axis)
     half = length * 0.5
     cx, cy, cz = center
     p1 = (cx - half * axis[0], cy - half * axis[1], cz - half * axis[2])

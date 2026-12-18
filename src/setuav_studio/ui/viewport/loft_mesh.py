@@ -11,7 +11,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from setuav_studio.scene.primitives import Point3D
-from setuav_studio.scene.tessellation import _centroid, _lerp
+from setuav_studio.scene.tessellation import centroid, lerp
 from setuav_studio.scene.types import LoftGeometry
 
 if TYPE_CHECKING:
@@ -122,7 +122,7 @@ def _sample_loop_point(loop: tuple[Point3D, ...], rail: float) -> Point3D:
     if frac <= 1e-9:
         return loop[idx0]
     idx1 = (idx0 + 1) % point_count
-    return _lerp(loop[idx0], loop[idx1], frac)
+    return lerp(loop[idx0], loop[idx1], frac)
 
 
 def _append_tip_cap_feature_wire(
@@ -291,7 +291,7 @@ def _cap_loop(
     color: Point3D,
     flip: bool,
 ) -> None:
-    centre = _centroid(loop)
+    centre = centroid(loop)
     for index, point in enumerate(loop):
         following = loop[(index + 1) % len(loop)]
         if flip:

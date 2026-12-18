@@ -322,7 +322,7 @@ class ToolbarMenuItemContribution:
     @ingroup contributions
     @param title User-visible command label.
     @param callback Function invoked when the command is selected.
-    @param icon Optional icon name, file path, or ``QIcon``.
+    @param icon Optional icon name or file path.
     @param enabled_when Optional predicate evaluated during UI refresh.
     """
 
@@ -342,7 +342,7 @@ class ToolbarContribution:
     @ingroup contributions
     @param id Globally unique, stable toolbar item identifier.
     @param title User-visible item label.
-    @param icon Optional icon name, file path, or ``QIcon``.
+    @param icon Optional icon name or file path.
     @param callback Function invoked directly by the item.
     @param command Existing application command identifier to invoke.
     @param menu_items Commands displayed in a popup menu.
@@ -386,7 +386,7 @@ class ToolContribution:
     @param title User-visible command label.
     @param callback Function invoked when the command is selected.
     @param group Optional Tools submenu name.
-    @param icon Optional icon name, file path, or ``QIcon``.
+    @param icon Optional icon name or file path.
     @param shortcut Optional Qt key-sequence string.
     """
 
@@ -405,7 +405,7 @@ class ActionContribution:
     @param menu Slash-separated menu path such as ``Tools/Analysis``.
     @param title User-visible command label.
     @param callback Function invoked when the command is selected.
-    @param icon Optional icon name, file path, or ``QIcon``.
+    @param icon Optional icon name or file path.
     @param shortcut Optional Qt key-sequence string.
     """
 

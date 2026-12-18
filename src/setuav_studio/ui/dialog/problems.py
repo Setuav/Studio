@@ -97,4 +97,4 @@ class ProblemsDialog(QDialog):
         self.problem_table.resizeRowsToContents()
 
 
-__all__ = ["Problem", "ProblemsDialog"]
+__all__ = ["ProblemsDialog"]

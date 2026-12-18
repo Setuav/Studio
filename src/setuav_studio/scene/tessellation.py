@@ -13,7 +13,8 @@ _MIN_STATIONS = 1
 _MAX_STATIONS = 64
 
 
-def _lerp(start: Point3D, end: Point3D, fraction: float) -> Point3D:
+def lerp(start: Point3D, end: Point3D, fraction: float) -> Point3D:
+    """The point ``fraction`` of the way from ``start`` to ``end``."""
     return (
         start[0] * (1.0 - fraction) + end[0] * fraction,
         start[1] * (1.0 - fraction) + end[1] * fraction,
@@ -21,7 +22,8 @@ def _lerp(start: Point3D, end: Point3D, fraction: float) -> Point3D:
     )
 
 
-def _centroid(loop: Sequence[Point3D]) -> Point3D:
+def centroid(loop: Sequence[Point3D]) -> Point3D:
+    """The average of the points of ``loop``."""
     count = len(loop)
     return (
         sum(point[0] for point in loop) / count,
@@ -49,7 +51,7 @@ def tessellated_loops(loft: LoftGeometry) -> list[tuple[Point3D, ...]]:
     use_spline = loft.interpolation == "smooth" and len(sections) > 2
     effective_spacing = spacing * 0.5 if use_spline else spacing
     splines = _build_splines(sections, parameters) if use_spline else None
-    centres = [_centroid(section) for section in sections]
+    centres = [centroid(section) for section in sections]
     result: list[tuple[Point3D, ...]] = []
     for gap in range(len(sections) - 1):
         result.append(sections[gap])
@@ -60,7 +62,7 @@ def tessellated_loops(loft: LoftGeometry) -> list[tuple[Point3D, ...]]:
             if splines is None:
                 result.append(
                     tuple(
-                        _lerp(start, end, fraction)
+                        lerp(start, end, fraction)
                         for start, end in zip(sections[gap], sections[gap + 1], strict=True)
                     )
                 )
@@ -88,7 +90,7 @@ def _station_count(gap_length: float, spacing: float) -> int:
 def _section_parameters(
     sections: list[tuple[Point3D, ...]],
 ) -> list[float]:
-    centres = [_centroid(section) for section in sections]
+    centres = [centroid(section) for section in sections]
     distances = [math.dist(start, end) for start, end in pairwise(centres)]
     if any(distance < 1e-6 for distance in distances):
         return [float(index) for index in range(len(sections))]

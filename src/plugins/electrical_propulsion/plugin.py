@@ -32,6 +32,14 @@ from plugins.electrical_propulsion.models.propulsor import (
 )
 from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 from plugins.electrical_propulsion.shapes import propulsor_mounting_offset
+from plugins.electrical_propulsion.solver import (
+    SOLVER_ID_AIRSPEED_SWEEP,
+    SOLVER_ID_OPERATING_POINT,
+    SOLVER_ID_THROTTLE_SWEEP,
+    AirspeedSweepSolver,
+    OperatingPointSolver,
+    ThrottleSweepSolver,
+)
 from plugins.geometry.engine.boom_geometry import boom_parameters
 from setuav_studio.api import (
     ComponentTreeNodeContribution,
@@ -85,7 +93,6 @@ class ElectricalPropulsionPlugin(StudioPlugin):
 
     def __init__(self) -> None:
         super().__init__()
-        self._api: StudioAPI | None = None
         self._scene_controller: PropulsionSceneController | None = None
         self._unsubscribers: list[Callable[[], None]] = []
         self._creation_controller: PropulsionCreationController | None = None
@@ -93,7 +100,6 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         self._tool_contribution: ToolContribution | None = None
 
     def activate(self, api: StudioAPI) -> None:
-        self._api = api
         self._component_types = [
             ComponentTypeContribution(
                 id=PROPULSOR_TYPE,
@@ -129,15 +135,6 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         # A propulsor's motor and propeller are nodes beneath it with pages of their own.
         api.register_component_tree_provider(_TREE_PROVIDER_ID, _propulsor_part_tree_nodes)
 
-        from plugins.electrical_propulsion.solver import (
-            SOLVER_ID_AIRSPEED_SWEEP,
-            SOLVER_ID_OPERATING_POINT,
-            SOLVER_ID_THROTTLE_SWEEP,
-            AirspeedSweepSolver,
-            OperatingPointSolver,
-            ThrottleSweepSolver,
-        )
-
         api.register_solver(
             SOLVER_ID_THROTTLE_SWEEP, ThrottleSweepSolver, icon="propulsion_throttle_sweep"
         )
@@ -152,14 +149,6 @@ class ElectricalPropulsionPlugin(StudioPlugin):
 
     def _activate_ui(self, api: StudioAPI) -> None:
         """Contribute the editors, toolbar items, tools and 3D scene of the plugin."""
-        from plugins.electrical_propulsion.solver import (
-            SOLVER_ID_AIRSPEED_SWEEP,
-            SOLVER_ID_OPERATING_POINT,
-            SOLVER_ID_THROTTLE_SWEEP,
-            AirspeedSweepSolver,
-            OperatingPointSolver,
-            ThrottleSweepSolver,
-        )
         from plugins.electrical_propulsion.ui.catalog_dialog import ComponentCatalogDialog
         from plugins.electrical_propulsion.ui.editors import BatteryEditor, PropulsorEditor
         from plugins.electrical_propulsion.ui.editors.propulsor import (
@@ -254,12 +243,6 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             api.unregister_component_type(ct.id)
         self._component_types = []
         api.unregister_component_tree_provider(_TREE_PROVIDER_ID)
-
-        from plugins.electrical_propulsion.solver import (
-            SOLVER_ID_AIRSPEED_SWEEP,
-            SOLVER_ID_OPERATING_POINT,
-            SOLVER_ID_THROTTLE_SWEEP,
-        )
 
         api.unregister_solver(SOLVER_ID_THROTTLE_SWEEP)
         api.unregister_solver(SOLVER_ID_AIRSPEED_SWEEP)

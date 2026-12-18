@@ -1,11 +1,13 @@
 # API Reference
 
-Plugins use four modules:
+Plugins use five modules:
 
 - `setuav_studio.api`: `StudioAPI`, the contribution descriptors, and
   `StudioPlugin`. It does not need Qt.
 - `setuav_studio.ui.api`: `StudioUI`, reached as `api.ui`, with
   `PanelContribution` and `SettingsPageContribution`.
+- `setuav_studio.scene`: `SceneObject`, its primitives and layers, the scene
+  objects a plugin gives the 3D Viewer. It does not need Qt.
 - `setuav_studio.solver`: `AbstractSolver`, `SolverConfig`, and `SolverResult`,
   with the table, plot and summary types in `setuav_studio.solver.results`.
 - `setuav_studio.ui.style.icons`: `register_plugin_icons` and
@@ -100,7 +102,8 @@ lines and overlays keep their own colors, for markers and other visual aids.
 
 ## Icons
 
-An `icon` field accepts an icon name, a file path, or a `QIcon`. Names resolve
+An `icon` field accepts an icon name or a file path; the `api.ui` icon
+registrations also accept a `QIcon`. Names resolve
 in this order: icons registered by plugins, the core icons in
 `src/setuav_studio/assets/icons/`, then the IBM Carbon icons in
 `src/setuav_studio/assets/icons/carbon/`, by their Carbon name such as
@@ -112,11 +115,15 @@ plugin and register the folder:
 ```python
 from pathlib import Path
 
-from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
+if api.has_ui:
+    from setuav_studio.ui.style.icons import register_plugin_icons
 
-register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
+    register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
 ...
-unregister_plugin_icons(self.id)  # in deactivate
+if api.has_ui:  # in deactivate
+    from setuav_studio.ui.style.icons import unregister_plugin_icons
+
+    unregister_plugin_icons(self.id)
 ```
 
 `assets/icons/hover.svg` then becomes the icon `hover`. The isometric style of

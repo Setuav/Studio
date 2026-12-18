@@ -15,10 +15,10 @@ from setuav_studio.scene.primitives import (
     RingPrimitive,
     TrianglesPrimitive,
     VisualPrimitive,
-    _ortho_basis,
+    ortho_basis,
 )
 from setuav_studio.scene.scene_object import SceneObject
-from setuav_studio.scene.tessellation import _centroid, tessellated_loops
+from setuav_studio.scene.tessellation import centroid, tessellated_loops
 from setuav_studio.scene.types import LoftGeometry, Section
 
 
@@ -111,7 +111,7 @@ def _loft_cap_hit_distance(
     best = current_best
     found = False
     for loop, flip in ((loops[0], True), (loops[-1], False)):
-        centre = _centroid(loop)
+        centre = centroid(loop)
         for index, point in enumerate(loop):
             following = loop[(index + 1) % len(loop)]
             triangle = (centre, following, point) if flip else (centre, point, following)
@@ -150,7 +150,7 @@ def _ray_primitive_intersection(  # noqa: C901
         axis = (p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2])
         axis_len = math.sqrt(sum(a * a for a in axis))
         if axis_len > 1e-6:
-            u, v = _ortho_basis(axis)
+            u, v = ortho_basis(axis)
             r = prim.radius
             segs = prim.segments
             ring1: list[Point3D] = []
@@ -180,7 +180,7 @@ def _ray_primitive_intersection(  # noqa: C901
 
     elif isinstance(prim, PlanePrimitive):
         cx, cy, cz = prim.center
-        u, v = _ortho_basis(prim.normal)
+        u, v = ortho_basis(prim.normal)
         hw, hh = prim.width * 0.5, prim.height * 0.5
         p0 = (cx - hw * u[0] - hh * v[0], cy - hw * u[1] - hh * v[1], cz - hw * u[2] - hh * v[2])
         p1 = (cx + hw * u[0] - hh * v[0], cy + hw * u[1] - hh * v[1], cz + hw * u[2] - hh * v[2])

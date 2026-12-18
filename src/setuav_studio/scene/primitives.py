@@ -111,7 +111,8 @@ VisualPrimitive = (
 )
 
 
-def _ortho_basis(normal: Point3D) -> tuple[Point3D, Point3D]:
+def ortho_basis(normal: Point3D) -> tuple[Point3D, Point3D]:
+    """Two unit vectors perpendicular to ``normal`` and to each other."""
     nx, ny, nz = normal
     length = math.sqrt(nx * nx + ny * ny + nz * nz)
     if length > 1e-9:
