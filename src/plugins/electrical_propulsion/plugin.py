@@ -227,14 +227,10 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             self._scene_controller.sync(api.project)
 
     def deactivate(self, api: StudioAPI) -> None:
-        """Remove the propeller scene and the icons; Studio undoes the registrations."""
-        if api.has_ui:
-            from setuav_studio.ui.style.icons import unregister_plugin_icons
-
-            if self._scene_controller is not None:
-                self._scene_controller.dispose()
-                self._scene_controller = None
-            unregister_plugin_icons(self.id)
+        """Remove the propeller scene; Studio undoes the registrations."""
+        if self._scene_controller is not None:
+            self._scene_controller.dispose()
+            self._scene_controller = None
 
 
 def _add_analysis(api: StudioAPI, solver_cls: Any, solver_id: str, name: str) -> None:

@@ -169,14 +169,10 @@ class AerodynamicsPlugin:
         )
 
     def deactivate(self, api: StudioAPI) -> None:
-        """Close the airfoil analysis windows and drop the icons; Studio undoes the rest."""
-        if api.has_ui:
-            from setuav_studio.ui.style.icons import unregister_plugin_icons
-
-            for window in list(self._tool_windows):
-                window.close()
-            self._tool_windows.clear()
-            unregister_plugin_icons(self.id)
+        """Close the airfoil analysis windows; Studio undoes the registrations."""
+        for window in list(self._tool_windows):
+            window.close()
+        self._tool_windows.clear()
         self._api = None
 
     def _open_airfoil_analysis_tool(self) -> None:

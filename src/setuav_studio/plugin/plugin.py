@@ -42,7 +42,7 @@ class StudioPlugin(Protocol):
 
     Register contributions and listeners in ``activate``; Studio undoes those
     itself on deactivation. An optional ``deactivate`` releases what Studio
-    cannot see: plugin icons, viewport layers, open windows, threads, and
+    cannot see: viewport layers, scene objects, open windows, threads, and
     anything registered after ``activate`` returned.
 
     @ingroup lifecycle

@@ -174,16 +174,12 @@ class AirframeDesignPlugin:
         api.derive_components()
 
     def deactivate(self, api: StudioAPI) -> None:
-        """Remove the airframe scene and the icons; Studio undoes the registrations."""
+        """Remove the airframe scene; Studio undoes the registrations."""
         self._creation_controller = None
         self._api = None
-        if api.has_ui:
-            from setuav_studio.ui.style.icons import unregister_plugin_icons
-
-            if self._scene_controller is not None:
-                self._scene_controller.dispose()
-                self._scene_controller = None
-            unregister_plugin_icons("org.setuav.studio.airframe_design")
+        if self._scene_controller is not None:
+            self._scene_controller.dispose()
+            self._scene_controller = None
 
 
 def _editors() -> dict[str, Callable[[StudioAPI, dict[str, Any]], Any]]:

@@ -328,6 +328,11 @@ class StudioUI:
 
         return get_icon("component")
 
+    def _release_plugin_icons(self, plugin_id: str) -> None:
+        from setuav_studio.ui.style.icons import unregister_plugin_icons
+
+        unregister_plugin_icons(plugin_id)
+
     def release_listeners_of(self, owner: QObject) -> None:
         """Unsubscribe the project-content listeners of ``owner`` and its
         children, which are going away, so they stop running before Qt

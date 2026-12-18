@@ -47,9 +47,13 @@ class _StudioHost:
             api._registering_for = previous
 
     def release_registrations(self, plugin_id: str) -> None:
-        """Undo what ``plugin_id`` registered while it activated, the last first."""
-        for release in reversed(self._api._releases.pop(plugin_id, [])):
+        """Undo what ``plugin_id`` registered while it activated, the last first,
+        and remove the icons registered under its id."""
+        api = self._api
+        for release in reversed(api._releases.pop(plugin_id, [])):
             release()
+        if api._ui is not None:
+            api._ui._release_plugin_icons(plugin_id)
 
     def bind_status_handler(self, handler: Callable[[str, str, int], None]) -> None:
         self._api._status_handler = handler

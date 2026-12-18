@@ -15,7 +15,7 @@ from setuav_studio.api import (
     ToolContribution,
 )
 from setuav_studio.ui.api import PanelContribution
-from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
+from setuav_studio.ui.style.icons import register_plugin_icons
 from setuav_studio.ui.viewport import StudioViewport
 
 from .components import (
@@ -109,7 +109,6 @@ class DebugPlugin:
         """Deactivate the debug plugin."""
         if not api.has_ui:
             return
-        unregister_plugin_icons(self.id)
         if api.ui.viewport is not None:
             api.ui.viewport.remove_layer(DEBUG_LAYER)
 

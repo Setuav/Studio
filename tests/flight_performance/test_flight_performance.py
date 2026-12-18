@@ -352,7 +352,6 @@ class FlightPerformancePluginTests(unittest.TestCase):
         api.ui._host.bind_toolbar_handlers(buttons.append)
         plugin = FlightPerformancePlugin()
         plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
         (button,) = buttons
         assert button.enabled_when is not None
 
