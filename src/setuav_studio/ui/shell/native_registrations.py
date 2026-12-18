@@ -182,12 +182,11 @@ def register_native_contributions(api: StudioAPI) -> None:
             order=290,
         )
     )
-    # 3. Native Editors
-    register_native_editors(api)
 
 
 def register_native_editors(api: StudioAPI) -> None:
-    """Register the point mass editor and the fallback editors of the standard kinds."""
+    """Register the point mass editor and the fallback editors of the standard kinds,
+    leaving any a plugin registered first in place."""
     from setuav_studio.ui.editor import (
         AnalysisPlotPropertyEditor,
         AnalysisTablePropertyEditor,
@@ -208,6 +207,7 @@ def register_native_editors(api: StudioAPI) -> None:
     for kind, factory in defaults.items():
         if not api.ui.has_kind_editor(kind):
             api.ui.register_kind_editor(kind, factory)
-    api.ui.register_component_editor(
-        POINT_MASS_TYPE, lambda component: BaseComponentEditor(api, component)
-    )
+    if not api.ui.has_component_editor(POINT_MASS_TYPE):
+        api.ui.register_component_editor(
+            POINT_MASS_TYPE, lambda component: BaseComponentEditor(api, component)
+        )

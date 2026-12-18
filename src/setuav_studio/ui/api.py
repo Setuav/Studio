@@ -226,6 +226,10 @@ class StudioUI:
         """Unregister the fallback editor registered for a component kind."""
         self._kind_editors.pop(component_kind, None)
 
+    def has_component_editor(self, component_type: str) -> bool:
+        """Return whether an editor is registered for ``component_type``."""
+        return component_type in self._component_editors
+
     def has_kind_editor(self, component_kind: str) -> bool:
         """Return whether a fallback editor is registered for ``component_kind``."""
         return component_kind in self._kind_editors

@@ -167,6 +167,22 @@ def test_component_editor_and_kind_registration() -> None:
         studio_api.ui.register_kind_editor("instance", lambda _comp: QWidget(), override=False)
 
 
+def test_native_editors_leave_the_ones_a_plugin_registered_first() -> None:
+    from setuav_studio.api.native import POINT_MASS_TYPE
+    from setuav_studio.ui.shell.native_registrations import register_native_editors
+
+    studio_api = studio_api_with_ui()
+    plugin_editor = QWidget()
+    studio_api.ui.register_component_editor(POINT_MASS_TYPE, lambda _comp: plugin_editor)
+    studio_api.ui.register_kind_editor("parameter", lambda _comp: plugin_editor)
+
+    register_native_editors(studio_api)
+
+    assert studio_api.ui.create_component_editor({"type": POINT_MASS_TYPE}) is plugin_editor
+    assert studio_api.ui.create_component_editor({"kind": "parameter"}) is plugin_editor
+    assert studio_api.ui.has_kind_editor("constraint")
+
+
 def test_component_icon_registration() -> None:
     studio_api = studio_api_with_ui()
     studio_api.ui.register_component_icon("org.test:sensor", "camera")
