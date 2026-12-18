@@ -409,10 +409,16 @@ class StudioViewport(QWidget):
         Every object must be on that layer, which must be registered.
         """
         self._registered_layer(layer_id)
-        kept = {oid: obj for oid, obj in self._objects.items() if obj.layer != layer_id}
+        other_layers = {oid: obj for oid, obj in self._objects.items() if obj.layer != layer_id}
+        kept = dict(other_layers)
         for obj in objects:
             if obj.layer != layer_id:
                 raise ValueError(f"Scene object {obj.object_id!r} is not on layer {layer_id!r}")
+            if obj.object_id in other_layers:
+                owner = other_layers[obj.object_id].layer
+                raise ValueError(
+                    f"Scene object {obj.object_id!r} is already on layer {owner!r}"
+                )
             kept[obj.object_id] = obj
         self._objects = kept
         self._sync_renderer()
