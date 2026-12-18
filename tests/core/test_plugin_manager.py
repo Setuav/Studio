@@ -1,17 +1,16 @@
-"""Unit tests for core PluginManager lifecycle, sorting, activation, and archive installation."""
+"""PluginManager: discovery, lifecycle, dependency order and compatibility."""
 
 from __future__ import annotations
 
-import tarfile
-import zipfile
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+from PySide6.QtWidgets import QWidget
 
-from setuav_studio.api import StudioAPI
+from setuav_studio.api import Problem, StudioAPI, ToolbarContribution
 from setuav_studio.plugin import PluginManager
-from setuav_studio.plugin.installer import install_plugin_archive
 from tests._common import get_qapp
 
 
@@ -43,6 +42,13 @@ class DummyMockPlugin:
 
     def deactivate(self, api: StudioAPI) -> None:
         self.deactivated = True
+
+
+def _candidates(*plugins: Any) -> list[Any]:
+    from setuav_studio.plugin import PluginInfo, PluginSource
+    from setuav_studio.plugin.sources import Candidate
+
+    return [Candidate(p.id, p, PluginInfo(PluginSource.ENVIRONMENT)) for p in plugins]
 
 
 class FailingMockPlugin:
@@ -141,28 +147,112 @@ def test_plugin_provides_and_requirement_checking() -> None:
 
 
 # ==============================================================================
-# 3. Custom Search Folders
+# 3. Development Folders & Compatibility
 # ==============================================================================
 
 
-def test_custom_plugin_folders(tmp_path: Path) -> None:
-    api = StudioAPI()
-    manager = PluginManager(api)
+def _plugin_project(
+    folder: Path, *, dependencies: str = "[]", plugin_id: str = "org.test.dev"
+) -> Path:
+    """A plugin project with a src layout, as ``setuav-studio plugin new`` makes."""
+    package = folder / "src" / folder.name.replace("-", "_")
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text(
+        "class Plugin:\n"
+        f"    id = {plugin_id!r}\n"
+        "    def activate(self, api):\n"
+        "        self.active = True\n"
+        "    def deactivate(self, api):\n"
+        "        self.active = False\n",
+        "utf-8",
+    )
+    (folder / "pyproject.toml").write_text(
+        "[project]\n"
+        f'name = "{folder.name}"\n'
+        'version = "1.2.0"\n'
+        f"dependencies = {dependencies}\n"
+        '[project.entry-points."setuav_studio.plugins"]\n'
+        f'"{plugin_id}" = "{package.name}:Plugin"\n',
+        "utf-8",
+    )
+    return folder
 
-    folder1 = tmp_path / "extra_plugins"
-    folder1.mkdir()
 
-    # Add folder
-    assert manager.add_custom_folder(folder1)
-    assert folder1.resolve() in manager.custom_folders
+def test_development_folders_are_remembered(tmp_path: Path) -> None:
+    manager = PluginManager(StudioAPI())
+    folder = tmp_path / "extra_plugins"
+    folder.mkdir()
 
-    # Adding again returns False
-    assert not manager.add_custom_folder(folder1)
+    assert manager.add_development_folder(folder)
+    assert not manager.add_development_folder(folder)
+    assert PluginManager(StudioAPI()).development_folders == (folder.resolve(),)
+    assert manager.remove_development_folder(folder)
+    assert not manager.remove_development_folder(folder)
+    assert manager.development_folders == ()
 
-    # Remove folder
-    assert manager.remove_custom_folder(folder1)
-    assert folder1.resolve() not in manager.custom_folders
-    assert not manager.remove_custom_folder(folder1)
+
+def test_a_development_folder_loads_its_plugin_from_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from setuav_studio.plugin import PluginSource
+
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    manager = PluginManager(StudioAPI())
+    project = _plugin_project(tmp_path / "acme-dev-tools")
+    manager.add_development_folder(project)
+
+    manager.discover()
+
+    assert manager.is_active("org.test.dev")
+    info = manager.info("org.test.dev")
+    assert info is not None
+    assert (info.source, info.distribution, info.version) == (
+        PluginSource.DEVELOPMENT,
+        "acme-dev-tools",
+        "1.2.0",
+    )
+    assert info.location == project
+
+    plugin: Any = manager._plugins["org.test.dev"]
+    assert manager.remove_development_folder(project)
+    assert plugin.active is False
+    assert manager.info("org.test.dev") is None
+    assert "org.test.dev" not in [p.id for p in manager.known_plugins]
+    assert "acme_dev_tools" not in sys.modules
+    assert str(project / "src") not in sys.path
+    assert not manager.is_disabled("org.test.dev"), "it starts when the folder is added again"
+
+
+def test_a_plugin_for_another_studio_version_is_listed_but_not_activated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    monkeypatch.setattr("setuav_studio.plugin.manager.studio_version", lambda: "0.4.0")
+    manager = PluginManager(StudioAPI())
+    project = _plugin_project(
+        tmp_path / "old-tools", dependencies='["setuav-studio>=0.2,<0.3"]', plugin_id="org.test.old"
+    )
+    manager.add_development_folder(project)
+
+    issues = manager.discover()
+
+    reason = "Needs Setuav Studio <0.3,>=0.2; this is 0.4.0"
+    assert [(issue.source, issue.message) for issue in issues] == [("org.test.old", reason)]
+    assert not manager.is_active("org.test.old")
+    assert [plugin.id for plugin in manager.known_plugins if plugin.id == "org.test.old"]
+    assert manager.incompatibility("org.test.old") == reason
+    with pytest.raises(ValueError, match="Needs Setuav Studio"):
+        manager.activate_plugin("org.test.old")
+
+
+def test_a_folder_that_is_not_a_plugin_project_is_reported(tmp_path: Path) -> None:
+    manager = PluginManager(StudioAPI())
+    manager.add_development_folder(tmp_path)
+
+    issues: list[Any] = []
+    assert manager._development_candidates(issues) == []
+    assert [issue.source for issue in issues] == [str(tmp_path.resolve())]
+    assert "no pyproject.toml" in issues[0].message
 
 
 def test_a_broken_plugin_entry_point_is_reported(tmp_path: Path) -> None:
@@ -174,9 +264,10 @@ def test_a_broken_plugin_entry_point_is_reported(tmp_path: Path) -> None:
         'broken = "setuav_missing_module_xyz:PLUGIN"\n',
         "utf-8",
     )
-    manager.add_custom_folder(folder)
+    manager.add_development_folder(folder)
 
-    issues, candidates = manager._collect_custom_directory_candidates()
+    issues: list[Any] = []
+    candidates = manager._development_candidates(issues)
 
     assert candidates == []
     assert [issue.source for issue in issues] == [str(folder.resolve())]
@@ -184,63 +275,7 @@ def test_a_broken_plugin_entry_point_is_reported(tmp_path: Path) -> None:
 
 
 # ==============================================================================
-# 4. Plugin Archive Installer
-# ==============================================================================
-
-
-def test_install_zip_archive_with_folder(tmp_path: Path) -> None:
-    archive_path = tmp_path / "addon.zip"
-    plugin_code = (
-        "class AddonPlugin:\n"
-        "    id = 'org.test.addon'\n"
-        "    def activate(self, api):\n"
-        "        pass\n"
-    )
-    with zipfile.ZipFile(archive_path, "w") as zf:
-        zf.writestr("addon_pkg/plugin.py", plugin_code)
-
-    dest_dir = tmp_path / "installed_plugins"
-    dest_dir.mkdir()
-
-    installed = install_plugin_archive(archive_path, dest_dir)
-    assert installed.is_dir()
-    assert (installed / "plugin.py").is_file()
-    assert "class AddonPlugin" in (installed / "plugin.py").read_text(encoding="utf-8")
-
-
-def test_install_tar_gz_archive_root_files(tmp_path: Path) -> None:
-    archive_path = tmp_path / "root_addon.tar.gz"
-    py_file = tmp_path / "plugin.py"
-    py_file.write_text("id = 'org.test.tar_addon'", encoding="utf-8")
-
-    with tarfile.open(archive_path, "w:gz") as tf:
-        tf.add(py_file, arcname="plugin.py")
-
-    dest_dir = tmp_path / "installed_plugins"
-    dest_dir.mkdir(exist_ok=True)
-
-    installed = install_plugin_archive(archive_path, dest_dir)
-    assert installed.is_dir()
-    assert (installed / "plugin.py").is_file()
-
-
-def test_install_archive_rejects_dot_plugin_name(tmp_path: Path) -> None:
-    archive_path = tmp_path / "..zip"
-    with zipfile.ZipFile(archive_path, "w") as zf:
-        zf.writestr("plugin.py", "id = 'org.test.dot'\n")
-
-    dest_dir = tmp_path / "installed_plugins"
-    dest_dir.mkdir()
-    sentinel = dest_dir / "keep.txt"
-    sentinel.write_text("keep", encoding="utf-8")
-
-    with pytest.raises(ValueError, match="Invalid plugin name"):
-        install_plugin_archive(archive_path, dest_dir)
-    assert sentinel.exists()
-
-
-# ==============================================================================
-# 5. Dependency Ordering & Reverse-Dependency Protection
+# 4. Dependency Ordering & Reverse-Dependency Protection
 # ==============================================================================
 
 
@@ -260,7 +295,7 @@ def test_plugin_dependency_order_and_lifecycle_guards() -> None:
 
     issues: list[Any] = []
     manager._activate_candidates(
-        [(top.id, top), (mid.id, mid), (side.id, side), (base.id, base)],
+        _candidates(top, mid, side, base),
         issues,
     )
     assert issues == []
@@ -296,7 +331,7 @@ def test_plugin_missing_disabled_and_cyclic_dependencies_are_isolated() -> None:
 
     issues: list[Any] = []
     manager._activate_candidates(
-        [(cyc_a.id, cyc_a), (cyc_b.id, cyc_b), (missing.id, missing), (ok.id, ok)],
+        _candidates(cyc_a, cyc_b, missing, ok),
         issues,
     )
     assert manager.is_active("org.test.ok")
@@ -310,11 +345,9 @@ def test_plugin_missing_disabled_and_cyclic_dependencies_are_isolated() -> None:
 
 
 def test_bundled_plugins_discover_in_dependency_order_and_protect_deactivate(
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("setuav_studio.plugin.manager.metadata.entry_points", lambda **_: ())
-    monkeypatch.setattr("setuav_studio.plugin.manager.get_user_plugins_dir", lambda: tmp_path)
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
     api = StudioAPI()
     manager = PluginManager(api)
     issues = manager.discover()
@@ -399,3 +432,453 @@ def test_plugin_toggle_refreshes_open_project_derivers_issues_and_editor() -> No
     assert panel._component_tabs is not None
     assert not isinstance(panel._component_tabs.widget(0), _CustomEditor)
     panel.deleteLater()
+
+
+def _dead_pid() -> int:
+    """The id of a process that has ended."""
+    import subprocess
+
+    process = subprocess.Popen([sys.executable, "-c", "pass"])
+    process.wait()
+    return process.pid
+
+
+def test_a_plugin_that_crashed_studio_while_loading_is_disabled_next_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    from setuav_studio.settings import app_data_dir
+
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    project = _plugin_project(tmp_path / "crashy", plugin_id="org.test.crashy")
+    manager = PluginManager(StudioAPI())
+    manager.add_development_folder(project)
+    # A Studio that died importing it, and one still running that is loading it.
+    dead = app_data_dir() / f"plugin-loading.{_dead_pid()}"
+    dead.write_text("org.test.crashy", "utf-8")
+    running = app_data_dir() / f"plugin-loading.{os.getppid()}"
+    running.write_text("org.test.other", "utf-8")
+
+    issues = manager.discover()
+
+    assert not dead.exists() and running.exists()
+    running.unlink()
+    assert not manager.is_active("org.test.crashy")
+    assert "crashy" not in sys.modules, "a disabled plugin is not imported"
+    assert PluginManager(StudioAPI()).is_disabled("org.test.crashy")
+    assert not manager.is_disabled("org.test.other")
+    assert [issue.source for issue in issues] == ["org.test.crashy"]
+    assert "closed while loading or activating it" in issues[0].message
+
+    manager.set_enabled("org.test.crashy", True)
+    assert manager.is_active("org.test.crashy")
+    assert list(app_data_dir().glob("plugin-loading.*")) == []
+    with pytest.raises(RuntimeError):
+        manager.activate(FailingMockPlugin())
+    assert list(app_data_dir().glob("plugin-loading.*")) == [], "raising is not crashing"
+
+
+def test_studio_dying_while_importing_a_plugin_leaves_it_marked(tmp_path: Path) -> None:
+    import os
+    import subprocess
+
+    from setuav_studio.settings import app_data_dir
+
+    project = _plugin_project(tmp_path / "crashy", plugin_id="org.test.crashy")
+    init = project / "src" / "crashy" / "__init__.py"
+    init.write_text("import os\nos._exit(3)\n", "utf-8")
+    script = (
+        "from setuav_studio.api import StudioAPI\n"
+        "from setuav_studio.plugin import PluginManager\n"
+        "manager = PluginManager(StudioAPI())\n"
+        f"manager.add_development_folder({str(project)!r})\n"
+        "manager.discover()\n"
+    )
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+
+    process = subprocess.run([sys.executable, "-c", script], env=env, check=False)
+
+    assert process.returncode == 3
+    markers = list(app_data_dir().glob("plugin-loading.*"))
+    assert [m.read_text("utf-8") for m in markers] == ["org.test.crashy"]
+    for marker in markers:
+        marker.unlink()
+
+
+def _no_editor(selection: dict[str, Any]) -> QWidget:
+    return QWidget()
+
+
+class _RegisteringPlugin:
+    """Registers one of most things and has no deactivate: Studio undoes them."""
+
+    id = "org.test.registering"
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self.fail = fail
+        self.heard: list[Any] = []
+
+    def activate(self, api: StudioAPI) -> None:
+        from setuav_studio.api import ComponentTypeContribution
+
+        api.register_component_type(ComponentTypeContribution(id="org.test:part", name="Part"))
+        api.register_component_deriver("org.test:part", lambda component, project: None)
+        api.register_solver("org.test.solver", object)
+        api.subscribe("org.test.event", self.heard.append)
+        api.on_project_content_changed(self.heard.append)
+        api.set_problems(self.id, [Problem("p", "Problem", "From the plugin")])
+        if api.has_ui:
+            api.ui.register_kind_editor("org.test.kind", _no_editor)
+            api.ui.register_toolbar_item(
+                ToolbarContribution(id="org.test.tool", title="Tool", callback=lambda: None)
+            )
+        if self.fail:
+            raise RuntimeError("halfway")
+
+
+def _registered(api: StudioAPI) -> dict[str, bool]:
+    return {
+        "type": api.get_component_type("org.test:part") is not None,
+        "deriver": "org.test:part" in api._component_derivers,
+        "solver": api.get_solver_class("org.test.solver") is not None,
+        "event": bool(api._event_subscribers.get("org.test.event")),
+        "content": bool(api._project_content_listeners),
+        "problems": bool(api.plugin_problems()),
+        "kind editor": api.ui.has_kind_editor("org.test.kind"),
+        "toolbar": any(i.id == "org.test.tool" for i in api.ui._pending_toolbar_items),
+    }
+
+
+def test_deactivating_undoes_what_the_plugin_registered() -> None:
+    from tests._common import studio_api_with_ui
+
+    api = studio_api_with_ui()
+    manager = PluginManager(api)
+    manager.activate(_RegisteringPlugin())
+    assert all(_registered(api).values()), _registered(api)
+
+    manager.deactivate("org.test.registering")
+
+    assert not any(_registered(api).values()), _registered(api)
+
+
+def test_a_plugin_that_fails_to_activate_leaves_nothing_behind() -> None:
+    from tests._common import studio_api_with_ui
+
+    api = studio_api_with_ui()
+    manager = PluginManager(api)
+
+    with pytest.raises(RuntimeError, match="halfway"):
+        manager.activate(_RegisteringPlugin(fail=True))
+
+    assert not any(_registered(api).values()), _registered(api)
+    assert not manager.is_active("org.test.registering")
+
+
+def test_a_registration_another_plugin_replaced_is_left_alone() -> None:
+    from tests._common import studio_api_with_ui
+
+    api = studio_api_with_ui()
+    manager = PluginManager(api)
+    manager.activate(_RegisteringPlugin())
+
+    def replacement(selection: dict[str, Any]) -> QWidget:
+        return QWidget()
+
+    api.ui.register_kind_editor("org.test.kind", replacement)
+    tool = ToolbarContribution(id="org.test.tool", title="Other", callback=lambda: None)
+    api.ui.register_toolbar_item(tool)
+    manager.deactivate("org.test.registering")
+
+    assert api.ui._kind_editors["org.test.kind"] is replacement
+    assert tool in api.ui._pending_toolbar_items
+
+
+def test_overriding_a_native_component_type_ends_with_the_plugin() -> None:
+    from setuav_studio.api import ComponentTypeContribution
+    from setuav_studio.api.native import POINT_MASS_TYPE
+
+    api = StudioAPI()
+    native = api.get_component_type(POINT_MASS_TYPE)
+    native_model = api._component_models.get(POINT_MASS_TYPE)
+    assert native is not None
+
+    class _Overriding:
+        id = "org.test.overriding"
+
+        def activate(self, api: StudioAPI) -> None:
+            api.register_component_type(
+                ComponentTypeContribution(id=POINT_MASS_TYPE, name="Better", model=dict)
+            )
+
+    manager = PluginManager(api)
+    manager.activate(_Overriding())
+    assert api.get_component_type_label(POINT_MASS_TYPE) == "Better"
+
+    manager.deactivate("org.test.overriding")
+
+    assert api.get_component_type(POINT_MASS_TYPE) is native
+    assert api._component_models.get(POINT_MASS_TYPE) is native_model
+
+
+def test_what_others_register_while_a_plugin_activates_stays_theirs() -> None:
+    api = StudioAPI()
+    heard: list[Any] = []
+
+    # Studio's own listener subscribes in response to the plugin's event.
+    def on_ready(_payload: object) -> None:
+        api.subscribe("org.test.later", heard.append)
+
+    api.subscribe("org.test.ready", on_ready)
+
+    class _Announcing:
+        id = "org.test.announcing"
+
+        def activate(self, api: StudioAPI) -> None:
+            api.publish("org.test.ready")
+
+    manager = PluginManager(api)
+    manager.activate(_Announcing())
+    manager.deactivate("org.test.announcing")
+
+    api.publish("org.test.later", 1)
+    assert heard == [1]
+
+
+def test_a_listener_that_raises_when_first_called_is_removed() -> None:
+    api = StudioAPI()
+
+    def fails(_selection: object) -> None:
+        raise RuntimeError("first call")
+
+    class _Listening:
+        id = "org.test.listening"
+
+        def activate(self, api: StudioAPI) -> None:
+            api.on_selection_changed(fails)
+
+    with pytest.raises(RuntimeError, match="first call"):
+        PluginManager(api).activate(_Listening())
+
+    assert fails not in api._selection_listeners
+
+
+class _ContributingPlugin:
+    """Registers a component type and a solver, as an installed plugin would."""
+
+    def __init__(self, plugin_id: str) -> None:
+        self.id = plugin_id
+
+    def activate(self, api: StudioAPI) -> None:
+        from setuav_studio.api import ComponentTypeContribution
+
+        api.register_component_type(ComponentTypeContribution(id=f"{self.id}:part", name="Part"))
+        api.register_solver(f"{self.id}.solver", object)
+
+
+def _installed(*plugins: Any) -> list[Any]:
+    from setuav_studio.plugin import PluginInfo, PluginSource
+    from setuav_studio.plugin.sources import Candidate
+
+    return [
+        Candidate(p.id, p, PluginInfo(PluginSource.INSTALLED, f"{p.id}-pkg", "1.4.0"))
+        for p in plugins
+    ]
+
+
+def test_a_project_records_the_installed_plugins_it_uses() -> None:
+    from setuav_studio.plugin import PluginInfo, PluginSource
+    from setuav_studio.plugin.sources import Candidate
+
+    manager = PluginManager(StudioAPI())
+    built_in = _ContributingPlugin("org.test.built-in")
+    manager._activate_candidates(
+        [
+            *_installed(
+                _ContributingPlugin("org.test.typed"),
+                _ContributingPlugin("org.test.solving"),
+                DummyMockPlugin("org.test.storing"),
+                DummyMockPlugin("org.test.unused"),
+            ),
+            Candidate(built_in.id, built_in, PluginInfo(PluginSource.BUILT_IN, "setuav-studio")),
+        ],
+        [],
+    )
+    data: dict[str, Any] = {
+        "plugins": [
+            {"id": "org.test.unused", "version": ">=1.0"},
+            {"id": "org.test.elsewhere", "version": ">=2.0", "package": "elsewhere"},
+        ],
+        "components": [
+            {"id": "p", "type": "org.test.typed:part"},
+            {"id": "b", "type": "org.test.built-in:part"},
+        ],
+        "solver_configs": {"c": {"solver_id": "org.test.solving.solver"}},
+        "extensions": {"org.test.storing": {"settings": 1}, "org.test.unused": {}},
+    }
+
+    plugins = manager.project_plugins(data)
+
+    assert plugins == [
+        {"id": f"org.test.{name}", "version": ">=1.4.0", "package": f"org.test.{name}-pkg"}
+        for name in ("solving", "storing", "typed")
+    ] + [{"id": "org.test.elsewhere", "version": ">=2.0", "package": "elsewhere"}]
+    data["plugins"] = plugins
+    assert manager.check_project_requirements(data) == ["Missing plugin: org.test.elsewhere"]
+    assert manager.missing_project_plugins(data) == ["elsewhere>=2.0"]
+
+
+def test_saving_a_project_writes_the_plugins_it_needs(tmp_path: Path) -> None:
+    from setuav_studio.project import create_project, open_project, save_project
+
+    api = StudioAPI()
+    manager = PluginManager(api)
+    manager._activate_candidates(_installed(_ContributingPlugin("org.test.typed")), [])
+    project = create_project(tmp_path / "plane.suav")
+    project.data["components"].append({"id": "p", "type": "org.test.typed:part", "name": "P"})
+
+    save_project(project, api=api)
+
+    assert open_project(project.path).data["plugins"] == [
+        {"id": "org.test.typed", "version": ">=1.4.0", "package": "org.test.typed-pkg"}
+    ]
+
+
+def test_a_project_needing_a_newer_plugin_reports_it() -> None:
+    manager = PluginManager(StudioAPI())
+    manager._activate_candidates(_installed(DummyMockPlugin("org.test.old")), [])
+
+    issues = manager.check_project_requirements(
+        {"plugins": [{"id": "org.test.old", "version": ">=2.0", "package": "old"}]}
+    )
+
+    assert issues == ["Incompatible plugin: org.test.old 1.4.0 (requires >=2.0)"]
+
+
+def test_a_project_holding_data_of_a_plugin_not_running_reports_it() -> None:
+    manager = PluginManager(StudioAPI())
+    manager._activate_candidates(
+        _installed(
+            DummyMockPlugin("org.test.off"),
+            FailingMockPlugin(),
+            DummyMockPlugin("org.test.on"),
+        ),
+        [],
+    )
+    manager.set_enabled("org.test.off", False)
+    # Saved before projects listed their plugins: only the data tells.
+    data: dict[str, Any] = {
+        "plugins": [],
+        "extensions": {"org.test.on": {"a": 1}, "org.test.gone": {"b": 2}},
+        "components": [
+            {"id": "w", "extensions": {"org.test.off": {"c": 3}, "org.test.failing": {"d": 4}}}
+        ],
+    }
+
+    assert manager.check_project_requirements(data) == [
+        "Plugin did not start: org.test.failing",
+        "Missing plugin: org.test.gone",
+        "Disabled plugin: org.test.off",
+    ]
+    assert manager.missing_project_plugins(data) == []
+    assert [entry["id"] for entry in manager.project_plugins(data)] == [
+        "org.test.on",
+        "org.test.failing",
+        "org.test.off",
+    ], "saving lists the plugins whose data it keeps"
+
+
+def test_only_a_plain_package_name_is_offered_for_installation() -> None:
+    manager = PluginManager(StudioAPI())
+    entries = [
+        {"id": "a", "package": "evil @ https://attacker.example/evil.whl"},
+        {"id": "b", "package": "/home/someone/plugin"},
+        {"id": "c", "package": ""},
+        {"id": "d", "package": "acme", "version": "; rm -rf"},
+        {"id": "e", "package": ["acme"]},
+        {"id": "f", "package": "acme-tools", "version": ">=1.2"},
+        {"id": "g", "package": "acme.other"},
+        {"id": "h", "version": ">=1.0"},
+    ]
+
+    assert manager.missing_project_plugins({"plugins": entries}) == [
+        "acme-tools>=1.2",
+        "acme.other",
+    ]
+
+
+def test_a_plugin_from_a_development_folder_records_no_package() -> None:
+    from setuav_studio.plugin import PluginInfo, PluginSource
+    from setuav_studio.plugin.sources import Candidate
+
+    manager = PluginManager(StudioAPI())
+    plugin = DummyMockPlugin("org.test.dev")
+    manager._activate_candidates(
+        [Candidate(plugin.id, plugin, PluginInfo(PluginSource.DEVELOPMENT, "dev-tools", "0.2.0"))],
+        [],
+    )
+
+    assert manager.project_plugins({"extensions": {"org.test.dev": {"x": 1}}}) == [
+        {"id": "org.test.dev", "version": ">=0.2.0"}
+    ]
+
+
+def test_a_plugin_is_deactivated_even_when_its_deactivate_raises() -> None:
+    class _Broken(_ContributingPlugin):
+        def deactivate(self, api: StudioAPI) -> None:
+            raise RuntimeError("broken deactivate")
+
+    api = StudioAPI()
+    manager = PluginManager(api)
+    manager.activate(_Broken("org.test.broken"))
+
+    with pytest.raises(RuntimeError, match="broken deactivate"):
+        manager.deactivate("org.test.broken")
+
+    assert not manager.is_active("org.test.broken")
+    assert api.get_component_type("org.test.broken:part") is None
+
+
+def test_releasing_a_package_deactivates_its_plugins_dependents_first() -> None:
+    from setuav_studio.plugin import PluginInfo, PluginSource
+    from setuav_studio.plugin.sources import Candidate
+
+    def installed(plugin: Any, package: str) -> Any:
+        return Candidate(plugin.id, plugin, PluginInfo(PluginSource.INSTALLED, package, "1.0"))
+
+    manager = PluginManager(StudioAPI())
+    base = DummyMockPlugin("org.test.base")
+    top = DummyMockPlugin("org.test.top", requires=("org.test.base",))
+    user = DummyMockPlugin("org.test.user", requires=("org.test.lone",))
+    lone = DummyMockPlugin("org.test.lone")
+    manager._activate_candidates(
+        [
+            installed(base, "acme-suite"),
+            installed(top, "acme-suite"),
+            installed(lone, "acme-lone"),
+            installed(user, "acme-user"),
+        ],
+        [],
+    )
+
+    assert sorted(manager.release_package("acme-suite")) == ["org.test.base", "org.test.top"]
+    assert base.deactivated and top.deactivated
+    assert manager.info("org.test.base") is None
+
+    with pytest.raises(ValueError, match=r"org\.test\.user requires org\.test\.lone"):
+        manager.release_package("acme-lone")
+    assert manager.is_active("org.test.lone")
+
+
+def test_a_plugin_that_failed_to_start_is_not_shown_as_disabled() -> None:
+    manager = PluginManager(StudioAPI())
+    issues: list[Any] = []
+    manager._activate_candidates(
+        _candidates(FailingMockPlugin(), DummyMockPlugin("org.test.ok")), issues
+    )
+    manager.set_enabled("org.test.ok", False)
+
+    assert manager.status("org.test.failing") == "failed"
+    assert manager.status("org.test.ok") == "disabled"
+    assert [issue.source for issue in issues] == ["org.test.failing"]

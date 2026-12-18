@@ -24,6 +24,75 @@ class MainTests(unittest.TestCase):
         window.action_manager.bind_plugin_manager(PluginManager(api))
         self.assertTrue(window.action_manager.plugin_manager_action.isEnabled())
 
+    def test_opening_a_project_offers_its_missing_plugins(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from setuav_studio.project import create_project
+        from setuav_studio.ui.dialog.message import MessageDialog
+
+        api = StudioAPI()
+        window = MainWindow(api)
+        self.addCleanup(window.deleteLater)
+        actions = window.action_manager
+        actions.bind_plugin_manager(PluginManager(api))
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        project = create_project(Path(folder.name) / "plane.suav")
+        project.data["plugins"] = [
+            {"id": "com.acme.tools", "version": ">=1.0", "package": "acme-tools"}
+        ]
+
+        with (
+            patch.object(
+                MessageDialog, "question", return_value=MessageDialog.StandardButton.Yes
+            ) as question,
+            patch.object(actions, "install_plugins") as install,
+        ):
+            self.assertTrue(window.project_controller.activate_project(project))
+
+        self.assertIn("acme-tools>=1.0", question.call_args.args[2])
+        install.assert_called_once_with("acme-tools>=1.0")
+
+    def test_the_status_bar_follows_the_plugins_a_project_lacks(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from setuav_studio.project import create_project
+        from setuav_studio.ui.dialog.message import MessageDialog
+
+        api = StudioAPI()
+        window = MainWindow(api)
+        self.addCleanup(window.deleteLater)
+        manager = PluginManager(api)
+        window.action_manager.bind_plugin_manager(manager)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        project = create_project(Path(folder.name) / "plane.suav")
+        project.data["plugins"] = [{"id": "com.acme.tools", "version": ">=1.0"}]
+        statuses: list[tuple[str, str]] = []
+
+        with (
+            patch.object(
+                api, "show_status", lambda text, level, _ms=0: statuses.append((level, text))
+            ),
+            patch.object(MessageDialog, "question"),
+        ):
+            window.project_controller.activate_project(project)
+            self.assertEqual(statuses[-1][0], "warning")
+            self.assertIn("Missing plugin: com.acme.tools", statuses[-1][1])
+
+            class _Tools:
+                id = "com.acme.tools"
+
+                def activate(self, api: StudioAPI) -> None: ...
+
+            manager.activate(_Tools())
+
+        self.assertEqual(statuses[-1], ("success", "The project has the plugins it needs."))
+
     def test_accepts_optional_project_path(self) -> None:
         arguments = _parse_arguments(["example/project.json"])
 

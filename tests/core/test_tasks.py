@@ -306,3 +306,29 @@ def test_without_a_dispatcher_a_task_has_ended_when_wait_for_done_returns() -> N
     assert started == [handle.id]
     assert handle.status == TaskStatus.SUCCESS
     assert finished == [7]
+
+
+def test_what_a_finished_task_held_is_freed_on_the_dispatcher_thread() -> None:
+    """A task's target may hold widgets, which Qt must not delete on a worker thread."""
+    import gc
+    import threading
+
+    freed_on: list[int] = []
+
+    class _Held:
+        def __del__(self) -> None:
+            freed_on.append(threading.get_ident())
+
+    queued: list[object] = []
+    api = StudioAPI()
+    api.tasks.set_dispatcher(queued.append)
+    held = _Held()
+    api.tasks.submit("Holds an object", lambda _token, held=held: None)
+    del held
+    gc.collect()
+    assert api.tasks.wait_for_done(5)
+
+    assert freed_on == [], "the worker thread keeps nothing and frees nothing"
+    while queued:
+        queued.pop(0)()  # type: ignore[operator]
+    assert freed_on == [threading.get_ident()]

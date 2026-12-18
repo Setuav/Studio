@@ -6,8 +6,6 @@ import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from setuav_studio.ui.editor.component import BaseComponentEditor
-from setuav_studio.ui.viewport import StudioViewport
 from setuav_studio.utilities.transform import (
     resolve_world_transform,
     rotate_vector,
@@ -15,10 +13,10 @@ from setuav_studio.utilities.transform import (
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
+    from setuav_studio.ui.viewport import StudioViewport
 
 __all__ = [
     "DEBUG_LAYER",
-    "BaseDebugComponentEditor",
     "add_debug_component",
     "clear_debug_components",
     "compute_debug_envelope",
@@ -232,30 +230,6 @@ def sync_debug_components_to_viewport(viewport: StudioViewport, project: Any) ->
 
     for comp in debug_components:
         update_component_in_viewport(viewport, comp, project)
-
-
-class BaseDebugComponentEditor(BaseComponentEditor):
-    """Base property editor for debug components with direct viewport updating."""
-
-    def __init__(
-        self,
-        api: StudioAPI,
-        component: Any,
-        parameter_fields: Any = (),
-        parent: Any = None,
-    ) -> None:
-        raw_comp: dict[str, Any] = (
-            component.raw_data
-            if hasattr(component, "raw_data") and isinstance(component.raw_data, dict)
-            else component
-        )
-        super().__init__(api, raw_comp, parameter_fields=parameter_fields, parent=parent)
-
-    def update_viewport(self) -> None:
-        """Update this component's 3D representation directly in the viewport."""
-        vp = self._api.ui.viewport
-        if vp is not None:
-            update_component_in_viewport(vp, self._component, self._api.project)
 
 
 def generate_unique_identity(api: StudioAPI, base_id: str, base_name: str) -> tuple[str, str]:

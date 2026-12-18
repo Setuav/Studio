@@ -62,7 +62,10 @@ def _install_qt_message_handler() -> None:
 
 
 def _parse_arguments(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="setuav-studio")
+    parser = argparse.ArgumentParser(
+        prog="setuav-studio",
+        epilog="Run 'setuav-studio plugin --help' to install and manage plugins.",
+    )
     parser.add_argument(
         "project",
         nargs="?",
@@ -103,6 +106,14 @@ def _configure_opengl() -> None:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["plugin"]:
+        from setuav_studio.cli.plugin import main as plugin_main
+
+        return plugin_main(sys.argv[2:])
+    if sys.argv[1:2] == ["--run-module"]:
+        from setuav_studio.plugin.process import run_module
+
+        return run_module(sys.argv[2:])
     arguments = _parse_arguments(sys.argv[1:])
 
     from PySide6.QtCore import QTimer

@@ -5,15 +5,11 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QWidget
-
 from setuav_studio.api import Component, ParameterField, TableParameterField
-from setuav_studio.ui.viewport import StudioViewport
 from setuav_studio.utilities.envelope import compute_loft_envelope
 
 from .common import (
     DEBUG_LAYER,
-    BaseDebugComponentEditor,
     parse_color_rgba,
     register_envelope,
     register_renderer,
@@ -21,7 +17,7 @@ from .common import (
 )
 
 if TYPE_CHECKING:
-    from setuav_studio.api import StudioAPI
+    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_LOFT = "org.setuav.debug:loft"
 
@@ -148,15 +144,6 @@ class LoftComponent(Component):
         min_rows=2,
         tooltip="Parametric airfoil stations defining the loft",
     )
-
-
-class LoftComponentEditor(BaseDebugComponentEditor):
-    """Property editor for Loft primitive components."""
-
-    def __init__(
-        self, api: StudioAPI, component: dict[str, Any] | Component, parent: QWidget | None = None
-    ) -> None:
-        super().__init__(api, component, parameter_fields=LoftComponent.get_fields(), parent=parent)
 
 
 def create_loft_component(comp_id: str, name: str) -> LoftComponent:

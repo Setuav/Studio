@@ -302,11 +302,9 @@ def test_solver_config_property_editor(tmp_path: Path) -> None:
     editor.deleteLater()
 
 
-def test_solver_config_editor_prefers_live_config_and_keeps_snapshot_readonly(
+def test_solver_config_editor_edits_the_live_config_not_the_result_copy(
     tmp_path: Path,
 ) -> None:
-    from PySide6.QtCore import Qt
-
     studio_api = StudioAPI()
     project = create_project(tmp_path / "live_vs_snapshot.suav")
     studio_api._host.set_project(project)
@@ -343,25 +341,6 @@ def test_solver_config_editor_prefers_live_config_and_keeps_snapshot_readonly(
     assert result.config.parameters["alpha"] == 2.0
     assert result.config.parameters["speed"] == 30.0
     editor.deleteLater()
-
-    # 2. Orphaned result snapshot (live config removed) must be read-only and never
-    #    write back into project.solver_configs.
-    studio_api.remove_solver_config(config.config_id)
-    snap_editor = SolverConfigPropertyEditor(
-        studio_api,
-        {
-            "kind": "analysis_config",
-            "config_id": config.config_id,
-            "result_id": result.id,
-        },
-    )
-    snap_name = snap_editor.general_table.item(0, 1)
-    assert snap_name is not None
-    assert not bool(snap_name.flags() & Qt.ItemFlag.ItemIsEditable)
-    snap_editor._on_schema_parameter_changed("alpha", 9.0, None)
-    assert studio_api.get_solver_config(config.config_id) is None
-    assert result.config.parameters["alpha"] == 2.0
-    snap_editor.deleteLater()
 
 
 def test_solver_config_editor_refreshes_summary_units_when_units_change() -> None:
@@ -635,10 +614,102 @@ def test_solver_config_edits_are_undoable() -> None:
     assert project.get_solver_config(config.config_id) is None
     api.redo()
 
+    api.add_solver_result(
+        SolverResult(
+            solver_id=config.solver_id,
+            config=config,
+            id="cruise-result",
+            name="Cruise",
+            status=SolverStatus.COMPLETED,
+        )
+    )
     assert api.remove_solver_config(config.config_id)
     assert project.get_solver_config(config.config_id) is None
+    assert project.solver_results == {}, "its results go with it"
     api.undo()
     assert project.get_solver_config(config.config_id) is not None
+    assert list(project.solver_results) == ["cruise-result"]
+
+
+def _result(config: SolverConfig, result_id: str) -> SolverResult:
+    return SolverResult(
+        solver_id=config.solver_id,
+        config=config,
+        id=result_id,
+        name=result_id,
+        status=SolverStatus.COMPLETED,
+    )
+
+
+def test_a_result_does_not_outlive_its_analysis() -> None:
+    api = StudioAPI()
+    project = ProjectDocument(Path("results.json"), "json", {"components": []})
+    api._host.set_project(project)
+    config = SolverConfig(solver_id="org.setuav.aero", name="Cruise")
+    api.add_solver_config(config)
+    api.add_solver_result(_result(config, "cruise-result"))
+
+    api.undo()
+
+    assert project.get_solver_config(config.config_id) is None
+    assert project.solver_results == {}, "undoing the analysis takes its result"
+    assert project.modified
+    api.redo()
+    assert project.get_solver_config(config.config_id) is not None
+    assert project.solver_results == {}
+
+    # A result whose analysis is gone, as an older project may hold, is not kept.
+    stray = SolverConfig(solver_id="org.setuav.aero", name="Gone")
+    api.add_solver_result(_result(stray, "stray"))
+    assert project.solver_results == {}
+
+
+def test_opening_a_project_drops_results_without_their_analysis() -> None:
+    kept = SolverConfig(solver_id="org.setuav.aero", name="Kept")
+    gone = SolverConfig(solver_id="org.setuav.aero", name="Gone")
+    data = {
+        "components": [],
+        "solver_configs": {kept.config_id: kept.to_dict()},
+        "solver_results": {
+            "kept": _result(kept, "kept").to_dict(),
+            "gone": _result(gone, "gone").to_dict(),
+        },
+    }
+    api = StudioAPI()
+    project = ProjectDocument(Path("old.json"), "json", data)
+
+    api._host.set_project(project)
+
+    assert list(project.solver_results) == ["kept"]
+    assert project.modified, "saving stores the project without it"
+
+
+def test_a_result_provider_shows_results_that_are_no_analysis() -> None:
+    from setuav_studio.plugin import PluginManager
+
+    bom = _result(SolverConfig(solver_id="org.test.parts", name="Parts"), "org.test.bom")
+
+    class _Parts:
+        id = "org.test.parts"
+
+        def activate(self, api: StudioAPI) -> None:
+            api.register_result_provider(
+                self.id, lambda result_id: bom if result_id == bom.id else None
+            )
+
+    api = StudioAPI()
+    api._host.set_project(ProjectDocument(Path("parts.json"), "json", {"components": []}))
+    manager = PluginManager(api)
+    manager.activate(_Parts())
+
+    assert api.get_solver_result("org.test.bom") is bom
+    assert api.get_solver_result("other") is None
+    assert api.get_solver_results() == {}, "the project keeps only analysis results"
+    with pytest.raises(ValueError, match="already registered"):
+        api.register_result_provider("org.test.parts", lambda _id: None)
+
+    manager.deactivate("org.test.parts")
+    assert api.get_solver_result("org.test.bom") is None
 
 
 def test_summary_and_table_display_unit_conversion() -> None:
@@ -715,6 +786,7 @@ def test_analysis_plot_editor_updates_default_label_when_y_column_changes() -> N
         tables={"sweep": table},
         plots={"polar": plot},
     )
+    project.add_solver_config(result.config)  # a result belongs to an analysis
     project.add_solver_result(result)
 
     editor = AnalysisPlotPropertyEditor(
@@ -769,6 +841,7 @@ def test_analysis_plot_edits_are_undoable() -> None:
         tables={"sweep": table},
         plots={"polar": plot},
     )
+    project.add_solver_config(result.config)  # a result belongs to an analysis
     project.add_solver_result(result)
     area = ViewArea()
     panel = ResultViews(api, area)
@@ -1145,6 +1218,7 @@ def test_result_views_opens_plots_group_in_single_grid_tab_and_tables_stacked_ve
         tables={"polar": t1, "stability": t2},
         plots=plots,
     )
+    project.add_solver_config(result.config)  # a result belongs to an analysis
     project.add_solver_result(result)
 
     area = ViewArea()

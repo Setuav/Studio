@@ -95,6 +95,7 @@ nav:
   - Developer Guide:
       - Overview: developer/index.md
       - Writing a Plugin: developer/writing-a-plugin.md
+      - Packaging and Publishing: developer/publishing.md
       - API Reference: developer/api.md
 
 site_dir: build/docs/site

@@ -10,6 +10,7 @@ from PyInstaller.utils.hooks import (
     collect_submodules,
     copy_metadata,
 )
+from uv import find_uv_bin
 
 
 SPEC_DIR = Path(SPEC).resolve().parent
@@ -24,7 +25,9 @@ APPLICATION_ICON = (
 )
 PACKAGE_DATA = [
     (str(PROJECT_ROOT / "LICENSE"), "."),
-    *copy_metadata("setuav-studio"),
+    # Every package Studio runs on, so plugins installed later are checked
+    # against them and never install them again.
+    *copy_metadata("setuav-studio", recursive=True),
     *collect_data_files("setuav_studio", subdir="assets"),
     *collect_data_files("setuav_studio", subdir="data"),
     *collect_data_files("plugins"),
@@ -43,7 +46,8 @@ CASADI_RUNTIME_LIBRARIES = [
 analysis = Analysis(
     [str(SOURCE_ROOT / "setuav_studio" / "__main__.py")],
     pathex=[str(SOURCE_ROOT)],
-    binaries=CASADI_RUNTIME_LIBRARIES,
+    # uv installs plugins; setuav_studio.plugin.environment finds it there.
+    binaries=[*CASADI_RUNTIME_LIBRARIES, (find_uv_bin(), "setuav_studio/plugin/bin")],
     datas=PACKAGE_DATA,
     hiddenimports=collect_submodules("plugins"),
     hookspath=[],
@@ -55,27 +59,39 @@ analysis = Analysis(
 )
 python_archive = PYZ(analysis.pure)
 
-executable = EXE(
-    python_archive,
-    analysis.scripts,
-    [],
-    exclude_binaries=True,
-    name="setuav-studio",
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=True,
-    console=False,
-    icon=str(APPLICATION_ICON),
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
-)
+
+
+def executable(name, *, console):
+    return EXE(
+        python_archive,
+        analysis.scripts,
+        [],
+        exclude_binaries=True,
+        name=name,
+        debug=False,
+        bootloader_ignore_signals=False,
+        strip=False,
+        upx=True,
+        console=console,
+        icon=str(APPLICATION_ICON),
+        disable_windowed_traceback=False,
+        argv_emulation=False,
+        target_arch=None,
+        codesign_identity=None,
+        entitlements_file=None,
+    )
+
+
+# A Windows program is either windowed or a console program. The command,
+# setuav-studio.exe, is the console one, so it prints; the shortcuts start
+# the windowed "Setuav Studio.exe". Elsewhere one program is both.
+WINDOWS = sys.platform == "win32"
+executables = [executable("setuav-studio", console=WINDOWS)]
+if WINDOWS:
+    executables.append(executable("Setuav Studio", console=False))
 
 bundle = COLLECT(
-    executable,
+    *executables,
     analysis.binaries,
     analysis.datas,
     strip=False,

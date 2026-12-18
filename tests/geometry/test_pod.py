@@ -26,6 +26,7 @@ from plugins.geometry.ui.editors.pod import PodEditor
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.expression import get_expression
 from setuav_studio.project import ProjectDocument
+from setuav_studio.testing import activate
 from setuav_studio.ui.editor.transform import TransformEditor
 from setuav_studio.utilities.mass_balance import resolve_aircraft_mass_properties
 from tests._common import get_qapp
@@ -170,7 +171,7 @@ class PodTests(unittest.TestCase):
 
         api = StudioAPI()
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
+        manager = activate(plugin, api)
         try:
             project = ProjectDocument(
                 Path("pod-editor.json"),
@@ -286,7 +287,7 @@ class PodTests(unittest.TestCase):
             api.undo()
             self.assertAlmostEqual(pod["transform"]["position"]["z"], 0.0, delta=0.5)
         finally:
-            plugin.deactivate(api)
+            manager.deactivate(plugin.id)
 
     def test_pod_editor_polygon_sizes_respect_active_length_unit(self) -> None:
         from plugins.geometry.engine.polygon_profile import new_polygon_profile
@@ -294,7 +295,7 @@ class PodTests(unittest.TestCase):
 
         api = StudioAPI()
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
+        manager = activate(plugin, api)
         um = get_unit_manager()
         try:
             pod = self._pod_component()
@@ -319,12 +320,12 @@ class PodTests(unittest.TestCase):
             self.assertFalse(hasattr(editor, "vertices_table"))
         finally:
             um.set_active_preset("si")
-            plugin.deactivate(api)
+            manager.deactivate(plugin.id)
 
     def test_add_pod_fallback_defaults_without_wing(self) -> None:
         api = StudioAPI()
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
+        manager = activate(plugin, api)
         try:
             project = ProjectDocument(
                 Path("pod-fallback.json"),
@@ -348,7 +349,7 @@ class PodTests(unittest.TestCase):
             self.assertEqual(pod2.get("anchor", {}).get("type"), "boom_station")
             self.assertIs(pod2["parameters"]["geometry"]["mirror"], True)
         finally:
-            plugin.deactivate(api)
+            manager.deactivate(plugin.id)
 
 
 if __name__ == "__main__":

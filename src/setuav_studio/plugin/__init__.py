@@ -2,24 +2,30 @@
 
 from __future__ import annotations
 
-from .installer import get_user_plugins_dir, install_plugin_archive
+from .environment import InstalledPackage, PluginEnvironment, PluginInstallError
 from .manager import PluginManager
 from .plugin import PLUGIN_ENTRY_POINT_GROUP, StudioPlugin
+from .process import module_command
 from .requirements import (
     PluginLoadIssue,
     _plugin_requires,
     _plugin_sort_key,
     _version_satisfies,
 )
+from .sources import PluginInfo, PluginSource
 
 __all__ = [
     "PLUGIN_ENTRY_POINT_GROUP",
+    "InstalledPackage",
+    "PluginEnvironment",
+    "PluginInfo",
+    "PluginInstallError",
     "PluginLoadIssue",
     "PluginManager",
+    "PluginSource",
     "StudioPlugin",
     "_plugin_requires",
     "_plugin_sort_key",
     "_version_satisfies",
-    "get_user_plugins_dir",
-    "install_plugin_archive",
+    "module_command",
 ]

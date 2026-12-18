@@ -31,6 +31,7 @@ from plugins.geometry.engine.scene import build_project_geometry
 from plugins.geometry.ui.scene_controller import _collect_primitives
 from setuav_studio.model.expression import get_expression
 from setuav_studio.project import ProjectDocument, open_project
+from setuav_studio.testing import activate
 from setuav_studio.ui.viewport.mesh import (
     WIRE_FEATURE,
     WIRE_FULL,
@@ -1829,8 +1830,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         from setuav_studio.ui.panels.properties import PropertiesPanel
 
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
-        self.addCleanup(lambda: plugin.deactivate(api))
+        manager = activate(plugin, api)
+        self.addCleanup(lambda: manager.deactivate(plugin.id))
         panel = PropertiesPanel(api)
         self.addCleanup(panel.deleteLater)
         panel.set_selection(wing_comp)

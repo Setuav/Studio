@@ -27,14 +27,45 @@ These affect plugins; projects open as before.
 - Core objects notify through `setuav_studio.signal.Signal` instead of Qt
   signals, and the undo history is a plain-Python stack. An undo group
   without steps is no longer recorded.
+- Plugins are installed as packages into Studio's plugin environment. Plugin
+  archives, the user plugin folder and `SETUAV_STUDIO_PLUGINS_DIR` are gone;
+  load a plugin from its source with the Plugin Manager's **Development
+  Folders**.
 
 ### Added
 
 - Studio's core and its built-in plugins run without Qt: a script can create
   a `StudioAPI`, discover the plugins, open a project and run an analysis.
+- The Plugin Manager installs, updates and removes plugins with their
+  dependencies, from a package index or a wheel file, keeping Studio's own
+  packages at the versions it has; `setuav-studio plugin` does the same from
+  the command line. Only wheels are installed.
+- A plugin's `setuav-studio` requirement is checked: a plugin made for
+  another Studio version is listed but not activated or installed.
+- Studio undoes what a plugin registered while it activated, and the icons
+  and problems registered under its id, when the plugin is deactivated or
+  its activation fails; `deactivate` is optional.
+- A plugin that crashed Studio while loading or activating is disabled at
+  the next start and reported, and a disabled plugin is not loaded.
+- `setuav_studio.plugin.module_command` runs a plugin's module in a process
+  of its own, in the packaged Studio too.
+- `api.register_result_provider` lets a plugin show tables that are no
+  analysis's, such as a bill of materials, in the result views.
+- The debug plugin, `setuav-debug-plugin` on PyPI, tries every part of the
+  plugin API, with and without a user interface; install it from the Plugin
+  Manager by its name.
+- Saved projects list the installed plugins they use, and opening a project
+  offers to install the ones that are missing.
+- `setuav-studio plugin new` starts a plugin project with tests, and
+  `setuav_studio.testing` checks a plugin's lifecycle and Qt-free imports.
 
 ### Changed
 
+- A project keeps only its analyses' results: removing or undoing an
+  analysis removes its results too, and a result without its analysis in an
+  older file is dropped when it opens.
+- On Windows, `setuav-studio.exe` is a console program, the command line;
+  the Start menu shortcut starts the windowed `Setuav Studio.exe`.
 - The display units and plugin choices are kept in `settings.json` in
   Studio's data folder, which `SETUAV_STUDIO_DATA_DIR` can move. The first
   start copies them from the earlier Qt settings. The log file is written to

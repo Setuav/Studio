@@ -73,6 +73,8 @@ class StudioUI:
         self._register_panel: Callable[[PanelContribution], None] | None = None
         self._unregister_panel: Callable[[str], None] | None = None
         self._show_panel: Callable[[str], None] | None = None
+        # The latest panel, toolbar item and menu action registered under each key.
+        self._contributions: dict[tuple[str, ...], object] = {}
         self._pending_panels: list[PanelContribution] = []
         self._register_toolbar_item: Callable[[ToolbarContribution], None] | None = None
         self._unregister_toolbar_item: Callable[[str], None] | None = None
@@ -113,6 +115,9 @@ class StudioUI:
             self._register_panel(contribution)
         else:
             self._pending_panels.append(contribution)
+        self._track(
+            ("panel", contribution.id), contribution, lambda: self.unregister_panel(contribution.id)
+        )
 
     def unregister_panel(self, panel_id: str) -> None:
         """Unregister a previously contributed panel by ID."""
@@ -131,6 +136,11 @@ class StudioUI:
             self._register_toolbar_item(contribution)
         else:
             self._pending_toolbar_items.append(contribution)
+        self._track(
+            ("toolbar", contribution.id),
+            contribution,
+            lambda: self.unregister_toolbar_item(contribution.id),
+        )
 
     def unregister_toolbar_item(self, contribution_id: str) -> None:
         """Unregister a previously contributed toolbar action by ID."""
@@ -151,6 +161,11 @@ class StudioUI:
             self._register_action(contribution)
         else:
             self._pending_actions.append(contribution)
+        self._track(
+            ("action", contribution.menu, contribution.title),
+            contribution,
+            lambda: self.unregister_action(contribution.menu, contribution.title),
+        )
 
     def unregister_action(self, menu: str, title: str) -> None:
         """Unregister a contributed menu action by menu path and title."""
@@ -187,6 +202,9 @@ class StudioUI:
         if contribution.id in self._settings_pages:
             raise ValueError(f"A settings page is already registered for: {contribution.id}")
         self._settings_pages[contribution.id] = contribution
+        self._api._track_entry(
+            self._settings_pages, contribution.id, contribution, self.unregister_settings_page
+        )
 
     def unregister_settings_page(self, page_id: str) -> None:
         """Unregister a plugin settings page by ID."""
@@ -203,6 +221,9 @@ class StudioUI:
         if component_type in self._component_editors and not override:
             raise ValueError(f"A component editor is already registered for: {component_type}")
         self._component_editors[component_type] = factory
+        self._api._track_entry(
+            self._component_editors, component_type, factory, self.unregister_component_editor
+        )
 
     def unregister_component_editor(self, component_type: str) -> None:
         """Unregister the editor factory registered for a component type."""
@@ -221,6 +242,9 @@ class StudioUI:
                 f"An editor is already registered for component kind: {component_kind}"
             )
         self._kind_editors[component_kind] = factory
+        self._api._track_entry(
+            self._kind_editors, component_kind, factory, self.unregister_kind_editor
+        )
 
     def unregister_kind_editor(self, component_kind: str) -> None:
         """Unregister the fallback editor registered for a component kind."""
@@ -274,6 +298,9 @@ class StudioUI:
         if component_type in self._component_icons and not override:
             raise ValueError(f"An icon is already registered for component type: {component_type}")
         self._component_icons[component_type] = icon
+        self._api._track_entry(
+            self._component_icons, component_type, icon, self.unregister_component_icon
+        )
 
     def unregister_component_icon(self, component_type: str) -> None:
         """Unregister the icon registered for a component type."""
@@ -290,6 +317,7 @@ class StudioUI:
         if component_kind in self._kind_icons and not override:
             raise ValueError(f"An icon is already registered for component kind: {component_kind}")
         self._kind_icons[component_kind] = icon
+        self._api._track_entry(self._kind_icons, component_kind, icon, self.unregister_kind_icon)
 
     def unregister_kind_icon(self, component_kind: str) -> None:
         """Unregister the fallback icon registered for a component kind."""
@@ -311,6 +339,24 @@ class StudioUI:
             return get_icon(self._kind_icons[component_kind])
 
         return get_icon("component")
+
+    def _track(
+        self, key: tuple[str, ...], contribution: object, unregister: Callable[[], None]
+    ) -> None:
+        """Run ``unregister`` when the plugin activating now goes, unless a later
+        registration under ``key`` replaced ``contribution``."""
+        self._contributions[key] = contribution
+
+        def release(_key: object) -> None:
+            del self._contributions[key]
+            unregister()
+
+        self._api._track_entry(self._contributions, key, contribution, release)
+
+    def _release_plugin_icons(self, plugin_id: str) -> None:
+        from setuav_studio.ui.style.icons import unregister_plugin_icons
+
+        unregister_plugin_icons(plugin_id)
 
     def release_listeners_of(self, owner: QObject) -> None:
         """Unsubscribe the project-content listeners of ``owner`` and its

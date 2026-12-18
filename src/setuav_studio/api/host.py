@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.project import ProjectDocument
@@ -35,6 +36,26 @@ class _StudioHost:
     def undo_stack(self) -> UndoStack:
         return self._api._undo_stack
 
+    @contextmanager
+    def registering_for(self, plugin_id: str) -> Iterator[None]:
+        """Remember what ``plugin_id`` registers inside the block, to undo it later."""
+        api = self._api
+        previous, api._registering_for = api._registering_for, plugin_id
+        try:
+            yield
+        finally:
+            api._registering_for = previous
+
+    def release_registrations(self, plugin_id: str) -> None:
+        """Undo what ``plugin_id`` registered while it activated, the last first,
+        and remove the problems reported and the icons registered under its id."""
+        api = self._api
+        for release in reversed(api._releases.pop(plugin_id, [])):
+            release()
+        api.clear_problems(plugin_id)
+        if api._ui is not None:
+            api._ui._release_plugin_icons(plugin_id)
+
     def bind_status_handler(self, handler: Callable[[str, str, int], None]) -> None:
         self._api._status_handler = handler
         for message, level, timeout_ms in self._api._pending_status:
@@ -54,10 +75,11 @@ class _StudioHost:
         api._project = project
         api._plugin_problems.clear()
         upgraded = api._upgrade_project_data(project.data)
+        dropped = project.drop_results_without_analysis()
         # Opening evaluated the formulas without the plugins' component models;
         # run the convergent evaluate + derive pipeline with plugins active.
         api.recompute_project_expressions()
-        api._dirty_outside_undo = upgraded
+        api._dirty_outside_undo = upgraded or bool(dropped)
         api._undo_stack.clear()
         api._undo_stack.set_clean()
         api._sync_modified_state(force_notify=True)
@@ -96,6 +118,18 @@ class _StudioHost:
     def check_project_requirements(self, data: dict[str, Any]) -> list[str]:
         checker = self._api._project_requirement_checker
         return [] if checker is None else checker(data)
+
+    def bind_project_plugin_recorder(
+        self,
+        recorder: Callable[[dict[str, Any]], list[dict[str, str]]],
+    ) -> None:
+        self._api._project_plugin_recorder = recorder
+
+    def record_project_plugins(self, data: dict[str, Any]) -> None:
+        """Write the plugins the project needs to its ``plugins`` list."""
+        recorder = self._api._project_plugin_recorder
+        if recorder is not None:
+            data["plugins"] = recorder(data)
 
 
 __all__ = ["_StudioHost"]

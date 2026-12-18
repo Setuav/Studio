@@ -12,9 +12,9 @@ from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
 from setuav_debug import DebugPlugin
 from setuav_debug.panel import DebugPanel
-from setuav_debug.solver import SOLVER_ID_MOCK_GENERATOR
 
 from setuav_studio.api import StudioAPI
+from setuav_studio.plugin import PluginManager
 from setuav_studio.project import create_project
 from setuav_studio.ui.api import StudioUI
 
@@ -39,7 +39,8 @@ class TestDebugPanel(unittest.TestCase):
         registered_panels = []
         self.ui._register_panel = lambda p: registered_panels.append(p)
 
-        self.plugin.activate(self.api)
+        manager = PluginManager(self.api)
+        manager.activate(self.plugin)
         debug_panels = [p for p in registered_panels if p.id == "debug:panel"]
         self.assertEqual(len(debug_panels), 1)
 
@@ -50,7 +51,7 @@ class TestDebugPanel(unittest.TestCase):
         # Test deactivate unregisters
         unregistered = []
         self.ui._unregister_panel = lambda pid: unregistered.append(pid)
-        self.plugin.deactivate(self.api)
+        manager.deactivate(self.plugin.id)
         self.assertIn("debug:panel", unregistered)
 
     def test_debug_panel_tabs_and_structure(self) -> None:
@@ -200,11 +201,3 @@ class TestDebugPanel(unittest.TestCase):
                 self.assertFalse(get_icon(icon_name).isNull(), f"Icon {icon_name!r} resolved null")
         finally:
             self.plugin.deactivate(self.api)
-
-
-def test_debug_plugin_stays_idle_without_a_user_interface() -> None:
-    api = StudioAPI()
-    plugin = DebugPlugin()
-    plugin.activate(api)
-    assert api.get_solver_class(SOLVER_ID_MOCK_GENERATOR) is None
-    plugin.deactivate(api)

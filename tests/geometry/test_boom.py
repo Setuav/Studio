@@ -27,7 +27,9 @@ from plugins.geometry.plugin import AirframeDesignPlugin
 from plugins.geometry.ui.editors.boom import BoomEditor
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.expression import get_expression
+from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument
+from setuav_studio.testing import activate
 from setuav_studio.ui.editor.transform import TransformEditor
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
 from tests._common import cell_widget, get_qapp
@@ -223,7 +225,7 @@ class BoomTests(unittest.TestCase):
             lambda message, level, timeout: statuses.append((message, level, timeout))
         )
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
+        manager = activate(plugin, api)
         try:
             project = ProjectDocument(
                 Path("boom-editor.json"),
@@ -283,12 +285,12 @@ class BoomTests(unittest.TestCase):
             self.assertEqual(boom["parameters"]["geometry"]["construction"], "tube")
             self.assertIn("diameter", geom_keys())
         finally:
-            plugin.deactivate(api)
+            manager.deactivate(plugin.id)
 
     def test_core_transform_anchor_span_length_and_offset_workflow(self) -> None:
         api = StudioAPI()
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
+        manager = activate(plugin, api)
         try:
             project = ProjectDocument(
                 Path("transform-anchor.json"),
@@ -406,12 +408,12 @@ class BoomTests(unittest.TestCase):
             self.assertIn("lifting-surface", attach_ids)
             self.assertNotIn("sensor-box", attach_ids)
         finally:
-            plugin.deactivate(api)
+            manager.deactivate(plugin.id)
 
     def test_fuselage_tail_default_boom_insertion(self) -> None:
         api = StudioAPI()
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
+        manager = activate(plugin, api)
         try:
             project = ProjectDocument(
                 Path("tail-boom.json"),
@@ -430,12 +432,12 @@ class BoomTests(unittest.TestCase):
             self.assertAlmostEqual(boom["transform"]["position"]["x"], 550.0, delta=0.5)
             self.assertIs(boom["parameters"]["geometry"]["mirror"], False)
         finally:
-            plugin.deactivate(api)
+            manager.deactivate(plugin.id)
 
     def test_between_booms_anchor_htail_and_inverted_vtail(self) -> None:
         api = StudioAPI()
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
+        manager = activate(plugin, api)
         try:
             project = ProjectDocument(
                 Path("between-booms.json"),
@@ -503,7 +505,7 @@ class BoomTests(unittest.TestCase):
                 delta=0.5,
             )
         finally:
-            plugin.deactivate(api)
+            manager.deactivate(plugin.id)
 
     def test_attach_to_allowlist_for_all_component_types(self) -> None:
         from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
@@ -511,8 +513,9 @@ class BoomTests(unittest.TestCase):
         api = StudioAPI()
         airframe = AirframeDesignPlugin()
         prop = ElectricalPropulsionPlugin()
-        airframe.activate(api)
-        prop.activate(api)
+        manager = PluginManager(api)
+        manager.activate(airframe)
+        manager.activate(prop)
         try:
             project = ProjectDocument(
                 Path("attach-rules.json"),
@@ -577,15 +580,15 @@ class BoomTests(unittest.TestCase):
                 self.assertNotIn("bat-1", opts)
                 self.assertNotIn("pm-1", opts)
         finally:
-            prop.deactivate(api)
-            airframe.deactivate(api)
+            manager.deactivate(prop.id)
+            manager.deactivate(airframe.id)
 
     def test_anchor_properties_exposed_to_formulas_and_symbols(self) -> None:
         from setuav_studio.model.symbol import get_available_symbols_metadata
 
         api = StudioAPI()
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
+        manager = activate(plugin, api)
         try:
             project = ProjectDocument(
                 Path("anchor-formula.json"),
@@ -631,7 +634,7 @@ class BoomTests(unittest.TestCase):
             self.assertAlmostEqual(pod["anchor"]["eta"], 0.6, places=4)
             self.assertAlmostEqual(pod["transform"]["position"]["y"], 300.0, delta=1.0)
         finally:
-            plugin.deactivate(api)
+            manager.deactivate(plugin.id)
 
     def test_pod_station_between_pods_chord_align_and_planform_span(self) -> None:
         from plugins.geometry.engine.anchor import (
@@ -643,7 +646,7 @@ class BoomTests(unittest.TestCase):
 
         api = StudioAPI()
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
+        manager = activate(plugin, api)
         try:
             project = ProjectDocument(
                 Path("between-pods.json"),
@@ -743,12 +746,12 @@ class BoomTests(unittest.TestCase):
             x_te = float(vtail["transform"]["position"]["x"])
             self.assertAlmostEqual(x_te, x_le - tip_chord, delta=0.5)
         finally:
-            plugin.deactivate(api)
+            manager.deactivate(plugin.id)
 
     def test_between_anchors_hidden_when_target_not_mirrored(self) -> None:
         api = StudioAPI()
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
+        manager = activate(plugin, api)
         try:
             project = ProjectDocument(
                 Path("mirror-anchors.json"),
@@ -798,7 +801,7 @@ class BoomTests(unittest.TestCase):
             self.assertIn("pod_station", pod_opts)
             self.assertNotIn("between_pods", pod_opts)
         finally:
-            plugin.deactivate(api)
+            manager.deactivate(plugin.id)
 
 
 if __name__ == "__main__":

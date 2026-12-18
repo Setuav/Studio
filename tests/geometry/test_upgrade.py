@@ -4,6 +4,7 @@ from pathlib import Path
 from plugins.geometry.upgrade import upgrade_tip_caps
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import ProjectDocument
+from setuav_studio.testing import activate
 
 _TIP_CAP = "org.setuav.core:tip-cap"
 
@@ -82,8 +83,8 @@ class TipCapUpgradeTests(unittest.TestCase):
 
         api = StudioAPI()
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
-        self.addCleanup(lambda: plugin.deactivate(api))
+        manager = activate(plugin, api)
+        self.addCleanup(lambda: manager.deactivate(plugin.id))
         project = ProjectDocument(
             Path("old.json"),
             "json",

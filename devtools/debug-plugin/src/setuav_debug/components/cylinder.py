@@ -4,15 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QWidget
-
 from setuav_studio.api import Component, ParameterField
-from setuav_studio.ui.viewport import StudioViewport
 from setuav_studio.utilities.envelope import compute_cylinder_envelope
 
 from .common import (
     DEBUG_LAYER,
-    BaseDebugComponentEditor,
     parse_color_rgba,
     register_envelope,
     register_renderer,
@@ -20,7 +16,7 @@ from .common import (
 )
 
 if TYPE_CHECKING:
-    from setuav_studio.api import StudioAPI
+    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_CYLINDER = "org.setuav.debug:cylinder"
 
@@ -72,17 +68,6 @@ class CylinderComponent(Component):
         widget_type="color",
         tooltip="Surface color in Hex (e.g. #E67E22)",
     )
-
-
-class CylinderComponentEditor(BaseDebugComponentEditor):
-    """Property editor for Cylinder primitive components."""
-
-    def __init__(
-        self, api: StudioAPI, component: dict[str, Any] | Component, parent: QWidget | None = None
-    ) -> None:
-        super().__init__(
-            api, component, parameter_fields=CylinderComponent.get_fields(), parent=parent
-        )
 
 
 def create_cylinder_component(comp_id: str, name: str) -> CylinderComponent:

@@ -14,6 +14,7 @@ from setuav_debug import DebugPlugin
 from setuav_debug.solver import SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver
 
 from setuav_studio.api import StudioAPI
+from setuav_studio.plugin import PluginManager
 from setuav_studio.project import create_project
 from setuav_studio.solver.base import SolverConfig, SolverStatus
 from setuav_studio.task.types import TaskCancelledError
@@ -147,6 +148,7 @@ class TestDebugMockSolver(unittest.TestCase):
             name="Async Mock Analysis",
             parameters={"duration": 0.05, "rows": 30, "columns": 4},
         )
+        self.api.add_solver_config(config)
         solver = MockGeneratorSolver(config)
 
         completed_results = []
@@ -189,8 +191,9 @@ class TestDebugMockSolver(unittest.TestCase):
 
     def test_debug_plugin_lifecycle_and_actions(self) -> None:
         """Verify DebugPlugin activates solvers, tools, and creates analysis config."""
+        manager = PluginManager(self.api)
         plugin = DebugPlugin()
-        plugin.activate(self.api)
+        manager.activate(plugin)
 
         # Verify solver registration
         self.assertIs(
@@ -209,7 +212,7 @@ class TestDebugMockSolver(unittest.TestCase):
         self.assertEqual(cfg.parameters.get("duration"), 3.0)
 
         # Test deactivate cleanly cleans up
-        plugin.deactivate(self.api)
+        manager.deactivate(plugin.id)
         self.assertIsNone(self.api.get_solver_class(SOLVER_ID_MOCK_GENERATOR))
 
 

@@ -4,14 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QWidget
-
 from setuav_studio.api import Component, ParameterField
-from setuav_studio.ui.viewport import StudioViewport
 
 from .common import (
     DEBUG_LAYER,
-    BaseDebugComponentEditor,
     no_envelope,
     parse_color_rgba,
     register_envelope,
@@ -20,7 +16,7 @@ from .common import (
 )
 
 if TYPE_CHECKING:
-    from setuav_studio.api import StudioAPI
+    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_TRIANGLE = "org.setuav.debug:triangle"
 
@@ -57,17 +53,6 @@ class TriangleComponent(Component):
         widget_type="color",
         tooltip="Triangle surface color in Hex",
     )
-
-
-class TriangleComponentEditor(BaseDebugComponentEditor):
-    """Property editor for Triangle primitive components."""
-
-    def __init__(
-        self, api: StudioAPI, component: dict[str, Any] | Component, parent: QWidget | None = None
-    ) -> None:
-        super().__init__(
-            api, component, parameter_fields=TriangleComponent.get_fields(), parent=parent
-        )
 
 
 def create_triangle_component(comp_id: str, name: str) -> TriangleComponent:

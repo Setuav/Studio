@@ -6,6 +6,8 @@ import unittest
 
 from plugins.geometry import AirframeDesignPlugin
 from setuav_studio.api import StudioAPI
+from setuav_studio.plugin import PluginManager
+from setuav_studio.testing import activate
 from setuav_studio.ui.api import StudioUI
 from tests._common import get_qapp
 
@@ -40,9 +42,9 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
     def test_activate_and_deactivate_lifecycle(self) -> None:
         api = StudioAPI()
         ui = StudioUI(api)
-        plugin = AirframeDesignPlugin()
+        manager = PluginManager(api)
 
-        plugin.activate(api)
+        manager.activate(AirframeDesignPlugin())
 
         # Toolbar items wait for the shell, which is not bound.
         self.assertEqual(
@@ -80,8 +82,9 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         for anchor_id in _ANCHORS:
             self.assertIsNotNone(api.attachment_anchor(anchor_id))
 
-        plugin.deactivate(api)
+        manager.deactivate(AirframeDesignPlugin.id)
 
+        self.assertFalse(manager.is_active(AirframeDesignPlugin.id))
         self.assertEqual(ui._pending_toolbar_items, [])
         for type_id in _TYPES:
             self.assertNotIn(type_id, api._component_models)
@@ -94,9 +97,9 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
 
     def test_activates_without_a_user_interface(self) -> None:
         api = StudioAPI()
-        plugin = AirframeDesignPlugin()
+        manager = PluginManager(api)
 
-        plugin.activate(api)
+        manager.activate(AirframeDesignPlugin())
 
         self.assertFalse(api.has_ui)
         for type_id in _TYPES:
@@ -104,24 +107,9 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
             self.assertIn(type_id, api._component_derivers)
         for anchor_id in _ANCHORS:
             self.assertIsNotNone(api.attachment_anchor(anchor_id))
-        plugin.deactivate(api)
+        manager.deactivate(AirframeDesignPlugin.id)
         for type_id in _TYPES:
             self.assertNotIn(type_id, api._component_derivers)
-
-    def test_plugin_manager_toggle_airframe_design_plugin(self) -> None:
-        from setuav_studio.plugin.manager import PluginManager
-
-        api = StudioAPI()
-        manager = PluginManager(api)
-        plugin = AirframeDesignPlugin()
-
-        # Toggle on (this is what Plugin Manager UI does)
-        manager.activate(plugin)
-        self.assertTrue(manager.is_active(plugin.id))
-
-        # Toggle off
-        manager.deactivate(plugin.id)
-        self.assertFalse(manager.is_active(plugin.id))
 
     def test_activate_after_native_registrations(self) -> None:
         from setuav_studio.ui.shell.native_registrations import register_native_contributions
@@ -131,13 +119,13 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         register_native_contributions(api)
 
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
+        manager = activate(plugin, api)
 
         # Fuselage model and editor should now be registered
         self.assertIn("org.setuav.core:fuselage", api._component_models)
         self.assertIn("org.setuav.core:fuselage", ui._component_editors)
 
-        plugin.deactivate(api)
+        manager.deactivate(plugin.id)
 
 
 if __name__ == "__main__":

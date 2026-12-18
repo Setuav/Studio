@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -94,13 +94,9 @@ class ElectricalPropulsionPlugin(StudioPlugin):
     def __init__(self) -> None:
         super().__init__()
         self._scene_controller: PropulsionSceneController | None = None
-        self._unsubscribers: list[Callable[[], None]] = []
-        self._creation_controller: PropulsionCreationController | None = None
-        self._component_types: list[ComponentTypeContribution] = []
-        self._tool_contribution: ToolContribution | None = None
 
     def activate(self, api: StudioAPI) -> None:
-        self._component_types = [
+        component_types = (
             ComponentTypeContribution(
                 id=PROPULSOR_TYPE,
                 name="Propulsor",
@@ -121,8 +117,8 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 derived_mass=True,
                 can_be_attach_target=False,
             ),
-        ]
-        for ct in self._component_types:
+        )
+        for ct in component_types:
             api.register_component_type(ct)
         # A propulsor's fuselage-end and boom mount alignment, symmetry and mass follow from
         # its parameters, including parameters given by formulas.
@@ -161,8 +157,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         from setuav_studio.ui.style.icons import register_plugin_icons
 
         register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
-        self._creation_controller = PropulsionCreationController(api)
-        for contribution in self._creation_controller.contributions():
+        for contribution in PropulsionCreationController(api).contributions():
             api.ui.register_toolbar_item(contribution)
 
         api.ui.register_component_editor(PROPULSOR_TYPE, lambda comp: PropulsorEditor(api, comp))
@@ -180,13 +175,14 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             dialog = ComponentCatalogDialog(component_type="all")
             dialog.exec()
 
-        self._tool_contribution = ToolContribution(
-            group="Electrical Propulsion",
-            title="Component Database…",
-            callback=open_component_database,
-            icon="propulsion_component_database",
+        api.ui.register_tool(
+            ToolContribution(
+                group="Electrical Propulsion",
+                title="Component Database…",
+                callback=open_component_database,
+                icon="propulsion_component_database",
+            )
         )
-        api.ui.register_tool(self._tool_contribution)
 
         analyses = (
             (
@@ -225,52 +221,16 @@ class ElectricalPropulsionPlugin(StudioPlugin):
 
         # Viewport 3D Propeller Scene Synchronization
         self._scene_controller = PropulsionSceneController(api)
-        self._unsubscribers.append(
-            api.on_project_changed(self._scene_controller.on_project_changed)
-        )
-        self._unsubscribers.append(
-            api.on_project_content_changed(self._scene_controller.on_project_content_changed)
-        )
+        api.on_project_changed(self._scene_controller.on_project_changed)
+        api.on_project_content_changed(self._scene_controller.on_project_content_changed)
         if api.project is not None:
             self._scene_controller.sync(api.project)
 
     def deactivate(self, api: StudioAPI) -> None:
-        if api.has_ui:
-            self._deactivate_ui(api)
-        api.unregister_component_deriver(PROPULSOR_TYPE)
-        api.unregister_component_deriver(BATTERY_TYPE)
-        for ct in self._component_types:
-            api.unregister_component_type(ct.id)
-        self._component_types = []
-        api.unregister_component_tree_provider(_TREE_PROVIDER_ID)
-
-        api.unregister_solver(SOLVER_ID_THROTTLE_SWEEP)
-        api.unregister_solver(SOLVER_ID_AIRSPEED_SWEEP)
-        api.unregister_solver(SOLVER_ID_OPERATING_POINT)
-
-    def _deactivate_ui(self, api: StudioAPI) -> None:
-        from setuav_studio.ui.style.icons import unregister_plugin_icons
-
+        """Remove the propeller scene; Studio undoes the registrations."""
         if self._scene_controller is not None:
             self._scene_controller.dispose()
             self._scene_controller = None
-        for unsub in self._unsubscribers:
-            unsub()
-        self._unsubscribers = []
-        if self._creation_controller is not None:
-            for toolbar_id in self._creation_controller.toolbar_ids:
-                api.ui.unregister_toolbar_item(toolbar_id)
-            self._creation_controller = None
-        for key in _ANALYSIS_KEYS:
-            api.ui.unregister_toolbar_item(f"{_ANALYSIS_TOOLBAR_PREFIX}{key}")
-        api.ui.unregister_component_editor(PROPULSOR_TYPE)
-        api.ui.unregister_component_editor(BATTERY_TYPE)
-        api.ui.unregister_kind_editor(MOTOR_SELECTION_KIND)
-        api.ui.unregister_kind_editor(PROPELLER_SELECTION_KIND)
-        if self._tool_contribution is not None:
-            api.ui.unregister_tool(self._tool_contribution)
-            self._tool_contribution = None
-        unregister_plugin_icons(self.id)
 
 
 def _add_analysis(api: StudioAPI, solver_cls: Any, solver_id: str, name: str) -> None:

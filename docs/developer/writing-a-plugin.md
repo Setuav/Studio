@@ -6,29 +6,44 @@ rotor diameters, with a table, a plot and a summary. Along the way it uses the
 parts most plugins need: a solver with parameters, a toolbar item, and the
 project's data.
 
-## Package layout
+## Start the project
+
+`setuav-studio plugin new` writes a plugin project with tests; the folder name
+becomes the package name:
+
+```console
+setuav-studio plugin new hover-power --id com.example.hover
+```
 
 ```text
 hover-power/
 ├── pyproject.toml
-└── hover_power/
-    ├── __init__.py
-    ├── plugin.py
-    └── solver.py
+├── README.md
+├── src/
+│   └── hover_power/
+│       ├── __init__.py
+│       └── plugin.py
+└── tests/
+    ├── conftest.py
+    └── test_plugin.py
 ```
 
 `pyproject.toml` declares the plugin in the `setuav_studio.plugins` entry-point
-group, so Studio finds it once the package is installed:
+group, so Studio finds it once the package is installed, and the Studio
+versions it runs on:
 
 ```toml
 [project]
 name = "hover-power"
 version = "0.1.0"
-dependencies = ["setuav-studio"]
+dependencies = ["setuav-studio>=0.4,<0.5"]
 
 [project.entry-points."setuav_studio.plugins"]
-"com.example.hover" = "hover_power.plugin:HoverPowerPlugin"
+"com.example.hover" = "hover_power.plugin:Plugin"
 ```
+
+Point the entry point at `hover_power.plugin:HoverPowerPlugin` for the class
+below, and add `src/hover_power/solver.py`.
 
 ## The solver
 
@@ -46,7 +61,7 @@ rows, give each `ParameterField` a `group` and list the summary keys per group
 in `SUMMARY_GROUPS`, then build the summary with `grouped_summary(items)`; the
 editor shows a titled table per group.
 
-```python title="hover_power/solver.py"
+```python title="src/hover_power/solver.py"
 """Ideal hover power of the aircraft for a range of rotor diameters."""
 
 from __future__ import annotations
@@ -178,9 +193,10 @@ reason in the status bar.
 The plugin registers the solver and, when Studio has a user interface, a
 toolbar item in the **analysis** group. The toolbar item adds a configuration
 of the solver to the project, which appears under **Analyses** with the default
-parameters. Everything registered in `activate` is removed in `deactivate`.
+parameters. Studio undoes what `activate` registered when the plugin is
+disabled, so the plugin needs no `deactivate`.
 
-```python title="hover_power/plugin.py"
+```python title="src/hover_power/plugin.py"
 """Hover Power: an example Setuav Studio plugin that adds an analysis."""
 
 from __future__ import annotations
@@ -212,11 +228,6 @@ class HoverPowerPlugin:
                 )
             )
 
-    def deactivate(self, api: StudioAPI) -> None:
-        if api.has_ui:
-            api.ui.unregister_toolbar_item(TOOLBAR_ID)
-        api.unregister_solver(SOLVER_ID)
-
     @staticmethod
     def _add_analysis(api: StudioAPI) -> None:
         api.add_solver_config(
@@ -230,23 +241,24 @@ class HoverPowerPlugin:
 
 ## Try it
 
-Install the package into Studio's environment in editable mode and start
-Studio:
+Open **Tools → Plugin Manager**, add the `hover-power` folder under
+**Development Folders**, and Studio loads the plugin from `src/` without
+installing it. Open a project, click **Add Hover Power Analysis** in the
+toolbar, and run it. Its **Hover** table and **Power** plot appear under the
+analysis, and the summary shows the thrust per rotor.
 
-```bash
-uv pip install -e path/to/hover-power
-uv run --locked setuav-studio
+## Test it
+
+The project's tests check that the plugin activates, deactivates without
+leaving anything registered, and that its core imports without Qt; see
+[Testing a plugin](index.md#testing-a-plugin). Run them with the Python
+environment of a Setuav Studio source checkout:
+
+```console
+uv run --project path/to/setuav-studio pytest
 ```
 
-Open a project, click **Add Hover Power Analysis** in the toolbar, and run it.
-Its **Hover** table and **Power** plot appear under the analysis, and the
-summary shows the thrust per rotor. **Tools → Plugin Manager** lists the
-plugin and can disable it.
-
-!!! note
-    During development you can also place the package folder in the user
-    plugin folder instead of installing it; see
-    [Discovery and loading](index.md#discovery-and-loading).
+When it works, [package and publish it](publishing.md).
 
 ## Next steps
 
@@ -258,5 +270,6 @@ plugin and can disable it.
 - Add a component type with `register_component_type`, its editor with
   `api.ui.register_component_editor` and its scene objects; the 3D Viewer colors them with the component's color, see
   [Component colors](api.md#component-colors).
-- Test that the plugin can be activated, deactivated and activated again; see
-  [Testing a plugin](index.md#testing-a-plugin).
+- Keep data the plugin stores in a project under its `id` in the project's or
+  a component's `extensions`, so the project records that it needs the
+  plugin; see [Project requirements](index.md#project-requirements).

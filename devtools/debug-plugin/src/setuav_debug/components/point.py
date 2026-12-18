@@ -5,14 +5,10 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QWidget
-
 from setuav_studio.api import Component, ParameterField
-from setuav_studio.ui.viewport import StudioViewport
 
 from .common import (
     DEBUG_LAYER,
-    BaseDebugComponentEditor,
     no_envelope,
     parse_color_rgba,
     register_envelope,
@@ -21,7 +17,7 @@ from .common import (
 )
 
 if TYPE_CHECKING:
-    from setuav_studio.api import StudioAPI
+    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_POINT = "org.setuav.debug:point"
 
@@ -66,17 +62,6 @@ class PointComponent(Component):
         widget_type="color",
         tooltip="Point color in Hex",
     )
-
-
-class PointComponentEditor(BaseDebugComponentEditor):
-    """Property editor for Point cloud primitive components."""
-
-    def __init__(
-        self, api: StudioAPI, component: dict[str, Any] | Component, parent: QWidget | None = None
-    ) -> None:
-        super().__init__(
-            api, component, parameter_fields=PointComponent.get_fields(), parent=parent
-        )
 
 
 def create_point_component(comp_id: str, name: str) -> PointComponent:

@@ -750,11 +750,9 @@ def test_modified_state_stays_dirty_across_undo_when_solver_results_change() -> 
     studio_api.subscribe(StudioEvents.PROJECT_MODIFIED, events.append)
 
     # Adding a solver result on a clean project marks modified and emits PROJECT_MODIFIED.
-    result = SolverResult(
-        solver_id="demo",
-        config=SolverConfig(solver_id="demo", name="Run 1"),
-        status=SolverStatus.COMPLETED,
-    )
+    config = SolverConfig(solver_id="demo", name="Run 1")
+    project.data["solver_configs"] = {config.config_id: config.to_dict()}
+    result = SolverResult(solver_id="demo", config=config, status=SolverStatus.COMPLETED)
     studio_api.add_solver_result(result)
     assert project.modified is True
     assert events == [True]
