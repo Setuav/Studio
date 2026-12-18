@@ -1281,6 +1281,80 @@ class StudioAPI:
         """Retrieve a registered component type contribution by ID."""
         return self._component_types.get(type_id)
 
+    def add_component(
+        self, type_id: str, attach_to: str | None = None, *, name: str | None = None
+    ) -> dict[str, Any]:
+        """Add a new component of ``type_id``, made by its type's ``create``, as one
+        undoable edit; return it.
+
+        It attaches to ``attach_to`` when given, else where its type chooses. Its
+        name is ``name`` or the type's, numbered when taken; its id follows the name,
+        after its owner's id for a subpart (``main-wing-control-surface``).
+
+        @throws KeyError ``attach_to`` names no component of the project.
+        @throws ValueError The type is unknown or has no ``create``, or the
+            component cannot attach there.
+        """
+        project = self._project
+        if project is None:
+            raise RuntimeError("No project is open.")
+        contribution = self._component_types.get(type_id)
+        if contribution is None:
+            raise ValueError(f"Unknown component type: {type_id}")
+        if contribution.create is None:
+            raise ValueError(f"A {contribution.name} is not added this way")
+        target: dict[str, Any] | None = None
+        if attach_to is not None:
+            target = project.get_component(attach_to)
+            if target is None:
+                raise KeyError(f"No component {attach_to!r} in the project")
+            self._check_attachment(contribution, target)
+        elif contribution.subpart:
+            raise ValueError(f"A {contribution.name} needs a component to be part of")
+        data = dict(contribution.create(project, target))
+        if attach_to is not None:
+            data["attach_to"] = attach_to
+        elif data.get("attach_to"):
+            chosen = project.get_component(str(data["attach_to"]))
+            if chosen is None:
+                raise ValueError(f"A {contribution.name} chose to attach to a missing component")
+            self._check_attachment(contribution, chosen)
+        taken = {
+            str(c.get("name") or "")
+            for c in project.data.get("components") or ()
+            if isinstance(c, dict)
+        }
+        base = (name or contribution.name).strip() or contribution.name
+        label, number = base, 2
+        while label in taken:
+            label, number = f"{base} {number}", number + 1
+        component = {
+            **{k: v for k, v in data.items() if k not in ("id", "name", "type", "kind")},
+            "kind": "component",
+            "id": self._new_item_id(
+                f"{data['attach_to']} {label}" if contribution.subpart else label
+            ),
+            "name": label,
+            "type": type_id,
+        }
+        self.edit_project(
+            f"Add {label}", lambda: project.data.setdefault("components", []).append(component)
+        )
+        return project.get_component(component["id"]) or component
+
+    def _check_attachment(
+        self, contribution: ComponentTypeContribution, target: Mapping[str, Any]
+    ) -> None:
+        """Raise ValueError when a component of ``contribution`` cannot attach to ``target``."""
+        target_type = str(target.get("type", ""))
+        target_contribution = self._component_types.get(target_type)
+        label = target_contribution.name if target_contribution else target_type
+        if target_contribution is not None and not target_contribution.can_be_attach_target:
+            raise ValueError(f"Nothing attaches to a {label}")
+        allowed = contribution.attachable_targets
+        if allowed is not None and target_type not in allowed:
+            raise ValueError(f"A {contribution.name} does not attach to a {label}")
+
     def component_types(self) -> tuple[ComponentTypeContribution, ...]:
         """The registered component types, by id."""
         return tuple(self._component_types[key] for key in sorted(self._component_types))

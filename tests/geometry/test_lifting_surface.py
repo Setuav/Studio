@@ -1750,6 +1750,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_root_fairing_and_winglet_creation_cardinality_and_editors(self) -> None:
         """Context menu creation requires body attachment for root fairing, enforces max 1, and editors undo cleanly."""
+        from plugins.geometry import AirframeDesignPlugin
         from plugins.geometry.creation import AirframeCreationController
         from plugins.geometry.models import RootFairingModel, TipCapModel
         from plugins.geometry.ui.editors.root_fairing import RootFairingEditor
@@ -1784,6 +1785,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             Path("/tmp/test_subparts.json"), "json", {"components": [fuselage, wing_comp]}
         )
         api._host.set_project(doc)
+        plugin = AirframeDesignPlugin()
+        manager = activate(plugin, api)
+        self.addCleanup(lambda: manager.deactivate(plugin.id))
 
         ctrl = AirframeCreationController(api)
         # Detached wing cannot add Root Extension (grouped under the Add submenu).
@@ -1825,13 +1829,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # Root Fairing and Tip Cap, while keeping full tabs for Lifting Surface.
         from PySide6.QtWidgets import QTabWidget
 
-        from plugins.geometry import AirframeDesignPlugin
         from plugins.geometry.ui.editors.tip_cap import TipCapEditor
         from setuav_studio.ui.panels.properties import PropertiesPanel
 
-        plugin = AirframeDesignPlugin()
-        manager = activate(plugin, api)
-        self.addCleanup(lambda: manager.deactivate(plugin.id))
         panel = PropertiesPanel(api)
         self.addCleanup(panel.deleteLater)
         panel.set_selection(wing_comp)
@@ -2320,6 +2320,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_added_control_surfaces_keep_unique_ids(self) -> None:
         from plugins.geometry.creation import AirframeCreationController
+        from plugins.geometry.creators import wing_geometry
         from plugins.geometry.plugin import AirframeDesignPlugin
         from setuav_studio.api import StudioAPI
 
@@ -2333,11 +2334,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "id": "main-wing",
             "name": "Main Wing",
             "type": "org.setuav.core:lifting-surface",
-            "parameters": {
-                "geometry": AirframeCreationController._wing_geometry(
-                    True, 500.0, 200.0, 120.0, "2412"
-                )
-            },
+            "parameters": {"geometry": wing_geometry(True, 500.0, 200.0, 120.0, "2412")},
         }
         doc = ProjectDocument(Path("cs-ids.json"), "json", {"components": [wing]})
         api._host.set_project(doc)

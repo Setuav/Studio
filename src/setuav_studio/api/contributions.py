@@ -66,6 +66,13 @@ class ComponentTypeContribution:
         its previous derived data.
     @param derived_mass Whether ``derive`` derives the component's mass from its
         parameters. The Mass tab then shows it read-only.
+    @param create Optional maker of a new component of this type:
+        ``create(project, target)`` returns its data (parameters, mass, transform,
+        envelope, anchor, ``attach_to``), valid as it is; ``target`` is the
+        component it is to attach to, or None to choose where it goes. Studio
+        gives it its id, name and type. It raises ``ValueError`` when the
+        component cannot go there. Without it the type is not added by
+        ``add_component``.
     @param parameters_only Whether this component is a pure geometric continuation of its
         parent (e.g. root fairing or winglet) that carries no independent Transform,
         Envelope, or Mass tabs; its placement and mass belong to its parent component.
@@ -76,6 +83,7 @@ class ComponentTypeContribution:
     icon: IconSource = None
     model: Any = None
     derive: "ComponentDeriver | None" = None
+    create: "Callable[[ProjectDocument, dict[str, Any] | None], dict[str, Any]] | None" = None
     category: str | None = None
     subpart: bool = False
     derived_mass: bool = False

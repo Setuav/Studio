@@ -35,6 +35,7 @@ class AirframeDesignPlugin:
         )
 
         # Component Types (models, icons)
+        from . import creators
         from .models import (
             BoomModel,
             ControlSurfaceModel,
@@ -54,6 +55,7 @@ class AirframeDesignPlugin:
         component_types = (
             ComponentTypeContribution(
                 id=_FUSELAGE_TYPE,
+                create=creators.new_fuselage,
                 derive=_derive_fuselage,
                 name="Fuselage",
                 icon="geometry_add_fuselage",
@@ -63,6 +65,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_LIFTING_SURFACE_TYPE,
+                create=creators.new_lifting_surface,
                 derive=_derive_lifting_surface,
                 name="Lifting Surface",
                 icon="geometry_add_lifting_surface",
@@ -73,6 +76,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_CONTROL_SURFACE_TYPE,
+                create=creators.new_control_surface,
                 derive=_derive_control_surface,
                 name="Control Surface",
                 icon="geometry_add_control_surface",
@@ -83,6 +87,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_ROOT_FAIRING_TYPE,
+                create=creators.new_root_fairing,
                 derive=_derive_wing_geometry_subpart,
                 name="Root Extension",
                 icon="geometry_add_root_fairing",
@@ -94,6 +99,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_TIP_CAP_TYPE,
+                create=creators.new_tip_cap,
                 derive=_derive_wing_geometry_subpart,
                 name="Tip Cap",
                 icon="geometry_add_winglet",
@@ -105,6 +111,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_BOOM_TYPE,
+                create=creators.new_boom,
                 derive=_derive_boom,
                 name="Boom",
                 icon="geometry_add_boom",
@@ -115,6 +122,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_POD_TYPE,
+                create=creators.new_pod,
                 derive=_derive_pod,
                 name="Pod",
                 icon="geometry_add_pod",

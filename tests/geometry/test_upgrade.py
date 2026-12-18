@@ -10,9 +10,9 @@ _TIP_CAP = "org.setuav.core:tip-cap"
 
 
 def _wing(wing_id: str, tip_treatment: dict | None) -> dict:
-    from plugins.geometry.creation import AirframeCreationController
+    from plugins.geometry.creators import wing_geometry
 
-    geometry = AirframeCreationController._wing_geometry(True, 500.0, 200.0, 120.0, "2412")
+    geometry = wing_geometry(True, 500.0, 200.0, 120.0, "2412")
     if tip_treatment is not None:
         geometry["tip_treatment"] = tip_treatment
     return {

@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from plugins.geometry.creation import AirframeCreationController
+from plugins.geometry.plugin import AirframeDesignPlugin
 from setuav_studio.api import StudioAPI, ToolbarContribution, ToolbarMenuItemContribution
 from setuav_studio.project import ProjectDocument
 from tests._common import get_qapp, table_item
@@ -23,6 +24,9 @@ class GeometryCreationTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        plugin.activate(self.api)
+        self.addCleanup(plugin.deactivate, self.api)
         self.statuses: list[tuple[str, str, int]] = []
         self.api._host.bind_status_handler(
             lambda message, level, timeout: self.statuses.append((message, level, timeout))

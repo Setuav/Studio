@@ -466,7 +466,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertEqual(cs_comp["parameters"]["geometry"]["symmetry_mode"], "symmetric")
 
     def test_control_surface_editor_refreshes_on_surface_switch_and_handles_detach(self) -> None:
-        from plugins.geometry.creation import AirframeCreationController
+        from plugins.geometry.creators import wing_geometry
         from plugins.geometry.plugin import AirframeDesignPlugin
         from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
         from setuav_studio.api import StudioAPI
@@ -479,21 +479,13 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
             "id": "wing-1",
             "name": "Wing 1",
             "type": "org.setuav.core:lifting-surface",
-            "parameters": {
-                "geometry": AirframeCreationController._wing_geometry(
-                    True, 500.0, 200.0, 200.0, "0012"
-                )
-            },
+            "parameters": {"geometry": wing_geometry(True, 500.0, 200.0, 200.0, "0012")},
         }
         wing2 = {
             "id": "wing-2",
             "name": "Wing 2",
             "type": "org.setuav.core:lifting-surface",
-            "parameters": {
-                "geometry": AirframeCreationController._wing_geometry(
-                    True, 1000.0, 400.0, 400.0, "0012"
-                )
-            },
+            "parameters": {"geometry": wing_geometry(True, 1000.0, 400.0, 400.0, "0012")},
         }
         cs_comp = {
             "kind": "component",
@@ -883,6 +875,11 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
 
         doc = ProjectDocument(Path("/fake/path"), "json", doc_data)
         api = StudioAPI()
+        from plugins.geometry.plugin import AirframeDesignPlugin
+
+        plugin = AirframeDesignPlugin()
+        plugin.activate(api)
+        self.addCleanup(plugin.deactivate, api)
         api._host.set_project(doc)
 
         creation = AirframeCreationController(api)

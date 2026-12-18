@@ -70,27 +70,7 @@ def _on_add_point_mass_triggered(api: StudioAPI) -> None:
     project = api.project
     if project is None or project.read_only:
         return
-    components = project.data["components"]
-    ids = {str(c.get("id") or "") for c in components if isinstance(c, dict)}
-    names = {str(c.get("name") or "") for c in components if isinstance(c, dict)}
-    component_id, name = "point-mass", "Point Mass"
-    suffix = 2
-    while component_id in ids or name in names:
-        component_id, name = f"point-mass-{suffix}", f"Point Mass {suffix}"
-        suffix += 1
-    component = {
-        "kind": "component",
-        "id": component_id,
-        "name": name,
-        "type": POINT_MASS_TYPE,
-        "transform": {
-            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
-            "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
-        },
-        "mass": 50.0,
-    }
-    api.edit_project(f"Add {name}", lambda: project.data["components"].append(component))
-    api.set_selection(component)
+    api.set_selection(api.add_component(POINT_MASS_TYPE))
 
 
 def register_native_contributions(api: StudioAPI) -> None:
