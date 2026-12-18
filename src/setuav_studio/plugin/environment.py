@@ -223,7 +223,7 @@ class PluginEnvironment:
                 if previous_resolved is not None:
                     (folder / "resolved.txt").write_text(previous_resolved, "utf-8")
                 if requested:
-                    self._compile(upgrade, folder)
+                    self._compile(upgrade, folder, studio)
                 else:
                     (folder / "resolved.txt").write_text("", "utf-8")
                 resolved = _without(studio, (folder / "resolved.txt").read_text("utf-8"))
@@ -242,8 +242,11 @@ class PluginEnvironment:
         )
         self.activate()
 
-    def _compile(self, upgrade: bool | tuple[str, ...], folder: Path) -> None:
-        """Resolve ``requested.in`` into ``resolved.txt``, Studio's packages at their versions."""
+    def _compile(
+        self, upgrade: bool | tuple[str, ...], folder: Path, studio: dict[str, str]
+    ) -> None:
+        """Resolve ``requested.in`` into ``resolved.txt``, Studio's packages, ``studio``,
+        at their versions."""
         try:
             self._uv(
                 "pip",
@@ -261,6 +264,8 @@ class PluginEnvironment:
                 cwd=folder,
             )
         except PluginInstallError as exc:
+            if not any(f"{name}=={version}" in str(exc) for name, version in studio.items()):
+                raise
             raise PluginInstallError(
                 f"{exc}\n\nSetuav Studio's own packages keep the versions it has "
                 "(the == versions above); a package that needs others cannot be installed."
@@ -313,7 +318,9 @@ class PluginEnvironment:
         return ["--python-version", version, "--python-platform", python_platform()]
 
     def _source_args(self) -> list[str]:
-        args: list[str] = []
+        # Wheels only: building a source distribution needs a Python
+        # interpreter, which the packaged Studio does not have.
+        args = ["--only-binary", ":all:"]
         if self._no_index:
             args.append("--no-index")
         elif self._index_url:

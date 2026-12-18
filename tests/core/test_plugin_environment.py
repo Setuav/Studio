@@ -168,6 +168,25 @@ def test_one_change_at_a_time(environment: PluginEnvironment) -> None:
     assert environment.install("acme-tools") == ["acme-tools"]
 
 
+def test_a_package_without_a_wheel_is_not_built(
+    environment: PluginEnvironment, wheels: Path
+) -> None:
+    import io
+    import tarfile
+
+    info = b"Metadata-Version: 2.1\nName: acme-source\nVersion: 1.0.0\n"
+    with tarfile.open(wheels / "acme_source-1.0.0.tar.gz", "w:gz") as sdist:
+        entry = tarfile.TarInfo("acme_source-1.0.0/PKG-INFO")
+        entry.size = len(info)
+        sdist.addfile(entry, io.BytesIO(info))
+
+    with pytest.raises(PluginInstallError, match="acme-source") as raised:
+        environment.install("acme-source")
+    assert "no usable wheels" in str(raised.value)
+    assert "own packages" not in str(raised.value)
+    assert environment.requested() == []
+
+
 def test_a_failed_first_resolution_leaves_no_environment(
     environment: PluginEnvironment,
 ) -> None:

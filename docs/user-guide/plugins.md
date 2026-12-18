@@ -29,9 +29,9 @@ with the reason in its tooltip and under **Issues**.
   installed plugin, with the packages only it needs.
 
 These run in the background; the dialog waits, and stays open, until one
-finishes. A plugin
-that needs a different version of a package Studio itself uses is not
-installed, and the message says which package and version.
+finishes. A plugin that needs a different version of a package Studio itself
+uses is not installed, and the message says which package and version. Studio
+installs only packages published as wheels; it does not build from source.
 
 Installed plugins live in the `plugins` folder of Studio's data folder,
 apart from Studio's own packages. After Studio itself is updated, **Issues**
@@ -70,5 +70,8 @@ setuav-studio plugin disable com.acme.uav-tools
 
 `plugin list` shows each plugin as enabled, disabled or incompatible without
 loading any.
+
+On Windows, run these with `setuav-studio-cli.exe`, next to
+`setuav-studio.exe`, so the output shows in the console.
 
 For creating plugins, see the [Developer documentation](../developer/index.md).

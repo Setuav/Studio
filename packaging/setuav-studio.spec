@@ -78,8 +78,32 @@ executable = EXE(
     entitlements_file=None,
 )
 
+# Windows gives a windowed program no console; the plugin command line
+# runs from this console twin of setuav-studio.exe.
+console_executables = []
+if sys.platform == "win32":
+    console_executables.append(
+        EXE(
+            python_archive,
+            analysis.scripts,
+            [],
+            exclude_binaries=True,
+            name="setuav-studio-cli",
+            debug=False,
+            bootloader_ignore_signals=False,
+            strip=False,
+            upx=True,
+            console=True,
+            icon=str(APPLICATION_ICON),
+            target_arch=None,
+            codesign_identity=None,
+            entitlements_file=None,
+        )
+    )
+
 bundle = COLLECT(
     executable,
+    *console_executables,
     analysis.binaries,
     analysis.datas,
     strip=False,

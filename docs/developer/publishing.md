@@ -36,7 +36,9 @@ Remove it again with `setuav-studio plugin remove hover-power`.
 
 ## Publish
 
-Upload the wheel to a package index, such as PyPI:
+Upload the wheel to a package index, such as PyPI. Studio installs wheels
+only, for the plugin and for every package it needs, so a dependency
+published only as source cannot be used.
 
 ```console
 uv publish
