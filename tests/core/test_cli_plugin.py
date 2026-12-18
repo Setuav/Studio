@@ -59,6 +59,24 @@ def test_offline_packages_are_removed_offline(
     assert PluginEnvironment.from_settings().requested() == ["acme-other"]
 
 
+def test_update_takes_a_newer_version_and_sync_keeps_it(
+    wheels: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["install", "acme-cli", *_offline(wheels)]) == 0
+    write_wheel(wheels, "acme-cli", "1.1.0", plugin_id="com.acme.cli")
+
+    assert main(["sync", *_offline(wheels)]) == 0
+    assert _version("acme-cli") == "1.0.0", "sync keeps the resolved version"
+    assert main(["update", "acme-cli", *_offline(wheels)]) == 0
+    assert _version("acme-cli") == "1.1.0"
+    assert capsys.readouterr().out.splitlines()[-2:] == ["Synced", "Updated"]
+
+
+def _version(name: str) -> str:
+    packages = PluginEnvironment.from_settings().packages()
+    return next(p.version for p in packages if p.name == name)
+
+
 def test_a_failed_install_reports_the_reason(
     wheels: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -186,6 +186,27 @@ def test_a_failed_removal_brings_the_plugin_back(
     dialog.deleteLater()
 
 
+def test_update_installs_the_newer_versions_for_the_next_start(
+    manager: PluginManager, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    messages: list[str] = []
+    monkeypatch.setattr(
+        MessageDialog, "information", lambda _p, _t, text, **_k: messages.append(text)
+    )
+    manager.environment.install("acme-dialog")
+    manager.discover()
+    write_wheel(tmp_path / "wheels", "acme-dialog", "1.1.0", plugin_id="com.acme.dialog")
+    dialog = PluginManagerDialog(manager)
+
+    dialog._update.click()
+    assert dialog.busy
+    _wait(manager)
+
+    assert messages == ["Plugins updated. Restart Setuav Studio to load the new versions."]
+    assert [p.version for p in manager.environment.packages()] == ["1.1.0"]
+    dialog.deleteLater()
+
+
 def test_the_install_prompt_needs_a_package() -> None:
     get_qapp()
     prompt = InstallPluginDialog()
