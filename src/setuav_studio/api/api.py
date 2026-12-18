@@ -1551,10 +1551,13 @@ class StudioAPI:
         project's records tell which plugin they need even while it is not active.
         """
         owner = self._registering_for
-        if owner is not None and not contribution.id.startswith(f"{owner}:"):
-            raise ValueError(
-                f"Record type {contribution.id!r} of plugin {owner} must be named {owner}:<name>"
-            )
+        if owner is not None:
+            prefix = f"{owner}:"
+            name = contribution.id.removeprefix(prefix) if contribution.id.startswith(prefix) else ""
+            if not name or ":" in name:
+                raise ValueError(
+                    f"Record type {contribution.id!r} of plugin {owner} must be named {owner}:<name>"
+                )
         if contribution.id in self._record_types:
             raise ValueError(f"A record type is already registered for: {contribution.id}")
         self._record_types[contribution.id] = contribution

@@ -245,3 +245,49 @@ def test_record_id_avoids_scope_collisions_and_invalid_identifiers() -> None:
     assert api.project is not None
     # The component model must still own "main_wing" in the formula scope.
     assert hasattr(api.project.get_scope(api=api)["main_wing"], "get_exposed_properties")
+
+
+def test_record_field_defaults_appear_in_formula_scope_and_symbol_metadata() -> None:
+    """Ö6-1: formulas and Formula Assistant must see declared record defaults before explicit edits."""
+    from setuav_studio.model.symbol import get_available_symbols_metadata
+
+    api, _manager = _studio()
+    api.add_record("org.test.tools:tolerances")  # default clearance=0.2 not in parameters
+    hinge = api.add_record("org.test.tools:hinge", "wing")
+
+    api.set_field(hinge, "pin_diameter", formula="= tolerances.clearance * 10")
+
+    assert api.expression_diagnostics == []
+    assert api.get_field(hinge, "pin_diameter") == pytest.approx(2.0)
+    assert api.project is not None
+    metadata = get_available_symbols_metadata(api.project.data, api=api)
+    tol_meta = next(c for c in metadata["components"] if c["id"] == "tolerances")
+    assert any(p["key"] == "clearance" and p["value"] == pytest.approx(0.2) for p in tol_meta["properties"])
+
+
+def test_record_type_rejects_empty_or_extra_colon_and_core_record_not_missing() -> None:
+    """Ö6-2: <plugin>:<name> requires non-empty name without colons; core records aren't missing."""
+    api, manager = _studio()
+
+    for bad_id in ("org.test.bad:", "org.test.bad:hinge:v2"):
+
+        class _Bad:
+            id = "org.test.bad"
+
+            def activate(self, api: StudioAPI, _bad_id: str = bad_id) -> None:
+                api.register_record_type(RecordTypeContribution(_bad_id, "Bad"))
+
+        with pytest.raises(ValueError, match=r"must be named org\.test\.bad:<name>"):
+            manager.activate(_Bad())
+
+    from setuav_studio.plugin.manager import _extension_ids
+
+    assert _extension_ids({"records": [{"id": "x", "type": "org.test.tools:hinge:v2"}]}) == {
+        "org.test.tools"
+    }
+    assert (
+        manager.check_project_requirements(
+            {"records": [{"id": "c", "type": "org.setuav.core:meta"}]}
+        )
+        == []
+    )

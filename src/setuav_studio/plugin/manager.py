@@ -331,7 +331,7 @@ class PluginManager:
                 issues.append(
                     f"Incompatible plugin: {plugin_id} {installed} (requires {requested})"
                 )
-        for plugin_id in sorted(_extension_ids(data) - listed):
+        for plugin_id in sorted(_extension_ids(data) - listed - {"org.setuav.core"}):
             if plugin_id not in self._plugins and plugin_id not in self._providers:
                 issues.append(self._absence(plugin_id))
         return issues
@@ -678,7 +678,7 @@ def _extension_ids(data: dict[str, Any]) -> set[str]:
     for record in data.get("records") or ():
         record_type = str(record.get("type", "")) if isinstance(record, dict) else ""
         if ":" in record_type:
-            ids.add(record_type.rsplit(":", 1)[0])
+            ids.add(record_type.split(":", 1)[0])
     return ids
 
 

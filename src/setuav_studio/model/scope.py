@@ -7,6 +7,7 @@ exposing component domain models, parameters, and plugin extensions.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from copy import deepcopy
 from typing import Any
 
 
@@ -159,7 +160,7 @@ def build_project_base_scope(
 
     # 4. Records, named by their id like features
     for record in project_records(p_dict):
-        record_dot = to_dot_dict(record["parameters"])
+        record_dot = to_dot_dict(record_parameters_with_defaults(record, api))
         record_id = str(record["id"])
         scope[record_id.replace("-", "_")] = record_dot
         scope[record_id] = record_dot
@@ -213,6 +214,27 @@ def build_universal_scope(
     return scope
 
 
+def record_parameters_with_defaults(
+    record: Mapping[str, Any], api: Any | None = None
+) -> dict[str, Any]:
+    """Copy of ``record['parameters']`` overlaid with declared field defaults when ``api`` is given."""
+    raw = record.get("parameters")
+    params = deepcopy(raw) if isinstance(raw, dict) else {}
+    record_fields = getattr(api, "record_fields", None) if api is not None else None
+    if callable(record_fields):
+        for field in record_fields(record):
+            node: Any = params
+            missing = False
+            for step in field.location:
+                if not isinstance(node, dict) or step not in node:
+                    missing = True
+                    break
+                node = node[step]
+            if missing and field.default is not None:
+                field.write(params, deepcopy(field.default))
+    return params
+
+
 def project_records(project_data: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The records of ``project_data`` that formulas can name: those with an id and
     parameters."""
@@ -257,5 +279,6 @@ __all__ = [
     "extension_alias",
     "extension_features",
     "project_records",
+    "record_parameters_with_defaults",
     "to_dot_dict",
 ]

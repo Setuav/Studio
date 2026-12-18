@@ -15,7 +15,12 @@ from typing import Any
 
 from setuav_studio.model.component import Component, GenericComponent
 from setuav_studio.model.expression import STANDARD_SYMBOLS, rewrite_root_identifiers
-from setuav_studio.model.scope import extension_alias, extension_features, project_records
+from setuav_studio.model.scope import (
+    extension_alias,
+    extension_features,
+    project_records,
+    record_parameters_with_defaults,
+)
 
 _TURKISH_ASCII = str.maketrans(
     {
@@ -360,7 +365,7 @@ def get_available_symbols_metadata(  # noqa: C901
                 "parent_id": str(record.get("target") or "").replace("-", "_"),
                 "properties": [
                     {"key": key, "value": value, "expression": f"{record_id}.{key}"}
-                    for key, value in record["parameters"].items()
+                    for key, value in record_parameters_with_defaults(record, api).items()
                     if isinstance(value, (int, float, str, bool)) and not key.startswith("_")
                 ],
             }
