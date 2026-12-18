@@ -9,7 +9,12 @@ from setuav_studio.model.expression import get_expression
 from setuav_studio.project import open_project
 from setuav_studio.ui.editor import MassPropertiesEditor
 from setuav_studio.utilities.mass_balance import resolve_aircraft_mass_properties
-from tests._common import TEST_PROJECT_PATH, get_qapp, register_fixture_component_types
+from tests._common import (
+    TEST_PROJECT_PATH,
+    get_qapp,
+    register_fixture_component_types,
+    studio_api_with_ui,
+)
 
 
 class MassEditorWithSubpartsTests(unittest.TestCase):
@@ -18,7 +23,7 @@ class MassEditorWithSubpartsTests(unittest.TestCase):
         cls.app = get_qapp()
 
     def setUp(self) -> None:
-        self.api = StudioAPI()
+        self.api = studio_api_with_ui()
         register_fixture_component_types(self.api)
         self.project = open_project(TEST_PROJECT_PATH)
         self.api._host.set_project(self.project)
@@ -80,7 +85,7 @@ class MassFormulaTests(unittest.TestCase):
         cls.app = get_qapp()
 
     def setUp(self) -> None:
-        self.api = StudioAPI()
+        self.api = studio_api_with_ui()
         register_fixture_component_types(self.api)
         self.project = open_project(TEST_PROJECT_PATH)
         self.project.data["parameters"]["k"] = {"value": 7.0, "unit": "1"}

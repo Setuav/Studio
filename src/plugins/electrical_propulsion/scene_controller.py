@@ -343,7 +343,7 @@ class PropulsionSceneController:
 
     def sync(self, project: Any = None) -> None:
         """Rebuild the propulsors in the central viewport."""
-        viewport = self._api.viewport
+        viewport = self._api.ui.viewport
         if viewport is None:
             return
 
@@ -406,6 +406,6 @@ class PropulsionSceneController:
 
     def dispose(self) -> None:
         """Clean up propulsion objects from viewport."""
-        viewport = self._api.viewport
+        viewport = self._api.ui.viewport
         if viewport is not None:
             viewport.clear(layer=PROPULSION_LAYER)

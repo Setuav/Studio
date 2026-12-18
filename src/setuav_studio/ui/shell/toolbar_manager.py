@@ -6,10 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMenu
 
-from setuav_studio.api import (
-    ToolbarContribution,
-    ToolbarMenuItemContribution,
-)
+from setuav_studio.api import ToolbarContribution, ToolbarMenuItemContribution
 from setuav_studio.ui.shell.toolbar import StandardToolBar, ToolSetBar
 from setuav_studio.ui.style.icons import get_icon
 

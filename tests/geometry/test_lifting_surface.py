@@ -38,7 +38,7 @@ from setuav_studio.ui.viewport.mesh import (
     build_primitive_wire_vertices,
 )
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
-from tests._common import TEST_PROJECT_PATH, cell_widget, get_qapp
+from tests._common import TEST_PROJECT_PATH, cell_widget, get_qapp, studio_api_with_ui
 
 
 def _tip_cap(wing_id: str, geometry: dict[str, Any], cap_id: str = "tip-cap") -> dict[str, Any]:
@@ -1752,7 +1752,6 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         from plugins.geometry.creation import AirframeCreationController
         from plugins.geometry.editors.root_fairing import RootFairingEditor
         from plugins.geometry.models import RootFairingModel, TipCapModel
-        from setuav_studio.api import StudioAPI
 
         fuselage = {
             "kind": "component",
@@ -1779,7 +1778,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             },
         }
         wing_comp = self._winglet_wing()
-        api = StudioAPI()
+        api = studio_api_with_ui()
         doc = ProjectDocument(
             Path("/tmp/test_subparts.json"), "json", {"components": [fuselage, wing_comp]}
         )

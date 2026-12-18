@@ -7,11 +7,8 @@ import unittest
 
 from PySide6.QtWidgets import QLabel, QMenu
 
-from setuav_studio.api import (
-    PanelContribution,
-    StudioAPI,
-    ToolContribution,
-)
+from setuav_studio.api import StudioAPI, ToolContribution
+from setuav_studio.ui.api import PanelContribution
 from setuav_studio.ui.shell import MainWindow
 from tests._common import get_qapp
 
@@ -26,7 +23,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
         win = MainWindow(api)
 
         # Register custom panel
-        api.register_panel(
+        api.ui.register_panel(
             PanelContribution(
                 id="custom.panel",
                 title="Custom Panel",
@@ -42,16 +39,18 @@ class TestWorkbenchAndTools(unittest.TestCase):
     def test_add_point_mass_places_a_selected_mass_at_the_origin(self) -> None:
         from pathlib import Path
 
+        from setuav_studio.api.native import POINT_MASS_TYPE
         from setuav_studio.project import ProjectDocument
+        from setuav_studio.ui.api import StudioUI
         from setuav_studio.ui.editor.component import BaseComponentEditor
         from setuav_studio.ui.shell.native_registrations import (
-            POINT_MASS_TYPE,
             _on_add_point_mass_triggered,
-            register_native_component_types,
+            register_native_editors,
         )
 
         api = StudioAPI()
-        register_native_component_types(api)
+        StudioUI(api)
+        register_native_editors(api)
         project = ProjectDocument(Path("point-mass.json"), "json", {"components": []})
         api._host.set_project(project)
 
@@ -67,7 +66,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
         self.assertEqual(components[0]["transform"]["position"], {"x": 0.0, "y": 0.0, "z": 0.0})
         self.assertGreater(components[0]["mass"], 0.0)
         self.assertIs(api.current_selection, components[1])
-        editor = api.create_component_editor(components[1])
+        editor = api.ui.create_component_editor(components[1])
         self.assertIsInstance(editor, BaseComponentEditor)
         assert editor is not None
         editor.deleteLater()
@@ -159,7 +158,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
         # Closing its tab unchecks the menu entry.
         win.view_area.tabCloseRequested.emit(0)
         self.assertFalse(action.isChecked())
-        api.show_panel("studio:viewer-3d")
+        api.ui.show_panel("studio:viewer-3d")
         self.assertTrue(action.isChecked())
 
     def test_fullscreen_roundtrip_preserves_restored_dock_layout(self) -> None:
@@ -320,7 +319,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
         called = []
 
         # Register tool under "Propulsion" group
-        api.register_tool(
+        api.ui.register_tool(
             ToolContribution(
                 title="Sample Tool",
                 group="Propulsion",

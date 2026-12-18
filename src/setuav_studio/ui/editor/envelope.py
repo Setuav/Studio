@@ -397,8 +397,8 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         if isinstance(envelope, dict) and envelope.get("size_mm"):
             return resolve_component_envelope(component)
 
-        if self._api.viewport is not None:
-            scene_obj = self._api.viewport.get_object(comp_id)
+        if self._api.ui.viewport is not None:
+            scene_obj = self._api.ui.viewport.get_object(comp_id)
             if scene_obj is not None:
                 computed = scene_obj.get_envelope()
                 if isinstance(computed, dict) and computed.get("size_mm"):

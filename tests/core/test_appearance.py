@@ -12,7 +12,7 @@ from setuav_studio.project import create_project
 from setuav_studio.scene.primitives import BoxPrimitive, RingPrimitive
 from setuav_studio.ui.viewport import FACE_COLORED, FACE_MONOCHROME
 from setuav_studio.ui.viewport.primitives_mesh import build_primitive_solid_vertices
-from tests._common import get_qapp
+from tests._common import get_qapp, studio_api_with_ui
 from tests.core.test_viewport import MockRenderer
 
 
@@ -45,7 +45,7 @@ class SurfaceColorTests(unittest.TestCase):
         get_qapp()
         from setuav_studio.ui.viewport import StudioViewport
 
-        api = StudioAPI()
+        api = studio_api_with_ui()
         with tempfile.TemporaryDirectory() as tmpdir:
             project = create_project(Path(tmpdir) / "plane.suav")
             project.data["components"] = [{"id": "wing"}, {"id": "fuse", "color": "#102030"}]

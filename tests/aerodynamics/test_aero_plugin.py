@@ -40,20 +40,15 @@ from plugins.aerodynamics.solver import (
     ControlDeflectionSolver,
     OperatingPointSolver,
 )
-from setuav_studio.api import (
-    ActionContribution,
-    StudioAPI,
-    ToolbarContribution,
-)
+from setuav_studio.api import ActionContribution, ToolbarContribution
 from setuav_studio.project import ProjectDocument
 from setuav_studio.solver import SolverConfig
 from setuav_studio.solver.base import SolverStatus
 from setuav_studio.solver.results import SolverResult
 from setuav_studio.ui.dialog.message import MessageDialog
-from setuav_studio.ui.dispatch import UiThreadDispatcher
 from setuav_studio.ui.editor.solver_config import SolverConfigPropertyEditor
 from setuav_studio.ui.panels.project_explorer import ProjectExplorer
-from tests._common import get_qapp
+from tests._common import get_qapp, studio_api_with_ui
 
 ANALYSIS_TOOLBAR_IDS = (
     "aerodynamics.add-alpha-sweep",
@@ -131,18 +126,18 @@ class AerodynamicsPluginTests(unittest.TestCase):
         cls._app = get_qapp()
 
     def setUp(self) -> None:
-        self.api = StudioAPI()
+        self.api = studio_api_with_ui()
         self.toolbar_items: list[ToolbarContribution] = []
         self.removed_toolbar_items: list[str] = []
         self.actions: list[ActionContribution] = []
         self.removed_actions: list[tuple[str, str]] = []
         self.statuses: list[tuple[str, str, int]] = []
 
-        self.api._host.bind_toolbar_handlers(
+        self.api.ui._host.bind_toolbar_handlers(
             self.toolbar_items.append,
             unregister_handler=self.removed_toolbar_items.append,
         )
-        self.api._host.bind_action_handlers(
+        self.api.ui._host.bind_action_handlers(
             self.actions.append,
             unregister_handler=lambda menu, title: self.removed_actions.append((menu, title)),
         )
@@ -390,7 +385,6 @@ class AerodynamicsPluginTests(unittest.TestCase):
             "top_xtr": 0.4,
             "bot_xtr": 0.6,
         }
-        self.api.tasks.set_dispatcher(UiThreadDispatcher())
         tool = AirfoilAnalysisToolWindow(self.api)
 
         def run(result: object) -> None:

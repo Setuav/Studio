@@ -10,16 +10,7 @@ from pathlib import Path
 _SRC = Path(__file__).resolve().parents[2] / "src"
 
 # Modules still on their way out of Qt; a step that frees one removes it here.
-_NOT_YET_HEADLESS = (
-    "setuav_studio.api",
-    "setuav_studio.model",
-    "setuav_studio.project",
-    "setuav_studio.scene.cg_marker",
-    "setuav_studio.solver",
-    "setuav_studio.task",
-    "setuav_studio.utilities",
-    "plugins",
-)
+_NOT_YET_HEADLESS = ("plugins",)
 
 
 def _core_modules() -> list[str]:

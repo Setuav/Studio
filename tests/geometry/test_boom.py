@@ -507,10 +507,8 @@ class BoomTests(unittest.TestCase):
 
     def test_attach_to_allowlist_for_all_component_types(self) -> None:
         from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
-        from setuav_studio.ui.shell.native_registrations import register_native_component_types
 
         api = StudioAPI()
-        register_native_component_types(api)
         airframe = AirframeDesignPlugin()
         prop = ElectricalPropulsionPlugin()
         airframe.activate(api)

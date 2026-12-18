@@ -16,7 +16,7 @@ from plugins.geometry.engine.envelope import (
 from plugins.geometry.engine.fuselage_geometry import sample_profile
 from setuav_studio.ui.editor.envelope import EnvelopeEditor
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
-from tests._common import get_qapp, table_item
+from tests._common import get_qapp, studio_api_with_ui, table_item
 
 
 def _sample_wing(mirror: bool = True) -> dict[str, Any]:
@@ -901,11 +901,10 @@ class EnvelopeEditorUiTests(unittest.TestCase):
     def test_workspace_selection_sets_envelope_in_viewer(self) -> None:
         from pathlib import Path
 
-        from setuav_studio.api import StudioAPI
         from setuav_studio.project import ProjectDocument
         from setuav_studio.ui.viewport import StudioViewport
 
-        api = StudioAPI()
+        api = studio_api_with_ui()
         fuse = _sample_fuselage()
         sync_component_envelope(fuse)
         doc = ProjectDocument(Path("test.json"), "json", {"components": [fuse]})
@@ -978,11 +977,11 @@ class EnvelopeEditorUiTests(unittest.TestCase):
     def test_envelope_view_leaves_out_subparts(self) -> None:
         from pathlib import Path
 
-        from setuav_studio.api import ComponentTypeContribution, StudioAPI
+        from setuav_studio.api import ComponentTypeContribution
         from setuav_studio.project import ProjectDocument
         from setuav_studio.ui.viewport import StudioViewport
 
-        api = StudioAPI()
+        api = studio_api_with_ui()
         api.register_component_type(
             ComponentTypeContribution(id="test:pod", name="Pod", subpart=True)
         )

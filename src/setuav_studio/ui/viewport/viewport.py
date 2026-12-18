@@ -272,11 +272,13 @@ class StudioViewport(QWidget):
     def bind_api(self, api: Any) -> None:
         """Bind StudioAPI to synchronize selections bi-directionally with the app."""
         self._api = api
-        api._host.bind_viewport(self)
+        api.ui._host.bind_viewport(self)
         api.on_selection_changed(self._on_api_selection_changed)
         api.on_section_selection_changed(self._on_api_section_selection_changed)
         self.component_picked.connect(self._on_component_picked_to_api)
-        self.layer_visibility_changed.connect(lambda _layer, _visible: api.refresh_toolbar_states())
+        self.layer_visibility_changed.connect(
+            lambda _layer, _visible: api.ui.refresh_toolbar_states()
+        )
         api.on_project_content_changed(self._on_project_content_changed)
         # A newly opened project has no content change yet; its markers are built here.
         api.on_project_changed(self._on_project_content_changed)

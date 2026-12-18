@@ -13,8 +13,6 @@ from setuav_studio.api import (
     ActionContribution,
     ComponentMenuItemContribution,
     ComponentTypeContribution,
-    PanelContribution,
-    SettingsPageContribution,
     StudioAPI,
     StudioEvents,
     ToolbarContribution,
@@ -22,7 +20,9 @@ from setuav_studio.api import (
     ToolContribution,
 )
 from setuav_studio.project import ProjectDocument
-from tests._common import get_qapp
+from setuav_studio.ui import api as ui_api
+from setuav_studio.ui.api import PanelContribution, SettingsPageContribution, StudioUI
+from tests._common import get_qapp, studio_api_with_ui
 
 
 def _component(project: ProjectDocument, component_id: str) -> dict[str, Any]:
@@ -45,13 +45,11 @@ def test_public_api_exports_essential_contracts() -> None:
     expected_symbols = [
         "StudioAPI",
         "StudioPlugin",
-        "PanelContribution",
         "ActionContribution",
         "ToolContribution",
         "ToolbarContribution",
         "ComponentTypeContribution",
         "ComponentMenuItemContribution",
-        "SettingsPageContribution",
         "StudioEvents",
         "ParameterField",
         "Component",
@@ -59,6 +57,8 @@ def test_public_api_exports_essential_contracts() -> None:
     ]
     for symbol in expected_symbols:
         assert hasattr(api, symbol), f"setuav_studio.api missing export: {symbol}"
+    for symbol in ("StudioUI", "PanelContribution", "SettingsPageContribution"):
+        assert hasattr(ui_api, symbol), f"setuav_studio.ui.api missing export: {symbol}"
 
 
 def test_host_services_are_not_exposed_on_public_api() -> None:
@@ -144,43 +144,43 @@ def test_component_type_registration_and_lookups() -> None:
 
 
 def test_component_editor_and_kind_registration() -> None:
-    studio_api = StudioAPI()
+    studio_api = studio_api_with_ui()
     wing_editor_dummy = QWidget()
     instance_editor_dummy = QWidget()
 
-    studio_api.register_component_editor("org.test:wing", lambda _comp: wing_editor_dummy)
-    studio_api.register_kind_editor("instance", lambda _comp: instance_editor_dummy)
+    studio_api.ui.register_component_editor("org.test:wing", lambda _comp: wing_editor_dummy)
+    studio_api.ui.register_kind_editor("instance", lambda _comp: instance_editor_dummy)
 
     assert (
-        studio_api.create_component_editor({"type": "org.test:wing", "kind": "component"})
+        studio_api.ui.create_component_editor({"type": "org.test:wing", "kind": "component"})
         is wing_editor_dummy
     )
-    assert studio_api.create_component_editor({"kind": "instance"}) is instance_editor_dummy
+    assert studio_api.ui.create_component_editor({"kind": "instance"}) is instance_editor_dummy
 
     # Duplicate registration with override=False rejects
     with pytest.raises(ValueError):
-        studio_api.register_component_editor(
+        studio_api.ui.register_component_editor(
             "org.test:wing", lambda _comp: QWidget(), override=False
         )
 
     with pytest.raises(ValueError):
-        studio_api.register_kind_editor("instance", lambda _comp: QWidget(), override=False)
+        studio_api.ui.register_kind_editor("instance", lambda _comp: QWidget(), override=False)
 
 
 def test_component_icon_registration() -> None:
-    studio_api = StudioAPI()
-    studio_api.register_component_icon("org.test:sensor", "camera")
+    studio_api = studio_api_with_ui()
+    studio_api.ui.register_component_icon("org.test:sensor", "camera")
 
-    icon = studio_api.get_component_icon({"type": "org.test:sensor", "kind": "component"})
+    icon = studio_api.ui.get_component_icon({"type": "org.test:sensor", "kind": "component"})
     assert not icon.isNull()
 
     # Fallback to default component icon
-    default_icon = studio_api.get_component_icon({"type": "unknown:item", "kind": "component"})
+    default_icon = studio_api.ui.get_component_icon({"type": "unknown:item", "kind": "component"})
     assert not default_icon.isNull()
 
     # Reject duplicate icon registration when override=False
     with pytest.raises(ValueError):
-        studio_api.register_component_icon("org.test:sensor", "camera", override=False)
+        studio_api.ui.register_component_icon("org.test:sensor", "camera", override=False)
 
 
 # ==============================================================================
@@ -549,27 +549,27 @@ def test_component_menu_items_take_a_callback_or_children() -> None:
 
 
 def test_panel_and_toolbar_contributions_registration() -> None:
-    studio_api = StudioAPI()
+    studio_api = studio_api_with_ui()
 
     # Panel registration and host dispatch
     panel = PanelContribution(id="test.panel", title="Test Panel", factory=QWidget)
-    studio_api.register_panel(panel)
+    studio_api.ui.register_panel(panel)
 
     registered_panels: list[PanelContribution] = []
     removed_panels: list[str] = []
-    studio_api._host.bind_panel_handlers(registered_panels.append, removed_panels.append)
+    studio_api.ui._host.bind_panel_handlers(registered_panels.append, removed_panels.append)
 
     # Late binding flushes previously registered panel
     assert len(registered_panels) == 1
     assert registered_panels[0].id == "test.panel"
 
-    studio_api.unregister_panel("test.panel")
+    studio_api.ui.unregister_panel("test.panel")
     assert removed_panels == ["test.panel"]
 
     # Toolbar registration
     item = ToolbarContribution(id="test.action", title="Test Action", command="test:run")
-    studio_api.register_toolbar_item(item)
-    studio_api.unregister_toolbar_item("test.action")
+    studio_api.ui.register_toolbar_item(item)
+    studio_api.ui.unregister_toolbar_item("test.action")
 
     # Toolbar validation rejects conflicting actions
     with pytest.raises(ValueError):
@@ -585,23 +585,23 @@ def test_panel_and_toolbar_contributions_registration() -> None:
 
 
 def test_action_tool_and_settings_page_contributions() -> None:
-    studio_api = StudioAPI()
+    studio_api = studio_api_with_ui()
 
     action = ActionContribution(menu="Tools/Analysis", title="Do Action", callback=lambda: None)
-    studio_api.register_action(action)
-    studio_api.unregister_action(action.menu, action.title)
+    studio_api.ui.register_action(action)
+    studio_api.ui.unregister_action(action.menu, action.title)
 
     tool = ToolContribution(title="Sample Tool", callback=lambda: None)
-    studio_api.register_tool(tool)
-    studio_api.unregister_tool(tool)
+    studio_api.ui.register_tool(tool)
+    studio_api.ui.unregister_tool(tool)
 
     settings = SettingsPageContribution(
         id="org.test:settings", title="Plugin Settings", factory=QWidget
     )
-    studio_api.register_settings_page(settings)
-    assert studio_api._host.settings_pages() == (settings,)
-    studio_api.unregister_settings_page("org.test:settings")
-    assert studio_api._host.settings_pages() == ()
+    studio_api.ui.register_settings_page(settings)
+    assert studio_api.ui._host.settings_pages() == (settings,)
+    studio_api.ui.unregister_settings_page("org.test:settings")
+    assert studio_api.ui._host.settings_pages() == ()
 
 
 def test_project_property_is_canonical_and_readonly() -> None:
@@ -748,7 +748,7 @@ def test_undo_clears_deleted_selection_and_properties_panel_editor() -> None:
 
     from setuav_studio.ui.panels.properties import PropertiesPanel
 
-    studio_api = StudioAPI()
+    studio_api = studio_api_with_ui()
     project = ProjectDocument(
         Path("sel.json"),
         "json",
@@ -804,12 +804,13 @@ def test_project_content_changed_event_and_destroyed_hook_cleanup() -> None:
             self.seen.append(payload)
 
     studio_api = StudioAPI()
+    ui = StudioUI(studio_api)
     project = ProjectDocument(Path("ev.json"), "json", {"parameters": {"k": 1.0}, "components": []})
     studio_api._host.set_project(project)
 
     receiver = _Receiver()
     unsub = studio_api.subscribe(StudioEvents.PROJECT_CONTENT_CHANGED, receiver.on_event)
-    assert len(studio_api._destroyed_hooks) == 1
+    assert len(ui._destroyed_hooks) == 1
 
     studio_api.edit_project("Change k", lambda: project.data["parameters"].update({"k": 2.0}))
     assert receiver.seen == [project]
@@ -817,14 +818,14 @@ def test_project_content_changed_event_and_destroyed_hook_cleanup() -> None:
     # Explicit unsubscribe removes both subscriber and destroyed hook cleanly.
     unsub()
     del unsub
-    assert studio_api._destroyed_hooks == {}
+    assert ui._destroyed_hooks == {}
 
     # Re-subscribe and delete receiver via Qt -> auto-cleaned on destroyed.
     studio_api.subscribe(StudioEvents.PROJECT_CONTENT_CHANGED, receiver.on_event)
-    assert len(studio_api._destroyed_hooks) == 1
+    assert len(ui._destroyed_hooks) == 1
     receiver.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    assert studio_api._destroyed_hooks == {}
+    assert ui._destroyed_hooks == {}
     assert studio_api._event_subscribers.get(StudioEvents.PROJECT_CONTENT_CHANGED) == []
 
     # Subscribing a live QObject does not pin StudioAPI alive after release.
@@ -839,7 +840,7 @@ def test_project_content_changed_event_and_destroyed_hook_cleanup() -> None:
 
 def test_a_widget_going_away_stops_hearing_project_changes() -> None:
     get_qapp()
-    studio_api = StudioAPI()
+    studio_api = studio_api_with_ui()
     studio_api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
     heard: list[str] = []
 
@@ -856,7 +857,7 @@ def test_a_widget_going_away_stops_hearing_project_changes() -> None:
     _Listener("cell", editor)
     other = _Listener("other")
 
-    studio_api.release_listeners_of(editor)
+    studio_api.ui.release_listeners_of(editor)
     studio_api.notify_project_content_changed()
     assert heard == ["other"]
     editor.deleteLater()

@@ -383,7 +383,7 @@ class ProjectTreeBuilder:
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
             else:
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            item.setIcon(0, self._api.get_component_icon(component))
+            item.setIcon(0, self._api.ui.get_component_icon(component))
             item.setToolTip(0, f"{name} ({component_type})")
             item.setData(0, Qt.ItemDataRole.UserRole, component_id)
             self._tree._apply_modified_color(item, component, self._tree._saved_components)

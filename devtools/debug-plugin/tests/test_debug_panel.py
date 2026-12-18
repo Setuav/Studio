@@ -15,6 +15,7 @@ from setuav_debug.panel import DebugPanel
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import create_project
+from setuav_studio.ui.api import StudioUI
 
 
 class TestDebugPanel(unittest.TestCase):
@@ -26,6 +27,7 @@ class TestDebugPanel(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.project_path = Path(self.temp_dir.name) / "test_debug_panel.suav"
         self.api = StudioAPI()
+        self.ui = StudioUI(self.api)
         self.api._host.set_project(create_project(self.project_path))
         self.plugin = DebugPlugin()
 
@@ -34,7 +36,7 @@ class TestDebugPanel(unittest.TestCase):
 
     def test_debug_plugin_registers_panel_hidden_by_default(self) -> None:
         registered_panels = []
-        self.api._register_panel = lambda p: registered_panels.append(p)
+        self.ui._register_panel = lambda p: registered_panels.append(p)
 
         self.plugin.activate(self.api)
         debug_panels = [p for p in registered_panels if p.id == "debug:panel"]
@@ -46,7 +48,7 @@ class TestDebugPanel(unittest.TestCase):
 
         # Test deactivate unregisters
         unregistered = []
-        self.api._unregister_panel = lambda pid: unregistered.append(pid)
+        self.ui._unregister_panel = lambda pid: unregistered.append(pid)
         self.plugin.deactivate(self.api)
         self.assertIn("debug:panel", unregistered)
 
@@ -167,9 +169,9 @@ class TestDebugPanel(unittest.TestCase):
         registered_panels: list[Any] = []
         registered_toolbars: list[Any] = []
         registered_actions: list[Any] = []
-        self.api._register_panel = lambda p: registered_panels.append(p)
-        self.api._register_toolbar_item = lambda item: registered_toolbars.append(item)
-        self.api._register_action = lambda action: registered_actions.append(action)
+        self.ui._register_panel = lambda p: registered_panels.append(p)
+        self.ui._register_toolbar_item = lambda item: registered_toolbars.append(item)
+        self.ui._register_action = lambda action: registered_actions.append(action)
 
         self.plugin.activate(self.api)
         try:

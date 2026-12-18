@@ -15,11 +15,7 @@ from plugins.aerodynamics.solver import (
     ControlDeflectionSolver,
     OperatingPointSolver,
 )
-from setuav_studio.api import (
-    StudioAPI,
-    ToolbarContribution,
-    ToolContribution,
-)
+from setuav_studio.api import StudioAPI, ToolbarContribution, ToolContribution
 from setuav_studio.solver import SolverConfig
 from setuav_studio.solver.launch import analysis_available
 from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
@@ -41,7 +37,6 @@ class AerodynamicsPlugin:
         self._analysis_toolbar_ids: list[str] = []
 
     def activate(self, api: StudioAPI) -> None:
-        register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
         self._api = api
 
         # 1. Register Aerodynamics Solvers
@@ -53,6 +48,13 @@ class AerodynamicsPlugin:
         api.register_solver(
             SOLVER_ID_OPERATING_POINT, OperatingPointSolver, icon="aero_operating_point"
         )
+
+        if api.has_ui:
+            self._activate_ui(api)
+
+    def _activate_ui(self, api: StudioAPI) -> None:
+        """Contribute the analysis toolbar items and the airfoil analysis tool."""
+        register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
 
         # 2. Solver Config Creation Callbacks
         def add_alpha_sweep_analysis() -> None:
@@ -145,7 +147,7 @@ class AerodynamicsPlugin:
         )
         for index, (key, solver_cls, title, callback, icon) in enumerate(analyses):
             toolbar_id = f"aerodynamics.add-{key}"
-            api.register_toolbar_item(
+            api.ui.register_toolbar_item(
                 ToolbarContribution(
                     id=toolbar_id,
                     title=title,
@@ -168,27 +170,30 @@ class AerodynamicsPlugin:
             ),
         ]
         for tool in self._tools:
-            api.register_tool(tool)
+            api.ui.register_tool(tool)
 
     def deactivate(self, api: StudioAPI) -> None:
-        for toolbar_id in self._analysis_toolbar_ids:
-            api.unregister_toolbar_item(toolbar_id)
-        self._analysis_toolbar_ids.clear()
-
-        for tool in self._tools:
-            api.unregister_tool(tool)
-        self._tools.clear()
-
+        if api.has_ui:
+            self._deactivate_ui(api)
         api.unregister_solver(SOLVER_ID_ALPHA_SWEEP)
         api.unregister_solver(SOLVER_ID_BETA_SWEEP)
         api.unregister_solver(SOLVER_ID_CONTROL_DEFLECTION)
         api.unregister_solver(SOLVER_ID_OPERATING_POINT)
+        self._api = None
+
+    def _deactivate_ui(self, api: StudioAPI) -> None:
+        for toolbar_id in self._analysis_toolbar_ids:
+            api.ui.unregister_toolbar_item(toolbar_id)
+        self._analysis_toolbar_ids.clear()
+
+        for tool in self._tools:
+            api.ui.unregister_tool(tool)
+        self._tools.clear()
 
         for window in list(self._tool_windows):
             window.close()
         self._tool_windows.clear()
         unregister_plugin_icons(self.id)
-        self._api = None
 
     def _open_airfoil_analysis_tool(self) -> None:
         if self._api is None:

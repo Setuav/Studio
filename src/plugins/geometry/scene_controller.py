@@ -73,7 +73,7 @@ class AirframeSceneController:
 
     def sync(self, project: Any = None) -> None:
         """Rebuild geometry representation in the central viewport."""
-        viewport = self._api.viewport
+        viewport = self._api.ui.viewport
         if viewport is None:
             return
 
@@ -126,6 +126,6 @@ class AirframeSceneController:
 
     def dispose(self) -> None:
         """Remove the geometry layer and its objects from the viewport."""
-        viewport = self._api.viewport
+        viewport = self._api.ui.viewport
         if viewport is not None:
             viewport.remove_layer(GEOMETRY_LAYER)

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.api import SettingsPageContribution
+from setuav_studio.ui.api import SettingsPageContribution
 from setuav_studio.ui.settings.settings_pages import SettingsDialog, StudioSettings, _as_bool
 from setuav_studio.ui.widget.window_frame import DialogTitleBar
 from tests._common import get_qapp

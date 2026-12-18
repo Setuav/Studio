@@ -1,9 +1,11 @@
 # API Reference
 
-Plugins use three modules:
+Plugins use four modules:
 
 - `setuav_studio.api`: `StudioAPI`, the contribution descriptors, and
-  `StudioPlugin`.
+  `StudioPlugin`. It does not need Qt.
+- `setuav_studio.ui.api`: `StudioUI`, reached as `api.ui`, with
+  `PanelContribution` and `SettingsPageContribution`.
 - `setuav_studio.solver`: `AbstractSolver`, `SolverConfig`, and `SolverResult`,
   with the table, plot and summary types in `setuav_studio.solver.results`.
 - `setuav_studio.ui.style.icons`: `register_plugin_icons` and
@@ -18,17 +20,31 @@ Every `register_*` method has a matching `unregister_*` method.
 
 | Area | `StudioAPI` members | Descriptor |
 |---|---|---|
-| Panels | `register_panel`, `show_panel` | `PanelContribution` |
-| Toolbar | `register_toolbar_item`, `refresh_toolbar_states` | `ToolbarContribution`, `ToolbarMenuItemContribution` |
-| Menus | `register_tool` (Tools menu), `register_action` (any menu path) | `ToolContribution`, `ActionContribution` |
-| Settings | `register_settings_page` | `SettingsPageContribution` |
-| Components | `register_component_type`, `register_component_editor`, `register_component_model`, `register_component_deriver` | `ComponentTypeContribution`, `ComponentDeriver` |
+| Components | `register_component_type`, `register_component_model`, `register_component_deriver` | `ComponentTypeContribution`, `ComponentDeriver` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | Analyses | `register_solver`, `add_solver_config`, `run_solver`, `get_solver_results` | `AbstractSolver`, `SolverConfig` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
 | Appearance | `component_color`, `set_component_color` | — |
 | Events | `subscribe`, `publish`, `on_project_changed`, `on_selection_changed`, `set_selection` | `StudioEvents` |
 | Feedback | `show_status`, `report_progress`, `tasks.submit` | — |
+
+## StudioUI
+
+Studio also runs without a user interface, from scripts and tests. A plugin
+registers its models, derivers and solvers on `StudioAPI` always, and its
+panels, editors, toolbar items and scene objects on `api.ui` only when
+`api.has_ui` is true; `api.ui` raises `RuntimeError` otherwise. Import the
+plugin's Qt modules inside that branch, so the plugin loads without Qt.
+
+| Area | `api.ui` members | Descriptor |
+|---|---|---|
+| Panels | `register_panel`, `show_panel` | `PanelContribution` |
+| Toolbar | `register_toolbar_item`, `refresh_toolbar_states` | `ToolbarContribution`, `ToolbarMenuItemContribution` |
+| Menus | `register_tool` (Tools menu), `register_action` (any menu path) | `ToolContribution`, `ActionContribution` |
+| Settings | `register_settings_page` | `SettingsPageContribution` |
+| Editors | `register_component_editor`, `register_kind_editor` | — |
+| Icons | `register_component_icon`, `register_kind_icon` | — |
+| 3D Viewer | `viewport` | — |
 
 Numeric editor fields are described with `ParameterField` and
 `TableParameterField`; a field can hold a number or a formula that uses the

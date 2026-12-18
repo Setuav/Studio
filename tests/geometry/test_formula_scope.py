@@ -10,7 +10,7 @@ from plugins.geometry.plugin import AirframeDesignPlugin
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import open_project
 from setuav_studio.utilities.transform import get_local_transform
-from tests._common import TEST_PROJECT_PATH, get_qapp
+from tests._common import TEST_PROJECT_PATH, get_qapp, studio_api_with_ui
 
 
 class AirframeFormulaScopeTests(unittest.TestCase):
@@ -106,7 +106,7 @@ class EditorFormulaTests(unittest.TestCase):
         cls.app = get_qapp()
 
     def setUp(self) -> None:
-        self.api = StudioAPI()
+        self.api = studio_api_with_ui()
         plugin = AirframeDesignPlugin()
         plugin.activate(self.api)
         self.addCleanup(plugin.deactivate, self.api)

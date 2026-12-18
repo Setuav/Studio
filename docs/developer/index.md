@@ -93,6 +93,9 @@ Every registration made in `activate` needs a matching cleanup in
 `deactivate`: panels, toolbar items, actions, settings pages, component
 types, editors, solvers, icons, providers, and listeners.
 
+Test it both ways: with `StudioAPI()` alone, as scripts run Studio, and with a
+user interface attached by `StudioUI(api)` from `setuav_studio.ui.api`.
+
 ## Security
 
 !!! danger "Plugins are not sandboxed"

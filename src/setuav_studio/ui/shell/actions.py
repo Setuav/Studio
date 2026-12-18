@@ -287,7 +287,7 @@ class ActionManager:
         dialog = SettingsDialog(
             previous,
             self._window,
-            pages=self._host.settings_pages(),
+            pages=self._api.ui._host.settings_pages(),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return

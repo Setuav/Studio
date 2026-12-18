@@ -9,7 +9,7 @@ from typing import Any
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.project import ProjectDocument
 from setuav_studio.units import get_unit_manager
-from tests._common import get_qapp
+from tests._common import get_qapp, studio_api_with_ui
 
 
 def _fuselage() -> dict[str, Any]:
@@ -176,7 +176,7 @@ class UnitDisplayTests(unittest.TestCase):
             "attach_to": "main-wing",
             "parameters": {"geometry": new_tip_cap_geometry("winglet")},
         }
-        api = StudioAPI()
+        api = studio_api_with_ui()
         api._host.set_project(
             ProjectDocument(Path("test.json"), "json", {"components": [fuselage, wing, cs, rf, wl]})
         )

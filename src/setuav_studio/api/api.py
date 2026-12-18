@@ -1,24 +1,17 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 import weakref
 from collections.abc import Callable, Generator, Iterable, Sequence
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from copy import deepcopy
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeAlias, cast
-
-import shiboken6
-from PySide6.QtCore import QObject
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QWidget
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from setuav_studio.project import ProjectDocument
-from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.utilities.listeners import dispatch_listeners
 
 from .contributions import (
-    ActionContribution,
     AttachmentAnchorContribution,
     ComponentDeriver,
     ComponentMenuItemContribution,
@@ -26,14 +19,10 @@ from .contributions import (
     ComponentTreeNodeContribution,
     ComponentTreeProvider,
     ComponentTypeContribution,
-    PanelContribution,
     ProjectDeriver,
     ProjectTreeNodeContribution,
     ProjectTreeProvider,
     ProjectUpgrader,
-    SettingsPageContribution,
-    ToolbarContribution,
-    ToolContribution,
 )
 from .events import StudioEvents
 from .problem import Problem
@@ -42,7 +31,7 @@ if TYPE_CHECKING:
     from setuav_studio.solver.base import AbstractSolver, SolverConfig
     from setuav_studio.solver.results import SolverResult
     from setuav_studio.task.manager import TaskManager
-    from setuav_studio.ui.viewport import StudioViewport
+    from setuav_studio.ui.api import StudioUI
     from setuav_studio.units import UnitManager
 
 from .host import _StudioHost
@@ -56,39 +45,26 @@ from .undo import (
 
 UnsubscribeCallable: TypeAlias = Callable[[], None]
 
+logger = logging.getLogger(__name__)
 
-def _qobject_callback_key(channel: str, callback: Any) -> tuple[str, int, int] | None:
-    """Return a hashable non-retaining key for a bound method owned by a QObject."""
-    owner = getattr(callback, "__self__", None)
-    func = getattr(callback, "__func__", None)
-    if isinstance(owner, QObject) and func is not None:
-        return (channel, id(owner), id(func))
-    return None
-
-
-def _remove_callback_by_ids(listeners: list[Any], owner_id: int, func_id: int) -> None:
-    listeners[:] = [
-        cb
-        for cb in listeners
-        if not (
-            id(getattr(cb, "__self__", None)) == owner_id
-            and id(getattr(cb, "__func__", None)) == func_id
-        )
-    ]
+_STATUS_LOG_LEVELS = {"warning": logging.WARNING, "error": logging.ERROR}
 
 
 class StudioAPI:
     """Public service surface passed to a plugin during activation.
 
-    Plugins use this object to contribute UI elements, observe application
-    state, edit project data with undo/redo support, publish events, and
-    register schemas or domain providers. UI contributions and callbacks run on
-    the Qt UI thread; long-running work must be delegated to a worker thread.
+    Plugins use this object to observe application state, edit project data
+    with undo/redo support, publish events, and register component types,
+    derivers, solvers and other domain providers. It needs no Qt: the user
+    interface, when Studio runs with one, is :attr:`ui`, where plugins
+    contribute editors, panels, toolbar items and menu commands when
+    :attr:`has_ui`.
 
     Registration identifiers must be globally unique and should use the
-    plugin's reverse-domain namespace. QObject-bound event subscribers are
-    removed automatically when their owner is destroyed; other listeners and
-    contributions should still be removed during plugin deactivation.
+    plugin's reverse-domain namespace. With a user interface, QObject-bound
+    listeners are removed automatically when their owner is destroyed; other
+    listeners and contributions should still be removed during plugin
+    deactivation.
     """
 
     def __init__(self) -> None:
@@ -96,18 +72,7 @@ class StudioAPI:
         self.current_selection: Any | None = None
         self.current_section_selection: tuple[str, int, int] | None = None
         self.current_solver_config_id: str | None = None
-        self._register_panel: Callable[[PanelContribution], None] | None = None
-        self._unregister_panel: Callable[[str], None] | None = None
-        self._show_panel: Callable[[str], None] | None = None
-        self._pending_panels: list[PanelContribution] = []
-        self._register_toolbar_item: Callable[[ToolbarContribution], None] | None = None
-        self._unregister_toolbar_item: Callable[[str], None] | None = None
-        self._refresh_toolbar_handler: Callable[[], None] | None = None
-        self._pending_toolbar_items: list[ToolbarContribution] = []
-        self._register_action: Callable[[ActionContribution], None] | None = None
-        self._unregister_action: Callable[[str, str], None] | None = None
-        self._pending_actions: list[ActionContribution] = []
-        self._settings_pages: dict[str, SettingsPageContribution] = {}
+        self._ui: StudioUI | None = None
         self._status_handler: Callable[[str, str, int], None] | None = None
         self._pending_status: list[tuple[str, str, int]] = []
         self._progress_handler: Callable[[int, int, str], None] | None = None
@@ -123,17 +88,7 @@ class StudioAPI:
         self._is_recomputing_expressions: bool = False
         self._dirty_outside_undo: bool = False
         self._last_notified_modified: bool | None = None
-        self._component_editors: dict[
-            str,
-            Callable[[dict[str, Any]], QWidget],
-        ] = {}
-        self._kind_editors: dict[
-            str,
-            Callable[[dict[str, Any]], QWidget],
-        ] = {}
         self._component_types: dict[str, ComponentTypeContribution] = {}
-        self._component_icons: dict[str, str | Path | QIcon] = {}
-        self._kind_icons: dict[str, str | Path | QIcon] = {}
         self._component_models: dict[str, Any] = {}
         self._component_tree_providers: dict[str, ComponentTreeProvider] = {}
         self._component_menu_providers: dict[str, ComponentMenuProvider] = {}
@@ -144,7 +99,6 @@ class StudioAPI:
         self._project_tree_providers: dict[str, ProjectTreeProvider] = {}
         self._project_requirement_checker: Callable[[dict[str, Any]], list[str]] | None = None
         self._event_subscribers: dict[str, list[Callable[[Any], None]]] = {}
-        self._destroyed_hooks: dict[tuple[str, int, int], Callable[[], None]] = {}
         from setuav_studio.task.manager import TaskManager
 
         self._tasks = TaskManager(self)
@@ -166,7 +120,6 @@ class StudioAPI:
         self._weak_notify_content: Callable[[], None] = _notify_content
         self._undo_stack.clean_changed.connect(_on_clean)
         self._host = _StudioHost(self)
-        self._viewport: Any | None = None
         from setuav_studio.units import get_unit_manager
 
         unit_manager = get_unit_manager()
@@ -179,6 +132,9 @@ class StudioAPI:
             api.publish(StudioEvents.UNITS_CHANGED)
 
         unit_manager.units_changed.connect(_on_units_changed)
+        from .native import register_native_component_types
+
+        register_native_component_types(self)
 
     @property
     def units(self) -> UnitManager:
@@ -188,9 +144,19 @@ class StudioAPI:
         return get_unit_manager()
 
     @property
-    def viewport(self) -> StudioViewport | None:
-        """Return the central :class:`StudioViewport` instance, or *None*."""
-        return self._viewport
+    def has_ui(self) -> bool:
+        """Whether Studio runs with its Qt user interface, :attr:`ui`."""
+        return self._ui is not None
+
+    @property
+    def ui(self) -> StudioUI:
+        """Studio's user interface; check :attr:`has_ui` first, as plugins run without one too.
+
+        @throws RuntimeError Studio runs without a user interface.
+        """
+        if self._ui is None:
+            raise RuntimeError("Studio runs without a user interface.")
+        return self._ui
 
     @property
     def tasks(self) -> TaskManager:
@@ -202,42 +168,23 @@ class StudioAPI:
         """Return the currently open project, or `None` when no project is open."""
         return self._project
 
-    def register_panel(self, contribution: PanelContribution) -> None:
-        """Register a dockable panel contribution.
-
-        @param contribution Panel descriptor with a globally unique ID.
-        """
-        if self._register_panel is not None:
-            self._register_panel(contribution)
-        else:
-            self._pending_panels.append(contribution)
-
-    def unregister_panel(self, panel_id: str) -> None:
-        """Unregister a previously contributed panel by ID."""
-        self._pending_panels = [p for p in self._pending_panels if p.id != panel_id]
-        if self._unregister_panel is not None:
-            self._unregister_panel(panel_id)
-
-    def show_panel(self, panel_id: str) -> None:
-        """Show and bring a dock panel to the front by ID."""
-        if self._show_panel is not None:
-            self._show_panel(panel_id)
-
     def show_status(
         self,
         message: str,
         level: str = "info",
         timeout_ms: int = 5000,
     ) -> None:
-        """Show a message in the shell status bar.
+        """Show a message in the shell status bar, or log it without a user interface.
 
         Levels: "info", "success", "warning", "error". A timeout_ms of 0
         keeps the message until replaced or cleared.
         """
         if self._status_handler is not None:
             self._status_handler(message, level, timeout_ms)
-        else:
+        elif self._ui is not None:
             self._pending_status.append((message, level, timeout_ms))
+        elif message:
+            logger.log(_STATUS_LOG_LEVELS.get(level, logging.INFO), message)
 
     def clear_status(self) -> None:
         """Clear the current status-bar message."""
@@ -262,46 +209,19 @@ class StudioAPI:
         callback: Any,
         get_list: Callable[[StudioAPI], list[Any] | None],
     ) -> None:
-        key = _qobject_callback_key(channel, callback)
-        if key is None or key in self._destroyed_hooks:
-            return
-        owner = callback.__self__
-        _, owner_id, func_id = key
-        api_ref = weakref.ref(self)
-        owner_ref = weakref.ref(owner)
-
-        def _on_destroyed(*_: Any) -> None:
-            api = api_ref()
-            if api is None:
-                return
-            api._destroyed_hooks.pop(key, None)
-            listeners = get_list(api)
-            if listeners is not None:
-                _remove_callback_by_ids(listeners, owner_id, func_id)
-
-        owner.destroyed.connect(_on_destroyed)
-
-        def _disconnect() -> None:
-            o = owner_ref()
-            if o is not None and shiboken6.isValid(o):
-                with suppress(RuntimeError, TypeError):
-                    o.destroyed.disconnect(_on_destroyed)
-
-        self._destroyed_hooks[key] = _disconnect
+        """Let the user interface drop ``callback`` from its list when its Qt owner goes."""
+        if self._ui is not None:
+            self._ui._bind_destroyed(channel, callback, get_list)
 
     def _unbind_destroyed(self, channel: str, callback: Any) -> None:
-        key = _qobject_callback_key(channel, callback)
-        if key is None:
-            return
-        disconnect = self._destroyed_hooks.pop(key, None)
-        if disconnect is not None:
-            disconnect()
+        if self._ui is not None:
+            self._ui._unbind_destroyed(channel, callback)
 
     def subscribe(self, event_name: str, handler: Callable[[Any], None]) -> UnsubscribeCallable:
         """Subscribe a callback handler to a named studio event (Event Bus).
 
-        Bound methods owned by a QObject are removed automatically when that
-        QObject is destroyed. Returns an unsubscribe callable.
+        With a user interface, bound methods owned by a QObject are removed
+        automatically when that QObject is destroyed. Returns an unsubscribe callable.
         """
         subscribers = self._event_subscribers.setdefault(event_name, [])
         if handler not in subscribers:
@@ -323,73 +243,6 @@ class StudioAPI:
     def publish(self, event_name: str, payload: Any = None) -> None:
         """Publish an event to all subscribed listeners; a subscriber's error propagates."""
         dispatch_listeners(self._event_subscribers.get(event_name, []), payload)
-
-    def register_toolbar_item(self, contribution: ToolbarContribution) -> None:
-        """Register an action to the main toolbar."""
-        if self._register_toolbar_item is not None:
-            self._register_toolbar_item(contribution)
-        else:
-            self._pending_toolbar_items.append(contribution)
-
-    def unregister_toolbar_item(self, contribution_id: str) -> None:
-        """Unregister a previously contributed toolbar action by ID."""
-        self._pending_toolbar_items = [
-            item for item in self._pending_toolbar_items if item.id != contribution_id
-        ]
-        if self._unregister_toolbar_item is not None:
-            self._unregister_toolbar_item(contribution_id)
-
-    def refresh_toolbar_states(self) -> None:
-        """Request the shell to re-evaluate and refresh all toolbar item states."""
-        if self._refresh_toolbar_handler is not None:
-            self._refresh_toolbar_handler()
-
-    def register_action(self, contribution: ActionContribution) -> None:
-        """Register an action to the menu path declared by the contribution."""
-        if self._register_action is not None:
-            self._register_action(contribution)
-        else:
-            self._pending_actions.append(contribution)
-
-    def unregister_action(self, menu: str, title: str) -> None:
-        """Unregister a contributed menu action by menu path and title."""
-        self._pending_actions = [
-            a for a in self._pending_actions if not (a.menu == menu and a.title == title)
-        ]
-        if self._unregister_action is not None:
-            self._unregister_action(menu, title)
-
-    def register_settings_page(self, contribution: SettingsPageContribution) -> None:
-        """Register a category to the application Settings dialog.
-
-        Plugins may register pages during ``activate`` and remove them during
-        ``deactivate``. Pages are created lazily when the dialog is opened.
-        """
-        if contribution.id in self._settings_pages:
-            raise ValueError(f"A settings page is already registered for: {contribution.id}")
-        self._settings_pages[contribution.id] = contribution
-
-    def unregister_settings_page(self, page_id: str) -> None:
-        """Unregister a plugin settings page by ID."""
-        self._settings_pages.pop(page_id, None)
-
-    def register_tool(self, contribution: ToolContribution) -> None:
-        """Register a Tools-menu command from a compact tool descriptor."""
-        menu_path = f"Tools/{contribution.group}" if contribution.group else "Tools"
-        self.register_action(
-            ActionContribution(
-                menu=menu_path,
-                title=contribution.title,
-                callback=contribution.callback,
-                icon=contribution.icon,
-                shortcut=contribution.shortcut,
-            )
-        )
-
-    def unregister_tool(self, contribution: ToolContribution) -> None:
-        """Unregister a Tools-menu command previously registered with register_tool."""
-        menu_path = f"Tools/{contribution.group}" if contribution.group else "Tools"
-        self.unregister_action(menu_path, contribution.title)
 
     def on_project_changed(
         self, listener: Callable[[ProjectDocument], None]
@@ -419,22 +272,6 @@ class StudioAPI:
                 "project_content", listener, lambda api: api._project_content_listeners
             )
         return lambda: self.remove_project_content_listener(listener)
-
-    def release_listeners_of(self, owner: QObject) -> None:
-        """Unsubscribe the project-content listeners of ``owner`` and its
-        children, which are going away, so they stop running before Qt
-        deletes them."""
-
-        def owned(listener: Any) -> bool:
-            target = getattr(listener, "__self__", None)
-            while isinstance(target, QObject) and shiboken6.isValid(target):
-                if target is owner:
-                    return True
-                target = target.parent()
-            return False
-
-        for listener in [lst for lst in self._project_content_listeners if owned(lst)]:
-            self.remove_project_content_listener(listener)
 
     def remove_project_content_listener(
         self,
@@ -1071,7 +908,7 @@ class StudioAPI:
         *,
         override: bool = True,
     ) -> None:
-        """Register a component type descriptor defining name, icon, model, or editor.
+        """Register a component type descriptor defining its name, icon and model.
 
         @param contribution Component type descriptor.
         @param override Whether to override or enrich an existing component type registration.
@@ -1080,26 +917,18 @@ class StudioAPI:
         if contribution.id in self._component_types and not override:
             raise ValueError(f"A component type is already registered for: {contribution.id}")
         self._component_types[contribution.id] = contribution
-        if contribution.icon is not None:
-            self._component_icons[contribution.id] = contribution.icon
         if contribution.model is not None:
             self._component_models[contribution.id] = contribution.model
-        if contribution.editor is not None:
-            self._component_editors[contribution.id] = contribution.editor
 
     def unregister_component_type(self, type_id: str) -> None:
-        """Unregister a component type descriptor and its associated resources."""
+        """Unregister a component type descriptor and the model it registered."""
         contrib = self._component_types.pop(type_id, None)
-        if contrib is not None:
-            if contrib.icon is not None and self._component_icons.get(type_id) == contrib.icon:
-                self.unregister_component_icon(type_id)
-            if contrib.model is not None and self._component_models.get(type_id) == contrib.model:
-                self.unregister_component_model(type_id)
-            if (
-                contrib.editor is not None
-                and self._component_editors.get(type_id) == contrib.editor
-            ):
-                self.unregister_component_editor(type_id)
+        if (
+            contrib is not None
+            and contrib.model is not None
+            and self._component_models.get(type_id) == contrib.model
+        ):
+            self.unregister_component_model(type_id)
 
     def get_component_type(self, type_id: str) -> ComponentTypeContribution | None:
         """Retrieve a registered component type contribution by ID."""
@@ -1112,120 +941,6 @@ class StudioAPI:
             return contrib.name
         clean = type_id.split(":")[-1] if ":" in type_id else type_id
         return clean.replace("-", " ").replace("_", " ").title()
-
-    def register_component_editor(
-        self,
-        component_type: str,
-        factory: Callable[[dict[str, Any]], QWidget],
-        *,
-        override: bool = True,
-    ) -> None:
-        """Register an editor factory for one fully qualified component type."""
-        if component_type in self._component_editors and not override:
-            raise ValueError(f"A component editor is already registered for: {component_type}")
-        self._component_editors[component_type] = factory
-
-    def unregister_component_editor(self, component_type: str) -> None:
-        """Unregister the editor factory registered for a component type."""
-        self._component_editors.pop(component_type, None)
-
-    def register_kind_editor(
-        self,
-        component_kind: str,
-        factory: Callable[[dict[str, Any]], QWidget],
-        *,
-        override: bool = True,
-    ) -> None:
-        """Register a fallback editor factory for a component kind."""
-        if component_kind in self._kind_editors and not override:
-            raise ValueError(
-                f"An editor is already registered for component kind: {component_kind}"
-            )
-        self._kind_editors[component_kind] = factory
-
-    def unregister_kind_editor(self, component_kind: str) -> None:
-        """Unregister the fallback editor registered for a component kind."""
-        self._kind_editors.pop(component_kind, None)
-
-    def has_kind_editor(self, component_kind: str) -> bool:
-        """Return whether a fallback editor is registered for ``component_kind``."""
-        return component_kind in self._kind_editors
-
-    def create_component_editor(
-        self,
-        component: dict[str, Any],
-    ) -> QWidget | None:
-        component_type = component.get("type")
-        factory = (
-            self._component_editors.get(component_type) if isinstance(component_type, str) else None
-        )
-        if factory is None:
-            component_kind = component.get("kind")
-            if isinstance(component_kind, str):
-                factory = self._kind_editors.get(component_kind)
-        if factory is not None:
-            return factory(component)
-
-        # Without an editor, a component model's parameter fields give one.
-        model_cls = (
-            self._component_models.get(component_type) if isinstance(component_type, str) else None
-        )
-        from setuav_studio.model.component import Component
-
-        if isinstance(model_cls, type) and issubclass(model_cls, Component):
-            fields = model_cls.get_fields()
-            if fields:
-                from setuav_studio.ui.editor.component import BaseComponentEditor
-
-                return BaseComponentEditor(cast(Any, self), component, fields)
-        return None
-
-    def register_component_icon(
-        self,
-        component_type: str,
-        icon: str | Path | QIcon,
-        *,
-        override: bool = True,
-    ) -> None:
-        """Register an icon for one fully qualified component type."""
-        if component_type in self._component_icons and not override:
-            raise ValueError(f"An icon is already registered for component type: {component_type}")
-        self._component_icons[component_type] = icon
-
-    def unregister_component_icon(self, component_type: str) -> None:
-        """Unregister the icon registered for a component type."""
-        self._component_icons.pop(component_type, None)
-
-    def register_kind_icon(
-        self,
-        component_kind: str,
-        icon: str | Path | QIcon,
-        *,
-        override: bool = True,
-    ) -> None:
-        """Register a fallback icon for a component kind."""
-        if component_kind in self._kind_icons and not override:
-            raise ValueError(f"An icon is already registered for component kind: {component_kind}")
-        self._kind_icons[component_kind] = icon
-
-    def unregister_kind_icon(self, component_kind: str) -> None:
-        """Unregister the fallback icon registered for a component kind."""
-        self._kind_icons.pop(component_kind, None)
-
-    def get_component_icon(self, component: dict[str, Any]) -> QIcon:
-        component_type = component.get("type")
-        if isinstance(component_type, str):
-            if component_type in self._component_icons:
-                return get_icon(self._component_icons[component_type])
-            contrib = self._component_types.get(component_type)
-            if contrib is not None and contrib.icon is not None:
-                return get_icon(contrib.icon)
-
-        component_kind = component.get("kind")
-        if isinstance(component_kind, str) and component_kind in self._kind_icons:
-            return get_icon(self._kind_icons[component_kind])
-
-        return get_icon("component")
 
     def register_component_model(
         self,

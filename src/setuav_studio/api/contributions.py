@@ -1,4 +1,4 @@
-"""Descriptors used to contribute UI and project features.
+"""Descriptors used to contribute component types and project features.
 
 @defgroup contributions Contributions
 @brief Immutable descriptors registered by a plugin during activation.
@@ -8,10 +8,6 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QWidget
 
 if TYPE_CHECKING:
     from setuav_studio.project.document import ProjectDocument
@@ -26,20 +22,18 @@ __all__ = [
     "ComponentTreeNodeContribution",
     "ComponentTreeProvider",
     "ComponentTypeContribution",
-    "PanelContribution",
     "ParameterField",
     "ProjectDeriver",
     "ProjectTreeNodeContribution",
     "ProjectTreeProvider",
     "ProjectUpgrader",
-    "SettingsPageContribution",
     "TableParameterField",
     "ToolContribution",
     "ToolbarContribution",
     "ToolbarMenuItemContribution",
 ]
 
-IconSource = str | Path | QIcon | None
+IconSource = str | Path | None
 
 
 @dataclass(frozen=True)
@@ -49,9 +43,9 @@ class ComponentTypeContribution:
     @ingroup contributions
     @param id Fully-qualified component type identifier (e.g. ``org.setuav.core:fuselage``).
     @param name Human-readable display label (e.g. ``Fuselage``).
-    @param icon Optional icon name, file path, or ``QIcon``.
-    @param model Optional domain model class or factory function.
-    @param editor Optional editor widget factory function.
+    @param icon Optional icon name or file path.
+    @param model Optional domain model class or factory function. Its editor is
+        registered with the user interface, ``api.ui.register_component_editor``.
     @param category Optional category group name (e.g. ``Aerodynamics``, ``Propulsion``).
     @param subpart Whether a component of this type is part of the component it attaches
         to, such as a control surface of its lifting surface. Its frame is that
@@ -68,7 +62,6 @@ class ComponentTypeContribution:
     name: str
     icon: IconSource = None
     model: Any = None
-    editor: Callable[[dict[str, Any]], QWidget] | None = None
     category: str | None = None
     subpart: bool = False
     derived_mass: bool = False
@@ -185,7 +178,7 @@ class ComponentTreeNodeContribution:
     @param id Globally unique, stable node identifier.
     @param title User-visible node label.
     @param selection Object published when the node is selected.
-    @param icon Optional icon name, file path, or ``QIcon``.
+    @param icon Optional icon name or file path.
     @param tooltip Optional explanatory text.
     @param rename Optional callback used to rename the node.
     @param delete Optional callback used to delete the node.
@@ -209,7 +202,7 @@ class ProjectTreeNodeContribution:
     @param title User-visible node label.
     @param selection Object published when the node is selected.
     @param children Nested project-tree nodes.
-    @param icon Optional icon name, file path, or ``QIcon``.
+    @param icon Optional icon name or file path.
     @param tooltip Optional explanatory text.
     @param rename Optional callback used to rename the node.
     @param delete Optional callback used to delete the node.
@@ -236,7 +229,7 @@ class ComponentMenuItemContribution:
     @param title User-visible command label.
     @param callback Function invoked when the command is chosen.
     @param children Commands of a submenu.
-    @param icon Optional icon name, file path, or ``QIcon``.
+    @param icon Optional icon name or file path.
     @param enabled Whether the command can be chosen.
     @param tooltip Optional explanatory text.
     @exception ValueError If both or neither of ``callback`` and ``children`` are
@@ -320,59 +313,6 @@ ProjectTreeProvider = Callable[
     ["ProjectDocument"],
     tuple[ProjectTreeNodeContribution, ...],
 ]
-
-
-@dataclass(frozen=True)
-class PanelContribution:
-    """Dockable panel supplied by a plugin.
-
-    The factory is called lazily on the Qt UI thread.
-
-    @ingroup contributions
-    @param id Globally unique, stable panel identifier.
-    @param title User-visible panel title.
-    @param factory Zero-argument widget factory.
-    @param area Initial Qt dock area.
-    @param icon Optional icon name, file path, or ``QIcon``.
-    @param central Open as a tab of the window's central view area, beside the
-        open tables and plots, instead of as a dock; ``area`` is then unused.
-    """
-
-    id: str
-    title: str
-    factory: Callable[[], QWidget]
-    area: Qt.DockWidgetArea = Qt.DockWidgetArea.LeftDockWidgetArea
-    icon: IconSource = None
-    default_visible: bool = True
-    central: bool = False
-
-
-@dataclass(frozen=True)
-class SettingsPageContribution:
-    """Page displayed in the application Settings dialog.
-
-    The factory is called when Settings opens. The optional ``apply`` callback
-    runs with the created page after the user accepts the dialog.
-
-    @ingroup contributions
-    @param id Globally unique, stable page identifier.
-    @param title User-visible page title.
-    @param factory Zero-argument page factory.
-    @param icon Optional icon name, file path, or ``QIcon``.
-    @param order Sort priority; lower values appear first.
-    @param apply Optional callback used to persist page values.
-    @param group Optional heading shared by related settings pages.
-    @param group_icon Optional icon for the shared heading.
-    """
-
-    id: str
-    title: str
-    factory: Callable[[], QWidget]
-    icon: IconSource = None
-    order: int = 0
-    apply: Callable[[QWidget], None] | None = None
-    group: str | None = None
-    group_icon: IconSource = None
 
 
 @dataclass(frozen=True)

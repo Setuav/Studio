@@ -29,9 +29,9 @@ class PropertiesPanel(QWidget):
         self._active_component_id: str | None = None
         self._last_component_tab_index: int = 0
 
-        from setuav_studio.ui.shell.native_registrations import register_native_kind_editors
+        from setuav_studio.ui.shell.native_registrations import register_native_editors
 
-        register_native_kind_editors(api)
+        register_native_editors(api)
         api.on_selection_changed(self.set_selection)
         api.on_project_content_changed(self._on_project_content_changed)
         api.on_project_changed(self._on_project_changed)
@@ -117,7 +117,7 @@ class PropertiesPanel(QWidget):
                 self._active_component_id = new_id
                 self._clear_selected_envelope()
                 self._clear_selected_cg()
-                editor = self._api.create_component_editor(live_selection)
+                editor = self._api.ui.create_component_editor(live_selection)
                 if editor is not None:
                     self._replace_widget(editor)
                     return
@@ -132,7 +132,7 @@ class PropertiesPanel(QWidget):
         self._clear_selected_envelope()
         self._clear_selected_cg()
 
-        editor = self._api.create_component_editor(live_selection)
+        editor = self._api.ui.create_component_editor(live_selection)
         if editor is not None:
             self._replace_widget(editor)
             return
@@ -171,7 +171,7 @@ class PropertiesPanel(QWidget):
             tabs.setTabToolTip(index, title)
 
         # Tab 0: Parameters (Primary Component Editor)
-        primary_editor = self._api.create_component_editor(component)
+        primary_editor = self._api.ui.create_component_editor(component)
         if primary_editor is None:
             name = str(component.get("name") or comp_id)
             ctype = str(component.get("type") or "Unknown")
@@ -238,7 +238,7 @@ class PropertiesPanel(QWidget):
             self._clear_selected_cg()
 
     def _set_selected_envelope(self, comp_id: str | None) -> None:
-        viewport = self._api.viewport
+        viewport = self._api.ui.viewport
         if viewport is not None:
             viewport.set_selected_envelope(comp_id)
 
@@ -246,7 +246,7 @@ class PropertiesPanel(QWidget):
         self._set_selected_envelope(None)
 
     def _set_selected_cg(self, comp_id: str | None) -> None:
-        viewport = self._api.viewport
+        viewport = self._api.ui.viewport
         if viewport is not None:
             viewport.set_selected_cg(comp_id)
 
@@ -272,7 +272,7 @@ class PropertiesPanel(QWidget):
             # event-loop pass still has a pending show, which would open it as its own window.
             self._layout.removeWidget(self._current_widget)
             self._current_widget.hide()
-            self._api.release_listeners_of(self._current_widget)
+            self._api.ui.release_listeners_of(self._current_widget)
             self._current_widget.deleteLater()
         if (
             self._api.current_section_selection is not None

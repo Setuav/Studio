@@ -4,11 +4,9 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
 
-from setuav_studio.api import (
-    ComponentTypeContribution,
-    PanelContribution,
-)
+from setuav_studio.api.native import POINT_MASS_TYPE
 from setuav_studio.solver.launch import run_analysis
+from setuav_studio.ui.api import PanelContribution
 from setuav_studio.ui.editor.component import BaseComponentEditor
 from setuav_studio.ui.panels.project_explorer import ProjectExplorerPanel
 from setuav_studio.ui.panels.properties import PropertiesPanel
@@ -67,9 +65,6 @@ def _on_open_expression_assistant(api: StudioAPI) -> None:
         dlg.exec()
 
 
-POINT_MASS_TYPE = "org.setuav.core:point-mass"
-
-
 def _on_add_point_mass_triggered(api: StudioAPI) -> None:
     """Add a point mass at the vehicle origin and select it."""
     project = api.project
@@ -104,7 +99,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     from setuav_studio.ui.viewport import StudioViewport
 
     # 1. Native Panels
-    api.register_panel(
+    api.ui.register_panel(
         PanelContribution(
             id="studio:project-explorer",
             title="Project Explorer",
@@ -113,7 +108,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             icon="tree-view--alt",
         )
     )
-    api.register_panel(
+    api.ui.register_panel(
         PanelContribution(
             id="studio:viewer-3d",
             title="3D Viewer",
@@ -122,7 +117,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             central=True,
         )
     )
-    api.register_panel(
+    api.ui.register_panel(
         PanelContribution(
             id="studio:properties",
             title="Properties",
@@ -133,7 +128,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     )
 
     # 2. Native Toolbar Contributions
-    api.register_toolbar_item(
+    api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.add_constant",
             title="Add Constant",
@@ -144,7 +139,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             order=10,
         )
     )
-    api.register_toolbar_item(
+    api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.expression_assistant",
             title="Formula Assistant",
@@ -155,7 +150,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             order=15,
         )
     )
-    api.register_toolbar_item(
+    api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.add_constraint",
             title="Add Constraint",
@@ -166,7 +161,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             order=20,
         )
     )
-    api.register_toolbar_item(
+    api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.add_point_mass",
             title="Add Point Mass",
@@ -177,7 +172,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             order=170,
         )
     )
-    api.register_toolbar_item(
+    api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.run_analysis",
             title="Run Analysis",
@@ -187,29 +182,12 @@ def register_native_contributions(api: StudioAPI) -> None:
             order=290,
         )
     )
-    # 3. Native Kind Editors
-    register_native_kind_editors(api)
-
-    # 5. Native Component Types
-    register_native_component_types(api)
+    # 3. Native Editors
+    register_native_editors(api)
 
 
-def register_native_component_types(api: StudioAPI) -> None:
-    """Register the component types the core itself defines."""
-    api.register_component_type(
-        ComponentTypeContribution(
-            id=POINT_MASS_TYPE,
-            name="Point Mass",
-            icon="point_mass",
-            editor=lambda component: BaseComponentEditor(api, component),
-            category="Structure",
-            can_be_attach_target=False,
-        )
-    )
-
-
-def register_native_kind_editors(api: StudioAPI) -> None:
-    """Register built-in fallback editors for standard component and document kinds."""
+def register_native_editors(api: StudioAPI) -> None:
+    """Register the point mass editor and the fallback editors of the standard kinds."""
     from setuav_studio.ui.editor import (
         AnalysisPlotPropertyEditor,
         AnalysisTablePropertyEditor,
@@ -228,5 +206,8 @@ def register_native_kind_editors(api: StudioAPI) -> None:
         "analysis_table": lambda selection: AnalysisTablePropertyEditor(api, selection),
     }
     for kind, factory in defaults.items():
-        if not api.has_kind_editor(kind):
-            api.register_kind_editor(kind, factory)
+        if not api.ui.has_kind_editor(kind):
+            api.ui.register_kind_editor(kind, factory)
+    api.ui.register_component_editor(
+        POINT_MASS_TYPE, lambda component: BaseComponentEditor(api, component)
+    )
