@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -96,12 +97,32 @@ class PluginManager:
         return True
 
     def remove_development_folder(self, folder_path: str | Path) -> bool:
-        """Stop loading the plugin project in ``folder_path``; False if it was not added."""
+        """Stop loading the plugin project in ``folder_path``; False if it was not added.
+
+        Its plugins are deactivated and forgotten, and its modules unloaded,
+        so adding the folder again loads its current source.
+
+        @throws ValueError A plugin from elsewhere requires one of its plugins;
+            nothing changed.
+        """
         path = Path(folder_path).resolve()
         if path not in self._development_folders:
             return False
+        plugin_ids = [
+            plugin_id
+            for plugin_id, info in self._info.items()
+            if info.source is PluginSource.DEVELOPMENT and info.location == path
+        ]
+        self._release(plugin_ids, str(path))
         self._development_folders.remove(path)
         self._save_development_folders()
+        for source_root in (str(path / "src"), str(path)):
+            while source_root in sys.path:
+                sys.path.remove(source_root)
+        for module_name, module in list(sys.modules.items()):
+            module_file = getattr(module, "__file__", None)
+            if module_file and Path(module_file).resolve().is_relative_to(path):
+                del sys.modules[module_name]
         return True
 
     def info(self, plugin_id: str) -> PluginInfo | None:
@@ -524,12 +545,21 @@ class PluginManager:
             and info.distribution is not None
             and canonicalize_name(info.distribution) == key
         ]
+        self._release(plugin_ids, name)
+        return plugin_ids
+
+    def _release(self, plugin_ids: list[str], owner: str) -> None:
+        """Deactivate ``plugin_ids``, dependents first, and forget them, keeping
+        their enabled state.
+
+        @throws ValueError A plugin outside them requires one; nothing changed.
+        """
         outside = self._plugins.keys() - set(plugin_ids)
         for plugin_id in plugin_ids:
             dependents = self._dependents(plugin_id, outside)
             if dependents:
                 raise ValueError(
-                    f"Cannot remove {name}: {', '.join(dependents)} requires {plugin_id}"
+                    f"Cannot remove {owner}: {', '.join(dependents)} requires {plugin_id}"
                 )
         active = [plugin_id for plugin_id in plugin_ids if plugin_id in self._plugins]
         while active:
@@ -542,7 +572,6 @@ class PluginManager:
             self._candidates.pop(plugin_id, None)
             self._info.pop(plugin_id, None)
             self._incompatible.pop(plugin_id, None)
-        return plugin_ids
 
     def set_enabled(self, plugin_id: str, enabled: bool) -> None:
         """Enable or disable a plugin from now on.

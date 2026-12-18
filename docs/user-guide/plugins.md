@@ -48,7 +48,8 @@ keeps the plugin's data, and the status bar names the missing plugin.
 
 **Development Folders** lists plugin projects Studio loads from their source,
 one row per folder; **Add Folder…** and **Remove Folder** change the list.
-The refresh button at the end of the **Plugins** title searches again.
+Removing a folder deactivates its plugins at once; adding it again loads its
+current source. The refresh button at the end of the **Plugins** title searches again.
 
 Import, compatibility and activation failures appear under **Issues**, which
 is shown only while there is one. If Studio closes while it activates a

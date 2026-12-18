@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -211,6 +212,15 @@ def test_a_development_folder_loads_its_plugin_from_source(
         "1.2.0",
     )
     assert info.location == project
+
+    plugin: Any = manager._plugins["org.test.dev"]
+    assert manager.remove_development_folder(project)
+    assert plugin.active is False
+    assert manager.info("org.test.dev") is None
+    assert "org.test.dev" not in [p.id for p in manager.known_plugins]
+    assert "acme_dev_tools" not in sys.modules
+    assert str(project / "src") not in sys.path
+    assert not manager.is_disabled("org.test.dev"), "it starts when the folder is added again"
 
 
 def test_a_plugin_for_another_studio_version_is_listed_but_not_activated(

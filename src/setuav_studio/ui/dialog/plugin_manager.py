@@ -302,7 +302,14 @@ class PluginManagerDialog(QDialog):
     def _remove_development_folder(self) -> None:
         row = self._development_folders_table.currentRow()
         item = self._development_folders_table.item(row, 0) if row >= 0 else None
-        if item is not None and self._manager.remove_development_folder(item.text()):
+        if item is None:
+            return
+        try:
+            removed = self._manager.remove_development_folder(item.text())
+        except ValueError as exc:
+            MessageDialog.critical(self, "Remove Folder", str(exc))
+            return
+        if removed:
             self._discover_plugins()
 
     def _refresh_plugins(self) -> None:
