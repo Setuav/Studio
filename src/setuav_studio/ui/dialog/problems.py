@@ -66,8 +66,19 @@ class ProblemsDialog(QDialog):
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
 
         layout.addWidget(self.problem_table)
+        self.problem_table.cellClicked.connect(self._on_cell_clicked)
 
         self._populate_table()
+
+    def _on_cell_clicked(self, row: int, _column: int) -> None:
+        if self._api is None or not (0 <= row < len(self._problems)):
+            return
+        target = self._problems[row].target
+        if not target:
+            return
+        project = self._api.project
+        component = project.get_component(target) if project is not None else None
+        self._api.set_selection(component if component is not None else {"id": target})
 
     def _populate_table(self) -> None:
         self.problem_table.setRowCount(0)

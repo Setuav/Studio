@@ -53,6 +53,7 @@ logger = logging.getLogger(__name__)
 
 # The problems source for records whose component references are broken.
 _RECORD_PROBLEMS = "org.setuav.studio.records"
+_DERIVE_PROBLEMS = "org.setuav.studio.derive"
 
 _STATUS_LOG_LEVELS = {"warning": logging.WARNING, "error": logging.ERROR}
 
@@ -685,6 +686,7 @@ class StudioAPI:
             self._plugin_problems.pop(source_id, None)
         if self._problems_changed_handler is not None:
             self._problems_changed_handler()
+        self.publish(StudioEvents.PROBLEMS_CHANGED)
 
     def clear_problems(self, source_id: str) -> None:
         """Clear any problems previously reported by ``source_id``."""
@@ -1416,6 +1418,7 @@ class StudioAPI:
         report_errors: bool,
     ) -> list[str]:
         failures: list[str] = []
+        problems: list[Problem] = []
         for component in ordered:
             try:
                 self._apply_registered_anchor(component, by_id)
@@ -1423,12 +1426,37 @@ class StudioAPI:
                 if deriver is not None:
                     deriver(component, by_id)
             except ValueError as exc:
-                failures.append(f"{component.get('name') or component['id']}: {exc}")
+                cid = str(component.get("id") or "")
+                title = str(component.get("name") or cid)
+                failures.append(f"{title}: {exc}")
+                problems.append(
+                    Problem(
+                        id=f"derive.{cid}",
+                        title=title,
+                        message=str(exc),
+                        severity="error",
+                        source="Derive",
+                        target=cid or None,
+                    )
+                )
         for deriver_id, project_deriver in list(self._project_derivers.items()):
             try:
                 project_deriver(target_project)
             except ValueError as exc:
                 failures.append(f"{deriver_id}: {exc}")
+                problems.append(
+                    Problem(
+                        id=f"derive.{deriver_id}",
+                        title=deriver_id,
+                        message=str(exc),
+                        severity="error",
+                        source="Derive",
+                    )
+                )
+        if target_project is self._project and problems != self._plugin_problems.get(
+            _DERIVE_PROBLEMS, []
+        ):
+            self.set_problems(_DERIVE_PROBLEMS, problems)
         if failures and report_errors:
             self.show_status("Cannot update " + "; ".join(failures), "error", 8000)
         return failures
@@ -1718,6 +1746,7 @@ class StudioAPI:
                             message=f"{field.label} refers to {value!r}, which is no longer in the project",
                             severity="warning",
                             source="Records",
+                            target=str(record.get("id") or "") or None,
                         )
                     )
         if problems != self._plugin_problems.get(_RECORD_PROBLEMS, []):

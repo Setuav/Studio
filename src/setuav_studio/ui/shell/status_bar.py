@@ -419,6 +419,7 @@ class StatusBarManager:
                         message=diag["message"],
                         severity=severity,
                         source="Expression",
+                        target=diag.get("component_id") or None,
                     )
                 )
 

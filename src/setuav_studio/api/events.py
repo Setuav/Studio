@@ -12,6 +12,7 @@ class StudioEvents(StrEnum):
     PROJECT_CONTENT_CHANGED = "project.content_changed"
     PROJECT_MODIFIED = "project.modified"
     PLUGINS_CHANGED = "plugins.changed"
+    PROBLEMS_CHANGED = "problems.changed"
 
     # Selection
     SELECTION_CHANGED = "selection.changed"

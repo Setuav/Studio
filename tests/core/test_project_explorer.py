@@ -383,3 +383,188 @@ def test_delete_key_removes_selected_component_from_tree_and_viewport(tmp_path: 
     finally:
         explorer.deleteLater()
         viewport.deleteLater()
+
+
+def test_problem_markers_on_tree_nodes_parents_tooltips_and_click_selection(
+    tmp_path: Path,
+) -> None:
+    """Step 26: targeted problems mark components/plugin nodes, show tooltips, mark collapsed parents, and select on click."""
+    from setuav_studio.api import (
+        ComponentTreeNodeContribution,
+        Problem,
+        ProjectTreeNodeContribution,
+    )
+    from setuav_studio.project import create_project
+    from setuav_studio.ui.dialog.problems import ProblemsDialog
+    from setuav_studio.ui.panels.project_explorer.style import (
+        DESCENDANT_PROBLEM_ROLE,
+        PROBLEM_SEVERITY_ROLE,
+    )
+
+    app = get_qapp()
+    api = studio_api_with_ui()
+    project = create_project(tmp_path / "problems.suav")
+    project.data["components"] = [
+        {"id": "wing", "name": "Main Wing", "type": "org.setuav.core:lifting-surface"},
+        {
+            "id": "aileron",
+            "name": "Aileron",
+            "type": "org.setuav.core:control-surface",
+            "attach_to": "wing",
+        },
+    ]
+    api._host.set_project(project)
+    api.register_component_tree_provider(
+        "test.comp_nodes",
+        lambda c: (
+            (
+                ComponentTreeNodeContribution(
+                    id="node.spar",
+                    title="Spar",
+                    selection={"kind": "print3d_feature", "id": "wing-spar"},
+                    tooltip="Main spar",
+                ),
+            )
+            if c.get("id") == "wing"
+            else ()
+        ),
+    )
+    api.register_project_tree_provider(
+        "test.proj_nodes",
+        lambda _p: (
+            ProjectTreeNodeContribution(
+                id="node.settings",
+                title="Settings",
+                selection={"kind": "print3d_settings", "id": "print3d-settings"},
+            ),
+        ),
+    )
+    explorer = ProjectExplorer(api)
+    try:
+        api.set_problems(
+            "test.src",
+            [
+                Problem("p1", "Spar failed", "Spar too thick", severity="error", target="wing-spar"),
+                Problem(
+                    "p2",
+                    "Settings warn",
+                    "Check tolerance",
+                    severity="warning",
+                    target="print3d-settings",
+                ),
+            ],
+        )
+        app.processEvents()
+
+        spar_item = next(
+            item
+            for item, elem in explorer._element_map.items()
+            if isinstance(elem, dict) and elem.get("id") == "wing-spar"
+        )
+        settings_item = next(
+            item
+            for item, elem in explorer._element_map.items()
+            if isinstance(elem, dict) and elem.get("id") == "print3d-settings"
+        )
+        wing_item = explorer._item_map["wing"]
+
+        assert spar_item.data(0, PROBLEM_SEVERITY_ROLE) == "error"
+        assert "Spar too thick" in spar_item.toolTip(0)
+        assert "Main spar" in spar_item.toolTip(0)
+        assert settings_item.data(0, PROBLEM_SEVERITY_ROLE) == "warning"
+        assert "Check tolerance" in settings_item.toolTip(0)
+        assert wing_item.data(0, DESCENDANT_PROBLEM_ROLE) == "error"
+
+        # Clicking a problem with a target selects that item in the tree.
+        dialog = ProblemsDialog(api.plugin_problems(), api=api)
+        dialog._on_cell_clicked(0, 0)
+        app.processEvents()
+        assert api.current_selection == {"kind": "print3d_feature", "id": "wing-spar"}
+        assert explorer.currentItem() is spar_item
+        dialog.deleteLater()
+
+        # Clearing problems removes markers and restores base tooltip.
+        api.clear_problems("test.src")
+        app.processEvents()
+        assert spar_item.data(0, PROBLEM_SEVERITY_ROLE) is None
+        assert spar_item.toolTip(0) == "Main spar"
+        assert wing_item.data(0, DESCENDANT_PROBLEM_ROLE) is None
+    finally:
+        explorer.deleteLater()
+
+
+def test_deriver_and_expression_diagnostics_populate_problem_target(tmp_path: Path) -> None:
+    """Step 26: derive failures, broken record refs, and formula diagnostics set Problem.target."""
+    from setuav_studio.api import (
+        ComponentTypeContribution,
+        ParameterField,
+        RecordTypeContribution,
+    )
+    from setuav_studio.project import create_project
+    from setuav_studio.ui.shell.status_bar import StatusBarManager
+
+    api = studio_api_with_ui()
+
+    def _bad_derive(comp: dict[str, Any], _by_id: Any) -> None:
+        if comp.get("bad"):
+            raise ValueError("invalid span")
+
+    api.register_component_type(
+        ComponentTypeContribution("org.test:wing", "Wing", derive=_bad_derive)
+    )
+    api.register_record_type(
+        RecordTypeContribution(
+            id="org.test:link",
+            name="Link",
+            fields=(
+                ParameterField(
+                    key="partner",
+                    label="Partner",
+                    field_type=str,
+                    component_type="org.test:wing",
+                ),
+            ),
+            project_wide=True,
+        )
+    )
+    project = create_project(tmp_path / "targets.suav")
+    project.data["components"] = [
+        {"id": "w1", "name": "W1", "type": "org.test:wing", "bad": True}
+    ]
+    project.data["records"] = [
+        {"id": "lnk", "type": "org.test:link", "parameters": {"partner": "missing"}}
+    ]
+    project.expression_diagnostics = [
+        {
+            "component_id": "w1",
+            "path": "parameters.span",
+            "expression": "= -1",
+            "message": "Span is at least 1, not -1",
+            "severity": "warning",
+        }
+    ]
+    api._host.set_project(project)
+    api.derive_components(project, report_errors=False)
+
+    plugin_targets = {(p.source, p.target) for p in api.plugin_problems()}
+    assert ("Records", "lnk") in plugin_targets
+    assert ("Derive", "w1") in plugin_targets
+
+    # Verify StatusBarManager also attaches target to expression diagnostics.
+    bar = StatusBarManager.__new__(StatusBarManager)
+    bar._api = api
+    bar._checker = type("_C", (), {"check_all": lambda self, *_a, **_k: []})()
+    bar._problems = []
+    bar._update_problems_badge = lambda: None  # type: ignore[method-assign]
+    project.expression_diagnostics = [
+        {
+            "component_id": "w1",
+            "path": "parameters.span",
+            "expression": "= -1",
+            "message": "Span is at least 1, not -1",
+            "severity": "warning",
+        }
+    ]
+    problems = bar.evaluate_problems(project)
+    expr_probs = [p for p in problems if p.source == "Expression"]
+    assert expr_probs and expr_probs[0].target == "w1"
