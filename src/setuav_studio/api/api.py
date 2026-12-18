@@ -98,9 +98,14 @@ class StudioAPI:
         self._attachment_anchors: dict[str, AttachmentAnchorContribution] = {}
         self._project_tree_providers: dict[str, ProjectTreeProvider] = {}
         self._project_requirement_checker: Callable[[dict[str, Any]], list[str]] | None = None
+        self._project_plugin_recorder: Callable[[dict[str, Any]], list[dict[str, str]]] | None = (
+            None
+        )
         # The plugin whose activate() is running, and what to undo when each plugin goes.
         self._registering_for: str | None = None
         self._releases: dict[str, list[Callable[[], None]]] = {}
+        # The plugin that registered each component type and solver, for project requirements.
+        self._owners: dict[tuple[str, str], str] = {}
         self._event_subscribers: dict[str, list[Callable[[Any], None]]] = {}
         from setuav_studio.task.manager import TaskManager
 
@@ -225,6 +230,17 @@ class StudioAPI:
         if self._registering_for is not None:
             self._releases.setdefault(self._registering_for, []).append(release)
         return release
+
+    def _own(self, kind: str, key: str) -> None:
+        """Note the plugin activating now as the one that registered ``key``."""
+        if self._registering_for is None:
+            self._owners.pop((kind, key), None)
+        else:
+            self._owners[(kind, key)] = self._registering_for
+
+    def _owner(self, kind: str, key: str) -> str | None:
+        """The plugin that registered the ``kind`` named ``key``; None for Studio's own."""
+        return self._owners.get((kind, key))
 
     def _track_entry(
         self,
@@ -660,6 +676,7 @@ class StudioAPI:
         self._solver_runner.register_solver(solver_id, solver_cls)
         if icon is not None:
             self._solver_icons[solver_id] = icon
+        self._own("solver", solver_id)
         self._tracked(
             lambda: (
                 self.unregister_solver(solver_id)
@@ -672,6 +689,7 @@ class StudioAPI:
         """Unregister a solver class by solver ID."""
         self._solver_runner.unregister_solver(solver_id)
         self._solver_icons.pop(solver_id, None)
+        self._owners.pop(("solver", solver_id), None)
 
     def get_solver_class(self, solver_id: str) -> type[AbstractSolver] | None:
         """Return the registered solver class for ``solver_id``, or ``None``."""
@@ -948,6 +966,7 @@ class StudioAPI:
         self._component_types[contribution.id] = contribution
         if contribution.model is not None:
             self._component_models[contribution.id] = contribution.model
+        self._own("component_type", contribution.id)
         self._track_entry(
             self._component_types, contribution.id, contribution, self.unregister_component_type
         )
@@ -955,6 +974,7 @@ class StudioAPI:
     def unregister_component_type(self, type_id: str) -> None:
         """Unregister a component type descriptor and the model it registered."""
         contrib = self._component_types.pop(type_id, None)
+        self._owners.pop(("component_type", type_id), None)
         if (
             contrib is not None
             and contrib.model is not None

@@ -35,6 +35,13 @@ Installed plugins live in the `plugins` folder of Studio's data folder,
 apart from Studio's own packages. After Studio itself is updated, **Issues**
 asks you to update them once.
 
+## Projects that need plugins
+
+A saved project lists the plugins it uses. Opening a project that needs a
+plugin you have not installed offers to install it; **Install** opens the
+Plugin Manager and installs it there. Without it the project still opens and
+keeps the plugin's data, and the status bar names the missing plugin.
+
 ## Development folders
 
 **Development Folders** lists plugin projects Studio loads from their source,

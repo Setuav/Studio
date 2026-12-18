@@ -536,3 +536,95 @@ def test_a_registration_another_plugin_replaced_is_left_alone() -> None:
     manager.deactivate("org.test.registering")
 
     assert api.ui._kind_editors["org.test.kind"] is replacement
+
+
+class _ContributingPlugin:
+    """Registers a component type and a solver, as an installed plugin would."""
+
+    def __init__(self, plugin_id: str) -> None:
+        self.id = plugin_id
+
+    def activate(self, api: StudioAPI) -> None:
+        from setuav_studio.api import ComponentTypeContribution
+
+        api.register_component_type(ComponentTypeContribution(id=f"{self.id}:part", name="Part"))
+        api.register_solver(f"{self.id}.solver", object)
+
+
+def _installed(*plugins: Any) -> list[Any]:
+    from setuav_studio.plugin import PluginInfo, PluginSource
+    from setuav_studio.plugin.sources import Candidate
+
+    return [
+        Candidate(p.id, p, PluginInfo(PluginSource.INSTALLED, f"{p.id}-pkg", "1.4.0"))
+        for p in plugins
+    ]
+
+
+def test_a_project_records_the_installed_plugins_it_uses() -> None:
+    from setuav_studio.plugin import PluginInfo, PluginSource
+    from setuav_studio.plugin.sources import Candidate
+
+    manager = PluginManager(StudioAPI())
+    built_in = _ContributingPlugin("org.test.built-in")
+    manager._activate_candidates(
+        [
+            *_installed(
+                _ContributingPlugin("org.test.typed"),
+                _ContributingPlugin("org.test.solving"),
+                DummyMockPlugin("org.test.storing"),
+                DummyMockPlugin("org.test.unused"),
+            ),
+            Candidate(built_in.id, built_in, PluginInfo(PluginSource.BUILT_IN, "setuav-studio")),
+        ],
+        [],
+    )
+    data: dict[str, Any] = {
+        "plugins": [
+            {"id": "org.test.unused", "version": ">=1.0"},
+            {"id": "org.test.elsewhere", "version": ">=2.0", "package": "elsewhere"},
+        ],
+        "components": [
+            {"id": "p", "type": "org.test.typed:part"},
+            {"id": "b", "type": "org.test.built-in:part"},
+        ],
+        "solver_configs": {"c": {"solver_id": "org.test.solving.solver"}},
+        "extensions": {"org.test.storing": {"settings": 1}, "org.test.unused": {}},
+    }
+
+    plugins = manager.project_plugins(data)
+
+    assert plugins == [
+        {"id": f"org.test.{name}", "version": ">=1.4.0", "package": f"org.test.{name}-pkg"}
+        for name in ("solving", "storing", "typed")
+    ] + [{"id": "org.test.elsewhere", "version": ">=2.0", "package": "elsewhere"}]
+    data["plugins"] = plugins
+    assert manager.check_project_requirements(data) == ["Missing plugin: org.test.elsewhere"]
+    assert manager.missing_project_plugins(data) == [plugins[-1]]
+
+
+def test_saving_a_project_writes_the_plugins_it_needs(tmp_path: Path) -> None:
+    from setuav_studio.project import create_project, open_project, save_project
+
+    api = StudioAPI()
+    manager = PluginManager(api)
+    manager._activate_candidates(_installed(_ContributingPlugin("org.test.typed")), [])
+    project = create_project(tmp_path / "plane.suav")
+    project.data["components"].append({"id": "p", "type": "org.test.typed:part", "name": "P"})
+
+    save_project(project, api=api)
+
+    assert open_project(project.path).data["plugins"] == [
+        {"id": "org.test.typed", "version": ">=1.4.0", "package": "org.test.typed-pkg"}
+    ]
+
+
+def test_a_project_needing_a_newer_plugin_reports_it() -> None:
+    manager = PluginManager(StudioAPI())
+    manager._activate_candidates(_installed(DummyMockPlugin("org.test.old")), [])
+
+    issues = manager.check_project_requirements(
+        {"plugins": [{"id": "org.test.old", "version": ">=2.0", "package": "old"}]}
+    )
+
+    assert issues == ["Incompatible plugin: org.test.old 1.4.0 (requires >=2.0)"]

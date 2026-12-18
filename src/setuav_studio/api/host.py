@@ -113,5 +113,17 @@ class _StudioHost:
         checker = self._api._project_requirement_checker
         return [] if checker is None else checker(data)
 
+    def bind_project_plugin_recorder(
+        self,
+        recorder: Callable[[dict[str, Any]], list[dict[str, str]]],
+    ) -> None:
+        self._api._project_plugin_recorder = recorder
+
+    def record_project_plugins(self, data: dict[str, Any]) -> None:
+        """Write the plugins the project needs to its ``plugins`` list."""
+        recorder = self._api._project_plugin_recorder
+        if recorder is not None:
+            data["plugins"] = recorder(data)
+
 
 __all__ = ["_StudioHost"]

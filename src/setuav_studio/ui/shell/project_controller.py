@@ -157,7 +157,33 @@ class ProjectController:
             self._api.show_status("New project ready", "info", 4000)
         elif not project.read_only:
             self._api.show_status(f"Project opened: {project.name}", "info", 4000)
+        self._offer_missing_plugins(project)
         return True
+
+    def _offer_missing_plugins(self, project: ProjectDocument) -> None:
+        """Offer to install the plugins ``project`` needs that Studio has not found."""
+        actions = self._window.action_manager
+        manager = actions.plugin_manager
+        if manager is None:
+            return
+        packages = list(
+            dict.fromkeys(
+                entry["package"] for entry in manager.missing_project_plugins(project.data)
+            )
+        )
+        if not packages:
+            return
+        install = MessageDialog.StandardButton.Yes
+        answer = MessageDialog.question(
+            self._window,
+            "Install Plugins",
+            f"{project.name} uses plugins that are not installed: {', '.join(packages)}."
+            " Install them?",
+            default_button=install,
+            button_labels={install: "Install"},
+        )
+        if answer == install:
+            actions.install_plugins(*packages)
 
     def save_project(self) -> bool:
         if self.project is None:

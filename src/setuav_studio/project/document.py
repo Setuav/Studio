@@ -340,6 +340,8 @@ def save_project(
     from setuav_studio.project.evaluator import recompute_project_expressions
 
     recompute_project_expressions(project, api=api)
+    if api is not None:
+        api._host.record_project_plugins(project.data)
 
     # The file records its layout version and the Studio that wrote it.
     project.data["format_version"] = _format_text(PROJECT_FORMAT_VERSION)

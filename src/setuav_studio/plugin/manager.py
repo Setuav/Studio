@@ -56,6 +56,7 @@ class PluginManager:
         self._plugin_providers: dict[str, dict[str, str]] = {}
         self._discovering: bool = False
         api._host.bind_project_requirement_checker(self.check_project_requirements)
+        api._host.bind_project_plugin_recorder(self.project_plugins)
 
     @property
     def load_issues(self) -> tuple[PluginLoadIssue, ...]:
@@ -239,14 +240,91 @@ class PluginManager:
             requested = requirement.get("version")
             if not isinstance(plugin_id, str) or plugin_id == "org.setuav.core":
                 continue
-            installed = self._providers.get(plugin_id)
+            installed = self._providers.get(plugin_id) or self._active_version(plugin_id)
             if installed is None:
                 issues.append(f"Missing plugin: {plugin_id}")
-            elif isinstance(requested, str) and not _version_satisfies(installed, requested):
+            elif (
+                installed
+                and isinstance(requested, str)
+                and not _version_satisfies(installed, requested)
+            ):
                 issues.append(
                     f"Incompatible plugin: {plugin_id} {installed} (requires {requested})"
                 )
         return issues
+
+    def project_plugins(self, data: dict[str, Any]) -> list[dict[str, str]]:
+        """The plugins project ``data`` needs, as its ``plugins`` list records them.
+
+        A plugin is needed when the project has a component of a type it
+        registered, an analysis of a solver it registered, or data under its id
+        in the project's or a component's ``extensions``. Studio's built-in
+        plugins are not listed, and entries of plugins that are not active are
+        kept, since Studio cannot tell whether the project still uses them.
+        """
+        used = self._plugins_used_by(data)
+        entries: list[dict[str, str]] = []
+        for plugin_id in sorted(used):
+            info = self._info.get(plugin_id)
+            if info is None or info.source is PluginSource.BUILT_IN:
+                continue
+            entry = {"id": plugin_id}
+            if info.version:
+                entry["version"] = f">={info.version}"
+            if info.distribution:
+                entry["package"] = info.distribution
+            entries.append(entry)
+        previous = data.get("plugins")
+        for entry in previous if isinstance(previous, list) else ():
+            if isinstance(entry, dict) and entry.get("id") not in self._plugins:
+                entries.append(entry)
+        return entries
+
+    def missing_project_plugins(self, data: dict[str, Any]) -> list[dict[str, str]]:
+        """The entries of ``data``'s ``plugins`` list that name a package to install
+        for a plugin Studio has not found at all."""
+        requirements = data.get("plugins")
+        return [
+            entry
+            for entry in (requirements if isinstance(requirements, list) else ())
+            if isinstance(entry, dict)
+            and isinstance(entry.get("package"), str)
+            and entry.get("id") not in self._providers
+            and entry.get("id") not in self._info
+        ]
+
+    def _active_version(self, plugin_id: str) -> str | None:
+        """An active plugin's version, "" when it is unknown; None when it is not active."""
+        if plugin_id not in self._plugins:
+            return None
+        info = self._info.get(plugin_id)
+        return info.version if info is not None and info.version else ""
+
+    def _plugins_used_by(self, data: dict[str, Any]) -> set[str]:
+        """The active plugins whose types, solvers or extension data ``data`` holds."""
+        used: set[str] = set()
+
+        def add_extensions(holder: Any) -> None:
+            extensions = holder.get("extensions") if isinstance(holder, dict) else None
+            if isinstance(extensions, dict):
+                used.update(
+                    key for key, value in extensions.items() if value and key in self._plugins
+                )
+
+        add_extensions(data)
+        for component in data.get("components") or ():
+            if isinstance(component, dict):
+                owner = self._api._owner("component_type", str(component.get("type")))
+                if owner is not None:
+                    used.add(owner)
+                add_extensions(component)
+        configs = data.get("solver_configs")
+        for config in configs.values() if isinstance(configs, dict) else ():
+            if isinstance(config, dict):
+                owner = self._api._owner("solver", str(config.get("solver_id")))
+                if owner is not None:
+                    used.add(owner)
+        return used & self._plugins.keys()
 
     @staticmethod
     def _built_in_candidates(issues: list[PluginLoadIssue]) -> list[Candidate]:

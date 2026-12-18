@@ -1,6 +1,7 @@
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import InvalidVersion, Version
 
 from .plugin import StudioPlugin
@@ -130,6 +131,11 @@ def _version_satisfies(installed: str, requirement: str) -> bool:
         return False
     if requirement in {"", "*"}:
         return True
+    if requirement[0] in "<>=!~":
+        try:
+            return SpecifierSet(requirement).contains(installed_version, prereleases=True)
+        except InvalidSpecifier:
+            return False
     if requirement.startswith("^"):
         minimum = _parse_version(requirement[1:])
         if minimum is None or installed_version < minimum:

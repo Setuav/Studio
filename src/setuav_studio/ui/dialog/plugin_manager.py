@@ -147,16 +147,17 @@ class PluginManagerDialog(QDialog):
         """Refresh the displayed state without reactivating plugins."""
         self._refresh_plugins()
 
-    def install(self, requirement: str) -> None:
-        """Install ``requirement`` in the background, then activate what it brings."""
+    def install(self, *requirements: str) -> None:
+        """Install ``requirements`` in the background, then activate what they bring."""
+        environment = self._manager.environment
 
-        def finished(name: Any) -> None:
+        def finished(names: Any) -> None:
             self._manager.discover()
-            self._finish(f"Installed {name}.")
+            self._finish(f"Installed {', '.join(names)}.")
 
         self._run(
-            f"Installing {requirement}…",
-            lambda: self._manager.environment.install(requirement),
+            f"Installing {', '.join(requirements)}…",
+            lambda: [environment.install(requirement) for requirement in requirements],
             finished,
         )
 

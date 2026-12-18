@@ -316,11 +316,17 @@ class ActionManager:
         self.plugin_manager_action.setEnabled(True)
 
     def open_plugin_manager(self) -> None:
+        self.install_plugins()
+
+    def install_plugins(self, *requirements: str) -> None:
+        """Show the Plugin Manager, installing ``requirements`` in it if any are given."""
         if self.plugin_manager is None:
             return
         if self._plugin_manager_dialog is None:
             self._plugin_manager_dialog = PluginManagerDialog(self.plugin_manager, self._window)
         self._plugin_manager_dialog.refresh()
+        if requirements:
+            self._plugin_manager_dialog.install(*requirements)
         self._plugin_manager_dialog.exec()
 
     def register_action(self, contribution: ActionContribution) -> None:

@@ -85,11 +85,20 @@ toolbar callback.
 
 ### Project requirements
 
-A plugin that stores data in projects can declare
-`provides = {"com.acme.uav-tools": "1.2.0"}`. A project lists the plugins it
-needs under `plugins` as `{"id": ..., "version": ...}`; a missing or
-incompatible plugin is reported as a project issue, and the project still
-opens.
+When a project is saved, Studio lists the plugins it needs under `plugins`,
+as `{"id": ..., "version": ">=1.2.0", "package": "acme-uav-tools"}`. A plugin
+is needed when the project has a component of a type it registered, an
+analysis of a solver it registered, or data under its `id` in the project's or
+a component's `extensions`; keep a plugin's project data there, under its
+`id`. Built-in plugins are not listed.
+
+A missing or older plugin is reported as a project issue, and the project
+still opens. When the plugin is not installed at all, Studio offers to install
+its package.
+
+A plugin can also declare `provides = {"com.acme.uav-tools": "1.2.0"}`; the
+key is a capability another plugin can list in `requires`, or a project in
+`plugins`.
 
 ### Failure scenarios
 

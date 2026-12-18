@@ -24,6 +24,37 @@ class MainTests(unittest.TestCase):
         window.action_manager.bind_plugin_manager(PluginManager(api))
         self.assertTrue(window.action_manager.plugin_manager_action.isEnabled())
 
+    def test_opening_a_project_offers_its_missing_plugins(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from setuav_studio.project import create_project
+        from setuav_studio.ui.dialog.message import MessageDialog
+
+        api = StudioAPI()
+        window = MainWindow(api)
+        self.addCleanup(window.deleteLater)
+        actions = window.action_manager
+        actions.bind_plugin_manager(PluginManager(api))
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        project = create_project(Path(folder.name) / "plane.suav")
+        project.data["plugins"] = [
+            {"id": "com.acme.tools", "version": ">=1.0", "package": "acme-tools"}
+        ]
+
+        with (
+            patch.object(
+                MessageDialog, "question", return_value=MessageDialog.StandardButton.Yes
+            ) as question,
+            patch.object(actions, "install_plugins") as install,
+        ):
+            self.assertTrue(window.project_controller.activate_project(project))
+
+        self.assertIn("acme-tools", question.call_args.args[2])
+        install.assert_called_once_with("acme-tools")
+
     def test_accepts_optional_project_path(self) -> None:
         arguments = _parse_arguments(["example/project.json"])
 
