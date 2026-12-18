@@ -1,0 +1,43 @@
+name: Publish debug plugin
+
+# Publishes devtools/debug-plugin to PyPI as setuav-debug-plugin, so a Studio
+# build can install it by name from the Plugin Manager. Push a tag
+# debug-plugin-v<version> whose version matches its pyproject.toml.
+#
+# PyPI trusts this workflow, with no token: the project has a trusted
+# publisher for this repository, this workflow file and the "pypi" environment.
+
+on:
+  push:
+    tags: ["debug-plugin-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/setuav-debug-plugin/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+      - name: Verify tag matches the plugin version
+        shell: bash
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("devtools/debug-plugin/pyproject.toml", "rb"))["project"]["version"])')"
+          if [[ "${GITHUB_REF_NAME}" != "debug-plugin-v${version}" ]]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match the plugin version ${version}." >&2
+            exit 1
+          fi
+      - name: Build
+        run: uv build --out-dir dist devtools/debug-plugin
+      - name: Publish to PyPI
+        run: uv publish --trusted-publishing always dist/*
