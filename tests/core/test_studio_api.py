@@ -61,6 +61,23 @@ def test_public_api_exports_essential_contracts() -> None:
         assert hasattr(ui_api, symbol), f"setuav_studio.ui.api missing export: {symbol}"
 
 
+def test_the_user_interface_is_optional_and_attaches_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    studio_api = StudioAPI()
+    assert not studio_api.has_ui
+    with pytest.raises(RuntimeError, match="without a user interface"):
+        _ = studio_api.ui
+    with caplog.at_level("WARNING"):
+        studio_api.show_status("Low battery", "warning")
+    assert "Low battery" in caplog.text
+
+    ui = StudioUI(studio_api)
+    assert studio_api.has_ui and studio_api.ui is ui
+    with pytest.raises(RuntimeError, match="already has a user interface"):
+        StudioUI(studio_api)
+
+
 def test_host_services_are_not_exposed_on_public_api() -> None:
     studio_api = StudioAPI()
     internal_host_names = [
