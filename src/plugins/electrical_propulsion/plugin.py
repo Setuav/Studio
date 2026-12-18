@@ -5,19 +5,10 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from plugins.electrical_propulsion.catalog_dialog import ComponentCatalogDialog
 from plugins.electrical_propulsion.creation import (
     PropulsionCreationController,
-)
-from plugins.electrical_propulsion.editors import BatteryEditor, PropulsorEditor
-from plugins.electrical_propulsion.editors.propulsor import (
-    MOTOR_SELECTION_KIND,
-    PROPELLER_SELECTION_KIND,
-    PropulsorMotorEditor,
-    PropulsorPropellerEditor,
-    propulsor_part_nodes,
 )
 from plugins.electrical_propulsion.models import BatteryModel, PropulsorModel
 from plugins.electrical_propulsion.models.battery import (
@@ -26,18 +17,20 @@ from plugins.electrical_propulsion.models.battery import (
     battery_pack,
 )
 from plugins.electrical_propulsion.models.propulsor import (
+    MOTOR_SELECTION_KIND,
     MOTOR_TYPE_NONE,
     MOTOR_TYPE_OPEN_BELL,
+    PROPELLER_SELECTION_KIND,
     PROPULSION_MODE_PULLER,
     PROPULSION_MODE_PUSHER,
     PROPULSOR_TYPE,
     motor_type,
     orientation_for_thrust,
     propulsor_mass,
+    propulsor_part_nodes,
     resolve_propulsor_symmetry,
 )
 from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
-from plugins.electrical_propulsion.scene_controller import PropulsionSceneController
 from plugins.electrical_propulsion.shapes import propulsor_mounting_offset
 from plugins.geometry.engine.boom_geometry import boom_parameters
 from setuav_studio.api import (
@@ -49,9 +42,11 @@ from setuav_studio.api import (
     ToolContribution,
 )
 from setuav_studio.model.expression import set_expression
-from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
 from setuav_studio.utilities.envelope import resolve_envelope_definition
 from setuav_studio.utilities.transform import euler_to_matrix, rotate_vector
+
+if TYPE_CHECKING:
+    from plugins.electrical_propulsion.ui.scene_controller import PropulsionSceneController
 
 _ANALYSIS_TOOLBAR_PREFIX = "propulsion.add-"
 _ANALYSIS_KEYS = ("throttle-sweep", "airspeed-sweep", "operating-point")
@@ -165,8 +160,16 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             OperatingPointSolver,
             ThrottleSweepSolver,
         )
+        from plugins.electrical_propulsion.ui.catalog_dialog import ComponentCatalogDialog
+        from plugins.electrical_propulsion.ui.editors import BatteryEditor, PropulsorEditor
+        from plugins.electrical_propulsion.ui.editors.propulsor import (
+            PropulsorMotorEditor,
+            PropulsorPropellerEditor,
+        )
+        from plugins.electrical_propulsion.ui.scene_controller import PropulsionSceneController
         from setuav_studio.api import ToolbarContribution
         from setuav_studio.solver.launch import analysis_available
+        from setuav_studio.ui.style.icons import register_plugin_icons
 
         register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
         self._creation_controller = PropulsionCreationController(api)
@@ -263,6 +266,8 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         api.unregister_solver(SOLVER_ID_OPERATING_POINT)
 
     def _deactivate_ui(self, api: StudioAPI) -> None:
+        from setuav_studio.ui.style.icons import unregister_plugin_icons
+
         if self._scene_controller is not None:
             self._scene_controller.dispose()
             self._scene_controller = None

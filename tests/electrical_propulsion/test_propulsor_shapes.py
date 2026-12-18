@@ -7,11 +7,6 @@ from typing import Any
 
 import pytest
 
-from plugins.electrical_propulsion.editors.propulsor import (
-    PropulsorEditor,
-    PropulsorMotorEditor,
-    PropulsorPropellerEditor,
-)
 from plugins.electrical_propulsion.models.propulsor import (
     MIRROR_ROTATION_COUNTER,
     MIRROR_ROTATION_SAME,
@@ -26,10 +21,6 @@ from plugins.electrical_propulsion.models.propulsor import (
     orientation_for_thrust,
 )
 from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
-from plugins.electrical_propulsion.scene_controller import (
-    _THRUST_ARROW_COLOR,
-    _propulsor_primitives,
-)
 from plugins.electrical_propulsion.shapes import (
     _STEEL,
     DEFAULT_PROPELLER_COLOR,
@@ -37,6 +28,15 @@ from plugins.electrical_propulsion.shapes import (
     default_motor_colors,
     propulsor_mounting_offset,
     propulsor_shapes,
+)
+from plugins.electrical_propulsion.ui.editors.propulsor import (
+    PropulsorEditor,
+    PropulsorMotorEditor,
+    PropulsorPropellerEditor,
+)
+from plugins.electrical_propulsion.ui.scene_controller import (
+    _THRUST_ARROW_COLOR,
+    _propulsor_primitives,
 )
 from plugins.geometry import AirframeDesignPlugin
 from plugins.geometry.engine.boom_geometry import new_boom_geometry

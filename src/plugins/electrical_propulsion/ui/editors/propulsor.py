@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from plugins.electrical_propulsion.catalog_dialog import ComponentCatalogDialog
 from plugins.electrical_propulsion.models.propulsor import (
     MIRROR_ROTATION_OPTIONS,
     PROPULSION_MODE_OPTIONS,
@@ -40,6 +39,7 @@ from plugins.electrical_propulsion.models.propulsor import (
     thrust_direction,
 )
 from plugins.electrical_propulsion.shapes import DEFAULT_PROPELLER_COLOR, default_motor_colors
+from plugins.electrical_propulsion.ui.catalog_dialog import ComponentCatalogDialog
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.model.appearance import is_hex_color
 from setuav_studio.model.expression import set_expression
@@ -52,9 +52,6 @@ from setuav_studio.ui.widget.button import (
 from setuav_studio.ui.widget.color_popup import pick_color
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import PropertyTableMixin
-
-MOTOR_SELECTION_KIND = "propulsor-motor"
-PROPELLER_SELECTION_KIND = "propulsor-propeller"
 
 _FIELDS = {field.key: field for field in PropulsorModel.get_scalar_fields()}
 _NOT_SELECTED = "Not selected: pick one from the catalog"
@@ -657,33 +654,8 @@ class PropulsorPropellerEditor(_PropulsorPage):
         )
 
 
-def propulsor_part_nodes(component: dict[str, Any]) -> tuple[dict[str, str], ...]:
-    """Selections of a propulsor's motor and propeller nodes in the project tree.
-
-    The nodes are named after their part; the picked catalog model shows in the editor.
-    """
-    component_id = str(component["id"])
-    return (
-        {
-            "kind": MOTOR_SELECTION_KIND,
-            "id": f"{component_id}:motor",
-            "component_id": component_id,
-            "name": "Motor",
-        },
-        {
-            "kind": PROPELLER_SELECTION_KIND,
-            "id": f"{component_id}:propeller",
-            "component_id": component_id,
-            "name": "Propeller",
-        },
-    )
-
-
 __all__ = [
-    "MOTOR_SELECTION_KIND",
-    "PROPELLER_SELECTION_KIND",
     "PropulsorEditor",
     "PropulsorMotorEditor",
     "PropulsorPropellerEditor",
-    "propulsor_part_nodes",
 ]

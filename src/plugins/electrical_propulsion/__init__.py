@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from . import editors, models
+from . import models
 from .plugin import ElectricalPropulsionPlugin
 
 PLUGIN = ElectricalPropulsionPlugin()
@@ -10,6 +10,5 @@ PLUGIN = ElectricalPropulsionPlugin()
 __all__ = [
     "PLUGIN",
     "ElectricalPropulsionPlugin",
-    "editors",
     "models",
 ]

@@ -12,12 +12,12 @@ from unittest.mock import patch
 
 from PySide6.QtWidgets import QDialog
 
-from plugins.electrical_propulsion.editors import BatteryEditor, PropulsorEditor
-from plugins.electrical_propulsion.editors.propulsor import (
+from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE, propulsor_mass
+from plugins.electrical_propulsion.ui.editors import BatteryEditor, PropulsorEditor
+from plugins.electrical_propulsion.ui.editors.propulsor import (
     PropulsorMotorEditor,
     PropulsorPropellerEditor,
 )
-from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE, propulsor_mass
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument, open_project
@@ -222,7 +222,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         )
         _CatalogSelection.selected_propeller = get_propeller_database().get("APC_13x6.5E")
         with patch(
-            "plugins.electrical_propulsion.editors.propulsor.ComponentCatalogDialog",
+            "plugins.electrical_propulsion.ui.editors.propulsor.ComponentCatalogDialog",
             _CatalogSelection,
         ):
             motor_page._open_catalog()
@@ -553,12 +553,12 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(rate_map.capacity_ah, 6.0)
 
     def test_catalog_database_and_dialog(self) -> None:
-        from plugins.electrical_propulsion.catalog_dialog import (
-            ComponentCatalogDialog,
-        )
         from plugins.electrical_propulsion.database import (
             get_motor_database,
             get_propeller_database,
+        )
+        from plugins.electrical_propulsion.ui.catalog_dialog import (
+            ComponentCatalogDialog,
         )
 
         mot_db = get_motor_database()
@@ -1076,7 +1076,7 @@ class TestElectricalPropulsion(unittest.TestCase):
             build_powertrain,
             find_powertrain_members,
         )
-        from plugins.electrical_propulsion.scene_controller import (
+        from plugins.electrical_propulsion.ui.scene_controller import (
             PROPULSION_LAYER,
             PropulsionSceneController,
         )
@@ -1200,8 +1200,8 @@ class TestElectricalPropulsion(unittest.TestCase):
     def test_propulsor_motor_editor_follows_live_component_after_project_list_replacement(
         self,
     ) -> None:
-        from plugins.electrical_propulsion.editors.propulsor import PropulsorMotorEditor
         from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE
+        from plugins.electrical_propulsion.ui.editors.propulsor import PropulsorMotorEditor
 
         api = StudioAPI()
         doc = open_project(TEST_PROJECT_PATH)
