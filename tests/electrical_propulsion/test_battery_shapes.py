@@ -17,6 +17,7 @@ from plugins.electrical_propulsion.models.battery import (
     battery_geometry,
 )
 from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin, _derive_battery_mass
+from plugins.electrical_propulsion.scene_objects import _battery_primitives
 from plugins.electrical_propulsion.shapes import (
     _LIION_CELL,
     _LIPO_WRAP,
@@ -24,11 +25,11 @@ from plugins.electrical_propulsion.shapes import (
     battery_shapes,
 )
 from plugins.electrical_propulsion.ui.editors.battery import BatteryEditor
-from plugins.electrical_propulsion.ui.scene_controller import _battery_primitives
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.appearance import hex_to_rgb
 from setuav_studio.project import open_project
 from setuav_studio.scene import LoftPrimitive, TrianglesPrimitive
+from setuav_studio.testing import activate
 from tests._common import TEST_PROJECT_PATH, get_qapp
 
 Point = tuple[float, float, float]
@@ -148,7 +149,7 @@ def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> N
     get_qapp()
     api = StudioAPI()
     plugin = ElectricalPropulsionPlugin()
-    plugin.activate(api)
+    manager = activate(plugin, api)
     try:
         project = open_project(TEST_PROJECT_PATH)
         api._host.set_project(project)
@@ -224,4 +225,4 @@ def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> N
         finally:
             editor.deleteLater()
     finally:
-        plugin.deactivate(api)
+        manager.deactivate(plugin.id)

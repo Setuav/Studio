@@ -21,6 +21,7 @@ from plugins.electrical_propulsion.ui.editors.propulsor import (
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument, open_project
+from setuav_studio.testing import activate
 from setuav_studio.units import get_unit_manager
 from tests._common import TEST_PROJECT_PATH, get_qapp, studio_api_with_ui
 
@@ -355,8 +356,8 @@ class TestElectricalPropulsion(unittest.TestCase):
 
         api = StudioAPI()
         plugin = ElectricalPropulsionPlugin()
-        plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
 
         for type_id in (PROPULSOR_TYPE, BATTERY_TYPE):
             component_type = api.get_component_type(type_id)
@@ -370,8 +371,8 @@ class TestElectricalPropulsion(unittest.TestCase):
         api = studio_api_with_ui()
         api._host.set_project(open_project(TEST_PROJECT_PATH))
         plugin = ElectricalPropulsionPlugin()
-        plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
         explorer = self._page(ProjectExplorer(api))
         explorer.set_project(api.project)
 
@@ -618,8 +619,8 @@ class TestElectricalPropulsion(unittest.TestCase):
 
         api, buttons, statuses = self._api_with_toolbar()
         plugin = ElectricalPropulsionPlugin()
-        plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
 
         self._press(buttons, "Add Airspeed Sweep Analysis")
         self.assertEqual(api.get_solver_configs(), {})
@@ -648,8 +649,8 @@ class TestElectricalPropulsion(unittest.TestCase):
 
         api, buttons, _statuses = self._api_with_toolbar()
         plugin = ElectricalPropulsionPlugin()
-        plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
         api._host.set_project(open_project(TEST_PROJECT_PATH))
         self._press(buttons, "Add Airspeed Sweep Analysis")
 
@@ -1062,8 +1063,8 @@ class TestElectricalPropulsion(unittest.TestCase):
 
         api, buttons, _statuses = self._api_with_toolbar()
         plugin = ElectricalPropulsionPlugin()
-        plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
         titles = (
             "Add Throttle Sweep Analysis",
             "Add Airspeed Sweep Analysis",
@@ -1099,9 +1100,9 @@ class TestElectricalPropulsion(unittest.TestCase):
             build_powertrain,
             find_powertrain_members,
         )
-        from plugins.electrical_propulsion.ui.scene_controller import (
+        from plugins.electrical_propulsion.scene_objects import (
             PROPULSION_LAYER,
-            PropulsionSceneController,
+            propulsion_scene_objects,
         )
         from plugins.geometry import AirframeDesignPlugin
         from plugins.geometry.engine.anchor import new_pod_station_anchor
@@ -1110,46 +1111,14 @@ class TestElectricalPropulsion(unittest.TestCase):
             resolve_component_intrinsic_mass_properties,
         )
 
-        class _FakeViewport:
-            def __init__(self) -> None:
-                self.layers: set[str] = set()
-                self.objects: dict[str, Any] = {}
-
-            def has_layer(self, layer: str) -> bool:
-                return layer in self.layers
-
-            def add_layer(self, layer: str, name: str = "", visible: bool = True) -> None:
-                self.layers.add(layer)
-
-            def remove_layer(self, layer: str) -> None:
-                self.layers.discard(layer)
-                self.clear(layer=layer)
-
-            def add_object(self, obj: Any) -> None:
-                self.objects[obj.object_id] = obj
-
-            def remove(self, object_id: str) -> None:
-                self.objects.pop(object_id, None)
-
-            def clear(self, layer: str | None = None) -> None:
-                if layer is None:
-                    self.objects.clear()
-                else:
-                    for key in [k for k, o in self.objects.items() if o.layer == layer]:
-                        del self.objects[key]
-
-            def object_ids(self, layer: str | None = None) -> list[str]:
-                return [k for k, o in self.objects.items() if layer is None or o.layer == layer]
-
         api = studio_api_with_ui()
-        viewport = _FakeViewport()
-        api.ui._host.bind_viewport(viewport)  # type: ignore[arg-type]
         airframe = AirframeDesignPlugin()
         prop_plugin = ElectricalPropulsionPlugin()
-        airframe.activate(api)
-        prop_plugin.activate(api)
-        self.addCleanup(prop_plugin.deactivate, api)
-        self.addCleanup(airframe.deactivate, api)
+        manager = PluginManager(api)
+        manager.activate(airframe)
+        manager.activate(prop_plugin)
+        self.addCleanup(manager.deactivate, airframe.id)
+        self.addCleanup(manager.deactivate, prop_plugin.id)
 
         doc = open_project(TEST_PROJECT_PATH)
         api._host.set_project(doc)
@@ -1187,9 +1156,8 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertAlmostEqual(mass_props.cg_body_m[1], 0.0, places=5)
 
         # 2. 3D scene draws 2 symmetric propeller disks at +Y and -Y with reflected yaw normals.
-        scene = PropulsionSceneController(api)
-        scene.sync(doc)
-        obj = viewport.objects[propulsor["id"]]
+        objects = {obj.object_id: obj for obj in propulsion_scene_objects(doc)}
+        obj = objects[propulsor["id"]]
         self.assertEqual(obj.layer, PROPULSION_LAYER)
         rings = [p for p in obj.primitives if isinstance(p, RingPrimitive)]
         self.assertEqual(len(rings), 2)
@@ -1214,9 +1182,9 @@ class TestElectricalPropulsion(unittest.TestCase):
         editor._on_symmetry_changed("single")
         self.assertIs(propulsor["parameters"]["mirror"], False)
         self.assertAlmostEqual(float(propulsor["mass"]), single_mass, places=4)
-        scene.sync(doc)
+        objects = {obj.object_id: obj for obj in propulsion_scene_objects(doc)}
         rings_after = [
-            p for p in viewport.objects[propulsor["id"]].primitives if isinstance(p, RingPrimitive)
+            p for p in objects[propulsor["id"]].primitives if isinstance(p, RingPrimitive)
         ]
         self.assertEqual(len(rings_after), 1)
 

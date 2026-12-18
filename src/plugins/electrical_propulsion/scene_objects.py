@@ -1,4 +1,5 @@
-"""PropulsionSceneController — Synchronizes electrical propulsion entities with StudioViewport."""
+"""The propulsors' and batteries' scene objects, the 3D Viewer layer Studio keeps in step
+with the project."""
 
 from __future__ import annotations
 
@@ -37,7 +38,7 @@ from setuav_studio.utilities.transform import (
 )
 
 if TYPE_CHECKING:
-    from setuav_studio.api import StudioAPI
+    pass
 
 PROPULSION_LAYER = "electrical_propulsion"
 PROPULSION_LAYER_NAME = "Electrical Propulsion"
@@ -335,77 +336,38 @@ def _placed(shape: Shape, placement: _Placement) -> Shape:
     )
 
 
-class PropulsionSceneController:
-    """Draws every propulsor's motor, propeller and propeller disk in the StudioViewport."""
-
-    def __init__(self, api: StudioAPI) -> None:
-        self._api = api
-
-    def sync(self, project: Any = None) -> None:
-        """Rebuild the propulsors in the central viewport."""
-        viewport = self._api.ui.viewport
-        if viewport is None:
-            return
-
-        # Ensure the layer is registered and visible
-        if not viewport.has_layer(PROPULSION_LAYER):
-            viewport.add_layer(PROPULSION_LAYER, name=PROPULSION_LAYER_NAME, visible=True)
-
-        doc = project if project is not None else self._api.project
-        if doc is None:
-            viewport.clear(layer=PROPULSION_LAYER)
-            return
-
-        comps = doc.data["components"]
-        comps_by_id = components_by_id(comps)
-
-        active_ids: set[str] = set()
-
-        for comp in comps:
-            if not isinstance(comp, dict):
+def propulsion_scene_objects(project: Any) -> list[SceneObject]:
+    """The scene objects of the propulsors and batteries of ``project``."""
+    comps = project.data["components"]
+    comps_by_id = components_by_id(comps)
+    objects: list[SceneObject] = []
+    for comp in comps:
+        if not isinstance(comp, dict):
+            continue
+        ctype = str(comp.get("type") or "")
+        if ctype not in (PROPULSOR_TYPE, BATTERY_TYPE):
+            continue
+        comp_id = str(comp["id"])
+        if ctype == PROPULSOR_TYPE:
+            primitives = _propulsor_primitives(comp, comps_by_id)
+        else:
+            try:
+                primitives = _battery_primitives(comp, comps_by_id)
+            except ValueError:
                 continue
-            ctype = str(comp.get("type") or "")
-            if ctype not in (PROPULSOR_TYPE, BATTERY_TYPE):
-                continue
-
-            comp_id = str(comp["id"])
-            if ctype == PROPULSOR_TYPE:
-                primitives = _propulsor_primitives(comp, comps_by_id)
-            else:
-                try:
-                    primitives = _battery_primitives(comp, comps_by_id)
-                except ValueError:
-                    continue
-            # Without a geometry there is nothing to draw.
-            if not primitives:
-                continue
-
-            active_ids.add(comp_id)
-            viewport.add_object(
-                SceneObject(
-                    object_id=comp_id,
-                    component_id=comp_id,
-                    layer=PROPULSION_LAYER,
-                    name=str(comp.get("name") or comp_id),
-                    primitives=primitives,
-                    # Components keep their own per-part colors; component-level color
-                    # tints the propeller ring (propulsor) or pack wrap (battery).
-                    own_colors=True,
-                )
+        # Without a geometry there is nothing to draw.
+        if not primitives:
+            continue
+        objects.append(
+            SceneObject(
+                object_id=comp_id,
+                component_id=comp_id,
+                layer=PROPULSION_LAYER,
+                name=str(comp.get("name") or comp_id),
+                primitives=primitives,
+                # Components keep their own per-part colors; component-level color
+                # tints the propeller ring (propulsor) or pack wrap (battery).
+                own_colors=True,
             )
-
-        existing_ids = set(viewport.object_ids(layer=PROPULSION_LAYER))
-        for removed_id in existing_ids - active_ids:
-            viewport.remove(removed_id)
-
-    def on_project_changed(self, project: Any) -> None:
-        self.sync(project)
-
-    def on_project_content_changed(self, project: Any) -> None:
-        self.sync(project)
-
-    def dispose(self) -> None:
-        """Clean up propulsion objects from viewport."""
-        viewport = self._api.ui.viewport
-        if viewport is not None:
-            viewport.clear(layer=PROPULSION_LAYER)
+        )
+    return objects

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from plugins.electrical_propulsion.creation import (
     PropulsionCreationController,
@@ -44,6 +44,7 @@ from setuav_studio.api import (
     ComponentTreeNodeContribution,
     ComponentTypeContribution,
     ParameterField,
+    SceneContribution,
     StudioAPI,
     StudioPlugin,
     ToolContribution,
@@ -51,9 +52,6 @@ from setuav_studio.api import (
 from setuav_studio.model.expression import set_expression
 from setuav_studio.utilities.envelope import resolve_envelope_definition
 from setuav_studio.utilities.transform import euler_to_matrix, rotate_vector
-
-if TYPE_CHECKING:
-    from plugins.electrical_propulsion.ui.scene_controller import PropulsionSceneController
 
 _ANALYSIS_TOOLBAR_PREFIX = "propulsion.add-"
 _ANALYSIS_KEYS = ("throttle-sweep", "airspeed-sweep", "operating-point")
@@ -93,7 +91,6 @@ class ElectricalPropulsionPlugin(StudioPlugin):
 
     def __init__(self) -> None:
         super().__init__()
-        self._scene_controller: PropulsionSceneController | None = None
 
     def activate(self, api: StudioAPI) -> None:
         component_types = (
@@ -130,6 +127,15 @@ class ElectricalPropulsionPlugin(StudioPlugin):
 
         # A propulsor's motor and propeller are nodes beneath it with pages of their own.
         api.register_component_tree_provider(_TREE_PROVIDER_ID, _propulsor_part_tree_nodes)
+        from plugins.electrical_propulsion.scene_objects import (
+            PROPULSION_LAYER,
+            PROPULSION_LAYER_NAME,
+            propulsion_scene_objects,
+        )
+
+        api.register_scene_provider(
+            SceneContribution(PROPULSION_LAYER, PROPULSION_LAYER_NAME, propulsion_scene_objects)
+        )
 
         api.register_solver(
             SOLVER_ID_THROTTLE_SWEEP, ThrottleSweepSolver, icon="propulsion_throttle_sweep"
@@ -151,7 +157,6 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             PropulsorMotorEditor,
             PropulsorPropellerEditor,
         )
-        from plugins.electrical_propulsion.ui.scene_controller import PropulsionSceneController
         from setuav_studio.api import ToolbarContribution
         from setuav_studio.solver.launch import analysis_available
 
@@ -216,19 +221,6 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                     order=210 + index,
                 )
             )
-
-        # Viewport 3D Propeller Scene Synchronization
-        self._scene_controller = PropulsionSceneController(api)
-        api.on_project_changed(self._scene_controller.on_project_changed)
-        api.on_project_content_changed(self._scene_controller.on_project_content_changed)
-        if api.project is not None:
-            self._scene_controller.sync(api.project)
-
-    def deactivate(self, api: StudioAPI) -> None:
-        """Remove the propeller scene; Studio undoes the registrations."""
-        if self._scene_controller is not None:
-            self._scene_controller.dispose()
-            self._scene_controller = None
 
 
 def _add_analysis(api: StudioAPI, solver_cls: Any, solver_id: str, name: str) -> None:

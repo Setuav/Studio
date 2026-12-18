@@ -21,6 +21,10 @@ from plugins.electrical_propulsion.models.propulsor import (
     orientation_for_thrust,
 )
 from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
+from plugins.electrical_propulsion.scene_objects import (
+    _THRUST_ARROW_COLOR,
+    _propulsor_primitives,
+)
 from plugins.electrical_propulsion.shapes import (
     _STEEL,
     DEFAULT_PROPELLER_COLOR,
@@ -34,14 +38,11 @@ from plugins.electrical_propulsion.ui.editors.propulsor import (
     PropulsorMotorEditor,
     PropulsorPropellerEditor,
 )
-from plugins.electrical_propulsion.ui.scene_controller import (
-    _THRUST_ARROW_COLOR,
-    _propulsor_primitives,
-)
 from plugins.geometry import AirframeDesignPlugin
 from plugins.geometry.engine.boom_geometry import new_boom_geometry
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.appearance import hex_to_rgb
+from setuav_studio.plugin import PluginManager
 from setuav_studio.project import open_project
 from setuav_studio.scene import LoftPrimitive, RingPrimitive, TrianglesPrimitive
 from setuav_studio.ui.editor.transform import TransformEditor
@@ -226,8 +227,9 @@ def test_fuselage_nose_and_tail_anchors_align_mounting_face_flush() -> None:
     api = StudioAPI()
     airframe = AirframeDesignPlugin()
     propulsion = ElectricalPropulsionPlugin()
-    airframe.activate(api)
-    propulsion.activate(api)
+    manager = PluginManager(api)
+    manager.activate(airframe)
+    manager.activate(propulsion)
     try:
         project = open_project(TEST_PROJECT_PATH)
         api._host.set_project(project)
@@ -296,8 +298,8 @@ def test_fuselage_nose_and_tail_anchors_align_mounting_face_flush() -> None:
         finally:
             tf_editor.deleteLater()
     finally:
-        propulsion.deactivate(api)
-        airframe.deactivate(api)
+        manager.deactivate(propulsion.id)
+        manager.deactivate(airframe.id)
 
 
 def test_boom_station_seats_the_motor_on_the_boom() -> None:
@@ -307,8 +309,9 @@ def test_boom_station_seats_the_motor_on_the_boom() -> None:
     api = StudioAPI()
     airframe = AirframeDesignPlugin()
     propulsion = ElectricalPropulsionPlugin()
-    airframe.activate(api)
-    propulsion.activate(api)
+    manager = PluginManager(api)
+    manager.activate(airframe)
+    manager.activate(propulsion)
     try:
         project = open_project(TEST_PROJECT_PATH)
         boom = {
@@ -400,8 +403,8 @@ def test_boom_station_seats_the_motor_on_the_boom() -> None:
         finally:
             tf_editor.deleteLater()
     finally:
-        propulsion.deactivate(api)
-        airframe.deactivate(api)
+        manager.deactivate(propulsion.id)
+        manager.deactivate(airframe.id)
 
 
 def test_dual_motor_colors_and_independent_propeller_color() -> None:
