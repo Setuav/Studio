@@ -24,6 +24,7 @@ __all__ = [
     "ComponentTreeNodeContribution",
     "ComponentTreeProvider",
     "ComponentTypeContribution",
+    "OperationContribution",
     "ParameterField",
     "ProjectDeriver",
     "ProjectTreeNodeContribution",
@@ -571,3 +572,32 @@ class RecordTypeContribution:
     project_wide: bool = False
     single: bool = False
     icon: IconSource = None
+
+
+@dataclass(frozen=True)
+class OperationContribution:
+    """Something Studio can do, written once for scripts, the command line and MCP.
+
+    ``run(session, inputs)`` does it on the session's project with the inputs,
+    checked by ``inputs``' fields, and returns JSON-ready data. A mutating
+    operation is one undoable step, rolled back as a whole when it raises; it
+    raises :class:`setuav_studio.operations.OperationError` with a code when it
+    cannot do what it was asked.
+
+    @ingroup contributions
+    @param id ``<group>.<verb>``, lowercase with underscores, e.g. ``field.set``.
+        Studio's groups (``project``, ``types``, ``component``, ``field``,
+        ``record``, ``analysis``, ``parameter``) are its own.
+    @param title Short name, also the undo step's text, e.g. ``Set Field``.
+    @param description What it does and returns, for help texts and tools.
+    @param run The function that does it.
+    @param inputs Its inputs; an input that is not ``optional`` is required.
+    @param mutates Whether it changes the project.
+    """
+
+    id: str
+    title: str
+    description: str
+    run: Callable[[Any, dict[str, Any]], Any]
+    inputs: tuple[ParameterField, ...] = ()
+    mutates: bool = False

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import re
 import weakref
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
@@ -19,6 +20,7 @@ from .contributions import (
     ComponentTreeNodeContribution,
     ComponentTreeProvider,
     ComponentTypeContribution,
+    OperationContribution,
     ParameterField,
     ProjectDeriver,
     ProjectTreeNodeContribution,
@@ -49,6 +51,13 @@ from .undo import (
 UnsubscribeCallable: TypeAlias = Callable[[], None]
 
 logger = logging.getLogger(__name__)
+
+# An operation id: a group and a verb, lowercase words joined by underscores.
+_OPERATION_ID = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
+#: The operation groups that are Studio's own.
+STUDIO_OPERATION_GROUPS = frozenset(
+    {"project", "types", "component", "field", "record", "analysis", "parameter"}
+)
 
 # The problems source for records whose component references are broken.
 _RECORD_PROBLEMS = "org.setuav.studio.records"
@@ -99,6 +108,7 @@ class StudioAPI:
         self._result_providers: dict[str, Callable[[str], SolverResult | None]] = {}
         self._scene_providers: dict[str, SceneContribution] = {}
         self._record_types: dict[str, RecordTypeContribution] = {}
+        self._operations: dict[str, OperationContribution] = {}
         self._component_menu_providers: dict[str, ComponentMenuProvider] = {}
         self._component_derivers: dict[str, ComponentDeriver] = {}
         self._project_derivers: dict[str, ProjectDeriver] = {}
@@ -1575,6 +1585,36 @@ class StudioAPI:
                 ]
 
         self.edit_project(description, change)
+
+    def register_operation(self, contribution: OperationContribution) -> None:
+        """Register an operation; see :class:`OperationContribution`.
+
+        @throws ValueError Its id is not ``<group>.<verb>``, is taken, or a plugin
+            uses one of Studio's groups.
+        """
+        if not _OPERATION_ID.fullmatch(contribution.id):
+            raise ValueError(f"Operation id {contribution.id!r} is not <group>.<verb> in lowercase")
+        group = contribution.id.split(".", 1)[0]
+        if self._registering_for is not None and group in STUDIO_OPERATION_GROUPS:
+            raise ValueError(
+                f"Operation group {group!r} is Studio's; plugin {self._registering_for} "
+                "names its operations in a group of its own"
+            )
+        if contribution.id in self._operations:
+            raise ValueError(f"An operation is already registered for: {contribution.id}")
+        self._operations[contribution.id] = contribution
+        self._track_entry(self._operations, contribution.id, contribution, self._remove_operation)
+
+    def _remove_operation(self, operation_id: str) -> None:
+        self._operations.pop(operation_id, None)
+
+    def operations(self) -> tuple[OperationContribution, ...]:
+        """The registered operations, by id."""
+        return tuple(self._operations[key] for key in sorted(self._operations))
+
+    def get_operation(self, operation_id: str) -> OperationContribution | None:
+        """The registered operation ``operation_id``, or None."""
+        return self._operations.get(operation_id)
 
     def register_record_type(self, contribution: RecordTypeContribution) -> None:
         """Register a type of record; see :class:`RecordTypeContribution`.
