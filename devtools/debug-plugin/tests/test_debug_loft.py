@@ -18,6 +18,7 @@ from setuav_debug.components.loft import (
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import create_project
 from setuav_studio.scene import LoftPrimitive
+from setuav_studio.testing import activate
 from setuav_studio.ui.api import StudioUI
 from setuav_studio.ui.viewport import StudioViewport
 
@@ -46,10 +47,10 @@ class TestDebugLoft(unittest.TestCase):
         StudioUI(self.api)
         self.api._host.set_project(create_project(self.project_path))
         self.plugin = DebugPlugin()
-        self.plugin.activate(self.api)
+        self.manager = activate(self.plugin, self.api)
 
     def tearDown(self) -> None:
-        self.plugin.deactivate(self.api)
+        self.manager.deactivate(self.plugin.id)
         self.temp_dir.cleanup()
 
     def test_loft_component_model_and_table_parameter_field(self) -> None:

@@ -26,6 +26,7 @@ from setuav_debug.components.common import compute_debug_envelope, parse_color_r
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import create_project
+from setuav_studio.testing import activate
 from setuav_studio.ui.api import StudioUI
 from setuav_studio.utilities.envelope import (
     is_geometry_envelope,
@@ -96,10 +97,10 @@ class TestDebugEnvelopeSync(unittest.TestCase):
         StudioUI(self.api)
         self.api._host.set_project(create_project(Path(self.temp_dir.name) / "envelope.suav"))
         self.plugin = DebugPlugin()
-        self.plugin.activate(self.api)
+        self.manager = activate(self.plugin, self.api)
 
     def tearDown(self) -> None:
-        self.plugin.deactivate(self.api)
+        self.manager.deactivate(self.plugin.id)
         self.temp_dir.cleanup()
 
     def _add(self, factory: Any, base_id: str, name: str) -> dict[str, Any]:

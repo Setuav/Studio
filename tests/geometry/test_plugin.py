@@ -7,6 +7,7 @@ import unittest
 from plugins.geometry import AirframeDesignPlugin
 from setuav_studio.api import StudioAPI
 from setuav_studio.plugin import PluginManager
+from setuav_studio.testing import activate
 from setuav_studio.ui.api import StudioUI
 from tests._common import get_qapp
 
@@ -118,13 +119,13 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         register_native_contributions(api)
 
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
+        manager = activate(plugin, api)
 
         # Fuselage model and editor should now be registered
         self.assertIn("org.setuav.core:fuselage", api._component_models)
         self.assertIn("org.setuav.core:fuselage", ui._component_editors)
 
-        plugin.deactivate(api)
+        manager.deactivate(plugin.id)
 
 
 if __name__ == "__main__":

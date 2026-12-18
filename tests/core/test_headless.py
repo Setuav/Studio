@@ -7,6 +7,8 @@ import sys
 import textwrap
 from pathlib import Path
 
+from setuav_studio.testing import check_imports_without_qt
+
 _SRC = Path(__file__).resolve().parents[2] / "src"
 _FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "fixed-wing"
 
@@ -36,23 +38,6 @@ _BLOCK_QT = textwrap.dedent(
     sys.meta_path.insert(0, _NoQt())
     """
 )
-
-_IMPORT_WITHOUT_QT = _BLOCK_QT + textwrap.dedent(
-    """
-    import importlib, traceback
-
-    failed = False
-    for name in sys.argv[1:]:
-        try:
-            importlib.import_module(name)
-        except Exception:
-            failed = True
-            print(f"--- {name}")
-            traceback.print_exc(file=sys.stdout)
-    sys.exit(1 if failed else 0)
-    """
-)
-
 
 # Discovers the plugins on a StudioAPI alone, as a script would, and runs an analysis.
 _RUN_WITHOUT_QT = _BLOCK_QT + textwrap.dedent(
@@ -109,7 +94,7 @@ def _run(script: str, *args: str) -> None:
 
 
 def test_core_modules_import_without_qt() -> None:
-    _run(_IMPORT_WITHOUT_QT, *_core_modules())
+    check_imports_without_qt(_core_modules())
 
 
 def test_built_in_plugins_run_an_analysis_without_qt() -> None:

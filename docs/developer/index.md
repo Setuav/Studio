@@ -16,9 +16,10 @@ plugins in `src/plugins/` use the same interface;
 
 A plugin is an object with an `id` and an `activate(api)` method. Studio
 activates it at startup, and the plugin registers its contributions through
-the `StudioAPI` it receives. When the plugin is disabled, removed or Studio
-exits, Studio undoes everything it registered during `activate`; an optional
-`deactivate(api)` releases what Studio cannot see.
+the `StudioAPI` it receives. When the plugin is disabled or removed, Studio
+undoes everything it registered during `activate`; an optional
+`deactivate(api)` releases what Studio cannot see. Studio does not deactivate
+plugins when it exits, so keep nothing there that must be saved.
 
 ```mermaid
 sequenceDiagram
@@ -28,7 +29,7 @@ sequenceDiagram
     Studio->>Plugin: activate(api)
     Plugin->>Studio: register panels, toolbar items, solvers, ...
     Note over Studio,Plugin: the plugin's contributions are in use
-    Studio->>Plugin: deactivate(api), if it has one, when disabled or on exit
+    Studio->>Plugin: deactivate(api), if it has one, when disabled or removed
     Studio->>Studio: undo every registration made during activate
 ```
 
