@@ -300,9 +300,11 @@ class AerodynamicsPluginTests(unittest.TestCase):
         from plugins.geometry import AirframeDesignPlugin
 
         manager = PluginManager(self.api)
-        manager.activate(AirframeDesignPlugin())
+        airframe = AirframeDesignPlugin()
+        manager.activate(airframe)
         manager.activate(self.plugin)
         manager.deactivate(self.plugin.id)
+        manager.deactivate(airframe.id)
 
         for solver_id in SOLVER_CLASSES:
             self.assertIsNone(self.api.get_solver_class(solver_id))
