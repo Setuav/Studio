@@ -36,7 +36,7 @@ from setuav_studio.ui.dialog.about import AboutDialog
 from setuav_studio.ui.dialog.expression_dialog import AdvancedExpressionDialog
 from setuav_studio.ui.dialog.log import LogEntry, LogWindow, log_signal
 from setuav_studio.ui.dialog.message import MessageDialog
-from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
+from setuav_studio.ui.dialog.plugin_manager import InstallPluginDialog, PluginManagerDialog
 from setuav_studio.ui.dialog.problems import ProblemsDialog
 from setuav_studio.ui.dialog.screenshot import ScreenshotDialog
 from setuav_studio.ui.dialog.task_manager import TaskManagerDialog
@@ -136,6 +136,7 @@ class DialogFrameTests(unittest.TestCase):
             "expression": lambda: AdvancedExpressionDialog(self.api),
             "screenshot": lambda: ScreenshotDialog(),
             "plugin manager": lambda: PluginManagerDialog(plugins),
+            "install plugin": lambda: InstallPluginDialog(),
             "problems": lambda: ProblemsDialog([]),
             "logs": lambda: LogWindow(),
             "task manager": lambda: TaskManagerDialog(self.api),
@@ -181,6 +182,7 @@ class DialogFrameTests(unittest.TestCase):
             ),
             "screenshot": lambda: ScreenshotDialog(),
             "scale fuselage": lambda: ScaleFuselageDialog(_build_fuselage_component()),
+            "install plugin": lambda: InstallPluginDialog(),
         }
         for kind, dialogs in (("tool", tools), ("prompt", prompts)):
             for name, make in dialogs.items():

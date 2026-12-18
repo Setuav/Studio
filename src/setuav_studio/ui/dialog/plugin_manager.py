@@ -1,6 +1,9 @@
-"""Plugin status and lifecycle management dialog."""
+"""The Plugin Manager: the plugins, their state, and installing, updating and removing them."""
 
 from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
 
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import (
@@ -10,6 +13,8 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
+    QLabel,
+    QLineEdit,
     QListWidget,
     QPushButton,
     QTableWidget,
@@ -21,7 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.plugin import PluginManager
+from setuav_studio.plugin import PluginManager, PluginSource
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.carbon import PADDING
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
@@ -30,18 +35,24 @@ from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.window_frame import (
     apply_window_frame,
     set_dialog_body,
+    size_prompt_dialog,
     size_tool_dialog,
 )
 
+_RESTART_NOTE = "Restart Setuav Studio to load the new versions."
+
 
 class PluginManagerDialog(QDialog):
-    """Display discovered plugins and safely manage their lifecycle."""
+    """List the plugins, enable or disable them, and install, update or remove packages.
 
-    _CORE_PLUGIN_ID = "org.setuav.studio.core"
+    Installs, updates and removals run as background tasks; the dialog's
+    buttons wait while one runs.
+    """
 
     def __init__(self, manager: PluginManager, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._manager = manager
+        self._busy = False
         self.setObjectName("pluginManagerDialog")
         self.setWindowTitle("Plugin Manager")
         apply_window_frame(self)
@@ -54,17 +65,22 @@ class PluginManagerDialog(QDialog):
         self._rescan = QToolButton(self)
         set_native_button(self._rescan, "renew")
         self._rescan.setAutoRaise(True)
-        self._rescan.setToolTip("Search the plugin folders again")
+        self._rescan.setToolTip("Search for plugins again")
+        self._remove = QToolButton(self)
+        set_native_button(self._remove, "trash-can")
+        self._remove.setAutoRaise(True)
+        self._remove.setToolTip("Remove the selected installed plugin")
         plugins_title.add_action(self._rescan)
+        plugins_title.add_action(self._remove)
         layout.addWidget(plugins_title)
 
         self._plugins = QTreeWidget(self)
-        self._plugins.setHeaderLabels(["Enabled", "Plugin", "Requires", "Status"])
+        self._plugins.setHeaderLabels(["Enabled", "Plugin", "Version", "Source", "Status"])
         self._plugins.setRootIsDecorated(False)
         self._plugins.setSelectionMode(QTreeWidget.SelectionMode.SingleSelection)
         header = self._plugins.header()
         header.setStretchLastSection(False)
-        for column in (0, 2, 3):
+        for column in (0, 2, 3, 4):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self._plugins, 1)
@@ -74,20 +90,18 @@ class PluginManagerDialog(QDialog):
         layout.addWidget(SectionTitle("Development Folders", self))
         folders_layout = QHBoxLayout()
         self._development_folders_table = QTableWidget(self)
-        self._development_folders_table.setColumnCount(2)
-        self._development_folders_table.setHorizontalHeaderLabels(["Folder Path", "Status"])
-        self._development_folders_table.setSelectionBehavior(
-            QTableWidget.SelectionBehavior.SelectRows
-        )
-        self._development_folders_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        self._development_folders_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self._development_folders_table.verticalHeader().setVisible(False)
-        self._development_folders_table.verticalHeader().setDefaultSectionSize(table_row_height())
-        self._development_folders_table.horizontalHeader().setFixedHeight(table_header_height())
-        folders_header = self._development_folders_table.horizontalHeader()
-        folders_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        folders_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        folders_layout.addWidget(self._development_folders_table)
+        table = self._development_folders_table
+        table.setColumnCount(2)
+        table.setHorizontalHeaderLabels(["Folder Path", "Status"])
+        table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.verticalHeader().setVisible(False)
+        table.verticalHeader().setDefaultSectionSize(table_row_height())
+        table.horizontalHeader().setFixedHeight(table_header_height())
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        folders_layout.addWidget(table)
 
         folder_buttons = QVBoxLayout()
         self._add_folder_btn = QPushButton("Add Folder…", self)
@@ -105,11 +119,25 @@ class PluginManagerDialog(QDialog):
         self._issues.setAlternatingRowColors(True)
         layout.addWidget(self._issues)
 
+        # What runs in the background, shown only while something does.
+        self._activity = QLabel(self)
+        self._activity.setVisible(False)
+        layout.addWidget(self._activity)
+
+        # A Carbon footer holds at most three buttons.
         actions = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, parent=self)
+        self._update = QPushButton("Update Plugins", self)
+        self._install = QPushButton("Install Plugin…", self)
+        actions.addButton(self._update, QDialogButtonBox.ButtonRole.ActionRole)
+        actions.addButton(self._install, QDialogButtonBox.ButtonRole.ActionRole)
         actions.rejected.connect(self.reject)
         layout.addWidget(actions)
 
         self._rescan.clicked.connect(self._discover_plugins)
+        self._remove.clicked.connect(self._remove_selected)
+        self._install.clicked.connect(self._ask_install)
+        self._update.clicked.connect(self._update_plugins)
+        self._plugins.itemSelectionChanged.connect(self._refresh_buttons)
         self._add_folder_btn.clicked.connect(self._add_development_folder)
         self._remove_folder_btn.clicked.connect(self._remove_development_folder)
 
@@ -119,9 +147,102 @@ class PluginManagerDialog(QDialog):
         """Refresh the displayed state without reactivating plugins."""
         self._refresh_plugins()
 
+    def install(self, requirement: str) -> None:
+        """Install ``requirement`` in the background, then activate what it brings."""
+
+        def finished(name: Any) -> None:
+            self._manager.discover()
+            self._finish(f"Installed {name}.")
+
+        self._run(
+            f"Installing {requirement}…",
+            lambda: self._manager.environment.install(requirement),
+            finished,
+        )
+
     def _discover_plugins(self) -> None:
         self._manager.discover()
         self._refresh_plugins()
+
+    def _ask_install(self) -> None:
+        dialog = InstallPluginDialog(self)
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.requirement:
+            self.install(dialog.requirement)
+
+    def _update_plugins(self) -> None:
+        self._run(
+            "Updating plugins…",
+            self._manager.environment.update,
+            lambda _result: self._finish(f"Plugins updated. {_RESTART_NOTE}"),
+        )
+
+    def _remove_selected(self) -> None:
+        package = self._selected_package()
+        if package is None:
+            return
+        answer = MessageDialog.question(
+            self,
+            "Remove Plugin",
+            f"Remove {package} and the packages only it needs?",
+        )
+        if answer != MessageDialog.StandardButton.Yes:
+            return
+        try:
+            self._manager.release_package(package)
+        except ValueError as exc:
+            MessageDialog.critical(self, "Remove Plugin", str(exc))
+            return
+        self._run(
+            f"Removing {package}…",
+            lambda: self._manager.environment.remove(package),
+            lambda _result: self._finish(f"Removed {package}."),
+        )
+
+    def _run(
+        self, activity: str, work: Callable[[], object], finished: Callable[[Any], None]
+    ) -> None:
+        """Run ``work`` as a background task, the buttons waiting until it ends."""
+        self._set_busy(activity)
+
+        def failed(error: Exception) -> None:
+            self._set_busy(None)
+            self._refresh_plugins()
+            MessageDialog.critical(self, "Plugin Manager", str(error))
+
+        self._manager.api.tasks.submit(
+            activity.rstrip("…"),
+            lambda _token: work(),
+            on_finished=finished,
+            on_error=failed,
+        )
+
+    def _finish(self, message: str) -> None:
+        self._set_busy(None)
+        self._refresh_plugins()
+        MessageDialog.information(self, "Plugin Manager", message)
+
+    def _set_busy(self, activity: str | None) -> None:
+        self._busy = activity is not None
+        self._activity.setText(activity or "")
+        self._activity.setVisible(self._busy)
+        self._refresh_buttons()
+
+    def _selected_package(self) -> str | None:
+        """The installed package of the selected plugin, None for any other plugin."""
+        items = self._plugins.selectedItems()
+        if not items:
+            return None
+        info = self._manager.info(items[0].data(1, Qt.ItemDataRole.UserRole))
+        if info is None or info.source is not PluginSource.INSTALLED:
+            return None
+        return info.distribution
+
+    def _refresh_buttons(self) -> None:
+        idle = not self._busy
+        self._install.setEnabled(idle)
+        self._update.setEnabled(idle and bool(self._manager.environment.requested()))
+        self._remove.setEnabled(idle and self._selected_package() is not None)
+        self._rescan.setEnabled(idle)
 
     def _add_development_folder(self) -> None:
         folder_path = QFileDialog.getExistingDirectory(
@@ -130,43 +251,34 @@ class PluginManagerDialog(QDialog):
             "",
             QFileDialog.Option.ShowDirsOnly,
         )
-        if not folder_path:
-            return
-        if self._manager.add_development_folder(folder_path):
-            self._manager.discover()
-            self._refresh_plugins()
+        if folder_path and self._manager.add_development_folder(folder_path):
+            self._discover_plugins()
 
     def _remove_development_folder(self) -> None:
         row = self._development_folders_table.currentRow()
-        if row < 0:
-            return
-        item = self._development_folders_table.item(row, 0)
-        if item is not None:
-            folder_path = item.text()
-            if self._manager.remove_development_folder(folder_path):
-                self._manager.discover()
-                self._refresh_plugins()
+        item = self._development_folders_table.item(row, 0) if row >= 0 else None
+        if item is not None and self._manager.remove_development_folder(item.text()):
+            self._discover_plugins()
 
     def _refresh_plugins(self) -> None:
         self._plugins.clear()
         for plugin in self._manager.known_plugins:
-            active = self._manager.is_active(plugin.id)
-            disabled = self._manager.is_disabled(plugin.id)
-            raw_requires = getattr(plugin, "requires", ())
-            requires_list = [str(dep) for dep in raw_requires] if raw_requires else []
-            requires_display = (
-                ", ".join(dep.rsplit(".", 1)[-1] for dep in requires_list) if requires_list else "—"
-            )
-            item = QTreeWidgetItem(
-                [
-                    "",
-                    plugin.id,
-                    requires_display,
-                    "Active" if active else "Disabled" if disabled else "Inactive",
-                ]
-            )
-            if requires_list:
-                item.setToolTip(2, ", ".join(requires_list))
+            info = self._manager.info(plugin.id)
+            incompatibility = self._manager.incompatibility(plugin.id)
+            if incompatibility:
+                status = "Incompatible"
+            elif self._manager.is_active(plugin.id):
+                status = "Active"
+            else:
+                status = "Disabled"
+            version = info.version if info is not None and info.version else "—"
+            source = str(info.source).capitalize() if info is not None else "—"
+            item = QTreeWidgetItem(["", plugin.id, version, source, status])
+            if incompatibility:
+                item.setToolTip(4, incompatibility)
+            requires = [str(dep) for dep in getattr(plugin, "requires", ()) or ()]
+            if requires:
+                item.setToolTip(1, "Requires " + ", ".join(requires))
             item.setData(1, Qt.ItemDataRole.UserRole, plugin.id)
             self._plugins.addTopLevelItem(item)
 
@@ -174,8 +286,8 @@ class PluginManagerDialog(QDialog):
             toggle.setObjectName(f"pluginEnabled_{plugin.id.replace('.', '_').replace(':', '_')}")
             toggle.setAccessibleName(f"Enable {plugin.id}")
             toggle.setToolTip(f"Enable or disable {plugin.id}")
-            toggle.setChecked(active)
-            toggle.setEnabled(plugin.id != self._CORE_PLUGIN_ID)
+            toggle.setChecked(self._manager.is_active(plugin.id))
+            toggle.setEnabled(not incompatibility)
             toggle.toggled.connect(
                 lambda enabled, plugin_id=plugin.id: self._toggle_plugin(plugin_id, enabled)
             )
@@ -187,17 +299,18 @@ class PluginManagerDialog(QDialog):
             self._plugins.setItemWidget(item, 0, cell)
 
         folders = self._manager.development_folders
-        self._development_folders_table.setRowCount(len(folders))
-        self._development_folders_table.setVisible(bool(folders))
+        table = self._development_folders_table
+        table.setRowCount(len(folders))
+        table.setVisible(bool(folders))
         self._remove_folder_btn.setEnabled(bool(folders))
         for row, folder in enumerate(folders):
             path_item = QTableWidgetItem(str(folder))
             path_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             status_item = QTableWidgetItem("Found" if folder.is_dir() else "Missing")
             status_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            self._development_folders_table.setItem(row, 0, path_item)
-            self._development_folders_table.setItem(row, 1, status_item)
-        _fit_rows(self._development_folders_table, len(folders))
+            table.setItem(row, 0, path_item)
+            table.setItem(row, 1, status_item)
+        _fit_rows(table, len(folders))
 
         self._issues.clear()
         for issue in self._manager.load_issues:
@@ -206,15 +319,11 @@ class PluginManagerDialog(QDialog):
         self._issues_title.setVisible(has_issues)
         self._issues.setVisible(has_issues)
         _fit_rows(self._issues, self._issues.count())
+        self._refresh_buttons()
 
     def _toggle_plugin(self, plugin_id: str, enabled: bool) -> None:
-        if plugin_id == self._CORE_PLUGIN_ID:
-            return
         try:
-            if enabled and not self._manager.is_active(plugin_id):
-                self._manager.activate_plugin(plugin_id)
-            elif not enabled and self._manager.is_active(plugin_id):
-                self._manager.deactivate(plugin_id)
+            self._manager.set_enabled(plugin_id, enabled)
         except Exception as exc:
             MessageDialog.critical(self, "Plugin Manager", f"Could not toggle plugin:\n{exc}")
             checkbox = self.sender()
@@ -223,6 +332,53 @@ class PluginManagerDialog(QDialog):
                     checkbox.setChecked(not enabled)
             return
         self._refresh_plugins()
+
+
+class InstallPluginDialog(QDialog):
+    """Ask for the plugin to install: a package name, or a wheel file."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Install Plugin")
+        apply_window_frame(self)
+        layout = QVBoxLayout(self)
+        set_dialog_body(layout)
+
+        layout.addWidget(QLabel("Package name, with an optional version, or a wheel file:", self))
+        row = QHBoxLayout()
+        self._requirement = QLineEdit(self)
+        self._requirement.setPlaceholderText("acme-uav-tools>=1.2")
+        browse = QPushButton("Browse…", self)
+        row.addWidget(self._requirement, 1)
+        row.addWidget(browse)
+        layout.addLayout(row)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok,
+            parent=self,
+        )
+        self._ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self._ok.setText("Install")
+        self._ok.setEnabled(False)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+        browse.clicked.connect(self._browse)
+        self._requirement.textChanged.connect(lambda text: self._ok.setEnabled(bool(text.strip())))
+        size_prompt_dialog(self)
+
+    @property
+    def requirement(self) -> str:
+        """What to install, as typed or chosen."""
+        return self._requirement.text().strip()
+
+    def _browse(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Install Plugin", "", "Python Wheels (*.whl);;All Files (*)"
+        )
+        if path:
+            self._requirement.setText(path)
 
 
 def _fit_rows(view: QTableWidget | QListWidget, rows: int, maximum_rows: int = 6) -> None:

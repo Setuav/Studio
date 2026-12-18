@@ -4,6 +4,8 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+from packaging.utils import canonicalize_name
+
 from setuav_studio.settings import load_settings, save_settings
 
 from .environment import PluginEnvironment
@@ -18,6 +20,7 @@ from .requirements import (
 from .sources import (
     Candidate,
     PluginInfo,
+    PluginSource,
     built_in_candidate,
     built_in_modules,
     development_candidates,
@@ -63,6 +66,11 @@ class PluginManager:
     def known_plugins(self) -> tuple[StudioPlugin, ...]:
         """Return discovered plugin candidates ordered by plugin ID."""
         return tuple(sorted(self._candidates.values(), key=_plugin_sort_key))
+
+    @property
+    def api(self) -> StudioAPI:
+        """The Studio the plugins are activated on."""
+        return self._api
 
     @property
     def environment(self) -> PluginEnvironment:
@@ -337,6 +345,32 @@ class PluginManager:
 
     def _save_development_folders(self) -> None:
         save_settings({_DEVELOPMENT_FOLDERS_KEY: [str(p) for p in self._development_folders]})
+
+    def release_package(self, name: str) -> list[str]:
+        """Deactivate and forget the plugins of an installed package, before it is removed.
+
+        Their enabled state is kept for when the package is installed again.
+        Returns their ids.
+
+        @throws ValueError Another active plugin requires one of them.
+        """
+        key = canonicalize_name(name)
+        plugin_ids = [
+            plugin_id
+            for plugin_id, info in self._info.items()
+            if info.source is PluginSource.INSTALLED
+            and info.distribution is not None
+            and canonicalize_name(info.distribution) == key
+        ]
+        for plugin_id in plugin_ids:
+            if self.is_active(plugin_id):
+                self.deactivate(plugin_id)
+                self._disabled_plugins.discard(plugin_id)
+                self._save_disabled_plugins()
+            self._candidates.pop(plugin_id, None)
+            self._info.pop(plugin_id, None)
+            self._incompatible.pop(plugin_id, None)
+        return plugin_ids
 
     def set_enabled(self, plugin_id: str, enabled: bool) -> None:
         """Enable or disable a plugin from now on.
