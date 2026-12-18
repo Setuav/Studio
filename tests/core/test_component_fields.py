@@ -272,3 +272,12 @@ def test_parameter_field_write_rejects_non_dict_intermediate_node() -> None:
     field = ParameterField(key="span", path="planform.span", field_type=float)
     with pytest.raises(ValueError, match="planform"):
         field.write({"planform": "bad"}, 100.0)
+
+
+def test_a_field_checks_a_value_by_its_type() -> None:
+    assert ParameterField(key="n", field_type=int, default=1).check(3.0) == 3
+    with pytest.raises(ValueError, match="takes a mapping"):
+        ParameterField(key="p", label="Parameters", field_type=dict, default={}).check([1])
+    with pytest.raises(ValueError, match="takes a list"):
+        ParameterField(key="l", label="Items", field_type=list, default=[]).check("a")
+    assert ParameterField(key="o", field_type=str, optional=True, default="").check(None) is None

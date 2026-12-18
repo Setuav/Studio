@@ -150,6 +150,40 @@ class ParameterField:
             return f"{name} is {bound} {high:g}, not {value:g}"
         return None
 
+    def check(self, value: Any) -> Any:
+        """``value`` as the field stores it.
+
+        @throws ValueError It is not of the field's type, outside its limits, or not
+            one of its options.
+        """
+        if self.optional and value is None:
+            return None
+        name = self.label or self.key
+        if self.field_type in (float, int) and not isinstance(self, TableParameterField):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"{name} takes a number, not {value!r}")
+            if self.field_type is int and isinstance(value, float) and not value.is_integer():
+                raise ValueError(f"{name} takes a whole number, not {value!r}")
+            number = self.field_type(value)
+            error = self.range_error(number)
+            if error is not None:
+                raise ValueError(error)
+            value = number
+        elif self.field_type is bool and not isinstance(value, bool):
+            raise ValueError(f"{name} takes true or false, not {value!r}")
+        elif self.field_type is str and not isinstance(value, str):
+            raise ValueError(f"{name} takes text, not {value!r}")
+        elif self.field_type in (dict, list) and not isinstance(value, self.field_type):
+            kind = "a mapping" if self.field_type is dict else "a list"
+            raise ValueError(f"{name} takes {kind}, not {value!r}")
+        if self.options:
+            allowed = [
+                option[0] if isinstance(option, tuple) else option for option in self.options
+            ]
+            if value not in allowed:
+                raise ValueError(f"{name} takes one of {allowed}, not {value!r}")
+        return value
+
     def read(self, parameters: Mapping[str, Any]) -> Any:
         """The value in ``parameters``, or the default when it is not there."""
         node: Any = parameters

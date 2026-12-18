@@ -26,7 +26,6 @@ from .contributions import (
     ProjectUpgrader,
     RecordTypeContribution,
     SceneContribution,
-    TableParameterField,
 )
 from .events import StudioEvents
 from .problem import Problem
@@ -1191,7 +1190,7 @@ class StudioAPI:
         if field.readonly:
             raise ValueError(f"{field.label} is not set directly: it is computed or read-only")
         if formula is None:
-            value = _checked_field_value(field, value)
+            value = field.check(value)
         elif not field.allow_formula:
             raise ValueError(f"{field.label} does not take a formula")
         elif not formula.strip():
@@ -1825,33 +1824,3 @@ def _anchor_offset_xyz(anchor: dict[str, Any]) -> tuple[float, float, float]:
 
 
 __all__ = ["StudioAPI"]
-
-
-def _checked_field_value(field: ParameterField, value: Any) -> Any:
-    """``value`` as the field stores it.
-
-    @throws ValueError It is not of the field's type, outside its limits, or not
-        one of its options.
-    """
-    if field.optional and value is None:
-        return None
-    name = field.label or field.key
-    if field.field_type in (float, int) and not isinstance(field, TableParameterField):
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(f"{name} takes a number, not {value!r}")
-        if field.field_type is int and isinstance(value, float) and not value.is_integer():
-            raise ValueError(f"{name} takes a whole number, not {value!r}")
-        number = field.field_type(value)
-        error = field.range_error(number)
-        if error is not None:
-            raise ValueError(error)
-        value = number
-    elif field.field_type is bool and not isinstance(value, bool):
-        raise ValueError(f"{name} takes true or false, not {value!r}")
-    elif field.field_type is str and not isinstance(value, str):
-        raise ValueError(f"{name} takes text, not {value!r}")
-    if field.options:
-        allowed = [option[0] if isinstance(option, tuple) else option for option in field.options]
-        if value not in allowed:
-            raise ValueError(f"{name} takes one of {allowed}, not {value!r}")
-    return value
