@@ -14,7 +14,6 @@ from PySide6.QtGui import QIcon, QUndoStack
 from PySide6.QtWidgets import QWidget
 
 from setuav_studio.project import ProjectDocument
-from setuav_studio.ui.dialog.problems import Problem
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.utilities.listeners import dispatch_listeners
 
@@ -37,6 +36,7 @@ from .contributions import (
     ToolContribution,
 )
 from .events import StudioEvents
+from .problem import Problem
 
 if TYPE_CHECKING:
     from setuav_studio.solver.base import AbstractSolver, SolverConfig

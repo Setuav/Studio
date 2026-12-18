@@ -15,9 +15,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.api.problem import Problem
 from setuav_studio.model.constraint import ConstraintChecker
 from setuav_studio.ui.dialog.log import install_log_buffer
-from setuav_studio.ui.dialog.problems import Problem, ProblemsDialog
+from setuav_studio.ui.dialog.problems import ProblemsDialog
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import status_color
 from setuav_studio.ui.widget.button import set_native_button

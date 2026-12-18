@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 from plugins.aerodynamics.airfoil_analysis_tool import AirfoilAnalysisToolWindow
 from plugins.electrical_propulsion.catalog_dialog import ComponentCatalogDialog
 from plugins.geometry.editors.fuselage.scale_dialog import ScaleFuselageDialog
-from setuav_studio.api import StudioAPI
+from setuav_studio.api import Problem, StudioAPI
 from setuav_studio.plugin import PluginManager
 from setuav_studio.task.manager import TaskStatus
 from setuav_studio.ui.dialog.about import AboutDialog
@@ -37,7 +37,7 @@ from setuav_studio.ui.dialog.expression_dialog import AdvancedExpressionDialog
 from setuav_studio.ui.dialog.log import LogEntry, LogWindow, log_signal
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
-from setuav_studio.ui.dialog.problems import Problem, ProblemsDialog
+from setuav_studio.ui.dialog.problems import ProblemsDialog
 from setuav_studio.ui.dialog.screenshot import ScreenshotDialog
 from setuav_studio.ui.dialog.task_manager import TaskManagerDialog
 from setuav_studio.ui.style import carbon
