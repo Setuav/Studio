@@ -109,6 +109,15 @@ class AbstractSolver(ABC):
         return {field.key: field.default for field in cls.PARAMETER_FIELDS}
 
     @classmethod
+    def input_state(cls, project: ProjectDocument) -> str:
+        """What of ``project`` the solver reads, as text: its result is stale once
+        this changes. By default the whole project but its analyses; a solver
+        that reads less gives just that, so other changes keep its result."""
+        from .chain import project_state
+
+        return project_state(project)
+
+    @classmethod
     def unmet_requirement(cls, project: ProjectDocument) -> str | None:
         """What the design lacks for this analysis, as a sentence, or None when it can run.
 

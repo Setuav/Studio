@@ -135,3 +135,24 @@ def test_an_input_of_another_solver_is_refused_and_a_config_keeps_its_inputs() -
     stored: Any = api.get_solver_config(split.config_id)
     assert stored.inputs == split.inputs
     assert SolverConfig.from_dict(split.to_dict()).inputs == split.inputs
+
+
+def test_a_solver_that_reads_less_stays_current_when_the_rest_changes() -> None:
+    api, _build, split = _studio()
+
+    class _SpanOnly(_Build):
+        @classmethod
+        def input_state(cls, project: Any) -> str:
+            return str(project.data["parameters"]["span"])
+
+    api._solver_runner.unregister_solver("test.build")
+    api.register_solver("test.build", _SpanOnly)
+    _run(api, split)
+    assert api.project is not None
+    project = api.project
+    api.edit_project("Note", lambda: project.data.update(notes="unrelated"))
+    RUNS.clear()
+
+    _run(api, split)
+
+    assert RUNS == ["split"], "the build read only the span"

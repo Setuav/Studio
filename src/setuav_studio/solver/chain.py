@@ -47,7 +47,7 @@ class Chain:
         project = api.project
         if project is None:
             raise RuntimeError("No project is open.")
-        self._state = project_state(project)
+        self._project = project
         self._fingerprints: dict[str, str] = {}
         self.order: list[SolverConfig] = []
         self._visit(config_id, ())
@@ -92,7 +92,8 @@ class Chain:
                     f"not '{source.name}'"
                 )
             self._visit(source.config_id, (*path, config_id))
-        parts = [self._state, json.dumps(config.to_dict(), sort_keys=True, default=str)]
+        state = solver_cls.input_state(self._project) if solver_cls is not None else ""
+        parts = [state, json.dumps(config.to_dict(), sort_keys=True, default=str)]
         parts += [self._fingerprints[config.inputs[name]] for name in sorted(declared)]
         self._fingerprints[config_id] = hashlib.sha256("|".join(parts).encode()).hexdigest()
         self.order.append(config)
