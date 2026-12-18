@@ -220,9 +220,10 @@ def record_parameters_with_defaults(
     """Copy of ``record['parameters']`` overlaid with declared field defaults when ``api`` is given."""
     raw = record.get("parameters")
     params = deepcopy(raw) if isinstance(raw, dict) else {}
-    record_fields = getattr(api, "record_fields", None) if api is not None else None
+    record_fields: Any = getattr(api, "record_fields", None) if api is not None else None
     if callable(record_fields):
-        for field in record_fields(record):
+        fields: Any = record_fields(record)
+        for field in fields:
             node: Any = params
             missing = False
             for step in field.location:

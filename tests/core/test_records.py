@@ -262,12 +262,14 @@ def test_record_field_defaults_appear_in_formula_scope_and_symbol_metadata() -> 
     assert api.project is not None
     metadata = get_available_symbols_metadata(api.project.data, api=api)
     tol_meta = next(c for c in metadata["components"] if c["id"] == "tolerances")
-    assert any(p["key"] == "clearance" and p["value"] == pytest.approx(0.2) for p in tol_meta["properties"])
+    assert any(
+        p["key"] == "clearance" and p["value"] == pytest.approx(0.2) for p in tol_meta["properties"]
+    )
 
 
 def test_record_type_rejects_empty_or_extra_colon_and_core_record_not_missing() -> None:
     """Ö6-2: <plugin>:<name> requires non-empty name without colons; core records aren't missing."""
-    api, manager = _studio()
+    _api, manager = _studio()
 
     for bad_id in ("org.test.bad:", "org.test.bad:hinge:v2"):
 

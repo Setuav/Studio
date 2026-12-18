@@ -118,7 +118,7 @@ def recompute_project_expressions(
 def _range_diagnostics(data: dict[str, Any], api: Any) -> list[dict[str, str]]:
     """Warn when a formula's evaluated result falls outside its field's declared bounds."""
     diagnostics: list[dict[str, str]] = []
-    groups = (
+    groups: tuple[tuple[Any, Any], ...] = (
         (data.get("components"), getattr(api, "component_fields", None)),
         (data.get("records"), getattr(api, "record_fields", None)),
     )
@@ -132,7 +132,8 @@ def _range_diagnostics(data: dict[str, Any], api: Any) -> list[dict[str, str]]:
             if not isinstance(params, dict):
                 continue
             item_id = str(item.get("id") or "")
-            for field_spec in get_fields(item):
+            fields: Any = get_fields(item)
+            for field_spec in fields:
                 if field_spec.min_value is None and field_spec.max_value is None:
                     continue
                 node: Any = params

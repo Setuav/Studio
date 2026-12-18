@@ -117,7 +117,7 @@ class ParameterField:
     step: float | None = None
     decimals: int = 2
     tooltip: str = ""
-    options: tuple[tuple[str, str], ...] | tuple[str, ...] | None = None
+    options: tuple[tuple[Any, str], ...] | tuple[Any, ...] | None = None
     # A choice of one project component of this type, stored by its ID.
     component_type: str | None = None
     allow_formula: bool = True
