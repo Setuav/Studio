@@ -110,6 +110,9 @@ class ParameterField:
     default: Any = 0.0
     min_value: float | None = None
     max_value: float | None = None
+    # Whether the value must be above min_value, or below max_value, not equal to it.
+    exclusive_min: bool = False
+    exclusive_max: bool = False
     step: float | None = None
     decimals: int = 2
     tooltip: str = ""
@@ -131,6 +134,18 @@ class ParameterField:
     def location(self) -> tuple[str, ...]:
         """The keys leading to the value within the component's parameters."""
         return tuple(self.path.split(".")) if self.path else (self.key,)
+
+    def range_error(self, value: float) -> str | None:
+        """Why the number ``value`` is outside the field's range; None when it is in."""
+        low, high = self.min_value, self.max_value
+        name = self.label or self.key
+        if low is not None and (value <= low if self.exclusive_min else value < low):
+            bound = "above" if self.exclusive_min else "at least"
+            return f"{name} is {bound} {low:g}, not {value:g}"
+        if high is not None and (value >= high if self.exclusive_max else value > high):
+            bound = "below" if self.exclusive_max else "at most"
+            return f"{name} is {bound} {high:g}, not {value:g}"
+        return None
 
     def read(self, parameters: Mapping[str, Any]) -> Any:
         """The value in ``parameters``, or the default when it is not there."""

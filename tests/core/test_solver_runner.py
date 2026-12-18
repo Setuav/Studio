@@ -119,7 +119,7 @@ def test_execute_solver_rejects_parameters_outside_their_range() -> None:
     )
     solver = RangedSolver(config)
 
-    with pytest.raises(ValueError, match=r"'speed' = 20 is outside \[1, 10\]"):
+    with pytest.raises(ValueError, match="speed is at most 10, not 20"):
         execute_solver(solver, DummyCancellationToken())
     assert solver.status == SolverStatus.FAILED
     assert not RangedSolver.ran

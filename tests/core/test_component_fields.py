@@ -119,3 +119,19 @@ def test_an_unknown_field_is_named() -> None:
     with pytest.raises(KeyError, match="Front has no field 'zoom'"):
         api.set_field(sensor, "zoom", 2)
     assert api.component_fields({"id": "x", "type": "org.test:unknown"}) == ()
+
+
+def test_an_exclusive_bound_refuses_the_bound_itself() -> None:
+    field = ParameterField(
+        key="d",
+        label="Diameter",
+        min_value=0.0,
+        exclusive_min=True,
+        max_value=10.0,
+        exclusive_max=True,
+    )
+
+    assert field.range_error(0.0) == "Diameter is above 0, not 0"
+    assert field.range_error(10.0) == "Diameter is below 10, not 10"
+    assert field.range_error(5.0) is None
+    assert ParameterField(key="d", label="D", min_value=0.0).range_error(0.0) is None

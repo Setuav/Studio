@@ -1763,10 +1763,9 @@ def _checked_field_value(field: ParameterField, value: Any) -> Any:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(f"{field.label} takes a number, not {value!r}")
         number = field.field_type(value)
-        if field.min_value is not None and number < field.min_value:
-            raise ValueError(f"{field.label} is at least {field.min_value:g}, not {number:g}")
-        if field.max_value is not None and number > field.max_value:
-            raise ValueError(f"{field.label} is at most {field.max_value:g}, not {number:g}")
+        error = field.range_error(number)
+        if error is not None:
+            raise ValueError(error)
         return number
     if field.field_type is bool and not isinstance(value, bool):
         raise ValueError(f"{field.label} takes true or false, not {value!r}")

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import uuid
 from abc import ABC, abstractmethod
 from copy import deepcopy
@@ -137,12 +136,9 @@ class AbstractSolver(ABC):
             value = self.config.parameters.get(spec.key, spec.default)
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 continue
-            low = -math.inf if spec.min_value is None else spec.min_value
-            high = math.inf if spec.max_value is None else spec.max_value
-            if not low <= value <= high:
-                raise ValueError(
-                    f"Parameter '{spec.key}' = {value:g} is outside [{low:g}, {high:g}]."
-                )
+            error = spec.range_error(value)
+            if error is not None:
+                raise ValueError(f"{error}.")
 
     def __init__(self, config: SolverConfig, project: Any | None = None) -> None:
         self.config = config
