@@ -57,12 +57,14 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 
 | Area | `StudioAPI` members | Descriptor |
 |---|---|---|
-| Components | `register_component_type` (its `model`, `icon`, `derive` and `fields` included), `component_fields`, `get_field`, `set_field` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
+| Components | `register_component_type` (its `model`, `icon`, `derive`, `fields` and `create` included), `component_types`, `add_component`, `component_fields`, `get_field`, `set_field`, `field_formula` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
+| Placement | `attach_targets`, `attach_component`, `component_anchors`, `component_anchor`, `anchor_fields`, `set_component_anchor`, `set_anchor_field`, `place_component` | `AttachmentAnchorContribution` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
-| Records | `register_record_type`, `get_record_type`, `records`, `add_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
-| Analyses | `register_solver`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
+| Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `add_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
+| Analyses | `register_solver`, `solver_ids`, `add_analysis`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
+| Parameters | `parameters`, `set_parameter`, `set_parameter_quantity`, `rename_parameter`, `remove_parameter` | — |
 | Operations | `register_operation`, `operations`, `get_operation` | `OperationContribution` |
 | Appearance | `component_color`, `set_component_color` | — |
 | Events | `subscribe`, `publish`, `on_project_changed`, `on_selection_changed`, `set_selection` | `StudioEvents` (incl. `PROBLEMS_CHANGED`) |
@@ -73,6 +75,15 @@ analysis: removing it, undoing its creation or opening a file that lacks it.
 A plugin that shows other tables in Studio's result views, a bill of
 materials for example, keeps them in its own `extensions` data and gives
 them with `register_result_provider`.
+
+A component type's `create(project, target)` returns a new component's data,
+valid as it is; `add_component(type_id, attach_to=None, name=None)` adds it
+as the toolbar does, naming it and giving it an id. The toolbar, the
+operations and scripts all add components this way, so what a new component
+holds lives with its type and not in a toolbar callback. Likewise
+`add_analysis(solver_id)` adds an analysis with
+`default_parameters(project)`: a field with a `component_type` and no default
+names the project's first component of that type.
 
 `transaction(description)` groups the edits made inside it into one undo
 step, all or none: when the block raises, its edits are undone and the error
@@ -106,6 +117,29 @@ message, **details)`, with a code from `setuav_studio.operations.CODES`
 caller's mistake in `api_errors()`, which turns their `KeyError` and
 `ValueError` into `not_found` and `invalid_value`; any other error goes on as
 a bug.
+
+Studio's own operations, on every `StudioAPI`; values are plain numbers in the
+field's unit, and formulas are written as the editors show them:
+
+| Group | Operations |
+|---|---|
+| `project` | `new`, `open`, `save`, `info`, `validate`, `undo`, `redo` |
+| `types` | `list` (component, record and analysis types), `get` (a type's fields) |
+| `component` | `list`, `get`, `add`, `remove`, `attach`, `place`, `update` |
+| `field` | `list`, `get`, `set` |
+| `record` | `list`, `add`, `remove` |
+| `parameter` | `list`, `set`, `remove` |
+| `analysis` | `list`, `get`, `add`, `set`, `run` (waits for the chain), `results` |
+
+```python
+from setuav_studio.operations import Session
+
+session = Session.headless()
+session.run("project.open", path="talon.suav")
+session.run("field.set", field="main_wing.span", value=950)
+ran = session.run("analysis.run", analysis="Alpha Sweep", timeout=120)
+print(ran["result"]["summary"])
+```
 
 ## StudioUI
 

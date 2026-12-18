@@ -50,6 +50,32 @@ These affect plugins; projects open as before.
   running Studio, checks their inputs, runs a change as one undo step rolled
   back when it fails, and names components, records and fields as formulas
   do. Failures are `OperationError`s with a code.
+- Studio's own operations: `project` (new, open, save, info, validate, undo,
+  redo), `types` (list, get), `component` (list, get, add, remove, attach,
+  place, update), `field` (list, get, set), `record` (list, add, remove),
+  `parameter` (list, set, remove) and `analysis` (list, get, add, set, run,
+  results). `analysis.run` runs the chain and waits for it, keeping the
+  window drawn inside Studio.
+- A component type makes its new components: `ComponentTypeContribution.create`
+  returns one's data and `api.add_component` adds it, as the toolbar now
+  does for every built-in type.
+- The rules of where a component goes are on `StudioAPI`, as the transform
+  editor follows them: `attach_targets`, `component_anchors`,
+  `component_anchor`, `anchor_fields`, `set_component_anchor`,
+  `set_anchor_field` and `place_component`; `attach_component` refuses a
+  subpart leaving its owner and a target the types do not allow.
+- `api.add_analysis` adds an analysis with its solver's defaults for the
+  project; `AbstractSolver.default_parameters(project)` names the first
+  component of a field's `component_type`. `api.solver_ids()` lists the
+  solvers.
+- Project parameters through `StudioAPI`, as the parameter editor uses them:
+  `parameters`, `set_parameter`, `set_parameter_quantity`,
+  `rename_parameter` and `remove_parameter`.
+- `api.component_types()` and `api.record_types()` list the registered types,
+  and `api.field_formula` gives a field's formula as the editors show it;
+  `set_field` takes a formula written that way.
+- `TableParameterField.check` checks a table's rows, their count and each
+  column's value.
 - `PluginManager.discover(only=...)` activates the named plugins whatever the
   settings say, and leaves the settings as they are.
 - `ParameterField.check(value)` checks a value by the field's type, limits and
@@ -114,6 +140,11 @@ These affect plugins; projects open as before.
 
 - A transaction that raises undoes the edits made inside it, an inner one
   alone; it used to keep them as one step.
+- A new analysis is named after its solver: the two Operating Point
+  analyses are now Aerodynamic Operating Point and Propulsion Operating
+  Point.
+- The debug plugin's primitives are named like other components (Box, Box 2),
+  and the plugin needs Studio 0.4.0rc2.
 
 - A project keeps only its analyses' results: removing or undoing an
   analysis removes its results too, and a result without its analysis in an
