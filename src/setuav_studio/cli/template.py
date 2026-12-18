@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import keyword
 import re
 from importlib import metadata
 from pathlib import Path
@@ -37,7 +38,9 @@ def new_plugin_project(folder: Path, plugin_id: str) -> Path:
     if folder.exists() and any(folder.iterdir()):
         raise ValueError(f"{folder} is not empty")
 
-    package = re.sub(r"[-.]+", "_", name).lower()
+    package = re.sub(r"[-_.]+", "_", name).lower()
+    if keyword.iskeyword(package):
+        raise ValueError(f"{name!r} is a Python keyword; it cannot name the package")
     title = re.sub(r"[-_.]+", " ", name).title()
     version = studio_version()
     python = metadata.metadata(STUDIO_DISTRIBUTION)["Requires-Python"] or ">=3.12"
@@ -147,7 +150,8 @@ def say_hello(api: StudioAPI) -> None:
 '''
 
 _CONFTEST = '''\
-"""Each test gets its own Studio data folder and, for user interface tests, Qt."""
+"""Each test gets its own Studio data folder and, for user interface tests, Qt
+with its own settings."""
 
 from __future__ import annotations
 
@@ -170,9 +174,17 @@ def studio_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pat
 
 
 @pytest.fixture(scope="session")
-def qapp() -> Any:
+def qapp(tmp_path_factory: pytest.TempPathFactory) -> Any:
+    """The Qt application, its settings kept out of the user's."""
+    from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
 
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(
+        QSettings.Format.IniFormat,
+        QSettings.Scope.UserScope,
+        str(tmp_path_factory.mktemp("qt-settings")),
+    )
     return QApplication.instance() or QApplication([])
 '''
 

@@ -86,6 +86,9 @@ def check_lifecycle(
     again = make_plugin()
     manager.activate(again)
     manager.deactivate(again.id)
+    # Deactivating saved the plugin as disabled; leave it enabled as it was.
+    manager._disabled_plugins.discard(again.id)
+    manager._save_disabled_plugins()
 
 
 _BLOCK_QT = textwrap.dedent(
@@ -138,12 +141,14 @@ def _required_built_ins(plugin: object) -> list[StudioPlugin]:
         candidate = built_in_candidate(module_name)
         if candidate is not None:
             built_ins[candidate.source_id] = candidate.target
+            for provided_id in getattr(candidate.target, "provides", {}) or {}:
+                built_ins.setdefault(str(provided_id), candidate.target)
     ordered: list[StudioPlugin] = []
 
     def visit(requires: Iterable[str]) -> None:
         for plugin_id in requires:
             target = built_ins.get(plugin_id)
-            if target is None or any(p.id == plugin_id for p in ordered):
+            if target is None or any(type(p) is _class(target) for p in ordered):
                 continue
             # A fresh object, as the built-in modules hold one shared instance.
             required = target() if isinstance(target, type) else type(target)()
@@ -152,6 +157,10 @@ def _required_built_ins(plugin: object) -> list[StudioPlugin]:
 
     visit(getattr(plugin, "requires", ()))
     return ordered
+
+
+def _class(target: object) -> type:
+    return target if isinstance(target, type) else type(target)
 
 
 def _registrations(api: StudioAPI) -> dict[str, frozenset[Any]]:
@@ -177,6 +186,8 @@ def _registrations(api: StudioAPI) -> dict[str, frozenset[Any]]:
         "selection listeners": ids(api._selection_listeners),
         "section selection listeners": ids(api._section_selection_listeners),
         "analysis selection listeners": ids(api._solver_config_selection_listeners),
+        "solver icons": frozenset(api._solver_icons),
+        "problems": frozenset(api._plugin_problems),
         "event subscribers": frozenset(
             f"{event}: {name}"
             for event, handlers in api._event_subscribers.items()

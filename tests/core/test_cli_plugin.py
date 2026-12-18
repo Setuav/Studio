@@ -120,6 +120,16 @@ def test_new_writes_a_plugin_project_whose_tests_pass(tmp_path: Path) -> None:
         sys.modules.pop("acme_hello", None)
 
 
+def test_new_names_the_package_as_its_wheel_does(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["new", str(tmp_path / "Acme_-Tools"), "--id", "com.acme.tools"]) == 0
+    assert (tmp_path / "Acme_-Tools" / "src" / "acme_tools" / "plugin.py").is_file()
+
+    assert main(["new", str(tmp_path / "class"), "--id", "com.acme.class"]) == 1
+    assert "Python keyword" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     ("version", "specifier"),
     [("0.4.0", ">=0.4,<0.5"), ("0.4.0.dev0", ">=0.4.0.dev0,<0.5"), ("1.2.3", ">=1.2,<2")],
