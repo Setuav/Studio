@@ -27,6 +27,8 @@ These affect plugins; projects open as before.
 - Core objects notify through `setuav_studio.signal.Signal` instead of Qt
   signals, and the undo history is a plain-Python stack. An undo group
   without steps is no longer recorded.
+- A component type's deriver is its `ComponentTypeContribution.derive`;
+  `register_component_deriver` is gone.
 - A plugin names its icon folder in its `icons` field, and Studio loads the
   icons before the plugin activates; `register_plugin_icons` is no longer
   part of the plugin API.

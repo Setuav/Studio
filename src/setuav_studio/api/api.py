@@ -1052,9 +1052,12 @@ class StudioAPI:
         previous = self._component_types.get(type_id)
         previous_owner = self._owner("component_type", type_id)
         previous_model = self._component_models.get(type_id)
+        previous_deriver = self._component_derivers.get(type_id)
         self._component_types[type_id] = contribution
         if contribution.model is not None:
             self._component_models[type_id] = contribution.model
+        if contribution.derive is not None:
+            self._component_derivers[type_id] = contribution.derive
         self._own("component_type", type_id)
 
         def release() -> None:
@@ -1071,19 +1074,21 @@ class StudioAPI:
                     self._owners[("component_type", type_id)] = previous_owner
             if previous_model is not None and type_id not in self._component_models:
                 self._component_models[type_id] = previous_model
+            if previous_deriver is not None and type_id not in self._component_derivers:
+                self._component_derivers[type_id] = previous_deriver
 
         self._tracked(release)
 
     def unregister_component_type(self, type_id: str) -> None:
-        """Unregister a component type descriptor and the model it registered."""
+        """Unregister a component type descriptor and the model and deriver it registered."""
         contrib = self._component_types.pop(type_id, None)
         self._owners.pop(("component_type", type_id), None)
-        if (
-            contrib is not None
-            and contrib.model is not None
-            and self._component_models.get(type_id) == contrib.model
-        ):
+        if contrib is None:
+            return
+        if contrib.model is not None and self._component_models.get(type_id) == contrib.model:
             self.unregister_component_model(type_id)
+        if contrib.derive is not None and self._component_derivers.get(type_id) == contrib.derive:
+            del self._component_derivers[type_id]
 
     def get_component_type(self, type_id: str) -> ComponentTypeContribution | None:
         """Retrieve a registered component type contribution by ID."""
@@ -1126,27 +1131,6 @@ class StudioAPI:
         if factory is not None:
             return factory(component)
         return GenericComponent(component)
-
-    def register_component_deriver(self, type_id: str, deriver: ComponentDeriver) -> None:
-        """Register how components of ``type_id`` derive data from their parameters.
-
-        Studio runs the deriver on every such component when a project opens and after
-        every change, undo and redo once formulas are evaluated, so derived data such as
-        envelopes follows parameters however they change. A component is derived after
-        the component it attaches to, so its deriver sees that component's derived data.
-        A deriver raises ``ValueError`` for parameters it cannot derive from; Studio shows
-        it in the status bar and the component keeps its previous derived data.
-        """
-        if type_id in self._component_derivers:
-            raise ValueError(f"A component deriver is already registered for: {type_id}")
-        self._component_derivers[type_id] = deriver
-        self._track_entry(
-            self._component_derivers, type_id, deriver, self.unregister_component_deriver
-        )
-
-    def unregister_component_deriver(self, type_id: str) -> None:
-        """Unregister the deriver of a component type."""
-        self._component_derivers.pop(type_id, None)
 
     def register_project_deriver(self, deriver_id: str, deriver: ProjectDeriver) -> None:
         """Register a project-wide deriver that runs before formula evaluation."""

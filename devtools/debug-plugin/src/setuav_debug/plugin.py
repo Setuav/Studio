@@ -116,8 +116,6 @@ class DebugPlugin:
         self._api = api
         self._register_component_types(api)
         api.register_solver(SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver)
-        for type_id in debug_envelope_types():
-            api.register_component_deriver(type_id, _derive_envelope)
         api.register_project_deriver(f"{self.id}.summary", derive_summary)
         api.register_project_upgrader(f"{self.id}.probe-log", upgrade_probe_log)
         api.register_attachment_anchor(ABOVE_BOX_ANCHOR)
@@ -163,11 +161,17 @@ class DebugPlugin:
     def _register_component_types(self, api: StudioAPI) -> None:
         """Register the primitive component types with their models."""
         self._component_type_ids = list(_MODELS)
+        with_envelope = debug_envelope_types()
         for type_id, model in _MODELS.items():
             name, icon = _NAMES_AND_ICONS[type_id]
             api.register_component_type(
                 ComponentTypeContribution(
-                    id=type_id, name=name, icon=icon, model=model, category="Debug"
+                    id=type_id,
+                    name=name,
+                    icon=icon,
+                    model=model,
+                    derive=_derive_envelope if type_id in with_envelope else None,
+                    category="Debug",
                 )
             )
 

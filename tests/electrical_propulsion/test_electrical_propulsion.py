@@ -67,10 +67,14 @@ def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
         _derive_propulsor_mass,
     )
     from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
+    from setuav_studio.api import ComponentTypeContribution
 
     api = studio_api_with_ui()
-    api.register_component_deriver(PROPULSOR_TYPE, _derive_propulsor_mass)
-    api.register_component_deriver(BATTERY_TYPE, _derive_battery_mass)
+    for type_id, derive in (
+        (PROPULSOR_TYPE, _derive_propulsor_mass),
+        (BATTERY_TYPE, _derive_battery_mass),
+    ):
+        api.register_component_type(ComponentTypeContribution(type_id, type_id, derive=derive))
     doc = open_project(TEST_PROJECT_PATH)
     api._host.set_project(doc)
     return api, doc

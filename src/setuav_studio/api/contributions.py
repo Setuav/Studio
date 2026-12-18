@@ -53,8 +53,15 @@ class ComponentTypeContribution:
         to, such as a control surface of its lifting surface. Its frame is that
         component's, the explorer nests it there, and that component's mass and envelope
         include it.
-    @param derived_mass Whether the plugin derives the component's mass from its
-        parameters with a component deriver. The Mass tab then shows it read-only.
+    @param derive Optional deriver: how a component of this type derives data, such
+        as its envelope or mass, from its parameters. Studio runs it on every such
+        component when a project opens and after every change, undo and redo, once
+        formulas are evaluated; a component after the one it attaches to, so the
+        deriver sees that component's derived data. It raises ``ValueError`` for
+        parameters it cannot derive from; Studio reports it and the component keeps
+        its previous derived data.
+    @param derived_mass Whether ``derive`` derives the component's mass from its
+        parameters. The Mass tab then shows it read-only.
     @param parameters_only Whether this component is a pure geometric continuation of its
         parent (e.g. root fairing or winglet) that carries no independent Transform,
         Envelope, or Mass tabs; its placement and mass belong to its parent component.
@@ -64,6 +71,7 @@ class ComponentTypeContribution:
     name: str
     icon: IconSource = None
     model: Any = None
+    derive: "ComponentDeriver | None" = None
     category: str | None = None
     subpart: bool = False
     derived_mass: bool = False

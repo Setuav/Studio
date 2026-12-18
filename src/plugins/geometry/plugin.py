@@ -54,6 +54,7 @@ class AirframeDesignPlugin:
         component_types = (
             ComponentTypeContribution(
                 id=_FUSELAGE_TYPE,
+                derive=_derive_fuselage,
                 name="Fuselage",
                 icon="geometry_add_fuselage",
                 model=FuselageModel,
@@ -62,6 +63,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_LIFTING_SURFACE_TYPE,
+                derive=_derive_lifting_surface,
                 name="Lifting Surface",
                 icon="geometry_add_lifting_surface",
                 model=LiftingSurfaceModel,
@@ -71,6 +73,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_CONTROL_SURFACE_TYPE,
+                derive=_derive_control_surface,
                 name="Control Surface",
                 icon="geometry_add_control_surface",
                 model=ControlSurfaceModel,
@@ -80,6 +83,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_ROOT_FAIRING_TYPE,
+                derive=_derive_wing_geometry_subpart,
                 name="Root Extension",
                 icon="geometry_add_root_fairing",
                 model=RootFairingModel,
@@ -90,6 +94,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_TIP_CAP_TYPE,
+                derive=_derive_wing_geometry_subpart,
                 name="Tip Cap",
                 icon="geometry_add_winglet",
                 model=TipCapModel,
@@ -100,6 +105,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_BOOM_TYPE,
+                derive=_derive_boom,
                 name="Boom",
                 icon="geometry_add_boom",
                 model=BoomModel,
@@ -109,6 +115,7 @@ class AirframeDesignPlugin:
             ),
             ComponentTypeContribution(
                 id=_POD_TYPE,
+                derive=_derive_pod,
                 name="Pod",
                 icon="geometry_add_pod",
                 model=PodModel,
@@ -159,14 +166,6 @@ class AirframeDesignPlugin:
         for anchor_contrib in airframe_anchor_contributions():
             api.register_attachment_anchor(anchor_contrib)
 
-        # Data derived from each geometry component's parameters
-        api.register_component_deriver(_FUSELAGE_TYPE, _derive_fuselage)
-        api.register_component_deriver(_LIFTING_SURFACE_TYPE, _derive_lifting_surface)
-        api.register_component_deriver(_CONTROL_SURFACE_TYPE, _derive_control_surface)
-        api.register_component_deriver(_ROOT_FAIRING_TYPE, _derive_wing_geometry_subpart)
-        api.register_component_deriver(_TIP_CAP_TYPE, _derive_wing_geometry_subpart)
-        api.register_component_deriver(_BOOM_TYPE, _derive_boom)
-        api.register_component_deriver(_POD_TYPE, _derive_pod)
         api.derive_components()
 
     def deactivate(self, api: StudioAPI) -> None:

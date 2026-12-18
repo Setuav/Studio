@@ -99,6 +99,9 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 name="Propulsor",
                 icon="propulsion_propulsor",
                 model=PropulsorModel,
+                # A propulsor's fuselage-end and boom mount alignment, symmetry and mass
+                # follow from its parameters, including parameters given by formulas.
+                derive=lambda comp, comps: _derive_propulsor(api, comp, comps),
                 category="Propulsion",
                 derived_mass=True,
                 can_be_attach_target=False,
@@ -110,6 +113,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 name="Battery",
                 icon="propulsion_battery",
                 model=BatteryModel,
+                derive=_derive_battery_mass,
                 category="Electrical",
                 derived_mass=True,
                 can_be_attach_target=False,
@@ -117,12 +121,6 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         )
         for ct in component_types:
             api.register_component_type(ct)
-        # A propulsor's fuselage-end and boom mount alignment, symmetry and mass follow from
-        # its parameters, including parameters given by formulas.
-        api.register_component_deriver(
-            PROPULSOR_TYPE, lambda comp, comps: _derive_propulsor(api, comp, comps)
-        )
-        api.register_component_deriver(BATTERY_TYPE, _derive_battery_mass)
         api.derive_components()
 
         # A propulsor's motor and propeller are nodes beneath it with pages of their own.

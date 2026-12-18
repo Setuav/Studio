@@ -22,7 +22,7 @@ is deactivated; see [Cleanup](index.md#cleanup).
 
 | Area | `StudioAPI` members | Descriptor |
 |---|---|---|
-| Components | `register_component_type`, `register_component_model`, `register_component_deriver` | `ComponentTypeContribution`, `ComponentDeriver` |
+| Components | `register_component_type` (its `model`, `icon` and `derive` included) | `ComponentTypeContribution`, `ComponentDeriver` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
 | Analyses | `register_solver`, `add_solver_config`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |

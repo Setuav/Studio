@@ -1164,7 +1164,7 @@ def test_recompute_converges_with_component_derivers_and_detects_deriver_cycles(
     from collections.abc import Mapping
     from typing import Any
 
-    from setuav_studio.api import StudioAPI
+    from setuav_studio.api import ComponentTypeContribution, StudioAPI
 
     def _derive_pack_mass(comp: dict[str, Any], _by_id: Mapping[str, dict[str, Any]]) -> None:
         comp["mass"] = float(comp["parameters"]["cells"]) * 50.0
@@ -1191,7 +1191,9 @@ def test_recompute_converges_with_component_derivers_and_detects_deriver_cycles(
         },
     )
     api = StudioAPI()
-    api.register_component_deriver("test:pack", _derive_pack_mass)
+    api.register_component_type(
+        ComponentTypeContribution("test:pack", "Pack", derive=_derive_pack_mass)
+    )
     api._host.set_project(proj)
 
     # Initial open converges: cells=3 -> derived pack.mass=150 -> ballast.mass=30.

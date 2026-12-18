@@ -657,7 +657,11 @@ def test_components_derive_after_the_component_they_attach_to() -> None:
     ]
     studio._host.set_project(ProjectDocument(Path("test.json"), "json", {"components": components}))
     derived: list[str] = []
-    studio.register_component_deriver("test:part", lambda c, _all: derived.append(str(c["id"])))
+    studio.register_component_type(
+        ComponentTypeContribution(
+            "test:part", "Part", derive=lambda c, _all: derived.append(str(c["id"]))
+        )
+    )
 
     studio.derive_components()
 
@@ -682,7 +686,7 @@ def test_a_component_that_cannot_be_derived_is_reported_and_the_rest_still_deriv
             raise ValueError("span must be positive")
         derived.append(str(component["id"]))
 
-    studio.register_component_deriver("test:part", derive)
+    studio.register_component_type(ComponentTypeContribution("test:part", "Part", derive=derive))
     studio.derive_components()
 
     assert derived == ["b"]
