@@ -434,3 +434,72 @@ def test_a_waiting_task_is_cancelled_alone_with_what_waits_for_it() -> None:
         TaskStatus.CANCELLED,
     )
     assert ran == []
+
+
+def test_submit_after_reads_predecessor_status_once_under_lock() -> None:
+    """K1: submit(after=...) must not double-start when predecessor ends after releasing lock."""
+    from setuav_studio.task import TaskManager
+
+    tm = TaskManager()
+    runs: list[str] = []
+    reads = 0
+
+    class _FlippingHandle:
+        id = "pred"
+
+        @property
+        def status(self) -> TaskStatus:
+            nonlocal reads
+            reads += 1
+            if reads == 1:
+                return TaskStatus.RUNNING
+            # Simulate predecessor finishing right after submit releases _lock.
+            tm._release_waiting(self.id, TaskStatus.SUCCESS)
+            return TaskStatus.SUCCESS
+
+    pred: Any = _FlippingHandle()
+    handle = tm.submit("successor", lambda _t: runs.append("ran"), after=pred)
+    tm._release_waiting(pred.id, TaskStatus.SUCCESS)
+    assert tm.wait_for_done(5)
+    # If submit re-read status outside the lock, it would start the task twice.
+    assert handle.status == TaskStatus.SUCCESS
+    assert runs == ["ran"]
+    assert reads == 1
+
+
+def test_task_result_and_error_are_visible_before_terminal_status() -> None:
+    """K1: _result / _error / _completed_at must be set before status transitions to ended."""
+    from setuav_studio.task import TaskManager
+
+    tm = TaskManager()
+    observed: list[tuple[TaskStatus, Any, Any, Any]] = []
+
+    class _WatchingHandle(TaskHandleImpl[Any]):
+        @property
+        def status(self) -> TaskStatus:
+            return super().status
+
+        def __setattr__(self, name: str, value: Any) -> None:
+            if name == "_status" and value in (TaskStatus.SUCCESS, TaskStatus.ERROR):
+                observed.append((value, self._result, self._error, self._completed_at))
+            super().__setattr__(name, value)
+
+    from setuav_studio.task.manager import _TaskCancellationToken
+
+    ok_handle = _WatchingHandle("ok1", "ok", tm, _TaskCancellationToken("ok1", tm))
+    ok_handle._status = TaskStatus.RUNNING
+    tm._handles["ok1"] = ok_handle
+    tm._on_task_finished("ok1", 42)
+
+    err_handle = _WatchingHandle("err1", "err", tm, _TaskCancellationToken("err1", tm))
+    err_handle._status = TaskStatus.RUNNING
+    tm._handles["err1"] = err_handle
+    boom = RuntimeError("boom")
+    tm._on_task_error("err1", boom)
+
+    assert observed[0][0] == TaskStatus.SUCCESS
+    assert observed[0][1] == 42
+    assert observed[0][3] is not None
+    assert observed[1][0] == TaskStatus.ERROR
+    assert observed[1][2] is boom
+    assert observed[1][3] is not None
