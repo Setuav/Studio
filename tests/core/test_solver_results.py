@@ -1295,3 +1295,21 @@ def test_an_analysis_added_outside_undo_stays_with_its_results() -> None:
     api.undo()
     assert project.get_solver_config(step.config_id) is not None
     assert list(project.solver_results) == ["step-result"]
+
+
+def test_undoing_first_undoable_analysis_keeps_analysis_added_outside_undo() -> None:
+    """Ö8-5: undoing an edit that created solver_configs must not drop undoable=False configs."""
+    api = StudioAPI()
+    project = ProjectDocument(Path("steps.json"), "json", {"components": []})
+    api._host.set_project(project)
+    user = SolverConfig(solver_id="org.setuav.user", name="User")
+    step = SolverConfig(solver_id="org.setuav.step", name="Step")
+
+    api.add_solver_config(user)
+    api.add_solver_config(step, undoable=False, activate=False)
+    api.add_solver_result(_result(step, "step-result"))
+    api.undo()
+
+    assert project.get_solver_config(user.config_id) is None
+    assert project.get_solver_config(step.config_id) is not None
+    assert list(project.solver_results) == ["step-result"]

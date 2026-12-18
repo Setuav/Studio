@@ -928,6 +928,8 @@ class StudioAPI:
                 suffix += 1
             config = dataclasses.replace(config, name=name)
         if undoable:
+            if not isinstance(project.data.get("solver_configs"), dict):
+                project.data["solver_configs"] = {}
             self.edit_project(
                 f"Set analysis '{config.name}'", lambda: project.add_solver_config(config)
             )
