@@ -4,15 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QWidget
-
 from setuav_studio.api import Component, ParameterField
 from setuav_studio.scene import Point3D
-from setuav_studio.ui.viewport import StudioViewport
 
 from .common import (
     DEBUG_LAYER,
-    BaseDebugComponentEditor,
     no_envelope,
     parse_color_rgba,
     register_envelope,
@@ -21,7 +17,7 @@ from .common import (
 )
 
 if TYPE_CHECKING:
-    from setuav_studio.api import StudioAPI
+    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_ARROW = "org.setuav.debug:arrow"
 
@@ -60,17 +56,6 @@ class ArrowComponent(Component):
         widget_type="color",
         tooltip="Arrow color in Hex",
     )
-
-
-class ArrowComponentEditor(BaseDebugComponentEditor):
-    """Property editor for Arrow primitive components."""
-
-    def __init__(
-        self, api: StudioAPI, component: dict[str, Any] | Component, parent: QWidget | None = None
-    ) -> None:
-        super().__init__(
-            api, component, parameter_fields=ArrowComponent.get_fields(), parent=parent
-        )
 
 
 def create_arrow_component(comp_id: str, name: str) -> ArrowComponent:

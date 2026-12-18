@@ -1788,6 +1788,12 @@ wheels = [
 name = "setuav-debug-plugin"
 version = "0.1.0"
 source = { editable = "devtools/debug-plugin" }
+dependencies = [
+    { name = "setuav-studio" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "setuav-studio", specifier = ">=0.4.0.dev0,<0.5" }]
 
 [[package]]
 name = "setuav-pythrust"

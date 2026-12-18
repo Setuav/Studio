@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api import (
     ComponentTypeContribution,
@@ -14,9 +14,6 @@ from setuav_studio.api import (
     ToolbarMenuItemContribution,
     ToolContribution,
 )
-from setuav_studio.ui.api import PanelContribution
-from setuav_studio.ui.style.icons import register_plugin_icons
-from setuav_studio.ui.viewport import StudioViewport
 
 from .components import (
     DEBUG_LAYER,
@@ -30,23 +27,14 @@ from .components import (
     TYPE_DEBUG_RING,
     TYPE_DEBUG_TRIANGLE,
     ArrowComponent,
-    ArrowComponentEditor,
     BoxComponent,
-    BoxComponentEditor,
     CylinderComponent,
-    CylinderComponentEditor,
     LineComponent,
-    LineComponentEditor,
     LoftComponent,
-    LoftComponentEditor,
     PlaneComponent,
-    PlaneComponentEditor,
     PointComponent,
-    PointComponentEditor,
     RingComponent,
-    RingComponentEditor,
     TriangleComponent,
-    TriangleComponentEditor,
     add_debug_component,
     clear_debug_components,
     create_arrow_component,
@@ -62,7 +50,21 @@ from .components import (
     sync_debug_components_to_viewport,
     sync_debug_envelope,
 )
+from .probe import (
+    ABOVE_BOX_ANCHOR,
+    LOG_RESULT_ID,
+    PROBE_KIND,
+    component_nodes,
+    derive_summary,
+    log_result,
+    menu_provider,
+    project_nodes,
+    upgrade_probe_log,
+)
 from .solver import SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver
+
+if TYPE_CHECKING:
+    from setuav_studio.ui.viewport import StudioViewport
 
 logger = logging.getLogger(__name__)
 
@@ -70,9 +72,34 @@ TOOLBAR_ADD_PRIMITIVE_ID = "debug.toolbar.add_primitive"
 TOOLBAR_MOCK_ANALYSIS_ID = "debug.toolbar.mock_analysis"
 PANEL_ID_DEBUG = "debug:panel"
 
+_MODELS: dict[str, Any] = {
+    TYPE_DEBUG_BOX: BoxComponent,
+    TYPE_DEBUG_CYLINDER: CylinderComponent,
+    TYPE_DEBUG_RING: RingComponent,
+    TYPE_DEBUG_PLANE: PlaneComponent,
+    TYPE_DEBUG_LINE: LineComponent,
+    TYPE_DEBUG_TRIANGLE: TriangleComponent,
+    TYPE_DEBUG_LOFT: LoftComponent,
+    TYPE_DEBUG_POINT: PointComponent,
+    TYPE_DEBUG_ARROW: ArrowComponent,
+}
+
+# The arrow's icon comes from api.ui.register_component_icon instead.
+_NAMES_AND_ICONS: dict[str, tuple[str, str | None]] = {
+    TYPE_DEBUG_BOX: ("Box", "cube"),
+    TYPE_DEBUG_CYLINDER: ("Cylinder", "data--base"),
+    TYPE_DEBUG_RING: ("Ring", "circle-dash"),
+    TYPE_DEBUG_PLANE: ("Plane", "checkbox"),
+    TYPE_DEBUG_LINE: ("Line", "move"),
+    TYPE_DEBUG_TRIANGLE: ("Triangle", "draw"),
+    TYPE_DEBUG_LOFT: ("Loft", "plane"),
+    TYPE_DEBUG_POINT: ("Point", "hexagon--outline"),
+    TYPE_DEBUG_ARROW: ("Arrow", None),
+}
+
 
 class DebugPlugin:
-    """Plugin for debugging and end-to-end verification of Setuav Studio core features."""
+    """Uses every part of Studio's plugin API, to try and measure them."""
 
     id = "org.setuav.studio.debug"
     name = "Debug"
@@ -83,92 +110,78 @@ class DebugPlugin:
         self._component_type_ids: list[str] = []
 
     def activate(self, api: StudioAPI) -> None:
-        """Activate the debug plugin, a tool for the user interface only."""
-        if not api.has_ui:
-            logger.info("DebugPlugin needs a user interface; it stays idle without one")
-            return
-        register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
+        """Register the primitives, the mock analysis and the probes; with a user
+        interface also the editors, panel, toolbar, probe page and settings page."""
         self._api = api
-        self._register_panel(api)
-        self._register_component_types(api)
-        self._register_toolbar_tools(api)
-        self._register_solvers(api)
+        if api.has_ui:
+            # First: the tree providers below redraw an open project's tree
+            # with these icons.
+            from setuav_studio.ui.style.icons import register_plugin_icons
 
+            register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
+        self._register_component_types(api)
+        api.register_solver(SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver)
         for type_id in debug_envelope_types():
             api.register_component_deriver(type_id, _derive_envelope)
+        api.register_project_deriver(f"{self.id}.summary", derive_summary)
+        api.register_project_upgrader(f"{self.id}.probe-log", upgrade_probe_log)
+        api.register_attachment_anchor(ABOVE_BOX_ANCHOR)
+        api.register_component_tree_provider(self.id, component_nodes)
+        api.register_component_menu_provider(self.id, menu_provider(api))
+        api.register_result_provider(
+            f"{self.id}.log",
+            lambda result_id: log_result(api.project) if result_id == LOG_RESULT_ID else None,
+        )
+        # Last: registering it redraws an open project's tree.
+        api.register_project_tree_provider(self.id, project_nodes)
         api.derive_components()
+        if api.has_ui:
+            self._activate_ui(api)
+        logger.info("DebugPlugin activated")
+
+    def _activate_ui(self, api: StudioAPI) -> None:
+        from setuav_studio.ui.api import SettingsPageContribution
+
+        from .editors import editor_factory
+        from .probe_page import DebugSettingsPage, ProbePage, apply_debug_settings
+
+        self._register_panel(api)
+        for type_id, model in _MODELS.items():
+            api.ui.register_component_editor(type_id, editor_factory(api, model))
+        api.ui.register_component_icon(TYPE_DEBUG_ARROW, "location--current")
+        api.ui.register_kind_editor(PROBE_KIND, lambda selection: ProbePage(api, selection))
+        api.ui.register_kind_icon(PROBE_KIND, "debug_panel")
+        api.ui.register_settings_page(
+            SettingsPageContribution(
+                id=f"{self.id}.settings",
+                title="Debug",
+                factory=DebugSettingsPage,
+                icon="debug_panel",
+                apply=apply_debug_settings,
+            )
+        )
+        self._register_toolbar_tools(api)
         api.on_project_changed(self._on_project_changed)
         api.on_project_content_changed(self._on_project_content_changed)
-
         if api.project is not None:
             self._sync_viewport(api.project)
 
-        logger.info("DebugPlugin activated")
-
     def deactivate(self, api: StudioAPI) -> None:
-        """Deactivate the debug plugin."""
-        if not api.has_ui:
-            return
-        if api.ui.viewport is not None:
+        """Remove the debug layer from the viewport; Studio undoes the registrations."""
+        if api.has_ui and api.ui.viewport is not None:
             api.ui.viewport.remove_layer(DEBUG_LAYER)
-
         self._api = None
         logger.info("DebugPlugin deactivated")
 
-    # ------------------------------------------------------------------
-    # Component Types Registration
-    # ------------------------------------------------------------------
-
     def _register_component_types(self, api: StudioAPI) -> None:
-        """Register the primitive component types with their editors and models."""
-        types: list[tuple[str, str, str, Any, Any]] = [
-            (TYPE_DEBUG_BOX, "Box", "cube", BoxComponent, BoxComponentEditor),
-            (
-                TYPE_DEBUG_CYLINDER,
-                "Cylinder",
-                "data--base",
-                CylinderComponent,
-                CylinderComponentEditor,
-            ),
-            (TYPE_DEBUG_RING, "Ring", "circle-dash", RingComponent, RingComponentEditor),
-            (TYPE_DEBUG_PLANE, "Plane", "checkbox", PlaneComponent, PlaneComponentEditor),
-            (
-                TYPE_DEBUG_LINE,
-                "Line",
-                "move",
-                LineComponent,
-                LineComponentEditor,
-            ),
-            (
-                TYPE_DEBUG_TRIANGLE,
-                "Triangle",
-                "draw",
-                TriangleComponent,
-                TriangleComponentEditor,
-            ),
-            (TYPE_DEBUG_LOFT, "Loft", "plane", LoftComponent, LoftComponentEditor),
-            (TYPE_DEBUG_POINT, "Point", "hexagon--outline", PointComponent, PointComponentEditor),
-            (
-                TYPE_DEBUG_ARROW,
-                "Arrow",
-                "location--current",
-                ArrowComponent,
-                ArrowComponentEditor,
-            ),
-        ]
-        self._component_type_ids = [type_id for type_id, *_rest in types]
-        for type_id, name, icon, model, editor_class in types:
+        """Register the primitive component types with their models."""
+        self._component_type_ids = list(_MODELS)
+        for type_id, model in _MODELS.items():
+            name, icon = _NAMES_AND_ICONS[type_id]
             api.register_component_type(
                 ComponentTypeContribution(
-                    id=type_id,
-                    name=name,
-                    icon=icon,
-                    model=model,
-                    category="Debug",
+                    id=type_id, name=name, icon=icon, model=model, category="Debug"
                 )
-            )
-            api.ui.register_component_editor(
-                type_id, lambda component, cls=editor_class: cls(api, component)
             )
 
     # ------------------------------------------------------------------
@@ -309,6 +322,8 @@ class DebugPlugin:
         """Register the debug dock panel (hidden by default)."""
         from PySide6.QtCore import Qt
 
+        from setuav_studio.ui.api import PanelContribution
+
         from .panel import DebugPanel
 
         api.ui.register_panel(
@@ -323,12 +338,8 @@ class DebugPlugin:
         )
 
     # ------------------------------------------------------------------
-    # Solvers Registration & Execution
+    # Mock analysis
     # ------------------------------------------------------------------
-
-    def _register_solvers(self, api: StudioAPI) -> None:
-        """Register the debug mock analysis solver."""
-        api.register_solver(SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver)
 
     def _add_mock_analysis_config(self) -> None:
         """Add a configurable mock analysis to the active project."""

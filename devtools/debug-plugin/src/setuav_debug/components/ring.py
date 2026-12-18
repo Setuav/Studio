@@ -4,14 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QWidget
-
 from setuav_studio.api import Component, ParameterField
-from setuav_studio.ui.viewport import StudioViewport
 
 from .common import (
     DEBUG_LAYER,
-    BaseDebugComponentEditor,
     no_envelope,
     parse_color_rgba,
     register_envelope,
@@ -20,7 +16,7 @@ from .common import (
 )
 
 if TYPE_CHECKING:
-    from setuav_studio.api import StudioAPI
+    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_RING = "org.setuav.debug:ring"
 
@@ -54,15 +50,6 @@ class RingComponent(Component):
         widget_type="color",
         tooltip="Ring wireframe color in Hex",
     )
-
-
-class RingComponentEditor(BaseDebugComponentEditor):
-    """Property editor for Ring primitive components."""
-
-    def __init__(
-        self, api: StudioAPI, component: dict[str, Any] | Component, parent: QWidget | None = None
-    ) -> None:
-        super().__init__(api, component, parameter_fields=RingComponent.get_fields(), parent=parent)
 
 
 def create_ring_component(comp_id: str, name: str) -> RingComponent:

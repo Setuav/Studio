@@ -49,6 +49,11 @@ These affect plugins; projects open as before.
   the next start and reported, and a disabled plugin is not loaded.
 - `setuav_studio.plugin.module_command` runs a plugin's module in a process
   of its own, in the packaged Studio too.
+- `api.register_result_provider` lets a plugin show tables that are no
+  analysis's, such as a bill of materials, in the result views.
+- The debug plugin, `setuav-debug-plugin` on PyPI, tries every part of the
+  plugin API, with and without a user interface; install it from the Plugin
+  Manager by its name.
 - Saved projects list the installed plugins they use, and opening a project
   offers to install the ones that are missing.
 - `setuav-studio plugin new` starts a plugin project with tests, and
@@ -56,6 +61,9 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- A project keeps only its analyses' results: removing or undoing an
+  analysis removes its results too, and a result without its analysis in an
+  older file is dropped when it opens.
 - On Windows, `setuav-studio.exe` is a console program, the command line;
   the Start menu shortcut starts the windowed `Setuav Studio.exe`.
 - The display units and plugin choices are kept in `settings.json` in

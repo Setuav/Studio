@@ -4,14 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QWidget
-
 from setuav_studio.api import Component, ParameterField
-from setuav_studio.ui.viewport import StudioViewport
 
 from .common import (
     DEBUG_LAYER,
-    BaseDebugComponentEditor,
     no_envelope,
     parse_color_rgba,
     register_envelope,
@@ -20,7 +16,7 @@ from .common import (
 )
 
 if TYPE_CHECKING:
-    from setuav_studio.api import StudioAPI
+    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_LINE = "org.setuav.debug:line"
 
@@ -54,15 +50,6 @@ class LineComponent(Component):
         widget_type="color",
         tooltip="Line segment color in Hex",
     )
-
-
-class LineComponentEditor(BaseDebugComponentEditor):
-    """Property editor for Line primitive components."""
-
-    def __init__(
-        self, api: StudioAPI, component: dict[str, Any] | Component, parent: QWidget | None = None
-    ) -> None:
-        super().__init__(api, component, parameter_fields=LineComponent.get_fields(), parent=parent)
 
 
 def create_line_component(comp_id: str, name: str) -> LineComponent:
