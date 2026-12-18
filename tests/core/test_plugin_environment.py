@@ -75,13 +75,35 @@ def test_a_package_that_needs_another_studio_package_version_is_refused(
     write_wheel(wheels, "acme-old", "1.0.0", requires=("packaging<1",))
     write_wheel(wheels, "acme-future", "1.0.0", requires=("setuav-studio>=99",))
 
-    with pytest.raises(PluginInstallError, match=r"acme-old 1.0.0 needs packaging<1; Setuav"):
+    with pytest.raises(
+        PluginInstallError, match=r"(?s)acme-old depend on packaging<1.*own packages keep"
+    ):
         environment.install("acme-old")
-    with pytest.raises(PluginInstallError, match=r"needs setuav-studio>=99"):
+    with pytest.raises(PluginInstallError, match=r"setuav-studio>=99"):
         environment.install("acme-future")
 
     assert [package.name for package in environment.packages()] == ["acme-helper", "acme-tools"]
     assert environment.requested() == ["acme-tools"]
+
+
+def test_the_newest_version_that_fits_this_studio_is_installed(
+    environment: PluginEnvironment, wheels: Path
+) -> None:
+    write_wheel(wheels, "acme-ver", "1.0.0", requires=("setuav-studio>=0.1",))
+    write_wheel(wheels, "acme-ver", "2.0.0", requires=("setuav-studio>=99",))
+
+    environment.install("acme-ver")
+    assert _versions(environment)["acme-ver"] == "1.0.0"
+
+    environment.update()
+    assert _versions(environment)["acme-ver"] == "1.0.0"
+
+
+def test_a_studio_package_is_not_installed_as_a_plugin(environment: PluginEnvironment) -> None:
+    with pytest.raises(PluginInstallError, match="packaging is part of Setuav Studio"):
+        environment.install("packaging")
+
+    assert environment.requested() == []
 
 
 def test_a_wheel_file_is_installed_by_its_path(

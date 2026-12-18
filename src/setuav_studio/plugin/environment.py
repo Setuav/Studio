@@ -3,9 +3,10 @@
 Plugins and their dependencies are installed with uv into a folder of their
 own, ``<data folder>/plugins/site-packages``, which Studio appends to
 ``sys.path`` after its own packages. The packages Studio itself runs on
-(PySide6, numpy, ``setuav-studio``...) are never installed there: they are
-left out of the resolution, and every package installed must accept the
-version Studio has, or the install is undone.
+(PySide6, numpy, ``setuav-studio``...) are never installed there: uv resolves
+against the versions Studio has, from wheels that hold only their names and
+versions, so it picks plugin versions that accept them, and those wheels are
+left out of what is installed.
 
 The folder also holds what the user asked for (``requested.txt``), the last
 resolution (``resolved.txt``), which later installs keep unless asked to
@@ -22,14 +23,15 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
 from packaging.requirements import InvalidRequirement, Requirement
-from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name, parse_wheel_filename
+from packaging.version import InvalidVersion, Version
 
 from setuav_studio.settings import app_data_dir, load_settings
 
@@ -147,6 +149,8 @@ class PluginEnvironment:
         """
         line = _requirement_line(requirement)
         name = _requirement_name(line)
+        if name in _studio_packages(self.site_packages):
+            raise PluginInstallError(f"{name} is part of Setuav Studio, not a plugin package")
         requested = [r for r in self.requested() if _requirement_name(r) != name]
         self._apply([*requested, line], upgrade=(name,))
         return name
@@ -181,28 +185,19 @@ class PluginEnvironment:
             with tempfile.TemporaryDirectory(prefix="setuav-plugins-") as work:
                 folder = Path(work)
                 (folder / "requested.in").write_text("\n".join(requested) + "\n", "utf-8")
-                (folder / "studio.txt").write_text("\n".join(sorted(studio)) + "\n", "utf-8")
+                _write_studio_wheels(folder / "studio-wheels", studio)
+                (folder / "studio.txt").write_text(
+                    "".join(f"{name}=={version}\n" for name, version in sorted(studio.items())),
+                    "utf-8",
+                )
                 if previous_resolved is not None:
                     (folder / "resolved.txt").write_text(previous_resolved, "utf-8")
                 if requested:
-                    self._uv(
-                        "pip",
-                        "compile",
-                        "requested.in",
-                        "--output-file",
-                        "resolved.txt",
-                        "--excludes",
-                        "studio.txt",
-                        "--no-header",
-                        "--no-annotate",
-                        *_upgrade_args(upgrade),
-                        cwd=folder,
-                    )
+                    self._compile(upgrade, folder)
                 else:
                     (folder / "resolved.txt").write_text("", "utf-8")
-                resolved = (folder / "resolved.txt").read_text("utf-8")
+                resolved = _without(studio, (folder / "resolved.txt").read_text("utf-8"))
                 self._sync(resolved, folder)
-            _check_studio_requirements(self.site_packages, studio)
         except PluginInstallError:
             self._restore(previous_resolved)
             raise
@@ -212,6 +207,30 @@ class PluginEnvironment:
             json.dumps({"studio_version": studio_version()}, indent=2) + "\n", "utf-8"
         )
         self.activate()
+
+    def _compile(self, upgrade: bool | tuple[str, ...], folder: Path) -> None:
+        """Resolve ``requested.in`` into ``resolved.txt``, Studio's packages at their versions."""
+        try:
+            self._uv(
+                "pip",
+                "compile",
+                "requested.in",
+                "--output-file",
+                "resolved.txt",
+                "--constraints",
+                "studio.txt",
+                "--find-links",
+                "studio-wheels",
+                "--no-header",
+                "--no-annotate",
+                *_upgrade_args(upgrade),
+                cwd=folder,
+            )
+        except PluginInstallError as exc:
+            raise PluginInstallError(
+                f"{exc}\n\nSetuav Studio's own packages keep the versions it has "
+                "(the == versions above); a package that needs others cannot be installed."
+            ) from exc
 
     def _sync(self, resolved: str, folder: Path) -> None:
         (folder / "install.txt").write_text(resolved, "utf-8")
@@ -301,31 +320,40 @@ def _studio_packages(site_packages: Path) -> dict[str, str]:
         location = Path(str(dist.locate_file(""))).resolve()
         if location == root or location.is_relative_to(root):
             continue
+        try:
+            Version(dist.version)
+        except InvalidVersion:
+            logger.warning("Ignoring %s: its version %r is not valid", name, dist.version)
+            continue
         packages.setdefault(canonicalize_name(name), dist.version)
     return packages
 
 
-def _check_studio_requirements(site_packages: Path, studio: dict[str, str]) -> None:
-    """Fail when an installed package needs another version of a package Studio runs on."""
-    if not site_packages.is_dir():
-        return
-    problems: list[str] = []
-    for dist in metadata.distributions(path=[str(site_packages)]):
-        for line in dist.requires or ():
-            requirement = Requirement(line)
-            if requirement.marker is not None and not requirement.marker.evaluate({"extra": ""}):
-                continue
-            name = canonicalize_name(requirement.name)
-            version = studio.get(name)
-            if version is None:
-                continue
-            if not SpecifierSet(str(requirement.specifier)).contains(version, prereleases=True):
-                problems.append(
-                    f"{dist.metadata['Name']} {dist.version} needs {requirement.name}"
-                    f"{requirement.specifier}; Setuav Studio has {version}"
-                )
-    if problems:
-        raise PluginInstallError("\n".join(sorted(problems)))
+def _write_studio_wheels(folder: Path, studio: dict[str, str]) -> None:
+    """Write a wheel holding only the name and version of each package Studio runs on.
+
+    uv then resolves against exactly those versions, also offline and for
+    packages no index has, such as ``setuav-studio`` itself.
+    """
+    folder.mkdir()
+    for name, version in studio.items():
+        stem = f"{name.replace('-', '_')}-{version}"
+        dist_info = f"{stem}.dist-info"
+        files = {
+            f"{dist_info}/METADATA": f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n",
+            f"{dist_info}/WHEEL": "Wheel-Version: 1.0\nGenerator: setuav-studio\n"
+            "Root-Is-Purelib: true\nTag: py3-none-any\n",
+            f"{dist_info}/RECORD": "",
+        }
+        with zipfile.ZipFile(folder / f"{stem}-py3-none-any.whl", "w") as archive:
+            for path, text in files.items():
+                archive.writestr(path, text)
+
+
+def _without(studio: dict[str, str], resolved: str) -> str:
+    """The lines of a uv resolution, less the packages Studio runs on."""
+    lines = [line for line in resolved.splitlines() if line.strip() and not line.startswith("#")]
+    return "".join(f"{line}\n" for line in lines if _requirement_name(line) not in studio)
 
 
 def _upgrade_args(upgrade: bool | tuple[str, ...]) -> list[str]:
