@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 import tomllib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from importlib import import_module, metadata
@@ -116,12 +116,16 @@ def plugin_entry_points() -> list[metadata.EntryPoint]:
     return list(metadata.entry_points(group=PLUGIN_ENTRY_POINT_GROUP))
 
 
-def development_candidates(project: Path) -> list[Candidate]:
+def development_candidates(
+    project: Path,
+    load: Callable[[str, metadata.EntryPoint], object] = lambda _name, ep: ep.load(),
+) -> list[Candidate]:
     """The plugins a plugin project declares, loaded from its source folder.
 
     ``project`` holds a ``pyproject.toml`` whose ``[project.entry-points]``
     has a ``setuav_studio.plugins`` group; its packages are imported from
-    ``src/`` when there is one, else from the project folder.
+    ``src/`` when there is one, else from the project folder. ``load`` turns
+    each named entry point into the candidate's target.
 
     @throws ValueError The folder is not a plugin project.
     """
@@ -149,7 +153,7 @@ def development_candidates(project: Path) -> list[Candidate]:
         target = metadata.EntryPoint(
             name=str(name), value=str(value), group=PLUGIN_ENTRY_POINT_GROUP
         )
-        candidates.append(Candidate(str(name), target.load(), info))
+        candidates.append(Candidate(str(name), load(str(name), target), info))
     return candidates
 
 

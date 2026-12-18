@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -59,6 +62,8 @@ class PluginManager:
         self._providers: dict[str, str] = {}
         self._plugin_providers: dict[str, dict[str, str]] = {}
         self._discovering: bool = False
+        # Whether discovery only lists the plugins, importing none.
+        self._surveying: bool = False
         api._host.bind_project_requirement_checker(self.check_project_requirements)
         api._host.bind_project_plugin_recorder(self.project_plugins)
 
@@ -168,12 +173,9 @@ class PluginManager:
         self._candidates[plugin.id] = plugin
         self._disabled_plugins.discard(plugin.id)
         logger.info("Activating plugin: %s", plugin.id)
-        marker = _activation_marker()
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(plugin.id, "utf-8")
         host = self._api._host
         try:
-            with host.registering_for(plugin.id):
+            with _loading(plugin.id), host.registering_for(plugin.id):
                 plugin.activate(cast(Any, self._api))
         except Exception:
             # Leave nothing of a plugin that failed halfway.
@@ -181,8 +183,6 @@ class PluginManager:
             if was_disabled:
                 self._disabled_plugins.add(plugin.id)
             raise
-        finally:
-            marker.unlink(missing_ok=True)
         self._plugins[plugin.id] = plugin
         if was_disabled:
             self._save_disabled_plugins()
@@ -241,29 +241,15 @@ class PluginManager:
         one found is used.
         """
         logger.info("Discovering plugins")
-        issues: list[PluginLoadIssue] = []
-        if crashed := self._disable_plugin_that_crashed():
-            issues.append(
-                PluginLoadIssue(
-                    crashed,
-                    "Setuav Studio closed while activating it last time, so it is "
-                    "disabled; enable it again to retry",
-                )
+        issues = [
+            PluginLoadIssue(
+                plugin_id,
+                "Setuav Studio closed while loading or activating it last time, so it "
+                "is disabled; enable it again to retry",
             )
-        self._environment.activate()
-        if self._environment.is_stale:
-            issues.append(
-                PluginLoadIssue(
-                    "Installed plugins",
-                    f"Installed for Setuav Studio {self._environment.installed_for}; "
-                    "update them for this version",
-                )
-            )
-        candidates = [
-            *self._built_in_candidates(issues),
-            *self._development_candidates(issues),
-            *self._entry_point_candidates(issues),
+            for plugin_id in self._disable_plugins_that_crashed()
         ]
+        candidates = self._find(issues)
         self._discovering = True
         try:
             self._activate_candidates(candidates, issues)
@@ -273,6 +259,35 @@ class PluginManager:
         if self._api.project is not None:
             self._api._host.refresh_after_plugin_change()
         return issues
+
+    def survey(self) -> list[PluginLoadIssue]:
+        """Find the plugins as :meth:`discover` does, without activating any or
+        importing any but the built-in ones; for listing them."""
+        issues: list[PluginLoadIssue] = []
+        self._surveying = True
+        try:
+            candidates = self._find(issues)
+        finally:
+            self._surveying = False
+        self._note_candidates(candidates, issues)
+        self._load_issues = issues
+        return issues
+
+    def _find(self, issues: list[PluginLoadIssue]) -> list[Candidate]:
+        self._environment.activate()
+        if self._environment.is_stale:
+            issues.append(
+                PluginLoadIssue(
+                    "Installed plugins",
+                    f"Installed for Setuav Studio {self._environment.installed_for}; "
+                    "update them for this version",
+                )
+            )
+        return [
+            *self._built_in_candidates(issues),
+            *self._development_candidates(issues),
+            *self._entry_point_candidates(issues),
+        ]
 
     def check_project_requirements(self, data: dict[str, Any]) -> list[str]:
         requirements = data.get("plugins", [])
@@ -402,7 +417,7 @@ class PluginManager:
         candidates: list[Candidate] = []
         for folder in self._development_folders:
             try:
-                candidates.extend(development_candidates(folder))
+                candidates.extend(development_candidates(folder, self._load))
             except Exception as exc:
                 logger.warning("Failed to load the plugin project in %s: %s", folder, exc)
                 issues.append(PluginLoadIssue(str(folder), str(exc)))
@@ -414,27 +429,54 @@ class PluginManager:
             try:
                 logger.info("Loading entry-point plugin: %s", entry_point.name)
                 info = entry_point_info(entry_point, self._environment.site_packages)
-                candidates.append(Candidate(entry_point.name, entry_point.load(), info))
+                target = self._load(entry_point.name, entry_point)
+                candidates.append(Candidate(entry_point.name, target, info))
             except Exception as exc:
                 logger.warning("Failed to load entry-point plugin %s: %s", entry_point.name, exc)
                 issues.append(PluginLoadIssue(entry_point.name, str(exc)))
         return candidates
+
+    def _load(self, name: str, entry_point: metadata.EntryPoint) -> object:
+        """Import the plugin behind ``entry_point``; a disabled one, or any while
+        surveying, is left unimported."""
+        if self._surveying or name in self._disabled_plugins:
+            return _NotLoaded(name, entry_point)
+        with _loading(name):
+            return entry_point.load()
 
     def _activate_candidates(
         self,
         candidates: list[Candidate],
         issues: list[PluginLoadIssue],
     ) -> None:
+        pending = self._note_candidates(candidates, issues)
+        ordered, dep_errors = _order_plugins_by_dependencies(
+            pending,
+            already_active=set(self._plugins) | set(self._providers),
+            disabled_ids=self._disabled_plugins,
+        )
+        for plugin_id, message in sorted(dep_errors.items()):
+            logger.warning("Cannot activate plugin %s: %s", plugin_id, message)
+            issues.append(PluginLoadIssue(plugin_id, message))
+
+        for plugin in ordered:
+            try:
+                self.activate(plugin)
+            except Exception as exc:
+                logger.warning("Failed to activate plugin %s: %s", plugin.id, exc)
+                issues.append(PluginLoadIssue(plugin.id, str(exc)))
+
+    def _note_candidates(
+        self, candidates: list[Candidate], issues: list[PluginLoadIssue]
+    ) -> list[StudioPlugin]:
+        """Record the candidates found; return those enabled and compatible."""
         pending: list[StudioPlugin] = []
         seen_ids: set[str] = set()
         version = studio_version()
         for candidate in candidates:
-            target = candidate.target
             try:
-                plugin: Any = target() if isinstance(target, type) else target
-                plugin_id = getattr(plugin, "id", None)
-                if not hasattr(plugin, "activate") or not isinstance(plugin_id, str):
-                    raise TypeError("Plugin entry must provide id and activate(api)")
+                plugin: Any = _instantiate(candidate.target)
+                plugin_id = plugin.id
             except Exception as exc:
                 logger.warning("Failed to initialize plugin %s: %s", candidate.source_id, exc)
                 issues.append(PluginLoadIssue(candidate.source_id, str(exc)))
@@ -455,40 +497,30 @@ class PluginManager:
                 continue
             self._candidates[plugin_id] = plugin
             pending.append(plugin)
+        return pending
 
-        ordered, dep_errors = _order_plugins_by_dependencies(
-            pending,
-            already_active=set(self._plugins) | set(self._providers),
-            disabled_ids=self._disabled_plugins,
-        )
-        for plugin_id, message in sorted(dep_errors.items()):
-            logger.warning("Cannot activate plugin %s: %s", plugin_id, message)
-            issues.append(PluginLoadIssue(plugin_id, message))
+    def _disable_plugins_that_crashed(self) -> list[str]:
+        """Disable the plugins whose loading or activation a process that has
+        since ended never finished; return their ids.
 
-        for plugin in ordered:
-            try:
-                self.activate(plugin)
-            except Exception as exc:
-                logger.warning("Failed to activate plugin %s: %s", plugin.id, exc)
-                issues.append(PluginLoadIssue(plugin.id, str(exc)))
-
-    def _disable_plugin_that_crashed(self) -> str | None:
-        """Disable the plugin whose activation the last run never finished, if any.
-
-        Activation leaves a marker naming the plugin until it returns or
-        raises; a marker found here means Studio itself died on the way.
+        Each process marks the plugin it imports or activates until that
+        returns or raises; a mark left by a process that no longer runs means
+        it died on the way.
         """
-        marker = _activation_marker()
-        if not marker.is_file():
-            return None
-        plugin_id = marker.read_text("utf-8").strip()
-        marker.unlink()
-        if not plugin_id:
-            return None
-        logger.warning("Disabling %s: Studio closed while activating it", plugin_id)
-        self._disabled_plugins.add(plugin_id)
-        self._save_disabled_plugins()
-        return plugin_id
+        crashed: list[str] = []
+        for marker in app_data_dir().glob(f"{_MARKER_PREFIX}*"):
+            pid = marker.name.removeprefix(_MARKER_PREFIX)
+            if not pid.isdigit() or int(pid) == os.getpid() or _process_running(int(pid)):
+                continue
+            plugin_id = marker.read_text("utf-8").strip()
+            marker.unlink(missing_ok=True)
+            if plugin_id:
+                logger.warning("Disabling %s: Studio closed while loading it", plugin_id)
+                self._disabled_plugins.add(plugin_id)
+                crashed.append(plugin_id)
+        if crashed:
+            self._save_disabled_plugins()
+        return crashed
 
     @staticmethod
     def _load_disabled_plugins() -> set[str]:
@@ -595,12 +627,74 @@ class PluginManager:
         plugin = self._candidates.get(plugin_id)
         if plugin is None:
             raise ValueError(f"Plugin is not discovered: {plugin_id}")
+        if isinstance(plugin, _NotLoaded):
+            with _loading(plugin_id):
+                plugin = _instantiate(plugin.entry_point.load())
+            if plugin.id != plugin_id:
+                raise ValueError(f"Entry point {plugin_id} holds plugin {plugin.id}")
+            self._candidates[plugin_id] = plugin
         self.activate(plugin)
 
 
-def _activation_marker() -> Path:
-    """The file naming the plugin being activated, while one is."""
-    return app_data_dir() / "plugin-activating"
+class _NotLoaded:
+    """A plugin known by its entry point and not imported: disabled, or only surveyed."""
+
+    def __init__(self, plugin_id: str, entry_point: metadata.EntryPoint) -> None:
+        self.id = plugin_id
+        self.entry_point = entry_point
+
+    def activate(self, api: object) -> None:
+        raise RuntimeError(f"Plugin {self.id} is not loaded")
+
+
+def _instantiate(target: object) -> StudioPlugin:
+    """The plugin an entry point names: the object, or an instance of the class.
+
+    @throws TypeError It has no ``id`` and ``activate``.
+    """
+    plugin: Any = target() if isinstance(target, type) else target
+    if not hasattr(plugin, "activate") or not isinstance(getattr(plugin, "id", None), str):
+        raise TypeError("Plugin entry must provide id and activate(api)")
+    return plugin
+
+
+_MARKER_PREFIX = "plugin-loading."
+
+
+@contextmanager
+def _loading(plugin_id: str) -> Iterator[None]:
+    """Mark ``plugin_id`` as being loaded by this process until the block ends,
+    so a crash inside it disables the plugin at the next start."""
+    marker = app_data_dir() / f"{_MARKER_PREFIX}{os.getpid()}"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(plugin_id, "utf-8")
+    try:
+        yield
+    finally:
+        marker.unlink(missing_ok=True)
+
+
+def _process_running(pid: int) -> bool:
+    if sys.platform == "win32":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 _PACKAGE_NAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")

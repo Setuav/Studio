@@ -130,11 +130,14 @@ def _set_enabled(environment: PluginEnvironment, plugin_id: str, enabled: bool) 
 
 def _list(environment: PluginEnvironment) -> None:
     manager = _manager(environment)
-    issues = manager.discover()
+    issues = manager.survey()
     rows = [("PLUGIN", "VERSION", "SOURCE", "STATE")]
     for plugin in manager.known_plugins:
         info = manager.info(plugin.id)
-        state = manager.status(plugin.id)
+        if manager.incompatibility(plugin.id):
+            state = "incompatible"
+        else:
+            state = "disabled" if manager.is_disabled(plugin.id) else "enabled"
         version = info.version if info is not None and info.version else "-"
         source = str(info.source) if info is not None else "-"
         rows.append((plugin.id, version, source, state))

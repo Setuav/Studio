@@ -52,9 +52,9 @@ Removing a folder deactivates its plugins at once; adding it again loads its
 current source. The refresh button at the end of the **Plugins** title searches again.
 
 Import, compatibility and activation failures appear under **Issues**, which
-is shown only while there is one. If Studio closes while it activates a
-plugin, that plugin is disabled at the next start and listed there; enable it
-again to retry.
+is shown only while there is one. If Studio closes while it loads or
+activates a plugin, that plugin is disabled at the next start and listed
+there; enable it again to retry. A disabled plugin is not loaded at all.
 
 ## From the command line
 
@@ -67,5 +67,8 @@ setuav-studio plugin update
 setuav-studio plugin remove acme-uav-tools
 setuav-studio plugin disable com.acme.uav-tools
 ```
+
+`plugin list` shows each plugin as enabled, disabled or incompatible without
+loading any.
 
 For creating plugins, see the [Developer documentation](../developer/index.md).

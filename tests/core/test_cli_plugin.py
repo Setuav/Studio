@@ -38,7 +38,8 @@ def test_install_list_and_remove(wheels: Path, capsys: pytest.CaptureFixture[str
     out = capsys.readouterr().out
     assert "com.acme.cli" in out
     row = next(line.split() for line in out.splitlines() if line.startswith("com.acme.cli"))
-    assert row == ["com.acme.cli", "1.0.0", "installed", "active"]
+    assert row == ["com.acme.cli", "1.0.0", "installed", "enabled"]
+    assert "acme_cli" not in sys.modules, "listing imports no plugin"
     assert ["acme-cli", "1.0.0", "requested"] in [line.split() for line in out.splitlines()]
 
     assert main(["remove", "acme-cli"]) == 0

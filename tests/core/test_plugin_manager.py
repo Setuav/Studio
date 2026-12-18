@@ -434,34 +434,76 @@ def test_plugin_toggle_refreshes_open_project_derivers_issues_and_editor() -> No
     panel.deleteLater()
 
 
-def test_a_plugin_that_crashed_studio_while_activating_is_disabled_next_time(
+def _dead_pid() -> int:
+    """The id of a process that has ended."""
+    import subprocess
+
+    process = subprocess.Popen([sys.executable, "-c", "pass"])
+    process.wait()
+    return process.pid
+
+
+def test_a_plugin_that_crashed_studio_while_loading_is_disabled_next_time(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    import os
+
     from setuav_studio.settings import app_data_dir
 
     monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
-    marker = app_data_dir() / "plugin-activating"
+    project = _plugin_project(tmp_path / "crashy", plugin_id="org.test.crashy")
     manager = PluginManager(StudioAPI())
-    manager.add_development_folder(
-        _plugin_project(tmp_path / "crashy", plugin_id="org.test.crashy")
-    )
-    marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text("org.test.crashy", "utf-8")
+    manager.add_development_folder(project)
+    # A Studio that died importing it, and one still running that is loading it.
+    dead = app_data_dir() / f"plugin-loading.{_dead_pid()}"
+    dead.write_text("org.test.crashy", "utf-8")
+    running = app_data_dir() / f"plugin-loading.{os.getppid()}"
+    running.write_text("org.test.other", "utf-8")
 
     issues = manager.discover()
 
-    assert not marker.exists()
+    assert not dead.exists() and running.exists()
+    running.unlink()
     assert not manager.is_active("org.test.crashy")
+    assert "crashy" not in sys.modules, "a disabled plugin is not imported"
     assert PluginManager(StudioAPI()).is_disabled("org.test.crashy")
+    assert not manager.is_disabled("org.test.other")
     assert [issue.source for issue in issues] == ["org.test.crashy"]
-    assert "closed while activating it" in issues[0].message
+    assert "closed while loading or activating it" in issues[0].message
 
     manager.set_enabled("org.test.crashy", True)
     assert manager.is_active("org.test.crashy")
-    assert not marker.exists()
+    assert list(app_data_dir().glob("plugin-loading.*")) == []
     with pytest.raises(RuntimeError):
         manager.activate(FailingMockPlugin())
-    assert not marker.exists(), "an activation that raises is not a crash"
+    assert list(app_data_dir().glob("plugin-loading.*")) == [], "raising is not crashing"
+
+
+def test_studio_dying_while_importing_a_plugin_leaves_it_marked(tmp_path: Path) -> None:
+    import os
+    import subprocess
+
+    from setuav_studio.settings import app_data_dir
+
+    project = _plugin_project(tmp_path / "crashy", plugin_id="org.test.crashy")
+    init = project / "src" / "crashy" / "__init__.py"
+    init.write_text("import os\nos._exit(3)\n", "utf-8")
+    script = (
+        "from setuav_studio.api import StudioAPI\n"
+        "from setuav_studio.plugin import PluginManager\n"
+        "manager = PluginManager(StudioAPI())\n"
+        f"manager.add_development_folder({str(project)!r})\n"
+        "manager.discover()\n"
+    )
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+
+    process = subprocess.run([sys.executable, "-c", script], env=env, check=False)
+
+    assert process.returncode == 3
+    markers = list(app_data_dir().glob("plugin-loading.*"))
+    assert [m.read_text("utf-8") for m in markers] == ["org.test.crashy"]
+    for marker in markers:
+        marker.unlink()
 
 
 def _no_editor(selection: dict[str, Any]) -> QWidget:
