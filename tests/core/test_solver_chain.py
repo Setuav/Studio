@@ -385,3 +385,24 @@ def test_chain_fingerprint_avoids_pipe_delimiter_collisions() -> None:
         Chain(api, a_id).fingerprint(a_id)
         == hashlib.sha256(json.dumps(expected_parts).encode()).hexdigest()
     )
+
+
+def test_the_running_analyses_are_known_until_they_end() -> None:
+    import threading
+
+    api, build, split = _studio()
+    gate = threading.Event()
+
+    class _Slow(_Build):
+        def run(self) -> SolverResult:
+            gate.wait(5)
+            return super().run()
+
+    api._solver_runner.unregister_solver("test.build")
+    api.register_solver("test.build", _Slow)
+
+    api.run_analysis(split.config_id)
+    assert api.running_analyses() == {build.config_id, split.config_id}, "running and waiting"
+    gate.set()
+    _run(api, split)
+    assert api.running_analyses() == frozenset()

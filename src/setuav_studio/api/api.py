@@ -748,6 +748,10 @@ class StudioAPI:
             priority=task_priority,
         )
 
+    def running_analyses(self) -> frozenset[str]:
+        """The config ids of the analyses running or waiting to run in the background."""
+        return self._solver_runner.running_configs()
+
     def run_analysis(
         self,
         config_id: str,

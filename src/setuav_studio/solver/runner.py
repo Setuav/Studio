@@ -71,7 +71,8 @@ class SolverRunner:
     def __init__(self, api: StudioAPI) -> None:
         self._api_ref = weakref.ref(api)
         self._registry: dict[str, type[AbstractSolver]] = {}
-        self._active_tasks: dict[str, tuple[weakref.ref[ProjectDocument] | None, Any]] = {}
+        # Each running or waiting solver task: its project, its task and its config id.
+        self._active_tasks: dict[str, tuple[weakref.ref[ProjectDocument] | None, Any, str]] = {}
         self._active_tasks_lock = threading.Lock()
         runner_ref = weakref.ref(self)
 
@@ -111,7 +112,7 @@ class SolverRunner:
         """Cancel all active solver tasks bound to ``project``."""
         to_cancel: list[Any] = []
         with self._active_tasks_lock:
-            for task_id, (project_ref, handle) in list(self._active_tasks.items()):
+            for task_id, (project_ref, handle, _config_id) in list(self._active_tasks.items()):
                 owner = project_ref() if project_ref is not None else None
                 if owner is project:
                     to_cancel.append(handle)
@@ -122,7 +123,7 @@ class SolverRunner:
         """Cancel active project-bound solver tasks whose owner is no longer ``active_project``."""
         to_cancel: list[Any] = []
         with self._active_tasks_lock:
-            for task_id, (project_ref, handle) in list(self._active_tasks.items()):
+            for task_id, (project_ref, handle, _config_id) in list(self._active_tasks.items()):
                 if project_ref is None:
                     continue
                 owner = project_ref()
@@ -202,5 +203,14 @@ class SolverRunner:
         with self._active_tasks_lock:
             task_id_box.append(handle.id)
             if not finished:
-                self._active_tasks[handle.id] = (target_project_ref, handle)
+                self._active_tasks[handle.id] = (
+                    target_project_ref,
+                    handle,
+                    solver.config.config_id,
+                )
         return handle
+
+    def running_configs(self) -> frozenset[str]:
+        """The config ids of the analyses running or waiting to run."""
+        with self._active_tasks_lock:
+            return frozenset(config_id for _ref, _handle, config_id in self._active_tasks.values())
