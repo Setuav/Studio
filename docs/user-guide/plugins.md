@@ -71,7 +71,7 @@ setuav-studio plugin disable com.acme.uav-tools
 `plugin list` shows each plugin as enabled, disabled or incompatible without
 loading any.
 
-On Windows, run these with `setuav-studio-cli.exe`, next to
-`setuav-studio.exe`, so the output shows in the console.
+On Windows the command is `setuav-studio.exe` in Studio's installation
+folder; the shortcuts start `Setuav Studio.exe` beside it.
 
 For creating plugins, see the [Developer documentation](../developer/index.md).

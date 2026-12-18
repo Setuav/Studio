@@ -105,22 +105,10 @@ def _configure_opengl() -> None:
     QSurfaceFormat.setDefaultFormat(surface_format)
 
 
-def _attach_console() -> None:
-    """Write to the console the windowed Windows build was started from, if any."""
-    if sys.platform != "win32" or sys.stdout is not None:
-        return
-    import ctypes
-
-    if ctypes.windll.kernel32.AttachConsole(-1):  # ATTACH_PARENT_PROCESS
-        sys.stdout = open("CONOUT$", "w", encoding="utf-8")  # noqa: SIM115
-        sys.stderr = open("CONOUT$", "w", encoding="utf-8")  # noqa: SIM115
-
-
 def main() -> int:
     if sys.argv[1:2] == ["plugin"]:
         from setuav_studio.cli.plugin import main as plugin_main
 
-        _attach_console()
         return plugin_main(sys.argv[2:])
     if sys.argv[1:2] == ["--run-module"]:
         from setuav_studio.plugin.process import run_module

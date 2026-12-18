@@ -39,8 +39,7 @@ These affect plugins; projects open as before.
 - The Plugin Manager installs, updates and removes plugins with their
   dependencies, from a package index or a wheel file, keeping Studio's own
   packages at the versions it has; `setuav-studio plugin` does the same from
-  the command line, and `setuav-studio-cli.exe` runs it on Windows. Only
-  wheels are installed.
+  the command line. Only wheels are installed.
 - A plugin's `setuav-studio` requirement is checked: a plugin made for
   another Studio version is listed but not activated or installed.
 - Studio undoes what a plugin registered while it activated, and the icons
@@ -57,6 +56,8 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- On Windows, `setuav-studio.exe` is a console program, the command line;
+  the Start menu shortcut starts the windowed `Setuav Studio.exe`.
 - The display units and plugin choices are kept in `settings.json` in
   Studio's data folder, which `SETUAV_STUDIO_DATA_DIR` can move. The first
   start copies them from the earlier Qt settings. The log file is written to

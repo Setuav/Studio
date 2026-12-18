@@ -59,51 +59,39 @@ analysis = Analysis(
 )
 python_archive = PYZ(analysis.pure)
 
-executable = EXE(
-    python_archive,
-    analysis.scripts,
-    [],
-    exclude_binaries=True,
-    name="setuav-studio",
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=True,
-    console=False,
-    icon=str(APPLICATION_ICON),
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
-)
 
-# Windows gives a windowed program no console; the plugin command line
-# runs from this console twin of setuav-studio.exe.
-console_executables = []
-if sys.platform == "win32":
-    console_executables.append(
-        EXE(
-            python_archive,
-            analysis.scripts,
-            [],
-            exclude_binaries=True,
-            name="setuav-studio-cli",
-            debug=False,
-            bootloader_ignore_signals=False,
-            strip=False,
-            upx=True,
-            console=True,
-            icon=str(APPLICATION_ICON),
-            target_arch=None,
-            codesign_identity=None,
-            entitlements_file=None,
-        )
+
+def executable(name, *, console):
+    return EXE(
+        python_archive,
+        analysis.scripts,
+        [],
+        exclude_binaries=True,
+        name=name,
+        debug=False,
+        bootloader_ignore_signals=False,
+        strip=False,
+        upx=True,
+        console=console,
+        icon=str(APPLICATION_ICON),
+        disable_windowed_traceback=False,
+        argv_emulation=False,
+        target_arch=None,
+        codesign_identity=None,
+        entitlements_file=None,
     )
 
+
+# A Windows program is either windowed or a console program. The command,
+# setuav-studio.exe, is the console one, so it prints; the shortcuts start
+# the windowed "Setuav Studio.exe". Elsewhere one program is both.
+WINDOWS = sys.platform == "win32"
+executables = [executable("setuav-studio", console=WINDOWS)]
+if WINDOWS:
+    executables.append(executable("Setuav Studio", console=False))
+
 bundle = COLLECT(
-    executable,
-    *console_executables,
+    *executables,
     analysis.binaries,
     analysis.datas,
     strip=False,

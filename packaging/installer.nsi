@@ -8,7 +8,8 @@ SetCompressor /SOLID lzma
 !ifndef APP_VERSION
   !error "Pass the release version: makensis /DAPP_VERSION=<version>"
 !endif
-!define APP_EXE "setuav-studio.exe"
+; The windowed program; setuav-studio.exe beside it is the console command.
+!define APP_EXE "Setuav Studio.exe"
 !define SOURCE_DIR "..\dist\setuav-studio"
 !define REG_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 
