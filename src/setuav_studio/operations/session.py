@@ -18,6 +18,7 @@ from .errors import (
     READ_ONLY,
     OperationError,
 )
+from .names import Names
 
 if TYPE_CHECKING:
     from setuav_studio.api import OperationContribution, StudioAPI
@@ -70,6 +71,14 @@ class Session:
             raise OperationError(INVALID_VALUE, str(error)) from error
         self.api._host.set_project(project)
         return project
+
+    @property
+    def names(self) -> Names:
+        """The names of the open project's components, records and fields, as now.
+
+        @throws OperationError ``no_project`` when none is open.
+        """
+        return Names(self.api)
 
     def require_project(self) -> ProjectDocument:
         """The open project.

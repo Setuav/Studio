@@ -13,6 +13,7 @@ from .errors import (
     READ_ONLY,
     OperationError,
 )
+from .names import FieldRef, Item, Names
 from .session import Session
 
 __all__ = [
@@ -24,6 +25,9 @@ __all__ = [
     "NOT_FOUND",
     "NO_PROJECT",
     "READ_ONLY",
+    "FieldRef",
+    "Item",
+    "Names",
     "OperationError",
     "Session",
 ]
