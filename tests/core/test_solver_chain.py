@@ -214,3 +214,141 @@ def test_active_tasks_does_not_leak_synchronously_skipped_or_finished_solver(
     _run(api, split)
 
     assert api._solver_runner._active_tasks == {}
+
+
+def test_three_step_chain_uses_fresh_middle_result_without_checking_its_inputs() -> None:
+    """Ö8-1 / Decision 3: in A -> B -> C, if B is fresh, C runs using B and A is untouched."""
+    usable_checks: list[str] = []
+
+    class _A(AbstractSolver):
+        @classmethod
+        def result_usable(cls, result: SolverResult) -> bool:
+            usable_checks.append("a")
+            return False
+
+        def run(self) -> SolverResult:
+            RUNS.append("a")
+            return SolverResult(
+                solver_id="test.a",
+                config=self.config,
+                status=SolverStatus.COMPLETED,
+                summary={"v": SummaryItem(key="v", value=1)},
+            )
+
+    class _B(AbstractSolver):
+        INPUTS: ClassVar[dict[str, str]] = {"a": "test.a"}
+
+        def run(self) -> SolverResult:
+            RUNS.append("b")
+            return SolverResult(
+                solver_id="test.b",
+                config=self.config,
+                status=SolverStatus.COMPLETED,
+                summary={"v": SummaryItem(key="v", value=2)},
+            )
+
+    class _C(AbstractSolver):
+        INPUTS: ClassVar[dict[str, str]] = {"b": "test.b"}
+
+        def run(self) -> SolverResult:
+            RUNS.append("c")
+            return SolverResult(
+                solver_id="test.c",
+                config=self.config,
+                status=SolverStatus.COMPLETED,
+                summary={"v": SummaryItem(key="v", value=self.inputs["b"].summary["v"].value + 1)},
+            )
+
+    RUNS.clear()
+    api = StudioAPI()
+    api.register_solver("test.a", _A)
+    api.register_solver("test.b", _B)
+    api.register_solver("test.c", _C)
+    api._host.set_project(ProjectDocument(Path("three.json"), "json", {"components": []}))
+    a = SolverConfig(solver_id="test.a", name="A")
+    b = SolverConfig(solver_id="test.b", name="B", inputs={"a": a.config_id})
+    c = SolverConfig(solver_id="test.c", name="C", inputs={"b": b.config_id})
+    api.add_solver_config(a)
+    api.add_solver_config(b)
+    api.add_solver_config(c)
+
+    # Run all three initially while A's result is still usable via subclass override.
+    class _AReady(_A):
+        @classmethod
+        def result_usable(cls, result: SolverResult) -> bool:
+            return True
+
+    api._solver_runner.unregister_solver("test.a")
+    api.register_solver("test.a", _AReady)
+    assert _run(api, c) == [("A", "completed"), ("B", "completed"), ("C", "completed")]
+
+    # Now delete A's result and restore _A whose result_usable records calls and returns False.
+    assert api.project is not None
+    for res in api.project.results_of_config(a.config_id):
+        api.remove_solver_result(res.id)
+    api._solver_runner.unregister_solver("test.a")
+    api.register_solver("test.a", _A)
+    RUNS.clear()
+    usable_checks.clear()
+
+    assert _run(api, c) == [("C", "completed")]
+    assert RUNS == ["c"]
+    assert usable_checks == []
+    assert _latest(api, c).summary["v"].value == pytest.approx(3)
+
+
+def test_unregistered_or_unmet_step_prevents_any_step_from_starting() -> None:
+    """Ö8-2: validate all stale steps before submitting any task."""
+    api, _build, split = _studio()
+    api._solver_runner.unregister_solver("test.split")
+
+    with pytest.raises(ValueError, match="No registered solver found for 'test.split'"):
+        api.run_analysis(split.config_id)
+    assert api.tasks.wait_for_done(5)
+    assert RUNS == []
+
+    class _BlockedBuild(_Build):
+        @classmethod
+        def unmet_requirement(cls, project: Any) -> str | None:
+            return "Add a wing first."
+
+    api.register_solver("test.split", _Split)
+    api._solver_runner.unregister_solver("test.build")
+    api.register_solver("test.build", _BlockedBuild)
+
+    with pytest.raises(ValueError, match="Add a wing first"):
+        api.run_analysis(split.config_id)
+    assert api.tasks.wait_for_done(5)
+    assert RUNS == []
+
+
+def test_run_chain_evaluates_fresh_result_once_and_clones_input_results() -> None:
+    """Ö8-4: fresh_result is evaluated once per input and inputs are cloned before worker runs."""
+    api, build, split = _studio()
+    _run(api, split)
+
+    calls = 0
+    seen_same_object: list[bool] = []
+    cached = _latest(api, build)
+
+    class _CountingBuild(_Build):
+        @classmethod
+        def result_usable(cls, result: SolverResult) -> bool:
+            nonlocal calls
+            calls += 1
+            return True
+
+    class _CheckingSplit(_Split):
+        def run(self) -> SolverResult:
+            seen_same_object.append(self.inputs["parts"] is cached)
+            return super().run()
+
+    api._solver_runner.unregister_solver("test.build")
+    api.register_solver("test.build", _CountingBuild)
+    api._solver_runner.unregister_solver("test.split")
+    api.register_solver("test.split", _CheckingSplit)
+
+    _run(api, split)
+
+    assert calls == 1
+    assert seen_same_object == [False]

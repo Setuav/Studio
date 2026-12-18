@@ -19,7 +19,6 @@ if TYPE_CHECKING:
     from setuav_studio.project import ProjectDocument
 
     from .base import SolverConfig
-    from .results import SolverResult
 
 
 def project_state(project: ProjectDocument) -> str:
@@ -31,6 +30,14 @@ def project_state(project: ProjectDocument) -> str:
     }
     text = json.dumps(data, sort_keys=True, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+from .results import SolverResult
+
+
+def _clone_result(result: SolverResult) -> SolverResult:
+    """Detached copy of ``result`` safe to pass to a background worker thread."""
+    return SolverResult.from_dict(result.to_dict())
 
 
 class Chain:
@@ -47,6 +54,9 @@ class Chain:
             raise RuntimeError("No project is open.")
         self._project = project
         self._fingerprints: dict[str, str] = {}
+        self._configs: dict[str, SolverConfig] = {}
+        self._declared: dict[str, dict[str, str]] = {}
+        self._fresh: dict[str, SolverResult | None] = {}
         self.order: list[SolverConfig] = []
         self._visit(config_id, ())
 
@@ -55,22 +65,48 @@ class Chain:
         return self._fingerprints[config_id]
 
     def fresh_result(self, config_id: str) -> SolverResult | None:
-        """The latest result of ``config_id`` if it is current, else None."""
+        """The latest result of ``config_id`` if it is current, else None.
+
+        Cached for the lifetime of this ``Chain`` so each analysis is checked once.
+        """
+        if config_id in self._fresh:
+            return self._fresh[config_id]
         project = self._api.project
         results = project.results_of_config(config_id) if project is not None else []
         latest = results[-1] if results else None
-        if latest is None or latest.fingerprint != self._fingerprints.get(config_id):
-            return None
-        solver_cls = self._api.get_solver_class(latest.config.solver_id)
-        if solver_cls is not None and not solver_cls.result_usable(latest):
-            return None
-        return latest
+        result: SolverResult | None = None
+        if latest is not None and latest.fingerprint == self._fingerprints.get(config_id):
+            solver_cls = self._api.get_solver_class(latest.config.solver_id)
+            if solver_cls is None or solver_cls.result_usable(latest):
+                result = latest
+        self._fresh[config_id] = result
+        return result
 
     def stale(self) -> list[SolverConfig]:
-        """The analyses to run, inputs first: the target, and each input without a
-        current result."""
+        """The analyses to run, inputs first, planned backward from the target.
+
+        The target always runs. A fresh input of a step that will run is reused
+        without inspecting its own inputs; a missing or stale input runs too.
+        """
         target = self.order[-1]
-        return [c for c in self.order if c is target or self.fresh_result(c.config_id) is None]
+        will_run: set[str] = {target.config_id}
+        visited: set[str] = set()
+
+        def plan(config_id: str) -> None:
+            if config_id in visited:
+                return
+            visited.add(config_id)
+            config = self._configs[config_id]
+            for name in self._declared[config_id]:
+                input_id = config.inputs[name]
+                if input_id in will_run:
+                    continue
+                if self.fresh_result(input_id) is None:
+                    will_run.add(input_id)
+                    plan(input_id)
+
+        plan(target.config_id)
+        return [c for c in self.order if c.config_id in will_run]
 
     def _visit(self, config_id: str, path: tuple[str, ...]) -> None:
         if config_id in path:
@@ -81,6 +117,8 @@ class Chain:
         if config is None:
             raise ValueError(f"No analysis {config_id!r} in the project")
         solver_cls = self._api.get_solver_class(config.solver_id)
+        if solver_cls is None:
+            raise ValueError(f"No registered solver found for '{config.solver_id}'")
         declared = dict(getattr(solver_cls, "INPUTS", {}) or {})
         for name, solver_id in declared.items():
             input_id = config.inputs.get(name)
@@ -93,10 +131,12 @@ class Chain:
                     f"not '{source.name}'"
                 )
             self._visit(source.config_id, (*path, config_id))
-        state = solver_cls.input_state(self._project) if solver_cls is not None else ""
+        state = solver_cls.input_state(self._project)
         parts = [state, json.dumps(config.to_dict(), sort_keys=True, default=str)]
         parts += [self._fingerprints[config.inputs[name]] for name in sorted(declared)]
         self._fingerprints[config_id] = hashlib.sha256("|".join(parts).encode()).hexdigest()
+        self._configs[config_id] = config
+        self._declared[config_id] = declared
         self.order.append(config)
 
 
@@ -115,26 +155,38 @@ def run_chain(
     @throws ValueError The analysis cannot be planned; see :class:`Chain`.
     """
     chain = Chain(api, config_id)
-    handles: dict[str, Any] = {}
-    previous: Any = None
-    for config in chain.stale():
+    to_run = chain.stale()
+    planned_ids = {config.config_id for config in to_run}
+    solvers: dict[str, type[Any]] = {}
+    for config in to_run:
         solver_cls = api.get_solver_class(config.solver_id)
         if solver_cls is None:
             raise ValueError(f"No registered solver found for '{config.solver_id}'")
-        declared = dict(getattr(solver_cls, "INPUTS", {}) or {})
-        fresh = {
-            name: chain.fresh_result(config.inputs[name])
-            for name in declared
-            if config.inputs[name] not in handles
-        }
+        reason = solver_cls.unmet_requirement(chain._project)
+        if reason is not None:
+            raise ValueError(f"Analysis '{config.name}' cannot run. {reason}")
+        solvers[config.config_id] = solver_cls
+
+    handles: dict[str, Any] = {}
+    previous: Any = None
+    for config in to_run:
+        solver_cls = solvers[config.config_id]
+        declared = chain._declared[config.config_id]
+        fresh: dict[str, SolverResult] = {}
+        for name in declared:
+            input_id = config.inputs[name]
+            if input_id not in planned_ids:
+                result = chain.fresh_result(input_id)
+                assert result is not None
+                fresh[name] = _clone_result(result)
 
         def inputs(
             config: SolverConfig = config,
             declared: dict[str, str] = declared,
-            fresh: dict[str, Any] = fresh,
+            fresh: dict[str, SolverResult] = fresh,
         ) -> dict[str, SolverResult]:
             taken = {
-                name: handles[config.inputs[name]].result
+                name: _clone_result(handles[config.inputs[name]].result)
                 for name in declared
                 if config.inputs[name] in handles
             }
