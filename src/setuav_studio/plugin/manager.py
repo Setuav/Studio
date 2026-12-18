@@ -176,6 +176,7 @@ class PluginManager:
         host = self._api._host
         try:
             with _loading(plugin.id), host.registering_for(plugin.id):
+                self._load_icons(plugin)
                 plugin.activate(cast(Any, self._api))
         except Exception:
             # Leave nothing of a plugin that failed halfway.
@@ -222,6 +223,19 @@ class PluginManager:
                 self._providers.pop(provided_id, None)
             if self._api.project is not None:
                 self._api._host.refresh_after_plugin_change()
+
+    def _load_icons(self, plugin: StudioPlugin) -> None:
+        """Register the SVG icons in the folder the plugin's ``icons`` names, relative
+        to its module, so that everything it registers can use them; with a user
+        interface only. Deactivation removes them."""
+        folder = getattr(plugin, "icons", None)
+        if not folder or self._api._ui is None:
+            return
+        module = sys.modules.get(type(plugin).__module__)
+        module_file = getattr(module, "__file__", None)
+        if not module_file:
+            raise ValueError(f"Cannot find the module of plugin {plugin.id} to load its icons")
+        self._api._ui._load_plugin_icons(plugin.id, Path(module_file).parent / str(folder))
 
     def _dependents(self, plugin_id: str, among: Iterable[str]) -> list[str]:
         """The active plugins in ``among`` that require ``plugin_id`` or what it provides."""

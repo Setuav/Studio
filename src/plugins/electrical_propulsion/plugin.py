@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from plugins.electrical_propulsion.creation import (
@@ -86,6 +85,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
     """Integrates propulsors (a motor and its propeller) and battery packs."""
 
     id = "org.setuav.studio.electrical_propulsion"
+    icons = "assets/icons"
     name = "Electrical Propulsion"
     version = "0.3.0"
     author = "Setuav Team"
@@ -154,9 +154,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         from plugins.electrical_propulsion.ui.scene_controller import PropulsionSceneController
         from setuav_studio.api import ToolbarContribution
         from setuav_studio.solver.launch import analysis_available
-        from setuav_studio.ui.style.icons import register_plugin_icons
 
-        register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
         for contribution in PropulsionCreationController(api).contributions():
             api.ui.register_toolbar_item(contribution)
 

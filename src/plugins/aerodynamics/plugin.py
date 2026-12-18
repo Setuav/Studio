@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from plugins.aerodynamics.solver import (
@@ -27,6 +26,7 @@ class AerodynamicsPlugin:
     """Plugin providing aerodynamic analysis solvers, polar sweeps, stability, and airfoil tools."""
 
     id = "org.setuav.studio.aerodynamics"
+    icons = "assets/icons"
     requires = ("org.setuav.studio.airframe_design",)
 
     def __init__(self) -> None:
@@ -51,9 +51,6 @@ class AerodynamicsPlugin:
 
     def _activate_ui(self, api: StudioAPI) -> None:
         """Contribute the analysis toolbar items and the airfoil analysis tool."""
-        from setuav_studio.ui.style.icons import register_plugin_icons
-
-        register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
 
         # 2. Solver Config Creation Callbacks
         def add_alpha_sweep_analysis() -> None:

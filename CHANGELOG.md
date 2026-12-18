@@ -27,6 +27,9 @@ These affect plugins; projects open as before.
 - Core objects notify through `setuav_studio.signal.Signal` instead of Qt
   signals, and the undo history is a plain-Python stack. An undo group
   without steps is no longer recorded.
+- A plugin names its icon folder in its `icons` field, and Studio loads the
+  icons before the plugin activates; `register_plugin_icons` is no longer
+  part of the plugin API.
 - Plugins are installed as packages into Studio's plugin environment. Plugin
   archives, the user plugin folder and `SETUAV_STUDIO_PLUGINS_DIR` are gone;
   load a plugin from its source with the Plugin Manager's **Development

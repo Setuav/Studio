@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api import (
@@ -102,6 +101,7 @@ class DebugPlugin:
     """Uses every part of Studio's plugin API, to try and measure them."""
 
     id = "org.setuav.studio.debug"
+    icons = "assets/icons"
     name = "Debug"
     version = "0.1.0"
 
@@ -113,12 +113,6 @@ class DebugPlugin:
         """Register the primitives, the mock analysis and the probes; with a user
         interface also the editors, panel, toolbar, probe page and settings page."""
         self._api = api
-        if api.has_ui:
-            # First: the tree providers below redraw an open project's tree
-            # with these icons.
-            from setuav_studio.ui.style.icons import register_plugin_icons
-
-            register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
         self._register_component_types(api)
         api.register_solver(SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver)
         for type_id in debug_envelope_types():

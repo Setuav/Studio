@@ -393,6 +393,29 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.addCleanup(editor.deleteLater)
         return api, battery_comp, editor
 
+    def test_enabling_the_plugin_again_with_the_explorer_open(self) -> None:
+        """Its tree nodes draw its icons as soon as it registers them."""
+        from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
+        from plugins.geometry import AirframeDesignPlugin
+        from setuav_studio.plugin import PluginManager
+        from setuav_studio.ui.panels.project_explorer.tree import ProjectExplorer
+
+        api = studio_api_with_ui()
+        api._host.set_project(open_project(TEST_PROJECT_PATH))
+        manager = PluginManager(api)
+        manager.activate(AirframeDesignPlugin())
+        manager.activate(ElectricalPropulsionPlugin())
+        explorer = self._page(ProjectExplorer(api))
+        explorer.set_project(api.project)
+        manager.set_enabled("org.setuav.studio.electrical_propulsion", False)
+
+        manager.set_enabled("org.setuav.studio.electrical_propulsion", True)
+        explorer.set_project(api.project)
+
+        self.assertIn("propulsor-cruise:motor", explorer._item_map)
+        manager.deactivate("org.setuav.studio.electrical_propulsion")
+        manager.deactivate("org.setuav.studio.airframe_design")
+
     def test_battery_editor(self) -> None:
         from PySide6.QtCore import Qt
 

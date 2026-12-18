@@ -353,6 +353,11 @@ class StudioUI:
 
         self._api._track_entry(self._contributions, key, contribution, release)
 
+    def _load_plugin_icons(self, plugin_id: str, folder: Path) -> None:
+        from setuav_studio.ui.style.icons import register_plugin_icons
+
+        register_plugin_icons(plugin_id, folder)
+
     def _release_plugin_icons(self, plugin_id: str) -> None:
         from setuav_studio.ui.style.icons import unregister_plugin_icons
 

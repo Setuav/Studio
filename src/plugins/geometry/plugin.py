@@ -1,5 +1,4 @@
 from collections.abc import Callable, Mapping
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from setuav_studio.api import (
@@ -15,6 +14,7 @@ if TYPE_CHECKING:
 
 class AirframeDesignPlugin:
     id = "org.setuav.studio.airframe_design"
+    icons = "assets/icons"
     provides: ClassVar[dict[str, str]] = {"org.setuav.core": "1.0.0"}
 
     def __init__(self) -> None:
@@ -23,12 +23,6 @@ class AirframeDesignPlugin:
         self._creation_controller: AirframeCreationController | None = None
 
     def activate(self, api: StudioAPI) -> None:
-        if api.has_ui:
-            from setuav_studio.ui.style.icons import register_plugin_icons
-
-            register_plugin_icons(
-                "org.setuav.studio.airframe_design", Path(__file__).parent / "assets" / "icons"
-            )
         self._api = api
         from .upgrade import upgrade_polygon_profiles, upgrade_tip_caps
 

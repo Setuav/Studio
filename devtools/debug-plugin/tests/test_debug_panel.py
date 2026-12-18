@@ -175,7 +175,10 @@ class TestDebugPanel(unittest.TestCase):
         self.ui._register_toolbar_item = lambda item: registered_toolbars.append(item)
         self.ui._register_action = lambda action: registered_actions.append(action)
 
-        self.plugin.activate(self.api)
+        from setuav_studio.plugin import PluginManager
+
+        manager = PluginManager(self.api)
+        manager.activate(self.plugin)
         try:
             icons: list[Any] = []
             for panel in registered_panels:
@@ -200,4 +203,4 @@ class TestDebugPanel(unittest.TestCase):
             for icon_name in icons:
                 self.assertFalse(get_icon(icon_name).isNull(), f"Icon {icon_name!r} resolved null")
         finally:
-            self.plugin.deactivate(self.api)
+            manager.deactivate(self.plugin.id)

@@ -84,8 +84,8 @@ them, the last first, after the plugin is deactivated, or right away when
 `activate` raises. A registration another plugin has replaced since is left
 alone, and a component type the plugin overrode comes back. What listeners of
 others register while they run during `activate` stays theirs. The problems
-reported with `set_problems` and the icons `register_plugin_icons` registered
-under the plugin's `id` are removed too.
+reported with `set_problems` under the plugin's `id` and its `icons` are
+removed too.
 
 Release the rest in `deactivate(api)`: viewport layers, scene objects, open
 windows, threads, and anything registered after `activate` returned, such as

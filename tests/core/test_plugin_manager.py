@@ -882,3 +882,39 @@ def test_a_plugin_that_failed_to_start_is_not_shown_as_disabled() -> None:
     assert manager.status("org.test.failing") == "failed"
     assert manager.status("org.test.ok") == "disabled"
     assert [issue.source for issue in issues] == ["org.test.failing"]
+
+
+def test_a_plugins_icons_load_before_it_activates_and_go_with_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests._common import get_qapp, studio_api_with_ui
+
+    get_qapp()
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    project = _plugin_project(tmp_path / "iconic", plugin_id="org.test.iconic")
+    package = project / "src" / "iconic"
+    (package / "icons").mkdir()
+    (package / "icons" / "test_iconic.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>',
+        "utf-8",
+    )
+    (package / "__init__.py").write_text(
+        "from setuav_studio.ui.style.icons import get_icon\n"
+        "class Plugin:\n"
+        "    id = 'org.test.iconic'\n"
+        "    icons = 'icons'\n"
+        "    def activate(self, api):\n"
+        "        self.drawn = not get_icon('test_iconic').isNull()\n",
+        "utf-8",
+    )
+    manager = PluginManager(studio_api_with_ui())
+    manager.add_development_folder(project)
+
+    assert manager.discover() == []
+    plugin: Any = manager._plugins["org.test.iconic"]
+    assert plugin.drawn, "usable while it activates"
+    manager.deactivate("org.test.iconic")
+    from setuav_studio.ui.style.icons import get_icon
+
+    with pytest.raises(ValueError, match="test_iconic"):
+        get_icon("test_iconic")

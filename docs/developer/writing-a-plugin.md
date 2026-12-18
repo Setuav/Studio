@@ -265,7 +265,7 @@ When it works, [package and publish it](publishing.md).
 - Add a panel with `api.ui.register_panel` and a `PanelContribution`, or a
   command in the Tools menu with `api.ui.register_tool`; see
   [StudioUI](api.md#studioui).
-- Ship your own icons with `register_plugin_icons`; see
+- Ship your own icons by naming their folder in the plugin's `icons`; see
   [Icons](api.md#icons).
 - Add a component type with `register_component_type`, its editor with
   `api.ui.register_component_editor` and its scene objects; the 3D Viewer colors them with the component's color, see
