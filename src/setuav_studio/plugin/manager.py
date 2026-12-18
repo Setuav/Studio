@@ -4,7 +4,7 @@ import logging
 import os
 import re
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from contextlib import contextmanager
 from importlib import metadata
 from pathlib import Path
@@ -64,6 +64,8 @@ class PluginManager:
         self._discovering: bool = False
         # Whether discovery only lists the plugins, importing none.
         self._surveying: bool = False
+        # The plugins a discovery is limited to, whatever the settings say.
+        self._only: frozenset[str] | None = None
         api._host.bind_project_requirement_checker(self.check_project_requirements)
         api._host.bind_project_plugin_recorder(self.project_plugins)
 
@@ -249,14 +251,17 @@ class PluginManager:
             and any(dep in owned_ids for dep in _plugin_requires(self._plugins[other_id]))
         )
 
-    def discover(self) -> list[PluginLoadIssue]:
+    def discover(self, only: Collection[str] | None = None) -> list[PluginLoadIssue]:
         """Find the plugins and activate the ones that are enabled and compatible.
 
         Built-in plugins come first, then the development folders, then the
         installed packages' entry points; when two share an ``id`` the first
-        one found is used.
+        one found is used. With ``only``, the plugins it names are the enabled
+        ones for this discovery, whatever the settings say, which it leaves as
+        they are: a script loads the plugins it was written for.
         """
         logger.info("Discovering plugins")
+        self._only = frozenset(only) if only is not None else None
         issues = [
             PluginLoadIssue(
                 plugin_id,
@@ -271,6 +276,13 @@ class PluginManager:
             self._activate_candidates(candidates, issues)
         finally:
             self._discovering = False
+        if self._only is not None:
+            found = set(self._candidates) | set(self._plugins)
+            issues += [
+                PluginLoadIssue(plugin_id, "No such plugin is installed")
+                for plugin_id in sorted(self._only - found)
+            ]
+        self._only = None
         self._load_issues = issues
         if self._api.project is not None:
             self._api._host.refresh_after_plugin_change()
@@ -471,7 +483,7 @@ class PluginManager:
     def _load(self, name: str, entry_point: metadata.EntryPoint) -> object:
         """Import the plugin behind ``entry_point``; a disabled one, or any while
         surveying, is left unimported."""
-        if self._surveying or name in self._disabled_plugins:
+        if self._surveying or self._is_off(name):
             return _NotLoaded(name, entry_point)
         with _loading(name):
             return entry_point.load()
@@ -485,7 +497,7 @@ class PluginManager:
         ordered, dep_errors = _order_plugins_by_dependencies(
             pending,
             already_active=set(self._plugins) | set(self._providers),
-            disabled_ids=self._disabled_plugins,
+            disabled_ids={pid for pid in self._candidates if self._is_off(pid)},
         )
         for plugin_id, message in sorted(dep_errors.items()):
             logger.warning("Cannot activate plugin %s: %s", plugin_id, message)
@@ -524,12 +536,19 @@ class PluginManager:
                 issues.append(PluginLoadIssue(plugin_id, reason))
                 continue
             self._incompatible.pop(plugin_id, None)
-            if plugin_id in self._disabled_plugins:
+            if self._is_off(plugin_id):
                 self._candidates.setdefault(plugin_id, plugin)
                 continue
             self._candidates[plugin_id] = plugin
             pending.append(plugin)
         return pending
+
+    def _is_off(self, plugin_id: str) -> bool:
+        """Whether discovery leaves ``plugin_id`` inactive: disabled in the settings,
+        or not among the plugins a discovery is limited to."""
+        if self._only is not None:
+            return plugin_id not in self._only
+        return plugin_id in self._disabled_plugins
 
     def _disable_plugins_that_crashed(self) -> list[str]:
         """Disable the plugins whose loading or activation a process that has

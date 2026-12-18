@@ -969,3 +969,24 @@ def test_release_registrations_completes_cleanup_when_one_release_raises() -> No
 
     assert ran == ["third", "first"]
     assert not manager.is_active("org.test.failing-release")
+
+
+def test_a_discovery_limited_to_some_plugins_leaves_the_settings_as_they_are(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from setuav_studio.settings import load_settings, save_settings
+
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    save_settings({"plugins/disabled": ["org.setuav.studio.airframe_design"]})
+    api = StudioAPI()
+    manager = PluginManager(api)
+
+    issues = manager.discover(only=["org.setuav.studio.airframe_design", "org.test.absent"])
+
+    assert set(manager._plugins) == {"org.setuav.studio.airframe_design"}, (
+        "the listed one, though disabled in the settings, and no other"
+    )
+    assert [(i.source, i.message) for i in issues] == [
+        ("org.test.absent", "No such plugin is installed")
+    ]
+    assert load_settings()["plugins/disabled"] == ["org.setuav.studio.airframe_design"]
