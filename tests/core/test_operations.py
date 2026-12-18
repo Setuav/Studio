@@ -29,7 +29,7 @@ def test_an_operation_is_registered_and_listed() -> None:
     api.register_operation(ECHO)
 
     assert api.get_operation("tools.echo") is ECHO
-    assert [op.id for op in api.operations()] == ["tools.echo"]
+    assert "tools.echo" in [op.id for op in api.operations()]
     with pytest.raises(ValueError, match="already registered"):
         api.register_operation(ECHO)
 

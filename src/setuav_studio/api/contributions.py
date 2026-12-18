@@ -593,7 +593,9 @@ class OperationContribution:
     @param description What it does and returns, for help texts and tools.
     @param run The function that does it.
     @param inputs Its inputs; an input that is not ``optional`` is required.
-    @param mutates Whether it changes the project.
+    @param mutates Whether it changes the project, or what is saved of it.
+    @param undoable Whether a mutating operation is one undo step; those that are
+        not, such as saving, undoing and redoing, run outside a step.
     """
 
     id: str
@@ -602,3 +604,4 @@ class OperationContribution:
     run: Callable[["Session", dict[str, Any]], Any]
     inputs: tuple[ParameterField, ...] = ()
     mutates: bool = False
+    undoable: bool = True

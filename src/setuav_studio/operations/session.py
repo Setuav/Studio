@@ -137,6 +137,8 @@ class Session:
         project = self.require_project()
         if project.read_only:
             raise OperationError(READ_ONLY, f"{project.name} is open read-only")
+        if not operation.undoable:
+            return _translated(operation.run, self, checked)
         with self.api.transaction(operation.title):
             return _translated(operation.run, self, checked)
 

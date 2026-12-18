@@ -159,9 +159,12 @@ class StudioAPI:
             api.publish(StudioEvents.UNITS_CHANGED)
 
         unit_manager.units_changed.connect(_on_units_changed)
+        from setuav_studio.operations.builtin import register_builtin_operations
+
         from .native import register_native_component_types
 
         register_native_component_types(self)
+        register_builtin_operations(self)
 
     @property
     def units(self) -> UnitManager:
