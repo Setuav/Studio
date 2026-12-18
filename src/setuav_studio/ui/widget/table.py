@@ -1233,7 +1233,7 @@ class PropertyTableMixin:
         on_changed: ParameterChanged,
         resolved_api: Any,
     ) -> None:
-        val = target_data.get(f.key, f.default)
+        val = f.read(target_data)
         numeric = f.field_type in (float, int)
 
         def number_changed(text: str) -> None:
@@ -1247,6 +1247,8 @@ class PropertyTableMixin:
                 label=f.label,
                 min_val=f.min_value,
                 max_val=f.max_value,
+                exclusive_min=f.exclusive_min,
+                exclusive_max=f.exclusive_max,
             )
             if parsed is None:
                 return

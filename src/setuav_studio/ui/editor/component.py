@@ -605,6 +605,8 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
                     label=f"{tf.label} {col_field.label}",
                     min_val=col_field.min_value,
                     max_val=col_field.max_value,
+                    exclusive_min=col_field.exclusive_min,
+                    exclusive_max=col_field.exclusive_max,
                 )
             if parsed is None:
                 # Put the stored value back; the status bar names the error.
@@ -656,17 +658,26 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         if self._loading:
             return
 
-        old_val = self._committed_params.get(key)
+        field_spec = next((f for f in self._fields if f.key == key), None)
+        old_val = (
+            field_spec.read(self._committed_params)
+            if field_spec is not None
+            else self._committed_params.get(key)
+        )
         old_expr = self._committed_expressions.get(key)
         if old_val == final_val and old_expr == new_expr:
             return
 
         def apply_param() -> None:
             params = self._component.setdefault("parameters", {})
-            params[key] = final_val
-            set_expression(params, key, new_expr)
+            if field_spec is not None:
+                node = field_spec.write(params, final_val)
+                set_expression(node, field_spec.location[-1], new_expr)
+            else:
+                params[key] = final_val
+                set_expression(params, key, new_expr)
 
-            self._committed_params[key] = final_val
+            self._committed_params = deepcopy(params)
             if new_expr is not None:
                 self._committed_expressions[key] = new_expr
             else:

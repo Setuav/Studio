@@ -142,6 +142,8 @@ def evaluate_table_cell_input(
     label: str = "",
     min_val: float | None = None,
     max_val: float | None = None,
+    exclusive_min: bool = False,
+    exclusive_max: bool = False,
 ) -> tuple[float, str | None] | None:
     """Evaluate a number or '=...' expression for an editor cell without mutating model state.
 
@@ -161,10 +163,29 @@ def evaluate_table_cell_input(
             api.show_status(msg, "error")
         return None
 
-    if min_val is not None:
-        num_val = max(min_val, num_val)
-    if max_val is not None:
-        num_val = min(max_val, num_val)
+    from setuav_studio.api.contributions import ParameterField
+
+    bounds_field = ParameterField(
+        key=label or "value",
+        label=label or "Value",
+        min_value=min_val,
+        max_value=max_val,
+        exclusive_min=exclusive_min,
+        exclusive_max=exclusive_max,
+    )
+    if exclusive_min or exclusive_max:
+        err = bounds_field.range_error(num_val)
+        if err is not None:
+            if cell is not None:
+                cell.set_error(err)
+            if api is not None:
+                api.show_status(err, "error")
+            return None
+    else:
+        if min_val is not None:
+            num_val = max(min_val, num_val)
+        if max_val is not None:
+            num_val = min(max_val, num_val)
     if cell is not None:
         cell.clear_error()
     return num_val, expr

@@ -221,3 +221,46 @@ def test_out_of_range_formula_writes_value_and_emits_warning_diagnostic() -> Non
 
     api.set_field(sensor, "range_m", formula="= 10")
     assert api.expression_diagnostics == []
+
+
+def test_evaluate_table_cell_input_enforces_exclusive_bounds() -> None:
+    """Ö4: exclusive bounds reject the bound value instead of clamping to it."""
+    from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
+
+    assert (
+        evaluate_table_cell_input(
+            "0", None, label="Diameter", min_val=0.0, exclusive_min=True
+        )
+        is None
+    )
+    assert (
+        evaluate_table_cell_input(
+            "10", None, label="Diameter", max_val=10.0, exclusive_max=True
+        )
+        is None
+    )
+    assert evaluate_table_cell_input(
+        "5", None, label="Diameter", min_val=0.0, max_val=10.0, exclusive_min=True, exclusive_max=True
+    ) == (5.0, None)
+
+
+def test_create_component_editor_uses_contribution_fields_and_nested_path() -> None:
+    """Ö4: create_component_editor handles ComponentTypeContribution.fields and nested paths."""
+    from setuav_studio.ui.api import StudioUI
+    from tests._common import get_qapp
+
+    get_qapp()
+    wing: dict[str, Any] = {
+        "id": "w",
+        "name": "Wing",
+        "type": "org.test:wing",
+        "parameters": {"planform": {"span": 1200.0, "drivers": ["span"]}},
+    }
+    api = _studio(wing)
+    ui = StudioUI(api)
+    editor: Any = ui.create_component_editor(wing)
+    assert editor is not None
+    editor._on_param_changed("span", 1500.0, None)
+    assert wing["parameters"]["planform"]["span"] == 1500.0
+    assert "span" not in wing["parameters"]
+    editor.deleteLater()
