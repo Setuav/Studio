@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from setuav_studio.operations.session import Session
     from setuav_studio.project.document import ProjectDocument
     from setuav_studio.scene.scene_object import SceneObject
 
@@ -598,6 +599,6 @@ class OperationContribution:
     id: str
     title: str
     description: str
-    run: Callable[[Any, dict[str, Any]], Any]
+    run: Callable[["Session", dict[str, Any]], Any]
     inputs: tuple[ParameterField, ...] = ()
     mutates: bool = False

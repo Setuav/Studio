@@ -79,3 +79,102 @@ def test_an_operation_error_has_a_known_code_and_json_data() -> None:
     }
     with pytest.raises(ValueError, match="Unknown operation error code"):
         OperationError("oops", "message")
+
+
+def _session(tmp_path: Any) -> Any:
+    from setuav_studio.operations import Session
+    from setuav_studio.project import ProjectDocument
+
+    api = StudioAPI()
+    session = Session(api)
+    api._host.set_project(
+        ProjectDocument(tmp_path / "p.json", "json", {"components": [], "parameters": {}})
+    )
+    return session
+
+
+def _set_k(session: Any, inputs: dict[str, Any]) -> Any:
+    project = session.require_project()
+    session.api.edit_project("k", lambda: project.data["parameters"].update(k=inputs["value"]))
+    if inputs["fail"]:
+        raise ValueError("cannot finish")
+    return {"k": inputs["value"]}
+
+
+SET_K = OperationContribution(
+    id="tools.set_k",
+    title="Set K",
+    description="Set the parameter k.",
+    run=_set_k,
+    inputs=(
+        ParameterField(key="value", label="Value", min_value=0.0),
+        ParameterField(key="fail", label="Fail", field_type=bool, default=False, optional=True),
+    ),
+    mutates=True,
+)
+
+
+def test_a_session_checks_the_inputs_and_runs_a_change_as_one_undo_step(tmp_path: Any) -> None:
+    session = _session(tmp_path)
+    session.api.register_operation(SET_K)
+    session.api.register_operation(ECHO)
+
+    assert session.run("tools.set_k", value=2) == {"k": 2.0}
+    assert session.api.undo_text == "Set K"
+    assert session.run("tools.echo", text="hi") == {"text": "hi"}
+
+    for inputs, message in (
+        ({}, "needs 'value'"),
+        ({"value": -1}, "at least 0"),
+        ({"value": 1, "color": "red"}, "takes no input 'color'"),
+    ):
+        with pytest.raises(OperationError, match=message) as caught:
+            session.run("tools.set_k", **inputs)
+        assert caught.value.code == "invalid_value"
+    with pytest.raises(OperationError) as caught:
+        session.run("tools.set_l", value=1)
+    assert caught.value.code == "not_found"
+    assert caught.value.details["closest"][0] == "tools.set_k"
+
+
+def test_a_failed_change_leaves_nothing_and_a_transaction_is_all_or_none(tmp_path: Any) -> None:
+    session = _session(tmp_path)
+    session.api.register_operation(SET_K)
+    project = session.project
+
+    with pytest.raises(OperationError, match="cannot finish") as caught:
+        session.run("tools.set_k", value=3, fail=True)
+    assert caught.value.code == "invalid_value"
+    assert project.data["parameters"] == {}, "the edit it made is undone"
+
+    with pytest.raises(OperationError), session.transaction("Both"):
+        session.run("tools.set_k", value=4)
+        session.run("tools.set_k", value=5, fail=True)
+    assert project.data["parameters"] == {}
+
+    with session.transaction("Both"):
+        session.run("tools.set_k", value=4)
+        session.run("tools.set_k", value=5)
+    assert session.api.undo_text == "Both"
+
+
+def test_a_change_needs_an_open_writable_project() -> None:
+    from setuav_studio.operations import Session
+
+    session = Session(StudioAPI())
+    session.api.register_operation(SET_K)
+    with pytest.raises(OperationError) as caught:
+        session.run("tools.set_k", value=1)
+    assert caught.value.code == "no_project"
+
+
+def test_a_headless_session_loads_only_the_plugins_it_names(tmp_path: Any) -> None:
+    from setuav_studio.operations import Session
+
+    session = Session.headless(plugins=["org.setuav.studio.airframe_design"])
+
+    assert session.manager is not None
+    assert set(session.manager._plugins) == {"org.setuav.studio.airframe_design"}
+    with pytest.raises(OperationError) as caught:
+        session.open(tmp_path / "missing.suav")
+    assert caught.value.code == "not_found"

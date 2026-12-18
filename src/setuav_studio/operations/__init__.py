@@ -13,6 +13,7 @@ from .errors import (
     READ_ONLY,
     OperationError,
 )
+from .session import Session
 
 __all__ = [
     "CANCELLED",
@@ -24,4 +25,5 @@ __all__ = [
     "NO_PROJECT",
     "READ_ONLY",
     "OperationError",
+    "Session",
 ]
