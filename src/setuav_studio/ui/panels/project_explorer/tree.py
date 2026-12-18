@@ -156,9 +156,7 @@ class ProjectExplorer(QTreeWidget):
 
         def apply(item: QTreeWidgetItem) -> str | None:
             element = self._element_map.get(item)
-            target_id = (
-                str(element.get("id") or "") if isinstance(element, dict) else ""
-            )
+            target_id = str(element.get("id") or "") if isinstance(element, dict) else ""
             base_tooltip = item.data(0, BASE_TOOLTIP_ROLE)
             if base_tooltip is None:
                 base_tooltip = item.toolTip(0)

@@ -416,9 +416,7 @@ class StudioViewport(QWidget):
                 raise ValueError(f"Scene object {obj.object_id!r} is not on layer {layer_id!r}")
             if obj.object_id in other_layers:
                 owner = other_layers[obj.object_id].layer
-                raise ValueError(
-                    f"Scene object {obj.object_id!r} is already on layer {owner!r}"
-                )
+                raise ValueError(f"Scene object {obj.object_id!r} is already on layer {owner!r}")
             kept[obj.object_id] = obj
         self._objects = kept
         self._sync_renderer()

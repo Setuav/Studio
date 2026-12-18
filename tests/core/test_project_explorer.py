@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtWidgets import QApplication, QMenu, QTreeWidgetItem
@@ -444,7 +445,9 @@ def test_problem_markers_on_tree_nodes_parents_tooltips_and_click_selection(
         api.set_problems(
             "test.src",
             [
-                Problem("p1", "Spar failed", "Spar too thick", severity="error", target="wing-spar"),
+                Problem(
+                    "p1", "Spar failed", "Spar too thick", severity="error", target="wing-spar"
+                ),
                 Problem(
                     "p2",
                     "Settings warn",
@@ -528,9 +531,7 @@ def test_deriver_and_expression_diagnostics_populate_problem_target(tmp_path: Pa
         )
     )
     project = create_project(tmp_path / "targets.suav")
-    project.data["components"] = [
-        {"id": "w1", "name": "W1", "type": "org.test:wing", "bad": True}
-    ]
+    project.data["components"] = [{"id": "w1", "name": "W1", "type": "org.test:wing", "bad": True}]
     project.data["records"] = [
         {"id": "lnk", "type": "org.test:link", "parameters": {"partner": "missing"}}
     ]
@@ -553,7 +554,7 @@ def test_deriver_and_expression_diagnostics_populate_problem_target(tmp_path: Pa
     # Verify StatusBarManager also attaches target to expression diagnostics.
     bar = StatusBarManager.__new__(StatusBarManager)
     bar._api = api
-    bar._checker = type("_C", (), {"check_all": lambda self, *_a, **_k: []})()
+    bar._checker = type("_C", (), {"check_all": lambda self, *_a, **_k: []})()  # type: ignore[assignment]
     bar._problems = []
     bar._update_problems_badge = lambda: None  # type: ignore[method-assign]
     project.expression_diagnostics = [

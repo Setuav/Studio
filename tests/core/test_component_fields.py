@@ -228,19 +228,21 @@ def test_evaluate_table_cell_input_enforces_exclusive_bounds() -> None:
     from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 
     assert (
-        evaluate_table_cell_input(
-            "0", None, label="Diameter", min_val=0.0, exclusive_min=True
-        )
+        evaluate_table_cell_input("0", None, label="Diameter", min_val=0.0, exclusive_min=True)
         is None
     )
     assert (
-        evaluate_table_cell_input(
-            "10", None, label="Diameter", max_val=10.0, exclusive_max=True
-        )
+        evaluate_table_cell_input("10", None, label="Diameter", max_val=10.0, exclusive_max=True)
         is None
     )
     assert evaluate_table_cell_input(
-        "5", None, label="Diameter", min_val=0.0, max_val=10.0, exclusive_min=True, exclusive_max=True
+        "5",
+        None,
+        label="Diameter",
+        min_val=0.0,
+        max_val=10.0,
+        exclusive_min=True,
+        exclusive_max=True,
     ) == (5.0, None)
 
 

@@ -123,14 +123,10 @@ def test_set_layer_objects_rejects_object_id_owned_by_another_layer() -> None:
     _api, viewport, _statuses = _studio()
     viewport.add_layer("a")
     viewport.add_layer("b")
-    viewport.set_layer_objects(
-        "a", [SceneObject(object_id="w1", component_id="w1", layer="a")]
-    )
+    viewport.set_layer_objects("a", [SceneObject(object_id="w1", component_id="w1", layer="a")])
 
     with pytest.raises(ValueError, match="already on layer 'a'"):
-        viewport.set_layer_objects(
-            "b", [SceneObject(object_id="w1", component_id="w1", layer="b")]
-        )
+        viewport.set_layer_objects("b", [SceneObject(object_id="w1", component_id="w1", layer="b")])
     assert viewport.object_ids(layer="a") == ["w1"]
     assert viewport.object_ids(layer="b") == []
     viewport.deleteLater()
