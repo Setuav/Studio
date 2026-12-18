@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 import weakref
 from collections.abc import Callable
@@ -71,6 +72,7 @@ class SolverRunner:
         self._api_ref = weakref.ref(api)
         self._registry: dict[str, type[AbstractSolver]] = {}
         self._active_tasks: dict[str, tuple[weakref.ref[ProjectDocument] | None, Any]] = {}
+        self._active_tasks_lock = threading.Lock()
         runner_ref = weakref.ref(self)
 
         def _on_project_closed(project: Any) -> None:
@@ -107,27 +109,27 @@ class SolverRunner:
 
     def cancel_project_solvers(self, project: ProjectDocument) -> int:
         """Cancel all active solver tasks bound to ``project``."""
-        cancelled = 0
-        for task_id, (project_ref, handle) in list(self._active_tasks.items()):
-            owner = project_ref() if project_ref is not None else None
-            if owner is project:
-                if handle.cancel():
-                    cancelled += 1
-                self._active_tasks.pop(task_id, None)
-        return cancelled
+        to_cancel: list[Any] = []
+        with self._active_tasks_lock:
+            for task_id, (project_ref, handle) in list(self._active_tasks.items()):
+                owner = project_ref() if project_ref is not None else None
+                if owner is project:
+                    to_cancel.append(handle)
+                    self._active_tasks.pop(task_id, None)
+        return sum(1 for handle in to_cancel if handle.cancel())
 
     def _cancel_other_project_solvers(self, active_project: Any) -> int:
         """Cancel active project-bound solver tasks whose owner is no longer ``active_project``."""
-        cancelled = 0
-        for task_id, (project_ref, handle) in list(self._active_tasks.items()):
-            if project_ref is None:
-                continue
-            owner = project_ref()
-            if owner is None or owner is not active_project:
-                if handle.cancel():
-                    cancelled += 1
-                self._active_tasks.pop(task_id, None)
-        return cancelled
+        to_cancel: list[Any] = []
+        with self._active_tasks_lock:
+            for task_id, (project_ref, handle) in list(self._active_tasks.items()):
+                if project_ref is None:
+                    continue
+                owner = project_ref()
+                if owner is None or owner is not active_project:
+                    to_cancel.append(handle)
+                    self._active_tasks.pop(task_id, None)
+        return sum(1 for handle in to_cancel if handle.cancel())
 
     def run_solver(
         self,
@@ -159,11 +161,15 @@ class SolverRunner:
         had_target_project = target_project is not None
         target_project_ref = weakref.ref(target_project) if target_project is not None else None
         task_id_box: list[str] = []
+        finished = False
         name = f"Solver: {solver.config.name}"
 
         def _release_tracking() -> None:
-            if task_id_box:
-                self._active_tasks.pop(task_id_box[0], None)
+            nonlocal finished
+            with self._active_tasks_lock:
+                finished = True
+                if task_id_box:
+                    self._active_tasks.pop(task_id_box[0], None)
 
         def _on_finished(result: SolverResult) -> None:
             _release_tracking()
@@ -205,6 +211,8 @@ class SolverRunner:
             on_skipped=_on_skipped,
             after=after,
         )
-        task_id_box.append(handle.id)
-        self._active_tasks[handle.id] = (target_project_ref, handle)
+        with self._active_tasks_lock:
+            task_id_box.append(handle.id)
+            if not finished:
+                self._active_tasks[handle.id] = (target_project_ref, handle)
         return handle

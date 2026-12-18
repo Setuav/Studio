@@ -195,3 +195,22 @@ def test_skipped_step_reports_skipped_even_when_predecessor_fails_synchronously(
     monkeypatch.setattr(api._solver_runner, "run_solver", _delayed_run_solver)
 
     assert _run(api, split) == [("Build", "failed"), ("Split", "skipped")]
+
+
+def test_active_tasks_does_not_leak_synchronously_skipped_or_finished_solver(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """K3: SolverRunner._active_tasks must be empty after a synchronously ended task."""
+    api, _build, split = _studio()
+    _Build.fail = True
+    original_run_solver = api._solver_runner.run_solver
+
+    def _delayed_run_solver(*args: Any, **kwargs: Any) -> Any:
+        if kwargs.get("after") is not None:
+            api.tasks.wait_for_done(5)
+        return original_run_solver(*args, **kwargs)
+
+    monkeypatch.setattr(api._solver_runner, "run_solver", _delayed_run_solver)
+    _run(api, split)
+
+    assert api._solver_runner._active_tasks == {}
