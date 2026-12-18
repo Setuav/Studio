@@ -248,13 +248,15 @@ def test_units_and_plugin_choices_move_from_qsettings_to_the_settings_file_once(
     qsettings.setValue("units/length", "in")
     qsettings.setValue("plugins/disabled", ["org.example.a", "org.example.b"])
     qsettings.setValue("appearance/theme", "g10")
+    save_settings({"print3d/printer": "kept"})
     try:
         migrate_core_settings()
         moved = load_settings()
         assert moved == {
+            "print3d/printer": "kept",
             "units/length": "in",
             "plugins/disabled": ["org.example.a", "org.example.b"],
-        }
+        }, "a settings file another part wrote first does not stop the move"
 
         save_settings({"units/length": "mm"})
         migrate_core_settings()

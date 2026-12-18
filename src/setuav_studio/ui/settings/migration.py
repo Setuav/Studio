@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QSettings
 
-from setuav_studio.settings import save_settings, settings_file
+from setuav_studio.settings import load_settings, save_settings
 
 _MOVED_PREFIXES = ("units/", "plugins/")
 
@@ -13,9 +13,9 @@ def migrate_core_settings() -> None:
     """Copy the display units and plugin choices from ``QSettings``, once.
 
     Studio reads them from the settings file since it stopped depending on Qt
-    for them; this runs before the settings file exists and never after.
+    for them; this runs while the file holds none of them, whatever else it holds.
     """
-    if settings_file().exists():
+    if any(key.startswith(_MOVED_PREFIXES) for key in load_settings()):
         return
     qsettings = QSettings()
     values = {
