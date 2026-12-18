@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from setuav_studio.api import StudioAPI, ToolbarContribution
-from setuav_studio.solver import SolverConfig
 from setuav_studio.solver.launch import analysis_available
 
 from .solver import SOLVER_ID_FLIGHT_PERFORMANCE, FlightPerformanceSolver
@@ -49,14 +48,8 @@ class FlightPerformancePlugin:
         if api.project is None:
             api.show_status("Open or create a project first.", "warning", 3000)
             return
-        api.add_solver_config(
-            SolverConfig(
-                solver_id=SOLVER_ID_FLIGHT_PERFORMANCE,
-                name="Flight Performance",
-                parameters=FlightPerformanceSolver.default_parameters(),
-            )
-        )
-        api.show_status("Added Flight Performance configuration.", "success", 3000)
+        config = api.add_analysis(SOLVER_ID_FLIGHT_PERFORMANCE)
+        api.show_status(f"Added {config.name} configuration.", "success", 3000)
 
 
 __all__ = ["FlightPerformancePlugin"]

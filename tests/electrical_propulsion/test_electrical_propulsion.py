@@ -640,11 +640,10 @@ class TestElectricalPropulsion(unittest.TestCase):
         expected = [
             ("Throttle Sweep", SOLVER_ID_THROTTLE_SWEEP, ThrottleSweepSolver),
             ("Airspeed Sweep", SOLVER_ID_AIRSPEED_SWEEP, AirspeedSweepSolver),
-            ("Operating Point", SOLVER_ID_OPERATING_POINT, OperatingPointSolver),
+            ("Propulsion Operating Point", SOLVER_ID_OPERATING_POINT, OperatingPointSolver),
         ]
-        button_titles = {"Operating Point": "Add Propulsion Operating Point Analysis"}
         for name, solver_id, solver_cls in expected:
-            self._press(buttons, button_titles.get(name, f"Add {name} Analysis"))
+            self._press(buttons, f"Add {name} Analysis")
             config = api.get_current_solver_config()
             assert config is not None
             self.assertEqual(config.solver_id, solver_id)

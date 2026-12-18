@@ -193,30 +193,27 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             (
                 ThrottleSweepSolver,
                 SOLVER_ID_THROTTLE_SWEEP,
-                "Throttle Sweep",
                 "Add Throttle Sweep Analysis",
             ),
             (
                 AirspeedSweepSolver,
                 SOLVER_ID_AIRSPEED_SWEEP,
-                "Airspeed Sweep",
                 "Add Airspeed Sweep Analysis",
             ),
             (
                 OperatingPointSolver,
                 SOLVER_ID_OPERATING_POINT,
-                "Operating Point",
                 "Add Propulsion Operating Point Analysis",
             ),
         )
-        for index, (key, (solver_cls, solver_id, name, title)) in enumerate(
+        for index, (key, (solver_cls, solver_id, title)) in enumerate(
             zip(_ANALYSIS_KEYS, analyses, strict=True)
         ):
             api.ui.register_toolbar_item(
                 ToolbarContribution(
                     id=f"{_ANALYSIS_TOOLBAR_PREFIX}{key}",
                     title=title,
-                    callback=lambda s=solver_cls, i=solver_id, n=name: _add_analysis(api, s, i, n),
+                    callback=lambda i=solver_id: _add_analysis(api, i),
                     icon=_ANALYSIS_ICONS[key],
                     enabled_when=lambda solver_cls=solver_cls: analysis_available(api, solver_cls),
                     group="analysis",
@@ -225,20 +222,13 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             )
 
 
-def _add_analysis(api: StudioAPI, solver_cls: Any, solver_id: str, name: str) -> None:
-    """Add an analysis of ``solver_cls`` with its default parameters to the project."""
-    from setuav_studio.solver import SolverConfig
-
+def _add_analysis(api: StudioAPI, solver_id: str) -> None:
+    """Add an analysis of ``solver_id`` with its default parameters to the project."""
     if api.project is None:
         api.show_status("Open or create a project first.", "warning", 3000)
         return
-    config = SolverConfig(
-        solver_id=solver_id,
-        name=name,
-        parameters=solver_cls.default_parameters(),
-    )
-    api.add_solver_config(config)
-    api.show_status(f"Added {name} configuration.", "success", 3000)
+    config = api.add_analysis(solver_id)
+    api.show_status(f"Added {config.name} configuration.", "success", 3000)
 
 
 def _propulsor_part_tree_nodes(

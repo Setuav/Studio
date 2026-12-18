@@ -103,9 +103,27 @@ class AbstractSolver(ABC):
         return {item.key: item for item in grouped}
 
     @classmethod
-    def default_parameters(cls) -> dict[str, Any]:
-        """Return the default value of every declared parameter."""
-        return {field.key: field.default for field in cls.PARAMETER_FIELDS}
+    def default_parameters(cls, project: ProjectDocument | None = None) -> dict[str, Any]:
+        """Return the default value of every declared parameter.
+
+        Given ``project``, a field that names a component of a ``component_type``
+        and has no default names the project's first one.
+        """
+        components = project.data.get("components") or () if project is not None else ()
+        values: dict[str, Any] = {}
+        for spec in cls.PARAMETER_FIELDS:
+            value = deepcopy(spec.default)
+            if spec.component_type and not value:
+                value = next(
+                    (
+                        str(c["id"])
+                        for c in components
+                        if isinstance(c, dict) and c.get("type") == spec.component_type
+                    ),
+                    value,
+                )
+            values[spec.key] = value
+        return values
 
     @classmethod
     def input_state(cls, project: ProjectDocument) -> str:

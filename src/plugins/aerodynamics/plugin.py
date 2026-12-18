@@ -15,7 +15,6 @@ from plugins.aerodynamics.solver import (
     OperatingPointSolver,
 )
 from setuav_studio.api import StudioAPI, ToolbarContribution, ToolContribution
-from setuav_studio.solver import SolverConfig
 from setuav_studio.solver.launch import analysis_available
 
 if TYPE_CHECKING:
@@ -53,62 +52,12 @@ class AerodynamicsPlugin:
         """Contribute the analysis toolbar items and the airfoil analysis tool."""
 
         # 2. Solver Config Creation Callbacks
-        def add_alpha_sweep_analysis() -> None:
+        def add_analysis(solver_id: str) -> None:
             if api.project is None:
                 api.show_status("Open or create a project first.", "warning", 3000)
                 return
-            config = SolverConfig(
-                solver_id=SOLVER_ID_ALPHA_SWEEP,
-                name="Alpha Sweep",
-                parameters=AlphaSweepSolver.default_parameters(),
-            )
-            api.add_solver_config(config)
-            api.show_status("Added Alpha Sweep (Polar) configuration.", "success", 3000)
-
-        def add_beta_sweep_analysis() -> None:
-            if api.project is None:
-                api.show_status("Open or create a project first.", "warning", 3000)
-                return
-            config = SolverConfig(
-                solver_id=SOLVER_ID_BETA_SWEEP,
-                name="Beta Sweep",
-                parameters=BetaSweepSolver.default_parameters(),
-            )
-            api.add_solver_config(config)
-            api.show_status("Added Beta Sweep (Sideslip) configuration.", "success", 3000)
-
-        def add_control_deflection_analysis() -> None:
-            if api.project is None:
-                api.show_status("Open or create a project first.", "warning", 3000)
-                return
-            parameters = ControlDeflectionSolver.default_parameters()
-            parameters["control_surface"] = next(
-                (
-                    str(c["id"])
-                    for c in api.project.data["components"]
-                    if isinstance(c, dict) and c.get("type") == "org.setuav.core:control-surface"
-                ),
-                "",
-            )
-            config = SolverConfig(
-                solver_id=SOLVER_ID_CONTROL_DEFLECTION,
-                name="Control Deflection",
-                parameters=parameters,
-            )
-            api.add_solver_config(config)
-            api.show_status("Added Control Deflection configuration.", "success", 3000)
-
-        def add_operating_point_analysis() -> None:
-            if api.project is None:
-                api.show_status("Open or create a project first.", "warning", 3000)
-                return
-            config = SolverConfig(
-                solver_id=SOLVER_ID_OPERATING_POINT,
-                name="Operating Point",
-                parameters=OperatingPointSolver.default_parameters(),
-            )
-            api.add_solver_config(config)
-            api.show_status("Added Aerodynamic Operating Point configuration.", "success", 3000)
+            config = api.add_analysis(solver_id)
+            api.show_status(f"Added {config.name} configuration.", "success", 3000)
 
         # 3. Register one toolbar button per analysis
         analyses = (
@@ -116,28 +65,28 @@ class AerodynamicsPlugin:
                 "alpha-sweep",
                 AlphaSweepSolver,
                 "Add Alpha Sweep (Polar) Analysis",
-                add_alpha_sweep_analysis,
+                lambda: add_analysis(SOLVER_ID_ALPHA_SWEEP),
                 "aero_alpha_sweep",
             ),
             (
                 "beta-sweep",
                 BetaSweepSolver,
                 "Add Beta Sweep (Sideslip) Analysis",
-                add_beta_sweep_analysis,
+                lambda: add_analysis(SOLVER_ID_BETA_SWEEP),
                 "aero_beta_sweep",
             ),
             (
                 "control-deflection",
                 ControlDeflectionSolver,
                 "Add Control Deflection Analysis",
-                add_control_deflection_analysis,
+                lambda: add_analysis(SOLVER_ID_CONTROL_DEFLECTION),
                 "aero_control_deflection",
             ),
             (
                 "operating-point",
                 OperatingPointSolver,
                 "Add Aero Operating Point Analysis",
-                add_operating_point_analysis,
+                lambda: add_analysis(SOLVER_ID_OPERATING_POINT),
                 "aero_operating_point",
             ),
         )

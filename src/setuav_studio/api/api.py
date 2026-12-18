@@ -928,6 +928,30 @@ class StudioAPI:
             return None
         return self._project.get_solver_config(config_id)
 
+    def add_analysis(self, solver_id: str, name: str | None = None) -> SolverConfig:
+        """Add an analysis of ``solver_id`` with its solver's default parameters for
+        the project, as one undoable edit, make it the active one and return it.
+
+        Its name is ``name`` or the solver's ``LABEL``, numbered when taken.
+
+        @throws ValueError No solver ``solver_id`` is registered.
+        """
+        from setuav_studio.solver import SolverConfig
+
+        project = self._project
+        if project is None:
+            raise RuntimeError("No project is open.")
+        solver_cls = self.get_solver_class(solver_id)
+        if solver_cls is None:
+            raise ValueError(f"Unknown solver: {solver_id}")
+        config = SolverConfig(
+            solver_id=solver_id,
+            name=(name or "").strip() or solver_cls.LABEL or solver_id,
+            parameters=solver_cls.default_parameters(project),
+        )
+        self.add_solver_config(config)
+        return project.solver_configs[config.config_id]
+
     def add_solver_config(
         self, config: SolverConfig, *, undoable: bool = True, activate: bool = True
     ) -> None:
