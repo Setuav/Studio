@@ -50,6 +50,7 @@ from setuav_studio.solver import SolverConfig
 from setuav_studio.solver.base import SolverStatus
 from setuav_studio.solver.results import SolverResult
 from setuav_studio.ui.dialog.message import MessageDialog
+from setuav_studio.ui.dispatch import UiThreadDispatcher
 from setuav_studio.ui.editor.solver_config import SolverConfigPropertyEditor
 from setuav_studio.ui.panels.project_explorer import ProjectExplorer
 from tests._common import get_qapp
@@ -389,6 +390,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
             "top_xtr": 0.4,
             "bot_xtr": 0.6,
         }
+        self.api.tasks.set_dispatcher(UiThreadDispatcher())
         tool = AirfoilAnalysisToolWindow(self.api)
 
         def run(result: object) -> None:

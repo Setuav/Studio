@@ -189,7 +189,7 @@ def test_solver_runner_executes_and_adds_result_to_project() -> None:
     )
 
     # Wait for the task to finish on Qt thread pool
-    assert studio_api.tasks.thread_pool.waitForDone(5000)
+    assert studio_api.tasks.wait_for_done(5)
     get_qapp().processEvents()
 
     # Result was passed to callback
@@ -213,7 +213,7 @@ def test_solver_runner_reports_failure_through_on_error() -> None:
     errors: list[Exception] = []
 
     runner.run_solver(solver, on_complete=completed.append, on_error=errors.append)
-    assert studio_api.tasks.thread_pool.waitForDone(5000)
+    assert studio_api.tasks.wait_for_done(5)
     get_qapp().processEvents()
 
     assert completed == []
@@ -267,7 +267,7 @@ def test_solver_runner_isolates_project_and_config_snapshots() -> None:
     config.parameters["speed"] = 999.0
     proceed.set()
 
-    assert studio_api.tasks.thread_pool.waitForDone(5000)
+    assert studio_api.tasks.wait_for_done(5)
     get_qapp().processEvents()
 
     assert len(completed) == 1
@@ -319,7 +319,7 @@ def test_solver_runner_cancels_and_discards_result_when_project_switches() -> No
     assert solver.is_cancel_requested
 
     proceed.set()
-    assert studio_api.tasks.thread_pool.waitForDone(5000)
+    assert studio_api.tasks.wait_for_done(5)
     get_qapp().processEvents()
 
     assert completed == []
@@ -360,7 +360,7 @@ def test_solver_runner_cancels_active_solvers_on_project_closed() -> None:
     studio_api.publish(StudioEvents.PROJECT_CLOSED, project)
     assert handle.is_cancelled
 
-    assert studio_api.tasks.thread_pool.waitForDone(5000)
+    assert studio_api.tasks.wait_for_done(5)
     get_qapp().processEvents()
     proceed.set()
 

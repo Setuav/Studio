@@ -635,7 +635,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         assert solver_cls is not None
         completed: list[SolverResult] = []
         api.run_solver(solver_cls(config), on_complete=completed.append)
-        self._drain_events()
+        self.assertTrue(api.tasks.wait_for_done(10))
 
         self.assertEqual(len(completed), 1)
         result = completed[0]
@@ -1236,13 +1236,6 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(
             editor._property_numeric(editor.motor_table, "motor_mass"), original_mass + 99.0
         )
-
-    def _drain_events(self, iterations: int = 15) -> None:
-        from PySide6.QtCore import QThreadPool
-
-        QThreadPool.globalInstance().waitForDone()
-        for _ in range(iterations):
-            self.app.processEvents()
 
     @staticmethod
     def _headless_api() -> tuple[StudioAPI, list[ToolbarContribution], list[tuple[str, str, int]]]:

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import PanelContribution, StudioEvents
+from setuav_studio.ui.dispatch import UiThreadDispatcher
 from setuav_studio.ui.panels.results import ResultViews
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.carbon import TextRole, text_font
@@ -53,6 +54,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._api = api
         self._host = api._host
+        api.tasks.set_dispatcher(UiThreadDispatcher())
         self._panels: dict[str, tuple[PanelContribution, QDockWidget]] = {}
         # Panels shown as tabs of the view area, such as the 3D Viewer.
         self._view_panels: dict[str, tuple[PanelContribution, QWidget]] = {}
