@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import copy
 import difflib
-from collections.abc import Collection, Generator, Mapping
+import time
+from collections.abc import Callable, Collection, Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -78,6 +79,22 @@ class Session:
             raise OperationError(INVALID_VALUE, str(error)) from error
         self.api._host.set_project(project)
         return project
+
+    def wait_until(self, condition: Callable[[], bool], timeout: float | None = None) -> bool:
+        """Wait until ``condition()`` holds; False when ``timeout`` seconds pass first.
+
+        Headless it waits for the background work; inside Studio it keeps the
+        window drawn and holds the user's input back meanwhile.
+        """
+        if self.api.has_ui:
+            return self.api.ui.wait_until(condition, timeout)
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while not condition():
+            if deadline is not None and time.monotonic() >= deadline:
+                return False
+            self.api.tasks.wait_for_done(0.05)
+            time.sleep(0.002)
+        return True
 
     @property
     def names(self) -> Names:

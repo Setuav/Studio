@@ -116,3 +116,20 @@ def test_a_name_two_things_share_in_a_file_asks_for_an_id() -> None:
         with pytest.raises(OperationError, match="share") as caught:
             session.names.item(name)
         assert caught.value.code == "conflict"
+
+
+def test_an_analysis_is_named_as_shown_or_by_its_id() -> None:
+    from setuav_studio.solver import SolverConfig
+
+    session = _session(WING)
+    cruise = SolverConfig(solver_id="org.test.aero", name="Cruise Analysis", config_id="c1")
+    session.api.add_solver_config(cruise)
+
+    assert session.names.analysis("Cruise Analysis").config_id == "c1"
+    assert session.names.analysis("#c1").name == "Cruise Analysis"
+    with pytest.raises(OperationError) as caught:
+        session.names.analysis("Cruise Analysiss")
+    assert (caught.value.code, caught.value.details["closest"]) == (
+        "not_found",
+        ["Cruise Analysis"],
+    )

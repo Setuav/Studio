@@ -321,6 +321,27 @@ class StudioUI:
 
         self._api._track_entry(self._contributions, key, contribution, release)
 
+    def wait_until(self, condition: Callable[[], bool], timeout: float | None = None) -> bool:
+        """Wait until ``condition()`` holds, keeping Studio drawn: what the background
+        work sends is handled and the window repaints, but the user's input is held
+        back meanwhile. False when ``timeout`` seconds pass first.
+
+        A script run inside Studio waits for its analyses so, without freezing
+        the window or letting the user change the project under it.
+        """
+        import time
+
+        from PySide6.QtCore import QCoreApplication, QEventLoop
+
+        deadline = None if timeout is None else time.monotonic() + timeout
+        flags = QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents
+        while not condition():
+            if deadline is not None and time.monotonic() >= deadline:
+                return False
+            QCoreApplication.processEvents(flags, 50)
+            time.sleep(0.005)
+        return True
+
     def _sync_scene(self, *provider_ids: str) -> None:
         """Fill the layers of the given scene providers, or of all, from the project.
 

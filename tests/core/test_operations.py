@@ -243,3 +243,26 @@ def test_opening_another_project_keeps_unsaved_changes_from_being_lost(tmp_path:
     with pytest.raises(OperationError, match="unsaved changes") as caught:
         session.open(tmp_path / "other.suav")
     assert caught.value.code == "conflict"
+
+
+def test_a_session_waits_for_background_work_headless_and_in_studio(tmp_path: Any) -> None:
+    import threading
+
+    from setuav_studio.operations import Session
+    from tests._common import get_qapp, studio_api_with_ui
+
+    get_qapp()
+    for api in (StudioAPI(), studio_api_with_ui()):
+        session = Session(api)
+        gate = threading.Event()
+        done: list[str] = []
+        api.tasks.submit(
+            "work",
+            lambda _t, gate=gate: gate.wait(5),
+            on_finished=lambda _r, done=done: done.append("x"),
+        )
+
+        assert not session.wait_until(lambda done=done: bool(done), timeout=0.1)
+        gate.set()
+        # In Studio the result arrives through the event loop the wait keeps running.
+        assert session.wait_until(lambda done=done: bool(done), timeout=5)

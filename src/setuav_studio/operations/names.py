@@ -11,6 +11,7 @@ from .errors import CONFLICT, INVALID_VALUE, NOT_FOUND, OperationError
 
 if TYPE_CHECKING:
     from setuav_studio.api import ParameterField, StudioAPI
+    from setuav_studio.solver import SolverConfig
 
 
 @dataclass(frozen=True)
@@ -113,6 +114,25 @@ class Names:
                 closest=difflib.get_close_matches(name, [item.name for item in self._items]),
             )
         return matches[0]
+
+    def analysis(self, name: str) -> SolverConfig:
+        """The analysis ``name`` names: its name as shown, or ``#<config id>``.
+
+        @throws OperationError ``not_found`` with the closest names.
+        """
+        configs = list(self._api.get_solver_configs().values())
+        name = name.strip()
+        if name.startswith("#"):
+            found = next((c for c in configs if c.config_id == name[1:]), None)
+        else:
+            found = next((c for c in configs if c.name == name), None)
+        if found is None:
+            raise OperationError(
+                NOT_FOUND,
+                f"No analysis named {name!r}",
+                closest=difflib.get_close_matches(name, [c.name for c in configs]),
+            )
+        return found
 
     def field(self, name: str) -> FieldRef:
         """The field ``<item name>.<field key>`` names.
