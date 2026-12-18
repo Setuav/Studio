@@ -10,10 +10,11 @@ if TYPE_CHECKING:
 
 def register_builtin_operations(api: StudioAPI) -> None:
     """Register Studio's operations on ``api``."""
-    from . import project
+    from . import project, types
 
-    for operation in project.OPERATIONS:
-        api.register_operation(operation)
+    for module in (project, types):
+        for operation in module.OPERATIONS:
+            api.register_operation(operation)
 
 
 __all__ = ["register_builtin_operations"]

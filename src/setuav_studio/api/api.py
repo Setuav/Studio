@@ -1281,6 +1281,14 @@ class StudioAPI:
         """Retrieve a registered component type contribution by ID."""
         return self._component_types.get(type_id)
 
+    def component_types(self) -> tuple[ComponentTypeContribution, ...]:
+        """The registered component types, by id."""
+        return tuple(self._component_types[key] for key in sorted(self._component_types))
+
+    def record_types(self) -> tuple[RecordTypeContribution, ...]:
+        """The registered record types, by id."""
+        return tuple(self._record_types[key] for key in sorted(self._record_types))
+
     def get_component_type_label(self, type_id: str) -> str:
         """Return the user-friendly label for a component type ID."""
         contrib = self._component_types.get(type_id)
