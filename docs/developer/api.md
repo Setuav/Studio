@@ -16,9 +16,9 @@ time.
 
 ## StudioAPI
 
-Every `register_*` method has a matching `unregister_*` method. What a plugin
-registers while its `activate` runs is unregistered by Studio when the plugin
-is deactivated; see [Cleanup](index.md#cleanup).
+What a plugin registers while its `activate` runs is removed by Studio when the
+plugin is deactivated, so there are no `unregister_*` methods; see
+[Cleanup](index.md#cleanup).
 
 | Area | `StudioAPI` members | Descriptor |
 |---|---|---|
@@ -52,7 +52,7 @@ plugin's Qt modules inside that branch, so the plugin loads without Qt.
 | Menus | `register_tool` (Tools menu), `register_action` (any menu path) | `ToolContribution`, `ActionContribution` |
 | Settings | `register_settings_page` | `SettingsPageContribution` |
 | Editors | `register_component_editor`, `register_kind_editor` | — |
-| Icons | `register_component_icon`, `register_kind_icon` | — |
+| Icons | `register_kind_icon`; a component type's icon is its contribution's `icon` | — |
 | 3D Viewer | `viewport` | — |
 
 Numeric editor fields are described with `ParameterField` and

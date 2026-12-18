@@ -286,7 +286,7 @@ def test_open_warns_about_a_newer_minor(tmp_path: Path) -> None:
 
 
 def test_open_project_respects_recompute_and_api_arguments(tmp_path: Path) -> None:
-    from setuav_studio.api import StudioAPI
+    from setuav_studio.api import ComponentTypeContribution, StudioAPI
     from setuav_studio.model.component import Component
 
     class _WingModel(Component):
@@ -320,7 +320,7 @@ def test_open_project_respects_recompute_and_api_arguments(tmp_path: Path) -> No
 
     # Opening with plugin API evaluates plugin model properties cleanly with zero diagnostics.
     api = StudioAPI()
-    api.register_component_model("test:wing", _WingModel)
+    api.register_component_type(ComponentTypeContribution("test:wing", "Wing", model=_WingModel))
     hydrated = open_project(path, api=api)
     assert hydrated.expression_diagnostics == []
     assert hydrated.data["components"][1]["mass"] == 84.0

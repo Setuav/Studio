@@ -155,7 +155,7 @@ def test_component_type_registration_and_lookups() -> None:
     assert studio_api.get_component_type_label("org.test:sensor") == "Updated Sensor"
 
     # Unregistration
-    studio_api.unregister_component_type("org.test:sensor")
+    studio_api._remove_component_type("org.test:sensor")
     assert studio_api.get_component_type("org.test:sensor") is None
     assert studio_api.get_component_type_label("org.test:sensor") == "Sensor"
 
@@ -200,9 +200,11 @@ def test_native_editors_leave_the_ones_a_plugin_registered_first() -> None:
     assert studio_api.ui.has_kind_editor("constraint")
 
 
-def test_component_icon_registration() -> None:
+def test_a_component_shows_its_types_icon() -> None:
     studio_api = studio_api_with_ui()
-    studio_api.ui.register_component_icon("org.test:sensor", "camera")
+    studio_api.register_component_type(
+        ComponentTypeContribution("org.test:sensor", "Sensor", icon="camera")
+    )
 
     icon = studio_api.ui.get_component_icon({"type": "org.test:sensor", "kind": "component"})
     assert not icon.isNull()
@@ -210,10 +212,6 @@ def test_component_icon_registration() -> None:
     # Fallback to default component icon
     default_icon = studio_api.ui.get_component_icon({"type": "unknown:item", "kind": "component"})
     assert not default_icon.isNull()
-
-    # Reject duplicate icon registration when override=False
-    with pytest.raises(ValueError):
-        studio_api.ui.register_component_icon("org.test:sensor", "camera", override=False)
 
 
 # ==============================================================================
@@ -555,7 +553,7 @@ def test_component_menu_providers() -> None:
 
     assert studio_api.component_menu_items({"id": "w", "type": "org.test:wing"}) == (add,)
     assert studio_api.component_menu_items({"id": "b", "type": "org.test:battery"}) == ()
-    studio_api.unregister_component_menu_provider("org.test.menu")
+    studio_api._remove_component_menu_provider("org.test.menu")
     assert studio_api.component_menu_items({"id": "w", "type": "org.test:wing"}) == ()
 
 
@@ -596,13 +594,13 @@ def test_panel_and_toolbar_contributions_registration() -> None:
     assert len(registered_panels) == 1
     assert registered_panels[0].id == "test.panel"
 
-    studio_api.ui.unregister_panel("test.panel")
+    studio_api.ui._remove_panel("test.panel")
     assert removed_panels == ["test.panel"]
 
     # Toolbar registration
     item = ToolbarContribution(id="test.action", title="Test Action", command="test:run")
     studio_api.ui.register_toolbar_item(item)
-    studio_api.ui.unregister_toolbar_item("test.action")
+    studio_api.ui._remove_toolbar_item("test.action")
 
     # Toolbar validation rejects conflicting actions
     with pytest.raises(ValueError):
@@ -622,18 +620,18 @@ def test_action_tool_and_settings_page_contributions() -> None:
 
     action = ActionContribution(menu="Tools/Analysis", title="Do Action", callback=lambda: None)
     studio_api.ui.register_action(action)
-    studio_api.ui.unregister_action(action.menu, action.title)
+    studio_api.ui._remove_action(action.menu, action.title)
 
     tool = ToolContribution(title="Sample Tool", callback=lambda: None)
     studio_api.ui.register_tool(tool)
-    studio_api.ui.unregister_tool(tool)
+    studio_api.ui._remove_action("Tools", tool.title)
 
     settings = SettingsPageContribution(
         id="org.test:settings", title="Plugin Settings", factory=QWidget
     )
     studio_api.ui.register_settings_page(settings)
     assert studio_api.ui._host.settings_pages() == (settings,)
-    studio_api.ui.unregister_settings_page("org.test:settings")
+    studio_api.ui._remove_settings_page("org.test:settings")
     assert studio_api.ui._host.settings_pages() == ()
 
 
@@ -717,7 +715,7 @@ def test_solver_icons_follow_their_registration() -> None:
     studio_api.register_solver("demo", object, icon="demo_icon")
     assert studio_api.get_solver_class("demo") is object
     assert studio_api.solver_icon("demo") == "demo_icon"
-    studio_api.unregister_solver("demo")
+    studio_api._remove_solver("demo")
     assert studio_api.get_solver_class("demo") is None
     assert studio_api.solver_icon("demo") == "chart--line"
 

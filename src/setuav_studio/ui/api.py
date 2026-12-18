@@ -88,7 +88,6 @@ class StudioUI:
         self._settings_pages: dict[str, SettingsPageContribution] = {}
         self._component_editors: dict[str, EditorFactory] = {}
         self._kind_editors: dict[str, EditorFactory] = {}
-        self._component_icons: dict[str, str | Path | QIcon] = {}
         self._kind_icons: dict[str, str | Path | QIcon] = {}
         self._destroyed_hooks: dict[tuple[str, int, int], Callable[[], None]] = {}
         self._viewport: StudioViewport | None = None
@@ -118,10 +117,10 @@ class StudioUI:
         else:
             self._pending_panels.append(contribution)
         self._track(
-            ("panel", contribution.id), contribution, lambda: self.unregister_panel(contribution.id)
+            ("panel", contribution.id), contribution, lambda: self._remove_panel(contribution.id)
         )
 
-    def unregister_panel(self, panel_id: str) -> None:
+    def _remove_panel(self, panel_id: str) -> None:
         """Unregister a previously contributed panel by ID."""
         self._pending_panels = [p for p in self._pending_panels if p.id != panel_id]
         if self._unregister_panel is not None:
@@ -141,10 +140,10 @@ class StudioUI:
         self._track(
             ("toolbar", contribution.id),
             contribution,
-            lambda: self.unregister_toolbar_item(contribution.id),
+            lambda: self._remove_toolbar_item(contribution.id),
         )
 
-    def unregister_toolbar_item(self, contribution_id: str) -> None:
+    def _remove_toolbar_item(self, contribution_id: str) -> None:
         """Unregister a previously contributed toolbar action by ID."""
         self._pending_toolbar_items = [
             item for item in self._pending_toolbar_items if item.id != contribution_id
@@ -166,10 +165,10 @@ class StudioUI:
         self._track(
             ("action", contribution.menu, contribution.title),
             contribution,
-            lambda: self.unregister_action(contribution.menu, contribution.title),
+            lambda: self._remove_action(contribution.menu, contribution.title),
         )
 
-    def unregister_action(self, menu: str, title: str) -> None:
+    def _remove_action(self, menu: str, title: str) -> None:
         """Unregister a contributed menu action by menu path and title."""
         self._pending_actions = [
             a for a in self._pending_actions if not (a.menu == menu and a.title == title)
@@ -190,11 +189,6 @@ class StudioUI:
             )
         )
 
-    def unregister_tool(self, contribution: ToolContribution) -> None:
-        """Unregister a Tools-menu command previously registered with register_tool."""
-        menu_path = f"Tools/{contribution.group}" if contribution.group else "Tools"
-        self.unregister_action(menu_path, contribution.title)
-
     def register_settings_page(self, contribution: SettingsPageContribution) -> None:
         """Register a category to the application Settings dialog.
 
@@ -205,10 +199,10 @@ class StudioUI:
             raise ValueError(f"A settings page is already registered for: {contribution.id}")
         self._settings_pages[contribution.id] = contribution
         self._api._track_entry(
-            self._settings_pages, contribution.id, contribution, self.unregister_settings_page
+            self._settings_pages, contribution.id, contribution, self._remove_settings_page
         )
 
-    def unregister_settings_page(self, page_id: str) -> None:
+    def _remove_settings_page(self, page_id: str) -> None:
         """Unregister a plugin settings page by ID."""
         self._settings_pages.pop(page_id, None)
 
@@ -224,10 +218,10 @@ class StudioUI:
             raise ValueError(f"A component editor is already registered for: {component_type}")
         self._component_editors[component_type] = factory
         self._api._track_entry(
-            self._component_editors, component_type, factory, self.unregister_component_editor
+            self._component_editors, component_type, factory, self._remove_component_editor
         )
 
-    def unregister_component_editor(self, component_type: str) -> None:
+    def _remove_component_editor(self, component_type: str) -> None:
         """Unregister the editor factory registered for a component type."""
         self._component_editors.pop(component_type, None)
 
@@ -245,10 +239,10 @@ class StudioUI:
             )
         self._kind_editors[component_kind] = factory
         self._api._track_entry(
-            self._kind_editors, component_kind, factory, self.unregister_kind_editor
+            self._kind_editors, component_kind, factory, self._remove_kind_editor
         )
 
-    def unregister_kind_editor(self, component_kind: str) -> None:
+    def _remove_kind_editor(self, component_kind: str) -> None:
         """Unregister the fallback editor registered for a component kind."""
         self._kind_editors.pop(component_kind, None)
 
@@ -289,25 +283,6 @@ class StudioUI:
                 return BaseComponentEditor(self._api, component, fields)
         return None
 
-    def register_component_icon(
-        self,
-        component_type: str,
-        icon: str | Path | QIcon,
-        *,
-        override: bool = True,
-    ) -> None:
-        """Register an icon for one fully qualified component type, over its type's own."""
-        if component_type in self._component_icons and not override:
-            raise ValueError(f"An icon is already registered for component type: {component_type}")
-        self._component_icons[component_type] = icon
-        self._api._track_entry(
-            self._component_icons, component_type, icon, self.unregister_component_icon
-        )
-
-    def unregister_component_icon(self, component_type: str) -> None:
-        """Unregister the icon registered for a component type."""
-        self._component_icons.pop(component_type, None)
-
     def register_kind_icon(
         self,
         component_kind: str,
@@ -319,19 +294,17 @@ class StudioUI:
         if component_kind in self._kind_icons and not override:
             raise ValueError(f"An icon is already registered for component kind: {component_kind}")
         self._kind_icons[component_kind] = icon
-        self._api._track_entry(self._kind_icons, component_kind, icon, self.unregister_kind_icon)
+        self._api._track_entry(self._kind_icons, component_kind, icon, self._remove_kind_icon)
 
-    def unregister_kind_icon(self, component_kind: str) -> None:
+    def _remove_kind_icon(self, component_kind: str) -> None:
         """Unregister the fallback icon registered for a component kind."""
         self._kind_icons.pop(component_kind, None)
 
     def get_component_icon(self, component: dict[str, Any]) -> QIcon:
-        """The icon ``component`` is shown with: registered for its type, its type's
-        own, registered for its kind, or the generic component icon."""
+        """The icon ``component`` is shown with: its type's, registered for its kind,
+        or the generic component icon."""
         component_type = component.get("type")
         if isinstance(component_type, str):
-            if component_type in self._component_icons:
-                return get_icon(self._component_icons[component_type])
             contrib = self._api.get_component_type(component_type)
             if contrib is not None and contrib.icon is not None:
                 return get_icon(contrib.icon)

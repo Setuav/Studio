@@ -203,7 +203,6 @@ def _registrations(api: StudioAPI) -> dict[str, frozenset[Any]]:
             "settings pages": frozenset(ui._settings_pages),
             "component editors": frozenset(ui._component_editors),
             "kind editors": frozenset(ui._kind_editors),
-            "component icons": frozenset(ui._component_icons),
             "kind icons": frozenset(ui._kind_icons),
         }
     icons = sys.modules.get("setuav_studio.ui.style.icons")

@@ -84,8 +84,7 @@ _MODELS: dict[str, Any] = {
     TYPE_DEBUG_ARROW: ArrowComponent,
 }
 
-# The arrow's icon comes from api.ui.register_component_icon instead.
-_NAMES_AND_ICONS: dict[str, tuple[str, str | None]] = {
+_NAMES_AND_ICONS: dict[str, tuple[str, str]] = {
     TYPE_DEBUG_BOX: ("Box", "cube"),
     TYPE_DEBUG_CYLINDER: ("Cylinder", "data--base"),
     TYPE_DEBUG_RING: ("Ring", "circle-dash"),
@@ -94,7 +93,7 @@ _NAMES_AND_ICONS: dict[str, tuple[str, str | None]] = {
     TYPE_DEBUG_TRIANGLE: ("Triangle", "draw"),
     TYPE_DEBUG_LOFT: ("Loft", "plane"),
     TYPE_DEBUG_POINT: ("Point", "hexagon--outline"),
-    TYPE_DEBUG_ARROW: ("Arrow", None),
+    TYPE_DEBUG_ARROW: ("Arrow", "location--current"),
 }
 
 
@@ -139,7 +138,6 @@ class DebugPlugin:
         from .probe_page import DebugSettingsPage, ProbePage, apply_debug_settings
 
         self._register_panel(api)
-        api.ui.register_component_icon(TYPE_DEBUG_ARROW, "location--current")
         api.ui.register_kind_editor(PROBE_KIND, lambda selection: ProbePage(api, selection))
         api.ui.register_kind_icon(PROBE_KIND, "debug_panel")
         api.ui.register_settings_page(

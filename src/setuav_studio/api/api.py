@@ -698,13 +698,13 @@ class StudioAPI:
         self._own("solver", solver_id)
         self._tracked(
             lambda: (
-                self.unregister_solver(solver_id)
+                self._remove_solver(solver_id)
                 if self.get_solver_class(solver_id) is solver_cls
                 else None
             )
         )
 
-    def unregister_solver(self, solver_id: str) -> None:
+    def _remove_solver(self, solver_id: str) -> None:
         """Unregister a solver class by solver ID."""
         self._solver_runner.unregister_solver(solver_id)
         self._solver_icons.pop(solver_id, None)
@@ -773,7 +773,7 @@ class StudioAPI:
             raise ValueError(f"A result provider is already registered for: {provider_id}")
         self._result_providers[provider_id] = provider
         self._track_entry(
-            self._result_providers, provider_id, provider, self.unregister_result_provider
+            self._result_providers, provider_id, provider, self._remove_result_provider
         )
 
     def register_scene_provider(self, contribution: SceneContribution) -> None:
@@ -786,16 +786,16 @@ class StudioAPI:
             raise ValueError(f"A scene provider is already registered for: {contribution.id}")
         self._scene_providers[contribution.id] = contribution
         self._track_entry(
-            self._scene_providers, contribution.id, contribution, self._unregister_scene_provider
+            self._scene_providers, contribution.id, contribution, self._remove_scene_provider
         )
         if self._ui is not None:
             self._ui._sync_scene(contribution.id)
 
-    def _unregister_scene_provider(self, provider_id: str) -> None:
+    def _remove_scene_provider(self, provider_id: str) -> None:
         if self._scene_providers.pop(provider_id, None) is not None and self._ui is not None:
             self._ui._drop_scene_layer(provider_id)
 
-    def unregister_result_provider(self, provider_id: str) -> None:
+    def _remove_result_provider(self, provider_id: str) -> None:
         """Unregister a result provider by ID."""
         self._result_providers.pop(provider_id, None)
 
@@ -1065,7 +1065,7 @@ class StudioAPI:
             owner, Studio or a plugin, is still active."""
             if self._component_types.get(type_id) is not contribution:
                 return
-            self.unregister_component_type(type_id)
+            self._remove_component_type(type_id)
             if previous_owner is not None and previous_owner not in self._releases:
                 return
             if previous is not None:
@@ -1079,14 +1079,14 @@ class StudioAPI:
 
         self._tracked(release)
 
-    def unregister_component_type(self, type_id: str) -> None:
+    def _remove_component_type(self, type_id: str) -> None:
         """Unregister a component type descriptor and the model and deriver it registered."""
         contrib = self._component_types.pop(type_id, None)
         self._owners.pop(("component_type", type_id), None)
         if contrib is None:
             return
         if contrib.model is not None and self._component_models.get(type_id) == contrib.model:
-            self.unregister_component_model(type_id)
+            self._remove_component_model(type_id)
         if contrib.derive is not None and self._component_derivers.get(type_id) == contrib.derive:
             del self._component_derivers[type_id]
 
@@ -1102,18 +1102,7 @@ class StudioAPI:
         clean = type_id.split(":")[-1] if ":" in type_id else type_id
         return clean.replace("-", " ").replace("_", " ").title()
 
-    def register_component_model(
-        self,
-        component_type: str,
-        model_factory: Any,
-    ) -> None:
-        """Register a domain model class or factory for a component type."""
-        self._component_models[component_type] = model_factory
-        self._track_entry(
-            self._component_models, component_type, model_factory, self.unregister_component_model
-        )
-
-    def unregister_component_model(self, component_type: str) -> None:
+    def _remove_component_model(self, component_type: str) -> None:
         """Unregister a registered component model by component type."""
         self._component_models.pop(component_type, None)
 
@@ -1137,11 +1126,9 @@ class StudioAPI:
         if deriver_id in self._project_derivers:
             raise ValueError(f"A project deriver is already registered for: {deriver_id}")
         self._project_derivers[deriver_id] = deriver
-        self._track_entry(
-            self._project_derivers, deriver_id, deriver, self.unregister_project_deriver
-        )
+        self._track_entry(self._project_derivers, deriver_id, deriver, self._remove_project_deriver)
 
-    def unregister_project_deriver(self, deriver_id: str) -> None:
+    def _remove_project_deriver(self, deriver_id: str) -> None:
         """Unregister a project-wide deriver by ID."""
         self._project_derivers.pop(deriver_id, None)
 
@@ -1156,13 +1143,13 @@ class StudioAPI:
             raise ValueError(f"A project upgrader is already registered for: {upgrader_id}")
         self._project_upgraders[upgrader_id] = upgrader
         self._track_entry(
-            self._project_upgraders, upgrader_id, upgrader, self.unregister_project_upgrader
+            self._project_upgraders, upgrader_id, upgrader, self._remove_project_upgrader
         )
         if self._project is not None and upgrader(self._project.data):
             self._dirty_outside_undo = True
             self._sync_modified_state(force_notify=True)
 
-    def unregister_project_upgrader(self, upgrader_id: str) -> None:
+    def _remove_project_upgrader(self, upgrader_id: str) -> None:
         """Unregister a project upgrader by ID."""
         self._project_upgraders.pop(upgrader_id, None)
 
@@ -1180,10 +1167,10 @@ class StudioAPI:
             self._attachment_anchors,
             contribution.id,
             contribution,
-            self.unregister_attachment_anchor,
+            self._remove_attachment_anchor,
         )
 
-    def unregister_attachment_anchor(self, anchor_id: str) -> None:
+    def _remove_attachment_anchor(self, anchor_id: str) -> None:
         """Unregister an attachment anchor type by ID."""
         self._attachment_anchors.pop(anchor_id, None)
 
@@ -1321,10 +1308,10 @@ class StudioAPI:
             self._component_tree_providers,
             provider_id,
             provider,
-            self.unregister_component_tree_provider,
+            self._remove_component_tree_provider,
         )
 
-    def unregister_component_tree_provider(self, provider_id: str) -> None:
+    def _remove_component_tree_provider(self, provider_id: str) -> None:
         """Unregister a component-tree provider by ID."""
         self._component_tree_providers.pop(provider_id, None)
 
@@ -1350,10 +1337,10 @@ class StudioAPI:
             self._component_menu_providers,
             provider_id,
             provider,
-            self.unregister_component_menu_provider,
+            self._remove_component_menu_provider,
         )
 
-    def unregister_component_menu_provider(self, provider_id: str) -> None:
+    def _remove_component_menu_provider(self, provider_id: str) -> None:
         """Unregister a component menu provider by ID."""
         self._component_menu_providers.pop(provider_id, None)
 
@@ -1427,12 +1414,12 @@ class StudioAPI:
             self._project_tree_providers,
             provider_id,
             provider,
-            self.unregister_project_tree_provider,
+            self._remove_project_tree_provider,
         )
         if self._project is not None:
             self.notify_project_content_changed()
 
-    def unregister_project_tree_provider(self, provider_id: str) -> None:
+    def _remove_project_tree_provider(self, provider_id: str) -> None:
         """Unregister a project-tree provider and refresh the project tree."""
         removed = self._project_tree_providers.pop(provider_id, None)
         if removed is not None and self._project is not None:

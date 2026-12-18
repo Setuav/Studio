@@ -1668,4 +1668,4 @@ def test_plugin_extension_aliases_and_project_deriver_feed_formulas(tmp_path: Pa
         ext_exprs = {p["expression"]: p["value"] for p in by_id["print3d"]["properties"]}
         assert ext_exprs["print3d.summary.structural_mass"] == 140.0
     finally:
-        api.unregister_project_deriver("com.example.print3d.mass")
+        api._remove_project_deriver("com.example.print3d.mass")
