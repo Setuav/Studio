@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from packaging.utils import canonicalize_name
 
-from setuav_studio.settings import load_settings, save_settings
+from setuav_studio.settings import app_data_dir, load_settings, save_settings
 
 from .environment import PluginEnvironment
 from .plugin import StudioPlugin
@@ -134,12 +134,17 @@ class PluginManager:
         self._candidates[plugin.id] = plugin
         self._disabled_plugins.discard(plugin.id)
         logger.info("Activating plugin: %s", plugin.id)
+        marker = _activation_marker()
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(plugin.id, "utf-8")
         try:
             plugin.activate(cast(Any, self._api))
         except Exception:
             if was_disabled:
                 self._disabled_plugins.add(plugin.id)
             raise
+        finally:
+            marker.unlink(missing_ok=True)
         self._plugins[plugin.id] = plugin
         if was_disabled:
             self._save_disabled_plugins()
@@ -185,6 +190,14 @@ class PluginManager:
         """
         logger.info("Discovering plugins")
         issues: list[PluginLoadIssue] = []
+        if crashed := self._disable_plugin_that_crashed():
+            issues.append(
+                PluginLoadIssue(
+                    crashed,
+                    "Setuav Studio closed while activating it last time, so it is "
+                    "disabled; enable it again to retry",
+                )
+            )
         self._environment.activate()
         if self._environment.is_stale:
             issues.append(
@@ -319,6 +332,24 @@ class PluginManager:
                 logger.warning("Failed to activate plugin %s: %s", plugin.id, exc)
                 issues.append(PluginLoadIssue(plugin.id, str(exc)))
 
+    def _disable_plugin_that_crashed(self) -> str | None:
+        """Disable the plugin whose activation the last run never finished, if any.
+
+        Activation leaves a marker naming the plugin until it returns or
+        raises; a marker found here means Studio itself died on the way.
+        """
+        marker = _activation_marker()
+        if not marker.is_file():
+            return None
+        plugin_id = marker.read_text("utf-8").strip()
+        marker.unlink()
+        if not plugin_id:
+            return None
+        logger.warning("Disabling %s: Studio closed while activating it", plugin_id)
+        self._disabled_plugins.add(plugin_id)
+        self._save_disabled_plugins()
+        return plugin_id
+
     @staticmethod
     def _load_disabled_plugins() -> set[str]:
         stored = load_settings().get(_DISABLED_PLUGINS_KEY, [])
@@ -395,6 +426,11 @@ class PluginManager:
         if plugin is None:
             raise ValueError(f"Plugin is not discovered: {plugin_id}")
         self.activate(plugin)
+
+
+def _activation_marker() -> Path:
+    """The file naming the plugin being activated, while one is."""
+    return app_data_dir() / "plugin-activating"
 
 
 __all__ = ["PluginManager"]

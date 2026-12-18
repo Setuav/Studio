@@ -42,7 +42,9 @@ one row per folder; **Add Folder…** and **Remove Folder** change the list.
 The refresh button at the end of the **Plugins** title searches again.
 
 Import, compatibility and activation failures appear under **Issues**, which
-is shown only while there is one.
+is shown only while there is one. If Studio closes while it activates a
+plugin, that plugin is disabled at the next start and listed there; enable it
+again to retry.
 
 ## From the command line
 

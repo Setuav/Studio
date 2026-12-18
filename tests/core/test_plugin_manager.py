@@ -421,3 +421,33 @@ def test_plugin_toggle_refreshes_open_project_derivers_issues_and_editor() -> No
     assert panel._component_tabs is not None
     assert not isinstance(panel._component_tabs.widget(0), _CustomEditor)
     panel.deleteLater()
+
+
+def test_a_plugin_that_crashed_studio_while_activating_is_disabled_next_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from setuav_studio.settings import app_data_dir
+
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    marker = app_data_dir() / "plugin-activating"
+    manager = PluginManager(StudioAPI())
+    manager.add_development_folder(
+        _plugin_project(tmp_path / "crashy", plugin_id="org.test.crashy")
+    )
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("org.test.crashy", "utf-8")
+
+    issues = manager.discover()
+
+    assert not marker.exists()
+    assert not manager.is_active("org.test.crashy")
+    assert PluginManager(StudioAPI()).is_disabled("org.test.crashy")
+    assert [issue.source for issue in issues] == ["org.test.crashy"]
+    assert "closed while activating it" in issues[0].message
+
+    manager.set_enabled("org.test.crashy", True)
+    assert manager.is_active("org.test.crashy")
+    assert not marker.exists()
+    with pytest.raises(RuntimeError):
+        manager.activate(FailingMockPlugin())
+    assert not marker.exists(), "an activation that raises is not a crash"
