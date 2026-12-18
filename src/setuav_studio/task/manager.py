@@ -298,14 +298,15 @@ class TaskManager:
         on_error: Callable[[Exception], None] | None = None,
         on_progress: Callable[[TaskProgress], None] | None = None,
         on_cancelled: Callable[[], None] | None = None,
+        on_skipped: Callable[[], None] | None = None,
         after: TaskHandleImpl[Any] | None = None,
     ) -> TaskHandleImpl[T]:
         """Submit a background callable to the centralized thread pool.
 
         With ``after`` it waits, pending, until that task ends: it runs when that
         one succeeded, is cancelled when that one was, and is skipped, never
-        running, when that one failed or was skipped. ``on_cancelled`` is called
-        for a skipped task too.
+        running, when that one failed or was skipped. A skipped task calls
+        ``on_skipped`` when given, else ``on_cancelled``.
         """
         task_id = str(uuid.uuid4())[:8]
         token = _TaskCancellationToken(task_id, self)
@@ -319,6 +320,7 @@ class TaskManager:
                 "error": on_error,
                 "progress": on_progress,
                 "cancelled": on_cancelled,
+                "skipped": on_skipped,
             }
             self._history_order.append(task_id)
 
@@ -422,7 +424,8 @@ class TaskManager:
             elif handle is not None and handle.status not in _ENDED:
                 handle._completed_at = time.time()
                 handle._status = TaskStatus.SKIPPED
-                cb = self._callbacks.get(task_id, {}).get("cancelled")
+                callbacks = self._callbacks.get(task_id, {})
+                cb = callbacks.get("skipped") or callbacks.get("cancelled")
                 waiters_to_release = self._waiting.pop(task_id, [])
             else:
                 waiters_to_release = []

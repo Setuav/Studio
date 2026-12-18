@@ -55,6 +55,8 @@ def run_analysis(api: StudioAPI, config_id: str | None = None) -> None:
             api.show_status(message, "success", 4000)
         elif outcome == "failed":
             api.show_status(f"Analysis '{step.name}' failed: {detail}", "error", 5000)
+        elif outcome == "skipped":
+            return
         else:
             api.show_status(f"Analysis '{step.name}' cancelled.", "warning", 3000)
 

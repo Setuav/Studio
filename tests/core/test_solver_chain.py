@@ -176,3 +176,22 @@ def test_a_result_no_longer_usable_is_run_again() -> None:
     _run(api, split)
 
     assert RUNS == ["build", "split"], "its files are gone"
+
+
+def test_skipped_step_reports_skipped_even_when_predecessor_fails_synchronously(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """K2: synchronous SKIPPED inside submit(after=...) must report 'skipped', not 'cancelled'."""
+    api, _build, split = _studio()
+    _Build.fail = True
+    original_run_solver = api._solver_runner.run_solver
+
+    def _delayed_run_solver(*args: Any, **kwargs: Any) -> Any:
+        # Ensure step 1 has already failed before step 2 is submitted.
+        if kwargs.get("after") is not None:
+            api.tasks.wait_for_done(5)
+        return original_run_solver(*args, **kwargs)
+
+    monkeypatch.setattr(api._solver_runner, "run_solver", _delayed_run_solver)
+
+    assert _run(api, split) == [("Build", "failed"), ("Split", "skipped")]

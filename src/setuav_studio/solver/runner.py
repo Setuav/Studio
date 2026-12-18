@@ -137,6 +137,7 @@ class SolverRunner:
         on_cancelled: Callable[[], None] | None = None,
         priority: TaskPriority = TaskPriority.NORMAL,
         *,
+        on_skipped: Callable[[], None] | None = None,
         after: Any = None,
         inputs: Callable[[], dict[str, SolverResult]] | None = None,
         fingerprint: str = "",
@@ -187,6 +188,13 @@ class SolverRunner:
             if on_cancelled:
                 on_cancelled()
 
+        def _on_skipped() -> None:
+            _release_tracking()
+            if on_skipped:
+                on_skipped()
+            elif on_cancelled:
+                on_cancelled()
+
         handle = api.tasks.submit(
             name=name,
             target=partial(_execute_with_inputs, solver, inputs, fingerprint),
@@ -194,6 +202,7 @@ class SolverRunner:
             on_finished=_on_finished,
             on_error=_on_err,
             on_cancelled=_on_cancelled,
+            on_skipped=_on_skipped,
             after=after,
         )
         task_id_box.append(handle.id)

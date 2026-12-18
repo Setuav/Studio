@@ -154,6 +154,8 @@ class TaskManagerProtocol(Protocol):
         on_error: Callable[[Exception], None] | None = None,
         on_progress: Callable[[TaskProgress], None] | None = None,
         on_cancelled: Callable[[], None] | None = None,
+        on_skipped: Callable[[], None] | None = None,
+        after: TaskHandle[Any] | None = None,
     ) -> TaskHandle[T]:
         """Submit a callable to the background thread pool."""
         ...

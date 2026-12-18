@@ -14,8 +14,6 @@ import json
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from setuav_studio.task.types import TaskStatus
-
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
     from setuav_studio.project import ProjectDocument
@@ -144,10 +142,8 @@ def run_chain(
 
         def report(outcome: str, config: SolverConfig = config) -> Callable[..., None]:
             def step_ended(detail: Any = None) -> None:
-                handle = handles.get(config.config_id)
-                skipped = handle is not None and handle.status == TaskStatus.SKIPPED
                 if on_step is not None:
-                    on_step(config, "skipped" if skipped else outcome, detail)
+                    on_step(config, outcome, detail)
 
             return step_ended
 
@@ -156,6 +152,7 @@ def run_chain(
             on_complete=report("completed"),
             on_error=report("failed"),
             on_cancelled=report("cancelled"),
+            on_skipped=report("skipped"),
             after=previous,
             inputs=inputs if declared else None,
             fingerprint=chain.fingerprint(config.config_id),
