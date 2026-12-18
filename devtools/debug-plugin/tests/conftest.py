@@ -15,13 +15,20 @@ os.environ.setdefault("QT_OPENGL", "software")
 
 _SETTINGS_DIR = tempfile.mkdtemp(prefix="setuav-debug-test-settings-")
 atexit.register(shutil.rmtree, _SETTINGS_DIR, ignore_errors=True)
-os.environ["SETUAV_STUDIO_DATA_DIR"] = _SETTINGS_DIR
 QSettings.setDefaultFormat(QSettings.Format.IniFormat)
 QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, _SETTINGS_DIR)
 
 
 @pytest.fixture(autouse=True)
-def si_display_units() -> None:
+def isolated_app_data(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Give every test its own empty settings file and plugins directory."""
+    monkeypatch.setenv("SETUAV_STUDIO_DATA_DIR", str(tmp_path_factory.mktemp("app-data")))
+
+
+@pytest.fixture(autouse=True)
+def si_display_units(isolated_app_data: None) -> None:
     """Start every test with SI display units."""
     from setuav_studio.units import get_unit_manager
 

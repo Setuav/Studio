@@ -84,7 +84,10 @@ class DebugPlugin:
         self._component_type_ids: list[str] = []
 
     def activate(self, api: StudioAPI) -> None:
-        """Activate the debug plugin."""
+        """Activate the debug plugin, a tool for the user interface only."""
+        if not api.has_ui:
+            logger.info("DebugPlugin needs a user interface; it stays idle without one")
+            return
         register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
         self._api = api
         self._register_panel(api)
@@ -105,6 +108,8 @@ class DebugPlugin:
 
     def deactivate(self, api: StudioAPI) -> None:
         """Deactivate the debug plugin."""
+        if not api.has_ui:
+            return
         unregister_plugin_icons(self.id)
         api.ui.unregister_toolbar_item(TOOLBAR_ADD_PRIMITIVE_ID)
         api.ui.unregister_toolbar_item(TOOLBAR_MOCK_ANALYSIS_ID)
