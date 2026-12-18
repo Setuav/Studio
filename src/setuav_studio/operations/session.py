@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import difflib
 from collections.abc import Collection, Generator, Mapping
 from contextlib import contextmanager
@@ -12,6 +13,7 @@ from setuav_studio.task.types import TaskCancelledError
 
 from .errors import (
     CANCELLED,
+    CONFLICT,
     INVALID_VALUE,
     NO_PROJECT,
     NOT_FOUND,
@@ -63,6 +65,11 @@ class Session:
         """Open the project at ``path``, upgraded and evaluated with the plugins."""
         from setuav_studio.project import ProjectOpenError, open_project
 
+        current = self.api.project
+        if current is not None and current.modified:
+            raise OperationError(
+                CONFLICT, f"{current.name} has unsaved changes; save it before opening another"
+            )
         if not Path(path).expanduser().exists():
             raise OperationError(NOT_FOUND, f"No project at {path}")
         try:
@@ -138,7 +145,8 @@ def _checked_inputs(operation: OperationContribution, inputs: Mapping[str, Any])
         if key not in inputs:
             if not field.optional:
                 raise OperationError(INVALID_VALUE, f"{operation.id} needs {key!r}", input=key)
-            checked[key] = field.default
+            # A copy: a mutable default is not shared between runs.
+            checked[key] = copy.deepcopy(field.default)
             continue
         try:
             checked[key] = field.check(inputs[key])
@@ -148,18 +156,13 @@ def _checked_inputs(operation: OperationContribution, inputs: Mapping[str, Any])
 
 
 def _translated(run: Any, session: Session, inputs: dict[str, Any]) -> Any:
-    """Run ``run``; the errors Studio's API documents become operation errors."""
+    """Run ``run``; a cancelled task becomes an operation error. Other errors go on
+    as they are: an operation raises OperationError for what it was asked wrong,
+    with :func:`api_errors` around the API calls that document theirs."""
     try:
         return run(session, inputs)
-    except OperationError:
-        raise
     except TaskCancelledError as error:
         raise OperationError(CANCELLED, str(error) or "Cancelled") from error
-    except KeyError as error:
-        message = error.args[0] if error.args else str(error)
-        raise OperationError(NOT_FOUND, str(message)) from error
-    except ValueError as error:
-        raise OperationError(INVALID_VALUE, str(error)) from error
 
 
 __all__ = ["Session"]

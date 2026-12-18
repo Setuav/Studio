@@ -1610,6 +1610,9 @@ class StudioAPI:
             )
         if contribution.id in self._operations:
             raise ValueError(f"An operation is already registered for: {contribution.id}")
+        keys = [field.key for field in contribution.inputs]
+        if "" in keys or len(set(keys)) != len(keys):
+            raise ValueError(f"Operation {contribution.id}'s inputs need distinct keys: {keys}")
         self._operations[contribution.id] = contribution
         self._track_entry(self._operations, contribution.id, contribution, self._remove_operation)
 

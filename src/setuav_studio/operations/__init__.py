@@ -12,6 +12,7 @@ from .errors import (
     NOT_FOUND,
     READ_ONLY,
     OperationError,
+    api_errors,
 )
 from .names import FieldRef, Item, Names
 from .session import Session
@@ -30,4 +31,5 @@ __all__ = [
     "Names",
     "OperationError",
     "Session",
+    "api_errors",
 ]

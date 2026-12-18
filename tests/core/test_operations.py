@@ -142,12 +142,11 @@ def test_a_failed_change_leaves_nothing_and_a_transaction_is_all_or_none(tmp_pat
     session.api.register_operation(SET_K)
     project = session.project
 
-    with pytest.raises(OperationError, match="cannot finish") as caught:
+    with pytest.raises(ValueError, match="cannot finish"):
         session.run("tools.set_k", value=3, fail=True)
-    assert caught.value.code == "invalid_value"
     assert project.data["parameters"] == {}, "the edit it made is undone"
 
-    with pytest.raises(OperationError), session.transaction("Both"):
+    with pytest.raises(ValueError), session.transaction("Both"):
         session.run("tools.set_k", value=4)
         session.run("tools.set_k", value=5, fail=True)
     assert project.data["parameters"] == {}
@@ -178,3 +177,69 @@ def test_a_headless_session_loads_only_the_plugins_it_names(tmp_path: Any) -> No
     with pytest.raises(OperationError) as caught:
         session.open(tmp_path / "missing.suav")
     assert caught.value.code == "not_found"
+
+
+def test_an_operation_turns_only_the_api_errors_it_wraps_into_operation_errors(
+    tmp_path: Any,
+) -> None:
+    from setuav_studio.operations import api_errors
+
+    def lookup(_session: Any, inputs: dict[str, Any]) -> Any:
+        if inputs["wrap"]:
+            with api_errors():
+                raise KeyError("No component 'tail'")
+        return {}["missing"]  # a bug: it must not pass for the caller's mistake
+
+    session = _session(tmp_path)
+    session.api.register_operation(
+        OperationContribution(
+            "tools.lookup",
+            "Lookup",
+            "Look something up.",
+            lookup,
+            inputs=(ParameterField(key="wrap", field_type=bool, default=False),),
+        )
+    )
+
+    with pytest.raises(OperationError, match="No component 'tail'") as caught:
+        session.run("tools.lookup", wrap=True)
+    assert caught.value.code == "not_found"
+    with pytest.raises(KeyError, match="missing"):
+        session.run("tools.lookup", wrap=False)
+
+
+def test_a_missing_optional_input_gets_a_copy_of_its_default(tmp_path: Any) -> None:
+    seen: list[Any] = []
+
+    def keep(_session: Any, inputs: dict[str, Any]) -> Any:
+        inputs["items"].append(1)
+        seen.append(inputs["items"])
+        return None
+
+    field = ParameterField(key="items", field_type=list, default=[], optional=True)
+    session = _session(tmp_path)
+    session.api.register_operation(
+        OperationContribution("tools.keep", "Keep", "Keep a list.", keep, inputs=(field,))
+    )
+
+    session.run("tools.keep")
+    session.run("tools.keep")
+    assert seen == [[1], [1]] and field.default == []
+
+
+def test_an_operations_inputs_need_distinct_keys() -> None:
+    from dataclasses import replace
+
+    twice = replace(ECHO, inputs=(ECHO.inputs[0], ECHO.inputs[0]))
+    with pytest.raises(ValueError, match="distinct keys"):
+        StudioAPI().register_operation(twice)
+
+
+def test_opening_another_project_keeps_unsaved_changes_from_being_lost(tmp_path: Any) -> None:
+    session = _session(tmp_path)
+    project = session.project
+    session.api.edit_project("Edit", lambda: project.data["parameters"].update(k=1.0))
+
+    with pytest.raises(OperationError, match="unsaved changes") as caught:
+        session.open(tmp_path / "other.suav")
+    assert caught.value.code == "conflict"
