@@ -315,8 +315,27 @@ class AerodynamicsPluginTests(unittest.TestCase):
             TOOL_TITLES,
         )
 
-    def test_airfoil_analysis_tool_is_standalone(self) -> None:
+    def _open_tool(self) -> AirfoilAnalysisToolWindow:
+        """An Airfoil Analysis window, closed and deleted when the test ends.
+
+        It deletes itself on close; the deletion is processed at once, while the
+        test still runs on the GUI thread, instead of being left pending.
+        """
+        import shiboken6
+        from PySide6.QtCore import QCoreApplication, QEvent
+
         tool = AirfoilAnalysisToolWindow(self.api)
+
+        def close() -> None:
+            if shiboken6.isValid(tool):
+                tool.close()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+        self.addCleanup(close)
+        return tool
+
+    def test_airfoil_analysis_tool_is_standalone(self) -> None:
+        tool = self._open_tool()
         self.assertEqual(tool.airfoil_combo.currentText(), "NACA 2412")
         self.assertEqual(tool.model_combo.currentData(), "large")
         self.assertEqual(tool.results_table.columnCount(), 7)
@@ -342,8 +361,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
         tool.close()
 
     def test_airfoil_analysis_tool_uses_typed_airfoil_spec(self) -> None:
-        tool = AirfoilAnalysisToolWindow(self.api)
-        self.addCleanup(tool.close)
+        tool = self._open_tool()
 
         self.assertEqual(tool._selected_airfoil_spec(), "2412")
 
@@ -364,8 +382,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
 
         from plugins.geometry.engine.airfoil import load_database_airfoil
 
-        tool = AirfoilAnalysisToolWindow(self.api)
-        self.addCleanup(tool.close)
+        tool = self._open_tool()
         sd7037 = load_database_airfoil("sd7037")
         assert sd7037 is not None
         with mock.patch(
@@ -392,7 +409,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
             "top_xtr": 0.4,
             "bot_xtr": 0.6,
         }
-        tool = AirfoilAnalysisToolWindow(self.api)
+        tool = self._open_tool()
 
         def run(result: object) -> None:
             with mock.patch(
@@ -436,7 +453,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
             release.wait(5.0)
             return {"airfoil": "NACA 2412", "engine": "mock", "rows": []}
 
-        tool = AirfoilAnalysisToolWindow(self.api)
+        tool = self._open_tool()
         try:
             with mock.patch(
                 "plugins.aerodynamics.ui.airfoil_analysis_tool.analyze_airfoil_request",
