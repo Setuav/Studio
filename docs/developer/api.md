@@ -63,6 +63,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | Records | `register_record_type`, `get_record_type`, `records`, `add_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
 | Analyses | `register_solver`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
+| Operations | `register_operation`, `operations`, `get_operation` | `OperationContribution` |
 | Appearance | `component_color`, `set_component_color` | — |
 | Events | `subscribe`, `publish`, `on_project_changed`, `on_selection_changed`, `set_selection` | `StudioEvents` (incl. `PROBLEMS_CHANGED`) |
 | Feedback | `show_status`, `report_progress`, `set_problems`, `clear_problems`, `tasks.submit` (`after`, `on_skipped`, `TaskStatus.SKIPPED`) | `Problem` (optional `target`) |
@@ -72,6 +73,39 @@ analysis: removing it, undoing its creation or opening a file that lacks it.
 A plugin that shows other tables in Studio's result views, a bill of
 materials for example, keeps them in its own `extensions` data and gives
 them with `register_result_provider`.
+
+`transaction(description)` groups the edits made inside it into one undo
+step, all or none: when the block raises, its edits are undone and the error
+goes on. Changes kept outside undo, such as analysis results, stay.
+
+### Operations
+
+An operation is something Studio can do, written once for scripts, the
+command line and MCP: an `OperationContribution` with an id `<group>.<verb>`
+(`field.set`), a title, a description, its inputs as `ParameterField`s (an
+input that is not `optional` is required), whether it `mutates` the project,
+and the function `run(session, inputs)` that does it and returns JSON-ready
+data. Studio's groups (`project`, `types`, `component`, `field`, `record`,
+`analysis`, `parameter`) are its own; a plugin names its operations in a group
+of its own.
+
+`setuav_studio.operations.Session` runs operations: `Session.headless()` has a
+Studio of its own with the plugins Studio would load, or only those
+`plugins=[...]` names; `Session(api)` works on a running Studio. `run(id,
+**inputs)` checks the inputs, refuses a change without an open, writable
+project, and runs a change as one undo step, undone as a whole when it fails;
+`transaction(title)` groups operations the same way. `session.names` names
+things as formulas do: a component by its formula symbol (`main_wing`), a
+record by its id with hyphens as underscores, anything by its stored id as
+`#<id>`, and a field as `<name>.<field>`.
+
+An operation that cannot do what it was asked raises `OperationError(code,
+message, **details)`, with a code from `setuav_studio.operations.CODES`
+(`not_found`, `invalid_value`, `read_only`, `conflict`, `no_project`,
+`cancelled`, `failed`). Wrap the API calls whose documented errors are the
+caller's mistake in `api_errors()`, which turns their `KeyError` and
+`ValueError` into `not_found` and `invalid_value`; any other error goes on as
+a bug.
 
 ## StudioUI
 

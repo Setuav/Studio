@@ -43,6 +43,18 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- Operations: what Studio can do, written once for scripts, the command line
+  and MCP. `api.register_operation` takes an `OperationContribution` (an id
+  `<group>.<verb>`, inputs as parameter fields, whether it changes the
+  project); `setuav_studio.operations.Session` runs them headless or on a
+  running Studio, checks their inputs, runs a change as one undo step rolled
+  back when it fails, and names components, records and fields as formulas
+  do. Failures are `OperationError`s with a code.
+- `PluginManager.discover(only=...)` activates the named plugins whatever the
+  settings say, and leaves the settings as they are.
+- `ParameterField.check(value)` checks a value by the field's type, limits and
+  options.
+
 - Studio's core and its built-in plugins run without Qt: a script can create
   a `StudioAPI`, discover the plugins, open a project and run an analysis.
 - The Plugin Manager installs, updates and removes plugins with their
@@ -99,6 +111,9 @@ These affect plugins; projects open as before.
   `setuav_studio.testing` checks a plugin's lifecycle and Qt-free imports.
 
 ### Changed
+
+- A transaction that raises undoes the edits made inside it, an inner one
+  alone; it used to keep them as one step.
 
 - A project keeps only its analyses' results: removing or undoing an
   analysis removes its results too, and a result without its analysis in an
