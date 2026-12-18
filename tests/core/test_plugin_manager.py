@@ -1,9 +1,7 @@
-"""Unit tests for core PluginManager lifecycle, sorting, activation, and archive installation."""
+"""PluginManager: discovery, lifecycle, dependency order and compatibility."""
 
 from __future__ import annotations
 
-import tarfile
-import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +9,6 @@ import pytest
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.plugin import PluginManager
-from setuav_studio.plugin.installer import install_plugin_archive
 from tests._common import get_qapp
 
 
@@ -43,6 +40,13 @@ class DummyMockPlugin:
 
     def deactivate(self, api: StudioAPI) -> None:
         self.deactivated = True
+
+
+def _candidates(*plugins: Any) -> list[Any]:
+    from setuav_studio.plugin import PluginInfo, PluginSource
+    from setuav_studio.plugin.sources import Candidate
+
+    return [Candidate(p.id, p, PluginInfo(PluginSource.ENVIRONMENT)) for p in plugins]
 
 
 class FailingMockPlugin:
@@ -141,28 +145,103 @@ def test_plugin_provides_and_requirement_checking() -> None:
 
 
 # ==============================================================================
-# 3. Custom Search Folders
+# 3. Development Folders & Compatibility
 # ==============================================================================
 
 
-def test_custom_plugin_folders(tmp_path: Path) -> None:
-    api = StudioAPI()
-    manager = PluginManager(api)
+def _plugin_project(
+    folder: Path, *, dependencies: str = "[]", plugin_id: str = "org.test.dev"
+) -> Path:
+    """A plugin project with a src layout, as ``setuav-studio plugin new`` makes."""
+    package = folder / "src" / folder.name.replace("-", "_")
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text(
+        "class Plugin:\n"
+        f"    id = {plugin_id!r}\n"
+        "    def activate(self, api):\n"
+        "        self.active = True\n"
+        "    def deactivate(self, api):\n"
+        "        self.active = False\n",
+        "utf-8",
+    )
+    (folder / "pyproject.toml").write_text(
+        "[project]\n"
+        f'name = "{folder.name}"\n'
+        'version = "1.2.0"\n'
+        f"dependencies = {dependencies}\n"
+        '[project.entry-points."setuav_studio.plugins"]\n'
+        f'"{plugin_id}" = "{package.name}:Plugin"\n',
+        "utf-8",
+    )
+    return folder
 
-    folder1 = tmp_path / "extra_plugins"
-    folder1.mkdir()
 
-    # Add folder
-    assert manager.add_custom_folder(folder1)
-    assert folder1.resolve() in manager.custom_folders
+def test_development_folders_are_remembered(tmp_path: Path) -> None:
+    manager = PluginManager(StudioAPI())
+    folder = tmp_path / "extra_plugins"
+    folder.mkdir()
 
-    # Adding again returns False
-    assert not manager.add_custom_folder(folder1)
+    assert manager.add_development_folder(folder)
+    assert not manager.add_development_folder(folder)
+    assert PluginManager(StudioAPI()).development_folders == (folder.resolve(),)
+    assert manager.remove_development_folder(folder)
+    assert not manager.remove_development_folder(folder)
+    assert manager.development_folders == ()
 
-    # Remove folder
-    assert manager.remove_custom_folder(folder1)
-    assert folder1.resolve() not in manager.custom_folders
-    assert not manager.remove_custom_folder(folder1)
+
+def test_a_development_folder_loads_its_plugin_from_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from setuav_studio.plugin import PluginSource
+
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    manager = PluginManager(StudioAPI())
+    project = _plugin_project(tmp_path / "acme-dev-tools")
+    manager.add_development_folder(project)
+
+    manager.discover()
+
+    assert manager.is_active("org.test.dev")
+    info = manager.info("org.test.dev")
+    assert info is not None
+    assert (info.source, info.distribution, info.version) == (
+        PluginSource.DEVELOPMENT,
+        "acme-dev-tools",
+        "1.2.0",
+    )
+    assert info.location == project
+
+
+def test_a_plugin_for_another_studio_version_is_listed_but_not_activated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    monkeypatch.setattr("setuav_studio.plugin.manager.studio_version", lambda: "0.4.0")
+    manager = PluginManager(StudioAPI())
+    project = _plugin_project(
+        tmp_path / "old-tools", dependencies='["setuav-studio>=0.2,<0.3"]', plugin_id="org.test.old"
+    )
+    manager.add_development_folder(project)
+
+    issues = manager.discover()
+
+    reason = "Needs Setuav Studio <0.3,>=0.2; this is 0.4.0"
+    assert [(issue.source, issue.message) for issue in issues] == [("org.test.old", reason)]
+    assert not manager.is_active("org.test.old")
+    assert [plugin.id for plugin in manager.known_plugins if plugin.id == "org.test.old"]
+    assert manager.incompatibility("org.test.old") == reason
+    with pytest.raises(ValueError, match="Needs Setuav Studio"):
+        manager.activate_plugin("org.test.old")
+
+
+def test_a_folder_that_is_not_a_plugin_project_is_reported(tmp_path: Path) -> None:
+    manager = PluginManager(StudioAPI())
+    manager.add_development_folder(tmp_path)
+
+    issues: list[Any] = []
+    assert manager._development_candidates(issues) == []
+    assert [issue.source for issue in issues] == [str(tmp_path.resolve())]
+    assert "no pyproject.toml" in issues[0].message
 
 
 def test_a_broken_plugin_entry_point_is_reported(tmp_path: Path) -> None:
@@ -174,9 +253,10 @@ def test_a_broken_plugin_entry_point_is_reported(tmp_path: Path) -> None:
         'broken = "setuav_missing_module_xyz:PLUGIN"\n',
         "utf-8",
     )
-    manager.add_custom_folder(folder)
+    manager.add_development_folder(folder)
 
-    issues, candidates = manager._collect_custom_directory_candidates()
+    issues: list[Any] = []
+    candidates = manager._development_candidates(issues)
 
     assert candidates == []
     assert [issue.source for issue in issues] == [str(folder.resolve())]
@@ -184,63 +264,7 @@ def test_a_broken_plugin_entry_point_is_reported(tmp_path: Path) -> None:
 
 
 # ==============================================================================
-# 4. Plugin Archive Installer
-# ==============================================================================
-
-
-def test_install_zip_archive_with_folder(tmp_path: Path) -> None:
-    archive_path = tmp_path / "addon.zip"
-    plugin_code = (
-        "class AddonPlugin:\n"
-        "    id = 'org.test.addon'\n"
-        "    def activate(self, api):\n"
-        "        pass\n"
-    )
-    with zipfile.ZipFile(archive_path, "w") as zf:
-        zf.writestr("addon_pkg/plugin.py", plugin_code)
-
-    dest_dir = tmp_path / "installed_plugins"
-    dest_dir.mkdir()
-
-    installed = install_plugin_archive(archive_path, dest_dir)
-    assert installed.is_dir()
-    assert (installed / "plugin.py").is_file()
-    assert "class AddonPlugin" in (installed / "plugin.py").read_text(encoding="utf-8")
-
-
-def test_install_tar_gz_archive_root_files(tmp_path: Path) -> None:
-    archive_path = tmp_path / "root_addon.tar.gz"
-    py_file = tmp_path / "plugin.py"
-    py_file.write_text("id = 'org.test.tar_addon'", encoding="utf-8")
-
-    with tarfile.open(archive_path, "w:gz") as tf:
-        tf.add(py_file, arcname="plugin.py")
-
-    dest_dir = tmp_path / "installed_plugins"
-    dest_dir.mkdir(exist_ok=True)
-
-    installed = install_plugin_archive(archive_path, dest_dir)
-    assert installed.is_dir()
-    assert (installed / "plugin.py").is_file()
-
-
-def test_install_archive_rejects_dot_plugin_name(tmp_path: Path) -> None:
-    archive_path = tmp_path / "..zip"
-    with zipfile.ZipFile(archive_path, "w") as zf:
-        zf.writestr("plugin.py", "id = 'org.test.dot'\n")
-
-    dest_dir = tmp_path / "installed_plugins"
-    dest_dir.mkdir()
-    sentinel = dest_dir / "keep.txt"
-    sentinel.write_text("keep", encoding="utf-8")
-
-    with pytest.raises(ValueError, match="Invalid plugin name"):
-        install_plugin_archive(archive_path, dest_dir)
-    assert sentinel.exists()
-
-
-# ==============================================================================
-# 5. Dependency Ordering & Reverse-Dependency Protection
+# 4. Dependency Ordering & Reverse-Dependency Protection
 # ==============================================================================
 
 
@@ -260,7 +284,7 @@ def test_plugin_dependency_order_and_lifecycle_guards() -> None:
 
     issues: list[Any] = []
     manager._activate_candidates(
-        [(top.id, top), (mid.id, mid), (side.id, side), (base.id, base)],
+        _candidates(top, mid, side, base),
         issues,
     )
     assert issues == []
@@ -296,7 +320,7 @@ def test_plugin_missing_disabled_and_cyclic_dependencies_are_isolated() -> None:
 
     issues: list[Any] = []
     manager._activate_candidates(
-        [(cyc_a.id, cyc_a), (cyc_b.id, cyc_b), (missing.id, missing), (ok.id, ok)],
+        _candidates(cyc_a, cyc_b, missing, ok),
         issues,
     )
     assert manager.is_active("org.test.ok")
@@ -310,11 +334,9 @@ def test_plugin_missing_disabled_and_cyclic_dependencies_are_isolated() -> None:
 
 
 def test_bundled_plugins_discover_in_dependency_order_and_protect_deactivate(
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("setuav_studio.plugin.manager.metadata.entry_points", lambda **_: ())
-    monkeypatch.setattr("setuav_studio.plugin.manager.get_user_plugins_dir", lambda: tmp_path)
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
     api = StudioAPI()
     manager = PluginManager(api)
     issues = manager.discover()

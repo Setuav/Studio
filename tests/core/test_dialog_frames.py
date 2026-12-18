@@ -220,19 +220,19 @@ class DialogFrameTests(unittest.TestCase):
     def test_plugin_manager_shows_folders_and_issues_only_when_it_has_them(self) -> None:
         manager = PluginManager(self.api)
         manager.activate(_Plugin("org.setuav.studio.core"))
-        for folder in list(manager.custom_folders):
-            manager.remove_custom_folder(folder)
+        for folder in list(manager.development_folders):
+            manager.remove_development_folder(folder)
         dialog = self._keep(PluginManagerDialog(manager))
         self._show(dialog)
-        table = dialog._custom_folders_table
+        table = dialog._development_folders_table
         self.assertFalse(table.isVisible())
         self.assertFalse(dialog._issues.isVisible())
         self.assertFalse(dialog._issues_title.isVisible())
 
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.assertTrue(manager.add_custom_folder(folder.name))
-        self.addCleanup(manager.remove_custom_folder, Path(folder.name))
+        self.assertTrue(manager.add_development_folder(folder.name))
+        self.addCleanup(manager.remove_development_folder, Path(folder.name))
         dialog.refresh()
         self.app.processEvents()
         # The table grows by a row for each folder, with no empty rows below.
@@ -305,13 +305,13 @@ class DialogFrameTests(unittest.TestCase):
         manager.activate(_Plugin("org.test.headers", requires=("org.setuav.studio.core",)))
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.assertTrue(manager.add_custom_folder(folder.name))
-        self.addCleanup(manager.remove_custom_folder, Path(folder.name))
+        self.assertTrue(manager.add_development_folder(folder.name))
+        self.addCleanup(manager.remove_development_folder, Path(folder.name))
 
         dialog = self._keep(PluginManagerDialog(manager))
         self._show(dialog)
         self._assert_headers_fit(dialog._plugins.header())
-        self._assert_headers_fit(dialog._custom_folders_table.horizontalHeader())
+        self._assert_headers_fit(dialog._development_folders_table.horizontalHeader())
 
     def test_plugin_rows_start_at_the_header_padding(self) -> None:
         manager = PluginManager(self.api)

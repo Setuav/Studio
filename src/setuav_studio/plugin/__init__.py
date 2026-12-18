@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from .installer import get_user_plugins_dir, install_plugin_archive
 from .manager import PluginManager
 from .plugin import PLUGIN_ENTRY_POINT_GROUP, StudioPlugin
 from .requirements import (
@@ -11,15 +10,16 @@ from .requirements import (
     _plugin_sort_key,
     _version_satisfies,
 )
+from .sources import PluginInfo, PluginSource
 
 __all__ = [
     "PLUGIN_ENTRY_POINT_GROUP",
+    "PluginInfo",
     "PluginLoadIssue",
     "PluginManager",
+    "PluginSource",
     "StudioPlugin",
     "_plugin_requires",
     "_plugin_sort_key",
     "_version_satisfies",
-    "get_user_plugins_dir",
-    "install_plugin_archive",
 ]

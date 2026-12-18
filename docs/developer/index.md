@@ -21,7 +21,7 @@ when it is deactivated.
 sequenceDiagram
     participant Studio
     participant Plugin
-    Studio->>Studio: discover bundled plugins, entry points and user plugins
+    Studio->>Studio: discover built-in plugins, development folders and entry points
     Studio->>Plugin: activate(api)
     Plugin->>Studio: register panels, toolbar items, solvers, ...
     Note over Studio,Plugin: the plugin's contributions are in use
@@ -38,7 +38,8 @@ Declare the entry point in the package's `pyproject.toml`:
 ```toml
 [project]
 name = "acme-uav-tools"
-dependencies = ["setuav-studio"]
+version = "1.0.0"
+dependencies = ["setuav-studio>=0.4,<0.5"]
 
 [project.entry-points."setuav_studio.plugins"]
 "com.acme.uav-tools" = "acme_uav_tools.plugin:AcmePlugin"
@@ -50,19 +51,21 @@ The target may be a plugin class or instance with:
 - `requires`: optional tuple of plugin IDs that must be active before this plugin activates.
 - `activate(api)` and `deactivate(api)`.
 
-### User plugin folder
+The `setuav-studio` requirement states the Studio versions the plugin runs
+on. Studio lists a plugin that needs another version but does not activate
+it, and reports why under the Plugin Manager's **Issues**.
 
-Plugins can also be placed in the user plugin folder, either as a single
-`.py` file or as a folder with a `pyproject.toml` entry point, a package
-`__init__.py`, or a `plugin.py`. The folder is set by the
-`SETUAV_STUDIO_PLUGINS_DIR` environment variable, otherwise it is the
-application data folder's `plugins` directory. The Plugin Manager can install
-a plugin archive into it.
+### Development folders
+
+While you work on a plugin, add its project folder under **Development
+Folders** in the Plugin Manager. Studio then loads the plugin from its source,
+from `src/` when the project has one, without installing it.
 
 ### Startup and activation
 
-On startup the host collects the bundled plugins, installed entry points, and
-user plugins, orders them topologically by `requires` (alphabetical by `id`
+On startup the host collects the built-in plugins, the development folders
+and the installed entry points, in that order, keeps the first plugin of each
+`id`, orders them topologically by `requires` (alphabetical by `id`
 when independent), and calls `activate(api)`.
 Contributions become available only after activation returns. Remove all of
 them in `deactivate(api)` so the plugin can be disabled and re-enabled safely

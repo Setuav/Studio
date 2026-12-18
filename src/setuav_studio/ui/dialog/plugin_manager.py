@@ -69,26 +69,28 @@ class PluginManagerDialog(QDialog):
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self._plugins, 1)
 
-        # Extra folders to search: the table holds one row per folder and is
-        # hidden while there is none.
-        layout.addWidget(SectionTitle("Plugin Folders", self))
+        # Plugin projects loaded from their source: one row per folder, hidden
+        # while there is none.
+        layout.addWidget(SectionTitle("Development Folders", self))
         folders_layout = QHBoxLayout()
-        self._custom_folders_table = QTableWidget(self)
-        self._custom_folders_table.setColumnCount(2)
-        self._custom_folders_table.setHorizontalHeaderLabels(["Folder Path", "Status"])
-        self._custom_folders_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self._custom_folders_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        self._custom_folders_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self._custom_folders_table.verticalHeader().setVisible(False)
-        self._custom_folders_table.verticalHeader().setDefaultSectionSize(table_row_height())
-        self._custom_folders_table.horizontalHeader().setFixedHeight(table_header_height())
-        folders_header = self._custom_folders_table.horizontalHeader()
+        self._development_folders_table = QTableWidget(self)
+        self._development_folders_table.setColumnCount(2)
+        self._development_folders_table.setHorizontalHeaderLabels(["Folder Path", "Status"])
+        self._development_folders_table.setSelectionBehavior(
+            QTableWidget.SelectionBehavior.SelectRows
+        )
+        self._development_folders_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self._development_folders_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self._development_folders_table.verticalHeader().setVisible(False)
+        self._development_folders_table.verticalHeader().setDefaultSectionSize(table_row_height())
+        self._development_folders_table.horizontalHeader().setFixedHeight(table_header_height())
+        folders_header = self._development_folders_table.horizontalHeader()
         folders_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         folders_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        folders_layout.addWidget(self._custom_folders_table)
+        folders_layout.addWidget(self._development_folders_table)
 
         folder_buttons = QVBoxLayout()
-        self._add_folder_btn = QPushButton("Add Folder...", self)
+        self._add_folder_btn = QPushButton("Add Folder…", self)
         self._remove_folder_btn = QPushButton("Remove Folder", self)
         folder_buttons.addWidget(self._add_folder_btn)
         folder_buttons.addWidget(self._remove_folder_btn)
@@ -103,20 +105,13 @@ class PluginManagerDialog(QDialog):
         self._issues.setAlternatingRowColors(True)
         layout.addWidget(self._issues)
 
-        # A Carbon footer holds at most three buttons.
         actions = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, parent=self)
-        self._open_folder = QPushButton("Open Plugins Folder", self)
-        self._install = QPushButton("Install Archive…", self)
-        actions.addButton(self._open_folder, QDialogButtonBox.ButtonRole.ActionRole)
-        actions.addButton(self._install, QDialogButtonBox.ButtonRole.ActionRole)
         actions.rejected.connect(self.reject)
         layout.addWidget(actions)
 
-        self._install.clicked.connect(self._install_archive)
-        self._open_folder.clicked.connect(self._open_plugins_folder)
         self._rescan.clicked.connect(self._discover_plugins)
-        self._add_folder_btn.clicked.connect(self._add_custom_folder)
-        self._remove_folder_btn.clicked.connect(self._remove_custom_folder)
+        self._add_folder_btn.clicked.connect(self._add_development_folder)
+        self._remove_folder_btn.clicked.connect(self._remove_development_folder)
 
         self._refresh_plugins()
 
@@ -128,71 +123,29 @@ class PluginManagerDialog(QDialog):
         self._manager.discover()
         self._refresh_plugins()
 
-    def _add_custom_folder(self) -> None:
+    def _add_development_folder(self) -> None:
         folder_path = QFileDialog.getExistingDirectory(
             self,
-            "Select Plugin Search Directory",
+            "Select Plugin Project Folder",
             "",
             QFileDialog.Option.ShowDirsOnly,
         )
         if not folder_path:
             return
-        if self._manager.add_custom_folder(folder_path):
+        if self._manager.add_development_folder(folder_path):
             self._manager.discover()
             self._refresh_plugins()
 
-    def _remove_custom_folder(self) -> None:
-        row = self._custom_folders_table.currentRow()
+    def _remove_development_folder(self) -> None:
+        row = self._development_folders_table.currentRow()
         if row < 0:
             return
-        item = self._custom_folders_table.item(row, 0)
+        item = self._development_folders_table.item(row, 0)
         if item is not None:
             folder_path = item.text()
-            if self._manager.remove_custom_folder(folder_path):
+            if self._manager.remove_development_folder(folder_path):
                 self._manager.discover()
                 self._refresh_plugins()
-
-    def _install_archive(self) -> None:
-        filter_str = (
-            "Plugin Archives (*.zip *.tar.gz *.tgz *.tar.bz2 *.tbz2 *.tar.xz *.txz *.tar *.rar);;"
-            "ZIP Archives (*.zip);;"
-            "TAR Archives (*.tar.gz *.tgz *.tar.bz2 *.tbz2 *.tar.xz *.tar);;"
-            "RAR Archives (*.rar);;"
-            "All Files (*)"
-        )
-        archive_path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Install Plugin Archive",
-            "",
-            filter_str,
-        )
-        if not archive_path:
-            return
-
-        try:
-            installed = self._manager.install_archive(archive_path)
-            self._refresh_plugins()
-            MessageDialog.information(
-                self,
-                "Plugin Installed",
-                f"Successfully installed plugin archive:\n{installed.name}\n\n"
-                f"Directory:\n{installed}",
-            )
-        except Exception as exc:
-            MessageDialog.critical(
-                self,
-                "Installation Failed",
-                f"Could not install plugin archive:\n{exc}",
-            )
-
-    def _open_plugins_folder(self) -> None:
-        from PySide6.QtCore import QUrl
-        from PySide6.QtGui import QDesktopServices
-
-        from setuav_studio.plugin import get_user_plugins_dir
-
-        user_plugins = get_user_plugins_dir()
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(user_plugins)))
 
     def _refresh_plugins(self) -> None:
         self._plugins.clear()
@@ -233,18 +186,18 @@ class PluginManagerDialog(QDialog):
             cell_layout.addWidget(toggle)
             self._plugins.setItemWidget(item, 0, cell)
 
-        folders = self._manager.custom_folders
-        self._custom_folders_table.setRowCount(len(folders))
-        self._custom_folders_table.setVisible(bool(folders))
+        folders = self._manager.development_folders
+        self._development_folders_table.setRowCount(len(folders))
+        self._development_folders_table.setVisible(bool(folders))
         self._remove_folder_btn.setEnabled(bool(folders))
         for row, folder in enumerate(folders):
             path_item = QTableWidgetItem(str(folder))
             path_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             status_item = QTableWidgetItem("Found" if folder.is_dir() else "Missing")
             status_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
-            self._custom_folders_table.setItem(row, 0, path_item)
-            self._custom_folders_table.setItem(row, 1, status_item)
-        _fit_rows(self._custom_folders_table, len(folders))
+            self._development_folders_table.setItem(row, 0, path_item)
+            self._development_folders_table.setItem(row, 1, status_item)
+        _fit_rows(self._development_folders_table, len(folders))
 
         self._issues.clear()
         for issue in self._manager.load_issues:
