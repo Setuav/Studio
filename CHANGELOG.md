@@ -6,6 +6,34 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-18
+
+### Added
+
+- Motors and propellers are drawn in the 3D Viewer. A motor is a closed can
+  or an open bell with its own dimensions and an optional X mount; a
+  propeller is lofted from its diameter, pitch and blade count. Motors and
+  propellers have their own color pages.
+- Batteries get geometry. Propulsors get a thrust direction, a puller or
+  pusher configuration, and a rotation.
+- Fuselages get a nose attachment anchor.
+- Tube booms get an inner diameter. New booms have a 1 mm wall; booms saved
+  without one stay solid.
+- Formulas can use plugin extension aliases, and plugins can register a
+  project-wide deriver.
+
+### Changed
+
+- A propulsor attached to a fuselage end turns forward or aft and keeps its
+  mounting face on the end.
+- Motors on a boom station sit on the boom: a puller on top, a pusher
+  beneath, kept clear of the boom ends. Bridge anchors are hidden.
+- Aerodynamic analysis resamples smooth fuselages, includes winglets, and
+  translates root fairings more faithfully. The reference results are
+  updated.
+
+## [0.3.0] - 2026-12-13
+
 ### Added
 
 - **Boom** and **Pod** airframe components with attachment anchors exposed to
@@ -230,7 +258,9 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 First public release.
 
-[Unreleased]: https://github.com/Setuav/Studio/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/Setuav/Studio/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/Setuav/Studio/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/Setuav/Studio/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Setuav/Studio/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Setuav/Studio/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Setuav/Studio/releases/tag/v0.1.0
