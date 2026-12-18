@@ -520,3 +520,30 @@ class PropulsorModel(Component):
     def default_parameters(cls) -> dict[str, Any]:
         """Parameter set of a new propulsor, with no motor or propeller picked."""
         return {field.key: field.default for field in cls.get_scalar_fields()}
+
+
+# The selection kinds of a propulsor's motor and propeller nodes in the project tree.
+MOTOR_SELECTION_KIND = "propulsor-motor"
+PROPELLER_SELECTION_KIND = "propulsor-propeller"
+
+
+def propulsor_part_nodes(component: dict[str, Any]) -> tuple[dict[str, str], ...]:
+    """Selections of a propulsor's motor and propeller nodes in the project tree.
+
+    The nodes are named after their part; the picked catalog model shows in the editor.
+    """
+    component_id = str(component["id"])
+    return (
+        {
+            "kind": MOTOR_SELECTION_KIND,
+            "id": f"{component_id}:motor",
+            "component_id": component_id,
+            "name": "Motor",
+        },
+        {
+            "kind": PROPELLER_SELECTION_KIND,
+            "id": f"{component_id}:propeller",
+            "component_id": component_id,
+            "name": "Propeller",
+        },
+    )

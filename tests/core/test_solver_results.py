@@ -813,7 +813,7 @@ def test_analysis_plot_edits_are_undoable() -> None:
         assert stored().title == "Polar"
         assert editor._property_text(editor.details_table, 0) == "Polar"
         assert tab_title() == "Polar"
-        assert not api._host.undo_stack.canUndo()
+        assert not api._host.undo_stack.can_undo
 
         api.redo()
         assert stored().title == "Renamed"

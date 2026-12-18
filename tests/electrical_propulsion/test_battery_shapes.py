@@ -9,7 +9,6 @@ import pytest
 from PySide6.QtCore import Qt
 
 from plugins.electrical_propulsion.creation import new_battery
-from plugins.electrical_propulsion.editors.battery import BatteryEditor
 from plugins.electrical_propulsion.models.battery import (
     PACK_FORMAT_CYLINDRICAL,
     PACK_FORMAT_NONE,
@@ -18,17 +17,18 @@ from plugins.electrical_propulsion.models.battery import (
     battery_geometry,
 )
 from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin, _derive_battery_mass
-from plugins.electrical_propulsion.scene_controller import _battery_primitives
 from plugins.electrical_propulsion.shapes import (
     _LIION_CELL,
     _LIPO_WRAP,
     Shape,
     battery_shapes,
 )
+from plugins.electrical_propulsion.ui.editors.battery import BatteryEditor
+from plugins.electrical_propulsion.ui.scene_controller import _battery_primitives
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.appearance import hex_to_rgb
 from setuav_studio.project import open_project
-from setuav_studio.ui.viewport import LoftPrimitive, TrianglesPrimitive
+from setuav_studio.scene import LoftPrimitive, TrianglesPrimitive
 from tests._common import TEST_PROJECT_PATH, get_qapp
 
 Point = tuple[float, float, float]

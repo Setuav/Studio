@@ -17,6 +17,7 @@ from setuav_studio.api import StudioAPI
 from setuav_studio.project import create_project
 from setuav_studio.solver.base import SolverConfig, SolverStatus
 from setuav_studio.task.types import TaskCancelledError
+from setuav_studio.ui.api import StudioUI
 
 _WAIT_MS = 5000
 
@@ -40,6 +41,7 @@ class TestDebugMockSolver(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.project_path = Path(self.temp_dir.name) / "test_project.suav"
         self.api = StudioAPI()
+        StudioUI(self.api)
         self.api._host.set_project(create_project(self.project_path))
 
     def tearDown(self) -> None:

@@ -1,22 +1,16 @@
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from setuav_studio.api import (
     ComponentTypeContribution,
     StudioAPI,
 )
-from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
 
 from .creation import AirframeCreationController
-from .editors.boom import BoomEditor
-from .editors.control_surface import ControlSurfaceEditor
-from .editors.fuselage import FuselageEditor
-from .editors.lifting_surface import LiftingSurfaceEditor
-from .editors.pod import PodEditor
-from .editors.root_fairing import RootFairingEditor
-from .editors.tip_cap import TipCapEditor
-from .scene_controller import AirframeSceneController
+
+if TYPE_CHECKING:
+    from .ui.scene_controller import AirframeSceneController
 
 
 class AirframeDesignPlugin:
@@ -33,23 +27,27 @@ class AirframeDesignPlugin:
         self._creation_controller: AirframeCreationController | None = None
 
     def activate(self, api: StudioAPI) -> None:
-        register_plugin_icons(
-            "org.setuav.studio.airframe_design", Path(__file__).parent / "assets" / "icons"
-        )
+        if api.has_ui:
+            from setuav_studio.ui.style.icons import register_plugin_icons
+
+            register_plugin_icons(
+                "org.setuav.studio.airframe_design", Path(__file__).parent / "assets" / "icons"
+            )
         self._api = api
         from .upgrade import upgrade_polygon_profiles, upgrade_tip_caps
 
         api.register_project_upgrader(_TIP_CAP_TYPE, upgrade_tip_caps)
         api.register_project_upgrader(_POLYGON_PROFILE_UPGRADE, upgrade_polygon_profiles)
         self._creation_controller = AirframeCreationController(api)
-        for contribution in self._creation_controller.contributions():
-            api.register_toolbar_item(contribution)
+        if api.has_ui:
+            for contribution in self._creation_controller.contributions():
+                api.ui.register_toolbar_item(contribution)
         api.register_component_menu_provider(
             self.id,
             self._creation_controller.component_menu_items,
         )
 
-        # Component Types (models, editors, icons)
+        # Component Types (models, icons)
         from .models import (
             BoomModel,
             ControlSurfaceModel,
@@ -72,7 +70,6 @@ class AirframeDesignPlugin:
                 name="Fuselage",
                 icon="geometry_add_fuselage",
                 model=FuselageModel,
-                editor=lambda component: FuselageEditor(api, component),
                 category="Airframe Design",
                 attachable_targets=(),
             ),
@@ -81,7 +78,6 @@ class AirframeDesignPlugin:
                 name="Lifting Surface",
                 icon="geometry_add_lifting_surface",
                 model=LiftingSurfaceModel,
-                editor=lambda component: LiftingSurfaceEditor(api, component),
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_lifting_surface,
@@ -91,7 +87,6 @@ class AirframeDesignPlugin:
                 name="Control Surface",
                 icon="geometry_add_control_surface",
                 model=ControlSurfaceModel,
-                editor=lambda component: ControlSurfaceEditor(api, component),
                 category="Airframe Design",
                 subpart=True,
                 describe=_describe_control_surface,
@@ -101,7 +96,6 @@ class AirframeDesignPlugin:
                 name="Root Extension",
                 icon="geometry_add_root_fairing",
                 model=RootFairingModel,
-                editor=lambda component: RootFairingEditor(api, component),
                 category="Airframe Design",
                 subpart=True,
                 parameters_only=True,
@@ -112,7 +106,6 @@ class AirframeDesignPlugin:
                 name="Tip Cap",
                 icon="geometry_add_winglet",
                 model=TipCapModel,
-                editor=lambda component: TipCapEditor(api, component),
                 category="Airframe Design",
                 subpart=True,
                 parameters_only=True,
@@ -123,7 +116,6 @@ class AirframeDesignPlugin:
                 name="Boom",
                 icon="geometry_add_boom",
                 model=BoomModel,
-                editor=lambda component: BoomEditor(api, component),
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_boom,
@@ -133,7 +125,6 @@ class AirframeDesignPlugin:
                 name="Pod",
                 icon="geometry_add_pod",
                 model=PodModel,
-                editor=lambda component: PodEditor(api, component),
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_pod,
@@ -141,6 +132,11 @@ class AirframeDesignPlugin:
         ]
         for contrib in self._component_types:
             api.register_component_type(contrib)
+        if api.has_ui:
+            for type_id, editor in _editors().items():
+                api.ui.register_component_editor(
+                    type_id, lambda component, editor=editor: editor(api, component)
+                )
 
         # Geometry providers
         from .engine.boom_geometry import build_boom_geometry
@@ -156,15 +152,18 @@ class AirframeDesignPlugin:
         }
 
         # Central Viewport Synchronization
-        self._scene_controller = AirframeSceneController(api, self._providers)
-        self._unsubscribers.append(
-            api.on_project_changed(self._scene_controller.on_project_changed)
-        )
-        self._unsubscribers.append(
-            api.on_project_content_changed(self._scene_controller.on_project_content_changed)
-        )
-        if api.project is not None:
-            self._scene_controller.sync(api.project)
+        if api.has_ui:
+            from .ui.scene_controller import AirframeSceneController
+
+            self._scene_controller = AirframeSceneController(api, self._providers)
+            self._unsubscribers.append(
+                api.on_project_changed(self._scene_controller.on_project_changed)
+            )
+            self._unsubscribers.append(
+                api.on_project_content_changed(self._scene_controller.on_project_content_changed)
+            )
+            if api.project is not None:
+                self._scene_controller.sync(api.project)
 
         # Attachment anchors contributed to core's Transform editor
         from .engine.anchor import airframe_anchor_contributions
@@ -187,11 +186,14 @@ class AirframeDesignPlugin:
     def deactivate(self, api: StudioAPI) -> None:
         if self._creation_controller is not None:
             api.unregister_component_menu_provider(self.id)
-            for contribution_id in self._creation_controller.toolbar_ids:
-                api.unregister_toolbar_item(contribution_id)
+            if api.has_ui:
+                for contribution_id in self._creation_controller.toolbar_ids:
+                    api.ui.unregister_toolbar_item(contribution_id)
             self._creation_controller = None
         for contrib in self._component_types:
             api.unregister_component_type(contrib.id)
+            if api.has_ui:
+                api.ui.unregister_component_editor(contrib.id)
         self._component_types = []
         for anchor_id in self._anchor_ids:
             api.unregister_attachment_anchor(anchor_id)
@@ -208,7 +210,31 @@ class AirframeDesignPlugin:
             api.unregister_component_deriver(type_id)
         api.unregister_project_upgrader(_TIP_CAP_TYPE)
         api.unregister_project_upgrader(_POLYGON_PROFILE_UPGRADE)
-        unregister_plugin_icons("org.setuav.studio.airframe_design")
+        if api.has_ui:
+            from setuav_studio.ui.style.icons import unregister_plugin_icons
+
+            unregister_plugin_icons("org.setuav.studio.airframe_design")
+
+
+def _editors() -> dict[str, Callable[[StudioAPI, dict[str, Any]], Any]]:
+    """The editor of each component type the plugin defines."""
+    from .ui.editors.boom import BoomEditor
+    from .ui.editors.control_surface import ControlSurfaceEditor
+    from .ui.editors.fuselage import FuselageEditor
+    from .ui.editors.lifting_surface import LiftingSurfaceEditor
+    from .ui.editors.pod import PodEditor
+    from .ui.editors.root_fairing import RootFairingEditor
+    from .ui.editors.tip_cap import TipCapEditor
+
+    return {
+        _FUSELAGE_TYPE: FuselageEditor,
+        _LIFTING_SURFACE_TYPE: LiftingSurfaceEditor,
+        _CONTROL_SURFACE_TYPE: ControlSurfaceEditor,
+        _ROOT_FAIRING_TYPE: RootFairingEditor,
+        _TIP_CAP_TYPE: TipCapEditor,
+        _BOOM_TYPE: BoomEditor,
+        _POD_TYPE: PodEditor,
+    }
 
 
 def _describe_lifting_surface(component: dict[str, Any]) -> str:

@@ -22,7 +22,7 @@ os.environ.setdefault(
     os.path.join(tempfile.gettempdir(), "setuav-studio-matplotlib"),
 )
 
-# Keep settings written by tests (units, recent projects, layouts) out of the user's
+# Keep Qt settings written by tests (recent projects, layouts) out of the user's
 # configuration and independent between test runs.
 _SETTINGS_DIR = tempfile.mkdtemp(prefix="setuav-studio-test-settings-")
 atexit.register(shutil.rmtree, _SETTINGS_DIR, ignore_errors=True)
@@ -31,7 +31,15 @@ QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, _SETTIN
 
 
 @pytest.fixture(autouse=True)
-def si_display_units() -> None:
+def isolated_app_data(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Give every test its own empty settings file and plugins directory."""
+    monkeypatch.setenv("SETUAV_STUDIO_DATA_DIR", str(tmp_path_factory.mktemp("app-data")))
+
+
+@pytest.fixture(autouse=True)
+def si_display_units(isolated_app_data: None) -> None:
     """Start every test with SI display units."""
     from setuav_studio.units import get_unit_manager
 

@@ -5,10 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-
-def is_deleted_qobject_error(exc: RuntimeError) -> bool:
-    """Whether ``exc`` is shiboken refusing a call on a destroyed Qt object."""
-    return "already deleted" in str(exc)
+from setuav_studio.signal import is_deleted_qobject_error
 
 
 def dispatch_listeners(listeners: list[Callable[..., Any]], *args: Any) -> None:

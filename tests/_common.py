@@ -16,13 +16,12 @@ TEST_PROJECT_PATH = Path(__file__).parent / "fixtures" / "fixed-wing"
 def register_fixture_component_types(api: StudioAPI) -> None:
     """Register the component types of the fixture project that its plugins provide.
 
-    Core tests use these without activating the plugins: the core types, and the
-    airframe types with control surfaces as subparts.
+    Core tests use these without activating the plugins: the airframe types with
+    control surfaces as subparts and the propulsion types. ``StudioAPI`` registers
+    the core's own types itself.
     """
     from setuav_studio.api import ComponentTypeContribution
-    from setuav_studio.ui.shell.native_registrations import register_native_component_types
 
-    register_native_component_types(api)
     for type_id, name, subpart, parameters_only in (
         ("org.setuav.core:fuselage", "Fuselage", False, False),
         ("org.setuav.core:lifting-surface", "Lifting Surface", False, False),
@@ -41,6 +40,16 @@ def register_fixture_component_types(api: StudioAPI) -> None:
                 parameters_only=parameters_only,
             )
         )
+
+
+def studio_api_with_ui() -> StudioAPI:
+    """Return a ``StudioAPI`` with a user interface attached, as the application has."""
+    from setuav_studio.api import StudioAPI
+    from setuav_studio.ui.api import StudioUI
+
+    api = StudioAPI()
+    StudioUI(api)
+    return api
 
 
 def get_qapp() -> QApplication:

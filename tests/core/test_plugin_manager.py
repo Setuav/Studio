@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PySide6.QtCore import QSettings
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.plugin import PluginManager
@@ -19,18 +18,6 @@ from tests._common import get_qapp
 @pytest.fixture(autouse=True)
 def qapp() -> Any:
     return get_qapp()
-
-
-@pytest.fixture(autouse=True)
-def clean_qsettings() -> Any:
-    settings = QSettings()
-    old_disabled = settings.value("plugins/disabled", [])
-    old_folders = settings.value("plugins/custom_folders", [])
-    settings.setValue("plugins/disabled", [])
-    settings.setValue("plugins/custom_folders", [])
-    yield
-    settings.setValue("plugins/disabled", old_disabled)
-    settings.setValue("plugins/custom_folders", old_folders)
 
 
 class DummyMockPlugin:
@@ -350,6 +337,7 @@ def test_plugin_toggle_refreshes_open_project_derivers_issues_and_editor() -> No
 
     from setuav_studio.api import ComponentTypeContribution
     from setuav_studio.project import ProjectDocument
+    from setuav_studio.ui.api import StudioUI
     from setuav_studio.ui.panels.properties import PropertiesPanel
 
     class _CustomEditor(QLabel):
@@ -361,11 +349,10 @@ def test_plugin_toggle_refreshes_open_project_derivers_issues_and_editor() -> No
 
         def activate(self, api: StudioAPI) -> None:
             api.register_component_type(
-                ComponentTypeContribution(
-                    id="org.test:gadget",
-                    name="Gadget",
-                    editor=lambda comp: _CustomEditor(str(comp["id"])),
-                )
+                ComponentTypeContribution(id="org.test:gadget", name="Gadget")
+            )
+            api.ui.register_component_editor(
+                "org.test:gadget", lambda comp: _CustomEditor(str(comp["id"]))
             )
             api.register_component_deriver(
                 "org.test:gadget",
@@ -375,8 +362,10 @@ def test_plugin_toggle_refreshes_open_project_derivers_issues_and_editor() -> No
         def deactivate(self, api: StudioAPI) -> None:
             api.unregister_component_deriver("org.test:gadget")
             api.unregister_component_type("org.test:gadget")
+            api.ui.unregister_component_editor("org.test:gadget")
 
     api = StudioAPI()
+    StudioUI(api)
     manager = PluginManager(api)
     comp = {"id": "g1", "name": "Gadget 1", "type": "org.test:gadget", "mass": 0.0}
     project = ProjectDocument(

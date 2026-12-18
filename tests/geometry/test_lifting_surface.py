@@ -28,7 +28,7 @@ from plugins.geometry.engine.lifting_surface_tips import (
     winglet_sweep_angles,
 )
 from plugins.geometry.engine.scene import build_project_geometry
-from plugins.geometry.scene_controller import _collect_primitives
+from plugins.geometry.ui.scene_controller import _collect_primitives
 from setuav_studio.model.expression import get_expression
 from setuav_studio.project import ProjectDocument, open_project
 from setuav_studio.ui.viewport.mesh import (
@@ -38,7 +38,7 @@ from setuav_studio.ui.viewport.mesh import (
     build_primitive_wire_vertices,
 )
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
-from tests._common import TEST_PROJECT_PATH, cell_widget, get_qapp
+from tests._common import TEST_PROJECT_PATH, cell_widget, get_qapp, studio_api_with_ui
 
 
 def _tip_cap(wing_id: str, geometry: dict[str, Any], cap_id: str = "tip-cap") -> dict[str, Any]:
@@ -133,8 +133,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def _fixture_wing_editor(self) -> tuple[Any, Any, dict[str, Any]]:
         """The editor of the fixture's main wing, with the geometry plugin deriving it."""
-        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
         from plugins.geometry.plugin import AirframeDesignPlugin
+        from plugins.geometry.ui.editors.lifting_surface import LiftingSurfaceEditor
         from setuav_studio.api import StudioAPI
 
         api = StudioAPI()
@@ -1462,8 +1462,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_tip_cap_editor_switches_shapes(self) -> None:
         """The shape in General picks the parameters the Tip Cap editor shows and stores."""
-        from plugins.geometry.editors.tip_cap import TipCapEditor
         from plugins.geometry.engine.lifting_surface_tips import new_tip_cap_geometry
+        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
         from setuav_studio.api import StudioAPI
 
         wing_comp = self._winglet_wing()
@@ -1668,7 +1668,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_winglet_editor_shows_the_values_the_preview_draws(self) -> None:
         """Every winglet value TipCapEditor displays is the one the preview builds from."""
-        from plugins.geometry.editors.tip_cap import TipCapEditor
+        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
         from setuav_studio.api import StudioAPI
         from setuav_studio.units import get_unit_manager
 
@@ -1750,9 +1750,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
     def test_root_fairing_and_winglet_creation_cardinality_and_editors(self) -> None:
         """Context menu creation requires body attachment for root fairing, enforces max 1, and editors undo cleanly."""
         from plugins.geometry.creation import AirframeCreationController
-        from plugins.geometry.editors.root_fairing import RootFairingEditor
         from plugins.geometry.models import RootFairingModel, TipCapModel
-        from setuav_studio.api import StudioAPI
+        from plugins.geometry.ui.editors.root_fairing import RootFairingEditor
 
         fuselage = {
             "kind": "component",
@@ -1779,7 +1778,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             },
         }
         wing_comp = self._winglet_wing()
-        api = StudioAPI()
+        api = studio_api_with_ui()
         doc = ProjectDocument(
             Path("/tmp/test_subparts.json"), "json", {"components": [fuselage, wing_comp]}
         )
@@ -1826,7 +1825,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         from PySide6.QtWidgets import QTabWidget
 
         from plugins.geometry import AirframeDesignPlugin
-        from plugins.geometry.editors.tip_cap import TipCapEditor
+        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
         from setuav_studio.ui.panels.properties import PropertiesPanel
 
         plugin = AirframeDesignPlugin()
@@ -1874,7 +1873,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_winglet_match_wing_tangent(self) -> None:
         """Matched winglets continue the wing edges; unmatched ones use their root sweeps."""
-        from plugins.geometry.editors.tip_cap import TipCapEditor
+        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
         from setuav_studio.api import StudioAPI
 
         winglet = replace(
@@ -2030,7 +2029,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertLessEqual(max(sharp_xs), max(base_xs) + 1.0)
 
     def test_tip_cap_editor_refreshes_on_undo_redo(self) -> None:
-        from plugins.geometry.editors.tip_cap import TipCapEditor
+        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
         from setuav_studio.api import StudioAPI
 
         wing_comp = self._winglet_wing()

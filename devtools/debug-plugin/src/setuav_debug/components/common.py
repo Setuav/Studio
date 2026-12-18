@@ -253,7 +253,7 @@ class BaseDebugComponentEditor(BaseComponentEditor):
 
     def update_viewport(self) -> None:
         """Update this component's 3D representation directly in the viewport."""
-        vp = self._api.viewport
+        vp = self._api.ui.viewport
         if vp is not None:
             update_component_in_viewport(vp, self._component, self._api.project)
 
@@ -303,7 +303,7 @@ def add_debug_component(
         raw,
     )
     # Render component directly into viewport
-    vp = api.viewport
+    vp = api.ui.viewport
     if vp is not None:
         update_component_in_viewport(vp, created, project)
 
@@ -339,7 +339,7 @@ def clear_debug_components(api: StudioAPI) -> None:
     count = len(debug_ids)
     api.edit_project("Clear Debug Primitives", change)
     # Clear viewport layer directly
-    vp = api.viewport
+    vp = api.ui.viewport
     if vp is not None:
         vp.clear(layer=DEBUG_LAYER)
 

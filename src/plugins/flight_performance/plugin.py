@@ -7,7 +7,6 @@ from pathlib import Path
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.solver import SolverConfig
 from setuav_studio.solver.launch import analysis_available
-from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
 
 from .solver import SOLVER_ID_FLIGHT_PERFORMANCE, FlightPerformanceSolver
 
@@ -27,27 +26,33 @@ class FlightPerformancePlugin:
         self._api: StudioAPI | None = None
 
     def activate(self, api: StudioAPI) -> None:
-        register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
         self._api = api
         api.register_solver(
             SOLVER_ID_FLIGHT_PERFORMANCE, FlightPerformanceSolver, icon="flight_performance"
         )
-        api.register_toolbar_item(
-            ToolbarContribution(
-                id=_TOOLBAR_ID,
-                title="Add Flight Performance Analysis",
-                icon="flight_performance",
-                callback=self._add_analysis,
-                enabled_when=lambda: analysis_available(api, FlightPerformanceSolver),
-                group="analysis",
-                order=220,
+        if api.has_ui:
+            from setuav_studio.ui.style.icons import register_plugin_icons
+
+            register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
+            api.ui.register_toolbar_item(
+                ToolbarContribution(
+                    id=_TOOLBAR_ID,
+                    title="Add Flight Performance Analysis",
+                    icon="flight_performance",
+                    callback=self._add_analysis,
+                    enabled_when=lambda: analysis_available(api, FlightPerformanceSolver),
+                    group="analysis",
+                    order=220,
+                )
             )
-        )
 
     def deactivate(self, api: StudioAPI) -> None:
-        api.unregister_toolbar_item(_TOOLBAR_ID)
+        if api.has_ui:
+            from setuav_studio.ui.style.icons import unregister_plugin_icons
+
+            api.ui.unregister_toolbar_item(_TOOLBAR_ID)
+            unregister_plugin_icons(self.id)
         api.unregister_solver(SOLVER_ID_FLIGHT_PERFORMANCE)
-        unregister_plugin_icons(self.id)
         self._api = None
 
     def _add_analysis(self) -> None:

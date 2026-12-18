@@ -6,8 +6,7 @@ import math
 from collections.abc import Mapping
 from itertools import pairwise
 
-from .loft_mesh import _centroid, tessellated_loops
-from .primitives import (
+from setuav_studio.scene.primitives import (
     BoxPrimitive,
     CylinderPrimitive,
     LoftPrimitive,
@@ -16,9 +15,11 @@ from .primitives import (
     RingPrimitive,
     TrianglesPrimitive,
     VisualPrimitive,
+    ortho_basis,
 )
-from .scene_object import SceneObject
-from .types import LoftGeometry, Section
+from setuav_studio.scene.scene_object import SceneObject
+from setuav_studio.scene.tessellation import centroid, tessellated_loops
+from setuav_studio.scene.types import LoftGeometry, Section
 
 
 def _dot(left: Point3D, right: Point3D) -> float:
@@ -35,32 +36,6 @@ def _cross(left: Point3D, right: Point3D) -> Point3D:
 
 def _subtract(left: Point3D, right: Point3D) -> Point3D:
     return (left[0] - right[0], left[1] - right[1], left[2] - right[2])
-
-
-def _ortho_basis(normal: Point3D) -> tuple[Point3D, Point3D]:
-    nx, ny, nz = normal
-    length = math.sqrt(nx * nx + ny * ny + nz * nz)
-    if length > 1e-9:
-        nx, ny, nz = nx / length, ny / length, nz / length
-    else:
-        nx, ny, nz = 0.0, 0.0, 1.0
-
-    if abs(nx) < 0.9:
-        ax, ay, az = 1.0, 0.0, 0.0
-    else:
-        ax, ay, az = 0.0, 1.0, 0.0
-
-    ux = ny * az - nz * ay
-    uy = nz * ax - nx * az
-    uz = nx * ay - ny * ax
-    u_len = math.sqrt(ux * ux + uy * uy + uz * uz)
-    u = (ux / u_len, uy / u_len, uz / u_len)
-
-    vx = ny * u[2] - nz * u[1]
-    vy = nz * u[0] - nx * u[2]
-    vz = nx * u[1] - ny * u[0]
-    v = (vx, vy, vz)
-    return u, v
 
 
 def _box_corners(
@@ -136,7 +111,7 @@ def _loft_cap_hit_distance(
     best = current_best
     found = False
     for loop, flip in ((loops[0], True), (loops[-1], False)):
-        centre = _centroid(loop)
+        centre = centroid(loop)
         for index, point in enumerate(loop):
             following = loop[(index + 1) % len(loop)]
             triangle = (centre, following, point) if flip else (centre, point, following)
@@ -175,7 +150,7 @@ def _ray_primitive_intersection(  # noqa: C901
         axis = (p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2])
         axis_len = math.sqrt(sum(a * a for a in axis))
         if axis_len > 1e-6:
-            u, v = _ortho_basis(axis)
+            u, v = ortho_basis(axis)
             r = prim.radius
             segs = prim.segments
             ring1: list[Point3D] = []
@@ -205,7 +180,7 @@ def _ray_primitive_intersection(  # noqa: C901
 
     elif isinstance(prim, PlanePrimitive):
         cx, cy, cz = prim.center
-        u, v = _ortho_basis(prim.normal)
+        u, v = ortho_basis(prim.normal)
         hw, hh = prim.width * 0.5, prim.height * 0.5
         p0 = (cx - hw * u[0] - hh * v[0], cy - hw * u[1] - hh * v[1], cz - hw * u[2] - hh * v[2])
         p1 = (cx + hw * u[0] - hh * v[0], cy + hw * u[1] - hh * v[1], cz + hw * u[2] - hh * v[2])

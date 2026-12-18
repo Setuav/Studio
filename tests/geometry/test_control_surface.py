@@ -343,8 +343,8 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         )
 
     def test_control_surface_editor_hinge_mode_toggles_hinge_sweep_editability(self) -> None:
-        from plugins.geometry.editors.control_surface import ControlSurfaceEditor
         from plugins.geometry.engine.control_surface_geometry import effective_hinge_sweep
+        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
         from setuav_studio.api import StudioAPI
         from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
@@ -404,7 +404,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertIsInstance(hs_cell, ExpressionPropertyCell)
 
     def test_control_surface_editor(self) -> None:
-        from plugins.geometry.editors.control_surface import ControlSurfaceEditor
+        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
         from setuav_studio.api import StudioAPI
 
         api = StudioAPI()
@@ -467,8 +467,8 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
 
     def test_control_surface_editor_refreshes_on_surface_switch_and_handles_detach(self) -> None:
         from plugins.geometry.creation import AirframeCreationController
-        from plugins.geometry.editors.control_surface import ControlSurfaceEditor
         from plugins.geometry.plugin import AirframeDesignPlugin
+        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
         from setuav_studio.api import StudioAPI
 
         api = StudioAPI()
@@ -533,7 +533,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertEqual(editor._property_value(editor.properties_table, "span_start"), "200.0 mm")
 
     def test_derived_control_surface_values_keep_their_precision_in_the_display_unit(self) -> None:
-        from plugins.geometry.editors.control_surface import ControlSurfaceEditor
+        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
         from setuav_studio.api import StudioAPI
         from setuav_studio.units import get_unit_manager
 
@@ -681,7 +681,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         doc = ProjectDocument(
             Path("/tmp/test.json"), "json", {"components": [wing_comp, cs0_comp, cs1_comp]}
         )
-        from plugins.geometry.editors.control_surface import ControlSurfaceEditor
+        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
 
         api = StudioAPI()
         api._host.set_project(doc)
@@ -718,7 +718,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(geom1["eta_end"], 0.20)
 
     def test_control_surface_expression_error_and_atomic_undo(self) -> None:
-        from plugins.geometry.editors.control_surface import ControlSurfaceEditor
+        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
         from setuav_studio.api import StudioAPI
         from setuav_studio.model.expression import get_expression
         from setuav_studio.ui.widget.table import ExpressionPropertyCell
@@ -795,13 +795,13 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         cs_geom = cs_comp["parameters"]["geometry"]
         self.assertAlmostEqual(cs_geom["eta_start"], 0.5)
         self.assertIsNone(get_expression(cs_geom, "eta_start"))
-        self.assertFalse(api._host.undo_stack.canUndo())
+        self.assertFalse(api._host.undo_stack.can_undo)
 
         # Valid expression writes both numeric value and formula inside one undo step.
         editor._on_prop_spinbox_changed("eta_start", "=ref_eta + 0.1")
         self.assertAlmostEqual(cs_geom["eta_start"], 0.6)
         self.assertEqual(get_expression(cs_geom, "eta_start"), "=ref_eta + 0.1")
-        self.assertTrue(api._host.undo_stack.canUndo())
+        self.assertTrue(api._host.undo_stack.can_undo)
 
         api.undo()
         self.assertAlmostEqual(cs_geom["eta_start"], 0.5)
@@ -916,7 +916,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertIsNone(doc.get_component(deleted_id))
 
     def test_control_surface_editor_preserves_formulas_and_refreshes_on_undo(self) -> None:
-        from plugins.geometry.editors.control_surface import ControlSurfaceEditor
+        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
         from setuav_studio.api import StudioAPI
         from setuav_studio.model.expression import get_expression, set_expression
         from setuav_studio.ui.widget.table import ExpressionPropertyCell
@@ -994,7 +994,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertEqual(def_cell_after_undo._raw_expression, "=5 + 5")
 
     def test_control_surface_editor_clamps_chord_fraction_and_rejects_blank_name(self) -> None:
-        from plugins.geometry.editors.control_surface import ControlSurfaceEditor
+        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
         from setuav_studio.api import StudioAPI
 
         wing_comp = {

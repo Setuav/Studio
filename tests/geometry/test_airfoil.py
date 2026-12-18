@@ -15,7 +15,6 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QFocusEvent
 from PySide6.QtWidgets import QApplication
 
-from plugins.geometry.editors.lifting_surface.sections_section import _AirfoilCell
 from plugins.geometry.engine.airfoil import (
     PRESET_AIRFOILS,
     _naca5_mean_line,
@@ -30,6 +29,7 @@ from plugins.geometry.engine.airfoil import (
     sample_airfoil_points,
 )
 from plugins.geometry.models import LiftingSurfaceProfileModel
+from plugins.geometry.ui.editors.lifting_surface.sections_section import _AirfoilCell
 from setuav_studio.project import open_project
 from tests._common import TEST_PROJECT_PATH, cell_widget, get_qapp
 
@@ -265,8 +265,8 @@ class AirfoilTests(unittest.TestCase):
 
     def _wing_editor(self) -> tuple[Any, Any, dict[str, Any]]:
         """The fixture wing's editor with a second section, section 2 selected."""
-        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
         from plugins.geometry.plugin import AirframeDesignPlugin
+        from plugins.geometry.ui.editors.lifting_surface import LiftingSurfaceEditor
         from setuav_studio.api import StudioAPI
 
         api = StudioAPI()
@@ -366,7 +366,7 @@ class AirfoilTests(unittest.TestCase):
         kink_airfoil = deepcopy(geometry["sections"][0]["tip"]["airfoil"])
         editor.sections_table.selectRow(1)
         cell = self._airfoil_cell(editor, 1)
-        module = "plugins.geometry.editors.lifting_surface.sections_section"
+        module = "plugins.geometry.ui.editors.lifting_surface.sections_section"
 
         with tempfile.TemporaryDirectory() as tmp:
             dat_path = Path(tmp) / "custom.dat"
@@ -451,8 +451,8 @@ class AirfoilTests(unittest.TestCase):
         self.assertNotEqual(geometry["sections"][1]["tip"]["airfoil"], stored)
 
     def test_airfoil_popup_filters_previews_and_selects(self) -> None:
-        from plugins.geometry.editors.lifting_surface.airfoil_popup import AirfoilPopup
         from plugins.geometry.engine.airfoil import load_database_airfoil
+        from plugins.geometry.ui.editors.lifting_surface.airfoil_popup import AirfoilPopup
 
         popup = AirfoilPopup("Clark-Y", "Select Airfoil")
         self.addCleanup(popup.deleteLater)
@@ -482,7 +482,7 @@ class AirfoilTests(unittest.TestCase):
         cell = self._airfoil_cell(editor, 1)
         sd7037 = load_database_airfoil("sd7037")
         assert sd7037 is not None
-        module = "plugins.geometry.editors.lifting_surface.sections_section"
+        module = "plugins.geometry.ui.editors.lifting_surface.sections_section"
         with mock.patch(f"{module}.pick_airfoil", return_value=sd7037) as picker:
             cell.select_button.click()
         picker.assert_called_once()

@@ -15,9 +15,9 @@ from plugins.geometry.engine.lifting_surface_geometry import (
 )
 from plugins.geometry.engine.scene import GeometryProvider, build_project_geometry
 from setuav_studio.project import open_project
-from setuav_studio.ui.viewport import LoftPrimitive
+from setuav_studio.scene import LoftPrimitive
 from setuav_studio.ui.viewport.mesh import build_primitive_solid_vertices
-from tests._common import TEST_PROJECT_PATH, get_qapp
+from tests._common import TEST_PROJECT_PATH, get_qapp, studio_api_with_ui
 
 
 class GeometrySceneTests(unittest.TestCase):
@@ -148,8 +148,8 @@ class GeometrySceneTests(unittest.TestCase):
 
     def test_3d_section_selection_highlight(self) -> None:
         """A selected wing section is ringed on the wing's scene object."""
-        from plugins.geometry.scene_controller import _collect_primitives
-        from setuav_studio.ui.viewport import SceneObject
+        from plugins.geometry.ui.scene_controller import _collect_primitives
+        from setuav_studio.scene import SceneObject
         from setuav_studio.ui.viewport.mesh import build_section_ring_vertices
 
         doc = open_project(TEST_PROJECT_PATH)
@@ -171,10 +171,9 @@ class GeometrySceneTests(unittest.TestCase):
 
     def test_geometry_screenshot_transparent_background(self) -> None:
         """Verify screenshot transparent background action and capture parameter."""
-        from setuav_studio.api import StudioAPI
         from setuav_studio.ui.viewport import StudioViewport
 
-        api = StudioAPI()
+        api = studio_api_with_ui()
         viewport = StudioViewport(api=api)
         self.addCleanup(get_qapp().processEvents)
         self.addCleanup(viewport.deleteLater)
@@ -293,7 +292,7 @@ class _FakeViewport:
 
 class _FakeApi:
     def __init__(self, project: Any) -> None:
-        self.viewport = _FakeViewport()
+        self.ui = SimpleNamespace(viewport=_FakeViewport())
         self.project = project
         self.statuses: list[tuple[str, str]] = []
 
@@ -321,7 +320,7 @@ def _fuselage_project(profile: dict[str, Any]) -> SimpleNamespace:
 class AirframeSceneControllerTests(unittest.TestCase):
     def _controller(self, project: Any) -> tuple[Any, _FakeApi]:
         from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
-        from plugins.geometry.scene_controller import AirframeSceneController
+        from plugins.geometry.ui.scene_controller import AirframeSceneController
 
         api = _FakeApi(project)
         controller = AirframeSceneController(
@@ -332,18 +331,18 @@ class AirframeSceneControllerTests(unittest.TestCase):
     def test_valid_geometry_is_drawn(self) -> None:
         controller, api = self._controller(_fuselage_project({"type": "circle", "diameter": 80.0}))
         controller.sync()
-        self.assertIn("body", api.viewport.objects)
+        self.assertIn("body", api.ui.viewport.objects)
         self.assertEqual(api.statuses, [])
 
     def test_invalid_geometry_clears_airframe_and_reports_error(self) -> None:
         controller, api = self._controller(_fuselage_project({"type": "circle", "diameter": 80.0}))
         controller.sync()
-        self.assertIn("body", api.viewport.objects)
+        self.assertIn("body", api.ui.viewport.objects)
 
         api.project = _fuselage_project({"type": "hexagon"})
         controller.sync()
 
-        self.assertEqual(api.viewport.objects, {})
+        self.assertEqual(api.ui.viewport.objects, {})
         self.assertEqual(len(api.statuses), 1)
         message, level = api.statuses[0]
         self.assertEqual(level, "error")

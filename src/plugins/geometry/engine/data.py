@@ -1,4 +1,4 @@
-from setuav_studio.ui.viewport.primitives import (
+from setuav_studio.scene.primitives import (
     BoxPrimitive,
     ColorRGB,
     ColorRGBA,
@@ -11,7 +11,7 @@ from setuav_studio.ui.viewport.primitives import (
     TrianglesPrimitive,
     VisualPrimitive,
 )
-from setuav_studio.ui.viewport.types import (
+from setuav_studio.scene.types import (
     EnvelopeWireGeometry,
     GeometryData,
     LoftGeometry,

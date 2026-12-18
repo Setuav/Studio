@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.api import SettingsPageContribution
+from setuav_studio.ui.api import SettingsPageContribution
 from setuav_studio.ui.settings.settings_pages import SettingsDialog, StudioSettings, _as_bool
 from setuav_studio.ui.widget.window_frame import DialogTitleBar
 from tests._common import get_qapp
@@ -236,3 +236,31 @@ class CoreSettingsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_units_and_plugin_choices_move_from_qsettings_to_the_settings_file_once() -> None:
+    from PySide6.QtCore import QSettings
+
+    from setuav_studio.settings import load_settings, save_settings
+    from setuav_studio.ui.settings.migration import migrate_core_settings
+
+    qsettings = QSettings()
+    qsettings.setValue("units/length", "in")
+    qsettings.setValue("plugins/disabled", ["org.example.a", "org.example.b"])
+    qsettings.setValue("appearance/theme", "g10")
+    save_settings({"print3d/printer": "kept"})
+    try:
+        migrate_core_settings()
+        moved = load_settings()
+        assert moved == {
+            "print3d/printer": "kept",
+            "units/length": "in",
+            "plugins/disabled": ["org.example.a", "org.example.b"],
+        }, "a settings file another part wrote first does not stop the move"
+
+        save_settings({"units/length": "mm"})
+        migrate_core_settings()
+        assert load_settings()["units/length"] == "mm"
+    finally:
+        for key in ("units/length", "plugins/disabled", "appearance/theme"):
+            qsettings.remove(key)

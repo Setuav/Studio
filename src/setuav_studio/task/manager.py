@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import itertools
 import logging
+import os
+import queue
 import threading
 import time
 import uuid
 import weakref
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
-
 from ..api.events import StudioEvents
+from ..signal import Signal
 from .types import (
     CancellationToken,
     TaskCancelledError,
@@ -52,14 +55,55 @@ class _TaskCancellationToken(CancellationToken):
         self._manager._report_task_progress(self._task_id, current, total, message)
 
 
-class _TaskSignals(QObject):
-    """Signals emitted across threads for a specific task."""
+Dispatcher = Callable[[Callable[[], None]], None]
 
-    started = Signal(str)  # task_id
-    progress = Signal(str, int, int, str)  # (task_id, current, total, message)
-    finished = Signal(str, object)  # (task_id, result)
-    error = Signal(str, object)  # (task_id, exception)
-    cancelled = Signal(str)  # task_id
+
+def _call_now(call: Callable[[], None]) -> None:
+    call()
+
+
+class _WorkerPool:
+    """Daemon worker threads running queued jobs, the highest priority first."""
+
+    def __init__(self, max_workers: int) -> None:
+        self.max_workers = max_workers
+        self._queue: queue.PriorityQueue[tuple[int, int, Callable[[], None]]] = (
+            queue.PriorityQueue()
+        )
+        self._order = itertools.count()
+        self._workers = 0
+        self._idle = 0
+        self._unfinished = 0
+        self._lock = threading.Condition()
+
+    def start(self, job: Callable[[], None], priority: int) -> None:
+        with self._lock:
+            self._unfinished += 1
+            self._queue.put((-priority, next(self._order), job))
+            if self._queue.qsize() > self._idle and self._workers < self.max_workers:
+                self._workers += 1
+                threading.Thread(
+                    target=self._work, name=f"setuav-task-{self._workers}", daemon=True
+                ).start()
+
+    def wait_for_done(self, timeout_s: float | None = None) -> bool:
+        """Wait until every started job has run; False when ``timeout_s`` passes first."""
+        with self._lock:
+            return self._lock.wait_for(lambda: self._unfinished == 0, timeout_s)
+
+    def _work(self) -> None:
+        while True:
+            with self._lock:
+                self._idle += 1
+            _, _, job = self._queue.get()
+            with self._lock:
+                self._idle -= 1
+            try:
+                job()
+            finally:
+                with self._lock:
+                    self._unfinished -= 1
+                    self._lock.notify_all()
 
 
 class TaskHandleImpl(Generic[T]):
@@ -141,70 +185,26 @@ class TaskHandleImpl(Generic[T]):
         return self._manager.cancel(self._id)
 
 
-class _TaskRunnable(QRunnable, Generic[T]):
-    """Runnable executing the task target in a background thread."""
+class TaskManager:
+    """Central manager for executing, monitoring, and cancelling background jobs.
 
-    def __init__(
-        self,
-        task_id: str,
-        name: str,
-        target: Callable[[CancellationToken], T],
-        token: _TaskCancellationToken,
-        signals: _TaskSignals,
-    ) -> None:
-        super().__init__()
-        self._task_id = task_id
-        self._name = name
-        self._target = target
-        self._token = token
-        self.signals = signals
-        self.setAutoDelete(True)
+    Tasks run on worker threads. Their callbacks, events and signals reach the
+    caller through the dispatcher: without one they run on the worker thread as
+    the task ends; the Qt shell sets one that runs them on the UI thread.
+    """
 
-    @Slot()
-    def run(self) -> None:
-        if self._token.is_cancelled:
-            self.signals.cancelled.emit(self._task_id)
-            return
-
-        self.signals.started.emit(self._task_id)
-        try:
-            result = self._target(self._token)
-            if self._token.is_cancelled:
-                self.signals.cancelled.emit(self._task_id)
-            else:
-                self.signals.finished.emit(self._task_id, result)
-        except TaskCancelledError:
-            self.signals.cancelled.emit(self._task_id)
-        except Exception as exc:
-            if self._token.is_cancelled:
-                self.signals.cancelled.emit(self._task_id)
-            else:
-                logger.exception("Task '%s' (%s) failed: %s", self._name, self._task_id, exc)
-                self.signals.error.emit(self._task_id, exc)
-
-
-class TaskManager(QObject):
-    """Central manager for executing, monitoring, and cancelling background jobs."""
-
-    task_started = Signal(str, str)  # (task_id, name)
-    task_progress = Signal(str, int, int, str)  # (task_id, current, total, message)
-    task_finished = Signal(str, object)  # (task_id, result)
-    task_cancelled = Signal(str)  # (task_id)
-    task_error = Signal(str, object)  # (task_id, exception)
-    tasks_count_changed = Signal(int)  # (active_task_count)
-
-    def __init__(
-        self,
-        api: StudioAPI | None = None,
-        thread_pool: QThreadPool | None = None,
-        parent: QObject | None = None,
-    ) -> None:
-        super().__init__(parent)
+    def __init__(self, api: StudioAPI | None = None) -> None:
         self._api_ref = weakref.ref(api) if api is not None else None
-        self._thread_pool = thread_pool or QThreadPool.globalInstance()
+        self._pool = _WorkerPool(os.cpu_count() or 4)
+        self._dispatch: Dispatcher = _call_now
+        self.task_started = Signal()  # (task_id, name)
+        self.task_progress = Signal()  # (task_id, current, total, message)
+        self.task_finished = Signal()  # (task_id, result)
+        self.task_cancelled = Signal()  # (task_id)
+        self.task_error = Signal()  # (task_id, exception)
+        self.tasks_count_changed = Signal()  # (active_task_count)
         self._handles: dict[str, TaskHandleImpl[Any]] = {}
         self._tokens: dict[str, _TaskCancellationToken] = {}
-        self._signals_map: dict[str, _TaskSignals] = {}
         self._callbacks: dict[str, dict[str, Any]] = {}
         self._history_order: list[str] = []
         self._lock = threading.Lock()
@@ -213,18 +213,26 @@ class TaskManager(QObject):
     def _api(self) -> StudioAPI | None:
         return self._api_ref() if self._api_ref is not None else None
 
-    @property
-    def thread_pool(self) -> QThreadPool:
-        return self._thread_pool
+    def set_dispatcher(self, dispatch: Dispatcher) -> None:
+        """Deliver task callbacks, events and signals through ``dispatch``."""
+        self._dispatch = dispatch
 
     @property
     def max_workers(self) -> int:
-        return self._thread_pool.maxThreadCount()
+        """How many tasks run at once; a change applies to the workers started after it."""
+        return self._pool.max_workers
 
     @max_workers.setter
     def max_workers(self, count: int) -> None:
         if count > 0:
-            self._thread_pool.setMaxThreadCount(count)
+            self._pool.max_workers = count
+
+    def wait_for_done(self, timeout_s: float | None = None) -> bool:
+        """Wait until every submitted task has run; False when ``timeout_s`` passes first.
+
+        Callbacks the dispatcher defers, as the Qt shell's does, may still be pending.
+        """
+        return self._pool.wait_for_done(timeout_s)
 
     @property
     def active_tasks(self) -> tuple[TaskHandleImpl[Any], ...]:
@@ -263,7 +271,6 @@ class TaskManager(QObject):
             for tid in removable_ids:
                 self._handles.pop(tid, None)
                 self._tokens.pop(tid, None)
-                self._signals_map.pop(tid, None)
                 self._callbacks.pop(tid, None)
                 if tid in self._history_order:
                     self._history_order.remove(tid)
@@ -283,12 +290,10 @@ class TaskManager(QObject):
         task_id = str(uuid.uuid4())[:8]
         token = _TaskCancellationToken(task_id, self)
         handle = TaskHandleImpl[T](task_id, name, self, token, priority)
-        signals = _TaskSignals()
 
         with self._lock:
             self._handles[task_id] = handle
             self._tokens[task_id] = token
-            self._signals_map[task_id] = signals
             self._callbacks[task_id] = {
                 "finished": on_finished,
                 "error": on_error,
@@ -297,17 +302,38 @@ class TaskManager(QObject):
             }
             self._history_order.append(task_id)
 
-        # Wire Qt signals to slots on main UI thread
-        signals.started.connect(self._on_task_started)
-        signals.progress.connect(self._on_task_progress)
-        signals.finished.connect(self._on_task_finished)
-        signals.error.connect(self._on_task_error)
-        signals.cancelled.connect(self._on_task_cancelled)
-
-        runnable = _TaskRunnable[T](task_id, name, target, token, signals)
-        self._thread_pool.start(runnable, priority.value)
+        self._pool.start(lambda: self._run(task_id, name, target, token), priority.value)
         self.tasks_count_changed.emit(len(self.active_tasks))
         return handle
+
+    def _run(
+        self,
+        task_id: str,
+        name: str,
+        target: Callable[[CancellationToken], Any],
+        token: _TaskCancellationToken,
+    ) -> None:
+        """Run a task on a worker thread and dispatch how it ended."""
+        if token.is_cancelled:
+            self._dispatch(lambda: self._on_task_cancelled(task_id))
+            return
+        self._dispatch(lambda: self._on_task_started(task_id))
+        try:
+            result = target(token)
+        except TaskCancelledError:
+            self._dispatch(lambda: self._on_task_cancelled(task_id))
+            return
+        except Exception as exc:
+            if token.is_cancelled:
+                self._dispatch(lambda: self._on_task_cancelled(task_id))
+            else:
+                logger.exception("Task '%s' (%s) failed: %s", name, task_id, exc)
+                self._dispatch(partial(self._on_task_error, task_id, exc))
+            return
+        if token.is_cancelled:
+            self._dispatch(lambda: self._on_task_cancelled(task_id))
+        else:
+            self._dispatch(lambda: self._on_task_finished(task_id, result))
 
     def cancel(self, task_id: str) -> bool:
         """Request cancellation for a task by ID."""
@@ -335,9 +361,8 @@ class TaskManager(QObject):
     def _report_task_progress(self, task_id: str, current: int, total: int, message: str) -> None:
         with self._lock:
             token = self._tokens.get(task_id)
-            signals = self._signals_map.get(task_id)
-        if signals is not None and (token is None or not token.is_cancelled):
-            signals.progress.emit(task_id, current, total, message)
+        if token is not None and not token.is_cancelled:
+            self._dispatch(lambda: self._on_task_progress(task_id, current, total, message))
 
     def _on_task_started(self, task_id: str) -> None:
         handle = self._handles.get(task_id)
@@ -461,9 +486,8 @@ class TaskManager(QObject):
         self._cleanup_task(task_id)
 
     def _cleanup_task(self, task_id: str) -> None:
-        # Retain handle in history, release transient Qt signals, callbacks, and tokens
+        # Retain handle in history, release transient callbacks and tokens
         with self._lock:
-            self._signals_map.pop(task_id, None)
             self._callbacks.pop(task_id, None)
             self._tokens.pop(task_id, None)
 

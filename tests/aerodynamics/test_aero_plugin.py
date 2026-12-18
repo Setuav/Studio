@@ -11,9 +11,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication, QComboBox, QMenu
 
-from plugins.aerodynamics.airfoil_analysis_tool import (
-    AirfoilAnalysisToolWindow,
-)
 from plugins.aerodynamics.engine.aerosandbox_engine import (
     AeroSandboxEngine,
 )
@@ -40,11 +37,10 @@ from plugins.aerodynamics.solver import (
     ControlDeflectionSolver,
     OperatingPointSolver,
 )
-from setuav_studio.api import (
-    ActionContribution,
-    StudioAPI,
-    ToolbarContribution,
+from plugins.aerodynamics.ui.airfoil_analysis_tool import (
+    AirfoilAnalysisToolWindow,
 )
+from setuav_studio.api import ActionContribution, ToolbarContribution
 from setuav_studio.project import ProjectDocument
 from setuav_studio.solver import SolverConfig
 from setuav_studio.solver.base import SolverStatus
@@ -52,7 +48,7 @@ from setuav_studio.solver.results import SolverResult
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.editor.solver_config import SolverConfigPropertyEditor
 from setuav_studio.ui.panels.project_explorer import ProjectExplorer
-from tests._common import get_qapp
+from tests._common import get_qapp, studio_api_with_ui
 
 ANALYSIS_TOOLBAR_IDS = (
     "aerodynamics.add-alpha-sweep",
@@ -130,18 +126,18 @@ class AerodynamicsPluginTests(unittest.TestCase):
         cls._app = get_qapp()
 
     def setUp(self) -> None:
-        self.api = StudioAPI()
+        self.api = studio_api_with_ui()
         self.toolbar_items: list[ToolbarContribution] = []
         self.removed_toolbar_items: list[str] = []
         self.actions: list[ActionContribution] = []
         self.removed_actions: list[tuple[str, str]] = []
         self.statuses: list[tuple[str, str, int]] = []
 
-        self.api._host.bind_toolbar_handlers(
+        self.api.ui._host.bind_toolbar_handlers(
             self.toolbar_items.append,
             unregister_handler=self.removed_toolbar_items.append,
         )
-        self.api._host.bind_action_handlers(
+        self.api.ui._host.bind_action_handlers(
             self.actions.append,
             unregister_handler=lambda menu, title: self.removed_actions.append((menu, title)),
         )
@@ -366,7 +362,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
         sd7037 = load_database_airfoil("sd7037")
         assert sd7037 is not None
         with mock.patch(
-            "plugins.aerodynamics.airfoil_analysis_tool.pick_airfoil",
+            "plugins.aerodynamics.ui.airfoil_analysis_tool.pick_airfoil",
             return_value=sd7037,
         ) as picker:
             tool.browse_button.click()
@@ -393,7 +389,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
 
         def run(result: object) -> None:
             with mock.patch(
-                "plugins.aerodynamics.airfoil_analysis_tool.analyze_airfoil_request",
+                "plugins.aerodynamics.ui.airfoil_analysis_tool.analyze_airfoil_request",
                 side_effect=[result],
             ):
                 tool._run_analysis()
@@ -413,7 +409,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
         )
         self.assertEqual(tool.results_table.rowCount(), 1)
 
-        with mock.patch("plugins.aerodynamics.airfoil_analysis_tool.MessageDialog.critical"):
+        with mock.patch("plugins.aerodynamics.ui.airfoil_analysis_tool.MessageDialog.critical"):
             run(RuntimeError("no converged points"))
         self.assertIn("no converged points", tool.status_label.text())
         tool.close()
@@ -436,7 +432,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
         tool = AirfoilAnalysisToolWindow(self.api)
         try:
             with mock.patch(
-                "plugins.aerodynamics.airfoil_analysis_tool.analyze_airfoil_request",
+                "plugins.aerodynamics.ui.airfoil_analysis_tool.analyze_airfoil_request",
                 side_effect=slow_analysis,
             ):
                 tool._run_analysis()
@@ -851,7 +847,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
 
         from PySide6.QtCharts import QLineSeries, QValueAxis
 
-        from plugins.aerodynamics.airfoil_analysis_tool import SingleChartWidget
+        from plugins.aerodynamics.ui.airfoil_analysis_tool import SingleChartWidget
 
         chart_widget = SingleChartWidget("L/D")
         try:

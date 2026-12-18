@@ -28,6 +28,8 @@ from PySide6.QtOpenGL import (
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
 from setuav_studio.model.appearance import DEFAULT_COMPONENT_COLOR, hex_to_rgb
+from setuav_studio.scene.primitives import Point3D, VisualPrimitive
+from setuav_studio.scene.scene_object import SceneObject
 
 from .constants import (
     FACE_COLORED,
@@ -45,8 +47,6 @@ from .mesh import (
     build_section_ring_vertices,
     hit_test_scene,
 )
-from .primitives import Point3D, VisualPrimitive
-from .scene_object import SceneObject
 
 logger = logging.getLogger(__name__)
 
@@ -947,7 +947,7 @@ class OpenGLViewer(QOpenGLWidget):
     def _scene_points(self) -> list[tuple[float, float, float]]:
         points: list[tuple[float, float, float]] = []
         if self._scene_objects:
-            from .primitives import (
+            from setuav_studio.scene.primitives import (
                 BoxPrimitive,
                 CylinderPrimitive,
                 LineSegmentsPrimitive,
@@ -956,6 +956,7 @@ class OpenGLViewer(QOpenGLWidget):
                 RingPrimitive,
                 TrianglesPrimitive,
             )
+
             from .raycast import _box_corners
 
             for obj in self._scene_objects.values():

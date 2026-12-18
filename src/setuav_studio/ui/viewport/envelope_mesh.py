@@ -4,13 +4,20 @@ from __future__ import annotations
 
 import math
 
+from setuav_studio.scene.primitives import (
+    BoxPrimitive,
+    CylinderPrimitive,
+    PlanePrimitive,
+    Point3D,
+    RingPrimitive,
+    ortho_basis,
+)
+from setuav_studio.scene.scene_object import SceneObject
+from setuav_studio.scene.types import EnvelopeWireGeometry
 from setuav_studio.utilities.transform import rotate_vector
 
 from .loft_mesh import _add_line, _append_ring
-from .primitives import BoxPrimitive, CylinderPrimitive, PlanePrimitive, Point3D, RingPrimitive
-from .raycast import _box_corners, _ortho_basis
-from .scene_object import SceneObject
-from .types import EnvelopeWireGeometry
+from .raycast import _box_corners
 
 ENVELOPE_HIGHLIGHT: Point3D = (0.15, 1.0, 0.25)
 
@@ -24,7 +31,7 @@ def _append_cylinder_wire(
     axis: Point3D = (0.0, 0.0, 1.0),
     segments: int = 24,
 ) -> None:
-    u, v = _ortho_basis(axis)
+    u, v = ortho_basis(axis)
     half = length * 0.5
     cx, cy, cz = center
     p1 = (cx - half * axis[0], cy - half * axis[1], cz - half * axis[2])

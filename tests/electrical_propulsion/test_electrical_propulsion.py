@@ -12,17 +12,17 @@ from unittest.mock import patch
 
 from PySide6.QtWidgets import QDialog
 
-from plugins.electrical_propulsion.editors import BatteryEditor, PropulsorEditor
-from plugins.electrical_propulsion.editors.propulsor import (
+from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE, propulsor_mass
+from plugins.electrical_propulsion.ui.editors import BatteryEditor, PropulsorEditor
+from plugins.electrical_propulsion.ui.editors.propulsor import (
     PropulsorMotorEditor,
     PropulsorPropellerEditor,
 )
-from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE, propulsor_mass
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument, open_project
 from setuav_studio.units import get_unit_manager
-from tests._common import TEST_PROJECT_PATH, get_qapp
+from tests._common import TEST_PROJECT_PATH, get_qapp, studio_api_with_ui
 
 
 class _CatalogSelection:
@@ -59,14 +59,15 @@ class _RecordingToken:
 
 
 def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
-    """An API with the fixture project and the mass derivers the plugin registers."""
+    """An API with a user interface, the fixture project and the mass derivers the
+    plugin registers."""
     from plugins.electrical_propulsion.plugin import (
         _derive_battery_mass,
         _derive_propulsor_mass,
     )
     from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 
-    api = StudioAPI()
+    api = studio_api_with_ui()
     api.register_component_deriver(PROPULSOR_TYPE, _derive_propulsor_mass)
     api.register_component_deriver(BATTERY_TYPE, _derive_battery_mass)
     doc = open_project(TEST_PROJECT_PATH)
@@ -92,8 +93,8 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(len(propulsion_issues), 0)
         self.assertIn("org.setuav.studio.electrical_propulsion", pm._plugins)
 
-        self.assertIn(PROPULSOR_TYPE, api._component_editors)
-        self.assertIn("org.setuav.core:battery", api._component_editors)
+        self.assertIn(PROPULSOR_TYPE, api.ui._component_editors)
+        self.assertIn("org.setuav.core:battery", api.ui._component_editors)
         _win.close()
         _win.deleteLater()
 
@@ -107,21 +108,21 @@ class TestElectricalPropulsion(unittest.TestCase):
         plugin = ElectricalPropulsionPlugin()
         manager.activate(plugin)
 
-        self.assertIn(PROPULSOR_TYPE, api._component_editors)
+        self.assertIn(PROPULSOR_TYPE, api.ui._component_editors)
         self.assertIn("tools/electrical propulsion", window.action_manager.menus)
         self.assertIn("studio:project-explorer", window._panels)
         self.assertIn("studio:properties", window._panels)
 
         manager.deactivate(plugin.id)
 
-        self.assertNotIn(PROPULSOR_TYPE, api._component_editors)
-        self.assertNotIn(PROPULSOR_TYPE, api._component_icons)
+        self.assertNotIn(PROPULSOR_TYPE, api.ui._component_editors)
+        self.assertIsNone(api.get_component_type(PROPULSOR_TYPE))
         self.assertNotIn("tools/electrical propulsion", window.action_manager.menus)
         self.assertIn("studio:project-explorer", window._panels)
         self.assertIn("studio:properties", window._panels)
 
         manager.activate_plugin(plugin.id)
-        self.assertIn(PROPULSOR_TYPE, api._component_editors)
+        self.assertIn(PROPULSOR_TYPE, api.ui._component_editors)
         window.close()
         window.deleteLater()
 
@@ -221,7 +222,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         )
         _CatalogSelection.selected_propeller = get_propeller_database().get("APC_13x6.5E")
         with patch(
-            "plugins.electrical_propulsion.editors.propulsor.ComponentCatalogDialog",
+            "plugins.electrical_propulsion.ui.editors.propulsor.ComponentCatalogDialog",
             _CatalogSelection,
         ):
             motor_page._open_catalog()
@@ -366,7 +367,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
         from setuav_studio.ui.panels.project_explorer.tree import ProjectExplorer
 
-        api = StudioAPI()
+        api = studio_api_with_ui()
         api._host.set_project(open_project(TEST_PROJECT_PATH))
         plugin = ElectricalPropulsionPlugin()
         plugin.activate(api)
@@ -378,7 +379,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         children = [item.child(index).text(0) for index in range(item.childCount())]
         self.assertEqual(children, ["Motor", "Propeller"])
         motor_item = explorer._item_map["propulsor-cruise:motor"]
-        editor = api.create_component_editor(explorer._element_map[motor_item])
+        editor = api.ui.create_component_editor(explorer._element_map[motor_item])
         self.assertIsInstance(editor, PropulsorMotorEditor)
         assert editor is not None
         editor.deleteLater()
@@ -552,12 +553,12 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(rate_map.capacity_ah, 6.0)
 
     def test_catalog_database_and_dialog(self) -> None:
-        from plugins.electrical_propulsion.catalog_dialog import (
-            ComponentCatalogDialog,
-        )
         from plugins.electrical_propulsion.database import (
             get_motor_database,
             get_propeller_database,
+        )
+        from plugins.electrical_propulsion.ui.catalog_dialog import (
+            ComponentCatalogDialog,
         )
 
         mot_db = get_motor_database()
@@ -592,7 +593,7 @@ class TestElectricalPropulsion(unittest.TestCase):
             ThrottleSweepSolver,
         )
 
-        api, buttons, statuses = self._headless_api()
+        api, buttons, statuses = self._api_with_toolbar()
         plugin = ElectricalPropulsionPlugin()
         plugin.activate(api)
         self.addCleanup(plugin.deactivate, api)
@@ -622,7 +623,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
         from setuav_studio.solver import SolverResult, SolverStatus
 
-        api, buttons, _statuses = self._headless_api()
+        api, buttons, _statuses = self._api_with_toolbar()
         plugin = ElectricalPropulsionPlugin()
         plugin.activate(api)
         self.addCleanup(plugin.deactivate, api)
@@ -635,7 +636,9 @@ class TestElectricalPropulsion(unittest.TestCase):
         assert solver_cls is not None
         completed: list[SolverResult] = []
         api.run_solver(solver_cls(config), on_complete=completed.append)
-        self._drain_events()
+        self.assertTrue(api.tasks.wait_for_done(10))
+        # The user interface receives the result on its own thread.
+        self.app.processEvents()
 
         self.assertEqual(len(completed), 1)
         result = completed[0]
@@ -1034,7 +1037,7 @@ class TestElectricalPropulsion(unittest.TestCase):
             ThrottleSweepSolver,
         )
 
-        api, buttons, _statuses = self._headless_api()
+        api, buttons, _statuses = self._api_with_toolbar()
         plugin = ElectricalPropulsionPlugin()
         plugin.activate(api)
         self.addCleanup(plugin.deactivate, api)
@@ -1073,13 +1076,13 @@ class TestElectricalPropulsion(unittest.TestCase):
             build_powertrain,
             find_powertrain_members,
         )
-        from plugins.electrical_propulsion.scene_controller import (
+        from plugins.electrical_propulsion.ui.scene_controller import (
             PROPULSION_LAYER,
             PropulsionSceneController,
         )
         from plugins.geometry import AirframeDesignPlugin
         from plugins.geometry.engine.anchor import new_pod_station_anchor
-        from setuav_studio.ui.viewport import RingPrimitive
+        from setuav_studio.scene import RingPrimitive
         from setuav_studio.utilities.mass_balance import (
             resolve_component_intrinsic_mass_properties,
         )
@@ -1115,9 +1118,9 @@ class TestElectricalPropulsion(unittest.TestCase):
             def object_ids(self, layer: str | None = None) -> list[str]:
                 return [k for k, o in self.objects.items() if layer is None or o.layer == layer]
 
-        api = StudioAPI()
+        api = studio_api_with_ui()
         viewport = _FakeViewport()
-        api._host.bind_viewport(viewport)  # type: ignore[arg-type]
+        api.ui._host.bind_viewport(viewport)  # type: ignore[arg-type]
         airframe = AirframeDesignPlugin()
         prop_plugin = ElectricalPropulsionPlugin()
         airframe.activate(api)
@@ -1197,8 +1200,8 @@ class TestElectricalPropulsion(unittest.TestCase):
     def test_propulsor_motor_editor_follows_live_component_after_project_list_replacement(
         self,
     ) -> None:
-        from plugins.electrical_propulsion.editors.propulsor import PropulsorMotorEditor
         from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE
+        from plugins.electrical_propulsion.ui.editors.propulsor import PropulsorMotorEditor
 
         api = StudioAPI()
         doc = open_project(TEST_PROJECT_PATH)
@@ -1237,19 +1240,15 @@ class TestElectricalPropulsion(unittest.TestCase):
             editor._property_numeric(editor.motor_table, "motor_mass"), original_mass + 99.0
         )
 
-    def _drain_events(self, iterations: int = 15) -> None:
-        from PySide6.QtCore import QThreadPool
-
-        QThreadPool.globalInstance().waitForDone()
-        for _ in range(iterations):
-            self.app.processEvents()
-
     @staticmethod
-    def _headless_api() -> tuple[StudioAPI, list[ToolbarContribution], list[tuple[str, str, int]]]:
-        api = StudioAPI()
+    def _api_with_toolbar() -> tuple[
+        StudioAPI, list[ToolbarContribution], list[tuple[str, str, int]]
+    ]:
+        """An API whose toolbar items and status messages are collected, without a window."""
+        api = studio_api_with_ui()
         buttons: list[ToolbarContribution] = []
         statuses: list[tuple[str, str, int]] = []
-        api._host.bind_toolbar_handlers(buttons.append)
+        api.ui._host.bind_toolbar_handlers(buttons.append)
         api._host.bind_status_handler(
             lambda message, level, timeout_ms: statuses.append((message, level, timeout_ms))
         )

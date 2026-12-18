@@ -12,7 +12,12 @@ from setuav_studio.model.appearance import DEFAULT_COMPONENT_COLOR
 from setuav_studio.project import open_project
 from setuav_studio.ui.panels.project_explorer import ProjectExplorer
 from setuav_studio.ui.panels.project_explorer.tree_builder import VEHICLE_SELECTION
-from tests._common import TEST_PROJECT_PATH, get_qapp, register_fixture_component_types
+from tests._common import (
+    TEST_PROJECT_PATH,
+    get_qapp,
+    register_fixture_component_types,
+    studio_api_with_ui,
+)
 
 
 def _child_texts(item: QTreeWidgetItem) -> list[str]:
@@ -26,7 +31,7 @@ class ProjectExplorerLayoutTests(unittest.TestCase):
         cls.app = get_qapp()
 
     def setUp(self) -> None:
-        self.api = StudioAPI()
+        self.api = studio_api_with_ui()
         register_fixture_component_types(self.api)
         self.api._host.set_project(open_project(TEST_PROJECT_PATH))
         self.explorer = ProjectExplorer(self.api)
@@ -100,11 +105,11 @@ class ProjectExplorerLayoutTests(unittest.TestCase):
 
     def test_selecting_the_vehicle_shows_its_summary(self) -> None:
         from setuav_studio.ui.editor import VehicleSummaryEditor
-        from setuav_studio.ui.shell.native_registrations import register_native_kind_editors
+        from setuav_studio.ui.shell.native_registrations import register_native_editors
 
-        register_native_kind_editors(self.api)
+        register_native_editors(self.api)
         vehicle = self.explorer._item_map[VEHICLE_SELECTION["id"]]
-        editor = self.api.create_component_editor(self.explorer._element_map[vehicle])
+        editor = self.api.ui.create_component_editor(self.explorer._element_map[vehicle])
         self.assertIsInstance(editor, VehicleSummaryEditor)
         assert isinstance(editor, VehicleSummaryEditor)
         self.addCleanup(editor.deleteLater)
@@ -117,7 +122,7 @@ class ProjectExplorerComponentMenuTests(unittest.TestCase):
         cls.app = get_qapp()
 
     def setUp(self) -> None:
-        self.api = StudioAPI()
+        self.api = studio_api_with_ui()
         register_fixture_component_types(self.api)
         self.api._host.set_project(open_project(TEST_PROJECT_PATH))
         self.explorer = ProjectExplorer(self.api)
@@ -335,7 +340,7 @@ def test_delete_key_removes_selected_component_from_tree_and_viewport(tmp_path: 
     from setuav_studio.ui.viewport import StudioViewport
 
     app = get_qapp()
-    api = StudioAPI()
+    api = studio_api_with_ui()
     project = create_project(tmp_path / "delete_shortcut.suav")
     project.data["components"] = [
         {"id": "wing", "name": "Main Wing", "type": "org.setuav.core:lifting-surface"},

@@ -17,7 +17,9 @@ from setuav_debug.components.loft import (
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import create_project
-from setuav_studio.ui.viewport import LoftPrimitive, StudioViewport
+from setuav_studio.scene import LoftPrimitive
+from setuav_studio.ui.api import StudioUI
+from setuav_studio.ui.viewport import StudioViewport
 
 
 def _item(table: QTableWidget, row: int, column: int) -> QTableWidgetItem:
@@ -41,6 +43,7 @@ class TestDebugLoft(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.project_path = Path(self.temp_dir.name) / "test_debug_loft.suav"
         self.api = StudioAPI()
+        StudioUI(self.api)
         self.api._host.set_project(create_project(self.project_path))
         self.plugin = DebugPlugin()
         self.plugin.activate(self.api)

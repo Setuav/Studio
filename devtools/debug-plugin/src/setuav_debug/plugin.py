@@ -9,12 +9,12 @@ from typing import Any
 
 from setuav_studio.api import (
     ComponentTypeContribution,
-    PanelContribution,
     StudioAPI,
     ToolbarContribution,
     ToolbarMenuItemContribution,
     ToolContribution,
 )
+from setuav_studio.ui.api import PanelContribution
 from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
 from setuav_studio.ui.viewport import StudioViewport
 
@@ -84,7 +84,10 @@ class DebugPlugin:
         self._component_type_ids: list[str] = []
 
     def activate(self, api: StudioAPI) -> None:
-        """Activate the debug plugin."""
+        """Activate the debug plugin, a tool for the user interface only."""
+        if not api.has_ui:
+            logger.info("DebugPlugin needs a user interface; it stays idle without one")
+            return
         register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
         self._api = api
         self._register_panel(api)
@@ -105,11 +108,13 @@ class DebugPlugin:
 
     def deactivate(self, api: StudioAPI) -> None:
         """Deactivate the debug plugin."""
+        if not api.has_ui:
+            return
         unregister_plugin_icons(self.id)
-        api.unregister_toolbar_item(TOOLBAR_ADD_PRIMITIVE_ID)
-        api.unregister_toolbar_item(TOOLBAR_MOCK_ANALYSIS_ID)
+        api.ui.unregister_toolbar_item(TOOLBAR_ADD_PRIMITIVE_ID)
+        api.ui.unregister_toolbar_item(TOOLBAR_MOCK_ANALYSIS_ID)
         for tool in self._tool_contributions:
-            api.unregister_tool(tool)
+            api.ui.unregister_tool(tool)
         self._tool_contributions.clear()
         self._unregister_solvers(api)
         api.remove_project_listener(self._on_project_changed)
@@ -119,8 +124,8 @@ class DebugPlugin:
         self._unregister_component_types(api)
         self._unregister_panel(api)
 
-        if api.viewport is not None:
-            api.viewport.remove_layer(DEBUG_LAYER)
+        if api.ui.viewport is not None:
+            api.ui.viewport.remove_layer(DEBUG_LAYER)
 
         self._api = None
         logger.info("DebugPlugin deactivated")
@@ -174,14 +179,17 @@ class DebugPlugin:
                     name=name,
                     icon=icon,
                     model=model,
-                    editor=lambda component, cls=editor_class: cls(api, component),
                     category="Debug",
                 )
+            )
+            api.ui.register_component_editor(
+                type_id, lambda component, cls=editor_class: cls(api, component)
             )
 
     def _unregister_component_types(self, api: StudioAPI) -> None:
         for type_id in self._component_type_ids:
             api.unregister_component_type(type_id)
+            api.ui.unregister_component_editor(type_id)
 
     # ------------------------------------------------------------------
     # Project & Viewport Synchronization
@@ -204,10 +212,10 @@ class DebugPlugin:
         """Get the StudioViewport instance, showing the panel if necessary."""
         if self._api is None:
             return None
-        vp = self._api.viewport
+        vp = self._api.ui.viewport
         if vp is None:
-            self._api.show_panel("studio:viewer-3d")
-            vp = self._api.viewport
+            self._api.ui.show_panel("studio:viewer-3d")
+            vp = self._api.ui.viewport
         return vp
 
     def _add_component(self, factory_fn: Any, base_id: str, base_name: str) -> None:
@@ -291,10 +299,10 @@ class DebugPlugin:
             group="debug",
             order=10,
         )
-        api.register_toolbar_item(contribution)
+        api.ui.register_toolbar_item(contribution)
 
         # Mock Analysis Toolbar & Menu Tools
-        api.register_toolbar_item(
+        api.ui.register_toolbar_item(
             ToolbarContribution(
                 id=TOOLBAR_MOCK_ANALYSIS_ID,
                 title="Add Mock Analysis",
@@ -307,11 +315,11 @@ class DebugPlugin:
 
         tool_panel = ToolContribution(
             title="Open Debug Panel",
-            callback=lambda: api.show_panel(PANEL_ID_DEBUG),
+            callback=lambda: api.ui.show_panel(PANEL_ID_DEBUG),
             group="Debug",
             icon="debug_panel",
         )
-        api.register_tool(tool_panel)
+        api.ui.register_tool(tool_panel)
         self._tool_contributions.append(tool_panel)
 
     # ------------------------------------------------------------------
@@ -324,7 +332,7 @@ class DebugPlugin:
 
         from .panel import DebugPanel
 
-        api.register_panel(
+        api.ui.register_panel(
             PanelContribution(
                 id=PANEL_ID_DEBUG,
                 title="Debug",
@@ -337,7 +345,7 @@ class DebugPlugin:
 
     def _unregister_panel(self, api: StudioAPI) -> None:
         """Unregister the debug dock panel."""
-        api.unregister_panel(PANEL_ID_DEBUG)
+        api.ui.unregister_panel(PANEL_ID_DEBUG)
 
     # ------------------------------------------------------------------
     # Solvers Registration & Execution

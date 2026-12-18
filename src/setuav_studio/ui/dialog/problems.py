@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
@@ -17,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.api.problem import Problem
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.window_frame import (
     apply_window_frame,
@@ -26,17 +26,6 @@ from setuav_studio.ui.widget.window_frame import (
 
 if TYPE_CHECKING:
     from setuav_studio.api.api import StudioAPI
-
-
-@dataclass(frozen=True)
-class Problem:
-    """Represents a single problem, constraint violation, or system/plugin warning."""
-
-    id: str
-    title: str
-    message: str
-    severity: str = "warning"  # "error" | "warning" | "info"
-    source: str = "System"  # "Constraint" | "Plugin" | "System" | "Geometry" etc.
 
 
 class ProblemsDialog(QDialog):
@@ -108,4 +97,4 @@ class ProblemsDialog(QDialog):
         self.problem_table.resizeRowsToContents()
 
 
-__all__ = ["Problem", "ProblemsDialog"]
+__all__ = ["ProblemsDialog"]

@@ -78,7 +78,7 @@ def delete_component_with_confirmation(
     api.set_selection(None)
     if tree is not None:
         tree.hide_components(component_ids)
-    viewport = api.viewport
+    viewport = api.ui.viewport
     if viewport is not None:
         viewport.remove_components(component_ids)
     api.show_status(f'Deleted "{element_name}"', "success", 3000)

@@ -10,7 +10,6 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox
 
-from plugins.geometry.editors.boom import BoomEditor
 from plugins.geometry.engine import (
     BOOM_DEFAULTS,
     boom_parameters,
@@ -25,6 +24,7 @@ from plugins.geometry.engine import (
 )
 from plugins.geometry.models import BoomModel
 from plugins.geometry.plugin import AirframeDesignPlugin
+from plugins.geometry.ui.editors.boom import BoomEditor
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.expression import get_expression
 from setuav_studio.project import ProjectDocument
@@ -507,10 +507,8 @@ class BoomTests(unittest.TestCase):
 
     def test_attach_to_allowlist_for_all_component_types(self) -> None:
         from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
-        from setuav_studio.ui.shell.native_registrations import register_native_component_types
 
         api = StudioAPI()
-        register_native_component_types(api)
         airframe = AirframeDesignPlugin()
         prop = ElectricalPropulsionPlugin()
         airframe.activate(api)
@@ -636,12 +634,12 @@ class BoomTests(unittest.TestCase):
             plugin.deactivate(api)
 
     def test_pod_station_between_pods_chord_align_and_planform_span(self) -> None:
-        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
         from plugins.geometry.engine.anchor import (
             new_between_pods_anchor,
             new_boom_station_anchor,
             new_pod_station_anchor,
         )
+        from plugins.geometry.ui.editors.lifting_surface import LiftingSurfaceEditor
 
         api = StudioAPI()
         plugin = AirframeDesignPlugin()

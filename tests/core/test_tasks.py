@@ -17,6 +17,7 @@ from setuav_studio.task.manager import (
     TaskStatus,
 )
 from setuav_studio.ui.dialog.task_manager import TaskManagerDialog
+from setuav_studio.ui.dispatch import UiThreadDispatcher
 from tests._common import get_qapp
 
 
@@ -46,6 +47,7 @@ class TestTaskManager(unittest.TestCase):
     def setUp(self) -> None:
         self.api = StudioAPI()
         self.tm = self.api.tasks
+        self.tm.set_dispatcher(UiThreadDispatcher())
 
     def tearDown(self) -> None:
         self.tm.cancel_all()
@@ -265,7 +267,7 @@ class TestTaskManager(unittest.TestCase):
         )
         # Wait until worker finishes and queues finished signal, without pumping Qt events.
         self.assertTrue(done.wait(5.0))
-        self.assertTrue(self.tm.thread_pool.waitForDone(5000))
+        self.assertTrue(self.tm.wait_for_done(5))
         # Cancel on UI thread before queued finished slot executes.
         self.assertTrue(handle.cancel())
         _wait_for_task(handle)
@@ -289,3 +291,18 @@ class TestTaskManager(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_without_a_dispatcher_a_task_has_ended_when_wait_for_done_returns() -> None:
+    from setuav_studio.task import TaskManager
+
+    tm = TaskManager()
+    finished: list[int] = []
+    started: list[str] = []
+    tm.task_started.connect(lambda task_id, _name: started.append(task_id))
+    handle = tm.submit("Headless", lambda _token: 7, on_finished=finished.append)
+
+    assert tm.wait_for_done(5)
+    assert started == [handle.id]
+    assert handle.status == TaskStatus.SUCCESS
+    assert finished == [7]

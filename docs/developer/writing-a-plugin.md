@@ -175,10 +175,10 @@ reason in the status bar.
 
 ## The plugin
 
-The plugin registers the solver and a toolbar item in the **analysis** group.
-The toolbar item adds a configuration of the solver to the project, which
-appears under **Analyses** with the default parameters. Everything registered
-in `activate` is removed in `deactivate`.
+The plugin registers the solver and, when Studio has a user interface, a
+toolbar item in the **analysis** group. The toolbar item adds a configuration
+of the solver to the project, which appears under **Analyses** with the default
+parameters. Everything registered in `activate` is removed in `deactivate`.
 
 ```python title="hover_power/plugin.py"
 """Hover Power: an example Setuav Studio plugin that adds an analysis."""
@@ -199,20 +199,22 @@ class HoverPowerPlugin:
 
     def activate(self, api: StudioAPI) -> None:
         api.register_solver(SOLVER_ID, HoverPowerSolver, icon="chart--line")
-        api.register_toolbar_item(
-            ToolbarContribution(
-                id=TOOLBAR_ID,
-                title="Add Hover Power Analysis",
-                icon="chart--line",
-                callback=lambda: self._add_analysis(api),
-                enabled_when=lambda: analysis_available(api, HoverPowerSolver),
-                group="analysis",
-                order=280,
+        if api.has_ui:
+            api.ui.register_toolbar_item(
+                ToolbarContribution(
+                    id=TOOLBAR_ID,
+                    title="Add Hover Power Analysis",
+                    icon="chart--line",
+                    callback=lambda: self._add_analysis(api),
+                    enabled_when=lambda: analysis_available(api, HoverPowerSolver),
+                    group="analysis",
+                    order=280,
+                )
             )
-        )
 
     def deactivate(self, api: StudioAPI) -> None:
-        api.unregister_toolbar_item(TOOLBAR_ID)
+        if api.has_ui:
+            api.ui.unregister_toolbar_item(TOOLBAR_ID)
         api.unregister_solver(SOLVER_ID)
 
     @staticmethod
@@ -248,12 +250,13 @@ plugin and can disable it.
 
 ## Next steps
 
-- Add a panel with `register_panel` and a `PanelContribution`, or a command in
-  the Tools menu with `register_tool`.
+- Add a panel with `api.ui.register_panel` and a `PanelContribution`, or a
+  command in the Tools menu with `api.ui.register_tool`; see
+  [StudioUI](api.md#studioui).
 - Ship your own icons with `register_plugin_icons`; see
   [Icons](api.md#icons).
-- Add a component type with `register_component_type`, its editor and its
-  scene objects; the 3D Viewer colors them with the component's color, see
+- Add a component type with `register_component_type`, its editor with
+  `api.ui.register_component_editor` and its scene objects; the 3D Viewer colors them with the component's color, see
   [Component colors](api.md#component-colors).
 - Test that the plugin can be activated, deactivated and activated again; see
   [Testing a plugin](index.md#testing-a-plugin).

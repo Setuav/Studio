@@ -6,8 +6,6 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from plugins.geometry.editors.fuselage import FuselageEditor
-from plugins.geometry.editors.pod import PodEditor
 from plugins.geometry.engine import (
     build_boom_geometry,
     build_pod_geometry,
@@ -23,6 +21,8 @@ from plugins.geometry.engine import (
 )
 from plugins.geometry.models import PodModel
 from plugins.geometry.plugin import AirframeDesignPlugin
+from plugins.geometry.ui.editors.fuselage import FuselageEditor
+from plugins.geometry.ui.editors.pod import PodEditor
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.expression import get_expression
 from setuav_studio.project import ProjectDocument

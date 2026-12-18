@@ -7,7 +7,7 @@ from importlib import import_module, metadata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from PySide6.QtCore import QSettings
+from setuav_studio.settings import load_settings, save_settings
 
 from .installer import get_user_plugins_dir, install_plugin_archive
 from .plugin import StudioPlugin
@@ -396,7 +396,7 @@ class PluginManager:
 
     @staticmethod
     def _load_disabled_plugins() -> set[str]:
-        stored = QSettings().value(_DISABLED_PLUGINS_KEY, [])
+        stored = load_settings().get(_DISABLED_PLUGINS_KEY, [])
         if isinstance(stored, str):
             return {stored}
         if isinstance(stored, (list, tuple, set)):
@@ -404,11 +404,11 @@ class PluginManager:
         return set()
 
     def _save_disabled_plugins(self) -> None:
-        QSettings().setValue(_DISABLED_PLUGINS_KEY, sorted(self._disabled_plugins))
+        save_settings({_DISABLED_PLUGINS_KEY: sorted(self._disabled_plugins)})
 
     @staticmethod
     def _load_custom_folders() -> list[Path]:
-        stored = QSettings().value(_CUSTOM_FOLDERS_KEY, [])
+        stored = load_settings().get(_CUSTOM_FOLDERS_KEY, [])
         if isinstance(stored, str):
             stored = [stored]
         folders: list[Path] = []
@@ -421,7 +421,7 @@ class PluginManager:
         return folders
 
     def _save_custom_folders(self) -> None:
-        QSettings().setValue(_CUSTOM_FOLDERS_KEY, [str(p) for p in self._custom_folders])
+        save_settings({_CUSTOM_FOLDERS_KEY: [str(p) for p in self._custom_folders]})
 
     def _collect_custom_directory_candidates(
         self,

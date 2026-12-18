@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
+from typing import Any, cast
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QTableWidget
@@ -15,9 +16,10 @@ from setuav_studio.api import (
 )
 from setuav_studio.model.expression import get_expression
 from setuav_studio.project import ProjectDocument
+from setuav_studio.ui.api import StudioUI
 from setuav_studio.ui.editor import BaseComponentEditor
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
-from tests._common import get_qapp
+from tests._common import get_qapp, studio_api_with_ui
 
 
 def _cell(table: QTableWidget, key: str) -> ExpressionPropertyCell:
@@ -144,7 +146,7 @@ class TestComponentEditor(unittest.TestCase):
         from setuav_studio.ui.editor import BaseComponentEditor
         from setuav_studio.ui.panels.properties import PropertiesPanel
 
-        api = StudioAPI()
+        api = studio_api_with_ui()
         doc = ProjectDocument(
             path=Path("/tmp/test.json"),
             kind="json",
@@ -160,7 +162,7 @@ class TestComponentEditor(unittest.TestCase):
             },
         )
         api._host.set_project(doc)
-        api.register_component_editor("test:comp", lambda c: BaseComponentEditor(api, c))
+        api.ui.register_component_editor("test:comp", lambda c: BaseComponentEditor(api, c))
 
         panel = PropertiesPanel(api)
         self.addCleanup(panel.deleteLater)
@@ -197,14 +199,14 @@ class TestComponentEditor(unittest.TestCase):
         from setuav_studio.ui.panels.properties import PropertiesPanel
         from setuav_studio.ui.style.theme import apply_theme
 
-        api = StudioAPI()
+        api = studio_api_with_ui()
         doc = ProjectDocument(
             path=Path("/tmp/test.json"),
             kind="json",
             data={"components": [{"id": "c1", "type": "test:comp", "name": "C", "parameters": {}}]},
         )
         api._host.set_project(doc)
-        api.register_component_editor("test:comp", lambda c: BaseComponentEditor(api, c))
+        api.ui.register_component_editor("test:comp", lambda c: BaseComponentEditor(api, c))
         panel = PropertiesPanel(api)
         self.addCleanup(panel.deleteLater)
         comp = doc.get_component("c1")
@@ -239,7 +241,7 @@ class TestComponentEditor(unittest.TestCase):
 
         from setuav_studio.ui.panels.properties import PropertiesPanel
 
-        panel = PropertiesPanel(StudioAPI())
+        panel = PropertiesPanel(studio_api_with_ui())
         self.addCleanup(panel.deleteLater)
         self.addCleanup(panel.close)
         panel.show()
@@ -324,7 +326,7 @@ class TestComponentEditor(unittest.TestCase):
         self.assertEqual(comp["parameters"]["length"], 200.0)
         self.assertIsNone(get_expression(comp, "mass"))
         self.assertIsNone(get_expression(comp["parameters"], "length"))
-        self.assertFalse(api._host.undo_stack.canUndo())
+        self.assertFalse(api._host.undo_stack.can_undo)
 
         # Valid expressions store value + formula together and undo atomically.
         editor._on_mass_changed("=base_mass * 3")
@@ -416,7 +418,7 @@ class TestComponentEditor(unittest.TestCase):
 
         self.assertEqual(comp["parameters"]["voltage"], 11.100000000000001)
         self.assertEqual(comp["parameters"]["series"], "3S1P")
-        self.assertFalse(api._host.undo_stack.canUndo())
+        self.assertFalse(api._host.undo_stack.can_undo)
 
     def test_altitude_is_stored_in_meters_and_shown_in_the_altitude_unit(self) -> None:
         from setuav_studio.units import get_unit_manager
@@ -843,7 +845,7 @@ class TestComponentEditor(unittest.TestCase):
 
         api = StudioAPI()
         viewport = _ViewportStub()
-        api._host.bind_viewport(viewport)
+        StudioUI(api)._host.bind_viewport(cast(Any, viewport))
         doc = ProjectDocument(
             path=Path("/tmp/test-envelope-clear.json"),
             kind="json",
@@ -855,7 +857,7 @@ class TestComponentEditor(unittest.TestCase):
             },
         )
         api._host.set_project(doc)
-        api.register_component_editor("test:comp", lambda c: BaseComponentEditor(api, c))
+        api.ui.register_component_editor("test:comp", lambda c: BaseComponentEditor(api, c))
         panel = PropertiesPanel(api)
         self.addCleanup(panel.deleteLater)
 

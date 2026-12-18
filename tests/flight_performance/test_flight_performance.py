@@ -35,7 +35,7 @@ from plugins.flight_performance.solver import (
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.project import ProjectDocument, open_project
 from setuav_studio.solver import SolverConfig
-from tests._common import TEST_PROJECT_PATH
+from tests._common import TEST_PROJECT_PATH, studio_api_with_ui
 
 PROPULSION_TYPES = {"org.setuav.core:battery", "org.setuav.core:propulsor"}
 
@@ -339,9 +339,9 @@ class FlightPerformancePluginTests(unittest.TestCase):
         self.assertIsNone(api.get_solver_class(SOLVER_ID_FLIGHT_PERFORMANCE))
 
     def test_analysis_needs_a_lifting_surface(self) -> None:
-        api = StudioAPI()
+        api = studio_api_with_ui()
         buttons: list[ToolbarContribution] = []
-        api._host.bind_toolbar_handlers(buttons.append)
+        api.ui._host.bind_toolbar_handlers(buttons.append)
         plugin = FlightPerformancePlugin()
         plugin.activate(api)
         self.addCleanup(plugin.deactivate, api)

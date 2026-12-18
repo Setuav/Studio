@@ -5,6 +5,21 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
+from setuav_studio.scene.primitives import (
+    BoxPrimitive,
+    CylinderPrimitive,
+    LineSegmentsPrimitive,
+    LoftPrimitive,
+    PlanePrimitive,
+    Point3D,
+    RingPrimitive,
+    TrianglesPrimitive,
+    VisualPrimitive,
+    ortho_basis,
+)
+from setuav_studio.scene.tessellation import tessellated_loops
+from setuav_studio.scene.types import LoftGeometry, Section
+
 from .constants import (
     FACE_COLORED,
     FACE_TRANSPARENT,
@@ -23,23 +38,10 @@ from .loft_mesh import (
     _append_loft_wire,
     _append_ring,
     _cap_loop,
-    tessellated_loops,
     theme_annotation_color,
     theme_wire_grey,
 )
-from .primitives import (
-    BoxPrimitive,
-    CylinderPrimitive,
-    LineSegmentsPrimitive,
-    LoftPrimitive,
-    PlanePrimitive,
-    Point3D,
-    RingPrimitive,
-    TrianglesPrimitive,
-    VisualPrimitive,
-)
-from .raycast import _box_corners, _ortho_basis
-from .types import LoftGeometry, Section
+from .raycast import _box_corners
 
 
 def _append_triangles_solid(
@@ -117,7 +119,7 @@ def build_primitive_solid_vertices(
             axis_len = math.sqrt(sum(a * a for a in axis))
             if axis_len < 1e-6:
                 continue
-            u, v = _ortho_basis(axis)
+            u, v = ortho_basis(axis)
             r = prim.radius
             segs = prim.segments
 
@@ -140,7 +142,7 @@ def build_primitive_solid_vertices(
 
         elif isinstance(prim, PlanePrimitive):
             cx, cy, cz = prim.center
-            u, v = _ortho_basis(prim.normal)
+            u, v = ortho_basis(prim.normal)
             hw, hh = prim.width * 0.5, prim.height * 0.5
             p0 = (
                 cx - hw * u[0] - hh * v[0],
@@ -220,7 +222,7 @@ def build_primitive_wire_vertices(  # noqa: C901
             axis_len = math.sqrt(sum(a * a for a in axis))
             if axis_len < 1e-6:
                 continue
-            u, v = _ortho_basis(axis)
+            u, v = ortho_basis(axis)
             r = prim.radius
             segs = prim.segments
 
@@ -250,7 +252,7 @@ def build_primitive_wire_vertices(  # noqa: C901
             if not prim.wireframe:
                 continue
             cx, cy, cz = prim.center
-            u, v = _ortho_basis(prim.normal)
+            u, v = ortho_basis(prim.normal)
             hw, hh = prim.width * 0.5, prim.height * 0.5
             p0 = (
                 cx - hw * u[0] - hh * v[0],
@@ -334,7 +336,7 @@ def build_primitive_annotation_vertices(
 
         if isinstance(prim, RingPrimitive):
             cx, cy, cz = prim.center
-            u, v = _ortho_basis(prim.normal)
+            u, v = ortho_basis(prim.normal)
             r = prim.radius
             segs = prim.segments
             ring: list[Point3D] = []
@@ -391,7 +393,7 @@ def build_primitive_highlight_vertices(  # noqa: C901
             axis_len = math.sqrt(sum(a * a for a in axis))
             if axis_len < 1e-6:
                 continue
-            u, v = _ortho_basis(axis)
+            u, v = ortho_basis(axis)
             r = prim.radius
             segs = prim.segments
 
@@ -415,7 +417,7 @@ def build_primitive_highlight_vertices(  # noqa: C901
 
         elif isinstance(prim, PlanePrimitive):
             cx, cy, cz = prim.center
-            u, v = _ortho_basis(prim.normal)
+            u, v = ortho_basis(prim.normal)
             hw, hh = prim.width * 0.5, prim.height * 0.5
             p0 = (
                 cx - hw * u[0] - hh * v[0],
@@ -441,7 +443,7 @@ def build_primitive_highlight_vertices(  # noqa: C901
 
         elif isinstance(prim, RingPrimitive):
             cx, cy, cz = prim.center
-            u, v = _ortho_basis(prim.normal)
+            u, v = ortho_basis(prim.normal)
             r = prim.radius
             segs = prim.segments
             ring: list[Point3D] = []

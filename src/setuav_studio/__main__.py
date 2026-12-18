@@ -1,13 +1,12 @@
 import argparse
 import logging
 import sys
-from pathlib import Path
 
 
 def _configure_logging(verbose: bool = False) -> None:
-    from PySide6.QtCore import QStandardPaths
+    from setuav_studio.settings import app_data_dir
 
-    log_dir = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation))
+    log_dir = app_data_dir()
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = log_dir / "setuav-studio.log"
 
@@ -111,7 +110,9 @@ def main() -> int:
 
     from setuav_studio.api import StudioAPI
     from setuav_studio.plugin import PluginManager
+    from setuav_studio.settings import APPLICATION, ORGANIZATION
     from setuav_studio.ui.dialog.log import install_log_buffer
+    from setuav_studio.ui.settings.migration import migrate_core_settings
     from setuav_studio.ui.settings.settings_pages import StudioSettings
     from setuav_studio.ui.shell import MainWindow
     from setuav_studio.ui.style import carbon
@@ -122,11 +123,12 @@ def main() -> int:
     install_log_buffer(logging.DEBUG if arguments.verbose else logging.INFO)
     _configure_opengl()
     app = QApplication([sys.argv[0]])
-    app.setOrganizationName("Setware")
-    app.setApplicationName("Setuav Studio")
+    app.setOrganizationName(ORGANIZATION)
+    app.setApplicationName(APPLICATION)
     _configure_logging(arguments.verbose)
     logging.getLogger(__name__).info("Setuav Studio starting")
     app.setWindowIcon(application_icon())
+    migrate_core_settings()
     app.setQuitOnLastWindowClosed(True)
     settings = StudioSettings.load()
     carbon.set_font_size(settings.font_size)

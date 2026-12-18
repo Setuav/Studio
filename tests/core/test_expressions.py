@@ -27,6 +27,7 @@ from setuav_studio.project.document import (
     save_project,
 )
 from setuav_studio.project.evaluator import recompute_project_expressions
+from tests._common import studio_api_with_ui
 
 # ==============================================================================
 # 1. ExpressionEvaluator Tests
@@ -854,10 +855,9 @@ def test_parameter_and_constraint_editors_follow_undo(tmp_path: Path) -> None:
 
 
 def test_parameter_rename_updates_selection_and_follows_undo_redo(tmp_path: Path) -> None:
-    from setuav_studio.api import StudioAPI
     from setuav_studio.ui.editor.parameter import ParameterPropertyEditor
     from setuav_studio.ui.panels.properties import PropertiesPanel
-    from setuav_studio.ui.shell.native_registrations import register_native_kind_editors
+    from setuav_studio.ui.shell.native_registrations import register_native_editors
     from tests._common import get_qapp
 
     get_qapp()
@@ -866,8 +866,8 @@ def test_parameter_rename_updates_selection_and_follows_undo_redo(tmp_path: Path
         "json",
         {"parameters": {"k": 10.0}, "components": []},
     )
-    api = StudioAPI()
-    register_native_kind_editors(api)
+    api = studio_api_with_ui()
+    register_native_editors(api)
     api._host.set_project(proj)
 
     panel = PropertiesPanel(api)

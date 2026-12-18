@@ -7,12 +7,8 @@ from PySide6.QtCore import QSettings, Signal
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QWidget
 
-from setuav_studio.api import StudioAPI
-from setuav_studio.ui.viewport import (
-    SceneObject,
-    StudioViewport,
-)
-from setuav_studio.ui.viewport.primitives import (
+from setuav_studio.scene import SceneObject
+from setuav_studio.scene.primitives import (
     BoxPrimitive,
     CylinderPrimitive,
     LineSegmentsPrimitive,
@@ -21,6 +17,8 @@ from setuav_studio.ui.viewport.primitives import (
     RingPrimitive,
     TrianglesPrimitive,
 )
+from setuav_studio.ui.viewport import StudioViewport
+from tests._common import studio_api_with_ui
 
 
 class MockRenderer(QWidget):
@@ -393,9 +391,9 @@ class TestStudioViewport(unittest.TestCase):
         self.assertIsNone(self.mock_renderer.selected_section)
 
     def test_build_section_ring_vertices_cyan_only(self) -> None:
+        from setuav_studio.scene.primitives import LoftPrimitive
+        from setuav_studio.scene.scene_object import SceneObject
         from setuav_studio.ui.viewport.mesh import build_section_ring_vertices
-        from setuav_studio.ui.viewport.primitives import LoftPrimitive
-        from setuav_studio.ui.viewport.scene_object import SceneObject
 
         # Wing with 3 station loops
         loop0 = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 0.1), (0.0, 0.0, 0.1))
@@ -446,7 +444,7 @@ class TestStudioViewport(unittest.TestCase):
 
         from setuav_studio.project import create_project
 
-        api = StudioAPI()
+        api = studio_api_with_ui()
         with tempfile.TemporaryDirectory() as tmpdir:
             proj_path = Path(tmpdir) / "test.suav"
             project = create_project(proj_path)
@@ -457,7 +455,7 @@ class TestStudioViewport(unittest.TestCase):
             api._host.set_project(project)
 
             viewport = StudioViewport(api=api)
-            self.assertIs(api.viewport, viewport)
+            self.assertIs(api.ui.viewport, viewport)
 
             # API selection (e.g. Tree clicked) -> Viewport selects
             api.set_selection({"id": "wing_1", "name": "Main Wing"})
@@ -478,7 +476,7 @@ class TestStudioViewport(unittest.TestCase):
 
         from setuav_studio.project import create_project
 
-        api = StudioAPI()
+        api = studio_api_with_ui()
         with tempfile.TemporaryDirectory() as tmpdir:
             project = create_project(Path(tmpdir) / "test.suav")
             project.data["components"] = [
@@ -791,10 +789,10 @@ class TestStudioViewport(unittest.TestCase):
         self.assertNotIn("aerodynamics", action_map)
 
     def test_studio_api_viewport_property(self) -> None:
-        api = StudioAPI()
-        self.assertIsNone(api.viewport)
-        api._host.bind_viewport(self.viewport)
-        self.assertIs(api.viewport, self.viewport)
+        api = studio_api_with_ui()
+        self.assertIsNone(api.ui.viewport)
+        api.ui._host.bind_viewport(self.viewport)
+        self.assertIs(api.ui.viewport, self.viewport)
 
     def test_viewport_settings_persistence(self) -> None:
         from PySide6.QtCore import QSettings
@@ -1229,11 +1227,10 @@ class TestStudioViewport(unittest.TestCase):
 
         from PySide6.QtCore import QCoreApplication, QEvent
 
-        from setuav_studio.api import StudioAPI
         from setuav_studio.project import ProjectDocument
 
         app = QApplication.instance() or QApplication([])
-        api = StudioAPI()
+        api = studio_api_with_ui()
         vp = StudioViewport(api=api)
         self.assertGreater(len(api._project_listeners), 0)
         self.assertGreater(len(api._project_content_listeners), 0)
@@ -1248,8 +1245,8 @@ class TestStudioViewport(unittest.TestCase):
         api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
 
     def test_component_cg_marker_follows_mirror_frame_and_propulsor_symmetry(self) -> None:
-        from setuav_studio.ui.viewport.cg_marker import build_component_cg_primitives
-        from setuav_studio.ui.viewport.primitives import BoxPrimitive, LineSegmentsPrimitive
+        from setuav_studio.scene.cg_marker import build_component_cg_primitives
+        from setuav_studio.scene.primitives import BoxPrimitive, LineSegmentsPrimitive
 
         components = [
             {

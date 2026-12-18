@@ -10,7 +10,7 @@ from plugins.geometry.plugin import AirframeDesignPlugin
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import open_project
 from setuav_studio.utilities.transform import get_local_transform
-from tests._common import TEST_PROJECT_PATH, get_qapp
+from tests._common import TEST_PROJECT_PATH, get_qapp, studio_api_with_ui
 
 
 class AirframeFormulaScopeTests(unittest.TestCase):
@@ -106,7 +106,7 @@ class EditorFormulaTests(unittest.TestCase):
         cls.app = get_qapp()
 
     def setUp(self) -> None:
-        self.api = StudioAPI()
+        self.api = studio_api_with_ui()
         plugin = AirframeDesignPlugin()
         plugin.activate(self.api)
         self.addCleanup(plugin.deactivate, self.api)
@@ -124,7 +124,7 @@ class EditorFormulaTests(unittest.TestCase):
         self.api.edit_project("Set k", lambda: parameters["k"].update(value=value))
 
     def test_airfoil_shaping_keeps_its_formula(self) -> None:
-        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
+        from plugins.geometry.ui.editors.lifting_surface import LiftingSurfaceEditor
 
         wing = self._component("main-wing")
         editor = LiftingSurfaceEditor(self.api, wing)
@@ -136,8 +136,8 @@ class EditorFormulaTests(unittest.TestCase):
         )
 
     def test_polygon_width_keeps_its_formula_and_its_vertices_follow(self) -> None:
-        from plugins.geometry.editors.fuselage.editor import FuselageEditor
         from plugins.geometry.engine.polygon_profile import new_polygon_profile
+        from plugins.geometry.ui.editors.fuselage.editor import FuselageEditor
 
         fuselage = self._component("fuselage")
         section = fuselage["parameters"]["geometry"]["segments"][0]["sections"][0]

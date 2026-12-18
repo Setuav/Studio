@@ -24,7 +24,7 @@ def _values() -> dict[str, float]:
 
 class PlanformTableTests(unittest.TestCase):
     def setUp(self) -> None:
-        from plugins.geometry.editors.lifting_surface.planform_driver_table import (
+        from plugins.geometry.ui.editors.lifting_surface.planform_driver_table import (
             DriverPlanformTable,
         )
 
@@ -77,14 +77,14 @@ class PlanformTableTests(unittest.TestCase):
         self.assertTrue(area.flags() & Qt.ItemFlag.ItemIsUserCheckable)
 
     def test_dependent_groups_block_algebraically_redundant_third_driver(self) -> None:
-        from plugins.geometry.editors.lifting_surface.planform_driver_table import (
-            DriverPlanformTable,
-        )
         from plugins.geometry.engine.lifting_surface_layout import (
             SECTION_DEPENDENT_GROUPS,
             SECTION_PARAM_KEYS,
             SECTION_PARAM_LABELS,
             SECTION_PARAM_UNITS,
+        )
+        from plugins.geometry.ui.editors.lifting_surface.planform_driver_table import (
+            DriverPlanformTable,
         )
 
         table = DriverPlanformTable(

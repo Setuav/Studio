@@ -151,7 +151,7 @@ class AirframeCreationController:
         component = self._find_component(fuselage_id)
         if component is None or component.get("type") != _FUSELAGE_TYPE:
             return
-        from .editors.fuselage.scale_dialog import open_scale_fuselage_dialog
+        from .ui.editors.fuselage.scale_dialog import open_scale_fuselage_dialog
 
         open_scale_fuselage_dialog(self._api, component)
 

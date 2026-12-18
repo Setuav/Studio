@@ -16,7 +16,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.api import PanelContribution, StudioEvents
+from setuav_studio.api import StudioEvents
+from setuav_studio.ui.api import PanelContribution, StudioUI
 from setuav_studio.ui.panels.results import ResultViews
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.carbon import TextRole, text_font
@@ -53,6 +54,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._api = api
         self._host = api._host
+        self._ui_host = StudioUI(api)._host
         self._panels: dict[str, tuple[PanelContribution, QDockWidget]] = {}
         # Panels shown as tabs of the view area, such as the 3D Viewer.
         self._view_panels: dict[str, tuple[PanelContribution, QWidget]] = {}
@@ -106,15 +108,15 @@ class MainWindow(QMainWindow):
         )
 
         # Host bridge bindings
-        self._host.bind_panel_handlers(
+        self._ui_host.bind_panel_handlers(
             self._register_panel, self._unregister_panel, self._show_panel_by_id
         )
-        self._host.bind_toolbar_handlers(
+        self._ui_host.bind_toolbar_handlers(
             self.toolbar_manager.register_toolbar_item,
             self.toolbar_manager.unregister_toolbar_item,
             self.toolbar_manager.update_toolbar_states,
         )
-        self._host.bind_action_handlers(
+        self._ui_host.bind_action_handlers(
             self.action_manager.register_action, self.action_manager.unregister_action
         )
 

@@ -245,7 +245,7 @@ class FuselageGeometryTests(unittest.TestCase):
 
     def test_fuselage_editor_population(self) -> None:
         """Verify FuselageEditor loads general info, segments, sections, and transforms."""
-        from plugins.geometry.editors.fuselage import FuselageEditor
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
         from setuav_studio.api import StudioAPI
 
         api = StudioAPI()
@@ -294,7 +294,7 @@ class FuselageGeometryTests(unittest.TestCase):
 
     def test_fuselage_editor_segment_actions(self) -> None:
         """Verify add/duplicate/move/delete segment mutations."""
-        from plugins.geometry.editors.fuselage import FuselageEditor
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
         from setuav_studio.api import StudioAPI
 
         api = StudioAPI()
@@ -330,7 +330,7 @@ class FuselageGeometryTests(unittest.TestCase):
 
     def test_fuselage_editor_section_actions(self) -> None:
         """Verify add/duplicate/move/delete section mutations and x interpolation."""
-        from plugins.geometry.editors.fuselage import FuselageEditor
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
         from setuav_studio.api import StudioAPI
 
         api = StudioAPI()
@@ -371,7 +371,7 @@ class FuselageGeometryTests(unittest.TestCase):
 
     def test_fuselage_editor_profile_transform_and_vertices(self) -> None:
         """Verify profile type change, numeric property, transform, and polygon vertex edits."""
-        from plugins.geometry.editors.fuselage import FuselageEditor
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
         from setuav_studio.api import StudioAPI
 
         api = StudioAPI()
@@ -444,7 +444,7 @@ class FuselageGeometryTests(unittest.TestCase):
 
     def test_fuselage_editor_general_and_segment_edits(self) -> None:
         """Verify general name/mass edits and segment tag/loft choice edits."""
-        from plugins.geometry.editors.fuselage import FuselageEditor
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
         from setuav_studio.api import StudioAPI
 
         api = StudioAPI()
@@ -467,7 +467,7 @@ class FuselageGeometryTests(unittest.TestCase):
 
     def test_fuselage_editor_property_expression_changes(self) -> None:
         """Verify editing section properties via expressions or numbers applies correctly."""
-        from plugins.geometry.editors.fuselage import FuselageEditor
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
         from setuav_studio.api import StudioAPI
 
         api = StudioAPI()
@@ -541,7 +541,7 @@ class FuselageGeometryTests(unittest.TestCase):
         )
 
     def test_fuselage_editor_refreshes_on_undo(self) -> None:
-        from plugins.geometry.editors.fuselage import FuselageEditor
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
         from setuav_studio.api import StudioAPI
 
         api = StudioAPI()
@@ -650,7 +650,7 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(polygon["vertices"][0]["radius"], 3.0)
 
     def test_scale_fuselage_dialog_syncs_scale_and_target_dimensions(self) -> None:
-        from plugins.geometry.editors.fuselage.scale_dialog import ScaleFuselageDialog
+        from plugins.geometry.ui.editors.fuselage.scale_dialog import ScaleFuselageDialog
 
         comp = _build_fuselage_component()
         dlg = ScaleFuselageDialog(comp)
@@ -674,8 +674,8 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(sr2, 0.5, places=3)
 
     def test_rolling_end_fillets_geometry_clamp_and_editor(self) -> None:
-        from plugins.geometry.editors.fuselage import FuselageEditor
         from plugins.geometry.engine import build_fuselage_geometry
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
         from setuav_studio.api import StudioAPI
         from setuav_studio.model.expression import get_expression
 
@@ -798,7 +798,7 @@ class FuselageGeometryTests(unittest.TestCase):
         )
 
         # 4. Unequally-spaced smooth body: adding a front fillet does NOT alter body spline shape!
-        from setuav_studio.ui.viewport.loft_mesh import tessellated_loops
+        from setuav_studio.scene.tessellation import tessellated_loops
 
         def make_unequal(front_r: float) -> dict:
             return {
@@ -869,7 +869,6 @@ class FuselageGeometryTests(unittest.TestCase):
             )
 
     def test_point_and_super_ellipse_profiles_geometry_metrics_scaling_and_editors(self) -> None:
-        from plugins.geometry.editors.fuselage import FuselageEditor
         from plugins.geometry.engine.envelope import compute_geometry_envelope
         from plugins.geometry.engine.fuselage_geometry import (
             SECTION_SAMPLES,
@@ -879,6 +878,7 @@ class FuselageGeometryTests(unittest.TestCase):
             sample_profile,
             scale_fuselage_geometry,
         )
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
         from setuav_studio.api import StudioAPI
         from setuav_studio.model.expression import get_expression
 
@@ -1015,8 +1015,8 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertNotIn("top_n", mid_prof)
 
     def test_point_tangent_end_condition_geometry_and_editor(self) -> None:
-        from plugins.geometry.editors.fuselage import FuselageEditor
         from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
         from setuav_studio.api import StudioAPI
         from setuav_studio.model.expression import get_expression
 

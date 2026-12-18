@@ -3,11 +3,9 @@ import unittest
 from PySide6.QtWidgets import QDockWidget, QMenu, QWidget
 
 from setuav_studio.__main__ import _parse_arguments
-from setuav_studio.api import (
-    PanelContribution,
-    StudioAPI,
-)
+from setuav_studio.api import StudioAPI
 from setuav_studio.plugin.manager import PluginManager
+from setuav_studio.ui.api import PanelContribution
 from setuav_studio.ui.shell import MainWindow
 from tests._common import get_qapp
 
@@ -46,7 +44,7 @@ class MainTests(unittest.TestCase):
         window = MainWindow(api)
         self.addCleanup(window.deleteLater)
 
-        api.register_panel(
+        api.ui.register_panel(
             PanelContribution(
                 id="test.panel",
                 title="Test Panel",

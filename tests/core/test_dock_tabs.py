@@ -5,7 +5,8 @@ import unittest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QTabBar, QTabWidget, QWidget
 
-from setuav_studio.api import PanelContribution, StudioAPI
+from setuav_studio.api import StudioAPI
+from setuav_studio.ui.api import PanelContribution
 from setuav_studio.ui.shell import MainWindow
 from setuav_studio.ui.shell.window import _NoTitleBar
 from setuav_studio.ui.style import carbon
@@ -25,7 +26,7 @@ class DockTabTests(unittest.TestCase):
         self.addCleanup(window.deleteLater)
         area = Qt.DockWidgetArea.RightDockWidgetArea
         for panel_id, title in (("t.one", "One"), ("t.two", "Two")):
-            api.register_panel(PanelContribution(panel_id, title, QWidget, area))
+            api.ui.register_panel(PanelContribution(panel_id, title, QWidget, area))
         one = window._panels["t.one"][1]
         two = window._panels["t.two"][1]
         window.tabifyDockWidget(one, two)

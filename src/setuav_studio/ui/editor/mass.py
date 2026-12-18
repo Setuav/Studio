@@ -346,7 +346,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
 
         self._api.edit_component(component, "Change component mass", change)
         self._load_component(component)
-        viewport = self._api.viewport
+        viewport = self._api.ui.viewport
         if viewport is not None:
             viewport.update_component_cg()
             viewport.update_aircraft_cg()

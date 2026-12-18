@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.api import SettingsPageContribution
+from setuav_studio.ui.api import SettingsPageContribution
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.theme import set_text_style

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from setuav_studio.model.component import Component
 from setuav_studio.plugin.plugin import StudioPlugin
-from setuav_studio.ui.dialog.problems import Problem
 
 from .api import StudioAPI, UnsubscribeCallable
 from .contributions import (
@@ -17,13 +16,11 @@ from .contributions import (
     ComponentTreeNodeContribution,
     ComponentTreeProvider,
     ComponentTypeContribution,
-    PanelContribution,
     ParameterField,
     ProjectDeriver,
     ProjectTreeNodeContribution,
     ProjectTreeProvider,
     ProjectUpgrader,
-    SettingsPageContribution,
     TableParameterField,
     ToolbarContribution,
     ToolbarMenuItemContribution,
@@ -31,6 +28,7 @@ from .contributions import (
 )
 from .events import StudioEvents
 from .host import _StudioHost
+from .problem import Problem
 from .undo import _ComponentEditCommand, _ProjectEditCommand
 
 __all__ = [
@@ -44,14 +42,12 @@ __all__ = [
     "ComponentTreeNodeContribution",
     "ComponentTreeProvider",
     "ComponentTypeContribution",
-    "PanelContribution",
     "ParameterField",
     "Problem",
     "ProjectDeriver",
     "ProjectTreeNodeContribution",
     "ProjectTreeProvider",
     "ProjectUpgrader",
-    "SettingsPageContribution",
     "StudioAPI",
     "StudioEvents",
     "StudioPlugin",

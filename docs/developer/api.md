@@ -1,9 +1,13 @@
 # API Reference
 
-Plugins use three modules:
+Plugins use five modules:
 
 - `setuav_studio.api`: `StudioAPI`, the contribution descriptors, and
-  `StudioPlugin`.
+  `StudioPlugin`. It does not need Qt.
+- `setuav_studio.ui.api`: `StudioUI`, reached as `api.ui`, with
+  `PanelContribution` and `SettingsPageContribution`.
+- `setuav_studio.scene`: `SceneObject`, its primitives and layers, the scene
+  objects a plugin gives the 3D Viewer. It does not need Qt.
 - `setuav_studio.solver`: `AbstractSolver`, `SolverConfig`, and `SolverResult`,
   with the table, plot and summary types in `setuav_studio.solver.results`.
 - `setuav_studio.ui.style.icons`: `register_plugin_icons` and
@@ -18,17 +22,31 @@ Every `register_*` method has a matching `unregister_*` method.
 
 | Area | `StudioAPI` members | Descriptor |
 |---|---|---|
-| Panels | `register_panel`, `show_panel` | `PanelContribution` |
-| Toolbar | `register_toolbar_item`, `refresh_toolbar_states` | `ToolbarContribution`, `ToolbarMenuItemContribution` |
-| Menus | `register_tool` (Tools menu), `register_action` (any menu path) | `ToolContribution`, `ActionContribution` |
-| Settings | `register_settings_page` | `SettingsPageContribution` |
-| Components | `register_component_type`, `register_component_editor`, `register_component_model`, `register_component_deriver` | `ComponentTypeContribution`, `ComponentDeriver` |
+| Components | `register_component_type`, `register_component_model`, `register_component_deriver` | `ComponentTypeContribution`, `ComponentDeriver` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | Analyses | `register_solver`, `add_solver_config`, `run_solver`, `get_solver_results` | `AbstractSolver`, `SolverConfig` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
 | Appearance | `component_color`, `set_component_color` | — |
 | Events | `subscribe`, `publish`, `on_project_changed`, `on_selection_changed`, `set_selection` | `StudioEvents` |
 | Feedback | `show_status`, `report_progress`, `tasks.submit` | — |
+
+## StudioUI
+
+Studio also runs without a user interface, from scripts and tests. A plugin
+registers its models, derivers and solvers on `StudioAPI` always, and its
+panels, editors, toolbar items and scene objects on `api.ui` only when
+`api.has_ui` is true; `api.ui` raises `RuntimeError` otherwise. Import the
+plugin's Qt modules inside that branch, so the plugin loads without Qt.
+
+| Area | `api.ui` members | Descriptor |
+|---|---|---|
+| Panels | `register_panel`, `show_panel` | `PanelContribution` |
+| Toolbar | `register_toolbar_item`, `refresh_toolbar_states` | `ToolbarContribution`, `ToolbarMenuItemContribution` |
+| Menus | `register_tool` (Tools menu), `register_action` (any menu path) | `ToolContribution`, `ActionContribution` |
+| Settings | `register_settings_page` | `SettingsPageContribution` |
+| Editors | `register_component_editor`, `register_kind_editor` | — |
+| Icons | `register_component_icon`, `register_kind_icon` | — |
+| 3D Viewer | `viewport` | — |
 
 Numeric editor fields are described with `ParameterField` and
 `TableParameterField`; a field can hold a number or a formula that uses the
@@ -84,7 +102,8 @@ lines and overlays keep their own colors, for markers and other visual aids.
 
 ## Icons
 
-An `icon` field accepts an icon name, a file path, or a `QIcon`. Names resolve
+An `icon` field accepts an icon name or a file path; the `api.ui` icon
+registrations also accept a `QIcon`. Names resolve
 in this order: icons registered by plugins, the core icons in
 `src/setuav_studio/assets/icons/`, then the IBM Carbon icons in
 `src/setuav_studio/assets/icons/carbon/`, by their Carbon name such as
@@ -96,11 +115,15 @@ plugin and register the folder:
 ```python
 from pathlib import Path
 
-from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
+if api.has_ui:
+    from setuav_studio.ui.style.icons import register_plugin_icons
 
-register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
+    register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
 ...
-unregister_plugin_icons(self.id)  # in deactivate
+if api.has_ui:  # in deactivate
+    from setuav_studio.ui.style.icons import unregister_plugin_icons
+
+    unregister_plugin_icons(self.id)
 ```
 
 `assets/icons/hover.svg` then becomes the icon `hover`. The isometric style of
