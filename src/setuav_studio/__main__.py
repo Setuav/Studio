@@ -121,7 +121,7 @@ def main() -> int:
 
     from setuav_studio.api import StudioAPI
     from setuav_studio.plugin import PluginManager
-    from setuav_studio.settings import APPLICATION, ORGANIZATION
+    from setuav_studio.settings import APPLICATION, ORGANIZATION, take_settings_warning
     from setuav_studio.ui.dialog.log import install_log_buffer
     from setuav_studio.ui.settings.migration import migrate_core_settings
     from setuav_studio.ui.settings.settings_pages import StudioSettings
@@ -147,6 +147,8 @@ def main() -> int:
 
     api = StudioAPI()
     window = MainWindow(api)
+    if settings_warning := take_settings_warning():
+        api.show_status(settings_warning, level="warning", timeout_ms=0)
 
     plugin_manager = PluginManager(api)
     window.action_manager.bind_plugin_manager(plugin_manager)

@@ -88,9 +88,18 @@ class StudioSettings:
         font_size = str(settings.get("appearance/font_size", carbon.DEFAULT_FONT_SIZE))
         if font_size not in carbon.FONT_SIZES:
             font_size = carbon.DEFAULT_FONT_SIZE
+        raw_limit = settings.get("general/recent_project_limit", 10)
+        if isinstance(raw_limit, bool):
+            limit = 10
+        else:
+            try:
+                limit = int(str(raw_limit))
+            except (TypeError, ValueError):
+                limit = 10
+        limit = max(1, min(20, limit))
         return cls(
             reopen_last_project=_as_bool(settings.get("general/reopen_last_project", False)),
-            recent_project_limit=int(str(settings.get("general/recent_project_limit", 10))),
+            recent_project_limit=limit,
             validation_strictness=strictness,
             theme=theme,
             font_size=font_size,

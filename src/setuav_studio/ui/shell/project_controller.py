@@ -337,10 +337,10 @@ class ProjectController:
     def recent_projects(self) -> list[str]:
         value = load_settings().get("recent_projects", [])
         if isinstance(value, str):
-            return [value]
+            return [value] if value else []
         if not isinstance(value, list):
             return []
-        return [str(path) for path in value]
+        return [path for path in value if isinstance(path, str) and path]
 
     def add_recent_project(self, path: Path) -> None:
         path_text = str(path)

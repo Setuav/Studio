@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
+
+import pytest
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QIcon, QPixmap
@@ -299,3 +302,70 @@ def test_a_windows_geometry_is_stored_as_base64_text() -> None:
 
     assert load_settings()["main_window/geometry"] == "AAF3aW5kb3c="
     assert stored_bytes("main_window/geometry") == QByteArray(b"\x00\x01window")
+
+
+def test_corrupt_settings_file_is_backed_up_and_warns() -> None:
+    """Decision 1: unreadable settings.json is moved to settings.json.bad with a warning."""
+    from setuav_studio.settings import (
+        load_settings,
+        settings_file,
+        take_settings_warning,
+    )
+
+    path = settings_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{broken json", encoding="utf-8")
+
+    assert load_settings() == {}
+    backup = path.with_suffix(".json.bad")
+    assert backup.is_file()
+    assert backup.read_text(encoding="utf-8") == "{broken json"
+    assert not path.exists()
+    warning = take_settings_warning()
+    assert warning is not None and str(backup) in warning
+    assert take_settings_warning() is None
+
+
+def test_invalid_individual_settings_values_fall_back_safely() -> None:
+    """Ö1: corrupted individual settings must not crash startup or drop single dev folder."""
+    from setuav_studio.api import StudioAPI
+    from setuav_studio.plugin import PluginManager
+    from setuav_studio.settings import save_settings
+    from setuav_studio.ui.settings.settings_pages import StudioSettings
+    from setuav_studio.ui.shell.layout_manager import stored_bytes
+    from setuav_studio.ui.shell.project_controller import ProjectController
+
+    save_settings(
+        {
+            "general/recent_project_limit": None,
+            "plugins/development_folders": "/tmp/single-plugin",
+            "recent_projects": "",
+            "main_window/geometry": "ö",
+        }
+    )
+    loaded = StudioSettings.load()
+    assert loaded.recent_project_limit == 10
+
+    save_settings({"general/recent_project_limit": 99})
+    assert StudioSettings.load().recent_project_limit == 20
+    save_settings({"general/recent_project_limit": 0})
+    assert StudioSettings.load().recent_project_limit == 1
+
+    manager = PluginManager(StudioAPI())
+    assert manager._load_development_folders() == [Path("/tmp/single-plugin").resolve()]
+
+    controller = ProjectController.__new__(ProjectController)
+    assert controller.recent_projects() == []
+
+    assert stored_bytes("main_window/geometry") is None
+
+
+def test_write_cleans_up_temp_file_on_serialization_error() -> None:
+    """Ö1: failed _write must not leak .tmp files."""
+    from setuav_studio.settings import _write, settings_file
+
+    path = settings_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with pytest.raises(TypeError):
+        _write({"bad": object()})
+    assert list(path.parent.glob("*.tmp")) == []

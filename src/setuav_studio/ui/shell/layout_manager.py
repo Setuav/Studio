@@ -132,7 +132,11 @@ def stored_bytes(key: str) -> QByteArray | None:
     value = load_settings().get(key)
     if not isinstance(value, str) or not value:
         return None
-    return QByteArray.fromBase64(value.encode("ascii"))
+    try:
+        raw = value.encode("ascii")
+    except UnicodeEncodeError:
+        return None
+    return QByteArray.fromBase64(raw)
 
 
 def store_bytes(key: str, data: QByteArray) -> None:

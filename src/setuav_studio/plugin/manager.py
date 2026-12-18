@@ -567,9 +567,10 @@ class PluginManager:
     @staticmethod
     def _load_development_folders() -> list[Path]:
         stored = load_settings().get(_DEVELOPMENT_FOLDERS_KEY, [])
+        items = [stored] if isinstance(stored, str) else stored
         folders: list[Path] = []
-        if isinstance(stored, list):
-            for item in stored:
+        if isinstance(items, list):
+            for item in items:
                 if isinstance(item, str) and item:
                     path = Path(item).resolve()
                     if path not in folders:
