@@ -11,9 +11,9 @@ stable ``id`` and an ``activate(api)`` method.
 
 At startup the host loads bundled plugins and installed entry points, activates
 them in topological dependency order based on ``requires`` (alphabetical by
-plugin ID when independent), and isolates failures. A plugin should register
-all of its contributions and listeners in ``activate`` and release them in
-``deactivate``.
+plugin ID when independent), and isolates failures. Everything a plugin
+registers through ``StudioAPI`` and ``api.ui`` while ``activate`` runs is
+undone by Studio when the plugin is deactivated, or when ``activate`` raises.
 
 Loading or activation failures are isolated. The host records a
 ``PluginLoadIssue`` and continues starting the remaining plugins. A duplicate
@@ -38,9 +38,12 @@ class StudioPlugin(Protocol):
 
     ``id`` must be a stable reverse-domain identifier. An optional ``requires``
     tuple may list plugin IDs that must be active before this plugin activates
-    (and cannot be deactivated while this plugin is active). Register
-    contributions and listeners in ``activate`` and release them in
-    ``deactivate``.
+    (and cannot be deactivated while this plugin is active).
+
+    Register contributions and listeners in ``activate``; Studio undoes those
+    itself on deactivation. An optional ``deactivate`` releases what Studio
+    cannot see: plugin icons, viewport layers, open windows, threads, and
+    anything registered after ``activate`` returned.
 
     @ingroup lifecycle
     """
@@ -49,8 +52,4 @@ class StudioPlugin(Protocol):
 
     def activate(self, api: StudioAPI) -> None:
         """Register the plugin's contributions and listeners."""
-        ...
-
-    def deactivate(self, api: StudioAPI) -> None:
-        """Release contributions, listeners, and plugin-owned resources."""
         ...

@@ -80,7 +80,6 @@ class DebugPlugin:
 
     def __init__(self) -> None:
         self._api: StudioAPI | None = None
-        self._tool_contributions: list[ToolContribution] = []
         self._component_type_ids: list[str] = []
 
     def activate(self, api: StudioAPI) -> None:
@@ -111,19 +110,6 @@ class DebugPlugin:
         if not api.has_ui:
             return
         unregister_plugin_icons(self.id)
-        api.ui.unregister_toolbar_item(TOOLBAR_ADD_PRIMITIVE_ID)
-        api.ui.unregister_toolbar_item(TOOLBAR_MOCK_ANALYSIS_ID)
-        for tool in self._tool_contributions:
-            api.ui.unregister_tool(tool)
-        self._tool_contributions.clear()
-        self._unregister_solvers(api)
-        api.remove_project_listener(self._on_project_changed)
-        api.remove_project_content_listener(self._on_project_content_changed)
-        for type_id in debug_envelope_types():
-            api.unregister_component_deriver(type_id)
-        self._unregister_component_types(api)
-        self._unregister_panel(api)
-
         if api.ui.viewport is not None:
             api.ui.viewport.remove_layer(DEBUG_LAYER)
 
@@ -185,11 +171,6 @@ class DebugPlugin:
             api.ui.register_component_editor(
                 type_id, lambda component, cls=editor_class: cls(api, component)
             )
-
-    def _unregister_component_types(self, api: StudioAPI) -> None:
-        for type_id in self._component_type_ids:
-            api.unregister_component_type(type_id)
-            api.ui.unregister_component_editor(type_id)
 
     # ------------------------------------------------------------------
     # Project & Viewport Synchronization
@@ -320,7 +301,6 @@ class DebugPlugin:
             icon="debug_panel",
         )
         api.ui.register_tool(tool_panel)
-        self._tool_contributions.append(tool_panel)
 
     # ------------------------------------------------------------------
     # Panel Registration
@@ -343,10 +323,6 @@ class DebugPlugin:
             )
         )
 
-    def _unregister_panel(self, api: StudioAPI) -> None:
-        """Unregister the debug dock panel."""
-        api.ui.unregister_panel(PANEL_ID_DEBUG)
-
     # ------------------------------------------------------------------
     # Solvers Registration & Execution
     # ------------------------------------------------------------------
@@ -354,10 +330,6 @@ class DebugPlugin:
     def _register_solvers(self, api: StudioAPI) -> None:
         """Register the debug mock analysis solver."""
         api.register_solver(SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver)
-
-    def _unregister_solvers(self, api: StudioAPI) -> None:
-        """Unregister the debug mock analysis solver."""
-        api.unregister_solver(SOLVER_ID_MOCK_GENERATOR)
 
     def _add_mock_analysis_config(self) -> None:
         """Add a configurable mock analysis to the active project."""

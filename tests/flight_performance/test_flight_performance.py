@@ -33,6 +33,7 @@ from plugins.flight_performance.solver import (
     FlightPerformanceSolver,
 )
 from setuav_studio.api import StudioAPI, ToolbarContribution
+from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument, open_project
 from setuav_studio.solver import SolverConfig
 from tests._common import TEST_PROJECT_PATH, studio_api_with_ui
@@ -320,8 +321,15 @@ class FlightPerformanceSolverTests(unittest.TestCase):
 class FlightPerformancePluginTests(unittest.TestCase):
     def test_plugin_registers_solver_and_adds_default_configuration(self) -> None:
         api = StudioAPI()
+        from plugins.aerodynamics import AerodynamicsPlugin
+        from plugins.electrical_propulsion import ElectricalPropulsionPlugin
+        from plugins.geometry import AirframeDesignPlugin
+
+        manager = PluginManager(api)
+        for required in (AirframeDesignPlugin, AerodynamicsPlugin, ElectricalPropulsionPlugin):
+            manager.activate(required())
         plugin = FlightPerformancePlugin()
-        plugin.activate(api)
+        manager.activate(plugin)
         self.assertIs(api.get_solver_class(SOLVER_ID_FLIGHT_PERFORMANCE), FlightPerformanceSolver)
 
         project = open_project(TEST_PROJECT_PATH)
@@ -335,7 +343,7 @@ class FlightPerformancePluginTests(unittest.TestCase):
         self.assertEqual(len(configs), 1)
         self.assertEqual(configs[0].parameters, FlightPerformanceSolver.default_parameters())
 
-        plugin.deactivate(api)
+        manager.deactivate(plugin.id)
         self.assertIsNone(api.get_solver_class(SOLVER_ID_FLIGHT_PERFORMANCE))
 
     def test_analysis_needs_a_lifting_surface(self) -> None:

@@ -18,7 +18,9 @@ time.
 
 ## StudioAPI
 
-Every `register_*` method has a matching `unregister_*` method.
+Every `register_*` method has a matching `unregister_*` method. What a plugin
+registers while its `activate` runs is unregistered by Studio when the plugin
+is deactivated; see [Cleanup](index.md#cleanup).
 
 | Area | `StudioAPI` members | Descriptor |
 |---|---|---|

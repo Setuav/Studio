@@ -32,8 +32,6 @@ class AerodynamicsPlugin:
     def __init__(self) -> None:
         self._api: StudioAPI | None = None
         self._tool_windows: set[AirfoilAnalysisToolWindow] = set()
-        self._tools: list[ToolContribution] = []
-        self._analysis_toolbar_ids: list[str] = []
 
     def activate(self, api: StudioAPI) -> None:
         self._api = api
@@ -159,44 +157,27 @@ class AerodynamicsPlugin:
                     order=200 + index,
                 )
             )
-            self._analysis_toolbar_ids.append(toolbar_id)
 
         # 4. Register the Tools menu item; the analyses are on the toolbar
-        self._tools = [
+        api.ui.register_tool(
             ToolContribution(
                 group="Aerodynamics",
                 title="Airfoil Analysis…",
                 callback=self._open_airfoil_analysis_tool,
                 icon="aero_airfoil_analysis",
-            ),
-        ]
-        for tool in self._tools:
-            api.ui.register_tool(tool)
+            )
+        )
 
     def deactivate(self, api: StudioAPI) -> None:
+        """Close the airfoil analysis windows and drop the icons; Studio undoes the rest."""
         if api.has_ui:
-            self._deactivate_ui(api)
-        api.unregister_solver(SOLVER_ID_ALPHA_SWEEP)
-        api.unregister_solver(SOLVER_ID_BETA_SWEEP)
-        api.unregister_solver(SOLVER_ID_CONTROL_DEFLECTION)
-        api.unregister_solver(SOLVER_ID_OPERATING_POINT)
+            from setuav_studio.ui.style.icons import unregister_plugin_icons
+
+            for window in list(self._tool_windows):
+                window.close()
+            self._tool_windows.clear()
+            unregister_plugin_icons(self.id)
         self._api = None
-
-    def _deactivate_ui(self, api: StudioAPI) -> None:
-        from setuav_studio.ui.style.icons import unregister_plugin_icons
-
-        for toolbar_id in self._analysis_toolbar_ids:
-            api.ui.unregister_toolbar_item(toolbar_id)
-        self._analysis_toolbar_ids.clear()
-
-        for tool in self._tools:
-            api.ui.unregister_tool(tool)
-        self._tools.clear()
-
-        for window in list(self._tool_windows):
-            window.close()
-        self._tool_windows.clear()
-        unregister_plugin_icons(self.id)
 
     def _open_airfoil_analysis_tool(self) -> None:
         if self._api is None:

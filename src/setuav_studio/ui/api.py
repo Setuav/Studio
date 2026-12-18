@@ -113,6 +113,7 @@ class StudioUI:
             self._register_panel(contribution)
         else:
             self._pending_panels.append(contribution)
+        self._api._tracked(lambda: self.unregister_panel(contribution.id))
 
     def unregister_panel(self, panel_id: str) -> None:
         """Unregister a previously contributed panel by ID."""
@@ -131,6 +132,7 @@ class StudioUI:
             self._register_toolbar_item(contribution)
         else:
             self._pending_toolbar_items.append(contribution)
+        self._api._tracked(lambda: self.unregister_toolbar_item(contribution.id))
 
     def unregister_toolbar_item(self, contribution_id: str) -> None:
         """Unregister a previously contributed toolbar action by ID."""
@@ -151,6 +153,7 @@ class StudioUI:
             self._register_action(contribution)
         else:
             self._pending_actions.append(contribution)
+        self._api._tracked(lambda: self.unregister_action(contribution.menu, contribution.title))
 
     def unregister_action(self, menu: str, title: str) -> None:
         """Unregister a contributed menu action by menu path and title."""
@@ -187,6 +190,9 @@ class StudioUI:
         if contribution.id in self._settings_pages:
             raise ValueError(f"A settings page is already registered for: {contribution.id}")
         self._settings_pages[contribution.id] = contribution
+        self._api._track_entry(
+            self._settings_pages, contribution.id, contribution, self.unregister_settings_page
+        )
 
     def unregister_settings_page(self, page_id: str) -> None:
         """Unregister a plugin settings page by ID."""
@@ -203,6 +209,9 @@ class StudioUI:
         if component_type in self._component_editors and not override:
             raise ValueError(f"A component editor is already registered for: {component_type}")
         self._component_editors[component_type] = factory
+        self._api._track_entry(
+            self._component_editors, component_type, factory, self.unregister_component_editor
+        )
 
     def unregister_component_editor(self, component_type: str) -> None:
         """Unregister the editor factory registered for a component type."""
@@ -221,6 +230,9 @@ class StudioUI:
                 f"An editor is already registered for component kind: {component_kind}"
             )
         self._kind_editors[component_kind] = factory
+        self._api._track_entry(
+            self._kind_editors, component_kind, factory, self.unregister_kind_editor
+        )
 
     def unregister_kind_editor(self, component_kind: str) -> None:
         """Unregister the fallback editor registered for a component kind."""
@@ -274,6 +286,9 @@ class StudioUI:
         if component_type in self._component_icons and not override:
             raise ValueError(f"An icon is already registered for component type: {component_type}")
         self._component_icons[component_type] = icon
+        self._api._track_entry(
+            self._component_icons, component_type, icon, self.unregister_component_icon
+        )
 
     def unregister_component_icon(self, component_type: str) -> None:
         """Unregister the icon registered for a component type."""
@@ -290,6 +305,7 @@ class StudioUI:
         if component_kind in self._kind_icons and not override:
             raise ValueError(f"An icon is already registered for component kind: {component_kind}")
         self._kind_icons[component_kind] = icon
+        self._api._track_entry(self._kind_icons, component_kind, icon, self.unregister_kind_icon)
 
     def unregister_kind_icon(self, component_kind: str) -> None:
         """Unregister the fallback icon registered for a component kind."""

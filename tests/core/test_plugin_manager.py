@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from PySide6.QtWidgets import QWidget
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.plugin import PluginManager
@@ -451,3 +452,87 @@ def test_a_plugin_that_crashed_studio_while_activating_is_disabled_next_time(
     with pytest.raises(RuntimeError):
         manager.activate(FailingMockPlugin())
     assert not marker.exists(), "an activation that raises is not a crash"
+
+
+def _no_editor(selection: dict[str, Any]) -> QWidget:
+    return QWidget()
+
+
+class _RegisteringPlugin:
+    """Registers one of most things and has no deactivate: Studio undoes them."""
+
+    id = "org.test.registering"
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self.fail = fail
+        self.heard: list[Any] = []
+
+    def activate(self, api: StudioAPI) -> None:
+        from setuav_studio.api import ComponentTypeContribution, ToolbarContribution
+
+        api.register_component_type(ComponentTypeContribution(id="org.test:part", name="Part"))
+        api.register_component_deriver("org.test:part", lambda component, project: None)
+        api.register_solver("org.test.solver", object)
+        api.subscribe("org.test.event", self.heard.append)
+        api.on_project_content_changed(self.heard.append)
+        if api.has_ui:
+            api.ui.register_kind_editor("org.test.kind", _no_editor)
+            api.ui.register_toolbar_item(
+                ToolbarContribution(id="org.test.tool", title="Tool", callback=lambda: None)
+            )
+        if self.fail:
+            raise RuntimeError("halfway")
+
+
+def _registered(api: StudioAPI) -> dict[str, bool]:
+    return {
+        "type": api.get_component_type("org.test:part") is not None,
+        "deriver": "org.test:part" in api._component_derivers,
+        "solver": api.get_solver_class("org.test.solver") is not None,
+        "event": bool(api._event_subscribers.get("org.test.event")),
+        "content": bool(api._project_content_listeners),
+        "kind editor": api.ui.has_kind_editor("org.test.kind"),
+        "toolbar": any(i.id == "org.test.tool" for i in api.ui._pending_toolbar_items),
+    }
+
+
+def test_deactivating_undoes_what_the_plugin_registered() -> None:
+    from tests._common import studio_api_with_ui
+
+    api = studio_api_with_ui()
+    manager = PluginManager(api)
+    manager.activate(_RegisteringPlugin())
+    assert all(_registered(api).values()), _registered(api)
+
+    manager.deactivate("org.test.registering")
+
+    assert not any(_registered(api).values()), _registered(api)
+
+
+def test_a_plugin_that_fails_to_activate_leaves_nothing_behind() -> None:
+    from tests._common import studio_api_with_ui
+
+    api = studio_api_with_ui()
+    manager = PluginManager(api)
+
+    with pytest.raises(RuntimeError, match="halfway"):
+        manager.activate(_RegisteringPlugin(fail=True))
+
+    assert not any(_registered(api).values()), _registered(api)
+    assert not manager.is_active("org.test.registering")
+
+
+def test_a_registration_another_plugin_replaced_is_left_alone() -> None:
+    from tests._common import studio_api_with_ui
+
+    api = studio_api_with_ui()
+    manager = PluginManager(api)
+    manager.activate(_RegisteringPlugin())
+
+    def replacement(selection: dict[str, Any]) -> QWidget:
+        return QWidget()
+
+    api.ui.register_kind_editor("org.test.kind", replacement)
+    manager.deactivate("org.test.registering")
+
+    assert api.ui._kind_editors["org.test.kind"] is replacement

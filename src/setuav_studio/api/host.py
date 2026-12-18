@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.project import ProjectDocument
@@ -34,6 +35,21 @@ class _StudioHost:
     @property
     def undo_stack(self) -> UndoStack:
         return self._api._undo_stack
+
+    @contextmanager
+    def registering_for(self, plugin_id: str) -> Iterator[None]:
+        """Remember what ``plugin_id`` registers inside the block, to undo it later."""
+        api = self._api
+        previous, api._registering_for = api._registering_for, plugin_id
+        try:
+            yield
+        finally:
+            api._registering_for = previous
+
+    def release_registrations(self, plugin_id: str) -> None:
+        """Undo what ``plugin_id`` registered while it activated, the last first."""
+        for release in reversed(self._api._releases.pop(plugin_id, [])):
+            release()
 
     def bind_status_handler(self, handler: Callable[[str, str, int], None]) -> None:
         self._api._status_handler = handler

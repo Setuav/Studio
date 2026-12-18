@@ -178,7 +178,8 @@ reason in the status bar.
 The plugin registers the solver and, when Studio has a user interface, a
 toolbar item in the **analysis** group. The toolbar item adds a configuration
 of the solver to the project, which appears under **Analyses** with the default
-parameters. Everything registered in `activate` is removed in `deactivate`.
+parameters. Studio undoes what `activate` registered when the plugin is
+disabled, so the plugin needs no `deactivate`.
 
 ```python title="hover_power/plugin.py"
 """Hover Power: an example Setuav Studio plugin that adds an analysis."""
@@ -211,11 +212,6 @@ class HoverPowerPlugin:
                     order=280,
                 )
             )
-
-    def deactivate(self, api: StudioAPI) -> None:
-        if api.has_ui:
-            api.ui.unregister_toolbar_item(TOOLBAR_ID)
-        api.unregister_solver(SOLVER_ID)
 
     @staticmethod
     def _add_analysis(api: StudioAPI) -> None:

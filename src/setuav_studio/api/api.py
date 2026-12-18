@@ -3,7 +3,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import weakref
-from collections.abc import Callable, Generator, Iterable, Sequence
+from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any, TypeAlias
@@ -98,6 +98,9 @@ class StudioAPI:
         self._attachment_anchors: dict[str, AttachmentAnchorContribution] = {}
         self._project_tree_providers: dict[str, ProjectTreeProvider] = {}
         self._project_requirement_checker: Callable[[dict[str, Any]], list[str]] | None = None
+        # The plugin whose activate() is running, and what to undo when each plugin goes.
+        self._registering_for: str | None = None
+        self._releases: dict[str, list[Callable[[], None]]] = {}
         self._event_subscribers: dict[str, list[Callable[[Any], None]]] = {}
         from setuav_studio.task.manager import TaskManager
 
@@ -217,6 +220,25 @@ class StudioAPI:
         if self._ui is not None:
             self._ui._unbind_destroyed(channel, callback)
 
+    def _tracked(self, release: Callable[[], None]) -> Callable[[], None]:
+        """Undo ``release`` when the plugin activating now is deactivated; return it."""
+        if self._registering_for is not None:
+            self._releases.setdefault(self._registering_for, []).append(release)
+        return release
+
+    def _track_entry(
+        self,
+        registry: Mapping[Any, Any],
+        key: Any,
+        value: Any,
+        unregister: Callable[[Any], None],
+    ) -> None:
+        """Unregister ``key`` when the plugin activating now goes, if it still holds ``value``.
+
+        A later registration that replaced it, by another plugin, is left alone.
+        """
+        self._tracked(lambda: unregister(key) if registry.get(key) is value else None)
+
     def subscribe(self, event_name: str, handler: Callable[[Any], None]) -> UnsubscribeCallable:
         """Subscribe a callback handler to a named studio event (Event Bus).
 
@@ -231,7 +253,7 @@ class StudioAPI:
                 handler,
                 lambda api, ev=event_name: api._event_subscribers.get(ev),
             )
-        return lambda: self.unsubscribe(event_name, handler)
+        return self._tracked(lambda: self.unsubscribe(event_name, handler))
 
     def unsubscribe(self, event_name: str, handler: Callable[[Any], None]) -> None:
         """Unsubscribe a callback handler from a named studio event."""
@@ -256,7 +278,7 @@ class StudioAPI:
             self._bind_destroyed("project", listener, lambda api: api._project_listeners)
         if self._project is not None:
             listener(self._project)
-        return lambda: self.remove_project_listener(listener)
+        return self._tracked(lambda: self.remove_project_listener(listener))
 
     def on_project_content_changed(
         self,
@@ -271,7 +293,7 @@ class StudioAPI:
             self._bind_destroyed(
                 "project_content", listener, lambda api: api._project_content_listeners
             )
-        return lambda: self.remove_project_content_listener(listener)
+        return self._tracked(lambda: self.remove_project_content_listener(listener))
 
     def remove_project_content_listener(
         self,
@@ -291,7 +313,7 @@ class StudioAPI:
             self._modified_listeners.append(listener)
             self._bind_destroyed("modified", listener, lambda api: api._modified_listeners)
         listener(bool(self._project and self._project.modified))
-        return lambda: self.remove_modified_listener(listener)
+        return self._tracked(lambda: self.remove_modified_listener(listener))
 
     def remove_modified_listener(self, listener: Callable[[bool], None]) -> None:
         """Unsubscribe a project modified-state listener."""
@@ -638,6 +660,13 @@ class StudioAPI:
         self._solver_runner.register_solver(solver_id, solver_cls)
         if icon is not None:
             self._solver_icons[solver_id] = icon
+        self._tracked(
+            lambda: (
+                self.unregister_solver(solver_id)
+                if self.get_solver_class(solver_id) is solver_cls
+                else None
+            )
+        )
 
     def unregister_solver(self, solver_id: str) -> None:
         """Unregister a solver class by solver ID."""
@@ -718,7 +747,7 @@ class StudioAPI:
                 listener,
                 lambda api: api._solver_config_selection_listeners,
             )
-        return lambda: self.remove_solver_config_selection_listener(listener)
+        return self._tracked(lambda: self.remove_solver_config_selection_listener(listener))
 
     def remove_solver_config_selection_listener(
         self,
@@ -852,7 +881,7 @@ class StudioAPI:
             self._selection_listeners.append(listener)
             self._bind_destroyed("selection", listener, lambda api: api._selection_listeners)
         listener(self.current_selection)
-        return lambda: self.remove_selection_listener(listener)
+        return self._tracked(lambda: self.remove_selection_listener(listener))
 
     def set_selection(self, selection: Any | None) -> None:
         """Set the application selection and notify listeners."""
@@ -882,7 +911,7 @@ class StudioAPI:
                 "section_selection", listener, lambda api: api._section_selection_listeners
             )
         listener(self.current_section_selection)
-        return lambda: self.remove_section_selection_listener(listener)
+        return self._tracked(lambda: self.remove_section_selection_listener(listener))
 
     def remove_section_selection_listener(
         self,
@@ -919,6 +948,9 @@ class StudioAPI:
         self._component_types[contribution.id] = contribution
         if contribution.model is not None:
             self._component_models[contribution.id] = contribution.model
+        self._track_entry(
+            self._component_types, contribution.id, contribution, self.unregister_component_type
+        )
 
     def unregister_component_type(self, type_id: str) -> None:
         """Unregister a component type descriptor and the model it registered."""
@@ -949,6 +981,9 @@ class StudioAPI:
     ) -> None:
         """Register a domain model class or factory for a component type."""
         self._component_models[component_type] = model_factory
+        self._track_entry(
+            self._component_models, component_type, model_factory, self.unregister_component_model
+        )
 
     def unregister_component_model(self, component_type: str) -> None:
         """Unregister a registered component model by component type."""
@@ -982,6 +1017,9 @@ class StudioAPI:
         if type_id in self._component_derivers:
             raise ValueError(f"A component deriver is already registered for: {type_id}")
         self._component_derivers[type_id] = deriver
+        self._track_entry(
+            self._component_derivers, type_id, deriver, self.unregister_component_deriver
+        )
 
     def unregister_component_deriver(self, type_id: str) -> None:
         """Unregister the deriver of a component type."""
@@ -992,6 +1030,9 @@ class StudioAPI:
         if deriver_id in self._project_derivers:
             raise ValueError(f"A project deriver is already registered for: {deriver_id}")
         self._project_derivers[deriver_id] = deriver
+        self._track_entry(
+            self._project_derivers, deriver_id, deriver, self.unregister_project_deriver
+        )
 
     def unregister_project_deriver(self, deriver_id: str) -> None:
         """Unregister a project-wide deriver by ID."""
@@ -1007,6 +1048,9 @@ class StudioAPI:
         if upgrader_id in self._project_upgraders:
             raise ValueError(f"A project upgrader is already registered for: {upgrader_id}")
         self._project_upgraders[upgrader_id] = upgrader
+        self._track_entry(
+            self._project_upgraders, upgrader_id, upgrader, self.unregister_project_upgrader
+        )
         if self._project is not None and upgrader(self._project.data):
             self._dirty_outside_undo = True
             self._sync_modified_state(force_notify=True)
@@ -1025,6 +1069,12 @@ class StudioAPI:
         if contribution.id in self._attachment_anchors:
             raise ValueError(f"An attachment anchor is already registered for: {contribution.id}")
         self._attachment_anchors[contribution.id] = contribution
+        self._track_entry(
+            self._attachment_anchors,
+            contribution.id,
+            contribution,
+            self.unregister_attachment_anchor,
+        )
 
     def unregister_attachment_anchor(self, anchor_id: str) -> None:
         """Unregister an attachment anchor type by ID."""
@@ -1150,6 +1200,12 @@ class StudioAPI:
         if provider_id in self._component_tree_providers:
             raise ValueError(f"A component tree provider is already registered for: {provider_id}")
         self._component_tree_providers[provider_id] = provider
+        self._track_entry(
+            self._component_tree_providers,
+            provider_id,
+            provider,
+            self.unregister_component_tree_provider,
+        )
 
     def unregister_component_tree_provider(self, provider_id: str) -> None:
         """Unregister a component-tree provider by ID."""
@@ -1173,6 +1229,12 @@ class StudioAPI:
         if provider_id in self._component_menu_providers:
             raise ValueError(f"A component menu provider is already registered for: {provider_id}")
         self._component_menu_providers[provider_id] = provider
+        self._track_entry(
+            self._component_menu_providers,
+            provider_id,
+            provider,
+            self.unregister_component_menu_provider,
+        )
 
     def unregister_component_menu_provider(self, provider_id: str) -> None:
         """Unregister a component menu provider by ID."""
@@ -1244,6 +1306,12 @@ class StudioAPI:
         if provider_id in self._project_tree_providers:
             raise ValueError(f"A project tree provider is already registered for: {provider_id}")
         self._project_tree_providers[provider_id] = provider
+        self._track_entry(
+            self._project_tree_providers,
+            provider_id,
+            provider,
+            self.unregister_project_tree_provider,
+        )
         if self._project is not None:
             self.notify_project_content_changed()
 

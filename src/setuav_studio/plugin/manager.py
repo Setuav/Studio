@@ -137,9 +137,13 @@ class PluginManager:
         marker = _activation_marker()
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(plugin.id, "utf-8")
+        host = self._api._host
         try:
-            plugin.activate(cast(Any, self._api))
+            with host.registering_for(plugin.id):
+                plugin.activate(cast(Any, self._api))
         except Exception:
+            # Leave nothing of a plugin that failed halfway.
+            host.release_registrations(plugin.id)
             if was_disabled:
                 self._disabled_plugins.add(plugin.id)
             raise
@@ -170,9 +174,9 @@ class PluginManager:
             raise ValueError(f"Cannot deactivate {plugin_id}: required by {', '.join(dependents)}")
         logger.info("Deactivating plugin: %s", plugin_id)
         deactivate = getattr(plugin, "deactivate", None)
-        if not callable(deactivate):
-            raise TypeError(f"Plugin does not implement deactivate(api): {plugin_id}")
-        deactivate(self._api)
+        if callable(deactivate):
+            deactivate(self._api)
+        self._api._host.release_registrations(plugin_id)
         self._plugins.pop(plugin_id, None)
         self._disabled_plugins.add(plugin_id)
         self._save_disabled_plugins()

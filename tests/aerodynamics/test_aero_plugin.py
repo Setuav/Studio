@@ -41,6 +41,7 @@ from plugins.aerodynamics.ui.airfoil_analysis_tool import (
     AirfoilAnalysisToolWindow,
 )
 from setuav_studio.api import ActionContribution, ToolbarContribution
+from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument
 from setuav_studio.solver import SolverConfig
 from setuav_studio.solver.base import SolverStatus
@@ -296,8 +297,12 @@ class AerodynamicsPluginTests(unittest.TestCase):
         )
 
     def test_deactivation_cleans_up(self) -> None:
-        self.plugin.activate(self.api)
-        self.plugin.deactivate(self.api)
+        from plugins.geometry import AirframeDesignPlugin
+
+        manager = PluginManager(self.api)
+        manager.activate(AirframeDesignPlugin())
+        manager.activate(self.plugin)
+        manager.deactivate(self.plugin.id)
 
         for solver_id in SOLVER_CLASSES:
             self.assertIsNone(self.api.get_solver_class(solver_id))

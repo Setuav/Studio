@@ -47,12 +47,11 @@ class FlightPerformancePlugin:
             )
 
     def deactivate(self, api: StudioAPI) -> None:
+        """Drop the plugin's icons; Studio undoes its registrations."""
         if api.has_ui:
             from setuav_studio.ui.style.icons import unregister_plugin_icons
 
-            api.ui.unregister_toolbar_item(_TOOLBAR_ID)
             unregister_plugin_icons(self.id)
-        api.unregister_solver(SOLVER_ID_FLIGHT_PERFORMANCE)
         self._api = None
 
     def _add_analysis(self) -> None:

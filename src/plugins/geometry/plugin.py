@@ -19,11 +19,7 @@ class AirframeDesignPlugin:
 
     def __init__(self) -> None:
         self._api: StudioAPI | None = None
-        self._providers: dict[str, Any] = {}
         self._scene_controller: AirframeSceneController | None = None
-        self._unsubscribers: list[Callable[[], None]] = []
-        self._component_types: list[ComponentTypeContribution] = []
-        self._anchor_ids: list[str] = []
         self._creation_controller: AirframeCreationController | None = None
 
     def activate(self, api: StudioAPI) -> None:
@@ -64,7 +60,7 @@ class AirframeDesignPlugin:
             _BOOM_TYPE,
             _POD_TYPE,
         )
-        self._component_types = [
+        component_types = (
             ComponentTypeContribution(
                 id=_FUSELAGE_TYPE,
                 name="Fuselage",
@@ -129,8 +125,8 @@ class AirframeDesignPlugin:
                 attachable_targets=structural_targets,
                 describe=_describe_pod,
             ),
-        ]
-        for contrib in self._component_types:
+        )
+        for contrib in component_types:
             api.register_component_type(contrib)
         if api.has_ui:
             for type_id, editor in _editors().items():
@@ -144,7 +140,7 @@ class AirframeDesignPlugin:
         from .engine.lifting_surface_geometry import build_lifting_surface_geometry
         from .engine.pod_geometry import build_pod_geometry
 
-        self._providers = {
+        providers = {
             _FUSELAGE_TYPE: build_fuselage_geometry,
             _LIFTING_SURFACE_TYPE: build_lifting_surface_geometry,
             _BOOM_TYPE: build_boom_geometry,
@@ -155,23 +151,17 @@ class AirframeDesignPlugin:
         if api.has_ui:
             from .ui.scene_controller import AirframeSceneController
 
-            self._scene_controller = AirframeSceneController(api, self._providers)
-            self._unsubscribers.append(
-                api.on_project_changed(self._scene_controller.on_project_changed)
-            )
-            self._unsubscribers.append(
-                api.on_project_content_changed(self._scene_controller.on_project_content_changed)
-            )
+            self._scene_controller = AirframeSceneController(api, providers)
+            api.on_project_changed(self._scene_controller.on_project_changed)
+            api.on_project_content_changed(self._scene_controller.on_project_content_changed)
             if api.project is not None:
                 self._scene_controller.sync(api.project)
 
         # Attachment anchors contributed to core's Transform editor
         from .engine.anchor import airframe_anchor_contributions
 
-        self._anchor_ids = []
         for anchor_contrib in airframe_anchor_contributions():
             api.register_attachment_anchor(anchor_contrib)
-            self._anchor_ids.append(anchor_contrib.id)
 
         # Data derived from each geometry component's parameters
         api.register_component_deriver(_FUSELAGE_TYPE, _derive_fuselage)
@@ -184,35 +174,15 @@ class AirframeDesignPlugin:
         api.derive_components()
 
     def deactivate(self, api: StudioAPI) -> None:
-        if self._creation_controller is not None:
-            api.unregister_component_menu_provider(self.id)
-            if api.has_ui:
-                for contribution_id in self._creation_controller.toolbar_ids:
-                    api.ui.unregister_toolbar_item(contribution_id)
-            self._creation_controller = None
-        for contrib in self._component_types:
-            api.unregister_component_type(contrib.id)
-            if api.has_ui:
-                api.ui.unregister_component_editor(contrib.id)
-        self._component_types = []
-        for anchor_id in self._anchor_ids:
-            api.unregister_attachment_anchor(anchor_id)
-        self._anchor_ids = []
-        self._providers = {}
-        if self._scene_controller is not None:
-            self._scene_controller.dispose()
-            self._scene_controller = None
-        for unsub in self._unsubscribers:
-            unsub()
-        self._unsubscribers = []
+        """Remove the airframe scene and the icons; Studio undoes the registrations."""
+        self._creation_controller = None
         self._api = None
-        for type_id in _GEOMETRY_TYPES:
-            api.unregister_component_deriver(type_id)
-        api.unregister_project_upgrader(_TIP_CAP_TYPE)
-        api.unregister_project_upgrader(_POLYGON_PROFILE_UPGRADE)
         if api.has_ui:
             from setuav_studio.ui.style.icons import unregister_plugin_icons
 
+            if self._scene_controller is not None:
+                self._scene_controller.dispose()
+                self._scene_controller = None
             unregister_plugin_icons("org.setuav.studio.airframe_design")
 
 
