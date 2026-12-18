@@ -562,10 +562,18 @@ class StudioAPI:
 
     @contextmanager
     def transaction(self, description: str) -> Generator[None, None, None]:
-        """Context manager to group multiple edits into a single atomic Undo/Redo command."""
+        """Group the edits made inside into one undoable step, all or none: when the
+        block raises, the edits it made are undone and the error goes on.
+
+        Changes kept outside undo, such as analysis results, are not rolled back.
+        """
         self.begin_macro(description)
+        mark = self._undo_stack.checkpoint()
         try:
             yield
+        except BaseException:
+            self._undo_stack.rollback(mark)
+            raise
         finally:
             self.end_macro()
 

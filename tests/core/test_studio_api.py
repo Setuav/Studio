@@ -955,3 +955,26 @@ def test_undo_stack_groups_macros_and_tracks_the_saved_state() -> None:
     stack.undo()
     stack.redo()
     assert values == []
+
+
+def test_a_transaction_that_raises_undoes_what_it_did() -> None:
+    project = ProjectDocument(Path("t.json"), "json", {"parameters": {"k": 1.0}, "components": []})
+    studio_api = StudioAPI()
+    studio_api._host.set_project(project)
+    studio_api.edit_project("Before", lambda: project.data["parameters"].update(k=2.0))
+
+    with pytest.raises(RuntimeError, match="halfway"), studio_api.transaction("Two edits"):
+        studio_api.edit_project("One", lambda: project.data["parameters"].update(k=3.0))
+        studio_api.edit_project("Two", lambda: project.data["parameters"].update(j=4.0))
+        raise RuntimeError("halfway")
+
+    assert project.data["parameters"] == {"k": 2.0}
+    assert studio_api.undo_text == "Before", "nothing of it is left to undo"
+
+    with studio_api.transaction("Outer"):
+        studio_api.edit_project("Kept", lambda: project.data["parameters"].update(k=5.0))
+        with pytest.raises(ValueError), studio_api.transaction("Inner"):
+            studio_api.edit_project("Lost", lambda: project.data["parameters"].update(k=6.0))
+            raise ValueError("inner")
+    assert project.data["parameters"] == {"k": 5.0}, "an inner group rolls back alone"
+    assert studio_api.undo_text == "Outer"

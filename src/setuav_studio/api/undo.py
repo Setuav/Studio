@@ -131,6 +131,21 @@ class UndoStack:
         if macro is not None and macro.children:
             self._record(macro)
 
+    def checkpoint(self) -> int:
+        """A mark in the open group, for :meth:`rollback`."""
+        if self._macro is None:
+            raise RuntimeError("checkpoint() without an open macro")
+        return len(self._macro.children)
+
+    def rollback(self, mark: int) -> None:
+        """Undo and forget the steps the open group took since ``mark``."""
+        if self._macro is None:
+            raise RuntimeError("rollback() without an open macro")
+        taken = self._macro.children[mark:]
+        del self._macro.children[mark:]
+        for command in reversed(taken):
+            command.undo()
+
     def undo(self) -> None:
         if not self.can_undo:
             return
