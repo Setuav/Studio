@@ -756,6 +756,39 @@ def test_a_project_needing_a_newer_plugin_reports_it() -> None:
     assert issues == ["Incompatible plugin: org.test.old 1.4.0 (requires >=2.0)"]
 
 
+def test_a_project_holding_data_of_a_plugin_not_running_reports_it() -> None:
+    manager = PluginManager(StudioAPI())
+    manager._activate_candidates(
+        _installed(
+            DummyMockPlugin("org.test.off"),
+            FailingMockPlugin(),
+            DummyMockPlugin("org.test.on"),
+        ),
+        [],
+    )
+    manager.set_enabled("org.test.off", False)
+    # Saved before projects listed their plugins: only the data tells.
+    data: dict[str, Any] = {
+        "plugins": [],
+        "extensions": {"org.test.on": {"a": 1}, "org.test.gone": {"b": 2}},
+        "components": [
+            {"id": "w", "extensions": {"org.test.off": {"c": 3}, "org.test.failing": {"d": 4}}}
+        ],
+    }
+
+    assert manager.check_project_requirements(data) == [
+        "Plugin did not start: org.test.failing",
+        "Missing plugin: org.test.gone",
+        "Disabled plugin: org.test.off",
+    ]
+    assert manager.missing_project_plugins(data) == []
+    assert [entry["id"] for entry in manager.project_plugins(data)] == [
+        "org.test.on",
+        "org.test.failing",
+        "org.test.off",
+    ], "saving lists the plugins whose data it keeps"
+
+
 def test_only_a_plain_package_name_is_offered_for_installation() -> None:
     manager = PluginManager(StudioAPI())
     entries = [

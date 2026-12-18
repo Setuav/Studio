@@ -103,8 +103,10 @@ a component's `extensions`; keep a plugin's project data there, under its
 Only plugins installed in Studio's plugin environment record their
 `package`; one loaded from a development folder may not be published.
 
-A missing or older plugin is reported as a project issue, and the project
-still opens. When the plugin is not installed at all and its entry names a
+A missing, older, disabled or failed plugin is reported as a project issue,
+and the project still opens. So is one whose data the project's `extensions`
+hold but its `plugins` list leaves out, as in projects saved before Studio
+listed them; saving lists it. When the plugin is not installed at all and its entry names a
 package, Studio offers to install `package` with `version`. It offers only a
 plain package name, never a URL or a path, since a project file may come from
 anyone.

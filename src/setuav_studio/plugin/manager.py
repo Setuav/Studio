@@ -290,11 +290,14 @@ class PluginManager:
         ]
 
     def check_project_requirements(self, data: dict[str, Any]) -> list[str]:
+        """Why project ``data`` lacks plugins: those its ``plugins`` list names
+        and those whose data its ``extensions`` hold, when not active."""
         requirements = data.get("plugins", [])
         if not isinstance(requirements, list):
-            return []
+            requirements = []
 
         issues: list[str] = []
+        listed: set[str] = set()
         for requirement in requirements:
             if not isinstance(requirement, dict):
                 continue
@@ -302,9 +305,10 @@ class PluginManager:
             requested = requirement.get("version")
             if not isinstance(plugin_id, str) or plugin_id == "org.setuav.core":
                 continue
+            listed.add(plugin_id)
             installed = self._providers.get(plugin_id) or self._active_version(plugin_id)
             if installed is None:
-                issues.append(f"Missing plugin: {plugin_id}")
+                issues.append(self._absence(plugin_id))
             elif (
                 installed
                 and isinstance(requested, str)
@@ -313,7 +317,21 @@ class PluginManager:
                 issues.append(
                     f"Incompatible plugin: {plugin_id} {installed} (requires {requested})"
                 )
+        for plugin_id in sorted(_extension_ids(data) - listed):
+            if plugin_id not in self._plugins and plugin_id not in self._providers:
+                issues.append(self._absence(plugin_id))
         return issues
+
+    def _absence(self, plugin_id: str) -> str:
+        """Why the plugin ``plugin_id`` a project needs is not active."""
+        if plugin_id not in self._info:
+            return f"Missing plugin: {plugin_id}"
+        status = self.status(plugin_id)
+        if status == "incompatible":
+            return f"Incompatible plugin: {plugin_id} ({self.incompatibility(plugin_id)})"
+        if status == "disabled":
+            return f"Disabled plugin: {plugin_id}"
+        return f"Plugin did not start: {plugin_id}"
 
     def project_plugins(self, data: dict[str, Any]) -> list[dict[str, str]]:
         """The plugins project ``data`` needs, as its ``plugins`` list records them.
@@ -332,17 +350,20 @@ class PluginManager:
             info = self._info.get(plugin_id)
             if info is None or info.source is PluginSource.BUILT_IN:
                 continue
-            entry = {"id": plugin_id}
-            if info.version:
-                entry["version"] = f">={info.version}"
-            if info.distribution and info.source is PluginSource.INSTALLED:
-                entry["package"] = info.distribution
-            entries.append(entry)
+            entries.append(_project_entry(plugin_id, info))
         previous = data.get("plugins")
-        for entry in previous if isinstance(previous, list) else ():
-            if isinstance(entry, dict) and entry.get("id") not in self._plugins:
-                entries.append(entry)
-        return entries
+        kept = [
+            entry
+            for entry in (previous if isinstance(previous, list) else ())
+            if isinstance(entry, dict) and entry.get("id") not in self._plugins
+        ]
+        # A plugin not active now whose data the project holds, not yet listed.
+        listed = {entry.get("id") for entry in kept}
+        for plugin_id in sorted(_extension_ids(data) - self._plugins.keys() - listed):
+            info = self._info.get(plugin_id)
+            if info is not None and info.source is not PluginSource.BUILT_IN:
+                kept.append(_project_entry(plugin_id, info))
+        return entries + kept
 
     def missing_project_plugins(self, data: dict[str, Any]) -> list[str]:
         """What to install for the plugins in ``data``'s ``plugins`` list that
@@ -375,22 +396,12 @@ class PluginManager:
 
     def _plugins_used_by(self, data: dict[str, Any]) -> set[str]:
         """The active plugins whose types, solvers or extension data ``data`` holds."""
-        used: set[str] = set()
-
-        def add_extensions(holder: Any) -> None:
-            extensions = holder.get("extensions") if isinstance(holder, dict) else None
-            if isinstance(extensions, dict):
-                used.update(
-                    key for key, value in extensions.items() if value and key in self._plugins
-                )
-
-        add_extensions(data)
+        used = _extension_ids(data)
         for component in data.get("components") or ():
             if isinstance(component, dict):
                 owner = self._api._owner("component_type", str(component.get("type")))
                 if owner is not None:
                     used.add(owner)
-                add_extensions(component)
         configs = data.get("solver_configs")
         for config in configs.values() if isinstance(configs, dict) else ():
             if isinstance(config, dict):
@@ -634,6 +645,27 @@ class PluginManager:
                 raise ValueError(f"Entry point {plugin_id} holds plugin {plugin.id}")
             self._candidates[plugin_id] = plugin
         self.activate(plugin)
+
+
+def _extension_ids(data: dict[str, Any]) -> set[str]:
+    """The ids under which project ``data`` or its components hold extension data."""
+    ids: set[str] = set()
+    holders = [data, *(c for c in data.get("components") or () if isinstance(c, dict))]
+    for holder in holders:
+        extensions = holder.get("extensions")
+        if isinstance(extensions, dict):
+            ids.update(str(key) for key, value in extensions.items() if value)
+    return ids
+
+
+def _project_entry(plugin_id: str, info: PluginInfo) -> dict[str, str]:
+    """The ``plugins`` entry of a project that needs ``plugin_id``."""
+    entry = {"id": plugin_id}
+    if info.version:
+        entry["version"] = f">={info.version}"
+    if info.distribution and info.source is PluginSource.INSTALLED:
+        entry["package"] = info.distribution
+    return entry
 
 
 class _NotLoaded:
