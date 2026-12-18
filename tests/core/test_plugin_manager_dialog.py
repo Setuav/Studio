@@ -23,6 +23,8 @@ def manager(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[PluginM
     get_qapp()
     wheels = tmp_path / "wheels"
     write_wheel(wheels, "acme-dialog", "1.0.0", plugin_id="com.acme.dialog")
+    write_wheel(wheels, "acme-base", "1.0.0", plugin_id="com.acme.base")
+    write_wheel(wheels, "acme-suite", "1.0.0", requires=("acme-base",), plugin_id="com.acme.suite")
     environment = PluginEnvironment(tmp_path / "plugins", find_links=[wheels], no_index=True)
     monkeypatch.setattr(
         "setuav_studio.plugin.manager.plugin_entry_points", _installed_only(environment)
@@ -111,6 +113,51 @@ def test_a_failed_install_is_reported_and_changes_nothing(
     assert dialog._install.isEnabled()
     assert not dialog._activity.isVisible()
     assert manager.environment.packages() == []
+    dialog.deleteLater()
+
+
+def _select(dialog: PluginManagerDialog, plugin_id: str) -> None:
+    item = dialog._plugins.findItems(plugin_id, Qt.MatchFlag.MatchExactly, 1)[0]
+    dialog._plugins.setCurrentItem(item)
+
+
+def test_only_a_package_the_user_installed_can_be_removed(manager: PluginManager) -> None:
+    manager.environment.install("acme-suite")
+    manager.discover()
+    dialog = PluginManagerDialog(manager)
+
+    _select(dialog, "com.acme.base")
+    assert not dialog._remove.isEnabled(), "acme-base came as a dependency"
+    _select(dialog, "com.acme.suite")
+    assert dialog._remove.isEnabled()
+    dialog.deleteLater()
+
+
+def test_a_failed_removal_brings_the_plugin_back(
+    manager: PluginManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from setuav_studio.plugin import PluginInstallError
+
+    errors: list[str] = []
+    monkeypatch.setattr(MessageDialog, "critical", lambda _p, _t, text, **_k: errors.append(text))
+    monkeypatch.setattr(
+        MessageDialog, "question", lambda *_a, **_k: MessageDialog.StandardButton.Yes
+    )
+    manager.environment.install("acme-dialog")
+    manager.discover()
+    dialog = PluginManagerDialog(manager)
+
+    def fail(*_names: str) -> None:
+        raise PluginInstallError("disk is read-only")
+
+    monkeypatch.setattr(manager.environment, "remove", fail)
+    _select(dialog, "com.acme.dialog")
+    dialog._remove.click()
+    _wait(manager)
+
+    assert errors == ["disk is read-only"]
+    assert manager.is_active("com.acme.dialog")
+    assert _row(dialog, "com.acme.dialog") == ["com.acme.dialog", "1.0.0", "Installed", "Active"]
     dialog.deleteLater()
 
 

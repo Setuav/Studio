@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -164,29 +165,43 @@ class PluginManager:
             self._api._host.refresh_after_plugin_change()
 
     def deactivate(self, plugin_id: str) -> None:
+        """Deactivate an active plugin and undo what it registered.
+
+        The plugin is deactivated even when its own ``deactivate`` raises; the
+        error is raised afterwards.
+
+        @throws ValueError It is not active, or another active plugin requires it.
+        """
         plugin = self._plugins.get(plugin_id)
         if plugin is None:
             raise ValueError(f"Plugin is not active: {plugin_id}")
-        owned_ids = {plugin_id, *self._plugin_providers.get(plugin_id, ())}
-        dependents = sorted(
-            other_id
-            for other_id, other in self._plugins.items()
-            if other_id != plugin_id and any(dep in owned_ids for dep in _plugin_requires(other))
-        )
+        dependents = self._dependents(plugin_id, self._plugins.keys() - {plugin_id})
         if dependents:
             raise ValueError(f"Cannot deactivate {plugin_id}: required by {', '.join(dependents)}")
         logger.info("Deactivating plugin: %s", plugin_id)
         deactivate = getattr(plugin, "deactivate", None)
-        if callable(deactivate):
-            deactivate(self._api)
-        self._api._host.release_registrations(plugin_id)
-        self._plugins.pop(plugin_id, None)
-        self._disabled_plugins.add(plugin_id)
-        self._save_disabled_plugins()
-        for provided_id in self._plugin_providers.pop(plugin_id, {}):
-            self._providers.pop(provided_id, None)
-        if self._api.project is not None:
-            self._api._host.refresh_after_plugin_change()
+        try:
+            if callable(deactivate):
+                deactivate(self._api)
+        finally:
+            self._api._host.release_registrations(plugin_id)
+            self._plugins.pop(plugin_id, None)
+            self._disabled_plugins.add(plugin_id)
+            self._save_disabled_plugins()
+            for provided_id in self._plugin_providers.pop(plugin_id, {}):
+                self._providers.pop(provided_id, None)
+            if self._api.project is not None:
+                self._api._host.refresh_after_plugin_change()
+
+    def _dependents(self, plugin_id: str, among: Iterable[str]) -> list[str]:
+        """The active plugins in ``among`` that require ``plugin_id`` or what it provides."""
+        owned_ids = {plugin_id, *self._plugin_providers.get(plugin_id, ())}
+        return sorted(
+            other_id
+            for other_id in among
+            if other_id in self._plugins
+            and any(dep in owned_ids for dep in _plugin_requires(self._plugins[other_id]))
+        )
 
     def discover(self) -> list[PluginLoadIssue]:
         """Find the plugins and activate the ones that are enabled and compatible.
@@ -472,13 +487,25 @@ class PluginManager:
     def _save_development_folders(self) -> None:
         save_settings({_DEVELOPMENT_FOLDERS_KEY: [str(p) for p in self._development_folders]})
 
+    def installed_package(self, plugin_id: str) -> str | None:
+        """The package the user installed that holds ``plugin_id``; None when the
+        plugin comes from elsewhere or from a package installed as a dependency."""
+        info = self._info.get(plugin_id)
+        if info is None or info.source is not PluginSource.INSTALLED or not info.distribution:
+            return None
+        requested = {p.name for p in self._environment.packages() if p.requested}
+        name = canonicalize_name(info.distribution)
+        return info.distribution if name in requested else None
+
     def release_package(self, name: str) -> list[str]:
         """Deactivate and forget the plugins of an installed package, before it is removed.
 
-        Their enabled state is kept for when the package is installed again.
-        Returns their ids.
+        Plugins that require others of the package go first. Their enabled
+        state is kept for when the package is installed again; if removing the
+        package fails, :meth:`discover` brings them back. Returns their ids.
 
-        @throws ValueError Another active plugin requires one of them.
+        @throws ValueError A plugin outside the package requires one of them;
+            nothing was deactivated.
         """
         key = canonicalize_name(name)
         plugin_ids = [
@@ -488,11 +515,21 @@ class PluginManager:
             and info.distribution is not None
             and canonicalize_name(info.distribution) == key
         ]
+        outside = self._plugins.keys() - set(plugin_ids)
         for plugin_id in plugin_ids:
-            if self.is_active(plugin_id):
-                self.deactivate(plugin_id)
-                self._disabled_plugins.discard(plugin_id)
-                self._save_disabled_plugins()
+            dependents = self._dependents(plugin_id, outside)
+            if dependents:
+                raise ValueError(
+                    f"Cannot remove {name}: {', '.join(dependents)} requires {plugin_id}"
+                )
+        active = [plugin_id for plugin_id in plugin_ids if plugin_id in self._plugins]
+        while active:
+            plugin_id = next(p for p in active if not self._dependents(p, set(active) - {p}))
+            active.remove(plugin_id)
+            self.deactivate(plugin_id)
+            self._disabled_plugins.discard(plugin_id)
+            self._save_disabled_plugins()
+        for plugin_id in plugin_ids:
             self._candidates.pop(plugin_id, None)
             self._info.pop(plugin_id, None)
             self._incompatible.pop(plugin_id, None)

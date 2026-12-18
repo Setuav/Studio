@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.plugin import PluginManager, PluginSource
+from setuav_studio.plugin import PluginManager
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.carbon import PADDING
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
@@ -197,15 +197,24 @@ class PluginManagerDialog(QDialog):
             f"Removing {package}…",
             lambda: self._manager.environment.remove(package),
             lambda _result: self._finish(f"Removed {package}."),
+            undo=self._manager.discover,
         )
 
     def _run(
-        self, activity: str, work: Callable[[], object], finished: Callable[[Any], None]
+        self,
+        activity: str,
+        work: Callable[[], object],
+        finished: Callable[[Any], None],
+        *,
+        undo: Callable[[], object] | None = None,
     ) -> None:
-        """Run ``work`` as a background task, the buttons waiting until it ends."""
+        """Run ``work`` as a background task, the buttons waiting until it ends;
+        ``undo`` restores the plugins when it fails."""
         self._set_busy(activity)
 
         def failed(error: Exception) -> None:
+            if undo is not None:
+                undo()
             self._set_busy(None)
             self._refresh_plugins()
             MessageDialog.critical(self, "Plugin Manager", str(error))
@@ -233,10 +242,7 @@ class PluginManagerDialog(QDialog):
         items = self._plugins.selectedItems()
         if not items:
             return None
-        info = self._manager.info(items[0].data(1, Qt.ItemDataRole.UserRole))
-        if info is None or info.source is not PluginSource.INSTALLED:
-            return None
-        return info.distribution
+        return self._manager.installed_package(items[0].data(1, Qt.ItemDataRole.UserRole))
 
     def _refresh_buttons(self) -> None:
         idle = not self._busy

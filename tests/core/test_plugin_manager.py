@@ -663,3 +663,50 @@ def test_a_plugin_from_a_development_folder_records_no_package() -> None:
     assert manager.project_plugins({"extensions": {"org.test.dev": {"x": 1}}}) == [
         {"id": "org.test.dev", "version": ">=0.2.0"}
     ]
+
+
+def test_a_plugin_is_deactivated_even_when_its_deactivate_raises() -> None:
+    class _Broken(_ContributingPlugin):
+        def deactivate(self, api: StudioAPI) -> None:
+            raise RuntimeError("broken deactivate")
+
+    api = StudioAPI()
+    manager = PluginManager(api)
+    manager.activate(_Broken("org.test.broken"))
+
+    with pytest.raises(RuntimeError, match="broken deactivate"):
+        manager.deactivate("org.test.broken")
+
+    assert not manager.is_active("org.test.broken")
+    assert api.get_component_type("org.test.broken:part") is None
+
+
+def test_releasing_a_package_deactivates_its_plugins_dependents_first() -> None:
+    from setuav_studio.plugin import PluginInfo, PluginSource
+    from setuav_studio.plugin.sources import Candidate
+
+    def installed(plugin: Any, package: str) -> Any:
+        return Candidate(plugin.id, plugin, PluginInfo(PluginSource.INSTALLED, package, "1.0"))
+
+    manager = PluginManager(StudioAPI())
+    base = DummyMockPlugin("org.test.base")
+    top = DummyMockPlugin("org.test.top", requires=("org.test.base",))
+    user = DummyMockPlugin("org.test.user", requires=("org.test.lone",))
+    lone = DummyMockPlugin("org.test.lone")
+    manager._activate_candidates(
+        [
+            installed(base, "acme-suite"),
+            installed(top, "acme-suite"),
+            installed(lone, "acme-lone"),
+            installed(user, "acme-user"),
+        ],
+        [],
+    )
+
+    assert sorted(manager.release_package("acme-suite")) == ["org.test.base", "org.test.top"]
+    assert base.deactivated and top.deactivated
+    assert manager.info("org.test.base") is None
+
+    with pytest.raises(ValueError, match=r"org\.test\.user requires org\.test\.lone"):
+        manager.release_package("acme-lone")
+    assert manager.is_active("org.test.lone")
