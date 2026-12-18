@@ -369,11 +369,11 @@ def test_chain_fingerprint_avoids_pipe_delimiter_collisions() -> None:
         def input_state(cls, project: Any) -> str:
             return str(project.data.get("a", ""))
 
-        def run(self, config: SolverConfig, project: Any, **kwargs: Any) -> SolverResult:
+        def run(self) -> SolverResult:
             raise AssertionError("not run")
 
     api.register_solver("test.da", _DelimA)
-    api._host.set_project(ProjectDocument(Path("p.suav"), "suav", data={"a": "x|y"}))
+    api._host.set_project(ProjectDocument(Path("p.json"), "json", data={"a": "x|y"}))
     cfg = SolverConfig(solver_id="test.da", name="A")
     api.add_solver_config(cfg)
     a_id = cfg.config_id

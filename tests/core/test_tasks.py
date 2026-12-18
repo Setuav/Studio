@@ -574,20 +574,22 @@ def test_task_manager_dialog_shows_waiting_and_skipped_details() -> None:
     a = api.tasks.submit("a", fail)
     b = api.tasks.submit("b", lambda _t: None, after=a)
     dlg._refresh_all()
-    active_steps = {
-        dlg._active_table.item(row, 0).text(): dlg._active_table.item(row, 2).text()
-        for row in range(dlg._active_table.rowCount())
-        if dlg._active_table.item(row, 0) and dlg._active_table.item(row, 2)
-    }
+    active_steps: dict[str, str] = {}
+    for row in range(dlg._active_table.rowCount()):
+        name_item = dlg._active_table.item(row, 0)
+        step_item = dlg._active_table.item(row, 2)
+        if name_item is not None and step_item is not None:
+            active_steps[name_item.text()] = step_item.text()
     assert active_steps["b"] == "Waiting…"
 
     queue.settle()
     assert b.status == TaskStatus.SKIPPED
     dlg._refresh_all()
-    history_details = {
-        dlg._history_table.item(row, 1).text(): dlg._history_table.item(row, 4).text()
-        for row in range(dlg._history_table.rowCount())
-        if dlg._history_table.item(row, 1) and dlg._history_table.item(row, 4)
-    }
+    history_details: dict[str, str] = {}
+    for row in range(dlg._history_table.rowCount()):
+        name_item = dlg._history_table.item(row, 1)
+        detail_item = dlg._history_table.item(row, 4)
+        if name_item is not None and detail_item is not None:
+            history_details[name_item.text()] = detail_item.text()
     assert history_details["b"] == "Skipped"
     dlg.deleteLater()
