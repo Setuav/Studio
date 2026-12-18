@@ -416,6 +416,11 @@ class PluginManager:
                 owner = self._api._owner("component_type", str(component.get("type")))
                 if owner is not None:
                     used.add(owner)
+        for record in data.get("records") or ():
+            if isinstance(record, dict):
+                owner = self._api._owner("record_type", str(record.get("type")))
+                if owner is not None:
+                    used.add(owner)
         configs = data.get("solver_configs")
         for config in configs.values() if isinstance(configs, dict) else ():
             if isinstance(config, dict):

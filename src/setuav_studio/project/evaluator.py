@@ -153,6 +153,13 @@ class _Pass:
                 if isinstance(ext_val, dict):
                     self.visit_tree(ext_val, "", f"extensions.{ext_name}")
 
+        records = data.get("records", [])
+        if isinstance(records, list):
+            for record in records:
+                params = record.get("parameters") if isinstance(record, dict) else None
+                if isinstance(params, dict):
+                    self.visit_tree(params, str(record.get("id") or ""), "parameters")
+
         solver_configs = data.get("solver_configs", {})
         if isinstance(solver_configs, dict):
             for config_id, config in solver_configs.items():

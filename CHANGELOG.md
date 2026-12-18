@@ -63,6 +63,9 @@ These affect plugins; projects open as before.
   `ParameterField` can point into nested parameters with `path`, and a
   component type can give each component's fields, read-only where derived,
   with `ComponentTypeContribution.fields`.
+- Records: a plugin's data about a component or the project, with fields,
+  formula names, undo and references to components; `register_record_type`,
+  `add_record`, `remove_record` and `records`.
 - `api.register_scene_provider` gives the 3D Viewer a layer that Studio
   fills from the project and keeps up to date; it needs no Qt.
 - `api.register_result_provider` lets a plugin show tables that are no

@@ -15,7 +15,7 @@ from typing import Any
 
 from setuav_studio.model.component import Component, GenericComponent
 from setuav_studio.model.expression import STANDARD_SYMBOLS, rewrite_root_identifiers
-from setuav_studio.model.scope import extension_alias, extension_features
+from setuav_studio.model.scope import extension_alias, extension_features, project_records
 
 _TURKISH_ASCII = str.maketrans(
     {
@@ -64,6 +64,17 @@ class ComponentSymbolMap:
         return rewrite_root_identifiers(expression, self.symbol_to_id)
 
 
+def _item_ids(project_data: dict[str, Any]) -> set[str]:
+    """The ids of the features and records of ``project_data``, as written and as
+    identifiers; formulas name them by these."""
+    ids = [
+        str(feature["id"])
+        for _cid, feature in extension_features(project_data.get("components", []))
+    ]
+    ids += [str(record["id"]) for record in project_records(project_data)]
+    return {*ids, *(item_id.replace("-", "_") for item_id in ids)}
+
+
 def build_component_symbol_map(project_data: dict[str, Any] | Any) -> ComponentSymbolMap:
     """Build deterministic canonical-id <-> display-symbol map from a project's components."""
     from setuav_studio.project.document import ProjectDocument
@@ -86,10 +97,7 @@ def build_component_symbol_map(project_data: dict[str, Any] | Any) -> ComponentS
             if alias:
                 reserved.add(alias)
     components = p_dict.get("components", [])
-    for _cid, feature in extension_features(components):
-        fid = str(feature["id"])
-        reserved.add(fid)
-        reserved.add(fid.replace("-", "_"))
+    reserved |= _item_ids(p_dict)
 
     all_clean_ids: set[str] = set()
     if isinstance(components, list):
@@ -340,7 +348,25 @@ def get_available_symbols_metadata(  # noqa: C901
                 }
             )
 
-    # 3. Plugin features stored on components, listed under their component
+    # 3. Records, listed under the component they are about
+    for record in project_records(p_dict):
+        record_id = str(record["id"]).replace("-", "_")
+        components_list.append(
+            {
+                "id": record_id,
+                "raw_id": str(record["id"]),
+                "name": str(record.get("name") or record_id),
+                "type": str(record.get("type") or ""),
+                "parent_id": str(record.get("target") or "").replace("-", "_"),
+                "properties": [
+                    {"key": key, "value": value, "expression": f"{record_id}.{key}"}
+                    for key, value in record["parameters"].items()
+                    if isinstance(value, (int, float, str, bool)) and not key.startswith("_")
+                ],
+            }
+        )
+
+    # Plugin features stored on components, listed under their component
     for component_id, feature in extension_features(components):
         feature_id = str(feature["id"]).replace("-", "_")
         components_list.append(

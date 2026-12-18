@@ -194,6 +194,16 @@ class ProjectDocument:
             self.data["solver_configs"] = {}
             self.modified = True
 
+    @property
+    def records(self) -> list[dict[str, Any]]:
+        """The project's records, in order; plugins' data about components or the project."""
+        records = self.data.get("records")
+        return [r for r in records if isinstance(r, dict)] if isinstance(records, list) else []
+
+    def get_record(self, record_id: str) -> dict[str, Any] | None:
+        """Find a record by its ID."""
+        return next((r for r in self.records if r.get("id") == record_id), None)
+
     def get_component(self, comp_id: str) -> dict[str, Any] | None:
         """Find a component by its ID."""
         components = self.data.get("components")

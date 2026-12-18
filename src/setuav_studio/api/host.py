@@ -76,6 +76,7 @@ class _StudioHost:
         api._plugin_problems.clear()
         upgraded = api._upgrade_project_data(project.data)
         dropped = project.drop_results_without_analysis()
+        api._report_broken_record_references()
         # Opening evaluated the formulas without the plugins' component models;
         # run the convergent evaluate + derive pipeline with plugins active.
         api.recompute_project_expressions()

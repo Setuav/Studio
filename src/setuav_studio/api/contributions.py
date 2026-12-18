@@ -28,6 +28,7 @@ __all__ = [
     "ProjectTreeNodeContribution",
     "ProjectTreeProvider",
     "ProjectUpgrader",
+    "RecordTypeContribution",
     "SceneContribution",
     "TableParameterField",
     "ToolContribution",
@@ -476,3 +477,37 @@ class SceneContribution:
     id: str
     name: str
     objects: Callable[["ProjectDocument"], Iterable["SceneObject"]]
+
+
+@dataclass(frozen=True)
+class RecordTypeContribution:
+    """A type of record: data a plugin keeps about a component, or about the project.
+
+    A record is no component: it has no place, mass or attachments, only its
+    parameters and the component it is about, its ``target``; a project-wide
+    record has none. Studio keeps records in the project's ``records`` list,
+    reads and writes their parameters through their fields as for components,
+    names them in formulas by their id, deletes a record with its target, and
+    reports one whose other component references are broken. The plugin that
+    registers the type shows and draws its records.
+
+    @ingroup contributions
+    @param id Fully-qualified record type id, e.g. ``com.acme.tools:hinge``.
+    @param name Human-readable name, also the base of new records' ids.
+    @param fields The parameter fields of its records, or a function giving those
+        of one record as it is now.
+    @param targets Component types a record of this type can be about; empty for
+        any type.
+    @param project_wide Whether a record of this type is about the project, with
+        no target; there is at most one in a project.
+    @param single Whether a component has at most one record of this type.
+    @param icon Optional icon name or file path.
+    """
+
+    id: str
+    name: str
+    fields: "tuple[ParameterField, ...] | Callable[[Mapping[str, Any]], tuple[ParameterField, ...]]" = ()
+    targets: tuple[str, ...] = ()
+    project_wide: bool = False
+    single: bool = False
+    icon: IconSource = None

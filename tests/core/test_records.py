@@ -1,0 +1,156 @@
+"""Records: plugin data about a component or the project, with fields, names and references."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from setuav_studio.api import (
+    ComponentTypeContribution,
+    ParameterField,
+    RecordTypeContribution,
+    StudioAPI,
+)
+from setuav_studio.plugin import PluginManager
+from setuav_studio.project import ProjectDocument
+
+_HINGE = RecordTypeContribution(
+    id="org.test:hinge",
+    name="Hinge",
+    fields=(
+        ParameterField(
+            key="pin_diameter", label="Pin Diameter", unit="mm", min_value=0.5, default=2.0
+        ),
+        ParameterField(
+            key="partner",
+            label="Partner",
+            field_type=str,
+            component_type="org.test:wing",
+            default="",
+        ),
+    ),
+    targets=("org.test:wing",),
+)
+_TOLERANCES = RecordTypeContribution(
+    id="org.test:tolerances",
+    name="Tolerances",
+    fields=(ParameterField(key="clearance", label="Clearance", unit="mm", default=0.2),),
+    project_wide=True,
+)
+
+
+class _Tools:
+    id = "org.test.tools"
+
+    def activate(self, api: StudioAPI) -> None:
+        api.register_record_type(_HINGE)
+        api.register_record_type(_TOLERANCES)
+
+
+def _studio() -> tuple[StudioAPI, PluginManager]:
+    api = StudioAPI()
+    for type_id in ("org.test:wing", "org.test:body"):
+        api.register_component_type(ComponentTypeContribution(type_id, type_id.split(":")[1]))
+    components = [
+        {"id": "wing", "name": "Main Wing", "type": "org.test:wing"},
+        {"id": "tail", "name": "Tail", "type": "org.test:wing"},
+        {"id": "body", "name": "Body", "type": "org.test:body"},
+    ]
+    api._host.set_project(ProjectDocument(Path("r.json"), "json", {"components": components}))
+    manager = PluginManager(api)
+    manager.activate(_Tools())
+    return api, manager
+
+
+def test_a_record_is_added_about_a_component_and_written_through_its_fields() -> None:
+    api, _manager = _studio()
+
+    hinge = api.add_record("org.test:hinge", "wing", parameters={"pin_diameter": 3.0})
+    api.set_field(hinge, "pin_diameter", 4.0)
+
+    assert hinge == {
+        "id": "hinge",
+        "type": "org.test:hinge",
+        "target": "wing",
+        "parameters": {"pin_diameter": 4.0},
+    }
+    assert api.records(target="wing") == [hinge]
+    assert api.add_record("org.test:hinge", "tail")["id"] == "hinge-2"
+    with pytest.raises(ValueError, match=r"at least 0\.5"):
+        api.set_field(hinge, "pin_diameter", 0.1)
+    api.undo()
+    api.undo()
+    (restored,) = api.records()
+    assert api.get_field(restored, "pin_diameter") == 3.0
+
+
+def test_a_record_goes_only_where_its_type_allows() -> None:
+    api, _manager = _studio()
+
+    with pytest.raises(ValueError, match="cannot be on a body"):
+        api.add_record("org.test:hinge", "body")
+    with pytest.raises(ValueError, match="needs a component"):
+        api.add_record("org.test:hinge")
+    with pytest.raises(ValueError, match="about the project"):
+        api.add_record("org.test:tolerances", "wing")
+    api.add_record("org.test:tolerances")
+    with pytest.raises(ValueError, match="already has a Tolerances"):
+        api.add_record("org.test:tolerances")
+    with pytest.raises(ValueError, match="Unknown record type"):
+        api.add_record("org.test:nothing", "wing")
+
+
+def test_formulas_name_a_record_by_its_id_and_fill_its_fields() -> None:
+    api, _manager = _studio()
+    tolerances = api.add_record("org.test:tolerances", parameters={"clearance": 0.3})
+    hinge = api.add_record("org.test:hinge", "wing")
+
+    api.set_field(hinge, "pin_diameter", formula="= tolerances.clearance * 10")
+
+    assert api.get_field(hinge, "pin_diameter") == pytest.approx(3.0)
+    api.set_field(tolerances, "clearance", 0.25)
+    assert api.get_field(hinge, "pin_diameter") == pytest.approx(2.5)
+
+
+def test_a_record_goes_with_its_component_and_a_broken_reference_is_reported() -> None:
+    api, _manager = _studio()
+    api.add_record("org.test:hinge", "wing", parameters={"partner": "tail"})
+    api.add_record("org.test:hinge", "tail")
+
+    api.delete_components(["tail"], "Delete tail")
+
+    assert [r["target"] for r in api.records()] == ["wing"], "the tail's hinge went with it"
+    assert [p.message for p in api.plugin_problems()] == [
+        "Partner refers to 'tail', which is no longer in the project"
+    ]
+    api.undo()
+    assert len(api.records()) == 2
+    assert api.plugin_problems() == []
+
+
+def test_records_mark_their_plugin_as_needed_and_stay_without_it() -> None:
+    api, manager = _studio()
+    hinge = api.add_record("org.test:hinge", "wing")
+    assert api.project is not None
+
+    assert manager._plugins_used_by(api.project.data) == {"org.test.tools"}
+    manager.deactivate("org.test.tools")
+
+    assert api.records() == [hinge], "the data stays"
+    assert api.record_fields(hinge) == ()
+    with pytest.raises(KeyError):
+        api.set_field(hinge, "pin_diameter", 2.0)
+
+
+def test_a_record_is_removed_with_undo() -> None:
+    api, _manager = _studio()
+    record: dict[str, Any] = api.add_record("org.test:hinge", "wing")
+
+    api.remove_record(record["id"])
+    assert api.records() == []
+    api.undo()
+    assert api.records() == [record]
+    with pytest.raises(KeyError):
+        api.remove_record("nothing")

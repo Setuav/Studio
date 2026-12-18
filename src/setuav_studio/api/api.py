@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import re
 import weakref
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
@@ -24,6 +25,7 @@ from .contributions import (
     ProjectTreeNodeContribution,
     ProjectTreeProvider,
     ProjectUpgrader,
+    RecordTypeContribution,
     SceneContribution,
     TableParameterField,
 )
@@ -49,6 +51,9 @@ from .undo import (
 UnsubscribeCallable: TypeAlias = Callable[[], None]
 
 logger = logging.getLogger(__name__)
+
+# The problems source for records whose component references are broken.
+_RECORD_PROBLEMS = "org.setuav.studio.records"
 
 _STATUS_LOG_LEVELS = {"warning": logging.WARNING, "error": logging.ERROR}
 
@@ -96,6 +101,7 @@ class StudioAPI:
         self._component_tree_providers: dict[str, ComponentTreeProvider] = {}
         self._result_providers: dict[str, Callable[[str], SolverResult | None]] = {}
         self._scene_providers: dict[str, SceneContribution] = {}
+        self._record_types: dict[str, RecordTypeContribution] = {}
         self._component_menu_providers: dict[str, ComponentMenuProvider] = {}
         self._component_derivers: dict[str, ComponentDeriver] = {}
         self._project_derivers: dict[str, ProjectDeriver] = {}
@@ -935,6 +941,7 @@ class StudioAPI:
         if self._project.drop_results_without_analysis():
             self._dirty_outside_undo = True
             self._sync_modified_state()
+        self._report_broken_record_references()
 
         if not self._is_recomputing_expressions:
             self._is_recomputing_expressions = True
@@ -1105,8 +1112,17 @@ class StudioAPI:
             return model.get_fields()
         return ()
 
+    def record_fields(self, record: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+        """The parameter fields of ``record`` as they are now; none for a record of a
+        type no active plugin registers."""
+        contribution = self._record_types.get(str(record.get("type", "")))
+        if contribution is None:
+            return ()
+        fields = contribution.fields
+        return fields(record) if callable(fields) else tuple(fields)
+
     def get_field(self, component: Mapping[str, Any], key: str) -> Any:
-        """The value of the parameter field ``key`` of ``component``.
+        """The value of the parameter field ``key`` of ``component``, or of a record.
 
         @throws KeyError The component has no such field.
         """
@@ -1121,8 +1137,8 @@ class StudioAPI:
         *,
         formula: str | None = None,
     ) -> None:
-        """Set the parameter field ``key`` of ``component`` to ``value``, or to the
-        ``formula`` it is evaluated from, as one undoable edit.
+        """Set the parameter field ``key`` of ``component``, or of a record, to ``value``,
+        or to the ``formula`` it is evaluated from, as one undoable edit.
 
         A formula is stored as the field's expression, and Studio evaluates it with
         the others; a value clears the expression.
@@ -1144,10 +1160,21 @@ class StudioAPI:
             node = field.write(parameters, field.read(parameters) if formula else value)
             set_expression(node, field.location[-1], formula)
 
-        self.edit_component(component, f"Set {field.label}", change)
+        if self._is_record(component):
+            self.edit_project(f"Set {field.label}", change)
+        else:
+            self.edit_component(component, f"Set {field.label}", change)
+
+    def _is_record(self, item: Mapping[str, Any]) -> bool:
+        return str(item.get("type", "")) in self._record_types
 
     def _field(self, component: Mapping[str, Any], key: str) -> ParameterField:
-        for field in self.component_fields(component):
+        fields = (
+            self.record_fields(component)
+            if self._is_record(component)
+            else self.component_fields(component)
+        )
+        for field in fields:
             if field.key == key:
                 return field
         raise KeyError(f"{component.get('name') or component.get('id')} has no field {key!r}")
@@ -1460,8 +1487,153 @@ class StudioAPI:
                 if str(component.get("attach_to") or "") in deleted:
                     attach_component(component, None, components, preserve_world_transform=True)
             components[:] = [c for c in components if str(c.get("id")) not in deleted]
+            # A record goes with the component it is about.
+            records = project.data.get("records")
+            if isinstance(records, list):
+                records[:] = [
+                    r
+                    for r in records
+                    if not (isinstance(r, dict) and str(r.get("target") or "") in deleted)
+                ]
 
         self.edit_project(description, change)
+
+    def register_record_type(self, contribution: RecordTypeContribution) -> None:
+        """Register a type of record; see :class:`RecordTypeContribution`."""
+        if contribution.id in self._record_types:
+            raise ValueError(f"A record type is already registered for: {contribution.id}")
+        self._record_types[contribution.id] = contribution
+        self._own("record_type", contribution.id)
+        self._track_entry(
+            self._record_types, contribution.id, contribution, self._remove_record_type
+        )
+
+    def _remove_record_type(self, type_id: str) -> None:
+        self._record_types.pop(type_id, None)
+        self._owners.pop(("record_type", type_id), None)
+
+    def get_record_type(self, type_id: str) -> RecordTypeContribution | None:
+        """The registered record type ``type_id``, or None."""
+        return self._record_types.get(type_id)
+
+    def records(
+        self, *, target: str | None = None, type_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """The project's records, about ``target`` and of ``type_id`` when given."""
+        if self._project is None:
+            return []
+        return [
+            record
+            for record in self._project.records
+            if (target is None or record.get("target") == target)
+            and (type_id is None or record.get("type") == type_id)
+        ]
+
+    def add_record(
+        self,
+        type_id: str,
+        target: str | None = None,
+        *,
+        parameters: Mapping[str, Any] | None = None,
+        name: str | None = None,
+    ) -> dict[str, Any]:
+        """Add a record of ``type_id`` about the component ``target``, or about the
+        project for a project-wide type, as one undoable edit; return it.
+
+        Its id comes from the type's name and is unique among the project's
+        components and records; formulas name the record by it.
+
+        @throws ValueError The type is not registered, or does not allow this target.
+        """
+        project = self._project
+        if project is None:
+            raise RuntimeError("No project is open.")
+        contribution = self._record_types.get(type_id)
+        if contribution is None:
+            raise ValueError(f"Unknown record type: {type_id}")
+        if contribution.project_wide:
+            if target is not None:
+                raise ValueError(f"A {contribution.name} is about the project, not a component")
+            if self.records(type_id=type_id):
+                raise ValueError(f"The project already has a {contribution.name}")
+        else:
+            component = project.get_component(target) if target is not None else None
+            if component is None:
+                raise ValueError(f"A {contribution.name} needs a component of the project")
+            component_type = str(component.get("type", ""))
+            if contribution.targets and component_type not in contribution.targets:
+                label = self.get_component_type_label(component_type)
+                raise ValueError(f"A {contribution.name} cannot be on a {label}")
+            if contribution.single and self.records(target=target, type_id=type_id):
+                raise ValueError(
+                    f"{component.get('name') or target} already has a {contribution.name}"
+                )
+        record: dict[str, Any] = {"id": self._new_item_id(contribution.name), "type": type_id}
+        if target is not None:
+            record["target"] = target
+        if name:
+            record["name"] = name
+        record["parameters"] = deepcopy(dict(parameters or {}))
+        self.edit_project(
+            f"Add {contribution.name}",
+            lambda: project.data.setdefault("records", []).append(record),
+        )
+        return project.get_record(record["id"]) or record
+
+    def remove_record(self, record_id: str) -> None:
+        """Remove the record ``record_id`` as one undoable edit.
+
+        @throws KeyError The project has no such record.
+        """
+        project = self._project
+        record = project.get_record(record_id) if project is not None else None
+        if project is None or record is None:
+            raise KeyError(f"No record {record_id!r} in the project")
+        contribution = self._record_types.get(str(record.get("type", "")))
+        title = contribution.name if contribution is not None else "Record"
+
+        def change() -> None:
+            project.data["records"] = [r for r in project.records if r.get("id") != record_id]
+
+        self.edit_project(f"Remove {title}", change)
+
+    def _new_item_id(self, name: str) -> str:
+        """An id made from ``name``, unique among the project's components and records."""
+        base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "record"
+        project = self._project
+        items = [*(project.data.get("components") or []), *project.records] if project else []
+        taken = {str(item.get("id")) for item in items if isinstance(item, dict)}
+        candidate, number = base, 2
+        while candidate in taken:
+            candidate, number = f"{base}-{number}", number + 1
+        return candidate
+
+    def _report_broken_record_references(self) -> None:
+        """Report the records whose component references point at no component."""
+        project = self._project
+        if project is None:
+            return
+        components = {
+            str(c.get("id")) for c in project.data.get("components") or () if isinstance(c, dict)
+        }
+        problems: list[Problem] = []
+        for record in project.records:
+            parameters = record.get("parameters")
+            parameters = parameters if isinstance(parameters, dict) else {}
+            for field in self.record_fields(record):
+                value = field.read(parameters) if field.component_type else None
+                if value and str(value) not in components:
+                    problems.append(
+                        Problem(
+                            id=f"record.{record.get('id')}.{field.key}",
+                            title=str(record.get("name") or record.get("id")),
+                            message=f"{field.label} refers to {value!r}, which is no longer in the project",
+                            severity="warning",
+                            source="Records",
+                        )
+                    )
+        if problems != self._plugin_problems.get(_RECORD_PROBLEMS, []):
+            self.set_problems(_RECORD_PROBLEMS, problems)
 
     def register_project_tree_provider(
         self,

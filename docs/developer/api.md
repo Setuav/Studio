@@ -25,6 +25,15 @@ callback gives the fields of one component as they are now, read-only where
 its deriver computes the value. `set_field` refuses a read-only field and a
 value outside the field's type, limits or options.
 
+A record is a plugin's data about a component, its `target`, or about the
+project: a hinge on a wing, a project's print tolerances. It is no component:
+it has no place, mass or attachments, only its parameters, read and written
+through its fields like a component's, and named in formulas by its id
+(`hinge.pin_diameter`). Studio deletes a record with its target, reports one
+whose component references (fields with `component_type`) are broken, and
+records the plugin as needed by the project. The plugin shows its records in
+the tree and draws them.
+
 What a plugin registers while its `activate` runs is removed by Studio when the
 plugin is deactivated, so there are no `unregister_*` methods; see
 [Cleanup](index.md#cleanup).
@@ -34,6 +43,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | Components | `register_component_type` (its `model`, `icon`, `derive` and `fields` included), `component_fields`, `get_field`, `set_field` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
+| Records | `register_record_type`, `records`, `add_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
 | Analyses | `register_solver`, `add_solver_config`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
 | Appearance | `component_color`, `set_component_color` | — |

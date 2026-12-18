@@ -6,6 +6,7 @@ exposing component domain models, parameters, and plugin extensions.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 
@@ -156,7 +157,14 @@ def build_project_base_scope(
         scope[feature_id.replace("-", "_")] = feature_dot
         scope[feature_id] = feature_dot
 
-    # 4. Project level mass totals (single source of truth from mass_balance)
+    # 4. Records, named by their id like features
+    for record in project_records(p_dict):
+        record_dot = to_dot_dict(record["parameters"])
+        record_id = str(record["id"])
+        scope[record_id.replace("-", "_")] = record_dot
+        scope[record_id] = record_dot
+
+    # 5. Project level mass totals (single source of truth from mass_balance)
     total_mass = resolve_aircraft_total_mass_g(p_dict)
     scope["total_mass"] = total_mass
     scope["mtow"] = total_mass
@@ -205,6 +213,19 @@ def build_universal_scope(
     return scope
 
 
+def project_records(project_data: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The records of ``project_data`` that formulas can name: those with an id and
+    parameters."""
+    records = project_data.get("records")
+    return [
+        record
+        for record in (records if isinstance(records, list) else [])
+        if isinstance(record, dict)
+        and record.get("id")
+        and isinstance(record.get("parameters"), dict)
+    ]
+
+
 def extension_features(components: Any) -> list[tuple[str, dict[str, Any]]]:
     """Plugin features stored on components, as ``(component_id, feature)`` pairs.
 
@@ -235,5 +256,6 @@ __all__ = [
     "build_universal_scope_with_diagnostics",
     "extension_alias",
     "extension_features",
+    "project_records",
     "to_dot_dict",
 ]
