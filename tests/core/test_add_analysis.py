@@ -25,7 +25,7 @@ class _Deflect(AbstractSolver):
         ParameterField(key="angles", label="Angles", field_type=list, default=[1.0, 2.0]),
     ]
 
-    def solve(self, *_args: Any, **_kwargs: Any) -> Any:
+    def run(self) -> Any:
         raise NotImplementedError
 
 

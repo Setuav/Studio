@@ -108,6 +108,10 @@ class SolverRunner:
         """Get registered solver class by ID."""
         return self._registry.get(solver_id)
 
+    def solver_ids(self) -> tuple[str, ...]:
+        """The registered solver IDs, sorted."""
+        return tuple(sorted(self._registry))
+
     def cancel_project_solvers(self, project: ProjectDocument) -> int:
         """Cancel all active solver tasks bound to ``project``."""
         to_cancel: list[Any] = []

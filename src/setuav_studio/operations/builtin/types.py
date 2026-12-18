@@ -36,6 +36,15 @@ def _list(session: Session, _inputs: dict[str, Any]) -> dict[str, Any]:
             }
             for t in api.record_types()
         ],
+        "analyses": [
+            {
+                "solver": solver_id,
+                "name": solver_cls.LABEL or solver_id,
+                "inputs": dict(solver_cls.INPUTS),
+            }
+            for solver_id in api.solver_ids()
+            if (solver_cls := api.get_solver_class(solver_id)) is not None
+        ],
     }
 
 
@@ -80,8 +89,8 @@ OPERATIONS = (
     OperationContribution(
         "types.list",
         "List Types",
-        "The component and record types the active plugins give: their ids, names, "
-        "and where they can go. Their fields come from types.get.",
+        "The component, record and analysis types the active plugins give: their ids, "
+        "names, and where they can go. Component and record fields come from types.get.",
         _list,
     ),
     OperationContribution(
