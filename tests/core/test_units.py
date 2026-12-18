@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import math
-from unittest.mock import patch
 
+from setuav_studio.settings import save_settings
 from setuav_studio.units import (
     AREA,
     DIMENSIONLESS,
@@ -20,20 +20,6 @@ from setuav_studio.units import (
     get_unit_manager,
 )
 from setuav_studio.units.manager import UnitManager
-
-
-class _FakeSettings:
-    def __init__(self, values: dict[str, object] | None = None) -> None:
-        self.values = values if values is not None else {}
-
-    def value(self, key: str, fallback: object = None) -> object:
-        return self.values.get(key, fallback)
-
-    def setValue(self, key: str, value: object) -> None:
-        self.values[key] = value
-
-    def sync(self) -> None:
-        pass
 
 
 def test_dimension_algebra() -> None:
@@ -112,22 +98,20 @@ def test_unit_manager_loads_case_sensitive_units() -> None:
         "units/pressure": "Pa",
         "units/length": "MM",
     }
-    with patch("setuav_studio.units.manager.QSettings", lambda: _FakeSettings(values)):
-        manager = UnitManager()
+    save_settings(values)
+    manager = UnitManager()
     assert manager.get_display_unit("force") == "N"
     assert manager.get_display_unit("pressure") == "Pa"
     assert manager.get_display_unit("length") == "mm"
 
 
 def test_unit_manager_save_load_roundtrip() -> None:
-    values: dict[str, object] = {}
     emitted: list[bool] = []
-    with patch("setuav_studio.units.manager.QSettings", lambda: _FakeSettings(values)):
-        manager = UnitManager()
-        manager.units_changed.connect(lambda: emitted.append(True))
-        manager.set_display_unit("force", "kgf")
-        manager.save_to_settings()
-        reloaded = UnitManager()
+    manager = UnitManager()
+    manager.units_changed.connect(lambda: emitted.append(True))
+    manager.set_display_unit("force", "kgf")
+    manager.save_to_settings()
+    reloaded = UnitManager()
     assert reloaded.get_display_unit("force") == "kgf"
     assert emitted == [True]
 
@@ -200,8 +184,8 @@ def test_unit_manager_loads_case_insensitive_uppercase_unit_ids() -> None:
         "units/pressure": "kpa",
         "units/capacity": "mah",
     }
-    with patch("setuav_studio.units.manager.QSettings", lambda: _FakeSettings(values)):
-        manager = UnitManager()
+    save_settings(values)
+    manager = UnitManager()
     assert manager.get_display_unit("force") == "N"
     assert manager.get_display_unit("pressure") == "kPa"
     assert manager.get_display_unit("capacity") == "mAh"

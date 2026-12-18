@@ -15,6 +15,7 @@ os.environ.setdefault("QT_OPENGL", "software")
 
 _SETTINGS_DIR = tempfile.mkdtemp(prefix="setuav-debug-test-settings-")
 atexit.register(shutil.rmtree, _SETTINGS_DIR, ignore_errors=True)
+os.environ["SETUAV_STUDIO_DATA_DIR"] = _SETTINGS_DIR
 QSettings.setDefaultFormat(QSettings.Format.IniFormat)
 QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, _SETTINGS_DIR)
 

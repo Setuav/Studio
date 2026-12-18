@@ -236,3 +236,29 @@ class CoreSettingsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_units_and_plugin_choices_move_from_qsettings_to_the_settings_file_once() -> None:
+    from PySide6.QtCore import QSettings
+
+    from setuav_studio.settings import load_settings, save_settings
+    from setuav_studio.ui.settings.migration import migrate_core_settings
+
+    qsettings = QSettings()
+    qsettings.setValue("units/length", "in")
+    qsettings.setValue("plugins/disabled", ["org.example.a", "org.example.b"])
+    qsettings.setValue("appearance/theme", "g10")
+    try:
+        migrate_core_settings()
+        moved = load_settings()
+        assert moved == {
+            "units/length": "in",
+            "plugins/disabled": ["org.example.a", "org.example.b"],
+        }
+
+        save_settings({"units/length": "mm"})
+        migrate_core_settings()
+        assert load_settings()["units/length"] == "mm"
+    finally:
+        for key in ("units/length", "plugins/disabled", "appearance/theme"):
+            qsettings.remove(key)

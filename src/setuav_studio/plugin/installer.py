@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from PySide6.QtCore import QStandardPaths
+from setuav_studio.settings import app_data_dir
 
 logger = logging.getLogger(__name__)
 
@@ -34,17 +34,14 @@ def get_user_plugins_dir(custom_base: Path | str | None = None) -> Path:
     Order of precedence:
     1. Explicit custom_base argument (used in tests or custom configuration)
     2. SETUAV_STUDIO_PLUGINS_DIR environment variable
-    3. OS standard user data directory (QStandardPaths.AppDataLocation / "plugins")
-    4. Fallback to ~/.setuav-studio/plugins
+    3. The application data directory (``settings.app_data_dir() / "plugins"``)
     """
     if custom_base is not None:
         plugins_dir = Path(custom_base)
     elif env_dir := os.environ.get("SETUAV_STUDIO_PLUGINS_DIR"):
         plugins_dir = Path(env_dir)
     else:
-        app_data = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
-        base = Path(app_data) if app_data else Path.home() / ".setuav-studio"
-        plugins_dir = base / "plugins"
+        plugins_dir = app_data_dir() / "plugins"
 
     plugins_dir.mkdir(parents=True, exist_ok=True)
     return plugins_dir

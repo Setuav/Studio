@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PySide6.QtCore import QSettings
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.plugin import PluginManager
@@ -19,18 +18,6 @@ from tests._common import get_qapp
 @pytest.fixture(autouse=True)
 def qapp() -> Any:
     return get_qapp()
-
-
-@pytest.fixture(autouse=True)
-def clean_qsettings() -> Any:
-    settings = QSettings()
-    old_disabled = settings.value("plugins/disabled", [])
-    old_folders = settings.value("plugins/custom_folders", [])
-    settings.setValue("plugins/disabled", [])
-    settings.setValue("plugins/custom_folders", [])
-    yield
-    settings.setValue("plugins/disabled", old_disabled)
-    settings.setValue("plugins/custom_folders", old_folders)
 
 
 class DummyMockPlugin:

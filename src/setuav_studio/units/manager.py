@@ -1,11 +1,11 @@
-"""Central Unit Manager with QSettings persistence and Qt change signals."""
+"""Central Unit Manager with persisted display units and a change signal."""
 
 from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QObject, QSettings, Signal
-
+from setuav_studio.settings import load_settings, save_settings
+from setuav_studio.signal import Signal
 from setuav_studio.units.format import format_engineering_value
 from setuav_studio.units.presets import PRESETS
 from setuav_studio.units.quantities import (
@@ -31,37 +31,37 @@ def convert_value(
     return qty.convert(value, from_unit_id, to_unit_id)
 
 
-class UnitManager(QObject):
-    """Central singleton managing application-wide display units and conversions."""
+class UnitManager:
+    """Central singleton managing application-wide display units and conversions.
 
-    units_changed = Signal()
+    ``units_changed`` is emitted when the display units are saved.
+    """
 
     _SETTINGS_PREFIX = "units/"
     _PRESET_KEY = "units/active_preset"
 
     def __init__(self) -> None:
-        super().__init__()
+        self.units_changed = Signal()
         self._display_units: dict[str, str] = {}
         self._active_preset: str = "si"
         self._load_from_settings()
 
     def _load_from_settings(self) -> None:
-        settings = QSettings()
-        self._active_preset = str(settings.value(self._PRESET_KEY, "si")).lower()
+        settings = load_settings()
+        self._active_preset = str(settings.get(self._PRESET_KEY, "si")).lower()
 
         preset_defaults = PRESETS.get(self._active_preset, PRESETS["si"])
         for q_id, q_def in QUANTITIES.items():
             fallback = preset_defaults.get(q_id, q_def.base_unit_id)
-            saved_unit = str(settings.value(f"{self._SETTINGS_PREFIX}{q_id}", fallback))
+            saved_unit = str(settings.get(f"{self._SETTINGS_PREFIX}{q_id}", fallback))
             resolved = q_def.resolve_unit(saved_unit)
             self._display_units[q_id] = resolved.id if resolved is not None else fallback
 
     def save_to_settings(self) -> None:
-        settings = QSettings()
-        settings.setValue(self._PRESET_KEY, self._active_preset)
+        values = {self._PRESET_KEY: self._active_preset}
         for q_id, unit_id in self._display_units.items():
-            settings.setValue(f"{self._SETTINGS_PREFIX}{q_id}", unit_id)
-        settings.sync()
+            values[f"{self._SETTINGS_PREFIX}{q_id}"] = unit_id
+        save_settings(values)
         self.units_changed.emit()
 
     def get_active_preset(self) -> str:
