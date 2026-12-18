@@ -191,12 +191,8 @@ class ProjectExplorerOperations:
         if not self.confirm_delete(f"Parameter '{param_name}'", details):
             return
 
-        def _apply_param_del() -> None:
-            pdata = self._api.project.data if self._api.project else {}
-            pdata.get("parameters", {}).pop(param_name, None)
-
         self._api.set_selection(None)
-        self._api.edit_project(f"Delete parameter '{param_name}'", _apply_param_del)
+        self._api.remove_parameter(param_name)
         self._api.show_status(f'Deleted parameter "{param_name}"', "success", 3000)
 
     def delete_constraint_item(self, element: dict[str, Any]) -> None:
