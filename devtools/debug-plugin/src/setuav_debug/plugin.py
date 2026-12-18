@@ -47,6 +47,7 @@ from .components import (
     create_ring_component,
     create_triangle_component,
     debug_envelope_types,
+    debug_maker,
     debug_scene_objects,
     sync_debug_envelope,
 )
@@ -82,6 +83,18 @@ _MODELS: dict[str, Any] = {
     TYPE_DEBUG_LOFT: LoftComponent,
     TYPE_DEBUG_POINT: PointComponent,
     TYPE_DEBUG_ARROW: ArrowComponent,
+}
+
+_FACTORIES: dict[str, Any] = {
+    TYPE_DEBUG_BOX: create_box_component,
+    TYPE_DEBUG_CYLINDER: create_cylinder_component,
+    TYPE_DEBUG_RING: create_ring_component,
+    TYPE_DEBUG_PLANE: create_plane_component,
+    TYPE_DEBUG_LINE: create_line_component,
+    TYPE_DEBUG_TRIANGLE: create_triangle_component,
+    TYPE_DEBUG_LOFT: create_loft_component,
+    TYPE_DEBUG_POINT: create_point_component,
+    TYPE_DEBUG_ARROW: create_arrow_component,
 }
 
 _NAMES_AND_ICONS: dict[str, tuple[str, str]] = {
@@ -170,6 +183,7 @@ class DebugPlugin:
                     model=model,
                     derive=_derive_envelope if type_id in with_envelope else None,
                     category="Debug",
+                    create=debug_maker(_FACTORIES[type_id]),
                 )
             )
 
@@ -187,11 +201,11 @@ class DebugPlugin:
             vp = self._api.ui.viewport
         return vp
 
-    def _add_component(self, factory_fn: Any, base_id: str, base_name: str) -> None:
+    def _add_component(self, type_id: str) -> None:
         """Add a primitive component to the active project and frame viewport."""
         if self._api is None:
             return
-        comp = add_debug_component(self._api, factory_fn, base_id, base_name)
+        comp = add_debug_component(self._api, type_id)
         if comp is not None:
             vp = self._get_viewport()
             if vp is not None:
@@ -206,51 +220,47 @@ class DebugPlugin:
         menu_items = (
             ToolbarMenuItemContribution(
                 title="Box",
-                callback=lambda: self._add_component(create_box_component, "box", "Box"),
+                callback=lambda: self._add_component(TYPE_DEBUG_BOX),
                 icon="cube",
             ),
             ToolbarMenuItemContribution(
                 title="Cylinder",
-                callback=lambda: self._add_component(
-                    create_cylinder_component, "cylinder", "Cylinder"
-                ),
+                callback=lambda: self._add_component(TYPE_DEBUG_CYLINDER),
                 icon="data--base",
             ),
             ToolbarMenuItemContribution(
                 title="Ring",
-                callback=lambda: self._add_component(create_ring_component, "ring", "Ring"),
+                callback=lambda: self._add_component(TYPE_DEBUG_RING),
                 icon="circle-dash",
             ),
             ToolbarMenuItemContribution(
                 title="Plane",
-                callback=lambda: self._add_component(create_plane_component, "plane", "Plane"),
+                callback=lambda: self._add_component(TYPE_DEBUG_PLANE),
                 icon="checkbox",
             ),
             ToolbarMenuItemContribution(
                 title="Line",
-                callback=lambda: self._add_component(create_line_component, "line", "Line"),
+                callback=lambda: self._add_component(TYPE_DEBUG_LINE),
                 icon="move",
             ),
             ToolbarMenuItemContribution(
                 title="Triangle",
-                callback=lambda: self._add_component(
-                    create_triangle_component, "triangle", "Triangle"
-                ),
+                callback=lambda: self._add_component(TYPE_DEBUG_TRIANGLE),
                 icon="draw",
             ),
             ToolbarMenuItemContribution(
                 title="Loft",
-                callback=lambda: self._add_component(create_loft_component, "loft", "Loft"),
+                callback=lambda: self._add_component(TYPE_DEBUG_LOFT),
                 icon="plane",
             ),
             ToolbarMenuItemContribution(
                 title="Point",
-                callback=lambda: self._add_component(create_point_component, "point", "Point"),
+                callback=lambda: self._add_component(TYPE_DEBUG_POINT),
                 icon="hexagon--outline",
             ),
             ToolbarMenuItemContribution(
                 title="Arrow",
-                callback=lambda: self._add_component(create_arrow_component, "arrow", "Arrow"),
+                callback=lambda: self._add_component(TYPE_DEBUG_ARROW),
                 icon="location--current",
             ),
             ToolbarMenuItemContribution(

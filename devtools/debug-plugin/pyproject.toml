@@ -9,7 +9,7 @@ description = "A Setuav Studio plugin that tries every part of the plugin API: d
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
-dependencies = ["setuav-studio>=0.4.0.dev0,<0.5"]
+dependencies = ["setuav-studio>=0.4.0rc2,<0.5"]
 
 [project.urls]
 Repository = "https://github.com/Setuav/Studio"

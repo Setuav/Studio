@@ -21,8 +21,8 @@ __all__ = [
     "clear_debug_components",
     "compute_debug_envelope",
     "debug_envelope_types",
+    "debug_maker",
     "debug_scene_objects",
-    "generate_unique_identity",
     "no_envelope",
     "parse_color_rgba",
     "register_envelope",
@@ -134,52 +134,28 @@ def debug_scene_objects(project: Any) -> list[SceneObject]:
     return objects
 
 
-def generate_unique_identity(api: StudioAPI, base_id: str, base_name: str) -> tuple[str, str]:
-    """Generate a collision-free ID and human-friendly display name."""
-    project = api.project
-    if project is None or not isinstance(project.data.get("components"), list):
-        return f"{base_id}-1", f"{base_name} 1"
-    existing_ids = {str(c.get("id")) for c in project.data["components"] if isinstance(c, dict)}
-    existing_names = {str(c.get("name")) for c in project.data["components"] if isinstance(c, dict)}
-    idx = 1
-    while f"{base_id}-{idx}" in existing_ids or f"{base_name} {idx}" in existing_names:
-        idx += 1
-    return f"{base_id}-{idx}", f"{base_name} {idx}"
+def debug_maker(factory_fn: Callable[[str, str], Any]) -> Callable[[Any, Any], dict[str, Any]]:
+    """The ``create`` of a primitive type: ``factory_fn``'s component with its
+    envelope; Studio gives it its id and name."""
+
+    def make(_project: Any, _target: Any) -> dict[str, Any]:
+        comp = factory_fn("", "")
+        raw = comp.raw_data if isinstance(getattr(comp, "raw_data", None), dict) else comp
+        sync_debug_envelope(raw)
+        return raw
+
+    return make
 
 
-def add_debug_component(
-    api: StudioAPI,
-    factory_fn: Callable[[str, str], Any],
-    base_id: str,
-    base_name: str,
-) -> Any | None:
-    """Create and append a debug component into the active project with undo support."""
+def add_debug_component(api: StudioAPI, type_id: str) -> dict[str, Any] | None:
+    """Add a primitive of ``type_id`` to the active project as one undo step and select it."""
     project = api.project
     if project is None or project.read_only:
         api.show_status("Cannot add component to read-only project", "warning")
         return None
-
-    comp_id, name = generate_unique_identity(api, base_id, base_name)
-    comp = factory_fn(comp_id, name)
-    raw = comp.raw_data if hasattr(comp, "raw_data") and isinstance(comp.raw_data, dict) else comp
-    sync_debug_envelope(raw)
-
-    def change() -> None:
-        comps = project.data.setdefault("components", [])
-        if isinstance(comps, list):
-            comps.append(raw)
-
-    api.edit_project(f"Add {name}", change)
-    created = next(
-        (
-            item
-            for item in project.data.get("components", [])
-            if isinstance(item, dict) and item.get("id") == comp_id
-        ),
-        raw,
-    )
+    created = api.add_component(type_id)
     api.set_selection(created)
-    api.show_status(f"Added {name}", "success", 3000)
+    api.show_status(f"Added {created['name']}", "success", 3000)
     return created
 
 

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 from setuav_debug import DebugPlugin
 from setuav_debug.components import (
     TYPE_DEBUG_ARROW,
+    TYPE_DEBUG_BOX,
     TYPE_DEBUG_LINE,
     TYPE_DEBUG_PLANE,
     TYPE_DEBUG_POINT,
@@ -103,17 +104,17 @@ class TestDebugEnvelopeSync(unittest.TestCase):
         self.manager.deactivate(self.plugin.id)
         self.temp_dir.cleanup()
 
-    def _add(self, factory: Any, base_id: str, name: str) -> dict[str, Any]:
-        created = add_debug_component(self.api, factory, base_id, name)
+    def _add(self, type_id: str) -> dict[str, Any]:
+        created = add_debug_component(self.api, type_id)
         assert isinstance(created, dict)
         return created
 
     def test_created_primitive_stores_its_envelope(self) -> None:
-        box = self._add(create_box_component, "box", "Box")
+        box = self._add(TYPE_DEBUG_BOX)
         self.assertEqual(box["envelope"], compute_debug_envelope(box))
 
     def test_edited_primitive_envelope_follows_parameters_and_undo(self) -> None:
-        box = self._add(create_box_component, "box", "Box")
+        box = self._add(TYPE_DEBUG_BOX)
         original = dict(box["envelope"]["size_mm"])
 
         def change() -> None:
