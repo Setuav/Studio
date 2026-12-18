@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ...engine.fuselage_geometry import create_default_segment
+from ....engine.fuselage_geometry import create_default_segment
 from .host import FuselageEditorHost
 from .scale_dialog import open_scale_fuselage_dialog
 

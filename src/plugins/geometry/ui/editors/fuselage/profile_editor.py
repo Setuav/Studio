@@ -7,7 +7,7 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QTableWidgetItem
 
-from ...engine.fuselage_geometry import FUSELAGE_PROFILE_TYPES, get_default_profile
+from ....engine.fuselage_geometry import FUSELAGE_PROFILE_TYPES, get_default_profile
 
 PROFILE_FIELDS: dict[str, list[tuple[str, str]]] = {
     "point": [],

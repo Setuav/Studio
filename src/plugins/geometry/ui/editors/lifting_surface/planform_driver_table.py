@@ -29,7 +29,7 @@ from setuav_studio.ui.style.theme import table_row_height
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
-from ...engine.lifting_surface_driver_solver import (
+from ....engine.lifting_surface_driver_solver import (
     PLANFORM_PARAM_KEYS,
     PLANFORM_PARAM_LABELS,
     PLANFORM_PARAM_UNITS,

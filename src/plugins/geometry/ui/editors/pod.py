@@ -34,12 +34,12 @@ from setuav_studio.ui.widget.spinbox import (
 )
 from setuav_studio.ui.widget.table import ExpressionPropertyCell, PropertyTableMixin
 
-from ..engine.fuselage_geometry import (
+from ...engine.fuselage_geometry import (
     FUSELAGE_PROFILE_TYPES,
     create_default_section,
     get_default_profile,
 )
-from ..engine.pod_geometry import new_pod_geometry, pod_segment
+from ...engine.pod_geometry import new_pod_geometry, pod_segment
 from .fuselage.polygon_rows import POLYGON_ROW_KEYS, PolygonRowsMixin
 from .fuselage.profile_editor import (
     OPTIONAL_PROFILE_KEYS,

@@ -25,8 +25,8 @@ from setuav_studio.ui.widget.spinbox import (
 )
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
-from ...engine.airfoil import airfoil_label
-from ...engine.lifting_surface_layout import derive_profiles
+from ....engine.airfoil import airfoil_label
+from ....engine.lifting_surface_layout import derive_profiles
 from .general_section import GeneralSectionMixin
 from .planform_section import PlanformSectionMixin
 from .sections_section import SectionsSectionMixin

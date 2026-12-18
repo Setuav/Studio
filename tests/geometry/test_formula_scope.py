@@ -124,7 +124,7 @@ class EditorFormulaTests(unittest.TestCase):
         self.api.edit_project("Set k", lambda: parameters["k"].update(value=value))
 
     def test_airfoil_shaping_keeps_its_formula(self) -> None:
-        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
+        from plugins.geometry.ui.editors.lifting_surface import LiftingSurfaceEditor
 
         wing = self._component("main-wing")
         editor = LiftingSurfaceEditor(self.api, wing)
@@ -136,8 +136,8 @@ class EditorFormulaTests(unittest.TestCase):
         )
 
     def test_polygon_width_keeps_its_formula_and_its_vertices_follow(self) -> None:
-        from plugins.geometry.editors.fuselage.editor import FuselageEditor
         from plugins.geometry.engine.polygon_profile import new_polygon_profile
+        from plugins.geometry.ui.editors.fuselage.editor import FuselageEditor
 
         fuselage = self._component("fuselage")
         section = fuselage["parameters"]["geometry"]["segments"][0]["sections"][0]

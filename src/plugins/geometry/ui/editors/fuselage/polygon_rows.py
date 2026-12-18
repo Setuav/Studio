@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QTableWidget
 from setuav_studio.model.expression import get_expression, set_expression
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 
-from ...engine.polygon_profile import (
+from ....engine.polygon_profile import (
     POLYGON_SIDES,
     diameter_from_edge_length,
     polygon_diameter,

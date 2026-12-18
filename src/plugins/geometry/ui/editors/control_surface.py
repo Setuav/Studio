@@ -24,14 +24,14 @@ from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
-from ..engine.control_surface_geometry import (
+from ...engine.control_surface_geometry import (
     effective_hinge_sweep,
     surface_span_info,
 )
-from ..engine.control_surface_geometry import (
+from ...engine.control_surface_geometry import (
     hinge_mode as read_hinge_mode,
 )
-from ..engine.control_surface_geometry import sizing_mode as read_sizing_mode
+from ...engine.control_surface_geometry import sizing_mode as read_sizing_mode
 
 CONTROL_SURFACE_TYPES = [
     ("aileron", "Aileron"),
@@ -214,7 +214,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         )
 
     def _load_properties(self) -> None:
-        from ..engine.control_surface_geometry import compute_control_surface_metrics
+        from ...engine.control_surface_geometry import compute_control_surface_metrics
 
         was_loading = self._loading
         self._loading = True
@@ -400,7 +400,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         profiles: list[dict[str, Any]],
     ) -> None:
         semi_span, root_chord, *_ = surface_span_info(profiles)
-        from ..engine.control_surface_geometry import solve_control_surface_from_area
+        from ...engine.control_surface_geometry import solve_control_surface_from_area
 
         if key == "area":
             driver_mode = read_sizing_mode(geometry)

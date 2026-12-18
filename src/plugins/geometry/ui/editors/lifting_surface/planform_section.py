@@ -10,14 +10,14 @@ from setuav_studio.model.expression import get_expression, set_expression
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.utilities.transform import get_local_transform
 
-from ...engine.anchor import effective_wing_y_offset
-from ...engine.lifting_surface_driver_solver import PLANFORM_PARAM_KEYS
-from ...engine.lifting_surface_layout import (
+from ....engine.anchor import effective_wing_y_offset
+from ....engine.lifting_surface_driver_solver import PLANFORM_PARAM_KEYS
+from ....engine.lifting_surface_layout import (
     layout_planform,
     set_overall_angle,
     set_planform,
 )
-from ...engine.lifting_surface_planform_engine import SWEEP_LOCATIONS, TWIST_LOCATIONS
+from ....engine.lifting_surface_planform_engine import SWEEP_LOCATIONS, TWIST_LOCATIONS
 from .host import LiftingSurfaceEditorHost
 from .planform_driver_table import DriverPlanformTable
 

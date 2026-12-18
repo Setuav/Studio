@@ -24,7 +24,7 @@ from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
-from ..engine.boom_geometry import BOOM_DEFAULTS, boom_parameters, new_boom_geometry
+from ...engine.boom_geometry import BOOM_DEFAULTS, boom_parameters, new_boom_geometry
 
 _BOOM_TYPE = "org.setuav.core:boom"
 

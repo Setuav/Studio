@@ -8,9 +8,7 @@ import textwrap
 from pathlib import Path
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
-
-# Modules still on their way out of Qt; a step that frees one removes it here.
-_NOT_YET_HEADLESS = ("plugins",)
+_FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "fixed-wing"
 
 
 def _core_modules() -> list[str]:
@@ -22,15 +20,13 @@ def _core_modules() -> list[str]:
             parts.pop()
         if "ui" in parts or "assets" in parts or parts[-1] == "__main__":
             continue
-        name = ".".join(parts)
-        if not any(name == p or name.startswith(p + ".") for p in _NOT_YET_HEADLESS):
-            modules.append(name)
+        modules.append(".".join(parts))
     return modules
 
 
-_IMPORT_WITHOUT_QT = textwrap.dedent(
+_BLOCK_QT = textwrap.dedent(
     """
-    import importlib, sys, traceback
+    import sys
 
     class _NoQt:
         def find_spec(self, name, path=None, target=None):
@@ -38,6 +34,13 @@ _IMPORT_WITHOUT_QT = textwrap.dedent(
                 raise ImportError(f"{name} is not available without Qt")
 
     sys.meta_path.insert(0, _NoQt())
+    """
+)
+
+_IMPORT_WITHOUT_QT = _BLOCK_QT + textwrap.dedent(
+    """
+    import importlib, traceback
+
     failed = False
     for name in sys.argv[1:]:
         try:
@@ -51,13 +54,65 @@ _IMPORT_WITHOUT_QT = textwrap.dedent(
 )
 
 
-def test_core_modules_import_without_qt() -> None:
-    modules = _core_modules()
+# Activates the built-in plugins on a StudioAPI alone and runs an analysis.
+_RUN_WITHOUT_QT = _BLOCK_QT + textwrap.dedent(
+    """
+    from pathlib import Path
+
+    from plugins.aerodynamics import AerodynamicsPlugin
+    from plugins.electrical_propulsion import ElectricalPropulsionPlugin
+    from plugins.flight_performance.plugin import FlightPerformancePlugin
+    from plugins.geometry import AirframeDesignPlugin
+    from setuav_studio.api import StudioAPI
+    from setuav_studio.plugin.manager import PluginManager
+    from setuav_studio.project import open_project
+    from setuav_studio.solver import SolverConfig, SolverStatus
+
+    api = StudioAPI()
+    manager = PluginManager(api)
+    plugins = (
+        AirframeDesignPlugin(),
+        AerodynamicsPlugin(),
+        ElectricalPropulsionPlugin(),
+        FlightPerformancePlugin(),
+    )
+    for plugin in plugins:
+        manager.activate(plugin)
+        assert manager.is_active(plugin.id), plugin.id
+    api._host.set_project(open_project(Path(sys.argv[1])))
+
+    solver_cls = api.get_solver_class("org.setuav.propulsion.airspeed_sweep")
+    config = SolverConfig(
+        solver_id="org.setuav.propulsion.airspeed_sweep",
+        name="Airspeed Sweep",
+        parameters=solver_cls.default_parameters(),
+    )
+    results = []
+    api.run_solver(solver_cls(config), on_complete=results.append)
+    assert api.tasks.wait_for_done(30)
+    assert [r.status for r in results] == [SolverStatus.COMPLETED], results
+
+    for plugin in reversed(plugins):
+        manager.deactivate(plugin.id)
+        assert not manager.is_active(plugin.id), plugin.id
+    """
+)
+
+
+def _run(script: str, *args: str) -> None:
     result = subprocess.run(
-        [sys.executable, "-c", _IMPORT_WITHOUT_QT, *modules],
+        [sys.executable, "-c", script, *args],
         capture_output=True,
         text=True,
         cwd=_SRC,
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_core_modules_import_without_qt() -> None:
+    _run(_IMPORT_WITHOUT_QT, *_core_modules())
+
+
+def test_built_in_plugins_run_an_analysis_without_qt() -> None:
+    _run(_RUN_WITHOUT_QT, str(_FIXTURE))

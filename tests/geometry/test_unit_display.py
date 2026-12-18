@@ -48,7 +48,7 @@ class UnitDisplayTests(unittest.TestCase):
         get_unit_manager().set_display_unit("length", "m")
 
     def test_section_list_rows_split_width_and_height(self) -> None:
-        from plugins.geometry.editors.fuselage.profile_editor import (
+        from plugins.geometry.ui.editors.fuselage.profile_editor import (
             section_list_headers,
             section_list_row,
         )
@@ -74,7 +74,7 @@ class UnitDisplayTests(unittest.TestCase):
         self.assertEqual(row(polygon)[3:], ("0.08 m", "0.06 m"))
 
     def test_fuselage_section_list(self) -> None:
-        from plugins.geometry.editors.fuselage import FuselageEditor
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
 
         api = StudioAPI()
         fuselage = _fuselage()
@@ -132,13 +132,13 @@ class UnitDisplayTests(unittest.TestCase):
     def test_geometry_editors_subscribe_and_clean_up_units_event(self) -> None:
         from PySide6.QtWidgets import QApplication
 
-        from plugins.geometry.editors.control_surface import ControlSurfaceEditor
-        from plugins.geometry.editors.fuselage import FuselageEditor
-        from plugins.geometry.editors.lifting_surface import LiftingSurfaceEditor
-        from plugins.geometry.editors.root_fairing import RootFairingEditor
-        from plugins.geometry.editors.tip_cap import TipCapEditor
         from plugins.geometry.engine.lifting_surface_root_fairing import new_root_fairing_geometry
         from plugins.geometry.engine.lifting_surface_tips import new_tip_cap_geometry
+        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
+        from plugins.geometry.ui.editors.lifting_surface import LiftingSurfaceEditor
+        from plugins.geometry.ui.editors.root_fairing import RootFairingEditor
+        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
         from setuav_studio.api import StudioEvents
         from setuav_studio.project import open_project
         from tests._common import TEST_PROJECT_PATH

@@ -22,7 +22,7 @@ from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
-from ..engine.lifting_surface_tips import (
+from ...engine.lifting_surface_tips import (
     RAKED_TIP_DEFAULTS,
     TIP_CAP_DEFAULTS,
     WINGLET_DEFAULTS,

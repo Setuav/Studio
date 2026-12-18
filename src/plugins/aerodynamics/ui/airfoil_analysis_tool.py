@@ -33,7 +33,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from plugins.geometry.editors.lifting_surface.airfoil_popup import pick_airfoil
 from plugins.geometry.engine.airfoil import (
     PRESET_AIRFOILS,
     airfoil_label,
@@ -42,6 +41,7 @@ from plugins.geometry.engine.airfoil import (
     preset_airfoil_spec,
     resolve_airfoil_input,
 )
+from plugins.geometry.ui.editors.lifting_surface.airfoil_popup import pick_airfoil
 from setuav_studio.api import StudioAPI
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.carbon import GAP

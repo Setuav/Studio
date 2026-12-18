@@ -34,7 +34,7 @@ from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import set_button_role
 
-from ...engine.airfoil import (
+from ....engine.airfoil import (
     database_airfoil_names,
     resolve_airfoil_input,
     sample_airfoil_points,

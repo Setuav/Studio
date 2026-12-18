@@ -57,7 +57,7 @@ class GeometryCreationTests(unittest.TestCase):
         self.assertFalse(_enabled(pod_act))
 
     def test_add_fuselage_allows_adding_sections_and_updates_table(self) -> None:
-        from plugins.geometry.editors.fuselage import FuselageEditor
+        from plugins.geometry.ui.editors.fuselage import FuselageEditor
 
         self.controller.add_fuselage()
         fuse = next(

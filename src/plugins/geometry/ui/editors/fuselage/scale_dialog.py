@@ -25,7 +25,7 @@ from setuav_studio.ui.widget.window_frame import (
 )
 from setuav_studio.units import get_unit_manager
 
-from ...engine.fuselage_geometry import fuselage_extents, scale_fuselage_geometry
+from ....engine.fuselage_geometry import fuselage_extents, scale_fuselage_geometry
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI

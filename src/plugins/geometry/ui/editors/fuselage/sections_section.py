@@ -20,7 +20,7 @@ from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
-from ...engine.fuselage_geometry import (
+from ....engine.fuselage_geometry import (
     create_default_section,
     get_default_profile,
 )

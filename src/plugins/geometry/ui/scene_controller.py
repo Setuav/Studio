@@ -20,7 +20,7 @@ GEOMETRY_LAYER_NAME = "Geometry"
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
 
-    from .engine.scene import GeometryProvider
+    from ..engine.scene import GeometryProvider
 
 
 def _collect_primitives(
@@ -85,7 +85,7 @@ class AirframeSceneController:
             viewport.clear(layer=GEOMETRY_LAYER)
             return
 
-        from .engine.scene import build_project_geometry
+        from ..engine.scene import build_project_geometry
 
         try:
             geom = build_project_geometry(doc, self._providers)

@@ -20,7 +20,7 @@ from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
-from ...engine.fuselage_geometry import FUSELAGE_PROFILE_TYPES
+from ....engine.fuselage_geometry import FUSELAGE_PROFILE_TYPES
 from .general_section import GeneralSectionMixin
 from .sections_section import SectionsSectionMixin
 from .segments_section import SegmentsSectionMixin

@@ -1,22 +1,16 @@
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from setuav_studio.api import (
     ComponentTypeContribution,
     StudioAPI,
 )
-from setuav_studio.ui.style.icons import register_plugin_icons, unregister_plugin_icons
 
 from .creation import AirframeCreationController
-from .editors.boom import BoomEditor
-from .editors.control_surface import ControlSurfaceEditor
-from .editors.fuselage import FuselageEditor
-from .editors.lifting_surface import LiftingSurfaceEditor
-from .editors.pod import PodEditor
-from .editors.root_fairing import RootFairingEditor
-from .editors.tip_cap import TipCapEditor
-from .scene_controller import AirframeSceneController
+
+if TYPE_CHECKING:
+    from .ui.scene_controller import AirframeSceneController
 
 
 class AirframeDesignPlugin:
@@ -34,6 +28,8 @@ class AirframeDesignPlugin:
 
     def activate(self, api: StudioAPI) -> None:
         if api.has_ui:
+            from setuav_studio.ui.style.icons import register_plugin_icons
+
             register_plugin_icons(
                 "org.setuav.studio.airframe_design", Path(__file__).parent / "assets" / "icons"
             )
@@ -157,6 +153,8 @@ class AirframeDesignPlugin:
 
         # Central Viewport Synchronization
         if api.has_ui:
+            from .ui.scene_controller import AirframeSceneController
+
             self._scene_controller = AirframeSceneController(api, self._providers)
             self._unsubscribers.append(
                 api.on_project_changed(self._scene_controller.on_project_changed)
@@ -213,11 +211,21 @@ class AirframeDesignPlugin:
         api.unregister_project_upgrader(_TIP_CAP_TYPE)
         api.unregister_project_upgrader(_POLYGON_PROFILE_UPGRADE)
         if api.has_ui:
+            from setuav_studio.ui.style.icons import unregister_plugin_icons
+
             unregister_plugin_icons("org.setuav.studio.airframe_design")
 
 
 def _editors() -> dict[str, Callable[[StudioAPI, dict[str, Any]], Any]]:
     """The editor of each component type the plugin defines."""
+    from .ui.editors.boom import BoomEditor
+    from .ui.editors.control_surface import ControlSurfaceEditor
+    from .ui.editors.fuselage import FuselageEditor
+    from .ui.editors.lifting_surface import LiftingSurfaceEditor
+    from .ui.editors.pod import PodEditor
+    from .ui.editors.root_fairing import RootFairingEditor
+    from .ui.editors.tip_cap import TipCapEditor
+
     return {
         _FUSELAGE_TYPE: FuselageEditor,
         _LIFTING_SURFACE_TYPE: LiftingSurfaceEditor,

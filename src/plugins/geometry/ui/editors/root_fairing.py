@@ -23,7 +23,7 @@ from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
-from ..engine.lifting_surface_root_fairing import (
+from ...engine.lifting_surface_root_fairing import (
     CARRY_THROUGH_DEFAULTS,
     ROOT_BLEND_DEFAULTS,
     carry_through_parameters,

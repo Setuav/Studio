@@ -30,12 +30,12 @@ from setuav_studio.ui.widget.button import set_native_button
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 
-from ...engine.airfoil import (
+from ....engine.airfoil import (
     database_airfoil_names,
     parse_airfoil_dat,
     resolve_airfoil_input,
 )
-from ...engine.lifting_surface_layout import (
+from ....engine.lifting_surface_layout import (
     SECTION_DEPENDENT_GROUPS,
     SECTION_PARAM_KEYS,
     SECTION_PARAM_LABELS,
