@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api import (
     ComponentTypeContribution,
+    SceneContribution,
     StudioAPI,
     ToolbarContribution,
     ToolbarMenuItemContribution,
@@ -46,7 +47,7 @@ from .components import (
     create_ring_component,
     create_triangle_component,
     debug_envelope_types,
-    sync_debug_components_to_viewport,
+    debug_scene_objects,
     sync_debug_envelope,
 )
 from .probe import (
@@ -111,7 +112,7 @@ class DebugPlugin:
 
     def activate(self, api: StudioAPI) -> None:
         """Register the primitives, the mock analysis and the probes; with a user
-        interface also the editors, panel, toolbar, probe page and settings page."""
+        interface also the panel, toolbar, probe page and settings page."""
         self._api = api
         self._register_component_types(api)
         api.register_solver(SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver)
@@ -127,6 +128,7 @@ class DebugPlugin:
             lambda result_id: log_result(api.project) if result_id == LOG_RESULT_ID else None,
         )
         # Last: registering it redraws an open project's tree.
+        api.register_scene_provider(SceneContribution(DEBUG_LAYER, "Debug", debug_scene_objects))
         api.register_project_tree_provider(self.id, project_nodes)
         api.derive_components()
         if api.has_ui:
@@ -136,12 +138,9 @@ class DebugPlugin:
     def _activate_ui(self, api: StudioAPI) -> None:
         from setuav_studio.ui.api import SettingsPageContribution
 
-        from .editors import editor_factory
         from .probe_page import DebugSettingsPage, ProbePage, apply_debug_settings
 
         self._register_panel(api)
-        for type_id, model in _MODELS.items():
-            api.ui.register_component_editor(type_id, editor_factory(api, model))
         api.ui.register_component_icon(TYPE_DEBUG_ARROW, "location--current")
         api.ui.register_kind_editor(PROBE_KIND, lambda selection: ProbePage(api, selection))
         api.ui.register_kind_icon(PROBE_KIND, "debug_panel")
@@ -155,15 +154,9 @@ class DebugPlugin:
             )
         )
         self._register_toolbar_tools(api)
-        api.on_project_changed(self._on_project_changed)
-        api.on_project_content_changed(self._on_project_content_changed)
-        if api.project is not None:
-            self._sync_viewport(api.project)
 
     def deactivate(self, api: StudioAPI) -> None:
-        """Remove the debug layer from the viewport; Studio undoes the registrations."""
-        if api.has_ui and api.ui.viewport is not None:
-            api.ui.viewport.remove_layer(DEBUG_LAYER)
+        """Drop the reference; Studio undoes the registrations."""
         self._api = None
         logger.info("DebugPlugin deactivated")
 
@@ -181,19 +174,6 @@ class DebugPlugin:
     # ------------------------------------------------------------------
     # Project & Viewport Synchronization
     # ------------------------------------------------------------------
-
-    def _on_project_changed(self, project: Any) -> None:
-        self._sync_viewport(project)
-
-    def _on_project_content_changed(self, project: Any) -> None:
-        self._sync_viewport(project)
-
-    def _sync_viewport(self, project: Any) -> None:
-        vp = self._get_viewport()
-        if vp is not None:
-            if not vp.has_layer(DEBUG_LAYER):
-                vp.add_layer(DEBUG_LAYER, name="Debug")
-            sync_debug_components_to_viewport(vp, project)
 
     def _get_viewport(self) -> StudioViewport | None:
         """Get the StudioViewport instance, showing the panel if necessary."""

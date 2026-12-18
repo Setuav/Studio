@@ -219,3 +219,16 @@ def test_the_probe_page_and_the_settings_page(tmp_path: Path) -> None:
     assert load_settings()[STEPS_SETTING] == 7
     page.deleteLater()
     settings.deleteLater()
+
+
+def test_the_primitives_are_drawn_through_a_scene_provider(api: StudioAPI) -> None:
+    from setuav_debug.components import DEBUG_LAYER, debug_scene_objects
+
+    activate(DebugPlugin(), api)
+    box = _add_box(api)
+    box["transform"] = {"position": {"x": 10.0, "y": 0.0, "z": 0.0}}
+
+    (obj,) = debug_scene_objects(api.project)
+
+    assert (obj.object_id, obj.layer) == ("box", DEBUG_LAYER)
+    assert DEBUG_LAYER in api._scene_providers

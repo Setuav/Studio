@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from setuav_studio.api import Component, ParameterField
+from setuav_studio.scene import PlanePrimitive, SceneObject
 
 from .common import (
     DEBUG_LAYER,
@@ -14,9 +15,6 @@ from .common import (
     register_renderer,
     rotate_vector,
 )
-
-if TYPE_CHECKING:
-    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_PLANE = "org.setuav.debug:plane"
 
@@ -71,8 +69,7 @@ def create_plane_component(comp_id: str, name: str) -> PlaneComponent:
     return PlaneComponent(id=comp_id, name=name, mass=5.0)
 
 
-def add_plane_to_viewport(
-    viewport: StudioViewport,
+def plane_scene_object(
     comp_id: str,
     name: str,
     params: dict[str, Any] | PlaneComponent,
@@ -81,8 +78,8 @@ def add_plane_to_viewport(
     pz: float,
     rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
     envelope: dict[str, Any] | None = None,
-) -> None:
-    """Add or update a plane primitive in the 3D viewport."""
+) -> SceneObject:
+    """The scene object of a plane primitive, placed at ``(px, py, pz)``."""
     plane = params if isinstance(params, PlaneComponent) else PlaneComponent(params)
     w = float(plane.width)
     length = float(plane.length)
@@ -96,20 +93,18 @@ def add_plane_to_viewport(
     else:
         base_normal = (0.0, 0.0, 1.0)
     normal = rotate_vector(base_normal, rotation)
-    viewport.add_plane(
-        comp_id,
+    return SceneObject(
+        object_id=comp_id,
         component_id=comp_id,
-        center=(px, py, pz),
-        normal=normal,
-        width=w,
-        height=length,
-        name=name,
         layer=DEBUG_LAYER,
-        color=color,
+        name=name,
+        primitives=[
+            PlanePrimitive(center=(px, py, pz), normal=normal, width=w, height=length, color=color)
+        ],
         envelope=envelope,
     )
 
 
-register_renderer(TYPE_DEBUG_PLANE, add_plane_to_viewport)
+register_renderer(TYPE_DEBUG_PLANE, plane_scene_object)
 # A plane is a zero-thickness surface without volume, so it has no envelope.
 register_envelope(TYPE_DEBUG_PLANE, no_envelope)

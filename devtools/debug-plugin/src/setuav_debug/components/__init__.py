@@ -5,13 +5,13 @@ from __future__ import annotations
 from .arrow import (
     TYPE_DEBUG_ARROW,
     ArrowComponent,
-    add_arrow_to_viewport,
+    arrow_scene_object,
     create_arrow_component,
 )
 from .box import (
     TYPE_DEBUG_BOX,
     BoxComponent,
-    add_box_to_viewport,
+    box_scene_object,
     create_box_component,
 )
 from .common import (
@@ -19,56 +19,55 @@ from .common import (
     add_debug_component,
     clear_debug_components,
     debug_envelope_types,
+    debug_scene_objects,
     generate_unique_identity,
     parse_color_rgba,
     resolve_world_transform,
     rotate_vector,
-    sync_debug_components_to_viewport,
     sync_debug_envelope,
-    update_component_in_viewport,
 )
 from .cylinder import (
     TYPE_DEBUG_CYLINDER,
     CylinderComponent,
-    add_cylinder_to_viewport,
     create_cylinder_component,
+    cylinder_scene_object,
 )
 from .line import (
     TYPE_DEBUG_LINE,
     LineComponent,
-    add_line_to_viewport,
     create_line_component,
+    line_scene_object,
 )
 from .loft import (
     TYPE_DEBUG_LOFT,
     LoftComponent,
-    add_loft_to_viewport,
     create_loft_component,
+    loft_scene_object,
     naca_airfoil_loop,
 )
 from .plane import (
     TYPE_DEBUG_PLANE,
     PlaneComponent,
-    add_plane_to_viewport,
     create_plane_component,
+    plane_scene_object,
 )
 from .point import (
     TYPE_DEBUG_POINT,
     PointComponent,
-    add_point_to_viewport,
     create_point_component,
+    point_scene_object,
 )
 from .ring import (
     TYPE_DEBUG_RING,
     RingComponent,
-    add_ring_to_viewport,
     create_ring_component,
+    ring_scene_object,
 )
 from .triangle import (
     TYPE_DEBUG_TRIANGLE,
     TriangleComponent,
-    add_triangle_to_viewport,
     create_triangle_component,
+    triangle_scene_object,
 )
 
 ALL_DEBUG_TYPES = (
@@ -104,16 +103,9 @@ __all__ = [
     "PointComponent",
     "RingComponent",
     "TriangleComponent",
-    "add_arrow_to_viewport",
-    "add_box_to_viewport",
-    "add_cylinder_to_viewport",
     "add_debug_component",
-    "add_line_to_viewport",
-    "add_loft_to_viewport",
-    "add_plane_to_viewport",
-    "add_point_to_viewport",
-    "add_ring_to_viewport",
-    "add_triangle_to_viewport",
+    "arrow_scene_object",
+    "box_scene_object",
     "clear_debug_components",
     "create_arrow_component",
     "create_box_component",
@@ -124,13 +116,19 @@ __all__ = [
     "create_point_component",
     "create_ring_component",
     "create_triangle_component",
+    "cylinder_scene_object",
     "debug_envelope_types",
+    "debug_scene_objects",
     "generate_unique_identity",
+    "line_scene_object",
+    "loft_scene_object",
     "naca_airfoil_loop",
     "parse_color_rgba",
+    "plane_scene_object",
+    "point_scene_object",
     "resolve_world_transform",
+    "ring_scene_object",
     "rotate_vector",
-    "sync_debug_components_to_viewport",
     "sync_debug_envelope",
-    "update_component_in_viewport",
+    "triangle_scene_object",
 ]

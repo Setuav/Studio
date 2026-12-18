@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from setuav_studio.api import Component, ParameterField
+from setuav_studio.scene import SceneObject, TrianglesPrimitive
 
 from .common import (
     DEBUG_LAYER,
@@ -14,9 +15,6 @@ from .common import (
     register_renderer,
     rotate_vector,
 )
-
-if TYPE_CHECKING:
-    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_TRIANGLE = "org.setuav.debug:triangle"
 
@@ -60,8 +58,7 @@ def create_triangle_component(comp_id: str, name: str) -> TriangleComponent:
     return TriangleComponent(id=comp_id, name=name, mass=3.0)
 
 
-def add_triangle_to_viewport(
-    viewport: StudioViewport,
+def triangle_scene_object(
     comp_id: str,
     name: str,
     params: dict[str, Any] | TriangleComponent,
@@ -70,8 +67,8 @@ def add_triangle_to_viewport(
     pz: float,
     rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
     envelope: dict[str, Any] | None = None,
-) -> None:
-    """Add or update a triangle primitive in the 3D viewport."""
+) -> SceneObject:
+    """The scene object of a triangle primitive, placed at ``(px, py, pz)``."""
     tri = params if isinstance(params, TriangleComponent) else TriangleComponent(params)
     bw = float(tri.base_width)
     h = float(tri.height)
@@ -83,17 +80,16 @@ def add_triangle_to_viewport(
     p1 = (px + d1[0], py + d1[1], pz + d1[2])
     p2 = (px + d2[0], py + d2[1], pz + d2[2])
     tris = [(p0, p1, p2), (p0, p2, p1)]
-    viewport.add_triangles(
-        comp_id,
+    return SceneObject(
+        object_id=comp_id,
         component_id=comp_id,
-        triangles=tris,
-        name=name,
         layer=DEBUG_LAYER,
-        color=color,
+        name=name,
+        primitives=[TrianglesPrimitive(triangles=tuple(tris), color=color)],
         envelope=envelope,
     )
 
 
-register_renderer(TYPE_DEBUG_TRIANGLE, add_triangle_to_viewport)
+register_renderer(TYPE_DEBUG_TRIANGLE, triangle_scene_object)
 # A triangle is a zero-thickness surface without volume, so it has no envelope.
 register_envelope(TYPE_DEBUG_TRIANGLE, no_envelope)

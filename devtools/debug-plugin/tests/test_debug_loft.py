@@ -11,17 +11,16 @@ from setuav_debug import DebugPlugin
 from setuav_debug.components.common import DEBUG_LAYER
 from setuav_debug.components.loft import (
     LoftComponent,
-    add_loft_to_viewport,
     create_loft_component,
+    loft_scene_object,
 )
-from setuav_debug.editors import DebugComponentEditor
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import create_project
 from setuav_studio.scene import LoftPrimitive
 from setuav_studio.testing import activate
 from setuav_studio.ui.api import StudioUI
-from setuav_studio.ui.viewport import StudioViewport
+from setuav_studio.ui.editor.component import BaseComponentEditor
 
 
 def _item(table: QTableWidget, row: int, column: int) -> QTableWidgetItem:
@@ -75,7 +74,7 @@ class TestDebugLoft(unittest.TestCase):
         assert self.api.project is not None
         self.api.project.data["components"].append(comp_dict)
 
-        editor = DebugComponentEditor(self.api, comp_dict, LoftComponent.get_fields())
+        editor = BaseComponentEditor(self.api, comp_dict, LoftComponent.get_fields())
         self.addCleanup(editor.deleteLater)
 
         self.assertIn("sections", editor._table_widgets)
@@ -113,26 +112,11 @@ class TestDebugLoft(unittest.TestCase):
         self.assertEqual(len(comp_dict["parameters"]["sections"]), 3)
         self.assertEqual(table.rowCount(), 4)
 
-    def test_loft_viewport_rendering_with_stations(self) -> None:
-        viewport = StudioViewport()
-        self.addCleanup(viewport.deleteLater)
-        viewport.add_layer(DEBUG_LAYER)
-
+    def test_loft_scene_object_with_stations(self) -> None:
         loft = create_loft_component("loft-render", "Render Wing")
-        add_loft_to_viewport(
-            viewport,
-            "loft-render",
-            "Render Wing",
-            loft,
-            px=0.0,
-            py=0.0,
-            pz=0.0,
-        )
+        obj = loft_scene_object("loft-render", "Render Wing", loft, px=0.0, py=0.0, pz=0.0)
 
-        obj = viewport.get_object("loft-render")
-        self.assertIsNotNone(obj)
-        assert obj is not None
-        self.assertEqual(obj.layer, "debug")
+        self.assertEqual(obj.layer, DEBUG_LAYER)
         primitive = obj.primitives[0]
         self.assertIsInstance(primitive, LoftPrimitive)
         assert isinstance(primitive, LoftPrimitive)

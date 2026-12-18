@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from setuav_studio.scene import SceneObject
 from setuav_studio.utilities.transform import (
     resolve_world_transform,
     rotate_vector,
@@ -13,7 +14,6 @@ from setuav_studio.utilities.transform import (
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
-    from setuav_studio.ui.viewport import StudioViewport
 
 __all__ = [
     "DEBUG_LAYER",
@@ -21,6 +21,7 @@ __all__ = [
     "clear_debug_components",
     "compute_debug_envelope",
     "debug_envelope_types",
+    "debug_scene_objects",
     "generate_unique_identity",
     "no_envelope",
     "parse_color_rgba",
@@ -28,9 +29,7 @@ __all__ = [
     "register_renderer",
     "resolve_world_transform",
     "rotate_vector",
-    "sync_debug_components_to_viewport",
     "sync_debug_envelope",
-    "update_component_in_viewport",
 ]
 
 DEBUG_LAYER = "debug"
@@ -48,58 +47,24 @@ def parse_color_rgba(text: str) -> tuple[float, float, float, float]:
     )
 
 
-def _comp_as_dict(item: Any) -> dict[str, Any] | None:
-    """Return dictionary representation of a component whether it is a dict or a model object."""
-    if isinstance(item, dict):
-        return item
-    raw = getattr(item, "raw_data", None)
-    if isinstance(raw, dict):
-        return raw
-    to_dict = getattr(item, "to_dict", None)
-    if callable(to_dict):
-        res = to_dict()
-        if isinstance(res, dict):
-            return res
-    return None
-
-
-_RENDERERS: dict[
-    str,
-    Callable[
-        [
-            StudioViewport,
-            str,
-            str,
-            dict[str, Any],
-            float,
-            float,
-            float,
-            tuple[float, float, float],
-            dict[str, Any] | None,
-        ],
-        None,
+Renderer = Callable[
+    [
+        str,
+        str,
+        dict[str, Any],
+        float,
+        float,
+        float,
+        tuple[float, float, float],
+        dict[str, Any] | None,
     ],
-] = {}
+    SceneObject,
+]
+_RENDERERS: dict[str, Renderer] = {}
 
 
-def register_renderer(
-    component_type: str,
-    fn: Callable[
-        [
-            StudioViewport,
-            str,
-            str,
-            dict[str, Any],
-            float,
-            float,
-            float,
-            tuple[float, float, float],
-            dict[str, Any] | None,
-        ],
-        None,
-    ],
-) -> None:
-    """Register a renderer function for a specific debug component type."""
+def register_renderer(component_type: str, fn: Renderer) -> None:
+    """Register the function drawing a debug component type as a scene object."""
     _RENDERERS[component_type] = fn
 
 
@@ -149,87 +114,24 @@ def debug_envelope_types() -> tuple[str, ...]:
     return tuple(_ENVELOPES)
 
 
-def update_component_in_viewport(
-    viewport: StudioViewport,
-    component: dict[str, Any],
-    project: Any = None,
-) -> None:
-    """Update or add a single debug component in the 3D viewport."""
-    comp_dict = _comp_as_dict(component)
-    if comp_dict is None or viewport is None:
-        return
-    comp_id = str(comp_dict["id"])
-    if not comp_id:
-        return
-    name = str(comp_dict.get("name") or comp_id)
-    raw_params = comp_dict.get("parameters")
-    params: dict[str, Any] = dict(raw_params) if isinstance(raw_params, dict) else {}
-
-    from setuav_studio.project.document import ProjectDocument
-
-    comps_by_id: dict[str, dict[str, Any]] = {}
-    project_data = project.data if isinstance(project, ProjectDocument) else project
-    if isinstance(project_data, dict):
-        comps = project_data.get("components", [])
-        if isinstance(comps, list):
-            comps_by_id = {
-                str(d["id"]): d
-                for c in comps
-                for d in [_comp_as_dict(c)]
-                if d is not None and d.get("id")
-            }
-    if comp_id not in comps_by_id:
-        comps_by_id[comp_id] = comp_dict
-
-    world_pos, world_rot = resolve_world_transform(comp_id, comps_by_id)
-    px, py, pz = world_pos
-    envelope = comp_dict.get("envelope")
-    ctype = str(comp_dict.get("type", ""))
-
-    renderer = _RENDERERS.get(ctype)
-    if renderer is not None:
-        renderer(viewport, comp_id, name, params, px, py, pz, world_rot, envelope)
-
-    # Re-render the components attached to this one, which move with it
-    if comps_by_id:
-        for other_id, other_comp in comps_by_id.items():
-            if other_id != comp_id and str(other_comp.get("attach_to") or "") == comp_id:
-                update_component_in_viewport(viewport, other_comp, project)
-
-
-def sync_debug_components_to_viewport(viewport: StudioViewport, project: Any) -> None:
-    """Synchronize all debug components in the project with the viewport."""
-    if viewport is None:
-        return
-    from setuav_studio.project.document import ProjectDocument
-
-    project_data = project.data if isinstance(project, ProjectDocument) else project
-    if not isinstance(project_data, dict):
-        viewport.clear(layer=DEBUG_LAYER)
-        return
-
-    comps = project_data.get("components", [])
-    if not isinstance(comps, list):
-        viewport.clear(layer=DEBUG_LAYER)
-        return
-
-    debug_components: list[dict[str, Any]] = []
-    for c in comps:
-        d = _comp_as_dict(c)
-        if d is not None and (
-            str(d.get("type", "")).startswith("org.setuav.debug:")
-            or str(d.get("type", "")) in _RENDERERS
-        ):
-            debug_components.append(d)
-
-    active_ids = {str(c.get("id")) for c in debug_components}
-    existing_ids = set(viewport.object_ids(layer=DEBUG_LAYER))
-
-    for oid in existing_ids - active_ids:
-        viewport.remove(oid)
-
-    for comp in debug_components:
-        update_component_in_viewport(viewport, comp, project)
+def debug_scene_objects(project: Any) -> list[SceneObject]:
+    """The scene objects of the project's debug primitives, at their world placement."""
+    components = [c for c in project.data.get("components", []) if isinstance(c, dict)]
+    by_id = {str(c["id"]): c for c in components if c.get("id")}
+    objects: list[SceneObject] = []
+    for component in components:
+        renderer = _RENDERERS.get(str(component.get("type", "")))
+        if renderer is None or not component.get("id"):
+            continue
+        comp_id = str(component["id"])
+        raw_params = component.get("parameters")
+        params = dict(raw_params) if isinstance(raw_params, dict) else {}
+        (px, py, pz), rotation = resolve_world_transform(comp_id, by_id)
+        name = str(component.get("name") or comp_id)
+        objects.append(
+            renderer(comp_id, name, params, px, py, pz, rotation, component.get("envelope"))
+        )
+    return objects
 
 
 def generate_unique_identity(api: StudioAPI, base_id: str, base_name: str) -> tuple[str, str]:
@@ -276,11 +178,6 @@ def add_debug_component(
         ),
         raw,
     )
-    # Render component directly into viewport
-    vp = api.ui.viewport
-    if vp is not None:
-        update_component_in_viewport(vp, created, project)
-
     api.set_selection(created)
     api.show_status(f"Added {name}", "success", 3000)
     return created
@@ -312,10 +209,5 @@ def clear_debug_components(api: StudioAPI) -> None:
 
     count = len(debug_ids)
     api.edit_project("Clear Debug Primitives", change)
-    # Clear viewport layer directly
-    vp = api.ui.viewport
-    if vp is not None:
-        vp.clear(layer=DEBUG_LAYER)
-
     api.set_selection(None)
     api.show_status(f"Removed {count} debug component(s)", "info", 3000)

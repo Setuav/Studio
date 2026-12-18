@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from setuav_studio.api import Component, ParameterField
+from setuav_studio.scene import CylinderPrimitive, SceneObject
 from setuav_studio.utilities.envelope import compute_cylinder_envelope
 
 from .common import (
@@ -14,9 +15,6 @@ from .common import (
     register_renderer,
     rotate_vector,
 )
-
-if TYPE_CHECKING:
-    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_CYLINDER = "org.setuav.debug:cylinder"
 
@@ -75,8 +73,7 @@ def create_cylinder_component(comp_id: str, name: str) -> CylinderComponent:
     return CylinderComponent(id=comp_id, name=name, mass=40.0)
 
 
-def add_cylinder_to_viewport(
-    viewport: StudioViewport,
+def cylinder_scene_object(
     comp_id: str,
     name: str,
     params: dict[str, Any] | CylinderComponent,
@@ -85,8 +82,8 @@ def add_cylinder_to_viewport(
     pz: float,
     rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
     envelope: dict[str, Any] | None = None,
-) -> None:
-    """Add or update a cylinder primitive in the 3D viewport."""
+) -> SceneObject:
+    """The scene object of a cylinder primitive, placed at ``(px, py, pz)``."""
     cyl = params if isinstance(params, CylinderComponent) else CylinderComponent(params)
     radius = float(cyl.radius)
     length = float(cyl.length)
@@ -98,16 +95,14 @@ def add_cylinder_to_viewport(
     half = length * 0.5
     start = (px - half * dir_axis[0], py - half * dir_axis[1], pz - half * dir_axis[2])
     end = (px + half * dir_axis[0], py + half * dir_axis[1], pz + half * dir_axis[2])
-    viewport.add_cylinder(
-        comp_id,
+    return SceneObject(
+        object_id=comp_id,
         component_id=comp_id,
-        start=start,
-        end=end,
-        radius=radius,
-        segments=segments,
-        name=name,
         layer=DEBUG_LAYER,
-        color=color,
+        name=name,
+        primitives=[
+            CylinderPrimitive(start=start, end=end, radius=radius, color=color, segments=segments)
+        ],
         envelope=envelope,
     )
 
@@ -121,5 +116,5 @@ def cylinder_envelope(params: dict[str, Any]) -> dict[str, Any]:
     return compute_cylinder_envelope(size, axis=axis)
 
 
-register_renderer(TYPE_DEBUG_CYLINDER, add_cylinder_to_viewport)
+register_renderer(TYPE_DEBUG_CYLINDER, cylinder_scene_object)
 register_envelope(TYPE_DEBUG_CYLINDER, cylinder_envelope)

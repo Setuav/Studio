@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from setuav_studio.api import Component, ParameterField
-from setuav_studio.scene import Point3D
+from setuav_studio.scene import LineSegmentsPrimitive, Point3D, SceneObject
 
 from .common import (
     DEBUG_LAYER,
@@ -15,9 +15,6 @@ from .common import (
     register_renderer,
     rotate_vector,
 )
-
-if TYPE_CHECKING:
-    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_ARROW = "org.setuav.debug:arrow"
 
@@ -63,8 +60,7 @@ def create_arrow_component(comp_id: str, name: str) -> ArrowComponent:
     return ArrowComponent(id=comp_id, name=name, mass=5.0)
 
 
-def add_arrow_to_viewport(
-    viewport: StudioViewport,
+def arrow_scene_object(
     comp_id: str,
     name: str,
     params: dict[str, Any] | ArrowComponent,
@@ -73,8 +69,8 @@ def add_arrow_to_viewport(
     pz: float,
     rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
     envelope: dict[str, Any] | None = None,
-) -> None:
-    """Add or update an arrow primitive in the 3D viewport."""
+) -> SceneObject:
+    """The scene object of an arrow primitive, placed at ``(px, py, pz)``."""
     arrow = params if isinstance(params, ArrowComponent) else ArrowComponent(params)
     length = float(arrow.length)
     axis = str(arrow.axis)
@@ -94,17 +90,16 @@ def add_arrow_to_viewport(
         rdir = rotate_vector(bdir, rotation)
         arrows.append(((px, py, pz), (px + rdir[0], py + rdir[1], pz + rdir[2])))
 
-    viewport.add_arrows(
-        comp_id,
+    return SceneObject(
+        object_id=comp_id,
         component_id=comp_id,
-        arrows=arrows,
-        name=name,
         layer=DEBUG_LAYER,
-        color=color,
+        name=name,
+        primitives=[LineSegmentsPrimitive(lines=tuple(arrows), color=color)],
         envelope=envelope,
     )
 
 
-register_renderer(TYPE_DEBUG_ARROW, add_arrow_to_viewport)
+register_renderer(TYPE_DEBUG_ARROW, arrow_scene_object)
 # Arrows are line segments without volume, so they have no envelope.
 register_envelope(TYPE_DEBUG_ARROW, no_envelope)

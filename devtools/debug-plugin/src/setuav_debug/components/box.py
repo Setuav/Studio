@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from setuav_studio.api import Component, ParameterField
+from setuav_studio.scene import BoxPrimitive, SceneObject
 from setuav_studio.utilities.envelope import compute_box_envelope
 
 from .common import (
@@ -13,9 +14,6 @@ from .common import (
     register_envelope,
     register_renderer,
 )
-
-if TYPE_CHECKING:
-    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_BOX = "org.setuav.debug:box"
 
@@ -69,8 +67,7 @@ def create_box_component(comp_id: str, name: str) -> BoxComponent:
     return BoxComponent(id=comp_id, name=name, mass=50.0)
 
 
-def add_box_to_viewport(
-    viewport: StudioViewport,
+def box_scene_object(
     comp_id: str,
     name: str,
     params: dict[str, Any] | BoxComponent,
@@ -79,18 +76,22 @@ def add_box_to_viewport(
     pz: float,
     rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
     envelope: dict[str, Any] | None = None,
-) -> None:
-    """Add or update a box primitive in the 3D viewport."""
+) -> SceneObject:
+    """The scene object of a box primitive, placed at ``(px, py, pz)``."""
     box = params if isinstance(params, BoxComponent) else BoxComponent(params)
-    viewport.add_box(
-        comp_id,
+    return SceneObject(
+        object_id=comp_id,
         component_id=comp_id,
-        center=(px, py, pz),
-        size=(box.length, box.width, box.height),
-        rotation=rotation,
-        name=name,
         layer=DEBUG_LAYER,
-        color=parse_color_rgba(box.color),
+        name=name,
+        primitives=[
+            BoxPrimitive(
+                center=(px, py, pz),
+                size=(box.length, box.width, box.height),
+                color=parse_color_rgba(box.color),
+                rotation=rotation,
+            )
+        ],
         envelope=envelope,
     )
 
@@ -101,5 +102,5 @@ def box_envelope(params: dict[str, Any]) -> dict[str, Any]:
     return compute_box_envelope((float(box.length), float(box.width), float(box.height)))
 
 
-register_renderer(TYPE_DEBUG_BOX, add_box_to_viewport)
+register_renderer(TYPE_DEBUG_BOX, box_scene_object)
 register_envelope(TYPE_DEBUG_BOX, box_envelope)

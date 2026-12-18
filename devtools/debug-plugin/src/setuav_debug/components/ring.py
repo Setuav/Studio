@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from setuav_studio.api import Component, ParameterField
+from setuav_studio.scene import RingPrimitive, SceneObject
 
 from .common import (
     DEBUG_LAYER,
@@ -14,9 +15,6 @@ from .common import (
     register_renderer,
     rotate_vector,
 )
-
-if TYPE_CHECKING:
-    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_RING = "org.setuav.debug:ring"
 
@@ -57,8 +55,7 @@ def create_ring_component(comp_id: str, name: str) -> RingComponent:
     return RingComponent(id=comp_id, name=name, mass=10.0)
 
 
-def add_ring_to_viewport(
-    viewport: StudioViewport,
+def ring_scene_object(
     comp_id: str,
     name: str,
     params: dict[str, Any] | RingComponent,
@@ -67,8 +64,8 @@ def add_ring_to_viewport(
     pz: float,
     rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
     envelope: dict[str, Any] | None = None,
-) -> None:
-    """Add or update a ring primitive in the 3D viewport."""
+) -> SceneObject:
+    """The scene object of a ring primitive, placed at ``(px, py, pz)``."""
     ring = params if isinstance(params, RingComponent) else RingComponent(params)
     outer_r = float(ring.outer_radius)
     axis = str(ring.axis).upper()
@@ -81,19 +78,16 @@ def add_ring_to_viewport(
         base_normal = (0.0, 0.0, 1.0)
     normal = rotate_vector(base_normal, rotation)
     color = parse_color_rgba(ring.color)
-    viewport.add_ring(
-        comp_id,
+    return SceneObject(
+        object_id=comp_id,
         component_id=comp_id,
-        center=(px, py, pz),
-        normal=normal,
-        radius=outer_r,
-        name=name,
         layer=DEBUG_LAYER,
-        color=color,
+        name=name,
+        primitives=[RingPrimitive(center=(px, py, pz), normal=normal, radius=outer_r, color=color)],
         envelope=envelope,
     )
 
 
-register_renderer(TYPE_DEBUG_RING, add_ring_to_viewport)
+register_renderer(TYPE_DEBUG_RING, ring_scene_object)
 # A ring is a wireframe circle without volume, so it has no envelope.
 register_envelope(TYPE_DEBUG_RING, no_envelope)

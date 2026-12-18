@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from setuav_studio.api import Component, ParameterField, TableParameterField
+from setuav_studio.scene import LoftPrimitive, SceneObject
 from setuav_studio.utilities.envelope import compute_loft_envelope
 
 from .common import (
@@ -15,9 +16,6 @@ from .common import (
     register_renderer,
     rotate_vector,
 )
-
-if TYPE_CHECKING:
-    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_LOFT = "org.setuav.debug:loft"
 
@@ -178,8 +176,7 @@ def loft_section_loops(loft: LoftComponent) -> list[tuple[Point3D, ...]]:
     return loops
 
 
-def add_loft_to_viewport(
-    viewport: StudioViewport,
+def loft_scene_object(
     comp_id: str,
     name: str,
     params: dict[str, Any] | LoftComponent,
@@ -188,8 +185,8 @@ def add_loft_to_viewport(
     pz: float,
     rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
     _envelope: dict[str, Any] | None = None,
-) -> None:
-    """Add or update a loft primitive in the 3D viewport.
+) -> SceneObject:
+    """The scene object of a loft primitive, placed at ``(px, py, pz)``.
 
     The viewport derives the loft's display envelope from its world-space sections.
     """
@@ -201,13 +198,12 @@ def add_loft_to_viewport(
         )
         for loop in loft_section_loops(loft)
     ]
-    viewport.add_loft(
-        comp_id,
+    return SceneObject(
+        object_id=comp_id,
         component_id=comp_id,
-        sections=sec_loops,
-        name=name,
         layer=DEBUG_LAYER,
-        color=parse_color_rgba(loft.color),
+        name=name,
+        primitives=[LoftPrimitive(sections=tuple(sec_loops), color=parse_color_rgba(loft.color))],
     )
 
 
@@ -222,5 +218,5 @@ def loft_envelope(params: dict[str, Any]) -> dict[str, Any] | None:
     return compute_loft_envelope(loops)
 
 
-register_renderer(TYPE_DEBUG_LOFT, add_loft_to_viewport)
+register_renderer(TYPE_DEBUG_LOFT, loft_scene_object)
 register_envelope(TYPE_DEBUG_LOFT, loft_envelope)
