@@ -192,3 +192,56 @@ def test_set_field_on_record_after_unrelated_undo_updates_live_record() -> None:
     api.remove_record(live["id"])
     with pytest.raises(KeyError, match="hinge"):
         api.set_field(live, "pin_diameter", 5.0)
+
+
+def test_record_id_avoids_scope_collisions_and_invalid_identifiers() -> None:
+    """K7: record IDs must not collide with normalized component/parameter/reserved names."""
+    api = StudioAPI()
+    api.register_component_type(ComponentTypeContribution("org.test:wing", "Wing"))
+    api._host.set_project(
+        ProjectDocument(
+            Path("scope.json"),
+            "json",
+            {
+                "components": [
+                    {
+                        "id": "main_wing",
+                        "name": "Main Wing",
+                        "type": "org.test:wing",
+                        "mass": 100.0,
+                        "extensions": {
+                            "org.other": {"features": [{"id": "skin_1", "parameters": {}}]}
+                        },
+                    }
+                ],
+                "parameters": {"span_ref": 1200.0},
+                "extensions": {"com.acme.aero": {"k": 1.0}},
+            },
+        )
+    )
+    manager = PluginManager(api)
+    manager.activate(_Tools())
+
+    r_comp = api.add_record("org.test.tools:hinge", "main_wing", id="main_wing")
+    r_param = api.add_record("org.test.tools:hinge", "main_wing", id="span_ref")
+    r_feat = api.add_record("org.test.tools:hinge", "main_wing", id="skin_1")
+    r_ext = api.add_record("org.test.tools:hinge", "main_wing", id="aero")
+    r_res = api.add_record("org.test.tools:hinge", "main_wing", id="total_mass")
+    r_pi = api.add_record("org.test.tools:hinge", "main_wing", id="pi")
+    r_num = api.add_record("org.test.tools:hinge", "main_wing", id="3d-hinge")
+    r_kw = api.add_record("org.test.tools:hinge", "main_wing", id="class")
+
+    assert r_comp["id"] == "main-wing-2"
+    assert r_param["id"] == "span-ref-2"
+    assert r_feat["id"] == "skin-1-2"
+    assert r_ext["id"] == "aero-2"
+    assert r_res["id"] == "total-mass-2"
+    assert r_pi["id"] == "pi-2"
+    assert not r_num["id"][0].isdigit()
+    assert r_num["id"].replace("-", "_").isidentifier()
+    import keyword
+
+    assert not keyword.iskeyword(r_kw["id"].replace("-", "_"))
+    assert api.project is not None
+    # The component model must still own "main_wing" in the formula scope.
+    assert hasattr(api.project.get_scope(api=api)["main_wing"], "get_exposed_properties")

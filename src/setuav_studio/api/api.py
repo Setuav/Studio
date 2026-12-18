@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-import re
 import weakref
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
@@ -1655,13 +1654,37 @@ class StudioAPI:
         self.edit_project(f"Remove {title}", change)
 
     def _new_item_id(self, name: str) -> str:
-        """An id made from ``name``, unique among the project's components and records."""
-        base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "record"
+        """An id made from ``name``, unique in the project's formula scope."""
+        from setuav_studio.model.expression import STANDARD_SYMBOLS
+        from setuav_studio.model.scope import extension_alias, extension_features
+        from setuav_studio.model.symbol import slugify_identifier
+
+        base = slugify_identifier(name, fallback="record").replace("_", "-")
+        taken: set[str] = {s.replace("-", "_") for s in STANDARD_SYMBOLS} | {"total_mass", "mtow"}
         project = self._project
-        items = [*(project.data.get("components") or []), *project.records] if project else []
-        taken = {str(item.get("id")) for item in items if isinstance(item, dict)}
+        if project is not None:
+            components = project.data.get("components") or []
+            for comp in components:
+                if isinstance(comp, dict) and comp.get("id"):
+                    taken.add(str(comp["id"]).replace("-", "_"))
+            for record in project.records:
+                if record.get("id"):
+                    taken.add(str(record["id"]).replace("-", "_"))
+            for _cid, feature in extension_features(components):
+                taken.add(str(feature["id"]).replace("-", "_"))
+            raw_params = project.data.get("parameters")
+            if isinstance(raw_params, dict):
+                taken.update(str(k).replace("-", "_") for k in raw_params)
+            raw_exts = project.data.get("extensions")
+            if isinstance(raw_exts, dict):
+                for ext_key in raw_exts:
+                    key_text = str(ext_key)
+                    taken.add(key_text.replace("-", "_"))
+                    alias = extension_alias(key_text)
+                    if alias:
+                        taken.add(alias)
         candidate, number = base, 2
-        while candidate in taken:
+        while candidate.replace("-", "_") in taken:
             candidate, number = f"{base}-{number}", number + 1
         return candidate
 
