@@ -39,7 +39,7 @@ def build_parser(parser: argparse.ArgumentParser) -> None:
         command = commands.add_parser(name, help=f"{verb} a plugin from the next start")
         command.add_argument("plugin_id", metavar="PLUGIN_ID")
 
-    for command in (install, update, commands.choices["sync"]):
+    for command in (install, update, remove, commands.choices["sync"]):
         sources = command.add_argument_group("package sources")
         sources.add_argument(
             "--index-url", help="package index to use instead of the configured one"
@@ -62,16 +62,14 @@ def run(arguments: argparse.Namespace) -> int:
     environment = _environment(arguments)
     try:
         if arguments.command == "install":
-            for requirement in arguments.requirements:
-                name = environment.install(requirement)
-                print(f"Installed {name}")
+            names = environment.install(*arguments.requirements)
+            print(f"Installed {', '.join(names)}")
         elif arguments.command == "update":
             environment.update(arguments.names)
             print("Updated")
         elif arguments.command == "remove":
-            for name in arguments.names:
-                environment.remove(name)
-                print(f"Removed {name}")
+            environment.remove(*arguments.names)
+            print(f"Removed {', '.join(arguments.names)}")
         elif arguments.command == "sync":
             environment.sync()
             print("Synced")

@@ -28,7 +28,8 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
@@ -142,46 +143,70 @@ class PluginEnvironment:
         installed_for = self.installed_for
         return installed_for is not None and installed_for != studio_version()
 
-    def install(self, requirement: str) -> str:
-        """Install a plugin package and what it needs; return its normalized name.
+    def install(self, *requirements: str) -> list[str]:
+        """Install plugin packages and what they need, all or none; return their names.
 
-        ``requirement`` is a package name with an optional version specifier,
+        Each requirement is a package name with an optional version specifier,
         or the path of a wheel file, which is copied into the environment.
         Installing a package again replaces its requirement.
 
-        @throws PluginInstallError It cannot be installed; nothing changed.
+        @throws PluginInstallError They cannot be installed; nothing changed.
         """
-        line = _requirement_line(requirement, self.root / "wheels")
-        name = _requirement_name(line)
-        if name in _studio_packages(self.site_packages):
-            raise PluginInstallError(f"{name} is part of Setuav Studio, not a plugin package")
-        requested = [r for r in self.requested() if _requirement_name(r) != name]
-        self._apply([*requested, line], upgrade=(name,))
-        return name
+        with self._lock():
+            lines = [_requirement_line(r, self.root / "wheels") for r in requirements]
+            names = [_requirement_name(line) for line in lines]
+            studio = _studio_packages(self.site_packages)
+            for name in names:
+                if name in studio:
+                    raise PluginInstallError(
+                        f"{name} is part of Setuav Studio, not a plugin package"
+                    )
+            requested = [r for r in self.requested() if _requirement_name(r) not in names]
+            self._apply([*requested, *lines], upgrade=tuple(names))
+            return names
 
-    def remove(self, name: str) -> None:
-        """Remove a package the user installed, and what only it needed.
+    def remove(self, *names: str) -> None:
+        """Remove packages the user installed, and what only they needed, all or none.
 
-        @throws PluginInstallError It was not installed by the user.
+        @throws PluginInstallError One was not installed by the user; nothing changed.
         """
-        key = canonicalize_name(name)
-        requested = self.requested()
-        remaining = [r for r in requested if _requirement_name(r) != key]
-        if len(remaining) == len(requested):
-            raise PluginInstallError(f"{name} is not an installed plugin package")
-        self._apply(remaining)
+        with self._lock():
+            requested = self.requested()
+            installed = {_requirement_name(r) for r in requested}
+            for name in names:
+                if canonicalize_name(name) not in installed:
+                    raise PluginInstallError(f"{name} is not an installed plugin package")
+            keys = {canonicalize_name(name) for name in names}
+            self._apply([r for r in requested if _requirement_name(r) not in keys])
 
     def update(self, names: Sequence[str] = ()) -> None:
         """Update the given packages, or every package, to the newest versions allowed."""
-        self._apply(self.requested(), upgrade=tuple(names) or True)
+        with self._lock():
+            self._apply(self.requested(), upgrade=tuple(names) or True)
 
     def sync(self) -> None:
         """Resolve the environment again for this Studio version, keeping the versions it can."""
-        self._apply(self.requested())
+        with self._lock():
+            self._apply(self.requested())
+
+    @contextmanager
+    def _lock(self) -> Iterator[None]:
+        """Hold the environment for one change; another process or thread changing it fails."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        with open(self.root / ".lock", "a+b") as handle:
+            try:
+                _lock_file(handle.fileno())
+            except OSError as exc:
+                raise PluginInstallError(
+                    "Plugins are being changed elsewhere; try again when that finishes"
+                ) from exc
+            try:
+                yield
+            finally:
+                _unlock_file(handle.fileno())
 
     def _apply(self, requested: list[str], *, upgrade: bool | tuple[str, ...] = False) -> None:
         """Resolve ``requested``, install exactly that, and record it; undo all of it on failure."""
-        self.root.mkdir(parents=True, exist_ok=True)
         resolved_file = self.root / "resolved.txt"
         previous_resolved = resolved_file.read_text("utf-8") if resolved_file.is_file() else None
         studio = _studio_packages(self.site_packages)
@@ -296,6 +321,25 @@ class PluginEnvironment:
         for folder in self._find_links:
             args += ["--find-links", str(folder)]
         return args
+
+
+if sys.platform == "win32":
+    import msvcrt
+
+    def _lock_file(fd: int) -> None:
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+
+    def _unlock_file(fd: int) -> None:
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _lock_file(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def _unlock_file(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
 
 
 def uv_executable() -> str:

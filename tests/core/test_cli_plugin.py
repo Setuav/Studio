@@ -46,6 +46,18 @@ def test_install_list_and_remove(wheels: Path, capsys: pytest.CaptureFixture[str
     assert PluginEnvironment.from_settings().packages() == []
 
 
+def test_offline_packages_are_removed_offline(
+    wheels: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_wheel(wheels, "acme-other", "1.0.0")
+    assert main(["install", "acme-cli", "acme-other", *_offline(wheels)]) == 0
+    assert capsys.readouterr().out == "Installed acme-cli, acme-other\n"
+
+    assert main(["remove", "acme-cli", *_offline(wheels)]) == 0
+
+    assert PluginEnvironment.from_settings().requested() == ["acme-other"]
+
+
 def test_a_failed_install_reports_the_reason(
     wheels: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

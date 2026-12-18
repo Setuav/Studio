@@ -157,7 +157,7 @@ class PluginManagerDialog(QDialog):
 
         self._run(
             f"Installing {', '.join(requirements)}…",
-            lambda: [environment.install(requirement) for requirement in requirements],
+            lambda: environment.install(*requirements),
             finished,
         )
 

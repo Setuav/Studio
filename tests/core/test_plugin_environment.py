@@ -50,7 +50,7 @@ def environment(tmp_path: Path, wheels: Path) -> Iterator[PluginEnvironment]:
 def test_installing_a_plugin_brings_what_it_needs_but_not_studios_packages(
     environment: PluginEnvironment,
 ) -> None:
-    assert environment.install("acme-tools") == "acme-tools"
+    assert environment.install("acme-tools") == ["acme-tools"]
 
     packages = {package.name: package for package in environment.packages()}
     assert sorted(packages) == ["acme-helper", "acme-tools"]
@@ -114,7 +114,7 @@ def test_a_wheel_file_is_installed_from_a_copy(
     wheel = download / next(wheels.glob("acme_tools-*.whl")).name
     wheel.write_bytes(next(wheels.glob("acme_tools-*.whl")).read_bytes())
 
-    assert environment.install(str(wheel)) == "acme-tools"
+    assert environment.install(str(wheel)) == ["acme-tools"]
     wheel.unlink()
     environment.sync()
 
@@ -141,6 +141,31 @@ def test_only_package_names_and_wheel_files_are_installed(
         environment.install("acme tools!")
     with pytest.raises(PluginInstallError, match="not an installed plugin package"):
         environment.remove("acme-helper")
+
+
+def test_several_packages_are_installed_and_removed_together(
+    environment: PluginEnvironment, wheels: Path
+) -> None:
+    write_wheel(wheels, "acme-extra", "1.0.0")
+
+    with pytest.raises(PluginInstallError):
+        environment.install("acme-tools", "acme-missing")
+    assert environment.requested() == []
+
+    assert environment.install("acme-tools", "acme-extra") == ["acme-tools", "acme-extra"]
+    with pytest.raises(PluginInstallError, match="acme-helper is not an installed"):
+        environment.remove("acme-extra", "acme-helper")
+    assert environment.requested() == ["acme-tools", "acme-extra"]
+
+    environment.remove("acme-tools", "acme-extra")
+    assert environment.packages() == []
+
+
+def test_one_change_at_a_time(environment: PluginEnvironment) -> None:
+    with environment._lock(), pytest.raises(PluginInstallError, match="changed elsewhere"):
+        environment.install("acme-tools")
+
+    assert environment.install("acme-tools") == ["acme-tools"]
 
 
 def test_a_failed_first_resolution_leaves_no_environment(
