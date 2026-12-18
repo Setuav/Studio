@@ -902,12 +902,19 @@ class StudioAPI:
             return None
         return self._project.get_solver_config(config_id)
 
-    def add_solver_config(self, config: SolverConfig) -> None:
+    def add_solver_config(
+        self, config: SolverConfig, *, undoable: bool = True, activate: bool = True
+    ) -> None:
         """Add or update a SolverConfig in the current project, as one undoable
         edit, and make it the active one.
 
         A new config whose name another analysis already has is numbered, like
         components: "Alpha Sweep Analysis 2"; an update keeps its name.
+
+        A plugin that adds an analysis the user did not ask for, such as a step it
+        runs, passes ``undoable=False``: the change is kept like a result, outside
+        undo, so undoing the user's edits never takes it and its results away;
+        ``activate=False`` leaves the active analysis as it is.
         """
         project = self._project
         if project is None:
@@ -920,10 +927,17 @@ class StudioAPI:
                 name = f"{base} {suffix}"
                 suffix += 1
             config = dataclasses.replace(config, name=name)
-        self.edit_project(
-            f"Set analysis '{config.name}'", lambda: project.add_solver_config(config)
-        )
-        self.set_current_solver_config(config.config_id)
+        if undoable:
+            self.edit_project(
+                f"Set analysis '{config.name}'", lambda: project.add_solver_config(config)
+            )
+        else:
+            project.add_solver_config(config)
+            self._dirty_outside_undo = True
+            self._sync_modified_state()
+            self._notify_project_content_changed()
+        if activate:
+            self.set_current_solver_config(config.config_id)
 
     def remove_solver_config(self, config_id: str, description: str = "Remove analysis") -> bool:
         """Remove a SolverConfig by ID, and its results, from the current project
