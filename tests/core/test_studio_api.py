@@ -378,6 +378,27 @@ def test_component_edit_undo_redo_survives_project_list_replacement() -> None:
     assert _component(project, "c1")["mass"] == 200.0
 
 
+def test_an_undone_edit_keeps_the_components_that_hold_their_place() -> None:
+    studio_api = StudioAPI()
+    components = [{"id": "a", "type": "x", "mass": 1.0}, {"id": "b", "type": "x", "mass": 2.0}]
+    project = ProjectDocument(Path("test.json"), "json", {"components": components})
+    studio_api._host.set_project(project)
+    a, b = components
+
+    studio_api.edit_component(a, "Edit mass", lambda: a.update(mass=5.0))
+    studio_api.undo()
+    assert project.data["components"][0] is a and a["mass"] == 1.0
+
+    def swap_and_fail() -> None:
+        project.data["components"].reverse()
+        raise ValueError("refused")
+
+    with pytest.raises(ValueError, match="refused"):
+        studio_api.edit_project("Swap", swap_and_fail)
+    assert project.data["components"] == [a, b]
+    assert project.data["components"][0] is a and a == {"id": "a", "type": "x", "mass": 1.0}
+
+
 def test_studio_api_extension_edits_undo_redo() -> None:
     studio_api = StudioAPI()
     project = ProjectDocument(

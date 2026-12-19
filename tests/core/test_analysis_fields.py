@@ -16,6 +16,7 @@ class _Sweep(AbstractSolver):
     LABEL = "Sweep"
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(key="speed", label="Speed", default=20.0, min_value=1.0),
+        ParameterField(key="steps", label="Steps", field_type=int, default=5, max_value=10),
     ]
 
     def run(self) -> Any:
@@ -91,3 +92,19 @@ def test_an_analysis_takes_the_inputs_its_solver_declares() -> None:
     with pytest.raises(ValueError):
         api.set_analysis_inputs(flight.config_id, {"sweep": other.config_id})
     assert _stored(api, flight.config_id)["inputs"] == {"sweep": sweep.config_id}, "rolled back"
+
+
+def test_an_analysis_formula_is_evaluated_again_as_its_field_takes_a_value() -> None:
+    api = _api()
+    project = api.project
+    assert project is not None
+    sweep = api.add_analysis("org.test.sweep")
+    project.data["parameters"] = {"n": 3.0}
+    api.set_field(sweep, "steps", formula="= n + 0.5")
+
+    api.edit_project("More", lambda: project.data["parameters"].update(n=20.0))
+
+    assert _stored(api, sweep.config_id)["parameters"]["steps"] == 20
+    (warning,) = api.expression_diagnostics
+    assert warning["path"] == f"solver_configs.{sweep.config_id}.parameters.steps"
+    assert (warning["severity"], warning["message"]) == ("warning", "Steps is at most 10, not 20")

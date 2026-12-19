@@ -162,6 +162,33 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             editor.section_planform_table, SECTION_PARAM_KEYS.index(key), 1, ExpressionPropertyCell
         )
 
+    def test_a_wing_formula_follows_its_input_and_one_refused_leaves_the_wing(self) -> None:
+        api, _editor, wing = self._fixture_wing_editor()
+        project = api.project
+        assert project is not None
+        geometry = wing["parameters"]["geometry"]
+        project.data["parameters"] = {"b": 1200.0}
+        api.set_field(wing, "span", formula="= b")
+
+        api.edit_project("Widen", lambda: project.data["parameters"].update(b=1400.0))
+        self.assertAlmostEqual(api.get_field(wing, "span"), 1400.0)
+        api.undo()
+        self.assertAlmostEqual(api.get_field(wing, "span"), 1200.0)
+
+        # A section span with a formula of its own holds: the wing span that would
+        # change it is refused, and the whole wing is left as it was.
+        span = geometry["sections"][0]["span"]
+        api.set_field(wing, "section_0_span", formula=f"= {span}")
+        sections = deepcopy(geometry["sections"])
+        api.edit_project("Widen", lambda: project.data["parameters"].update(b=1600.0))
+
+        self.assertEqual(geometry["sections"], sections)
+        self.assertAlmostEqual(api.get_field(wing, "span"), 1200.0)
+        self.assertIn(
+            "would change the section 1 span formula",
+            " ".join(d["message"] for d in api.expression_diagnostics),
+        )
+
     def test_wing_fields_set_its_drivers_and_measure_the_rest(self) -> None:
         from setuav_studio.operations import OperationError, Session
 

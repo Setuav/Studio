@@ -148,8 +148,9 @@ def evaluate_table_cell_input(
 
     A formula is written as the editors show formulas, with formula symbols.
     Returns ``(numeric_value, formula_or_none)`` on success, the formula as given. On failure,
-    including a value outside the limits, marks ``cell`` erroneous, shows a status
-    bar error, and returns ``None``.
+    including a typed value outside the limits, marks ``cell`` erroneous, shows a status
+    bar error, and returns ``None``. A formula's value outside the limits is kept, as
+    ``StudioAPI.set_field`` keeps it; the expression diagnostics warn of it.
     """
     try:
         scope: dict[str, Any] = {}
@@ -180,7 +181,7 @@ def evaluate_table_cell_input(
         exclusive_min=exclusive_min,
         exclusive_max=exclusive_max,
     )
-    err = bounds_field.range_error(num_val)
+    err = bounds_field.range_error(num_val) if expr is None else None
     if err is not None:
         if cell is not None:
             cell.set_error(err)

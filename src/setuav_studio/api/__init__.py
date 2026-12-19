@@ -32,7 +32,7 @@ from .contributions import (
 from .events import StudioEvents
 from .host import _StudioHost
 from .problem import Problem
-from .undo import _ComponentEditCommand, _ProjectEditCommand
+from .undo import _ProjectEditCommand
 
 __all__ = [
     "ActionContribution",
@@ -63,7 +63,6 @@ __all__ = [
     "ToolbarContribution",
     "ToolbarMenuItemContribution",
     "UnsubscribeCallable",
-    "_ComponentEditCommand",
     "_ProjectEditCommand",
     "_StudioHost",
 ]

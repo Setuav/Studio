@@ -43,7 +43,6 @@ if TYPE_CHECKING:
 from .host import _StudioHost
 from .undo import (
     UndoStack,
-    _ComponentEditCommand,
     _ProjectEditCommand,
     apply_diff,
     compute_dict_diff,
@@ -83,19 +82,6 @@ class _Rows:
     rows: list[dict[str, Any]]
 
 
-def _passes(
-    check: Callable[[Mapping[str, Any], Mapping[str, Mapping[str, Any]]], None],
-    item: Mapping[str, Any],
-    components: Mapping[str, Mapping[str, Any]],
-) -> bool:
-    """Whether ``check`` lets ``item`` through."""
-    try:
-        check(item, components)
-    except ValueError:
-        return False
-    return True
-
-
 class StudioAPI:
     """Public service surface passed to a plugin during activation.
 
@@ -130,6 +116,8 @@ class StudioAPI:
         self._section_selection_listeners: list[Callable[[tuple[str, int, int] | None], None]] = []
         self._solver_config_selection_listeners: list[Callable[[SolverConfig | None], None]] = []
         self._is_recomputing_expressions: bool = False
+        # Whether the formulas were evaluated with the edit whose notice comes next.
+        self._expressions_current: bool = False
         self._dirty_outside_undo: bool = False
         self._last_notified_modified: bool | None = None
         self._component_types: dict[str, ComponentTypeContribution] = {}
@@ -476,48 +464,32 @@ class StudioAPI:
     ) -> None:
         """Apply one undoable edit to a component.
 
-        @param component Mutable component object owned by the current project.
+        @param component A component of the current project, or a copy of one: what
+            ``change`` changes in a copy is changed in the project's component too;
+            undo and redo change the project's.
         @param description Human-readable undo command text.
         @param change Callback that performs the mutation; when it raises, the
             component is left as it was.
         """
         comp_id = str(component.get("id") or "")
-        live_component = (
+        live = (
             self._project.get_component(comp_id) if self._project is not None and comp_id else None
         )
-        target = live_component if live_component is not None else component
-
-        before = deepcopy(target)
-        source_before = deepcopy(component) if target is not component else None
-        try:
-            change()
-        except BaseException:
-            # An edit that fails leaves the component as it was.
-            restore(target, before)
-            if source_before is not None:
-                restore(component, source_before)
-            raise
-        if target is not component:
-            comp_diffs = compute_dict_diff(target, component)
-            for path, _, val in comp_diffs:
-                apply_diff(target, path, val)
-
-        diffs = compute_dict_diff(before, target)
-        if not diffs:
+        if live is None or live is component:
+            self.edit_project(description, change)
             return
+        before = deepcopy(component)
 
-        self._undo_stack.push(
-            _ComponentEditCommand(
-                target,
-                diffs,
-                description,
-                self._weak_notify_content,
-                source=component if target is not component else None,
-                project=self._project,
-                before_id=str(before.get("id") or ""),
-                after_id=str(target.get("id") or ""),
-            )
-        )
+        def change_live() -> None:
+            change()
+            for path, _, value in compute_dict_diff(before, component):
+                apply_diff(live, path, value)
+
+        try:
+            self.edit_project(description, change_live)
+        except BaseException:
+            restore(component, before)
+            raise
 
     def attach_component(
         self,
@@ -574,14 +546,17 @@ class StudioAPI:
         description: str,
         change: Callable[[], None],
     ) -> None:
-        """Apply one undoable edit to the current project data; a ``change`` that
-        raises leaves the data as it was."""
+        """Apply one undoable edit to the current project data, with what the
+        formulas change as they are evaluated again; a ``change`` that raises leaves
+        the data as it was."""
         if self._project is None:
             change()
             return
         before = deepcopy(self._project.data)
         try:
             change()
+            # What the formulas change with it is part of the edit.
+            self._recompute_expressions()
         except BaseException:
             # An edit that fails leaves the project as it was.
             restore(self._project.data, before)
@@ -589,6 +564,9 @@ class StudioAPI:
         diffs = compute_dict_diff(before, self._project.data)
         if not diffs:
             return
+        # The formulas were evaluated with the edit; the notice it is made with
+        # does not evaluate them again.
+        self._expressions_current = True
         self._undo_stack.push(
             _ProjectEditCommand(
                 self._project,
@@ -1289,6 +1267,18 @@ class StudioAPI:
             )
         return self._project.mass_properties
 
+    def _recompute_expressions(self) -> None:
+        """Evaluate the project's formulas again; not while they are evaluated."""
+        if self._project is None or self._is_recomputing_expressions:
+            return
+        self._is_recomputing_expressions = True
+        try:
+            from setuav_studio.project.evaluator import recompute_project_expressions
+
+            recompute_project_expressions(self._project, api=self)
+        finally:
+            self._is_recomputing_expressions = False
+
     def _notify_project_content_changed(self) -> None:
         if self._project is None:
             return
@@ -1297,15 +1287,11 @@ class StudioAPI:
             self._sync_modified_state()
         self._report_broken_record_references()
 
-        if not self._is_recomputing_expressions:
-            self._is_recomputing_expressions = True
-            try:
-                from setuav_studio.project.evaluator import recompute_project_expressions
-
-                recompute_project_expressions(self._project, api=self)
-                self._show_expression_diagnostics()
-            finally:
-                self._is_recomputing_expressions = False
+        if self._expressions_current:
+            self._expressions_current = False
+        else:
+            self._recompute_expressions()
+        self._show_expression_diagnostics()
 
         self._dispatch(self._project_content_listeners, self._project)
         if self._ui is not None:
@@ -1513,10 +1499,16 @@ class StudioAPI:
         when a component is renamed. Its value is evaluated and stored with it, and
         Studio evaluates it again with the others; a value clears the expression.
 
-        @throws KeyError The component has no such field.
+        The project's own component or record is set, the one ``component``, it
+        or a copy of it, names by its id.
+
+        @throws KeyError The project has no such component or record, or it no such
+            field.
         @throws ValueError The field is read-only now, the value is not one it takes,
             or the formula does not evaluate to a number.
         """
+        if isinstance(component, dict):
+            component = self._live_item(component)
         field = self._field(component, key)
         measured_only = field.measure is not None and field.apply is None
         if field.readonly or (formula is None and measured_only):
@@ -1538,46 +1530,49 @@ class StudioAPI:
 
         self._edit_item(component, f"Set {field.label}", apply_to)
 
+    def _live_item(self, item: dict[str, Any]) -> dict[str, Any]:
+        """The project's own component or record that ``item``, it or a copy of it,
+        names by its id.
+
+        @throws KeyError The project has no such component or record.
+        """
+        item_id = str(item.get("id") or "")
+        record = self._is_record(item)
+        live = None
+        if self._project is not None:
+            live = (
+                self._project.get_record(item_id)
+                if record
+                else self._project.get_component(item_id)
+            )
+        if live is None:
+            raise KeyError(f"No {'record' if record else 'component'} {item_id!r} in the project")
+        return live
+
     def _edit_item(
         self,
         item: dict[str, Any] | SolverConfig,
         description: str,
         apply_to: Callable[[dict[str, Any]], None],
     ) -> None:
-        """Apply ``apply_to`` to a component, record or analysis of the project as one
-        undoable edit."""
+        """Apply ``apply_to`` to the project's component, record or analysis ``item``
+        names as one undoable edit; a component its type would refuse after it, as
+        ``ComponentTypeContribution.refusal`` says, is left as it was."""
         from setuav_studio.solver.base import SolverConfig
 
         if isinstance(item, SolverConfig):
             stored = self._item_data(item)
             self.edit_project(description, lambda: apply_to(stored))
             return
-        if not self._is_record(item):
-            contribution = self._component_types.get(str(item.get("type") or ""))
-            if contribution is not None and contribution.check is not None:
-                trial = deepcopy(item)
-                apply_to(trial)
-                components = self._components_by_id()
-                try:
-                    contribution.check(trial, components)
-                except ValueError:
-                    # A component its type refuses already is set right a field at a
-                    # time; each value is still checked by its field.
-                    if _passes(contribution.check, item, components):
-                        raise
-            self.edit_component(item, description, lambda: apply_to(item))
-            return
-        record_id = str(item.get("id") or "")
-        live = self._project.get_record(record_id) if self._project is not None else None
-        if live is None:
-            raise KeyError(f"No record {record_id!r} in the project")
-
-        def change_record() -> None:
-            apply_to(live)
-            if live is not item:
-                apply_to(item)
-
-        self.edit_project(description, change_record)
+        live = self._live_item(item)
+        contribution = self._component_types.get(str(live.get("type") or ""))
+        if contribution is not None and contribution.check is not None:
+            trial = deepcopy(live)
+            apply_to(trial)
+            error = contribution.refusal(trial, live, self._components_by_id())
+            if error is not None:
+                raise ValueError(error)
+        self.edit_project(description, lambda: apply_to(live))
 
     def add_row(self, item: dict[str, Any], key: str, index: int | None = None) -> int:
         """Add a row to the table field ``key`` of a component or record at ``index``,
@@ -1587,7 +1582,7 @@ class StudioAPI:
         @throws ValueError The field is no editable table, ``index`` is not a place in
             it, or it takes no more rows.
         """
-        table = self._table_rows(item, key)
+        table = self._table_rows(self._live_item(item), key)
         field, rows = table.field, table.rows
         at = len(rows) if index is None else index
         if not 0 <= at <= len(rows):
@@ -1604,7 +1599,7 @@ class StudioAPI:
         @throws ValueError The field is no editable table, has no such row, or takes
             no more rows.
         """
-        table = self._table_rows(item, key)
+        table = self._table_rows(self._live_item(item), key)
         field, rows = table.field, table.rows
         self._check_row(field, rows, index)
         copy = deepcopy(rows[index])
@@ -1626,7 +1621,7 @@ class StudioAPI:
         @throws KeyError The item has no such field.
         @throws ValueError The field is no editable table, or has no row ``index`` or ``to``.
         """
-        table = self._table_rows(item, key)
+        table = self._table_rows(self._live_item(item), key)
         field, rows = table.field, table.rows
         self._check_row(field, rows, index)
         self._check_row(field, rows, to)
@@ -1640,7 +1635,7 @@ class StudioAPI:
         @throws ValueError The field is no editable table, has no such row, or needs
             its rows.
         """
-        table = self._table_rows(item, key)
+        table = self._table_rows(self._live_item(item), key)
         field, rows = table.field, table.rows
         self._check_row(field, rows, index)
         rows.pop(index)
@@ -1666,7 +1661,7 @@ class StudioAPI:
             column is read-only or does not take the value, or the formula does not
             evaluate to a number.
         """
-        table = self._table_rows(item, key)
+        table = self._table_rows(self._live_item(item), key)
         field, rows = table.field, table.rows
         cell = self._column(field, rows, index, column)
         if cell.readonly or (formula is None and cell.measure is not None and cell.apply is None):

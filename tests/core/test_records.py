@@ -177,18 +177,20 @@ def test_a_plugins_record_types_are_named_after_it_and_show_it_needed_while_off(
     assert "org.test.tools" in _extension_ids(api.project.data)
 
 
-def test_set_field_on_record_after_unrelated_undo_updates_live_record() -> None:
-    """K6: undo replaces project.data['records'], so set_field must resolve the live record."""
+def test_set_field_on_a_stale_copy_of_a_record_sets_the_live_record() -> None:
+    """Undo replaces project.data['records'], so set_field resolves the live record;
+    only the field set changes, not what the copy holds otherwise."""
     api, _manager = _studio()
     r1 = api.add_record("org.test.tools:hinge", "wing", parameters={"pin_diameter": 3.0})
     api.add_record("org.test.tools:hinge", "tail")
     api.undo()
+    r1["target"] = "tail"
 
     api.set_field(r1, "pin_diameter", 9.0)
 
     (live,) = api.records()
     assert api.get_field(live, "pin_diameter") == 9.0
-    assert api.get_field(r1, "pin_diameter") == 9.0
+    assert live["target"] == "wing"
 
     api.remove_record(live["id"])
     with pytest.raises(KeyError, match="hinge"):
@@ -350,3 +352,60 @@ def test_a_record_its_type_cannot_read_leaves_the_project_editable() -> None:
 
     assert api.get_field(screw, "head") == 5.0
     assert screw["parameters"] == {"screw": "iso7046_m3"}
+
+
+def _gap_record(api: StudioAPI) -> dict[str, Any]:
+    """A record whose gap sets its lip, ten times it, and is refused beyond its limit."""
+
+    def apply_gap(record: dict[str, Any], value: Any, _components: Any) -> None:
+        record["parameters"]["lip"] = value * 10
+        record["parameters"]["gap"] = value
+        if value > record["parameters"]["limit"]:
+            raise ValueError("the gap is beyond the limit")
+
+    api.register_record_type(
+        RecordTypeContribution(
+            id="org.test.tools:gap",
+            name="Gap",
+            fields=(ParameterField(key="gap", label="Gap", apply=apply_gap),),
+            project_wide=True,
+        )
+    )
+    assert api.project is not None
+    api.project.data["parameters"] = {"g": 3.0}
+    record = api.add_record(
+        "org.test.tools:gap", parameters={"gap": 1.0, "lip": 10.0, "limit": 5.0}
+    )
+    api.set_field(record, "gap", formula="= g")
+    return record
+
+
+def test_a_formula_its_field_refuses_leaves_the_record_as_it_was() -> None:
+    api, _manager = _studio()
+    gap = _gap_record(api)
+    assert api.project is not None
+    project = api.project
+
+    api.edit_project("Widen", lambda: project.data["parameters"].update(g=7.0))
+
+    assert (gap["parameters"]["gap"], gap["parameters"]["lip"]) == (3.0, 30.0)
+    (refused,) = api.expression_diagnostics
+    assert (refused["path"], refused["message"]) == (
+        "parameters.gap",
+        "the gap is beyond the limit",
+    )
+
+
+def test_what_a_formula_changes_with_its_value_is_undone_with_the_edit() -> None:
+    api, _manager = _studio()
+    gap = _gap_record(api)
+    assert api.project is not None
+    project = api.project
+
+    api.edit_project("Widen", lambda: project.data["parameters"].update(g=4.0))
+    assert gap["parameters"]["lip"] == 40.0
+
+    api.undo()
+    assert (gap["parameters"]["gap"], gap["parameters"]["lip"]) == (3.0, 30.0)
+    api.redo()
+    assert (gap["parameters"]["gap"], gap["parameters"]["lip"]) == (4.0, 40.0)

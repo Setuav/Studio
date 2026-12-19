@@ -114,10 +114,40 @@ class ComponentTypeContribution:
     fields: Callable[[Mapping[str, Any]], tuple["ParameterField", ...]] | None = None
     # Optional check of one component's data as a whole, such as a bore smaller than
     # its tube, with the project's components by id: it raises ValueError for data
-    # the type refuses. An edit of a field, a cell or a row that would leave the
-    # component so is refused; a component it refuses already, such as one read
-    # from an older file, is set right a field at a time.
+    # the type refuses. An edit of a field, a cell or a row, typed or a formula's
+    # value, that would leave the component so is refused; see ``refusal``.
     check: Callable[[Mapping[str, Any], Mapping[str, Mapping[str, Any]]], None] | None = None
+
+    def refusal(
+        self,
+        component: Mapping[str, Any],
+        before: Mapping[str, Any],
+        components: Mapping[str, Mapping[str, Any]],
+    ) -> str | None:
+        """Why ``check`` refuses ``component`` as an edit left it, ``before`` as it was;
+        None when it lets it through. A component it refused already, such as one
+        read from an older file, is set right a field at a time, each value checked
+        by its field: as ``check`` names only one problem, fixing it may show
+        another the component had, so such an edit is let through while it stays
+        refused, and its problems are shown."""
+        error = _refusal(self.check, component, components)
+        if error is None or _refusal(self.check, before, components) is not None:
+            return None
+        return error
+
+
+def _refusal(
+    check: Callable[[Mapping[str, Any], Mapping[str, Mapping[str, Any]]], None] | None,
+    component: Mapping[str, Any],
+    components: Mapping[str, Mapping[str, Any]],
+) -> str | None:
+    if check is None:
+        return None
+    try:
+        check(component, components)
+    except ValueError as error:
+        return str(error)
+    return None
 
 
 _MISSING: Any = object()
@@ -178,9 +208,13 @@ class ParameterField:
     # and set with formula symbols, as the editors show them, and kept with component
     # ids, so it holds when a component is renamed.
     names_components: bool = False
-    # A column whose value names its row: set, and unique among the rows of its
-    # table; a copied row gets one of its own.
+    # A text column whose value names its row: set, and unique among the rows of
+    # its table; a copied row gets one of its own.
     unique: bool = False
+
+    def __post_init__(self) -> None:
+        if self.unique and self.field_type is not str:
+            raise TypeError(f"{self.key}: a unique column names its row with a text")
 
     @property
     def location(self) -> tuple[str, ...]:
@@ -280,15 +314,18 @@ class ParameterField:
         """Put in ``value`` of ``item`` (a component, a record or a table row), whose
         values start at ``base``: through ``apply`` when the field has it, else at
         its path, and keep ``formula`` with it at its path, or clear it when None. A
-        formula's value goes in as a typed one does."""
+        formula's value goes in as a typed one does; it is kept at the path as
+        ``apply`` left it there, when it did."""
         from setuav_studio.model.expression import set_expression
 
+        leaf = self.location[-1]
         if self.apply is not None:
             self.apply(item, value, components)
-            if formula is None:
-                set_expression(self.container(base), self.location[-1], None)
+            node = self.container(base)
+            if formula is None or (isinstance(node, dict) and leaf in node):
+                set_expression(node, leaf, formula)
                 return
-        set_expression(self.write(base, value), self.location[-1], formula)
+        set_expression(self.write(base, value), leaf, formula)
 
     def write(self, parameters: dict[str, Any], value: Any) -> dict[str, Any]:
         """Put ``value`` in ``parameters``, creating the dictionaries on the way; return

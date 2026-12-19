@@ -245,6 +245,10 @@ def test_evaluate_table_cell_input_enforces_exclusive_bounds() -> None:
         exclusive_min=True,
         exclusive_max=True,
     ) == (5.0, None)
+    assert evaluate_table_cell_input("=12", None, label="Diameter", max_val=10.0) == (
+        12.0,
+        "=12",
+    ), "a formula's value outside the limits is kept, as set_field keeps it"
 
 
 def test_create_component_editor_uses_contribution_fields_and_nested_path() -> None:
@@ -486,3 +490,111 @@ def test_only_a_number_takes_a_formula() -> None:
     with pytest.raises(ValueError, match="takes one of"):
         api.set_field(sensor, "blades", formula="= 5")
     assert "_expressions" not in sensor["parameters"]
+
+
+def test_a_whole_number_formula_settles_once_rounded() -> None:
+    api, _boom_component = _boom()
+    assert api.project is not None
+    project = api.project
+    project.data["parameters"] = {"blades": 3.0}
+    sensor: dict[str, Any] = {"id": "s", "type": "org.test:sensor", "parameters": {}}
+    project.data["components"].append(sensor)
+    api.set_field(sensor, "blades", formula="= blades + 0.5")
+
+    assert sensor["parameters"]["blades"] == 4
+    assert api.expression_diagnostics == [], "rounded again, it does not change"
+
+
+def test_a_formula_on_a_field_that_takes_none_is_reported_and_left() -> None:
+    sensor: dict[str, Any] = {
+        "id": "s",
+        "type": "org.test:sensor",
+        "parameters": {"mode": "scan", "_expressions": {"mode": "= 1"}},
+    }
+    api = _studio(sensor)
+    assert api.project is not None
+    project = api.project
+
+    api.edit_project("Touch", lambda: project.data.update(parameters={}))
+
+    assert sensor["parameters"]["mode"] == "scan"
+    (refused,) = api.expression_diagnostics
+    assert refused["message"] == "Mode does not take a formula"
+
+
+def test_a_formula_keeps_the_value_its_apply_puts_in() -> None:
+    def put_size(item: dict[str, Any], value: Any, _components: Any) -> None:
+        item["parameters"]["size"] = abs(value)
+
+    api, _boom_component = _boom()
+    api.register_component_type(
+        ComponentTypeContribution(
+            "org.test:pad",
+            "Pad",
+            fields=lambda _c: (ParameterField(key="size", label="Size", apply=put_size),),
+        )
+    )
+    pad: dict[str, Any] = {"id": "pad", "type": "org.test:pad", "parameters": {}}
+    assert api.project is not None
+    api.project.data["components"].append(pad)
+
+    api.set_field(pad, "size", formula="= -5")
+
+    assert pad["parameters"]["size"] == 5.0
+    assert api.field_formula(pad, "size") == "= -5"
+
+
+def _checked_boom() -> tuple[StudioAPI, dict[str, Any]]:
+    """The boom, its type refusing a forward part not within its length."""
+
+    def check(boom: Mapping[str, Any], _components: Any) -> None:
+        geometry = boom["parameters"]["geometry"]
+        if not 0.0 <= geometry["forward"] <= geometry["length"]:
+            raise ValueError("The forward part is not within the boom")
+
+    api, boom = _boom()
+    api.register_component_type(
+        ComponentTypeContribution("org.test:boom", "Boom", fields=_boom_fields, check=check)
+    )
+    return api, boom
+
+
+def test_a_formula_value_that_would_break_a_component_is_refused_and_leaves_it() -> None:
+    api, boom = _checked_boom()
+    assert api.project is not None
+    project = api.project
+    project.data["parameters"] = {"aft": 300.0}
+    api.set_field(boom, "aft", formula="= aft")
+    geometry = boom["parameters"]["geometry"]
+    assert geometry["forward"] == 200.0
+
+    api.edit_project("Lengthen", lambda: project.data["parameters"].update(aft=600.0))
+
+    assert (geometry["forward"], geometry["aft"]) == (200.0, 300.0)
+    (refused,) = api.expression_diagnostics
+    assert refused["message"] == "The forward part is not within the boom"
+
+
+def test_a_component_its_type_refuses_already_is_set_right_a_field_at_a_time() -> None:
+    api, boom = _checked_boom()
+    geometry = boom["parameters"]["geometry"]
+    geometry.update(length=50.0, forward=100.0)
+
+    api.set_field(boom, "style", "lofted")
+    assert geometry["style"] == "lofted", "an edit of a refused component goes in"
+    api.set_field(boom, "length", 500.0)
+
+    with pytest.raises(ValueError, match="not within the boom"):
+        api.set_field(boom, "forward", 600.0)
+
+
+def test_a_stale_copy_of_a_component_sets_only_the_field_in_the_project() -> None:
+    from copy import deepcopy
+
+    api, boom = _checked_boom()
+    copy = deepcopy(boom)
+    copy["parameters"]["geometry"]["length"] = 80.0
+
+    api.set_field(copy, "forward", 120.0)
+
+    assert boom["parameters"]["geometry"] == {"length": 500.0, "forward": 120.0, "style": "tube"}

@@ -11,6 +11,13 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `SolverConfig`'s own `parameters` no longer follow `set_field`: they stay
   as they were read. Read the analysis again with `get_solver_config`, or its
   fields with `get_field`.
+- `edit_component` given a copy of a component changes the project's
+  component by what `change` changes in the copy, not by everything the copy
+  holds otherwise, and undo and redo change the project's component only.
+  `set_field`, `set_cell` and the row edits change the project's own component
+  or record, the one the item given names by its id; the copy is left as it
+  is. `_ComponentEditCommand` is gone: every edit is a project edit.
+- A `unique` table column is a text column; another raises `TypeError`.
 These affect plugins; projects open as before.
 
 - The formula widgets take and give formulas with formula symbols, as the
@@ -62,8 +69,11 @@ These affect plugins; projects open as before.
 
 ### Added
 
-- A table column can be `unique` (`ParameterField.unique`): its value names
-  the row, set and different from every other row's.
+- A text table column can be `unique` (`ParameterField.unique`): its value
+  names the row, set and different from every other row's.
+- `ComponentTypeContribution.refusal(component, before, components)` says why
+  a component's type refuses it as an edit left it; the edits and the formulas
+  evaluated again use it.
 - A propulsor's assembly (thrust direction, configuration, rotation, symmetry,
   mirror spin, arrows), motor and propeller values, motor geometry and colors
   are fields. Setting the thrust direction or configuration turns the
@@ -345,15 +355,21 @@ These affect plugins; projects open as before.
 - `get_field`, `set_field` and `field_formula` read and change what the project
   keeps for an analysis, also after an undo; a `SolverConfig` held from before
   no longer gives old values.
-- A formula's value goes in as a typed value does, through its field's check
-  and `apply`, when it is set and each time it is evaluated again: a wing
+- A formula's value goes in as a typed value does, through its field's check,
+  its `apply` and its component type's check, when it is set and each time it
+  is evaluated again, on components, records and analyses alike: a wing
   section formula keeps the section's other drivers, a print3d spar sweep
   formula takes the spar out of the fuselage, a whole-number formula is
-  rounded, and a value not among the field's options is refused and reported.
-  Only number fields take formulas, and a table cell formula outside its
-  column's bounds is reported as a field's is.
+  rounded once and settles, and a value its field or its type refuses leaves
+  the component, record or analysis as it was, reported. Formulas are
+  evaluated again within each edit, so what they change with their values is
+  undone with it. Only number fields take formulas, one kept on another field
+  is reported, a table cell or analysis formula outside its bounds is reported
+  as a field's is, and an editor cell keeps a formula outside the limits with
+  that warning, as `set_field` does, instead of refusing it.
 - A wing span, chord or angle, typed or a formula, no longer silently changes
-  a section value that has a formula of its own; it is refused.
+  a section value that has a formula of its own (a span, chord, angle, area,
+  taper ratio or aspect ratio); it is refused.
 - A component its type cannot read, such as a battery of an unknown
   chemistry or a winglet missing its parameters, no longer stops the project
   from opening or every edit from being made: it keeps the fields that set it
@@ -362,7 +378,11 @@ These affect plugins; projects open as before.
   `ParameterField.chosen`.
 - An edit that fails, such as a field whose `apply` refuses the value after
   changing data, leaves the project as it was; before, the change it had made
-  stayed without an undo step.
+  stayed without an undo step. Undo, redo and a failed edit put the project's
+  data back in place, the items of a list by their ids, so what holds a
+  component or record keeps seeing its own.
+- Setting a field through a stale copy of a component or record no longer
+  writes the copy's other values into the project.
 - A formula typed with a component's formula symbol into a fuselage shell's
   section override, or into a project parameter after the component was
   renamed, is evaluated and stored with the component's id.

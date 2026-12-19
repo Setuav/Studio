@@ -442,7 +442,7 @@ class AirfoilTests(unittest.TestCase):
         cell = self._airfoil_cell(editor, 1)
         self.assertIsNotNone(cell.line_edit.completer())
         self._enter(cell, "sd7037")
-        stored = geometry["sections"][1]["tip"]["airfoil"]
+        stored = deepcopy(geometry["sections"][1]["tip"]["airfoil"])
         self.assertIsInstance(stored, dict)
         self.assertEqual(stored["type"], "coordinates")
         self.assertEqual(stored["name"].lower(), "sd7037")

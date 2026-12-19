@@ -287,7 +287,7 @@ def _section_value_field(index: int, key: str, driver: bool) -> ParameterField:
         return _section_values(component, index)[key]
 
     def apply(component: dict[str, Any], value: Any, _components: Any) -> None:
-        set_section_value(_geometry(component), index, key, value, None)
+        set_section_value(_geometry(component), index, key, value)
 
     kind = _VALUE_KINDS[key]
     if not driver:
@@ -405,7 +405,7 @@ def lifting_surface_fields(component: Mapping[str, Any]) -> tuple[ParameterField
 
 def check_lifting_surface(component: Mapping[str, Any], components: Any) -> None:
     """Refuse a lifting surface whose airfoils are unknown or whose sections cannot be
-    laid out with its formulas."""
+    laid out."""
     geometry = deepcopy(dict(geometry_of(component)))
     for profile in (geometry["root"], *(section["tip"] for section in geometry["sections"])):
         sample_airfoil_points(profile["airfoil"])
