@@ -31,7 +31,7 @@ from plugins.electrical_propulsion.models.propulsor import (
     orientation_for_thrust,
     propulsor_mass,
     propulsor_part_nodes,
-    resolve_propulsor_symmetry,
+    propulsor_unit_count,
 )
 from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 from plugins.electrical_propulsion.shapes import propulsor_mounting_offset
@@ -104,12 +104,13 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 create=new_propulsor,
                 icon="propulsion_propulsor",
                 model=PropulsorModel,
-                # A propulsor's fuselage-end and boom mount alignment, symmetry and mass
+                # A propulsor's fuselage-end and boom mount alignment and mass
                 # follow from its parameters, including parameters given by formulas.
                 derive=lambda comp, comps: _derive_propulsor(api, comp, comps),
                 category="Propulsion",
                 derived_mass=True,
                 can_be_attach_target=False,
+                mirrors=True,
                 on_anchor_changed=_on_propulsor_anchor_changed,
                 anchor_fields=_propulsor_anchor_fields,
                 fields=propulsor_fields,
@@ -131,6 +132,9 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         )
         for ct in component_types:
             api.register_component_type(ct)
+        from plugins.electrical_propulsion.upgrade import upgrade_propulsor_mirror_planes
+
+        api.register_project_upgrader(PROPULSOR_TYPE, upgrade_propulsor_mirror_planes)
         from plugins.electrical_propulsion.operations import OPERATIONS
 
         for operation in OPERATIONS:
@@ -512,7 +516,7 @@ def _derive_propulsor(
     component: dict[str, Any],
     components: Mapping[str, Any],
 ) -> None:
-    """Align fuselage-end and boom mounts, sync symmetry, and derive propulsor mass."""
+    """Align fuselage-end and boom mounts, and derive propulsor mass."""
     _align_fuselage_end_mount(api, component, components)
     _align_boom_mount(api, component, components)
     _derive_propulsor_mass(component, components)
@@ -522,9 +526,9 @@ def _derive_propulsor_mass(
     component: dict[str, Any],
     components: Mapping[str, Any],
 ) -> None:
-    """Sync follow-parent symmetry, then set the propulsor's mass (2× when mirrored)."""
-    resolve_propulsor_symmetry(component, components)
-    component["mass"] = propulsor_mass(component["parameters"])
+    """Set the propulsor's mass (2× when mirrored)."""
+    units = propulsor_unit_count(component, components)
+    component["mass"] = propulsor_mass(component["parameters"], units)
 
 
 def _derive_battery_mass(component: dict[str, Any], _components: Mapping[str, Any]) -> None:

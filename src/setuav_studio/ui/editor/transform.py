@@ -282,6 +282,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         available = self._api.component_anchors(component)
         active_contrib, anchor = self._api.component_anchor(component)
         fields = self._api.anchor_fields(component)
+        mirror_fields = self._api.mirror_fields(component)
 
         rows: list[tuple[str, str]] = [
             ("component", "Component"),
@@ -291,6 +292,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
             rows.append(("anchor_mode", "Anchor"))
             for field in fields:
                 rows.append((f"anchor:{field.key}", field.label))
+        rows.extend((field.key, field.label) for field in mirror_fields)
 
         row_keys = [key for key, _ in rows]
         if row_keys != self._reference_row_keys:
@@ -319,6 +321,8 @@ class TransformEditor(PropertyTableMixin, QWidget):
         if active_contrib is not None and anchor is not None:
             for field in fields:
                 self._bind_anchor_field(component, active_contrib, anchor, field)
+        if mirror_fields:
+            self.bind_item_fields(self.reference_table, component, mirror_fields, self._api)
 
         return active_contrib, anchor
 

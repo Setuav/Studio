@@ -21,7 +21,6 @@ from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
 from ...fields.boom import CONSTRUCTION, DIMENSIONS, ROUND_TUBE, cross_section_fields
-from ...fields.common import SYMMETRY
 
 _BOOM_TYPE = "org.setuav.core:boom"
 
@@ -118,8 +117,6 @@ class BoomEditor(PropertyTableMixin, QWidget):
 
     def _create_geometry_sections(self) -> None:
         dim_layout = self._create_section("Dimensions", "geometry_add_boom")
-        self.symmetry_table = self._property_table([("symmetry", "Symmetry")])
-        dim_layout.addWidget(self.symmetry_table)
         self.geometry_table = self._property_table([(f.key, f.label) for f in DIMENSIONS])
         dim_layout.addWidget(self.geometry_table)
 
@@ -134,7 +131,6 @@ class BoomEditor(PropertyTableMixin, QWidget):
         ctype = str(self._component.get("type") or _BOOM_TYPE)
         self._set_property_value(self.general_table, "name", name, editable=True)
         self._set_property_value(self.general_table, "type", ctype, editable=False)
-        self.bind_item_fields(self.symmetry_table, self._component, (SYMMETRY,), self._api)
 
     def _load_geometry(self) -> None:
         if not isValid(self.geometry_table) or not isValid(self.cross_section_table):

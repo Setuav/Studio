@@ -14,7 +14,8 @@ from plugins.geometry.engine.airfoil import (
 from plugins.geometry.engine.boom_geometry import boom_parameters, boom_to_fuselage_segments
 from plugins.geometry.engine.fuselage_geometry import sample_fuselage_segment_loft
 from plugins.geometry.engine.pod_geometry import pod_to_fuselage_segments
-from setuav_studio.utilities.mass_balance import resolve_mirror_frame
+from setuav_studio.model.mirror import PLANES
+from setuav_studio.utilities.mass_balance import resolve_mirror_plane
 from setuav_studio.utilities.transform import euler_to_matrix, resolve_world_transform
 
 from .aerosandbox_analysis import AeroSandboxAnalysisMixin
@@ -221,13 +222,13 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
     ) -> list[Any]:
         """Build AeroSandbox ``Fuselage`` objects from segment dicts, optionally mirroring."""
         base_pos, base_rot = metric_frame(*resolve_world_transform(str(comp["id"]), comp_by_id))
-        mirror_frame = resolve_mirror_frame(comp, comp_by_id) if include_mirror else None
-
-        frame_pos: Any = None
-        frame_rot: Any = None
-        mirror_diag = np.diag([1.0, -1.0, 1.0])
-        if mirror_frame is not None:
-            frame_pos, frame_rot = metric_frame(*mirror_frame)
+        plane = resolve_mirror_plane(comp, comp_by_id) if include_mirror else None
+        normal = PLANES[plane] if plane is not None else None
+        reflection = (
+            np.diag([-1.0 if axis == normal else 1.0 for axis in range(3)])
+            if normal is not None
+            else None
+        )
 
         fuselages: list[Any] = []
         base_name = self._component_label(comp)
@@ -253,11 +254,10 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
                         analysis_specific_options=meta,
                     )
                 )
-                if frame_pos is not None and frame_rot is not None:
-                    rel_c = frame_rot.T @ (xyz_c - frame_pos)
-                    max_mirror_y = max(max_mirror_y, abs(float(rel_c[1])))
-                    mir_c = frame_pos + frame_rot @ (mirror_diag @ rel_c)
-                    mir_n = frame_rot @ (mirror_diag @ (frame_rot.T @ xyz_normal))
+                if reflection is not None and normal is not None:
+                    max_mirror_y = max(max_mirror_y, abs(float(xyz_c[normal])))
+                    mir_c = reflection @ xyz_c
+                    mir_n = reflection @ xyz_normal
                     mirrored_xsecs.append(
                         asb.FuselageXSec(
                             xyz_c=[float(mir_c[0]), float(mir_c[1]), float(mir_c[2])],

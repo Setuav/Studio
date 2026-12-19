@@ -24,9 +24,9 @@ def _sample_wing(mirror: bool = True) -> dict[str, Any]:
         "id": "test-wing",
         "name": "Test Wing",
         "type": "org.setuav.core:lifting-surface",
+        **({"mirror": "XZ"} if mirror else {}),
         "parameters": {
             "geometry": {
-                "mirror": mirror,
                 "sweep_location": 0.0,
                 "twist_location": 0.25,
                 "section_align": "xz",
@@ -121,7 +121,7 @@ class GeometryEnvelopeTests(unittest.TestCase):
 
     def test_mirrored_lifting_surface_envelope(self) -> None:
         wing = _sample_wing(mirror=True)
-        env = compute_geometry_envelope(wing)
+        env = compute_geometry_envelope(wing, symmetric=True)
         self.assertIsNotNone(env)
         assert env is not None
 
@@ -301,7 +301,6 @@ class GeometryEnvelopeTests(unittest.TestCase):
             "type": "org.setuav.core:lifting-surface",
             "parameters": {
                 "geometry": {
-                    "mirror": False,
                     "profiles": [
                         {"position": {"x": 0, "y": y, "z": 0}, "chord": 200.0, "airfoil": "0012"}
                         for y in (0.0, 600.0)
@@ -523,9 +522,9 @@ class GeometryEnvelopeTests(unittest.TestCase):
             return {
                 "id": "swept-wing",
                 "type": "org.setuav.core:lifting-surface",
+                **({"mirror": "XZ"} if mirror else {}),
                 "parameters": {
                     "geometry": {
-                        "mirror": mirror,
                         "profiles": [
                             {
                                 "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -553,7 +552,7 @@ class GeometryEnvelopeTests(unittest.TestCase):
         self.assertAlmostEqual(single_env["unit_inertia"]["ixz"], 0.00125, places=6)
         self.assertAlmostEqual(single_env["unit_inertia"]["iyz"], 0.00625, places=6)
 
-        mirrored_env = compute_geometry_envelope(swept_wing(mirror=True))
+        mirrored_env = compute_geometry_envelope(swept_wing(mirror=True), symmetric=True)
         assert mirrored_env is not None
         self.assertAlmostEqual(mirrored_env["unit_inertia"]["ixy"], 0.0, places=8)
         self.assertAlmostEqual(mirrored_env["unit_inertia"]["ixz"], 0.00125, places=6)
@@ -1073,8 +1072,10 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         self.assertIsNone(compute_geometry_envelope(winglet, wing))
         self.assertIsNone(compute_geometry_envelope(fairing, wing))
 
-        bare_env = compute_geometry_envelope(wing)
-        full_env = compute_geometry_envelope(wing, root_fairing=fairing, tip_cap=winglet)
+        bare_env = compute_geometry_envelope(wing, symmetric=True)
+        full_env = compute_geometry_envelope(
+            wing, root_fairing=fairing, tip_cap=winglet, symmetric=True
+        )
         self.assertIsNotNone(bare_env)
         self.assertIsNotNone(full_env)
         assert bare_env is not None and full_env is not None

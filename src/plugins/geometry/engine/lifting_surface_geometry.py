@@ -37,8 +37,11 @@ def build_lifting_surface_geometry(
     tip_cap: dict[str, Any] | None = None,
     parent_body: dict[str, Any] | None = None,
     wing_world_matrix: Matrix4 | None = None,
+    symmetric: bool = False,
 ) -> tuple[LoftGeometry, ...]:
-    """Generate loft geometries for a lifting surface and its attached subparts."""
+    """Generate loft geometries for a lifting surface and its attached subparts; the
+    root extension of a ``symmetric`` one, mirrored across XZ, meets its mirrored
+    half there."""
     parameters = component.get("parameters")
     parameters = parameters if isinstance(parameters, dict) else {}
     geometry = parameters.get("geometry")
@@ -70,6 +73,7 @@ def build_lifting_surface_geometry(
             component,
             profiles,
             root_fairing,
+            mirror=symmetric,
             parent_body=parent_body,
             wing_world_matrix=wing_world_matrix,
             twist_location=twist_location,

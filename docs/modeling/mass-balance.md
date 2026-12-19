@@ -101,14 +101,15 @@ yaw–pitch–roll order:
 R = R_z(\psi)\,R_y(\theta)\,R_x(\phi)
 \]
 
-A mirrored lifting surface stands for both halves. Its CG is placed on the
-plane it is mirrored in: the XZ plane of the component it is attached to, or
-of the vehicle, which is \(r_{i,y} = 0\) for a part on the center line. The
-same holds for a control surface on a mirrored lifting surface, unless its
-**Symmetry Mode** is **None (Single)**. The mass is not doubled, so the mass of
-a mirrored surface is the mass of both halves. Its inertia tensor is taken
-about that CG and covers both halves, so their distance from the mirror plane
-adds to IXX and IZZ, and IXY and IYZ are zero.
+A mirrored component (see [Mirroring](placement.md#mirroring)) stands for
+both copies. Its CG is placed on the vehicle plane it is mirrored across: for
+Mirror XZ, \(r_{i,y} = 0\). The same holds for a control surface on a mirrored
+lifting surface, unless its **Symmetry Mode** is **None (Single)**. The mass is
+not doubled, so the mass of a mirrored component is the mass of both copies. Its
+inertia tensor is taken about that CG and covers both copies: their distance
+from the mirror plane adds to the moments about the two axes in the plane, and
+the products of inertia with the axis normal to the plane are zero. For Mirror
+XZ, the distance adds to IXX and IZZ, and IXY and IYZ are zero.
 
 ### Total mass and CG
 
@@ -164,8 +165,9 @@ shows or hides the **Center of Gravity** layer.
 - The aircraft CG is drawn as a gold dot with a gold ring and red, green, and
   blue lines along X, Y, and Z. It is not drawn while the total mass is zero.
 - While the **Mass** tab of a component is open, the component's CG is drawn
-  as a smaller gold dot with colored axis lines. For a mirrored lifting
-  surface, the marker sits on the symmetry plane.
+  as a smaller gold dot with colored axis lines. For a mirrored
+  component, the marker sits on the mirror plane, and a line joins the CGs of
+  the two copies.
 
 ## Use in analyses
 

@@ -8,6 +8,20 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Breaking changes
 
+- A component's mirroring is its `mirror` key, `"XZ"`, `"XY"` or `"YZ"`: a
+  plane of the vehicle through its origin, read with `StudioAPI.mirror_plane`
+  or `setuav_studio.model.mirror.mirror_plane`. The `mirror` and `symmetry`
+  values of a lifting surface's, boom's and pod's geometry and of a
+  propulsor's parameters are gone, and with them `resolve_mirror_frame`,
+  `is_mirrored_component`, `resolve_symmetry`, `mirror_plane_y_offset`,
+  `BOOM_SYMMETRY_MODES`, `POD_SYMMETRY_MODES`, `is_propulsor_mirrored` and
+  `resolve_propulsor_symmetry`; `resolve_mirror_plane` gives the plane a
+  component's mass and balance mirror across. `wing_geometry` takes no mirror,
+  `propulsor_mass` takes the unit count, `PowertrainMembers.propulsor_units`
+  gives each propulsor's, the geometry envelope and lifting surface builders
+  take `symmetric`, and `resolve_component_envelope` no longer takes lofts.
+- `AttachmentAnchorContribution.available_when` is given the target and the
+  project's components by id.
 - `StudioAPI.component_menu_items` gives the commands grouped by the plugin
   that offers them, one tuple of commands per plugin.
 - A `SolverConfig`'s own `parameters` no longer follow `set_field`: they stay
@@ -74,6 +88,9 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- **Symmetry** in a component's **Transform** tab mirrors a lifting surface,
+  boom, pod or propulsor across the vehicle's XZ, XY or YZ plane
+  (`ComponentTypeContribution.mirrors`, `StudioAPI.mirror_fields`).
 - A text table column can be `unique` (`ParameterField.unique`): its value
   names the row, set and different from every other row's.
 - `ComponentTypeContribution.refusal(component, before, components)` says why
@@ -280,6 +297,12 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- A mirrored component is mirrored across a plane of the vehicle, not the XZ
+  plane of what it is attached to, and everything attached to it is mirrored
+  across the same plane; its **Symmetry** then shows that plane, read-only.
+  Projects are upgraded: a bilateral component, or one mirrored with no
+  symmetry kept, mirrors across XZ, and one following its parent or single
+  keeps no plane of its own.
 - The 3D viewer outlines the selected component in the theme's accent, the
   blue Carbon gives what is selected or focused, instead of orange, and a
   selected envelope in the theme's green instead of a fixed bright green.

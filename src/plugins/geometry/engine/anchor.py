@@ -15,10 +15,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from setuav_studio.api import AttachmentAnchorContribution, ParameterField
 from setuav_studio.model.expression import get_expression, set_expression
+from setuav_studio.model.mirror import mirror_plane
+from setuav_studio.utilities.transform import resolve_world_transform
 
 from .boom_geometry import boom_parameters
 from .lifting_surface_cuts import profile_span_context
@@ -92,38 +94,25 @@ def _offset_dict(
     return {"x": float(offset[0]), "y": float(offset[1]), "z": float(offset[2])}
 
 
-def _is_mirrored_target(target: Mapping[str, Any]) -> bool:
-    params = target.get("parameters")
-    geom = params.get("geometry") if isinstance(params, Mapping) else None
-    return bool(isinstance(geom, Mapping) and geom.get("mirror") is True)
+def _mirrored_pair(target: Mapping[str, Any], components: Mapping[str, Mapping[str, Any]]) -> bool:
+    """Whether ``target`` is one of a left and right pair: mirrored across XZ."""
+    return mirror_plane(target, components) == "XZ"
 
 
-def mirror_plane_y_offset(
-    component: Mapping[str, Any],
-    components: Mapping[str, Mapping[str, Any]],
-) -> float:
-    """Return ``component``'s Y coordinate relative to its outermost bilateral mirror plane."""
-    chain: list[Mapping[str, Any]] = [component]
-    seen = {str(component.get("id") or "")}
-    cur = component
-    while True:
-        parent_id = str(cur.get("attach_to") or "")
-        if not parent_id or parent_id in seen:
-            break
-        parent = components.get(parent_id)
-        if parent is None or not _is_mirrored_target(parent):
-            break
-        seen.add(parent_id)
-        chain.append(parent)
-        cur = parent
+def spans_both_sides(
+    surface: Mapping[str, Any], components: Mapping[str, Mapping[str, Any]]
+) -> bool:
+    """Whether a lifting surface's span covers its left and right halves: it mirrors
+    across XZ."""
+    return mirror_plane(surface, components) == "XZ"
 
-    total_y = 0.0
-    for node in chain:
-        tf = node.get("transform")
-        pos = tf.get("position") if isinstance(tf, Mapping) else None
-        if isinstance(pos, Mapping):
-            total_y += float(pos.get("y", 0.0))
-    return total_y
+
+def vehicle_y(component: Mapping[str, Any], components: Mapping[str, Mapping[str, Any]]) -> float:
+    """``component``'s Y in the vehicle frame: its distance from the XZ mirror plane."""
+    component_id = str(component.get("id") or "")
+    by_id = cast(dict[str, dict[str, Any]], {**components, component_id: component})
+    position, _rotation = resolve_world_transform(component_id, by_id)
+    return position[1]
 
 
 def effective_wing_y_offset(
@@ -137,7 +126,7 @@ def effective_wing_y_offset(
     """
     anchor = component.get("anchor")
     if isinstance(anchor, Mapping) and str(anchor.get("type") or "") in _BRIDGE_ANCHOR_TYPES:
-        return mirror_plane_y_offset(component, components)
+        return vehicle_y(component, components)
     tf = component.get("transform")
     pos = tf.get("position") if isinstance(tf, Mapping) else None
     return float(pos.get("y", 0.0)) if isinstance(pos, Mapping) else 0.0
@@ -478,7 +467,9 @@ def resolve_pod_station_base(
     return (round(pt[0], 3), round(pt[1], 3), round(pt[2], 3)) if pt is not None else None
 
 
-def _fit_wing_semi_span(wing_geom: dict[str, Any], target_semi_span: float) -> None:
+def _fit_wing_semi_span(
+    wing_geom: dict[str, Any], target_semi_span: float, *, symmetric: bool
+) -> None:
     sections = wing_geom.get("sections")
     if not isinstance(sections, list) or not sections:
         return
@@ -495,7 +486,7 @@ def _fit_wing_semi_span(wing_geom: dict[str, Any], target_semi_span: float) -> N
         if isinstance(sec, dict):
             sec["span"] = round(float(sec.get("span", 0.0)) * scale, 3)
     if isinstance(planform, dict):
-        factor = 2.0 if wing_geom.get("mirror") is True else 1.0
+        factor = 2.0 if symmetric else 1.0
         planform["span"] = round(target_semi_span * factor, 3)
 
 
@@ -540,7 +531,7 @@ def _resolve_between_pair(
     station_x: float,
     station_z: float = 0.0,
 ) -> tuple[float, float, float]:
-    pair_y = mirror_plane_y_offset(target, components or {})
+    pair_y = vehicle_y(target, components or {})
     half_spacing = abs(pair_y)
 
     x_align = 0.0
@@ -553,7 +544,8 @@ def _resolve_between_pair(
             overhang = _finite("overhang", anchor.get("overhang"), 0.0)
             if fit_span == "auto" and half_spacing > 1e-3:
                 target_semi = max(10.0, half_spacing + overhang)
-                _fit_wing_semi_span(wing_geom, target_semi)
+                symmetric = spans_both_sides(component, components or {})
+                _fit_wing_semi_span(wing_geom, target_semi, symmetric=symmetric)
             if half_spacing > 1e-3:
                 x_le, z_comp, chord = _wing_station_at_y(wing_geom, half_spacing)
                 align = str(anchor.get("chord_align") or "leading_edge")
@@ -786,7 +778,7 @@ def airframe_anchor_contributions() -> tuple[AttachmentAnchorContribution, ...]:
             ),
             create_default=new_between_booms_anchor,
             resolve=resolve_between_booms_base,
-            available_when=_is_mirrored_target,
+            available_when=_mirrored_pair,
             component_types=frozenset({_LIFTING_SURFACE_TYPE}),
         ),
         AttachmentAnchorContribution(
@@ -816,36 +808,10 @@ def airframe_anchor_contributions() -> tuple[AttachmentAnchorContribution, ...]:
             ),
             create_default=new_between_pods_anchor,
             resolve=resolve_between_pods_base,
-            available_when=_is_mirrored_target,
+            available_when=_mirrored_pair,
             component_types=frozenset({_LIFTING_SURFACE_TYPE}),
         ),
     )
-
-
-def resolve_symmetry(
-    component: dict[str, Any],
-    components: Mapping[str, dict[str, Any]],
-) -> bool:
-    """Sync ``parameters.geometry['mirror']`` from ``symmetry`` (``auto``/``bilateral``/``single``)."""
-    params = component.get("parameters")
-    geom = params.get("geometry") if isinstance(params, dict) else None
-    if not isinstance(geom, dict):
-        return False
-
-    sym = geom.get("symmetry")
-    if sym == "bilateral":
-        mirror = True
-    elif sym == "single":
-        mirror = False
-    elif sym == "auto":
-        parent_id = str(component.get("attach_to") or "")
-        parent = components.get(parent_id) if parent_id else None
-        mirror = bool(parent is not None and _is_mirrored_target(parent))
-    else:
-        return bool(geom.get("mirror", False))
-
-    geom["mirror"] = mirror
-    return mirror
 
 
 __all__ = [
@@ -856,7 +822,6 @@ __all__ = [
     "airframe_anchor_contributions",
     "component_half_height_z",
     "effective_wing_y_offset",
-    "mirror_plane_y_offset",
     "new_between_booms_anchor",
     "new_between_pods_anchor",
     "new_boom_station_anchor",
@@ -870,6 +835,7 @@ __all__ = [
     "resolve_fuselage_nose_base",
     "resolve_fuselage_tail_base",
     "resolve_pod_station_base",
-    "resolve_symmetry",
     "resolve_wing_surface_base",
+    "spans_both_sides",
+    "vehicle_y",
 ]

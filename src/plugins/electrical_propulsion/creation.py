@@ -88,7 +88,7 @@ def new_propulsor(
     """A propulsor with no motor or propeller picked yet: the ``create`` of its type."""
     params = PropulsorModel.default_parameters()
     return {
-        "mass": propulsor_mass(params),
+        "mass": propulsor_mass(params, 1),
         "transform": _origin_transform(),
         "parameters": params,
     }

@@ -1235,6 +1235,7 @@ def prepare_root_fairing(
     profiles: list[dict[str, Any]],
     fairing_component: Mapping[str, Any],
     *,
+    mirror: bool,
     parent_body: Mapping[str, Any] | None = None,
     wing_world_matrix: Matrix4 | None = None,
     twist_location: float = 0.25,
@@ -1251,7 +1252,8 @@ def prepare_root_fairing(
     ],
     station_section_fn: Callable[..., Section],
 ) -> PreparedRootFairing:
-    """Build the inboard root transition loft without mutating ``profiles[0..N]``."""
+    """Build the inboard root transition loft without mutating ``profiles[0..N]``; one
+    of a wing that ``mirror``s across XZ meets its mirrored half there open."""
     if len(profiles) < 2:
         return PreparedRootFairing(None, profiles, base_interpolate_fn, False)
 
@@ -1261,10 +1263,6 @@ def prepare_root_fairing(
     f_geom = f_params.get("geometry") if isinstance(f_params, Mapping) else None
     if not isinstance(f_geom, Mapping):
         raise ValueError(f"Root fairing '{fairing_id}' is missing parameters.geometry")
-
-    wing_params = wing_component.get("parameters")
-    wing_geom = wing_params.get("geometry") if isinstance(wing_params, Mapping) else {}
-    mirror = bool(wing_geom.get("mirror", False)) if isinstance(wing_geom, Mapping) else False
 
     _values, y_root, _semi_span, span_dir = profile_span_context(profiles)
     ftype = root_fairing_type(f_geom)

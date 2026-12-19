@@ -1,4 +1,4 @@
-"""The fields of a pod: its symmetry, its loft and its sections, one segment's."""
+"""The fields of a pod: its loft and its sections, one segment's."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from typing import Any
 from setuav_studio.api import ParameterField
 
 from ..engine.fuselage_geometry import create_default_section
-from .common import SYMMETRY
 from .sections import end_condition_fields, new_section_x, section_table
 
 _SEGMENT = "geometry.segments.0"
@@ -35,4 +34,4 @@ END_CONDITIONS = end_condition_fields(f"{_SEGMENT}.loft")
 
 def pod_fields(_component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     """Every field of a pod."""
-    return (SYMMETRY, LOFT_METHOD, SECTIONS, *END_CONDITIONS)
+    return (LOFT_METHOD, SECTIONS, *END_CONDITIONS)

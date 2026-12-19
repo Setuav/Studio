@@ -6,7 +6,7 @@ from typing import Any
 
 from setuav_studio.model import Component
 
-from ..engine.boom_geometry import BOOM_DEFAULTS, boom_parameters
+from ..engine.boom_geometry import boom_parameters
 
 
 class BoomModel(Component):
@@ -55,14 +55,6 @@ class BoomModel(Component):
     @property
     def aspect_ratio(self) -> float:
         return boom_parameters(self.geometry).aspect_ratio
-
-    @property
-    def symmetry(self) -> str:
-        return str(self.geometry.get("symmetry") or BOOM_DEFAULTS.symmetry)
-
-    @property
-    def mirror(self) -> bool:
-        return bool(self.geometry.get("mirror", False))
 
     def get_exposed_properties(self) -> dict[str, Any]:
         props = super().get_exposed_properties()

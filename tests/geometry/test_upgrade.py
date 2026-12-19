@@ -12,13 +12,14 @@ _TIP_CAP = "org.setuav.core:tip-cap"
 def _wing(wing_id: str, tip_treatment: dict | None) -> dict:
     from plugins.geometry.creators import wing_geometry
 
-    geometry = wing_geometry(True, 500.0, 200.0, 120.0, "2412")
+    geometry = wing_geometry(500.0, 200.0, 120.0, "2412")
     if tip_treatment is not None:
         geometry["tip_treatment"] = tip_treatment
     return {
         "id": wing_id,
         "name": wing_id,
         "type": "org.setuav.core:lifting-surface",
+        "mirror": "XZ",
         "parameters": {"geometry": geometry},
     }
 
@@ -198,7 +199,7 @@ class UnreadableTipCapTests(unittest.TestCase):
         api._host.set_project(project)
 
         self.assertIn("shape", [f.key for f in api.component_fields(cap)])
-        api.set_field(wing, "mirror", True)
+        api.set_field(wing, "mirror", "")
         api.set_field(cap, "shape", "round")
         self.assertEqual(cap["parameters"]["geometry"]["type"], "round")
 
@@ -250,6 +251,36 @@ class PolygonProfileUpgradeTests(unittest.TestCase):
         self.assertEqual((triangle["sides"], triangle["orientation"]), (3, "vertex"))
         self.assertEqual(max(v["z"] for v in triangle["vertices"]), 50.0)
         self.assertFalse(upgrade_polygon_profiles(data), "upgraded data stays as it is")
+
+
+class MirrorPlaneUpgradeTests(unittest.TestCase):
+    def test_a_mirror_of_its_own_becomes_the_xz_plane_and_a_followed_one_none(self) -> None:
+        from plugins.geometry.upgrade import upgrade_mirror_planes
+
+        def component(type_id: str, geometry: dict) -> dict:
+            return {
+                "id": type_id,
+                "type": f"org.setuav.core:{type_id}",
+                "parameters": {"geometry": geometry},
+            }
+
+        wing = component("lifting-surface", {"mirror": True, "sweep_location": 0.25})
+        fin = component("lifting-surface", {"mirror": False})
+        boom = component("boom", {"symmetry": "auto", "mirror": True, "length": 500.0})
+        pod = component("pod", {"symmetry": "bilateral", "mirror": True})
+        single = component("pod", {"symmetry": "single", "mirror": False})
+        old_pod = component("pod", {"mirror": True})
+        data = {"components": [wing, fin, boom, pod, single, old_pod]}
+
+        self.assertTrue(upgrade_mirror_planes(data))
+
+        self.assertEqual(
+            [c.get("mirror") for c in data["components"]], ["XZ", None, None, "XZ", None, "XZ"]
+        )
+        for item in data["components"]:
+            self.assertFalse({"mirror", "symmetry"} & item["parameters"]["geometry"].keys())
+        self.assertEqual(boom["parameters"]["geometry"], {"length": 500.0})
+        self.assertFalse(upgrade_mirror_planes(data))
 
 
 if __name__ == "__main__":

@@ -93,9 +93,9 @@ class TestParametricSweeps(unittest.TestCase):
                 "id": "wing-1",
                 "name": "Main Wing",
                 "type": "org.setuav.core:lifting-surface",
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "profiles": [
                             {
                                 "position": {"x": 0, "y": 0, "z": 0},
@@ -117,9 +117,9 @@ class TestParametricSweeps(unittest.TestCase):
                 "id": "htail-1",
                 "name": "Horizontal Tail",
                 "type": "org.setuav.core:lifting-surface",
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "profiles": [
                             {
                                 "position": {"x": 500, "y": 0, "z": 50},
@@ -143,7 +143,6 @@ class TestParametricSweeps(unittest.TestCase):
                 "type": "org.setuav.core:lifting-surface",
                 "parameters": {
                     "geometry": {
-                        "mirror": False,
                         "profiles": [
                             {
                                 "position": {"x": 480, "y": 0, "z": 0},

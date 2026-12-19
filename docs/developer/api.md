@@ -110,8 +110,8 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 
 | Area | `StudioAPI` members | Descriptor |
 |---|---|---|
-| Components | `register_component_type` (its `model`, `icon`, `derive`, `fields`, `check` and `create` included), `component_types`, `add_component`, `component_fields`, `fields`, `transform_fields`, `mass_fields`, `envelope_fields`, `get_field`, `set_field`, `field_formula`, `rename_component` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
-| Placement | `attach_targets`, `attach_component`, `component_anchors`, `component_anchor`, `anchor_fields`, `set_component_anchor`, `set_anchor_field`, `anchor_field_formula`, `place_component` | `AttachmentAnchorContribution` |
+| Components | `register_component_type` (its `model`, `icon`, `derive`, `fields`, `check` and `create` included), `component_types`, `add_component`, `component_fields`, `fields`, `transform_fields`, `mirror_fields`, `mirror_plane`, `mass_fields`, `envelope_fields`, `get_field`, `set_field`, `field_formula`, `rename_component` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
+| Placement | `attach_targets`, `attach_component`, `component_anchors`, `component_anchor`, `anchor_fields`, `set_component_anchor`, `set_anchor_field`, `anchor_field_formula`, `place_component` | `AttachmentAnchorContribution` (its `available_when(target, components)` included) |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
 | Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `add_record`, `rename_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
@@ -137,7 +137,12 @@ holds lives with its type and not in a toolbar callback.
 `fields(item)` lists every field of a component, record or analysis: for a
 component its type's, then `transform_fields(component)`, where it sits. Those
 are Studio's own: `position_x`/`_y`/`_z` in mm, the offset from its anchor
-when it has one, and `rotation_roll`/`_pitch`/`_yaw` in degrees; then `mass_fields(component)`:
+when it has one, and `rotation_roll`/`_pitch`/`_yaw` in degrees; then
+`mirror_fields(component)`: `mirror`, `""` for single or the vehicle plane
+`"XZ"`, `"XY"` or `"YZ"` it mirrors across, offered when its type sets
+`ComponentTypeContribution.mirrors` and read-only when it mirrors with what it
+is attached to. `mirror_plane(component)` gives the plane it mirrors across,
+its own or inherited, or None. Then `mass_fields(component)`:
 `mass` in g, read-only when the type derives it, `cg_x`/`_y`/`_z` in mm and
 `inertia_ixx` … `inertia_iyz` in kg·m², which follow from the envelope until
 set. Last come `envelope_fields(component)`: `envelope_shape`,

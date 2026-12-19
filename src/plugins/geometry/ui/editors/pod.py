@@ -27,7 +27,6 @@ from setuav_studio.ui.widget.table import (
     rename_from_cell,
 )
 
-from ...fields.common import SYMMETRY
 from ...fields.pod import END_CONDITIONS, LOFT_METHOD
 from .section_rows import SectionRowsMixin
 
@@ -133,7 +132,7 @@ class PodEditor(SectionRowsMixin, PropertyTableMixin, QWidget):
 
     def _create_body_section(self) -> None:
         layout = self._create_section("Body", "geometry_add_pod")
-        self.body_table = self._property_table([("symmetry", "Symmetry"), ("loft", "Loft")])
+        self.body_table = self._property_table([("loft", "Loft")])
         layout.addWidget(self.body_table)
 
     # ------------------------------------------------------------------
@@ -182,7 +181,7 @@ class PodEditor(SectionRowsMixin, PropertyTableMixin, QWidget):
         ctype = str(self._component.get("type") or _POD_TYPE)
         self._set_property_value(self.general_table, "name", name, editable=True)
         self._set_property_value(self.general_table, "type", ctype, editable=False)
-        self.bind_item_fields(self.body_table, self._component, (SYMMETRY, LOFT_METHOD), self._api)
+        self.bind_item_fields(self.body_table, self._component, (LOFT_METHOD,), self._api)
 
     def _on_general_edited(self, row: int, column: int) -> None:
         if self._loading or column != 1:

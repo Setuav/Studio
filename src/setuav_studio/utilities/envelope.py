@@ -524,81 +524,10 @@ def resolve_envelope_definition(envelope: dict[str, Any]) -> dict[str, Any]:
     raise ValueError(f"Envelope shape '{shape}' needs geometry sections")
 
 
-def _envelope_from_lofts(
-    component: dict[str, Any],
-    lofts: Sequence[Any],
-) -> dict[str, Any] | None:
-    combined_triangles: list[Triangle3D] = []
-    is_mirror = bool(component.get("parameters", {}).get("geometry", {}).get("mirror"))
-    for loft in lofts:
-        raw_sections = getattr(loft, "sections", ())
-        sec_pts: list[list[Point3D]] = []
-        for s in raw_sections:
-            pts = getattr(s, "points", s)
-            if isinstance(pts, (list, tuple)) and len(pts) >= 3:
-                sec_pts.append([_to_vec3(p) for p in pts])
-        if len(sec_pts) >= 2:
-            for i in range(len(sec_pts) - 1):
-                combined_triangles.extend(_triangulate_quad_strip(sec_pts[i], sec_pts[i + 1]))
-            combined_triangles.extend(_cap_polygon(sec_pts[0], reverse=True))
-            combined_triangles.extend(_cap_polygon(sec_pts[-1], reverse=False))
-
-    if not combined_triangles:
-        return None
-
-    if is_mirror:
-        mirrored: list[Triangle3D] = []
-        for p0, p1, p2 in combined_triangles:
-            mp0 = (p0[0], -p0[1], p0[2])
-            mp1 = (p1[0], -p1[1], p1[2])
-            mp2 = (p2[0], -p2[1], p2[2])
-            mirrored.append((mp0, mp2, mp1))
-        combined_triangles.extend(mirrored)
-
-    vol, centroid, size_box, unit_inertia = compute_mesh_mass_properties(combined_triangles)
-    u_ixx, u_iyy, u_izz, u_ixy, u_ixz, u_iyz = unit_inertia
-    return {
-        "shape": "custom",
-        "size_mm": {
-            "x": round(size_box[0], 1),
-            "y": round(size_box[1], 1),
-            "z": round(size_box[2], 1),
-        },
-        "offset_mm": {
-            "x": round(centroid[0], 1),
-            "y": round(centroid[1], 1) if not is_mirror else 0.0,
-            "z": round(centroid[2], 1),
-        },
-        "volume_mm3": round(vol, 1),
-        "unit_inertia": {
-            "ixx": round(u_ixx, 8),
-            "iyy": round(u_iyy, 8),
-            "izz": round(u_izz, 8),
-            "ixy": round(u_ixy, 8) if not is_mirror else 0.0,
-            "ixz": round(u_ixz, 8),
-            "iyz": round(u_iyz, 8) if not is_mirror else 0.0,
-        },
-        "sections": [],
-        "slices": [],
-    }
-
-
-def resolve_component_envelope(
-    component: dict[str, Any],
-    lofts: Sequence[Any] | None = None,
-) -> dict[str, Any]:
-    """Universal envelope resolver for any component.
-
-    Resolves high-precision envelope from 3D lofts when available; otherwise resolves
-    the component's declared envelope. A component without one has an empty envelope.
+def resolve_component_envelope(component: dict[str, Any]) -> dict[str, Any]:
+    """Universal envelope resolver for any component: its declared envelope. A
+    component without one has an empty envelope.
     """
-    # 1. From provided 3D Lofts (e.g. from LoftGeometry or LoftPrimitive)
-    if lofts:
-        loft_env = _envelope_from_lofts(component, lofts)
-        if loft_env is not None:
-            return loft_env
-
-    # 2. Existing envelope defined on component
     existing = component.get("envelope")
     if isinstance(existing, dict) and "size_mm" in existing:
         return resolve_envelope_definition(existing)

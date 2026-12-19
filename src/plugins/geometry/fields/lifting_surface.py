@@ -18,7 +18,7 @@ from setuav_studio.api import ParameterField
 from setuav_studio.model.expression import set_expression
 
 from ..engine.airfoil import resolve_airfoil_input, sample_airfoil_points
-from ..engine.anchor import effective_wing_y_offset
+from ..engine.anchor import effective_wing_y_offset, spans_both_sides
 from ..engine.lifting_surface_driver_solver import (
     PLANFORM_PARAM_KEYS,
     PLANFORM_PARAM_LABELS,
@@ -57,14 +57,10 @@ _ANGLE_LABELS = {"sweep": "Sweep Angle", "dihedral": "Dihedral Angle", "twist": 
 _ANGLE_LIMITS = {"sweep": 89.0, "dihedral": 89.0, "twist": 90.0}
 
 
-def _symmetric(component: Mapping[str, Any]) -> bool:
-    return geometry_of(component).get("mirror") is True
-
-
 def _layout(component: Mapping[str, Any], components: Any) -> dict[str, float]:
     return layout_planform(
         dict(geometry_of(component)),
-        symmetric=_symmetric(component),
+        symmetric=spans_both_sides(component, components),
         y_offset=effective_wing_y_offset(component, components),
     )
 
@@ -103,7 +99,7 @@ def _set_planform_value(key: str) -> Any:
         set_planform(
             geometry,
             {key: value},
-            symmetric=_symmetric(component),
+            symmetric=spans_both_sides(component, components),
             y_offset=effective_wing_y_offset(component, components),
         )
 
@@ -123,15 +119,6 @@ def _measured(key: str) -> Any:
     return lambda component, components: _layout(component, components)[key]
 
 
-MIRROR = ParameterField(
-    key="mirror",
-    path="geometry.mirror",
-    label="Symmetry",
-    field_type=bool,
-    default=False,
-    options=((False, "Single"), (True, "Bilateral")),
-    allow_formula=False,
-)
 PLANFORM_DRIVERS = ParameterField(
     key="planform_drivers",
     path="geometry.planform.active_drivers",
@@ -391,7 +378,6 @@ def lifting_surface_fields(component: Mapping[str, Any]) -> tuple[ParameterField
     """Every field of a lifting surface and of its sections."""
     sections = geometry_of(component).get("sections") or ()
     return (
-        MIRROR,
         PLANFORM_DRIVERS,
         *planform_fields(component),
         *ANGLES,
@@ -411,6 +397,6 @@ def check_lifting_surface(component: Mapping[str, Any], components: Any) -> None
         sample_airfoil_points(profile["airfoil"])
     derive_profiles(
         geometry,
-        symmetric=geometry.get("mirror") is True,
+        symmetric=spans_both_sides(component, components),
         y_offset=effective_wing_y_offset(component, components),
     )

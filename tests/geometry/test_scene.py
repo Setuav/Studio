@@ -201,9 +201,9 @@ class GeometrySceneTests(unittest.TestCase):
             "kind": "component",
             "id": "wing-src",
             "type": "org.setuav.core:lifting-surface",
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -368,12 +368,12 @@ def test_mirrored_control_surface_envelope_reflects_across_outermost_bilateral_a
             "position": {"x": 0.0, "y": 300.0, "z": 0.0},
             "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
         },
+        "mirror": "XZ",
         "parameters": {
             "geometry": {
                 "construction": "tube",
                 "length": 500.0,
                 "diameter": 12.0,
-                "mirror": True,
                 "symmetry": "bilateral",
             }
         },
@@ -386,9 +386,9 @@ def test_mirrored_control_surface_envelope_reflects_across_outermost_bilateral_a
             "position": {"x": 400.0, "y": 0.0, "z": 0.0},
             "rotation": {"roll": 90.0, "pitch": 0.0, "yaw": 0.0},
         },
+        "mirror": "XZ",
         "parameters": {
             "geometry": {
-                "mirror": True,
                 "sweep_location": 0.25,
                 "twist_location": 0.25,
                 "section_align": "xz",

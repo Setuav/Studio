@@ -31,6 +31,7 @@ class AirframeDesignPlugin:
         self._api = api
         from .upgrade import (
             upgrade_boom_lengths,
+            upgrade_mirror_planes,
             upgrade_polygon_profiles,
             upgrade_root_fairings,
             upgrade_tip_caps,
@@ -44,6 +45,7 @@ class AirframeDesignPlugin:
         for operation in OPERATIONS:
             api.register_operation(operation)
         api.register_project_upgrader(_POLYGON_PROFILE_UPGRADE, upgrade_polygon_profiles)
+        api.register_project_upgrader(_MIRROR_PLANE_UPGRADE, upgrade_mirror_planes)
         self._creation_controller = AirframeCreationController(api)
         if api.has_ui:
             for contribution in self._creation_controller.contributions():
@@ -94,6 +96,7 @@ class AirframeDesignPlugin:
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_lifting_surface,
+                mirrors=True,
                 fields=lifting_surface_fields,
                 check=check_lifting_surface,
             ),
@@ -141,13 +144,14 @@ class AirframeDesignPlugin:
             ComponentTypeContribution(
                 id=_BOOM_TYPE,
                 create=creators.new_boom,
-                derive=_derive_boom,
+                derive=_derive_envelope,
                 name="Boom",
                 icon="geometry_add_boom",
                 model=BoomModel,
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_boom,
+                mirrors=True,
                 fields=boom_fields,
                 check=check_boom,
             ),
@@ -161,6 +165,7 @@ class AirframeDesignPlugin:
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_pod,
+                mirrors=True,
                 fields=pod_fields,
                 check=check_section_profiles,
             ),
@@ -236,9 +241,16 @@ def _editors() -> dict[str, Callable[[StudioAPI, dict[str, Any]], Any]]:
     }
 
 
+def _describe_mirrored(name: str, component: dict[str, Any]) -> str:
+    """``name``, with the plane the component mirrors across when it sets one."""
+    from setuav_studio.model.mirror import own_plane
+
+    plane = own_plane(component)
+    return f"{name} (Mirror {plane})" if plane is not None else name
+
+
 def _describe_lifting_surface(component: dict[str, Any]) -> str:
-    bilateral = component["parameters"]["geometry"].get("mirror") is True
-    return "Lifting Surface (Bilateral)" if bilateral else "Lifting Surface"
+    return _describe_mirrored("Lifting Surface", component)
 
 
 def _describe_control_surface(component: dict[str, Any]) -> str:
@@ -267,13 +279,11 @@ def _describe_tip_cap(component: dict[str, Any]) -> str:
 
 
 def _describe_boom(component: dict[str, Any]) -> str:
-    bilateral = component["parameters"]["geometry"].get("mirror") is True
-    return "Boom (Bilateral)" if bilateral else "Boom"
+    return _describe_mirrored("Boom", component)
 
 
 def _describe_pod(component: dict[str, Any]) -> str:
-    bilateral = component["parameters"]["geometry"].get("mirror") is True
-    return "Pod (Bilateral)" if bilateral else "Pod"
+    return _describe_mirrored("Pod", component)
 
 
 _FUSELAGE_TYPE = "org.setuav.core:fuselage"
@@ -285,6 +295,8 @@ _BOOM_TYPE = "org.setuav.core:boom"
 _POD_TYPE = "org.setuav.core:pod"
 # The project upgrader id of the polygon profiles given by their vertices.
 _POLYGON_PROFILE_UPGRADE = "org.setuav.core:polygon-profile"
+# The project upgrader id of the mirror planes of lifting surfaces, booms and pods.
+_MIRROR_PLANE_UPGRADE = "org.setuav.core:mirror-plane"
 
 
 def _derive_envelope(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:
@@ -309,20 +321,8 @@ def _derive_fuselage(component: dict[str, Any], components: Mapping[str, dict[st
     _derive_envelope(component, components)
 
 
-def _derive_boom(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:
-    """Sync follow-parent symmetry, then derive the boom envelope."""
-    from .engine.anchor import resolve_symmetry
-
-    resolve_symmetry(component, components)
-    _derive_envelope(component, components)
-
-
 def _derive_pod(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:
-    """Sync follow-parent symmetry, rebuild the polygon profiles, then derive the pod
-    envelope."""
-    from .engine.anchor import resolve_symmetry
-
-    resolve_symmetry(component, components)
+    """Rebuild the polygon profiles, then derive the pod envelope."""
     _sync_polygon_profiles(component)
     _derive_envelope(component, components)
 
@@ -346,6 +346,7 @@ def _sync_lifting_surface_envelope(
     surface: dict[str, Any],
     components: Mapping[str, dict[str, Any]],
 ) -> None:
+    from .engine.anchor import spans_both_sides
     from .engine.envelope import sync_component_envelope
     from .engine.lifting_surface_root_fairing import resolve_parent_body
 
@@ -358,6 +359,7 @@ def _sync_lifting_surface_envelope(
         root_fairing=root_fairing,
         tip_cap=tip_cap,
         parent_body=dict(body) if body is not None else None,
+        symmetric=spans_both_sides(surface, components),
     )
 
 
@@ -365,12 +367,12 @@ def _derive_lifting_surface(
     component: dict[str, Any], components: Mapping[str, dict[str, Any]]
 ) -> None:
     """Build the profiles from the wing's sections, then derive its envelope."""
-    from .engine.anchor import effective_wing_y_offset
+    from .engine.anchor import effective_wing_y_offset, spans_both_sides
     from .engine.lifting_surface_layout import derive_profiles
 
     geometry = component["parameters"]["geometry"]
     y_offset = effective_wing_y_offset(component, components)
-    derive_profiles(geometry, symmetric=geometry.get("mirror") is True, y_offset=y_offset)
+    derive_profiles(geometry, symmetric=spans_both_sides(component, components), y_offset=y_offset)
     _sync_lifting_surface_envelope(component, components)
 
 

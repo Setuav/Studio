@@ -19,6 +19,7 @@ from plugins.electrical_propulsion.models.propulsor import (
 from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 from plugins.electrical_propulsion.shapes import Shape, battery_shapes, propulsor_shapes
 from setuav_studio.model.appearance import hex_to_rgb, is_hex_color
+from setuav_studio.model.mirror import mirror_plane, reflect_point
 from setuav_studio.scene import (
     LoftPrimitive,
     RingPrimitive,
@@ -26,13 +27,11 @@ from setuav_studio.scene import (
     TrianglesPrimitive,
     VisualPrimitive,
 )
-from setuav_studio.utilities.mass_balance import resolve_mirror_frame
 from setuav_studio.utilities.transform import (
     Point3D,
     Rotation3D,
     components_by_id,
     euler_to_matrix,
-    inverse_rotate_vector,
     resolve_world_transform,
     rotate_vector,
 )
@@ -65,21 +64,17 @@ class _Placement:
 
 
 class _MirroredPlacement(_Placement):
-    """A placement reflected in the XZ plane of the frame at ``frame``."""
+    """A placement reflected across a plane of the vehicle."""
 
-    def __init__(self, placement: _Placement, frame: tuple[Point3D, Rotation3D]) -> None:
-        super().__init__(*frame)
+    def __init__(self, placement: _Placement, plane: str) -> None:
         self._placement = placement
+        self._plane = plane
 
     def point(self, point: Point3D) -> Point3D:
-        x, y, z = self._placement.point(point)
-        px, py, pz = self._position
-        local = inverse_rotate_vector((x - px, y - py, z - pz), self._rotation)
-        return super().point((local[0], -local[1], local[2]))
+        return reflect_point(self._placement.point(point), self._plane)
 
     def direction(self, direction: Point3D) -> Point3D:
-        local = inverse_rotate_vector(self._placement.direction(direction), self._rotation)
-        return rotate_vector((local[0], -local[1], local[2]), self._rotation)
+        return reflect_point(self._placement.direction(direction), self._plane)
 
 
 def _ortho_basis(axis: Point3D) -> tuple[Point3D, Point3D]:
@@ -260,11 +255,11 @@ def _propulsor_primitives(
     same_mirror_spin = mirror_rotation(parameters) == MIRROR_ROTATION_SAME
 
     units: list[tuple[_Placement, bool]] = [(primary, clockwise)]
-    frame = resolve_mirror_frame(component, by_id)
-    if frame is not None:
-        # Mirroring across XZ reverses spin handedness; invert before mirroring to co-rotate.
+    plane = mirror_plane(component, by_id)
+    if plane is not None:
+        # Mirroring reverses spin handedness; invert before mirroring to co-rotate.
         mirrored_cw = (not clockwise) if same_mirror_spin else clockwise
-        units.append((_MirroredPlacement(primary, frame), mirrored_cw))
+        units.append((_MirroredPlacement(primary, plane), mirrored_cw))
 
     raw_ring_color = component.get("color")
     ring_color = (

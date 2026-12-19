@@ -17,17 +17,6 @@ class PodModel(Component):
         return self.parameters.get("geometry", {})
 
     @property
-    def symmetry(self) -> str:
-        raw = self.geometry.get("symmetry")
-        if raw is None:
-            return "bilateral" if self.mirror else "single"
-        return str(raw)
-
-    @property
-    def mirror(self) -> bool:
-        return bool(self.geometry.get("mirror", False))
-
-    @property
     def loft_method(self) -> str:
         seg = pod_segment(self.geometry)
         loft = seg.get("loft")

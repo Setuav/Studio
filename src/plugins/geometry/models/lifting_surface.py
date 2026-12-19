@@ -7,7 +7,7 @@ from typing import Any
 from setuav_studio.model import Component
 
 from ..engine.airfoil import airfoil_label
-from ..engine.anchor import effective_wing_y_offset
+from ..engine.anchor import effective_wing_y_offset, spans_both_sides
 from ..engine.lifting_surface_layout import layout_planform
 
 
@@ -159,13 +159,16 @@ class LiftingSurfaceModel(Component):
 
     @property
     def mirror(self) -> bool:
-        return bool(self.geometry.get("mirror", False))
+        """Whether the surface's span covers its left and right halves: it mirrors
+        across XZ."""
+        return spans_both_sides(self._raw_data, self._chain())
 
     @property
     def sweep_location(self) -> float:
         return float(self.geometry.get("sweep_location", 0.25))
 
-    def _planform_y_offset(self) -> float:
+    def _chain(self) -> dict[str, dict[str, Any]]:
+        """The surface and what it attaches to, by id."""
         ancestors: dict[str, dict[str, Any]] = {}
         cur: Component | None = self
         while cur is not None:
@@ -173,8 +176,11 @@ class LiftingSurfaceModel(Component):
             if comp_id and comp_id not in ancestors:
                 ancestors[comp_id] = cur.raw_data
             cur = cur._attach_target_model
+        return ancestors
+
+    def _planform_y_offset(self) -> float:
         if self._attach_target_model is not None:
-            return effective_wing_y_offset(self._raw_data, ancestors)
+            return effective_wing_y_offset(self._raw_data, self._chain())
         raw_anchor = self._raw_data.get("anchor")
         if isinstance(raw_anchor, dict) and str(raw_anchor.get("type") or "") in (
             "between_booms",

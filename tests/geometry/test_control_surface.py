@@ -95,7 +95,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
 
         # Test Mirrored Bilateral Wing (anti-symmetric roll deflection for aileron)
         bilateral_wing = deepcopy(wing_component)
-        bilateral_wing["parameters"]["geometry"]["mirror"] = True
+        bilateral_wing["mirror"] = "XZ"
         proj_data = {
             "components": [
                 bilateral_wing,
@@ -376,9 +376,8 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
             "id": "main-wing",
             "name": "Main Wing",
             "type": "org.setuav.core:lifting-surface",
-            "parameters": {
-                "geometry": wing_geometry(True, semi_span, root_chord, tip_chord, "0012")
-            },
+            "mirror": "XZ",
+            "parameters": {"geometry": wing_geometry(semi_span, root_chord, tip_chord, "0012")},
         }
 
     @staticmethod
@@ -760,9 +759,9 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
                     "id": "wing",
                     "type": "org.setuav.core:lifting-surface",
                     "attach_to": "fuselage",
+                    "mirror": "XZ",
                     "parameters": {
                         "geometry": {
-                            "mirror": True,
                             "sweep_location": 0.0,
                             "twist_location": 0.25,
                             "section_align": "xz",

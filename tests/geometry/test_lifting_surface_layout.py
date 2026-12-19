@@ -266,7 +266,6 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
         self.assertEqual(
             list(stored_geometry),
             [
-                "mirror",
                 "sweep_location",
                 "twist_location",
                 "section_align",

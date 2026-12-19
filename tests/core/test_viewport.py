@@ -1224,7 +1224,7 @@ class TestStudioViewport(unittest.TestCase):
         # Setting a new project after viewport destruction must not invoke deleted listeners.
         api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
 
-    def test_component_cg_marker_follows_mirror_frame_and_propulsor_symmetry(self) -> None:
+    def test_component_cg_marker_lies_in_the_mirror_plane(self) -> None:
         from setuav_studio.scene.cg_marker import build_component_cg_primitives
         from setuav_studio.scene.primitives import BoxPrimitive, LineSegmentsPrimitive
 
@@ -1241,7 +1241,7 @@ class TestStudioViewport(unittest.TestCase):
                 "mass": 200.0,
                 "transform": {"position": {"x": 100.0, "y": 0.0, "z": 0.0}},
                 "local_cg_mm": {"x": 50.0, "y": 250.0, "z": 0.0},
-                "parameters": {"geometry": {"mirror": True}},
+                "mirror": "XZ",
             },
             {
                 "id": "twin-motor",
@@ -1249,7 +1249,7 @@ class TestStudioViewport(unittest.TestCase):
                 "attach_to": "fuselage",
                 "mass": 0.0,
                 "transform": {"position": {"x": 80.0, "y": 300.0, "z": 0.0}},
-                "parameters": {"mirror": True},
+                "mirror": "XZ",
             },
         ]
 
@@ -1258,9 +1258,9 @@ class TestStudioViewport(unittest.TestCase):
             p for p in wing_prims if isinstance(p, BoxPrimitive) and p.size == (3.5, 3.5, 3.5)
         ]
         self.assertEqual(len(gold_dots), 1)
-        # Wing mirrored in fuselage frame at y=20 mm must place combined CG at y=20, not y=0.
+        # A wing mirrored across XZ has its combined CG in the vehicle's XZ plane.
         self.assertAlmostEqual(gold_dots[0].center[0], 150.0, places=5)
-        self.assertAlmostEqual(gold_dots[0].center[1], 20.0, places=5)
+        self.assertAlmostEqual(gold_dots[0].center[1], 0.0, places=5)
         # Non-zero half-span offset (250 mm) must also draw the faint mirror tie-line.
         tie_lines = [
             p
@@ -1271,14 +1271,14 @@ class TestStudioViewport(unittest.TestCase):
         ]
         self.assertEqual(len(tie_lines), 1)
 
-        # Bilateral propulsor with parameters.mirror=True and mass=0 must also center on fuselage y=20.
+        # A mirrored propulsor of no mass centers in the plane too.
         prop_prims = build_component_cg_primitives("twin-motor", components, set())
         prop_dots = [
             p for p in prop_prims if isinstance(p, BoxPrimitive) and p.size == (3.5, 3.5, 3.5)
         ]
         self.assertEqual(len(prop_dots), 1)
         self.assertAlmostEqual(prop_dots[0].center[0], 80.0, places=5)
-        self.assertAlmostEqual(prop_dots[0].center[1], 20.0, places=5)
+        self.assertAlmostEqual(prop_dots[0].center[1], 0.0, places=5)
 
     def test_triangle_and_line_primitive_envelopes_center_on_geometry_bounds(self) -> None:
         from setuav_studio.ui.viewport.envelope_mesh import build_envelope_wire_vertices

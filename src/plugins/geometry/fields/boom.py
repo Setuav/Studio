@@ -9,7 +9,7 @@ from typing import Any
 from setuav_studio.api import ParameterField
 
 from ..engine.boom_geometry import BOOM_DEFAULTS, boom_parameters
-from .common import SYMMETRY, geometry_of
+from .common import geometry_of
 
 
 def _aft_length(component: Mapping[str, Any], _components: Any) -> float:
@@ -112,7 +112,7 @@ def cross_section_fields(component: Mapping[str, Any]) -> tuple[ParameterField, 
 
 def boom_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     """Every field of the boom ``component`` as it is now."""
-    return (CONSTRUCTION, SYMMETRY, *DIMENSIONS, *cross_section_fields(component))
+    return (CONSTRUCTION, *DIMENSIONS, *cross_section_fields(component))
 
 
 def check_boom(component: Mapping[str, Any], _components: Any) -> None:

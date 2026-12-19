@@ -59,9 +59,9 @@ def _sample_components() -> list[dict]:
             "transform": {
                 "position": {"x": 200.0, "y": 0.0, "z": 50.0},
             },
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -665,9 +665,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                 "id": "wing-1",
                 "name": "Main Wing",
                 "type": "org.setuav.core:lifting-surface",
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "profiles": [
                             {
                                 "position": {"x": 0, "y": 0, "z": 0},
@@ -740,9 +740,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                 "id": "wing-1",
                 "name": "Main Wing",
                 "type": "org.setuav.core:lifting-surface",
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "profiles": [
                             {
                                 "position": {"x": 0, "y": 0, "z": 0},
@@ -765,9 +765,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                 "name": "Horizontal Tail",
                 "type": "org.setuav.core:lifting-surface",
                 "transform": {"position": {"x": 800, "y": 0, "z": 50}},
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "profiles": [
                             {
                                 "position": {"x": 0, "y": 0, "z": 0},
@@ -828,9 +828,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                 "id": "wing-1",
                 "name": "Main Wing",
                 "type": "org.setuav.core:lifting-surface",
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "profiles": [
                             {
                                 "position": {"x": 0, "y": 0, "z": 0},
@@ -917,9 +917,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                     "id": "wing-1",
                     "name": "Wing",
                     "type": "org.setuav.core:lifting-surface",
+                    "mirror": "XZ",
                     "parameters": {
                         "geometry": {
-                            "mirror": True,
                             "profiles": [
                                 {
                                     "position": {"x": 0, "y": 0, "z": 0},
@@ -984,9 +984,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                     "name": name,
                     "type": "org.setuav.core:lifting-surface",
                     "transform": {"rotation": {"roll": roll}},
+                    "mirror": "XZ",
                     "parameters": {
                         "geometry": {
-                            "mirror": True,
                             "profiles": [
                                 {
                                     "position": {"x": 0, "y": 0, "z": 0},
@@ -1242,9 +1242,9 @@ class AeroReferenceTests(unittest.TestCase):
             "id": "sym-wing",
             "name": "Symmetric Wing",
             "type": "org.setuav.core:lifting-surface",
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1286,10 +1286,10 @@ class MirroredSurfaceTests(unittest.TestCase):
         # Elevator on both halves, rudder opposite on the left half.
         self.assertEqual(_mirrored_deflections(tail), (8.0, 2.0))
 
-    def test_an_off_center_mirror_is_noted_for_aero_buildup(self) -> None:
+    def test_a_mirror_aerosandbox_cannot_make_is_noted_for_aero_buildup(self) -> None:
         components = _fixture_components()
-        fuselage = next(c for c in components if c["id"] == "fuselage")
-        fuselage.setdefault("transform", {})["rotation"] = {"roll": 5.0}
+        wing = next(c for c in components if c["id"] == "main-wing")
+        wing["mirror"] = "XY"
         condition = FlightCondition(velocity=25.0, alpha=2.0, sweep_steps=1)
 
         buildup = AeroSandboxEngine().analyze(
@@ -1371,11 +1371,11 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
             "name": "Tail Boom",
             "type": "org.setuav.core:boom",
             "transform": {"position": {"x": 250.0, "y": y_mm, "z": 30.0}},
+            **({"mirror": "XZ"} if mirror else {}),
             "parameters": {
                 "geometry": {
                     "length": 700.0,
                     "outer_diameter": 24.0,
-                    "mirror": mirror,
                 }
             },
         }
@@ -1386,9 +1386,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
             "name": "Wing Pod",
             "type": "org.setuav.core:pod",
             "transform": {"position": {"x": 180.0, "y": y_mm, "z": 20.0}},
+            **({"mirror": "XZ"} if mirror else {}),
             "parameters": {
                 "geometry": {
-                    "mirror": mirror,
                     "sections": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1483,9 +1483,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
                 "position": {"x": 400.0, "y": 0.0, "z": 0.0},
                 "rotation": {"roll": 90.0, "pitch": 0.0, "yaw": 0.0},
             },
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1539,9 +1539,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
                 "position": {"x": 0.0, "y": 100.0, "z": 0.0},
                 "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
             },
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1664,9 +1664,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
                 "position": {"x": 290.0, "y": 75.0, "z": 40.0},
                 "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
             },
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1847,9 +1847,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
             "name": "Main Wing",
             "type": "org.setuav.core:lifting-surface",
             "transform": {"position": {"x": 300.0, "y": 0.0, "z": 0.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1983,9 +1983,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
             "type": "org.setuav.core:lifting-surface",
             "attach_to": "fuse-1",
             "transform": {"position": {"x": 300.0, "y": 70.0, "z": 0.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},

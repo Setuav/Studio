@@ -1829,8 +1829,68 @@ class StudioAPI:
         return (
             *self.component_fields(item),
             *self.transform_fields(item),
+            *self.mirror_fields(item),
             *self.mass_fields(item),
             *self.envelope_fields(item),
+        )
+
+    def mirror_plane(self, component: Mapping[str, Any]) -> str | None:
+        """The plane of the vehicle ``component`` mirrors across, ``"XZ"``, ``"XY"`` or
+        ``"YZ"``, its own or the one of what it attaches to; None when it is single
+        (``setuav_studio.model.mirror``)."""
+        from setuav_studio.model.mirror import mirror_plane
+
+        return mirror_plane(component, self._components_by_id())
+
+    def mirror_fields(self, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+        """The Symmetry of a component whose type mirrors, or that mirrors with what it
+        attaches to: single or a plane of the vehicle, read-only when inherited."""
+        from setuav_studio.model.mirror import (
+            PLANE_OPTIONS,
+            inherited_owner,
+            mirror_plane,
+            own_plane,
+            plane_conflict,
+        )
+
+        components = self._components_by_id()
+        owner = inherited_owner(component, components)
+        contribution = self._component_types.get(str(component.get("type") or ""))
+        if owner is None and (contribution is None or not contribution.mirrors):
+            return ()
+
+        def measure(item: Mapping[str, Any], by_id: Mapping[str, Mapping[str, Any]]) -> str:
+            return mirror_plane(item, by_id) or ""
+
+        def apply(item: dict[str, Any], value: Any, by_id: Mapping[str, Any]) -> None:
+            plane = value or None
+            if (error := plane_conflict(item, plane, by_id)) is not None:
+                raise ValueError(error)
+            if plane is None:
+                item.pop("mirror", None)
+            else:
+                item["mirror"] = plane
+
+        tooltip = (
+            f"Mirrors with {owner.get('name') or owner.get('id')} across {own_plane(owner)}"
+            if owner is not None
+            else "Mirror the component across a plane of the vehicle through its origin"
+        )
+        return (
+            ParameterField(
+                key="mirror",
+                label="Symmetry",
+                tooltip=tooltip,
+                field_type=str,
+                default="",
+                options=PLANE_OPTIONS,
+                allow_formula=False,
+                path="mirror",
+                in_parameters=False,
+                readonly=owner is not None,
+                measure=measure,
+                apply=apply,
+            ),
         )
 
     def unreadable(self, item: Mapping[str, Any]) -> str | None:
@@ -2251,11 +2311,12 @@ class StudioAPI:
         if target is None:
             return ()
         comp_type = str(component.get("type") or "")
+        components = self._components_by_id()
         return tuple(
             anchor
             for anchor in self.attachment_anchors_for(str(target.get("type") or ""))
             if (anchor.component_types is None or comp_type in anchor.component_types)
-            and (anchor.available_when is None or anchor.available_when(target))
+            and (anchor.available_when is None or anchor.available_when(target, components))
         )
 
     def component_anchor(
@@ -2535,7 +2596,7 @@ class StudioAPI:
             and str(component.get("type") or "") not in contrib.component_types
         ):
             return
-        if contrib.available_when is not None and not contrib.available_when(target):
+        if contrib.available_when is not None and not contrib.available_when(target, by_id):
             return
         base = contrib.resolve(component, target, anchor, by_id)
         if base is None:

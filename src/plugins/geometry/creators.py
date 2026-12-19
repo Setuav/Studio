@@ -11,6 +11,9 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
+from setuav_studio.model.mirror import mirror_plane
+from setuav_studio.utilities.transform import components_by_id
+
 from .engine.anchor import (
     new_boom_station_anchor,
     new_fuselage_tail_anchor,
@@ -90,9 +93,7 @@ def new_fuselage(_project: ProjectDocument, _target: JsonObject | None) -> JsonO
     }
 
 
-def wing_geometry(
-    mirrored: bool, span: float, root_chord: float, tip_chord: float, airfoil: str
-) -> JsonObject:
+def wing_geometry(span: float, root_chord: float, tip_chord: float, airfoil: str) -> JsonObject:
     """One straight-leading-edge section from the root to the tip."""
     sweep_location = 0.25
     # The leading edge stays straight, so the sweep-location line follows the taper.
@@ -108,7 +109,6 @@ def wing_geometry(
         }
     ]
     return {
-        "mirror": mirrored,
         "sweep_location": sweep_location,
         "twist_location": 0.25,
         "section_align": "xz",
@@ -120,11 +120,14 @@ def wing_geometry(
 
 
 def new_lifting_surface(project: ProjectDocument, target: JsonObject | None) -> JsonObject:
-    """A mirrored 2 x 500 mm wing, on the first fuselage unless placed elsewhere."""
+    """A 2 x 500 mm wing mirrored across XZ, on the first fuselage unless placed
+    elsewhere; on a mirrored component it mirrors with that one."""
     span, root_chord, tip_chord, thickness = 500.0, 220.0, 110.0, 26.0
     host = target if target is not None else _first(project, FUSELAGE_TYPE)
+    inherited = host is not None and mirror_plane(host, components_by_id(project)) is not None
     return {
         **({"attach_to": host["id"]} if host is not None else {}),
+        **({} if inherited else {"mirror": "XZ"}),
         "mass": 250.0,
         "transform": _origin(),
         "envelope": {
@@ -132,7 +135,7 @@ def new_lifting_surface(project: ProjectDocument, target: JsonObject | None) -> 
             "size_mm": {"x": root_chord, "y": span * 2.0, "z": thickness},
             "offset_mm": {"x": root_chord / 2.0, "y": 0.0, "z": 0.0},
         },
-        "parameters": {"geometry": wing_geometry(True, span, root_chord, tip_chord, "2412")},
+        "parameters": {"geometry": wing_geometry(span, root_chord, tip_chord, "2412")},
     }
 
 
@@ -210,28 +213,25 @@ def new_tip_cap(project: ProjectDocument, target: JsonObject | None) -> JsonObje
 
 
 def new_boom(project: ProjectDocument, target: JsonObject | None) -> JsonObject:
-    """A boom: a mirrored pair under a wing, or one on a fuselage's tail; free otherwise."""
+    """A boom under a wing, mirrored with it, or one on a fuselage's tail; a pair
+    mirrored across XZ when free."""
     host = target
     if host is None:
         host = _first(project, LIFTING_SURFACE_TYPE) or _first(project, FUSELAGE_TYPE)
     anchor: JsonObject | None = None
-    symmetry, mirror = "bilateral", True
     position = {"x": 200.0, "y": 220.0, "z": 0.0}
     host_type = host.get("type") if host is not None else None
     if host_type == LIFTING_SURFACE_TYPE:
         anchor = new_wing_surface_anchor(
             eta=0.35, chord_ref="chord_fraction", chord_fraction=0.5, side="lower"
         )
-        symmetry, mirror = "auto", True
     elif host_type == FUSELAGE_TYPE:
         anchor = new_fuselage_tail_anchor(offset=(-50.0, 0.0, 0.0))
-        symmetry, mirror = "auto", False
         position = {"x": 0.0, "y": 0.0, "z": 0.0}
     elif host is not None:
-        symmetry, mirror = "auto", False
         position = {"x": 0.0, "y": 0.0, "z": 0.0}
     return {
-        **({"attach_to": host["id"]} if host is not None else {}),
+        **({"attach_to": host["id"]} if host is not None else {"mirror": "XZ"}),
         **({"anchor": anchor} if anchor else {}),
         "mass": 80.0,
         "transform": _origin(position),
@@ -248,7 +248,7 @@ def new_boom(project: ProjectDocument, target: JsonObject | None) -> JsonObject:
                 "z": 0.0,
             },
         },
-        "parameters": {"geometry": new_boom_geometry(symmetry=symmetry, mirror=mirror)},
+        "parameters": {"geometry": new_boom_geometry()},
     }
 
 
@@ -258,19 +258,14 @@ def new_pod(project: ProjectDocument, target: JsonObject | None) -> JsonObject:
     if host is None:
         host = _first(project, LIFTING_SURFACE_TYPE) or _first(project, BOOM_TYPE)
     anchor: JsonObject | None = None
-    symmetry, mirror = "single", False
     host_type = host.get("type") if host is not None else None
     if host_type == LIFTING_SURFACE_TYPE:
         anchor = new_wing_surface_anchor(
             eta=0.35, chord_ref="leading_edge", side="lower", offset=(-40.0, 0.0, 0.0)
         )
-        symmetry, mirror = "auto", True
-    elif host_type == BOOM_TYPE and host is not None:
+    elif host_type == BOOM_TYPE:
         anchor = new_boom_station_anchor(fraction=1.0)
-        symmetry = "auto"
-        boom_geom = host.get("parameters", {}).get("geometry", {})
-        mirror = bool(boom_geom.get("mirror", False)) if isinstance(boom_geom, dict) else False
-    pod_geom = new_pod_geometry(symmetry=symmetry, mirror=mirror)
+    pod_geom = new_pod_geometry()
     length_x, width_y, height_z, center_x = pod_extent_mm(pod_geom)
     return {
         **({"attach_to": host["id"]} if host is not None else {}),

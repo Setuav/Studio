@@ -44,12 +44,19 @@ def compute_geometry_envelope(
     root_fairing: dict[str, Any] | None = None,
     tip_cap: dict[str, Any] | None = None,
     parent_body: dict[str, Any] | None = None,
+    symmetric: bool = False,
 ) -> dict[str, Any] | None:
-    """Compute local 3D physical envelope (with trapezoidal slices) from CAD geometry."""
+    """Compute local 3D physical envelope (with trapezoidal slices) from CAD geometry.
+
+    A ``symmetric`` lifting surface's envelope covers its left and right halves."""
     ctype = str(component.get("type") or "")
     if ctype == _LIFTING_SURFACE_TYPE:
         return _compute_lifting_surface_envelope(
-            component, root_fairing=root_fairing, tip_cap=tip_cap, parent_body=parent_body
+            component,
+            root_fairing=root_fairing,
+            tip_cap=tip_cap,
+            parent_body=parent_body,
+            symmetric=symmetric,
         )
     if ctype == _FUSELAGE_TYPE:
         return _compute_fuselage_envelope(component)
@@ -69,6 +76,7 @@ def sync_component_envelope(
     root_fairing: dict[str, Any] | None = None,
     tip_cap: dict[str, Any] | None = None,
     parent_body: dict[str, Any] | None = None,
+    symmetric: bool = False,
 ) -> bool:
     """Compute and update the envelope on the component if applicable.
 
@@ -80,6 +88,7 @@ def sync_component_envelope(
         root_fairing=root_fairing,
         tip_cap=tip_cap,
         parent_body=parent_body,
+        symmetric=symmetric,
     )
     if env is None:
         return False
@@ -520,6 +529,8 @@ def _compute_fuselage_trapezoidal_slices(
 def _compute_lifting_surface_trapezoidal_slices(
     geometry: dict[str, Any],
     profiles: list[Any],
+    *,
+    mirror: bool,
 ) -> tuple[
     list[dict[str, Any]],
     list[dict[str, Any]],
@@ -545,8 +556,6 @@ def _compute_lifting_surface_trapezoidal_slices(
 
     valid_profiles.sort(key=lambda p: abs(number_field(_dict_field(p, "position"), "y", 0.0)))
     chords = [_profile_chord(p) for p in valid_profiles]
-
-    mirror = bool(geometry.get("mirror", False))
 
     sections: list[dict[str, Any]] = []
     slices: list[dict[str, Any]] = []
@@ -817,6 +826,7 @@ def _compute_lifting_surface_envelope(
     root_fairing: dict[str, Any] | None = None,
     tip_cap: dict[str, Any] | None = None,
     parent_body: dict[str, Any] | None = None,
+    symmetric: bool,
 ) -> dict[str, Any] | None:
     parameters = component.get("parameters")
     parameters = parameters if isinstance(parameters, dict) else {}
@@ -828,7 +838,7 @@ def _compute_lifting_surface_envelope(
 
     # Compute exact trapezoidal panel slices and centroid
     sections, slices, total_vol, cg, unit_inertia = _compute_lifting_surface_trapezoidal_slices(
-        geometry, profiles
+        geometry, profiles, mirror=symmetric
     )
 
     # Outer bounding dimensions from the 3D loft mesh (including the attached root extension and tip cap)
@@ -837,16 +847,15 @@ def _compute_lifting_surface_envelope(
         root_fairing=root_fairing,
         tip_cap=tip_cap,
         parent_body=parent_body,
+        symmetric=symmetric,
     )
     pts = [p for loft in lofts for sec in loft.sections for p in sec.points]
     if not pts:
         return None
-    mirror = bool(geometry.get("mirror", False))
-
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
     zs = [p[2] for p in pts]
-    if mirror:
+    if symmetric:
         size_y = round(max(abs(y) for y in ys) * 2.0, 1)
         center_y = 0.0
     else:

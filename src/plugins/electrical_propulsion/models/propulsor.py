@@ -7,18 +7,12 @@ from typing import Any
 
 from setuav_studio.api import ParameterField
 from setuav_studio.model import Component
+from setuav_studio.model.mirror import mirror_plane
 
 PROPULSOR_TYPE = "org.setuav.core:propulsor"
 
 # Masses summed into a single propulsor unit's mass.
 PROPULSOR_MASS_KEYS = ("motor_mass", "propeller_mass")
-
-PROPULSOR_SYMMETRY_MODES = ("auto", "bilateral", "single")
-PROPULSOR_SYMMETRY_OPTIONS = (
-    ("auto", "Follow Parent"),
-    ("bilateral", "Bilateral"),
-    ("single", "Single"),
-)
 
 THRUST_DIRECTIONS = ("-x", "+x", "+z", "-z", "+y", "-y")
 THRUST_DIRECTION_OPTIONS = (
@@ -112,11 +106,6 @@ MOTOR_TYPE_DIMENSIONS: dict[str, dict[str, Any]] = {
 }
 
 
-def is_propulsor_mirrored(parameters: Mapping[str, Any]) -> bool:
-    """Whether the propulsor represents a bilateral pair of motor+propeller units."""
-    return bool(parameters.get("mirror", False))
-
-
 def thrust_direction(parameters: Mapping[str, Any]) -> str:
     """Target thrust axis (``-x``, ``+x``, ``+y``, ``-y``, ``+z``, ``-z``)."""
     raw = str(parameters.get("thrust_direction") or "-x").lower()
@@ -170,47 +159,19 @@ def orientation_for_thrust(direction: str, mode: str) -> tuple[float, float, flo
     return _MOTOR_AXIS_ROTATION[motor_vec]
 
 
-def propulsor_unit_count(parameters: Mapping[str, Any]) -> int:
-    """Return 2 when the propulsor is mirrored across the symmetry plane, else 1."""
-    return 2 if is_propulsor_mirrored(parameters) else 1
+def propulsor_unit_count(
+    component: Mapping[str, Any], components: Mapping[str, Mapping[str, Any]]
+) -> int:
+    """Return 2 when the propulsor is mirrored across a plane of the vehicle, else 1."""
+    return 2 if mirror_plane(component, components) is not None else 1
 
 
-def propulsor_mass(parameters: Mapping[str, Any]) -> float:
-    """Return total mass in grams of the propulsor (2× when bilateral)."""
+def propulsor_mass(parameters: Mapping[str, Any], units: int) -> float:
+    """Return the total mass in grams of ``units`` motor and propeller units."""
     unit_mass = sum(
         float(parameters[key]) for key in PROPULSOR_MASS_KEYS if parameters.get(key) is not None
     )
-    return unit_mass * propulsor_unit_count(parameters)
-
-
-def resolve_propulsor_symmetry(
-    component: dict[str, Any],
-    components: Mapping[str, dict[str, Any]],
-) -> bool:
-    """Sync ``parameters['mirror']`` from ``symmetry`` (``auto``/``bilateral``/``single``)."""
-    params = component.get("parameters")
-    if not isinstance(params, dict):
-        return False
-
-    sym = params.get("symmetry")
-    if sym == "bilateral":
-        mirror = True
-    elif sym == "single":
-        mirror = False
-    elif sym == "auto":
-        parent_id = str(component.get("attach_to") or "")
-        parent = components.get(parent_id) if parent_id else None
-        if parent is not None:
-            from setuav_studio.utilities.mass_balance import is_mirrored_component
-
-            mirror = is_mirrored_component(parent, dict(components))
-        else:
-            mirror = False
-    else:
-        return bool(params.get("mirror", False))
-
-    params["mirror"] = mirror
-    return mirror
+    return unit_mass * units
 
 
 def has_motor(parameters: Mapping[str, Any]) -> bool:
@@ -498,23 +459,6 @@ class PropulsorModel(Component):
         default=True,
         tooltip="Show 3D rotation and thrust direction arrows in the viewport.",
     )
-    symmetry = ParameterField(
-        key="symmetry",
-        label="Symmetry",
-        field_type=str,
-        default="auto",
-        options=PROPULSOR_SYMMETRY_OPTIONS,
-    )
-    mirror = ParameterField(
-        key="mirror",
-        label="Mirrored",
-        field_type=bool,
-        default=False,
-    )
-
-    @property
-    def unit_count(self) -> int:
-        return propulsor_unit_count(self.parameters)
 
     @classmethod
     def default_parameters(cls) -> dict[str, Any]:

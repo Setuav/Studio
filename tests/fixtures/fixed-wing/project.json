@@ -1060,7 +1060,6 @@
       },
       "parameters": {
         "geometry": {
-          "mirror": true,
           "sweep_location": 0.25,
           "twist_location": 0.25,
           "section_align": "normal",
@@ -3315,7 +3314,8 @@
             }
           }
         ]
-      }
+      },
+      "mirror": "XZ"
     },
     {
       "kind": "component",
@@ -3528,7 +3528,6 @@
       },
       "parameters": {
         "geometry": {
-          "mirror": true,
           "sweep_location": 0.25,
           "twist_location": 0.25,
           "section_align": "xz",
@@ -3715,7 +3714,8 @@
             }
           }
         ]
-      }
+      },
+      "mirror": "XZ"
     },
     {
       "kind": "component",

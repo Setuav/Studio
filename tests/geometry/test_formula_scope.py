@@ -32,7 +32,8 @@ class AirframeFormulaScopeTests(unittest.TestCase):
         assert wing is not None
         geometry = wing["parameters"]["geometry"]
         (_x, y_offset, _z), _rotation = get_local_transform(wing)
-        table = layout_planform(geometry, symmetric=geometry["mirror"], y_offset=y_offset)
+        symmetric = wing["mirror"] == "XZ"
+        table = layout_planform(geometry, symmetric=symmetric, y_offset=y_offset)
 
         model = self.scope["main_wing"]
         self.assertAlmostEqual(model.planform_area, table["area"])  # dm²
@@ -110,7 +111,7 @@ class AirframeFormulaScopeTests(unittest.TestCase):
 
         self.api.notify_project_content_changed()
 
-        reason = "Symmetry cannot be read: geometry holds 'naca2412'"
+        reason = "Planform Drivers cannot be read: geometry holds 'naca2412'"
         self.assertAlmostEqual(position["x"], self.scope["fuselage"].length / 10, places=6)
         self.assertIn(
             {

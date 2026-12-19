@@ -77,6 +77,9 @@ class ComponentTypeContribution:
     @param parameters_only Whether this component is a pure geometric continuation of its
         parent (e.g. root fairing or winglet) that carries no independent Transform,
         Envelope, or Mass tabs; its placement and mass belong to its parent component.
+    @param mirrors Whether a component of this type can mirror across a plane of the
+        vehicle, its Symmetry (``setuav_studio.model.mirror``). Whatever attaches to
+        a mirrored component mirrors with it, whether its type mirrors or not.
     """
 
     id: str
@@ -89,6 +92,7 @@ class ComponentTypeContribution:
     subpart: bool = False
     derived_mass: bool = False
     parameters_only: bool = False
+    mirrors: bool = False
     # Whether other components may attach to components of this type (False for leaf
     # components like propulsors, batteries, and point masses).
     can_be_attach_target: bool = True
@@ -606,7 +610,11 @@ class AttachmentAnchorContribution:
     create_default: Callable[[], dict[str, Any]]
     resolve: AnchorResolver
     on_field_changed: Callable[[dict[str, Any], str, Any], None] | None = None
-    available_when: Callable[[Mapping[str, Any]], bool] | None = None
+    # Optional condition on the target, given with the project's components by id,
+    # for the anchor to be offered and resolved there.
+    available_when: Callable[[Mapping[str, Any], Mapping[str, Mapping[str, Any]]], bool] | None = (
+        None
+    )
     # Optional whitelist of attached component type IDs allowed to use this anchor.
     component_types: frozenset[str] | tuple[str, ...] | None = None
 

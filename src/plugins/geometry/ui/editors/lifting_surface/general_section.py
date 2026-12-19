@@ -1,15 +1,14 @@
-"""General section of the LiftingSurfaceEditor: identity and symmetry."""
+"""General section of the LiftingSurfaceEditor: its identity."""
 
 from __future__ import annotations
 
 from setuav_studio.ui.widget.table import rename_from_cell
 
-from ....fields.lifting_surface import MIRROR
 from .host import LiftingSurfaceEditorHost
 
 
 class GeneralSectionMixin(LiftingSurfaceEditorHost):
-    """The lifting surface's identity and symmetry."""
+    """The lifting surface's identity."""
 
     def _create_general_section(self) -> None:
         layout = self._create_section("General", "information")
@@ -17,7 +16,6 @@ class GeneralSectionMixin(LiftingSurfaceEditorHost):
             [
                 ("name", "Name"),
                 ("type", "Type"),
-                (MIRROR.key, MIRROR.label),
             ]
         )
         self.general_table.cellChanged.connect(self._update_general)
@@ -28,7 +26,6 @@ class GeneralSectionMixin(LiftingSurfaceEditorHost):
         self._set_property_value(
             self.general_table, "type", str(self._component.get("type") or ""), editable=False
         )
-        self.bind_item_fields(self.general_table, self._component, (MIRROR,), self._api)
 
     def _update_general(self, row: int, column: int) -> None:
         if self._loading or column != 1:

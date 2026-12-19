@@ -725,9 +725,9 @@ class AerodynamicsPluginTests(unittest.TestCase):
             "id": "wing",
             "name": "Main Wing",
             "type": "org.setuav.core:lifting-surface",
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},

@@ -16,7 +16,6 @@ Select the boom to edit it in the **Parameters** tab.
 |---|---|---|
 | Name | — | Name of the component. |
 | Type | — | Component type. Read-only. |
-| Symmetry | — | **Follow Parent** mirrors the boom when attached to a mirrored component; **Bilateral** always builds a mirrored pair; **Single** builds one boom. |
 | Construction | — | **Tube** builds a constant cross-section along the length; **Lofted** tapers linearly from root to tip. |
 
 ### Dimensions
@@ -50,7 +49,7 @@ In **Lofted** construction:
 |---|---|
 | Name | Boom |
 | Attached to | Anchored to the first lifting surface (at 35% span, 50% chord, lower surface), or the tail of the first fuselage, or Vehicle |
-| Symmetry | Follow Parent (Bilateral when attached to a mirrored wing; Single on a fuselage tail) |
+| Symmetry | Mirrored with the wing it is attached to; Single on a fuselage tail; Mirror XZ when attached to nothing |
 | Mass | 80 g |
 | Construction | Tube, Round, 12 mm diameter, 500 mm length |
 
@@ -68,7 +67,6 @@ Select the pod to edit it in the **Parameters** tab.
 | Section | Parameter | Description |
 |---|---|---|
 | **General** | Name, Type | Name of the component and read-only component type. |
-| **Body** | Symmetry | **Follow Parent**, **Bilateral**, or **Single**. |
 | **Body** | Loft | **Smooth** or **Ruled** loft between sections. |
 
 ### Sections
@@ -85,7 +83,7 @@ and **Section Properties** below the table.
 |---|---|
 | Name | Pod |
 | Attached to | Anchored to the first lifting surface (35% span, leading edge, lower surface), or the aft end of the first boom, or Vehicle |
-| Symmetry | Follow Parent (Bilateral on a mirrored wing; Single when unattached) |
+| Symmetry | Mirrored with the wing it is attached to; otherwise Single |
 | Mass | 90 g |
 | Loft | Smooth |
 | Sections | Four circles at X = 0, 55, 205, and 280 mm, with diameters 24, 56, 56, and 16 mm |

@@ -263,7 +263,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(params["motor_kv"], float(motor.kv))
         self.assertEqual(params["motor_model"], motor.name)
         self.assertEqual(params["motor_mass"], float(motor.weight_g))
-        self.assertEqual(propulsor["mass"], propulsor_mass(params))
+        self.assertEqual(propulsor["mass"], propulsor_mass(params, 1))
         self.assertEqual(params["propeller_catalog_id"], "APC_13x6.5E")
         self.assertEqual(params["propeller_diameter"], 330.2)
         # The propeller mass is the user's and stays as entered.
@@ -1226,11 +1226,11 @@ class TestElectricalPropulsion(unittest.TestCase):
         doc = open_project(TEST_PROJECT_PATH)
         api._host.set_project(doc)
 
-        # Legacy propulsor without 'symmetry' stays single (mirror=False).
+        # The fixture's propulsor, on the fuselage, is single.
         propulsor = next(c for c in doc.data["components"] if c.get("type") == PROPULSOR_TYPE)
         single_mass = float(propulsor["mass"])
         self.assertGreater(single_mass, 0.0)
-        self.assertFalse(bool(propulsor["parameters"].get("mirror")))
+        self.assertIsNone(api.mirror_plane(propulsor))
 
         members_single = find_powertrain_members(doc.data["components"])
         assert members_single is not None
@@ -1238,21 +1238,20 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(len(pt_single.units), 1)
         op_single = pt_single.solve(rho=1.225, airspeed_mps=15.0, throttle=0.8)
 
-        # Add a bilateral wing pod and attach the propulsor with symmetry='auto' (Follow Parent).
+        # Add a pod on the mirrored wing and attach the propulsor to it.
         assert airframe._creation_controller is not None
         airframe._creation_controller.add_pod()
         pod = doc.get_component("pod")
         assert pod is not None
-        self.assertIs(pod["parameters"]["geometry"]["mirror"], True)
+        self.assertEqual(api.mirror_plane(pod), "XZ")
 
         propulsor["attach_to"] = pod["id"]
         propulsor["anchor"] = new_pod_station_anchor(fraction=0.0)
         propulsor["transform"]["rotation"] = {"roll": 0.0, "pitch": 0.0, "yaw": 5.0}
-        propulsor["parameters"]["symmetry"] = "auto"
         api.derive_components()
 
-        # 1. Symmetry resolves to mirrored (2 units) and doubles mass with CG on Y=0 symmetry plane.
-        self.assertIs(propulsor["parameters"]["mirror"], True)
+        # 1. It mirrors with the pod (2 units) and doubles mass with CG on Y=0 symmetry plane.
+        self.assertEqual(api.mirror_plane(propulsor), "XZ")
         self.assertAlmostEqual(float(propulsor["mass"]), 2.0 * single_mass, places=4)
         mass_props = resolve_component_intrinsic_mass_properties(propulsor, doc)
         self.assertAlmostEqual(mass_props.mass_kg, 2.0 * single_mass / 1000.0, places=6)
@@ -1280,17 +1279,16 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertGreater(op_twin.thrust_n, 1.7 * op_single.thrust_n)
         self.assertGreater(op_twin.battery_current_a, 1.7 * op_single.battery_current_a)
 
-        # 4. Switching Symmetry in PropulsorEditor to Single drops back to 1 disk & 1× mass.
-        editor = self._page(PropulsorEditor(api, propulsor))
-        rows = editor.assembly_table
-        symmetry = next(
-            r for r in range(rows.rowCount()) if editor._property_key(rows, r) == "symmetry"
-        )
-        combo = rows.cellWidget(symmetry, 1)
-        assert isinstance(combo, QComboBox)
-        combo.setCurrentIndex(combo.findData("single"))
-        self.assertIs(propulsor["parameters"]["mirror"], False)
+        # 4. A single wing makes it single: 1 disk & 1× mass, and no Mirror Spin.
+        wing = doc.get_component(str(pod["attach_to"]))
+        assert wing is not None
+        api.set_field(wing, "mirror", "")
+        self.assertIsNone(api.mirror_plane(propulsor))
         self.assertAlmostEqual(float(propulsor["mass"]), single_mass, places=4)
+        editor = self._page(PropulsorEditor(api, propulsor))
+        spin = editor._property_cell_widget("mirror_rotation")
+        assert spin is not None
+        self.assertFalse(spin.isEnabled())
         objects = {obj.object_id: obj for obj in propulsion_scene_objects(doc)}
         rings_after = [
             p for p in objects[propulsor["id"]].primitives if isinstance(p, RingPrimitive)

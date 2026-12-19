@@ -106,7 +106,7 @@ class GeometryCreationTests(unittest.TestCase):
         for comp in wings:
             self._assert_valid_physical_contract(comp)
             self.assertEqual(comp["envelope"]["shape"], "box")
-            self.assertIs(comp["parameters"]["geometry"]["mirror"], True)
+            self.assertEqual(comp["mirror"], "XZ")
             # A lifting surface is mounted on the fuselage.
             self.assertEqual(comp["attach_to"], "fuselage")
 

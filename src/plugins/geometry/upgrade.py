@@ -14,6 +14,7 @@ _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
 _ROOT_FAIRING_TYPE_NAMES = {"blend": "fairing", "carry_through": "straight"}
 _WINGLET_TYPE = "org.setuav.core:winglet"
 _BOOM_TYPE = "org.setuav.core:boom"
+_POD_TYPE = "org.setuav.core:pod"
 _PROFILED_TYPES = ("org.setuav.core:fuselage", "org.setuav.core:pod")
 
 
@@ -60,6 +61,33 @@ def upgrade_boom_lengths(data: dict[str, Any]) -> bool:
             geometry["_expressions"] = formulas
         else:
             geometry.pop("_expressions", None)
+        changed = True
+    return changed
+
+
+def upgrade_mirror_planes(data: dict[str, Any]) -> bool:
+    """Turn the mirror of a lifting surface, boom or pod, its geometry's ``mirror``
+    and a boom's or pod's ``symmetry``, into the component's ``mirror`` plane: XZ for
+    one mirrored of its own (bilateral, or mirrored with no symmetry kept); none for
+    one that followed its parent or was single. Returns whether ``data`` changed."""
+    changed = False
+    for component in data.get("components") or ():
+        if not isinstance(component, dict) or component.get("type") not in (
+            _LIFTING_SURFACE_TYPE,
+            _BOOM_TYPE,
+            _POD_TYPE,
+        ):
+            continue
+        parameters = component.get("parameters")
+        geometry = parameters.get("geometry") if isinstance(parameters, dict) else None
+        if not isinstance(geometry, dict) or not {"mirror", "symmetry"} & geometry.keys():
+            continue
+        mirrored = geometry.pop("mirror", False) is True
+        symmetry = geometry.pop("symmetry", None)
+        if symmetry is not None:
+            mirrored = symmetry == "bilateral"
+        if mirrored:
+            component["mirror"] = "XZ"
         changed = True
     return changed
 

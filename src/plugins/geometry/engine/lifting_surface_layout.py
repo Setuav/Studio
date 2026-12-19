@@ -70,7 +70,6 @@ _MM2_PER_DM2 = 10_000.0
 # the layout from root to tip, the shaping of its airfoils, and last the profile
 # stations built from all of it.
 GEOMETRY_KEY_ORDER = (
-    "mirror",
     "sweep_location",
     "twist_location",
     "section_align",

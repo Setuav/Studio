@@ -14,7 +14,6 @@ from .fuselage_geometry import (
 )
 
 POD_LOFT_METHODS: Final = ("smooth", "ruled")
-POD_SYMMETRY_MODES: Final = ("auto", "bilateral", "single")
 
 _DEFAULT_STATIONS: Final = (
     (0.0, 24.0),
@@ -36,16 +35,10 @@ def default_pod_sections() -> list[dict[str, Any]]:
 
 def new_pod_geometry(
     *,
-    symmetry: str = "auto",
-    mirror: bool = True,
     loft_method: str = "smooth",
     sections: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Return a canonical single-segment ``parameters.geometry`` payload for ``org.setuav.core:pod``."""
-    if symmetry not in POD_SYMMETRY_MODES:
-        raise ValueError(f"Pod 'symmetry' must be one of {POD_SYMMETRY_MODES}, got {symmetry!r}")
-    if not isinstance(mirror, bool):
-        raise ValueError(f"Pod 'mirror' must be true or false, got {mirror!r}")
     if loft_method not in POD_LOFT_METHODS:
         raise ValueError(
             f"Pod 'loft' method must be one of {POD_LOFT_METHODS}, got {loft_method!r}"
@@ -56,8 +49,6 @@ def new_pod_geometry(
         raise ValueError(f"Pod requires at least 2 sections, got {len(secs)}")
 
     return {
-        "symmetry": symmetry,
-        "mirror": mirror,
         "segments": [
             {
                 "tag": "pod",
@@ -72,15 +63,6 @@ def pod_segment(geometry: Mapping[str, Any]) -> dict[str, Any]:
     """Return the validated single segment dict of a pod geometry payload."""
     if not isinstance(geometry, Mapping):
         raise ValueError(f"Pod geometry must be an object, got {geometry!r}")
-
-    raw_mirror = geometry.get("mirror", False)
-    if not isinstance(raw_mirror, bool):
-        raise ValueError(f"Pod 'mirror' must be true or false, got {raw_mirror!r}")
-
-    raw_sym = geometry.get("symmetry")
-    symmetry = ("bilateral" if raw_mirror else "single") if raw_sym is None else str(raw_sym)
-    if symmetry not in POD_SYMMETRY_MODES:
-        raise ValueError(f"Pod 'symmetry' must be one of {POD_SYMMETRY_MODES}, got {symmetry!r}")
 
     segments = geometry.get("segments")
     if isinstance(segments, list) and segments and isinstance(segments[0], dict):
@@ -179,7 +161,6 @@ def pod_extent_mm(geometry: Mapping[str, Any]) -> tuple[float, float, float, flo
 
 __all__ = [
     "POD_LOFT_METHODS",
-    "POD_SYMMETRY_MODES",
     "build_pod_geometry",
     "default_pod_sections",
     "new_pod_geometry",

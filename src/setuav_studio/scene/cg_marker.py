@@ -4,7 +4,7 @@ Implements clean, minimalist CAD-style CG markers (Option A):
 - Crisp RGB coordinate axis crosshairs (X: Red, Y: Green, Z: Blue)
 - Compact central marker point in bright aviation gold
 - Aircraft-level CG highlighted by a subtle horizontal target ring
-- Mirrored components (e.g. wings) centered on the Y=0 symmetry plane with a faint tie-line
+- Mirrored components (e.g. wings) centered on their mirror plane with a faint tie-line
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Any
 
+from setuav_studio.model.mirror import PLANES, reflect_point
 from setuav_studio.scene.primitives import (
     BoxPrimitive,
     LineSegmentsPrimitive,
@@ -22,11 +23,10 @@ from setuav_studio.scene.primitives import (
 from setuav_studio.utilities.mass_balance import (
     resolve_component_aggregate_mass_properties,
     resolve_component_local_cg,
-    resolve_mirror_frame,
+    resolve_mirror_plane,
 )
 from setuav_studio.utilities.transform import (
     components_by_id,
-    inverse_rotate_vector,
     resolve_world_transform,
     rotate_vector,
 )
@@ -92,7 +92,7 @@ def build_component_cg_primitives(
     agg = resolve_component_aggregate_mass_properties(
         component_id, project_or_components, subpart_types
     )
-    mirror_frame = resolve_mirror_frame(comp, by_id)
+    plane = resolve_mirror_plane(comp, by_id)
 
     # 3. Determine clean crosshair length proportional to component scale
     char_len = 0.0
@@ -107,17 +107,11 @@ def build_component_cg_primitives(
             )
     cross_len = max(18.0, min(40.0, char_len * 0.05)) if char_len > 0.0 else 24.0
 
-    # 4. Handle mirror symmetry in the component's mirror frame
+    # 4. Handle mirror symmetry across the component's mirror plane
     primitives: list[VisualPrimitive] = []
 
-    if mirror_frame is not None:
-        frame_pos_mm, frame_rot_deg = mirror_frame
-        offset = (
-            raw_cg_world[0] - frame_pos_mm[0],
-            raw_cg_world[1] - frame_pos_mm[1],
-            raw_cg_world[2] - frame_pos_mm[2],
-        )
-        in_frame = inverse_rotate_vector(offset, frame_rot_deg)
+    if plane is not None:
+        normal = PLANES[plane]
         if agg.mass_kg > 0.0:
             main_center: Point3D = (
                 agg.cg_body_m[0] * 1000.0,
@@ -125,19 +119,16 @@ def build_component_cg_primitives(
                 agg.cg_body_m[2] * 1000.0,
             )
         else:
-            mx, my, mz = rotate_vector((in_frame[0], 0.0, in_frame[2]), frame_rot_deg)
-            main_center = (frame_pos_mm[0] + mx, frame_pos_mm[1] + my, frame_pos_mm[2] + mz)
-
-        # If the single-side CG has a non-zero Y offset in the mirror frame, draw a faint tie line
-        if abs(in_frame[1]) > 1.0:
-            lx, ly, lz = rotate_vector((in_frame[0], -in_frame[1], in_frame[2]), frame_rot_deg)
-            rx_s, ry_s, rz_s = rotate_vector((in_frame[0], in_frame[1], in_frame[2]), frame_rot_deg)
-            left_semi: Point3D = (frame_pos_mm[0] + lx, frame_pos_mm[1] + ly, frame_pos_mm[2] + lz)
-            right_semi: Point3D = (
-                frame_pos_mm[0] + rx_s,
-                frame_pos_mm[1] + ry_s,
-                frame_pos_mm[2] + rz_s,
+            main_center = (
+                0.0 if normal == 0 else raw_cg_world[0],
+                0.0 if normal == 1 else raw_cg_world[1],
+                0.0 if normal == 2 else raw_cg_world[2],
             )
+
+        # If the single-side CG lies off the mirror plane, draw a faint tie line
+        if abs(raw_cg_world[normal]) > 1.0:
+            right_semi = raw_cg_world
+            left_semi = reflect_point(raw_cg_world, plane)
             primitives.append(
                 LineSegmentsPrimitive(lines=((left_semi, right_semi),), color=_FAINT_GOLD_COLOR)
             )

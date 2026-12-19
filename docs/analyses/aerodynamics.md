@@ -65,11 +65,8 @@ stations are included; curved **Blend** extensions are resampled into a few
 evenly spaced aerodynamic stations so VLM and Lifting Line keep well-shaped
 panels.
 
-When **Symmetry / Mirror** is on, the surface becomes one symmetric wing if
-its left half is the mirror image across the vehicle's center plane. A surface
-is mirrored in the frame of the component it is attached to, so this holds
-unless that component is rolled, yawed, or off the center plane; the surface's
-own rotation, such as the roll of a V-tail, does not matter.
+A surface mirrored across XZ (see
+[Mirroring](../modeling/placement.md#mirroring)) becomes one symmetric wing.
 
 With AeroBuildup and Lifting Line, every control deflection is passed as a
 symmetric part, \((\delta_r + \delta_l)/2\), and an antisymmetric part,
@@ -77,7 +74,7 @@ symmetric part, \((\delta_r + \delta_l)/2\), and an antisymmetric part,
 deflection on one symmetric wing. With VLM the deflection is built into the
 airfoils, so the wing stays symmetric only while both sides deflect alike.
 
-Otherwise the two halves become two separate wings. They still count as one
+A surface mirrored across XY or YZ becomes two separate wings. They still count as one
 surface for the reference values. AeroBuildup then treats each half as a wing
 of half the aspect ratio and underestimates its lift, so the result adds a
 **Note** naming the surface. VLM and Lifting Line are not affected.

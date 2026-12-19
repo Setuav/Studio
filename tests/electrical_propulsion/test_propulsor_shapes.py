@@ -167,7 +167,8 @@ def test_a_mirrored_propulsor_has_two_symmetric_motors() -> None:
         "position": {"x": 0.0, "y": 300.0, "z": 0.0},
         "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 5.0},
     }
-    propulsor["parameters"] = {**_motor("open_bell"), "mirror": True}
+    propulsor["parameters"] = _motor("open_bell")
+    propulsor["mirror"] = "XZ"
     points = _points(_propulsor_primitives(propulsor, {propulsor["id"]: propulsor}))
     right, left = points[: len(points) // 2], points[len(points) // 2 :]
     assert min(p[1] for p in right) > 270.0
@@ -332,10 +333,9 @@ def test_boom_station_seats_the_motor_on_the_boom() -> None:
                 "position": {"x": 0.0, "y": 0.0, "z": 0.0},
                 "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
             },
+            "mirror": "XZ",
             "parameters": {
-                "geometry": new_boom_geometry(
-                    length=400.0, forward_extension=100.0, diameter=16.0, mirror=True
-                )
+                "geometry": new_boom_geometry(length=400.0, forward_extension=100.0, diameter=16.0)
             },
         }
         project.data["components"].append(boom)
@@ -578,8 +578,7 @@ def test_thrust_and_spin_arrows_and_editor_auto_orientation() -> None:
         api.set_field(propulsor, "propulsion_mode", PROPULSION_MODE_PULLER)
         api.set_field(propulsor, "rotation_direction", ROTATION_CW)
         propulsor["transform"]["position"]["y"] = 250.0
-        propulsor["parameters"]["mirror"] = True
-        propulsor["parameters"]["symmetry"] = "bilateral"
+        propulsor["mirror"] = "XZ"
 
         def _top_cone_dy(mirror_mode: str) -> tuple[float, float]:
             propulsor["parameters"]["mirror_rotation"] = mirror_mode

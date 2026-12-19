@@ -80,13 +80,11 @@ class PodTests(unittest.TestCase):
         self.assertAlmostEqual(pod_half_height_z(geom), 28.0, delta=0.5)
 
         with self.assertRaises(ValueError):
-            new_pod_geometry(symmetry="invalid")
-        with self.assertRaises(ValueError):
             new_pod_geometry(loft_method="cubic")
         with self.assertRaises(ValueError):
             new_pod_geometry(sections=[create_default_section(0.0, "circle")])
         with self.assertRaises(ValueError):
-            pod_segment({"mirror": "yes", "segments": []})
+            pod_segment({"segments": []})
 
     def test_free_mixed_profile_sections_and_half_height(self) -> None:
         s0 = create_default_section(0.0, "circle")
@@ -96,7 +94,7 @@ class PodTests(unittest.TestCase):
         s2 = create_default_section(240.0, "ellipse")
         s2["profile"] = {"type": "ellipse", "width": 30.0, "height": 40.0}
 
-        pod = self._pod_component(loft_method="ruled", sections=[s0, s1, s2], mirror=False)
+        pod = self._pod_component(loft_method="ruled", sections=[s0, s1, s2])
         lofts = build_pod_geometry(pod)
         self.assertEqual(len(lofts), 1)
         self.assertEqual(len(lofts[0].sections), 3)
@@ -113,7 +111,8 @@ class PodTests(unittest.TestCase):
                 "position": {"x": 200.0, "y": 300.0, "z": -10.0},
                 "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
             },
-            "parameters": {"geometry": new_boom_geometry(length=500.0, mirror=True)},
+            "mirror": "XZ",
+            "parameters": {"geometry": new_boom_geometry(length=500.0)},
         }
         boom_env = compute_geometry_envelope(boom)
         assert boom_env is not None
@@ -124,7 +123,6 @@ class PodTests(unittest.TestCase):
             y=0.0,
             attach_to="boom",
             anchor=new_boom_station_anchor(fraction=1.0),
-            mirror=True,
         )
         pod["transform"]["position"] = {"x": 500.0, "y": 0.0, "z": 0.0}
         pod_env = compute_geometry_envelope(pod)
@@ -158,10 +156,8 @@ class PodTests(unittest.TestCase):
         self.assertAlmostEqual(mb.cg_body_m[1], 0.0, delta=1e-4)
 
     def test_pod_model_exposes_section_extents(self) -> None:
-        comp = self._pod_component(symmetry="auto", mirror=True, loft_method="ruled")
+        comp = self._pod_component(loft_method="ruled")
         model = PodModel(comp)
-        self.assertEqual(model.symmetry, "auto")
-        self.assertTrue(model.mirror)
         self.assertEqual(model.loft_method, "ruled")
         self.assertEqual(len(model.sections), 4)
         self.assertAlmostEqual(model.length, 280.0, delta=0.5)
@@ -192,16 +188,17 @@ class PodTests(unittest.TestCase):
             assert pod is not None
             self.assertEqual(pod.get("attach_to"), "lifting-surface")
             self.assertEqual(pod.get("anchor", {}).get("type"), "wing_surface")
-            self.assertIs(pod["parameters"]["geometry"]["mirror"], True)
+            # It mirrors with the wing.
+            self.assertNotIn("mirror", pod)
+            self.assertEqual(api.mirror_plane(pod), "XZ")
 
             editor = PodEditor(api, pod)
             self.assertFalse(hasattr(editor, "segments_table"))
             self.assertEqual(editor.sections_table.rowCount(), 4)
-            # General holds the identity; symmetry and loft shape the Body.
+            # General holds the identity; the loft shapes the Body.
             self.assertEqual(editor.general_table.rowCount(), 2)
             self.assertEqual(
-                [editor._property_key(editor.body_table, r) for r in range(2)],
-                ["symmetry", "loft"],
+                [editor._property_key(editor.body_table, r) for r in range(1)], ["loft"]
             )
 
             props = editor.section_properties_table
@@ -397,7 +394,7 @@ class PodTests(unittest.TestCase):
             pod1 = project.get_component("pod")
             assert pod1 is not None
             self.assertNotIn("attach_to", pod1)
-            self.assertIs(pod1["parameters"]["geometry"]["mirror"], False)
+            self.assertIsNone(api.mirror_plane(pod1))
 
             plugin._creation_controller.add_boom()
             plugin._creation_controller.add_pod()
@@ -405,7 +402,8 @@ class PodTests(unittest.TestCase):
             assert pod2 is not None
             self.assertEqual(pod2.get("attach_to"), "boom")
             self.assertEqual(pod2.get("anchor", {}).get("type"), "boom_station")
-            self.assertIs(pod2["parameters"]["geometry"]["mirror"], True)
+            # It mirrors with the boom, a pair of its own.
+            self.assertEqual(api.mirror_plane(pod2), "XZ")
         finally:
             manager.deactivate(plugin.id)
 

@@ -8,7 +8,8 @@ from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
 from plugins.geometry.engine.control_surface_geometry import hinge_fraction_at, span_follows_ratio
-from setuav_studio.utilities.mass_balance import resolve_mirror_frame
+from setuav_studio.model.mirror import PLANES
+from setuav_studio.utilities.mass_balance import resolve_mirror_plane
 from setuav_studio.utilities.transform import (
     Point3D,
     Rotation3D,
@@ -92,11 +93,11 @@ class AeroSandboxGeometryMixin:
         right_pos = target_pos + target_rot @ local_pos
         right_rot = target_rot @ local_rot
         mirror = np.diag([1.0, -1.0, 1.0])
-        mirror_frame = resolve_mirror_frame(comp, comp_by_id)
-        if mirror_frame is not None:
-            frame_pos, frame_rot = metric_frame(*mirror_frame)
-            left_pos = frame_pos + frame_rot @ (mirror @ (frame_rot.T @ (right_pos - frame_pos)))
-            left_rot = frame_rot @ mirror @ frame_rot.T @ right_rot
+        plane = resolve_mirror_plane(comp, comp_by_id)
+        if plane is not None:
+            reflection = np.diag([-1.0 if axis == PLANES[plane] else 1.0 for axis in range(3)])
+            left_pos = reflection @ right_pos
+            left_rot = reflection @ right_rot
         else:
             left_pos = target_pos + target_rot @ (mirror @ local_pos)
             left_rot = target_rot @ mirror @ local_rot
@@ -861,7 +862,7 @@ class AeroSandboxGeometryMixin:
         geometry, profiles = self._lifting_surface_geometry(comp)
         if profiles is None:
             return [], []
-        mirror = bool(geometry.get("mirror", False))
+        mirror = resolve_mirror_plane(comp, comp_by_id) is not None
         frames = self._lifting_surface_frames(comp, comp_by_id)
         twist_location = float(geometry.get("twist_location", 0.25))
 
@@ -995,9 +996,8 @@ class AeroSandboxGeometryMixin:
             return aero_wings, (ref_wings or aero_wings)
 
         left_stations = [self._interpolate_station(station_raw, eta, "left") for eta in breakpoints]
-        # Wing.symmetric mirrors in the global XZ plane. Setuav mirrors in the frame
-        # of the component the surface is attached to, which is the same plane
-        # unless that component is rolled, yawed or off the center plane.
+        # Wing.symmetric mirrors in the global XZ plane: the plane of a surface
+        # mirrored across XZ, not of one mirrored across XY or YZ.
         global_reflection_matches = all(
             np.allclose(
                 left["xyz_le"],

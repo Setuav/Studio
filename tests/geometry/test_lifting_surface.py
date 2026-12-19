@@ -109,7 +109,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                         "id": "wing-left",
                         "type": "org.setuav.core:lifting-surface",
                         "transform": {"position": {"x": 10}},
-                        "parameters": {"geometry": {"mirror": True}},
+                        "mirror": "XZ",
+                        "parameters": {"geometry": {}},
                     },
                 ]
             },
@@ -558,16 +559,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         editor.select_whole_surface()
         self.assertIsNone(api.current_section_selection)
 
-        # General holds Name, Type, and Symmetry.
-        self.assertEqual(editor.general_table.rowCount(), 3)
-        mirror_combo = cell_widget(editor.general_table, 2, 1, QComboBox)
-        self.assertIsNotNone(mirror_combo)
-        self.assertEqual(mirror_combo.currentData(), "True")
-        self.assertEqual(mirror_combo.currentText(), "Bilateral")
-        self._choose(editor, editor.general_table, "mirror", "False")
-        self.assertIs(wing_comp["parameters"]["geometry"]["mirror"], False)
-        self._choose(editor, editor.general_table, "mirror", "True")
-        self.assertIs(wing_comp["parameters"]["geometry"]["mirror"], True)
+        # General holds Name and Type; Symmetry is the Transform tab's.
+        self.assertEqual(editor.general_table.rowCount(), 2)
 
         # A section's tip chord is the next station's chord.
         editor.sections_table.selectRow(1)
@@ -780,9 +773,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "id": "wing",
             "attach_to": "fuse",
             "transform": {"position": {"x": 200.0, "y": 60.0, "z": 0.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {"position": {"x": 0, "y": 0, "z": 0}, "chord": 150.0, "airfoil": "0012"},
                         {
@@ -905,9 +898,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "type": "org.setuav.core:lifting-surface",
             "attach_to": "fuselage",
             "transform": {"position": {"x": 0.0, "y": 130.0, "z": 0.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1012,9 +1005,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                 "position": {"x": 500.0, "y": 40.0, "z": 50.0},
                 "rotation": {"roll": 45.0, "pitch": 0.0, "yaw": 0.0},
             },
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {"position": {"x": 0, "y": 0, "z": 0}, "chord": 140.0, "airfoil": "0012"},
                         {"position": {"x": 20, "y": 200, "z": 0}, "chord": 90.0, "airfoil": "0012"},
@@ -1086,9 +1079,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "name": "Main Wing",
             "type": "org.setuav.core:lifting-surface",
             "transform": {"position": {"x": 0.0, "y": 150.0, "z": 0.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1280,9 +1273,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "type": "org.setuav.core:lifting-surface",
             "attach_to": "fuselage",
             "transform": {"position": {"x": 210.0, "y": 80.0, "z": 30.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -2297,9 +2290,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                     "position": {"x": 260.0, "y": 0.0, "z": z},
                     "rotation": {"roll": roll, "pitch": 0.0, "yaw": 0.0},
                 },
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "root_fillet": {
                             "upper_radius": upper_r,
                             "lower_radius": lower_r,
@@ -2486,7 +2479,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "id": "main-wing",
             "name": "Main Wing",
             "type": "org.setuav.core:lifting-surface",
-            "parameters": {"geometry": wing_geometry(True, 500.0, 200.0, 120.0, "2412")},
+            "mirror": "XZ",
+            "parameters": {"geometry": wing_geometry(500.0, 200.0, 120.0, "2412")},
         }
         doc = ProjectDocument(Path("cs-ids.json"), "json", {"components": [wing]})
         api._host.set_project(doc)
@@ -2559,9 +2553,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "type": "org.setuav.core:lifting-surface",
             "attach_to": "fuse-1",
             "transform": {"position": {"x": 200.0, "y": 70.0, "z": 10.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},

@@ -29,7 +29,6 @@ from plugins.electrical_propulsion.models.propulsor import (
     PropulsorModel,
     has_motor,
     has_propeller,
-    is_propulsor_mirrored,
     motor_type,
     show_arrows,
 )
@@ -222,7 +221,6 @@ class PropulsorEditor(_PropulsorPage):
                 ("thrust_direction", "Thrust Direction"),
                 ("propulsion_mode", "Configuration"),
                 ("rotation_direction", "Rotation"),
-                ("symmetry", "Symmetry"),
                 ("mirror_rotation", "Mirror Spin"),
                 ("show_arrows", "Show Arrows"),
                 ("mass", "Mass [Motor + Propeller]"),
@@ -265,7 +263,7 @@ class PropulsorEditor(_PropulsorPage):
             )
             mirror_widget = self._property_cell_widget("mirror_rotation")
             if mirror_widget is not None:
-                mirror_widget.setEnabled(is_propulsor_mirrored(params))
+                mirror_widget.setEnabled(self._api.mirror_plane(component) is not None)
             self.show_arrows_checkbox.setChecked(show_arrows(params))
             self._set_property_spinbox(
                 self.assembly_table,

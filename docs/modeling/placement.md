@@ -70,11 +70,29 @@ Position and Rotation in the new frame.
   project, if there is one.
 - A control surface is always attached to a lifting surface. Choose the surface
   under **Lifting Surface** in the control surface's **General** section.
-- A mirrored lifting surface is mirrored across the XZ plane of the component
-  it is attached to.
 - When a lifting surface is attached to a fuselage, boom, or pod and its root
   does not reach the surface or centerline, right-click the lifting surface and
   choose **Add → Root Extension** to bridge or blend the inboard gap.
+
+### Mirroring
+
+A lifting surface, boom, pod, or propulsor can stand for a mirrored pair. Set
+**Symmetry** in its **Transform** tab:
+
+| Symmetry | Mirrored copy |
+|---|---|
+| Single | None. |
+| Mirror XZ (left and right) | Reflected across the vehicle's XZ plane: Y becomes −Y. |
+| Mirror XY (top and bottom) | Reflected across the vehicle's XY plane: Z becomes −Z. |
+| Mirror YZ (front and back) | Reflected across the vehicle's YZ plane: X becomes −X. |
+
+The plane always passes through the vehicle origin, whatever the component is
+attached to. Everything attached to a mirrored component is mirrored across
+the same plane: a boom on a mirrored wing, a pod or propulsor on that boom, and
+the control surfaces of the wing. Their **Symmetry** shows that plane and is
+read-only; its tooltip names the component that sets it. A chain of attached
+components mirrors across one plane, so Studio refuses a plane that differs
+from one set further down the chain.
 
 ### Vehicle tree
 

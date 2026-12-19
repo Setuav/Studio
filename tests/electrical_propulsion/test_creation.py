@@ -67,8 +67,7 @@ class PropulsionCreationTests(unittest.TestCase):
         self.assertEqual(set(params), {f.key for f in PropulsorModel.get_scalar_fields()})
         self.assertEqual(propulsor["type"], PROPULSOR_TYPE)
         self.assertEqual(propulsor["name"], "Propulsor")
-        self.assertEqual(params["symmetry"], "auto")
-        self.assertIs(params["mirror"], False)
+        self.assertNotIn("mirror", propulsor)
         self.assertEqual(params["motor_type"], "none")
         self.assertIs(params["motor_x_mount"], False)
         self.assertEqual(params["thrust_direction"], "-x")
@@ -77,8 +76,6 @@ class PropulsionCreationTests(unittest.TestCase):
         self.assertEqual(params["mirror_rotation"], "counter")
         self.assertIs(params["show_arrows"], True)
         chosen = {
-            "symmetry",
-            "mirror",
             "motor_type",
             "motor_x_mount",
             "thrust_direction",

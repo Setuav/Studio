@@ -89,12 +89,9 @@ ASSEMBLY = (
     THRUST_DIRECTION,
     PROPULSION_MODE,
     _MODEL["rotation_direction"],
-    _MODEL["symmetry"],
     _MODEL["mirror_rotation"],
     _MODEL["show_arrows"],
 )
-# The deriver keeps the mirror in step with the symmetry.
-MIRROR = replace(_MODEL["mirror"], readonly=True)
 COLORS = {key: replace(_MODEL[key], optional=True, allow_formula=False) for key in COLOR_KEYS}
 _READ_ONLY = {
     key: replace(_MODEL[key], readonly=True)
@@ -132,7 +129,6 @@ def propulsor_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]
     """Every field of a propulsor as it is now."""
     return (
         *ASSEMBLY,
-        MIRROR,
         *motor_fields(component),
         *motor_geometry_fields(component),
         *propeller_fields(component),
