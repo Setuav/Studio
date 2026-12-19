@@ -379,6 +379,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- The outline of a root fillet rounds the wing's leading edge smoothly: its
+  wing contact line no longer snaps onto the edge and zigzags beside it, and
+  both contact lines take as many samples there as the wing's sections.
 - The root extension of a surface not mirrored across XZ, such as a single
   vertical fin, closes inside the fuselage, boom or pod it is attached to,
   reaching in until its whole closing section is inside; before it built

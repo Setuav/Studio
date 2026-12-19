@@ -2744,6 +2744,26 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                 min_wing_x + 0.5,
                 msg=f"Leading-edge fillet collapsed rearward in mode={mode}",
             )
+            # The wing contact line rounds the leading edge as smoothly as the
+            # airfoil's own samples do: no point snaps onto the edge out of turn.
+            loop = curves["wing_loop"]
+            turns = [
+                _turning_degrees(loop[i - 1], loop[i], loop[(i + 1) % len(loop)])
+                for i in range(2, len(loop) - 1)
+            ]
+            self.assertLess(max(turns), 45.0, msg=f"Kinked wing contact line in mode={mode}")
+
+
+def _turning_degrees(
+    before: tuple[float, float, float],
+    at: tuple[float, float, float],
+    after: tuple[float, float, float],
+) -> float:
+    """How far a polyline turns at ``at``, in degrees."""
+    a = [p - q for p, q in zip(at, before, strict=True)]
+    b = [p - q for p, q in zip(after, at, strict=True)]
+    cos = sum(x * y for x, y in zip(a, b, strict=True)) / (math.hypot(*a) * math.hypot(*b))
+    return math.degrees(math.acos(max(-1.0, min(1.0, cos))))
 
 
 if __name__ == "__main__":

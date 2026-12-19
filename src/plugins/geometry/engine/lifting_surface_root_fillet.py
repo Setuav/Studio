@@ -1024,20 +1024,23 @@ def _tangent_plane_corner(
     return q
 
 
-def _project_le_rail(
+def _walk_wing_rail(
     wing_pts: NDArray[np.float64],
     s_coords: NDArray[np.float64],
     *,
     s0: float,
     s_limit: float,
     u: int,
-    target: Point3D,
+    leg: float,
     p0: Point3D,
     nw_hint: Point3D,
-) -> tuple[Point3D, Point3D, bool]:
-    """Walk exact 3D arc length along the leading-edge rail and return ``(pt, normal, False)``."""
+) -> tuple[Point3D, Point3D]:
+    """The point of the wing skin ``leg`` away from ``p0`` along its own chordwise
+    rail ``u``, outboard of ``s0``, and the skin's normal there.
+
+    Every perimeter sample walks its own rail, so the contact line follows the
+    airfoil's samples round the leading edge instead of snapping onto it."""
     m = int(wing_pts.shape[1])
-    leg = math.dist(target, p0)
     lo, hi = s0, s_limit
     if math.dist(_eval_wing_point(wing_pts, s_coords, hi, u), p0) <= leg:
         s_hit = hi
@@ -1068,114 +1071,12 @@ def _project_le_rail(
         nw = (-nw[0], -nw[1], -nw[2])
     if _dot(nw, nw) <= 1e-6:
         nw = nw_hint
-    return pt, nw, False
-
-
-def _project_wing_same_side(
-    wing_pts: NDArray[np.float64],
-    s_coords: NDArray[np.float64],
-    *,
-    s0: float,
-    s_limit: float,
-    u: int,
-    u_le: int,
-    is_upper: bool,
-    target: Point3D,
-    p0: Point3D,
-    nw_hint: Point3D,
-) -> tuple[Point3D, Point3D, bool]:
-    """Project ``target`` onto the outboard wing skin staying on the same airfoil side."""
-    if u == u_le:
-        return _project_le_rail(
-            wing_pts, s_coords, s0=s0, s_limit=s_limit, u=u, target=target, p0=p0, nw_hint=nw_hint
-        )
-
-    m = int(wing_pts.shape[1])
-    if is_upper:
-        u_min = max(0, u - 10)
-        u_max = min(u_le - 1, u + 10)
-        if u_max <= u_min:
-            u_min = max(0, u_le - 2)
-            u_max = max(u_min + 1, u_le - 1)
-    else:
-        u_min = max(u_le + 1, u - 10)
-        u_max = min(m - 1, u + 10)
-        if u_max <= u_min:
-            u_min = min(u_le + 1, m - 2)
-            u_max = min(m - 1, u_min + 1)
-    u_indices = list(range(u_min, u_max + 1))
-
-    s_lo_idx = max(0, int(np.searchsorted(s_coords, s0, side="right")) - 1)
-    s_end = min(s_limit, s0 + max(math.dist(target, p0) * 2.5, 25.0))
-    if s_end <= s0 + 1e-4:
-        return p0, nw_hint, False
-    s_hi_idx = min(len(s_coords) - 1, int(np.searchsorted(s_coords, s_end, side="left")) + 1)
-    mid_slices = [
-        si for si in range(s_lo_idx + 1, s_hi_idx + 1) if s0 < float(s_coords[si]) <= s_end
-    ]
-    rows: list[NDArray[np.float64]] = [_eval_wing_section(wing_pts, s_coords, s0)[u_indices][None]]
-    if mid_slices:
-        rows.append(wing_pts[mid_slices][:, u_indices, :])
-    if not mid_slices or float(s_coords[mid_slices[-1]]) < s_end - 1e-3:
-        rows.append(_eval_wing_section(wing_pts, s_coords, s_end)[u_indices][None])
-    grid = np.concatenate(rows, axis=0)
-
-    tgt = np.array(target, dtype=np.float64)
-    p00 = grid[:-1, :-1].reshape(-1, 3)
-    p10 = grid[1:, :-1].reshape(-1, 3)
-    p01 = grid[:-1, 1:].reshape(-1, 3)
-    p11 = grid[1:, 1:].reshape(-1, 3)
-    n_u_seg = len(u_indices) - 1
-
-    best_d2 = float("inf")
-    best_pt = np.array(p0, dtype=np.float64)
-    best_n = np.array(nw_hint, dtype=np.float64)
-    best_u_seg = 0
-    for a, b, c in ((p00, p10, p11), (p00, p11, p01)):
-        ab = b - a
-        ac = c - a
-        ap = tgt - a
-        d00 = np.einsum("ij,ij->i", ab, ab)
-        d01 = np.einsum("ij,ij->i", ab, ac)
-        d11 = np.einsum("ij,ij->i", ac, ac)
-        r0 = np.einsum("ij,ij->i", ap, ab)
-        r1 = np.einsum("ij,ij->i", ap, ac)
-        det = d00 * d11 - d01 * d01
-        valid = det > 1e-12
-        safe = np.where(valid, det, 1.0)
-        bu = np.maximum(np.where(valid, (d11 * r0 - d01 * r1) / safe, 0.0), 0.0)
-        bv = np.maximum(np.where(valid, (d00 * r1 - d01 * r0) / safe, 0.0), 0.0)
-        s_uv = bu + bv
-        over = s_uv > 1.0
-        scale = np.where(over, s_uv, 1.0)
-        bu = np.where(over, bu / scale, bu)
-        bv = np.where(over, bv / scale, bv)
-        pts = a + bu[:, None] * ab + bv[:, None] * ac
-        d2 = np.sum((pts - tgt) ** 2, axis=1)
-        idx = int(np.argmin(d2))
-        if float(d2[idx]) < best_d2:
-            best_d2 = float(d2[idx])
-            best_pt = pts[idx]
-            best_u_seg = idx % n_u_seg
-            n_tri = np.cross(ab[idx], ac[idx])
-            n_len = float(np.linalg.norm(n_tri))
-            if n_len > 1e-12:
-                best_n = n_tri / n_len
-
-    nw_out = (float(best_n[0]), float(best_n[1]), float(best_n[2]))
-    if _dot(nw_out, nw_hint) < 0.0:
-        nw_out = (-nw_out[0], -nw_out[1], -nw_out[2])
-    hit_le = (is_upper and u_indices[-1] == u_le - 1 and best_u_seg == n_u_seg - 1) or (
-        not is_upper and u_indices[0] == u_le + 1 and best_u_seg == 0
-    )
-    return (float(best_pt[0]), float(best_pt[1]), float(best_pt[2])), nw_out, hit_le
+    return pt, nw
 
 
 def _solve_single_fillet_station(
     *,
     u: int,
-    u_le: int,
-    is_upper: bool,
     r_target: float,
     s0: float,
     s_limit: float,
@@ -1206,25 +1107,14 @@ def _solve_single_fillet_station(
     if leg_d <= 1e-4:
         return _SolvedFilletStation(qf, nf, qf, qf, nw, p0, 0.7071, False)
 
-    p_w, n_w, hit_le = _project_wing_same_side(
-        wing_pts,
-        s_coords,
-        s0=s0,
-        s_limit=s_limit,
-        u=u,
-        u_le=u_le,
-        is_upper=is_upper,
-        target=_add_scaled(p0, tw_perp, leg_d),
-        p0=p0,
-        nw_hint=nw,
+    p_w, n_w = _walk_wing_rail(
+        wing_pts, s_coords, s0=s0, s_limit=s_limit, u=u, leg=leg_d, p0=p0, nw_hint=nw
     )
-    d_pw = math.dist(p0, p_w)
-    if d_pw <= 1e-4:
+    if math.dist(p0, p_w) <= 1e-4:
         return _SolvedFilletStation(qf, nf, qf, qf, nw, p0, 0.7071, False)
 
-    leg_f = min(leg_d, d_pw) if hit_le else leg_d
     p_mid, nf_mid = fuselage.project_and_normal(
-        _add_scaled(qf, tf, leg_f * 0.5), y_side_sign=y_side_sign
+        _add_scaled(qf, tf, leg_d * 0.5), y_side_sign=y_side_sign
     )
     dot_mid = _dot(tf, nf_mid)
     tf_mid = _normalize(
@@ -1237,7 +1127,7 @@ def _solve_single_fillet_station(
     if _dot(tf_mid, tf_mid) <= 1e-6:
         tf_mid = tf
     p_f, n_f = fuselage.project_and_normal(
-        _add_scaled(p_mid, tf_mid, leg_f * 0.5), y_side_sign=y_side_sign
+        _add_scaled(p_mid, tf_mid, leg_d * 0.5), y_side_sign=y_side_sign
     )
     q_ctrl = _tangent_plane_corner(p_f, n_f, p_w, n_w, qf)
     weight = max(0.35, min(0.96, math.sin(half_theta)))
@@ -1268,7 +1158,6 @@ def _solve_root_fillet_stations(
         return None
 
     m = int(wing_pts.shape[1])
-    u_le = min(range(m), key=lambda idx: chord_fracs[idx])
     s_hits: list[float | None] = [
         _find_intersection_span(wing_pts, s_coords, u, fuselage) for u in range(m)
     ]
@@ -1290,8 +1179,6 @@ def _solve_root_fillet_stations(
     stations = [
         _solve_single_fillet_station(
             u=u,
-            u_le=u_le,
-            is_upper=is_upper[u],
             r_target=(
                 _radius_for_station(chord_fracs[u], is_upper[u], radius, radius)
                 if s_hits[u] is not None
@@ -1333,17 +1220,20 @@ def compute_root_fillet_overlay_curves(
     fuselage: FuselageSurface,
     radius: float,
     max_span_y: float | None = None,
-    rib_stride: int = 4,
+    rib_stride: int = 8,
     arc_segments: int = 6,
     offset_mm: float = 0.15,
 ) -> dict[str, Any] | None:
-    """Return 3D contact boundary loops and arc ribs for lightweight viewport overlay rendering."""
+    """Return 3D contact boundary loops and arc ribs for lightweight viewport overlay rendering.
+
+    The loops take 64 samples a side, so they round the leading edge as finely as
+    the wing's own sections do."""
     solved = _solve_root_fillet_stations(
         inboard_lofts=inboard_lofts,
         fuselage=fuselage,
         radius=radius,
         max_span_y=max_span_y,
-        half_samples=32,
+        half_samples=64,
     )
     if solved is None:
         return None
