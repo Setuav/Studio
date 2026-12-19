@@ -100,6 +100,32 @@ class AirframeFormulaScopeTests(unittest.TestCase):
         self.assertEqual(self.api.expression_diagnostics, [])
         self.assertAlmostEqual(position["x"], self.scope["main_wing"].span / 10, places=6)
 
+    def test_a_wing_whose_geometry_cannot_be_read_leaves_the_other_formulas(self) -> None:
+        wing = self.project.get_component("main-wing")
+        point_mass = self.project.get_component("avionics-point-mass")
+        assert wing is not None and point_mass is not None
+        position = point_mass.setdefault("transform", {}).setdefault("position", {})
+        position.setdefault("_expressions", {})["x"] = "=fuselage.length / 10"
+        wing["parameters"]["geometry"] = "naca2412"
+
+        self.api.notify_project_content_changed()
+
+        reason = "Symmetry cannot be read: geometry holds 'naca2412'"
+        self.assertAlmostEqual(position["x"], self.scope["fuselage"].length / 10, places=6)
+        self.assertIn(
+            {
+                "component_id": "main-wing",
+                "path": "",
+                "expression": "",
+                "message": f"Its values cannot be read: {reason}",
+            },
+            self.api.expression_diagnostics,
+        )
+        self.assertEqual(self.api.unreadable(wing), reason)
+        self.assertNotIn("main_wing", self.project.get_scope(api=self.api))
+        derive = [p for p in self.api.plugin_problems() if p.id == "derive.main-wing"]
+        self.assertEqual([p.message for p in derive], [f"Its values cannot be read: {reason}"])
+
 
 class EditorFormulaTests(unittest.TestCase):
     """Numeric cells that accept a formula store it, and the recompute follows it."""
@@ -169,6 +195,17 @@ class EditorFormulaTests(unittest.TestCase):
         self.assertIn("main_wing.span", names)
         self.assertIn("main_wing.planform_area", names)
         self.assertIn("k", names)
+
+    def test_a_component_whose_values_cannot_be_read_gets_no_editor_but_why(self) -> None:
+        from PySide6.QtWidgets import QLabel
+
+        fuselage = self._component("fuselage")
+        fuselage["parameters"]["geometry"] = "text"
+
+        editor = self.api.ui.create_component_editor(fuselage)
+        assert isinstance(editor, QLabel)
+        self.addCleanup(editor.deleteLater)
+        self.assertIn("Segments cannot be read: geometry holds 'text'", editor.text())
 
     def test_envelope_rejects_a_formula(self) -> None:
         from setuav_studio.ui.editor.envelope import EnvelopeEditor

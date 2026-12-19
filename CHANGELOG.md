@@ -77,6 +77,8 @@ These affect plugins; projects open as before.
 - `ComponentTypeContribution.refusal(component, before, components)` says why
   a component's type refuses it as an edit left it; the edits and the formulas
   evaluated again use it.
+- `StudioAPI.unreadable(item)` says why the values of a component or record
+  cannot be read, such as text kept where its fields expect a mapping.
 - A propulsor's assembly (thrust direction, configuration, rotation, symmetry,
   mirror spin, arrows), motor and propeller values, motor geometry and colors
   are fields. Setting the thrust direction or configuration turns the
@@ -356,6 +358,10 @@ These affect plugins; projects open as before.
   id in place of a screw, no longer stops every formula and edit of the
   project; it is left as it is until it is set right, and its values are
   reported as unreadable rather than shown as their defaults.
+- A component whose values cannot be read, such as a fuselage, wing or pod
+  whose geometry holds text, no longer stops every formula or its editor from
+  opening: its editor says why, and it gives formulas no values and is not
+  derived, each reported, until it is set right.
 - `get_field`, `set_field` and `field_formula` read and change what the project
   keeps for an analysis, also after an undo; a `SolverConfig` held from before
   no longer gives old values.

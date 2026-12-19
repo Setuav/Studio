@@ -147,13 +147,14 @@ def create_model_for_component(
 
 
 def build_component_models(components: Any, api: Any | None = None) -> list[Component]:
-    """Instantiate a domain model for each component and link each to the one it attaches to."""
+    """Instantiate a domain model for each component and link each to the one it
+    attaches to; none for one whose values ``api`` cannot read."""
     if not isinstance(components, list):
         return []
     models = [
         create_model_for_component(deepcopy(comp), api)
         for comp in components
-        if isinstance(comp, dict)
+        if isinstance(comp, dict) and (api is None or api.unreadable(comp) is None)
     ]
     model_by_id = {model.id: model for model in models if model.id}
     for model in models:

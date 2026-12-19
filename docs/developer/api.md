@@ -31,10 +31,13 @@ is attached: an edit that would leave the component so is refused
 follow from the component's choices, a shape or a mode, read with
 `field.chosen(parameters)` (its default when unset, None for an option it does
 not have or one it cannot read), and never check its parameters: a component
-its type cannot read, say from an older file, keeps the fields that set it
-right, `field.read` and `get_field` raise `ValueError` for a value that cannot
-be read, an editor shows it as such, and its check lets it be set right a
-field at a time. The edits change the project's own component or record, the
+its type refuses, say from an older file, keeps the fields that set it right,
+and its check lets it be set right a field at a time. `field.read` and
+`get_field` raise `ValueError` for a value behind one that is no mapping or
+list, such as text kept where the fields expect a mapping; `unreadable(item)`
+says why for a component or record so kept, which its fields cannot set right:
+it gets a message in place of its editor, gives formulas no values and is not
+derived, each reported. The edits change the project's own component or record, the
 one the item given, it or a copy of it, names by its id.
 A field whose value is measured from other
 data, such as a wing's span from its sections, gives `measure(item,

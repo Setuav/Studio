@@ -1831,6 +1831,17 @@ class StudioAPI:
             *self.envelope_fields(item),
         )
 
+    def unreadable(self, item: Mapping[str, Any]) -> str | None:
+        """Why the values of a component or record cannot be read, such as text kept
+        where its fields expect a mapping; None when they can be. Its fields cannot
+        set such an item right, so it gets no editor and gives no formula values."""
+        for field in self.fields(item):
+            try:
+                field.read(self._field_base(item, field))
+            except ValueError as error:
+                return str(error)
+        return None
+
     def envelope_fields(self, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
         """The envelope ``component`` is given by hand: its shape, a cylinder's axis,
         its size and offset in mm, numbers only, as its volume and inertia follow
@@ -2565,6 +2576,9 @@ class StudioAPI:
         ):
             return []
         components = [c for c in target_project.data["components"] if isinstance(c, dict)]
+        # One whose values cannot be read is not derived, nor found by what attaches to it.
+        unreadable = [(c, reason) for c in components if (reason := self.unreadable(c))]
+        components = [c for c in components if all(c is not u for u, _ in unreadable)]
         by_id = {str(c["id"]): c for c in components}
         ordered: list[dict[str, Any]] = []
         placed: set[str] = set()
@@ -2582,17 +2596,36 @@ class StudioAPI:
         for component in components:
             place(component)
         with self._not_registering():
-            return self._run_derivers(target_project, ordered, by_id, report_errors)
+            return self._run_derivers(target_project, ordered, by_id, unreadable, report_errors)
 
     def _run_derivers(
         self,
         target_project: ProjectDocument,
         ordered: list[dict[str, Any]],
         by_id: dict[str, dict[str, Any]],
+        unreadable: list[tuple[dict[str, Any], str]],
         report_errors: bool,
     ) -> list[str]:
         failures: list[str] = []
         problems: list[Problem] = []
+
+        def fail(component: dict[str, Any], message: str) -> None:
+            cid = str(component.get("id") or "")
+            title = str(component.get("name") or cid)
+            failures.append(f"{title}: {message}")
+            problems.append(
+                Problem(
+                    id=f"derive.{cid}",
+                    title=title,
+                    message=message,
+                    severity="error",
+                    source="Derive",
+                    target=cid or None,
+                )
+            )
+
+        for component, reason in unreadable:
+            fail(component, f"Its values cannot be read: {reason}")
         for component in ordered:
             try:
                 self._apply_registered_anchor(component, by_id)
@@ -2600,19 +2633,7 @@ class StudioAPI:
                 if deriver is not None:
                     deriver(component, by_id)
             except ValueError as exc:
-                cid = str(component.get("id") or "")
-                title = str(component.get("name") or cid)
-                failures.append(f"{title}: {exc}")
-                problems.append(
-                    Problem(
-                        id=f"derive.{cid}",
-                        title=title,
-                        message=str(exc),
-                        severity="error",
-                        source="Derive",
-                        target=cid or None,
-                    )
-                )
+                fail(component, str(exc))
         for deriver_id, project_deriver in list(self._project_derivers.items()):
             try:
                 project_deriver(target_project)

@@ -281,7 +281,7 @@ class ParameterField:
         node: Any = parameters
         for index, step in enumerate(self.location):
             if not isinstance(node, (Mapping, list)):
-                held = ".".join(self.location[:index])
+                held = ".".join(self.location[:index]) or "parameters"
                 raise ValueError(f"{self.label} cannot be read: {held} holds {node!r}")
             node = _step(node, step)
             if node is _MISSING:

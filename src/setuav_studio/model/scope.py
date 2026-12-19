@@ -106,7 +106,7 @@ def _populate_extension_scope(scope: dict[str, Any], extensions: Any) -> None:
 
 
 def _report_unreadable(
-    diagnostics: list[dict[str, str]] | None, item_id: str, error: ValueError
+    diagnostics: list[dict[str, str]] | None, item_id: str, error: ValueError | str
 ) -> None:
     if diagnostics is not None:
         diagnostics.append(
@@ -117,6 +117,17 @@ def _report_unreadable(
                 "message": f"Its values cannot be read: {error}",
             }
         )
+
+
+def _report_unreadable_components(
+    diagnostics: list[dict[str, str]] | None, components: Any, api: Any | None
+) -> None:
+    """Report each component whose values ``api`` cannot read, which gives no model."""
+    if api is None or diagnostics is None or not isinstance(components, list):
+        return
+    for component in components:
+        if isinstance(component, dict) and (error := api.unreadable(component)):
+            _report_unreadable(diagnostics, str(component.get("id") or ""), error)
 
 
 def build_project_base_scope(
@@ -142,6 +153,7 @@ def build_project_base_scope(
     components = p_dict.get("components", [])
     symbol_map = build_component_symbol_map(p_dict)
     models_list = build_component_models(components, api)
+    _report_unreadable_components(diagnostics, components, api)
     for model in models_list:
         raw_cid = model.id
         if not raw_cid:

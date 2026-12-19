@@ -257,7 +257,18 @@ class StudioUI:
 
     def create_component_editor(self, component: dict[str, Any]) -> QWidget | None:
         """The editor of ``component``: its type's, else its kind's, else one of its
-        model's parameter fields; None when it has none of these."""
+        model's parameter fields; None when it has none of these. One whose values
+        cannot be read gets a message saying why instead, its fields unable to set
+        it right."""
+        if (reason := self._api.unreadable(component)) is not None:
+            from PySide6.QtCore import Qt
+            from PySide6.QtWidgets import QLabel
+
+            name = component.get("name") or component.get("id") or "This item"
+            label = QLabel(f"{name}\n\nIts values cannot be read:\n{reason}")
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            label.setWordWrap(True)
+            return label
         component_type = component.get("type")
         factory = (
             self._component_editors.get(component_type) if isinstance(component_type, str) else None
