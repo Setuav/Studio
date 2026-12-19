@@ -655,6 +655,19 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(polygon["vertices"][0]["z"], 18.75)
         self.assertAlmostEqual(polygon["vertices"][0]["radius"], 3.0)
 
+    def test_end_fillets_scale_as_much_as_the_fuselage_scaled_along_each_axis(self) -> None:
+        from plugins.geometry.creators import new_fuselage
+        from plugins.geometry.engine.fuselage_geometry import scale_fuselage_geometry
+
+        component = new_fuselage(ProjectDocument(Path("f.json"), "json", {}), None)
+        sections = component["parameters"]["geometry"]["segments"][-1]["sections"]
+        sections[-1]["fillet_radius"] = 5.0
+
+        for axis in ("scale_x", "scale_y", "scale_z"):
+            scale_fuselage_geometry(component, scale_radius=1.0, **{axis: 2.0})
+
+        self.assertAlmostEqual(sections[-1]["fillet_radius"], 10.0)
+
     def test_scale_fuselage_dialog_syncs_scale_and_target_dimensions(self) -> None:
         from plugins.geometry.ui.editors.fuselage.scale_dialog import ScaleFuselageDialog
 

@@ -315,6 +315,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- Scaling a fuselage's length, width and height in turn scales its end fillets
+  as much as the fuselage; before they kept their radius.
 - A boom saved with an aft `length` and a `forward_length` opens with its
   whole `length` and its `forward_extension`, formulas included, so its fields
   show the boom the model builds.

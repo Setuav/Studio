@@ -63,7 +63,8 @@ SEGMENTS = TableParameterField(
 def _size_field(key: str, label: str, axis: int) -> ParameterField:
     """The fuselage's size along ``axis``, its loft's; set, the fuselage scales to it
     along that axis, its radii with the cross-section: by the square root of a
-    width or height factor, so that scaling both scales them as much."""
+    width or height factor, so that scaling both scales them as much; its end
+    fillets by the cube root of any factor."""
 
     def measure(component: Mapping[str, Any], _components: Any) -> float:
         return fuselage_size(dict(component))[axis]

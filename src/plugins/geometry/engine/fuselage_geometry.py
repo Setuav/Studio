@@ -821,8 +821,11 @@ def scale_fuselage_geometry(
     """Scale all segments, sections, positions, profiles, and radii of a fuselage in place.
 
     Circles scaled non-uniformly (``scale_y != scale_z``) are converted to ellipses so
-    the requested width and height scaling is preserved exactly. Existing expressions
-    on scaled fields are wrapped with the scale factor.
+    the requested width and height scaling is preserved exactly. An end fillet, which
+    rounds the end along the length and across the section, scales by the cube root
+    of the three factors, so that scaling along each axis in turn scales it as much
+    as scaling them together. Existing expressions on scaled fields are wrapped with
+    the scale factor.
     """
     eff_radius = min(scale_y, scale_z) if scale_radius is None else scale_radius
     for label, factor in (("scale_x", scale_x), ("scale_y", scale_y), ("scale_z", scale_z)):
@@ -850,6 +853,7 @@ def scale_fuselage_geometry(
     if not all_sections:
         return False
 
+    fillet_scale = (scale_x * scale_y * scale_z) ** (1.0 / 3.0)
     if anchor_x is None:
         xs = [
             float(pos.get("x") or 0.0)
@@ -870,6 +874,6 @@ def scale_fuselage_geometry(
             _scale_profile(profile, scale_y, scale_z, eff_radius)
 
         if "fillet_radius" in section:
-            _scale_numeric_field(section, "fillet_radius", min(scale_x, eff_radius))
+            _scale_numeric_field(section, "fillet_radius", fillet_scale)
 
     return True
