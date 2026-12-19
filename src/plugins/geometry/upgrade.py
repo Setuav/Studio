@@ -17,6 +17,14 @@ _BOOM_TYPE = "org.setuav.core:boom"
 _PROFILED_TYPES = ("org.setuav.core:fuselage", "org.setuav.core:pod")
 
 
+def _number(value: Any, default: float) -> float:
+    """``value`` as a number; ``default`` for one not kept, such as null, which a
+    formula kept with it gives again."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return default
+
+
 def upgrade_boom_lengths(data: dict[str, Any]) -> bool:
     """Turn a boom's aft ``length`` and its ``forward_length`` into its whole
     ``length`` and its ``forward_extension``, with their formulas. Returns whether
@@ -29,13 +37,14 @@ def upgrade_boom_lengths(data: dict[str, Any]) -> bool:
         geometry = parameters.get("geometry") if isinstance(parameters, dict) else None
         if not isinstance(geometry, dict) or "forward_length" not in geometry:
             continue
-        forward = float(geometry.pop("forward_length"))
+        kept_forward = geometry.pop("forward_length")
         formulas = geometry.get("_expressions")
         formulas = formulas if isinstance(formulas, dict) else {}
         forward_formula = formulas.pop("forward_length", None)
         # A forward extension kept beside it was the one in use.
         if "forward_extension" not in geometry:
-            aft = float(geometry.get("length", BOOM_DEFAULTS.length))
+            forward = _number(kept_forward, BOOM_DEFAULTS.forward_extension)
+            aft = _number(geometry.get("length"), BOOM_DEFAULTS.length)
             geometry["forward_extension"] = forward
             geometry["length"] = aft + forward
             aft_formula = formulas.get("length")
@@ -90,8 +99,9 @@ def upgrade_root_fairings(data: dict[str, Any]) -> bool:
 def upgrade_tip_caps(data: dict[str, Any]) -> bool:
     """Turn winglets and wing tip treatments into tip caps.
 
-    A winglet component becomes a tip cap of type winglet, with the winglet defaults
-    for the parameters it does not hold, replacing a tip cap already on its wing. A wing's round, sharp or
+    A winglet component becomes a tip cap of type winglet, replacing a tip cap
+    already on its wing; a winglet tip cap gets the winglet defaults for the
+    parameters it does not hold. A wing's round, sharp or
     raked ``tip_treatment`` becomes a tip cap attached to the wing, unless the wing has
     one already; a flat tip treatment is dropped, since a wing without a tip cap ends
     flat. Returns whether ``data`` changed.
@@ -123,10 +133,18 @@ def upgrade_tip_caps(data: dict[str, Any]) -> bool:
             component["type"] = _TIP_CAP_TYPE
             geometry = component.setdefault("parameters", {}).setdefault("geometry", {})
             geometry["type"] = "winglet"
-            # A winglet's parameters it does not hold had their defaults.
-            for key, value in asdict(WINGLET_DEFAULTS).items():
-                geometry.setdefault(key, value)
             changed = True
+        if not isinstance(component, dict) or component.get("type") != _TIP_CAP_TYPE:
+            continue
+        parameters = component.get("parameters")
+        geometry = parameters.get("geometry") if isinstance(parameters, dict) else None
+        if isinstance(geometry, dict) and geometry.get("type") == "winglet":
+            # A winglet's parameters it does not hold had their defaults, also in
+            # one turned into a tip cap before they were filled in.
+            for key, value in asdict(WINGLET_DEFAULTS).items():
+                if key not in geometry:
+                    geometry[key] = value
+                    changed = True
 
     capped = {
         str(c.get("attach_to"))

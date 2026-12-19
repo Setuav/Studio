@@ -83,6 +83,28 @@ class TipCapUpgradeTests(unittest.TestCase):
         self.assertEqual([c["id"] for c in caps], ["wing-winglet"])
         self.assertEqual(caps[0]["parameters"]["geometry"]["type"], "winglet")
 
+    def test_a_winglet_tip_cap_gets_the_winglet_defaults_it_does_not_hold(self) -> None:
+        from dataclasses import asdict
+
+        from plugins.geometry.engine.lifting_surface_tips import WINGLET_DEFAULTS
+
+        cap = {
+            "id": "wing-tip-cap",
+            "type": _TIP_CAP,
+            "attach_to": "wing",
+            "parameters": {
+                "geometry": {"anchor": "wing_tip", "type": "winglet", "winglet_height": 90.0}
+            },
+        }
+        data = {"components": [_wing("wing", None), cap]}
+
+        self.assertTrue(upgrade_tip_caps(data))
+
+        geometry = cap["parameters"]["geometry"]
+        self.assertEqual(geometry["winglet_height"], 90.0)
+        self.assertLessEqual(asdict(WINGLET_DEFAULTS).keys(), geometry.keys())
+        self.assertFalse(upgrade_tip_caps(data), "upgraded data stays as it is")
+
     def test_opening_an_old_project_upgrades_it_and_marks_it_modified(self) -> None:
         from plugins.geometry import AirframeDesignPlugin
 
@@ -129,6 +151,30 @@ class BoomLengthUpgradeTests(unittest.TestCase):
             current["parameters"]["geometry"], {"length": 500.0, "forward_extension": 50.0}
         )
         self.assertFalse(upgrade_boom_lengths(data), "upgraded data stays as it is")
+
+    def test_a_forward_length_not_kept_takes_its_formula_or_the_default(self) -> None:
+        def boom(geometry: dict) -> dict:
+            return {"id": "b", "type": "org.setuav.core:boom", "parameters": {"geometry": geometry}}
+
+        current = boom({"length": 300.0, "forward_extension": 25.0, "forward_length": None})
+        formula = boom(
+            {"length": 300.0, "forward_length": None, "_expressions": {"forward_length": "=50"}}
+        )
+        data = {"components": [current, formula]}
+
+        self.assertTrue(upgrade_boom_lengths(data))
+
+        self.assertEqual(
+            current["parameters"]["geometry"], {"length": 300.0, "forward_extension": 25.0}
+        )
+        self.assertEqual(
+            formula["parameters"]["geometry"],
+            {
+                "length": 300.0,
+                "forward_extension": 0.0,
+                "_expressions": {"forward_extension": "=50", "length": "=(300.0) + (50)"},
+            },
+        )
 
 
 class UnreadableTipCapTests(unittest.TestCase):

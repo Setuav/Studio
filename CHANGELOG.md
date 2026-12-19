@@ -331,12 +331,14 @@ These affect plugins; projects open as before.
   as much as the fuselage; before they kept their radius.
 - A boom saved with an aft `length` and a `forward_length` opens with its
   whole `length` and its `forward_extension`, formulas included, so its fields
-  show the boom the model builds.
+  show the boom the model builds; a `forward_length` kept as null, with a
+  formula or beside a `forward_extension`, no longer stops it from opening.
 - A control surface must end beyond where it starts, within the half span of
   its lifting surface; one of an unknown hinge mode no longer stops formulas
   from being evaluated: it is reported and set right like any field.
 - An old winglet opens as a tip cap with the winglet defaults for the
-  parameters it did not hold, instead of one its type refuses.
+  parameters it did not hold, instead of one its type refuses; so does one
+  saved as a tip cap before the defaults were filled in.
 - A record holding text where its fields expect a mapping, such as a catalog
   id in place of a screw, no longer stops every formula and edit of the
   project; it is left as it is until it is set right.
