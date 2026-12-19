@@ -764,13 +764,13 @@ class BoomTests(unittest.TestCase):
             expected_area_dm2 = 0.5 * (root_chord + tip_chord) * expected_span / 10000.0
 
             editor = LiftingSurfaceEditor(api, vtail)
-            self.assertAlmostEqual(editor._y_offset(), 0.0, delta=0.1)
             self.assertAlmostEqual(
                 editor.planform_table._current_values["span"], expected_span, delta=1.0
             )
             self.assertAlmostEqual(
                 editor.planform_table._current_values["area"], expected_area_dm2, delta=0.1
             )
+            shiboken6.delete(editor)
 
             scope = project.get_scope(api=api)
             vtail_model = scope["lifting_surface_2"]

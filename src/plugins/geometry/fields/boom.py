@@ -115,7 +115,7 @@ def boom_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     return (CONSTRUCTION, SYMMETRY, *DIMENSIONS, *cross_section_fields(component))
 
 
-def check_boom(component: Mapping[str, Any]) -> None:
+def check_boom(component: Mapping[str, Any], _components: Any) -> None:
     """Refuse a boom whose parameters do not go together, such as a bore not
     smaller than its tube."""
     boom_parameters(geometry_of(component))

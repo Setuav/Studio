@@ -328,7 +328,7 @@ def _loft_apply(
     return on_item
 
 
-def check_section_profiles(component: Mapping[str, Any]) -> None:
+def check_section_profiles(component: Mapping[str, Any], _components: Any) -> None:
     """Refuse a fuselage or pod with a profile that cannot be built, such as a polygon
     whose corners are rounded past its edges."""
     for profile in section_profiles(deepcopy(dict(geometry_of(component)))):

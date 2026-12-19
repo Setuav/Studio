@@ -162,6 +162,53 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             editor.section_planform_table, SECTION_PARAM_KEYS.index(key), 1, ExpressionPropertyCell
         )
 
+    def test_wing_fields_set_its_drivers_and_measure_the_rest(self) -> None:
+        from setuav_studio.operations import OperationError, Session
+
+        api, editor, wing = self._fixture_wing_editor()
+        geometry = wing["parameters"]["geometry"]
+        self.assertEqual(
+            api.get_field(wing, "planform_drivers"), ["span", "root_chord", "tip_chord"]
+        )
+
+        api.set_field(wing, "span", 1200.0)
+        self.assertAlmostEqual(api.get_field(wing, "span"), 1200.0)
+        with self.assertRaisesRegex(ValueError, "not set directly"):
+            api.set_field(wing, "area", 30.0)
+        with self.assertRaisesRegex(ValueError, "Unknown airfoil"):
+            api.set_field(wing, "section_0_tip_airfoil", "nonsense")
+        api.set_field(wing, "section_0_tip_airfoil", "2412")
+        self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], "2412")
+
+        # A section's value formula is kept where its value is.
+        api.set_field(wing, "section_0_span", formula="=500")
+        self.assertEqual(get_expression(geometry["sections"][0], "span"), "=500")
+        self.assertAlmostEqual(api.get_field(wing, "section_0_span"), 500.0)
+
+        # Splitting a section with a formula is refused, and changes nothing.
+        session = Session(api)
+        before = deepcopy(geometry)
+        with self.assertRaisesRegex(OperationError, "formula"):
+            session.run("lifting_surface.split_section", component="#main-wing", index=0)
+        self.assertEqual(geometry, before)
+        api.set_field(wing, "section_0_span", 500.0)
+
+        self.assertEqual(
+            session.run("lifting_surface.append_section", component="#main-wing"), {"sections": 2}
+        )
+        self.assertEqual(editor.sections_table.rowCount(), 3)
+        self.assertEqual(editor._section_index, -1)
+        session.run("lifting_surface.split_section", component="#main-wing", index=1)
+        self.assertEqual(len(geometry["sections"]), 3)
+        self.assertAlmostEqual(
+            api.get_field(wing, "section_2_root_chord"), geometry["sections"][1]["tip"]["chord"]
+        )
+        with self.assertRaisesRegex(OperationError, "no section 3"):
+            session.run("lifting_surface.delete_section", component="#main-wing", index=3)
+        session.run("lifting_surface.delete_section", component="#main-wing", index=2)
+        api.undo()
+        self.assertEqual(len(geometry["sections"]), 3)
+
     def test_sections_table_lists_whole_surface_and_sections_in_display_units(self) -> None:
         from setuav_studio.units import get_unit_manager
 
@@ -421,10 +468,10 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # Overall angles: a number changes the sections, a formula is kept on the planform.
         self.assertEqual(editor.angles_table.rowCount(), 5)
-        editor._on_angle_changed("dihedral", "3.0")
+        self._type_into(editor._property_cell(editor.angles_table, "dihedral"), "3.0")
         tip = geometry["profiles"][-1]["position"]
         self.assertAlmostEqual(tip["z"], tip["y"] * math.tan(math.radians(3.0)))
-        editor._on_angle_changed("twist", "=-2")
+        self._type_into(editor._property_cell(editor.angles_table, "twist"), "=-2")
         self.assertEqual(get_expression(geometry["planform"], "twist"), "=-2")
         self.assertAlmostEqual(geometry["profiles"][-1]["rotation"]["y"], -2.0)
 
@@ -464,14 +511,12 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertEqual(editor.general_table.rowCount(), 3)
         mirror_combo = cell_widget(editor.general_table, 2, 1, QComboBox)
         self.assertIsNotNone(mirror_combo)
-        self.assertEqual(mirror_combo.currentData(), "true")
+        self.assertEqual(mirror_combo.currentData(), "True")
         self.assertEqual(mirror_combo.currentText(), "Bilateral")
-        editor._update_mirror(False)
-        self.assertNotIn("mirror", wing_comp["parameters"]["geometry"])
-        self.assertFalse(editor._is_symmetric())
-        editor._update_mirror(True)
-        self.assertTrue(wing_comp["parameters"]["geometry"]["mirror"])
-        self.assertTrue(editor._is_symmetric())
+        self._choose(editor, editor.general_table, "mirror", "False")
+        self.assertIs(wing_comp["parameters"]["geometry"]["mirror"], False)
+        self._choose(editor, editor.general_table, "mirror", "True")
+        self.assertIs(wing_comp["parameters"]["geometry"]["mirror"], True)
 
         # A section's tip chord is the next station's chord.
         editor.sections_table.selectRow(1)

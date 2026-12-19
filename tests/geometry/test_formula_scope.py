@@ -132,7 +132,10 @@ class EditorFormulaTests(unittest.TestCase):
         wing = self._component("main-wing")
         editor = LiftingSurfaceEditor(self.api, wing)
         self.addCleanup(editor.deleteLater)
-        editor._on_airfoil_shaping_spinbox_changed("thickness_scale", "=k/2")
+        cell = editor._property_cell(editor.airfoil_shaping_table, "thickness_scale")
+        assert cell is not None
+        cell.line_edit.setText("=k/2")
+        cell._commit_line_edit(force=True)
         self._set_k(3.0)
         self.assertAlmostEqual(
             wing["parameters"]["geometry"]["airfoil_shaping"]["thickness_scale"], 1.5

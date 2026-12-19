@@ -11,6 +11,7 @@ from .creation import AirframeCreationController
 from .fields.boom import boom_fields, check_boom
 from .fields.control_surface import check_control_surface, control_surface_fields
 from .fields.fuselage import fuselage_fields
+from .fields.lifting_surface import check_lifting_surface, lifting_surface_fields
 from .fields.pod import pod_fields
 from .fields.root_fairing import check_root_fairing, root_fairing_fields
 from .fields.sections import check_section_profiles
@@ -32,6 +33,10 @@ class AirframeDesignPlugin:
 
         api.register_project_upgrader(_TIP_CAP_TYPE, upgrade_tip_caps)
         api.register_project_upgrader(_ROOT_FAIRING_TYPE, upgrade_root_fairings)
+        from .operations import OPERATIONS
+
+        for operation in OPERATIONS:
+            api.register_operation(operation)
         api.register_project_upgrader(_POLYGON_PROFILE_UPGRADE, upgrade_polygon_profiles)
         self._creation_controller = AirframeCreationController(api)
         if api.has_ui:
@@ -83,6 +88,8 @@ class AirframeDesignPlugin:
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_lifting_surface,
+                fields=lifting_surface_fields,
+                check=check_lifting_surface,
             ),
             ComponentTypeContribution(
                 id=_CONTROL_SURFACE_TYPE,

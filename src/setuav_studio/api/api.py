@@ -1534,7 +1534,7 @@ class StudioAPI:
             if contribution is not None and contribution.check is not None:
                 trial = deepcopy(item)
                 apply_to(trial)
-                contribution.check(trial)
+                contribution.check(trial, self._components_by_id())
             self.edit_component(item, description, lambda: apply_to(item))
             return
         record_id = str(item.get("id") or "")

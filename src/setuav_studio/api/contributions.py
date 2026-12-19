@@ -109,9 +109,10 @@ class ComponentTypeContribution:
     # deriver computes from others. Without it the fields are the model's.
     fields: Callable[[Mapping[str, Any]], tuple["ParameterField", ...]] | None = None
     # Optional check of one component's data as a whole, such as a bore smaller than
-    # its tube: it raises ValueError for data the type refuses. An edit of a field,
-    # a cell or a row that would leave the component so is refused.
-    check: Callable[[Mapping[str, Any]], None] | None = None
+    # its tube, with the project's components by id: it raises ValueError for data
+    # the type refuses. An edit of a field, a cell or a row that would leave the
+    # component so is refused.
+    check: Callable[[Mapping[str, Any], Mapping[str, Mapping[str, Any]]], None] | None = None
 
 
 _MISSING: Any = object()

@@ -344,6 +344,6 @@ def tip_cap_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     return (SHAPE, *(RAKED if shape == "raked" else CAP))
 
 
-def check_tip_cap(component: Mapping[str, Any]) -> None:
+def check_tip_cap(component: Mapping[str, Any], _components: Any) -> None:
     """Refuse a tip cap whose geometry does not hold exactly its shape's parameters."""
     tip_cap_type(geometry_of(component))

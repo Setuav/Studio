@@ -131,7 +131,7 @@ def root_fairing_fields(component: Mapping[str, Any]) -> tuple[ParameterField, .
     return (SHAPE,)
 
 
-def check_root_fairing(component: Mapping[str, Any]) -> None:
+def check_root_fairing(component: Mapping[str, Any], _components: Any) -> None:
     """Refuse a root extension whose geometry does not hold its shape's parameters."""
     geometry = geometry_of(component)
     shape = root_fairing_type(geometry)

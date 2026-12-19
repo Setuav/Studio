@@ -51,6 +51,15 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- A lifting surface's symmetry, planform drivers and values, overall angles,
+  sweep and twist references, section alignment and airfoil shaping are
+  fields, and so are each section's values, drivers, angles and airfoils,
+  named by the section's index from the root (`section_0_span`,
+  `section_1_tip_airfoil`). The drivers are set; the other values are
+  measured. Splitting, adding and deleting sections are the operations
+  `lifting_surface.split_section`, `append_section` and `delete_section`. The
+  Lifting Surface editor sets everything through the API and runs those
+  operations.
 - A control surface's function, sizing mode, sizing values, hinge mode, hinge
   sweep, deflection and symmetry are fields. The values that drive its size in
   its sizing mode are set; the others are measured on its lifting surface. The
@@ -76,8 +85,9 @@ These affect plugins; projects open as before.
   rotation, profile type and the profile's values by type, edge fillet) and the
   end conditions. The pod editor sets them through the API; a section edit
   that leaves a profile that cannot be built is refused.
-- A component type's `check(component)` refuses an edit of a field, cell or row
-  that would leave the component's parameters not going together. Booms use
+- A component type's `check(component, components)`, with the project's
+  components by id, refuses an edit of a field, cell or row that would leave
+  the component's parameters not going together. Booms use
   it, and their construction, symmetry, lengths and cross-section are fields:
   the boom editor sets them through `set_field`.
 - Plot API: `api.add_plot`, `set_plot`, `add_plot_series`, `set_plot_series`,
@@ -218,6 +228,10 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- A single (not mirrored) lifting surface stores `mirror: false` instead of
+  leaving it out. A formula typed into a section's span or chord is written as
+  it evaluates, as a later change of it is; the section's other drivers no
+  longer hold their values at that first entry.
 - A control surface's sizing values are synced to its drivers only by its
   deriver; setting a value its sizing mode does not drive is refused, and so is
   a control chord under 1 mm (it was raised to 1 mm). The Control Surface editor

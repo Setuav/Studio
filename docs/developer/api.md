@@ -23,9 +23,10 @@ undoable edit. A field's `path` says where its value is within the
 component's parameters (`"geometry.planform.span"`), a number stepping into a
 list (`"geometry.segments.0.sections"`); a type's `fields`
 callback gives the fields of one component as they are now, read-only where
-its deriver computes the value, and its `check(component)` raises
-`ValueError` for parameters that do not go together, such as a bore not
-smaller than its tube: an edit that would leave the component so is refused.
+its deriver computes the value, and its `check(component, components)`
+raises `ValueError` for parameters that do not go together, such as a bore
+not smaller than its tube or a wing whose sections cannot be laid out where it
+is attached: an edit that would leave the component so is refused.
 A field whose value is measured from other
 data, such as a wing's span from its sections, gives `measure(item,
 components)`; a field whose value changes other data too gives
@@ -154,6 +155,8 @@ project, and runs a change as one undo step, undone as a whole when it fails;
 things as formulas do: a component by its formula symbol (`main_wing`), a
 record by its id with hyphens as underscores, anything by its stored id as
 `#<id>`, and a field as `<name>.<field>`.
+An editor runs an operation the same way, with `Session(api)` on its
+Studio's api, as the lifting surface editor splits and deletes sections.
 
 An operation that cannot do what it was asked raises `OperationError(code,
 message, **details)`, with a code from `setuav_studio.operations.CODES`

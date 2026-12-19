@@ -203,7 +203,7 @@ def control_surface_fields(component: Mapping[str, Any]) -> tuple[ParameterField
     return (FUNCTION, *sizing_fields(component))
 
 
-def check_control_surface(component: Mapping[str, Any]) -> None:
+def check_control_surface(component: Mapping[str, Any], _components: Any) -> None:
     """Refuse a control surface whose sizing or hinge mode is unknown."""
     geometry = dict(geometry_of(component))
     sizing_mode(geometry)
