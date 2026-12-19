@@ -1314,6 +1314,7 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
         ConstraintExpressionCell,
         ConstraintPropertyEditor,
     )
+    from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
     from setuav_studio.ui.widget.table import ExpressionPropertyCell
     from tests._common import get_qapp
 
@@ -1380,7 +1381,7 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
     assert smap.id_to_symbol["comp_dup_2"] == "aileron_2"
     assert smap.id_to_symbol["comp_pi"] == "pi_2"
 
-    # User enters formula using display name 'v_tail'; cell stores canonical 'lifting_surface_2'.
+    # The cell takes and gives formulas as the editors show them, with 'v_tail'.
     emitted: list[str] = []
     cell = ExpressionPropertyCell(
         initial_value=0.0,
@@ -1391,17 +1392,20 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
     cell._on_focus_in()
     cell.line_edit.setText("= v_tail.mass * 2")
     cell._on_focus_out()
-    assert emitted == ["= lifting_surface_2.mass * 2"]
-    assert cell.stored_expression() == "= lifting_surface_2.mass * 2"
+    assert emitted == ["= v_tail.mass * 2"]
+    assert cell.stored_expression() == "= v_tail.mass * 2"
     assert math.isclose(cell.value(), 300.0)
     assert "v_tail.mass * 2" in cell.line_edit.toolTip()
+
+    # A formula typed with display names evaluates; it is handed on as typed.
+    assert evaluate_table_cell_input("= v_tail.mass * 2", api) == (300.0, "= v_tail.mass * 2")
 
     # Renaming 'V-Tail' -> 'Arka Kanat' never breaks the stored formula and updates UI live.
     api.edit_project(
         "Rename tail",
         lambda: proj.data["components"][0].update({"name": "Arka Kanat"}),
     )
-    assert cell.stored_expression() == "= lifting_surface_2.mass * 2"
+    assert cell.stored_expression() == "= arka_kanat.mass * 2"
     assert math.isclose(cell.value(), 300.0)
     assert "arka_kanat.mass * 2" in cell.line_edit.toolTip()
 
@@ -1413,19 +1417,24 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
     cell._on_focus_out()
     cell.deleteLater()
 
-    # AdvancedExpressionDialog shows display name, previews correctly, and returns canonical ID.
-    dlg = AdvancedExpressionDialog(api, initial_expression="= lifting_surface_2.mass * 2")
+    # AdvancedExpressionDialog takes and gives the formula as shown, and previews it.
+    dlg = AdvancedExpressionDialog(api, initial_expression="= arka_kanat.mass * 2")
     assert dlg.expr_edit.text() == "= arka_kanat.mass * 2"
     assert "300" in dlg.preview_label.text()
-    assert dlg.get_expression() == "= lifting_surface_2.mass * 2"
+    assert dlg.get_expression() == "= arka_kanat.mass * 2"
     dlg.deleteLater()
 
-    # ConstraintPropertyEditor displays live name while storing canonical ID.
+    # A constraint's rule reads with the live name and is kept with the canonical ID.
+    record = proj.get_record("c1")
+    assert record is not None
+    assert api.get_field(record, "expression") == "arka_kanat.mass > 100"
     const_editor = ConstraintPropertyEditor(api, {"id": "c1"})
     expr_cell = const_editor.rule_table.cellWidget(0, 1)
     assert isinstance(expr_cell, ConstraintExpressionCell)
     assert expr_cell.line_edit.text() == "arka_kanat.mass > 100"
-    assert expr_cell.text() == "lifting_surface_2.mass > 100"
+    expr_cell.line_edit.setText("arka_kanat.mass > 120")
+    expr_cell.line_edit.editingFinished.emit()
+    assert record["parameters"]["expression"] == "lifting_surface_2.mass > 120"
     const_editor.deleteLater()
 
     # Scope never exposes invalid component type strings as child aliases.

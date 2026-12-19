@@ -108,6 +108,21 @@ def test_an_anchor_places_a_component_on_its_target() -> None:
     assert "anchor" not in wing
 
 
+def test_an_anchor_field_formula_is_written_as_the_editors_show_it() -> None:
+    api, project = _api()
+    wing = _get(project, "wing")
+    pod = _get(project, "pod")
+    pod.update({"name": "Nacelle", "mass": 300.0})
+    api.set_component_anchor(wing, "org.test:station")
+
+    api.set_anchor_field(wing, "fraction", 0.3, formula="=nacelle.mass / 1000")
+
+    assert wing["anchor"]["_expressions"] == {"fraction": "=pod.mass / 1000"}
+    assert api.anchor_field_formula(wing, "fraction") == "=nacelle.mass / 1000"
+    api.set_anchor_field(wing, "fraction", 0.25)
+    assert api.anchor_field_formula(wing, "fraction") is None
+
+
 def test_a_component_is_placed_by_its_position_or_its_anchors_offset() -> None:
     api, project = _api()
     pod, wing = _get(project, "pod"), _get(project, "wing")

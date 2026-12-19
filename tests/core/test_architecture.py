@@ -77,6 +77,29 @@ def test_user_interface_edits_project_data_only_through_the_api() -> None:
     assert raw_edits == []
 
 
+# The widgets that evaluate a formula, which the project keeps with component ids.
+_FORMULA_WIDGETS = frozenset(
+    {
+        "setuav_studio/ui/dialog/expression_dialog.py",
+        "setuav_studio/ui/widget/spinbox.py",
+        "setuav_studio/ui/widget/table.py",
+    }
+)
+
+
+def test_editors_take_and_give_formulas_as_they_show_them() -> None:
+    """Editors get formulas from the API with formula symbols and give them back so;
+    only the formula widgets map the symbols to component ids, to evaluate."""
+    mapping = [
+        f"{module}:{node.lineno}"
+        for module, tree in _modules(_SRC)
+        if "ui" in module.split("/") and module not in _FORMULA_WIDGETS
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id == "build_component_symbol_map"
+    ]
+    assert mapping == []
+
+
 def test_core_imports_no_plugin() -> None:
     imports: list[str] = []
     for module, tree in _modules(_SRC / "setuav_studio"):

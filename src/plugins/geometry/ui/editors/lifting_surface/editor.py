@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
-from setuav_studio.model.symbol import build_component_symbol_map
 from setuav_studio.operations import OperationError, Session
 from setuav_studio.ui.widget.button import set_native_button
 from setuav_studio.ui.widget.section import SectionTitle
@@ -222,14 +221,12 @@ class LiftingSurfaceEditor(
     ) -> None:
         """Show ``fields`` in a driver table, named there without ``prefix``, with the
         formulas of the drivers."""
-        project = self._api.project
-        symbols = build_component_symbol_map(project.data) if project is not None else None
         values: dict[str, float] = {}
         formulas: dict[str, str] = {}
         for field in fields:
             key = field.key.removeprefix(prefix)
             values[key] = self._api.get_field(self._component, field.key)
             formula = self._api.field_formula(self._component, field.key)
-            if formula is not None and symbols is not None:
-                formulas[key] = symbols.to_storage(formula)
+            if formula is not None:
+                formulas[key] = formula
         table.set_parameters(values, active_drivers=drivers, expressions=formulas)

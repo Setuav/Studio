@@ -463,7 +463,12 @@ class FocusAwareLineEdit(QLineEdit):
 
 
 class ExpressionPropertyCell(QWidget):
-    """Table cell editor widget with dual display (evaluated value when idle, formula when editing)."""
+    """Table cell editor widget with dual display (evaluated value when idle, formula when editing).
+
+    A formula is given to it and handed on as the editors show formulas, with
+    formula symbols; it keeps it with component ids, as the project does, so it
+    follows a renamed component.
+    """
 
     def __init__(
         self,
@@ -594,10 +599,26 @@ class ExpressionPropertyCell(QWidget):
         except (RuntimeError, TypeError):
             pass
 
+    def _shown(self, formula: str) -> str:
+        """``formula``, kept with component ids, as the editors show it."""
+        if self._api is None or self._api.project is None:
+            return formula
+        from setuav_studio.model.symbol import build_component_symbol_map
+
+        return build_component_symbol_map(self._api.project.data).to_display(formula)
+
+    def _kept(self, formula: str) -> str:
+        """``formula``, as the editors show it, with component ids."""
+        if self._api is None or self._api.project is None:
+            return formula
+        from setuav_studio.model.symbol import build_component_symbol_map
+
+        return build_component_symbol_map(self._api.project.data).to_storage(formula)
+
     @property
     def _raw_expression(self) -> str:
         if self._formula is not None:
-            return self._formula
+            return self._shown(self._formula)
         if self._base_value is not None:
             return str(self._base_value)
         if self._invalid_text is not None:
@@ -621,7 +642,7 @@ class ExpressionPropertyCell(QWidget):
         if not text:
             return
         if self._is_formula(text):
-            self._formula = text
+            self._formula = self._kept(text)
             return
         try:
             num = float(text)
@@ -638,22 +659,9 @@ class ExpressionPropertyCell(QWidget):
 
         return ExpressionEvaluator.is_expression(text)
 
-    def _display_formula(self, expr: str) -> str:
-        if self._api is None or self._api.project is None:
-            return expr
-        from setuav_studio.model.symbol import build_component_symbol_map
-
-        return build_component_symbol_map(self._api.project.data).to_display(expr)
-
-    def _storage_formula(self, expr: str) -> str:
-        if self._api is None or self._api.project is None:
-            return expr
-        from setuav_studio.model.symbol import build_component_symbol_map
-
-        return build_component_symbol_map(self._api.project.data).to_storage(expr)
-
     def _evaluate_expression(self, expr_text: str) -> tuple[bool, Any, str | None]:
-        """Evaluate expression against current project scope (or math fallback)."""
+        """Evaluate a formula kept with component ids against the project's scope (or
+        math alone without a project)."""
         from setuav_studio.model.expression import (
             ExpressionEvaluationError,
             ExpressionEvaluator,
@@ -745,7 +753,7 @@ class ExpressionPropertyCell(QWidget):
 
         # Idle / Display mode: show evaluated calculated value if it is a formula
         if self._formula is not None:
-            disp_formula = self._display_formula(self._formula)
+            disp_formula = self._shown(self._formula)
             ok, val, err_msg = self._evaluate_expression(self._formula)
             self.line_edit.blockSignals(True)
             if ok and not isinstance(val, bool) and isinstance(val, (int, float)):
@@ -786,7 +794,7 @@ class ExpressionPropertyCell(QWidget):
         ExpressionFocusTracker.set_active_editor(self)
         self.line_edit.blockSignals(True)
         if self._formula is not None:
-            self.line_edit.setText(self._display_formula(self._formula))
+            self.line_edit.setText(self._shown(self._formula))
             self._set_edit_state("formula")
         elif self._base_value is not None:
             disp_val, _ = self._display_number(self._base_value)
@@ -841,11 +849,10 @@ class ExpressionPropertyCell(QWidget):
                 self._refresh_display()
             return
         if self._is_formula(new_text):
-            storage_expr = self._storage_formula(new_text)
-            if storage_expr != self._formula:
+            if self._kept(new_text) != self._formula:
                 self.clear_error()
-                self._set_stored_value(storage_expr)
-                self._call_on_changed(storage_expr)
+                self._set_stored_value(new_text)
+                self._call_on_changed(new_text)
             return
         new_raw = self._convert_input_to_raw_storage(new_text)
         if new_raw != self._raw_expression:
@@ -870,8 +877,8 @@ class ExpressionPropertyCell(QWidget):
         return self._raw_expression.strip()
 
     def stored_expression(self) -> str | None:
-        """Return formula expression if current value is a formula, else None."""
-        return self._formula
+        """The formula, as the editors show it, when the value is one; else None."""
+        return None if self._formula is None else self._shown(self._formula)
 
     def set_expression(self, expr: str) -> None:
         self._set_stored_value(expr.strip())
@@ -978,19 +985,19 @@ def set_field_from_cell(
     item: Any,
     key: str,
     value: Any,
-    stored_formula: str | None,
+    formula: str | None,
     cell: ExpressionPropertyCell | None = None,
 ) -> bool:
     """Set the field ``key`` of a component, record or analysis from a property cell's
-    value and formula, which the cell keeps as it is stored; show why when the API
-    refuses it and return False, ``cell`` back on what the field keeps and marked."""
+    value and formula; show why when the API refuses it and return False, ``cell``
+    back on what the field keeps and marked."""
     return _set_from_cell(
         api,
         lambda v, f: api.set_field(item, key, v, formula=f),
         lambda: api.get_field(item, key),
         lambda: api.field_formula(item, key),
         value,
-        stored_formula,
+        formula,
         cell,
     )
 
@@ -1002,7 +1009,7 @@ def set_cell_from_cell(
     index: int,
     column: str,
     value: Any,
-    stored_formula: str | None,
+    formula: str | None,
     cell: ExpressionPropertyCell | None = None,
 ) -> bool:
     """Set ``column`` of row ``index`` of the table field ``key`` as
@@ -1013,7 +1020,7 @@ def set_cell_from_cell(
         lambda: api.get_cell(item, key, index, column),
         lambda: api.cell_formula(item, key, index, column),
         value,
-        stored_formula,
+        formula,
         cell,
     )
 
@@ -1024,22 +1031,14 @@ def _set_from_cell(
     kept_value: Callable[[], Any],
     kept_formula: Callable[[], str | None],
     value: Any,
-    stored_formula: str | None,
+    formula: str | None,
     cell: ExpressionPropertyCell | None,
 ) -> bool:
-    from setuav_studio.model.symbol import build_component_symbol_map
-
-    symbols = build_component_symbol_map(api.project.data) if api.project is not None else None
-    formula = None
-    if stored_formula is not None and symbols is not None:
-        formula = symbols.to_display(stored_formula)
     try:
         write(value, formula)
     except ValueError as exc:
         if cell is not None:
             kept = kept_formula()
-            if kept is not None and symbols is not None:
-                kept = symbols.to_storage(kept)
             cell.setText(kept if kept is not None else kept_value())
             cell.set_error(str(exc))
         api.show_status(str(exc), "error")
@@ -1269,7 +1268,6 @@ class PropertyTableMixin:
         quantity: str | None = None,
         unit: str | None = None,
         expression: str | None = None,
-        target_data: dict[str, Any] | None = None,
         on_changed: Callable[[Any], Any] | None = None,
         on_open_assistant: Callable[[str], None] | None = None,
         raw_callback: bool = False,
@@ -1278,11 +1276,8 @@ class PropertyTableMixin:
         label: str = "",
         read_only: bool = False,
     ) -> Any:
-        """Put a numeric cell for *key* into *table*.
-
-        *target_data* is the object whose ``_expressions`` hold the stored formula
-        the cell shows; without it the cell shows the value.
-        """
+        """Put a numeric cell for *key* into *table*, showing *expression*, a formula
+        as the editors show it, or else *value*."""
         for row in range(table.rowCount()):
             if self._property_key(table, row) != key:
                 continue
@@ -1306,7 +1301,6 @@ class PropertyTableMixin:
                 quantity=quantity,
                 unit=unit,
                 expression=expression,
-                target_data=target_data,
                 property_key=key,
                 on_changed=on_changed,
                 on_open_assistant=on_open_assistant,
@@ -1324,11 +1318,16 @@ class PropertyTableMixin:
         self,
         table: QTableWidget,
         f: ParameterField,
-        target_data: dict[str, Any],
+        val: Any,
+        formula: str | None,
         on_changed: ParameterChanged,
         resolved_api: Any,
     ) -> None:
-        val = f.read(target_data)
+        """Bind ``f`` to its row of ``table``, showing ``val``, or ``formula`` as the
+        editors show formulas. A numeric cell accepts a number or an '=' formula; it
+        is evaluated here, and ``on_changed(key, value, formula)`` receives the
+        number and the formula (None for a plain number or a non-numeric field). An
+        emptied optional field gives ``(key, None, None)``."""
         numeric = f.field_type in (float, int)
 
         def number_changed(text: str) -> None:
@@ -1362,7 +1361,7 @@ class PropertyTableMixin:
                 suffix=f.unit,
                 quantity=f.quantity,
                 unit=f.unit,
-                target_data=target_data,
+                expression=formula,
                 on_changed=None if read_only else number_changed,
                 raw_callback=True,
                 allow_empty=f.optional,
@@ -1476,21 +1475,10 @@ class PropertyTableMixin:
     ) -> None:
         from dataclasses import replace
 
-        from setuav_studio.model.symbol import build_component_symbol_map
-
-        symbols = build_component_symbol_map(api.project.data) if api.project is not None else None
-        shown: list[ParameterField] = []
-        values: dict[str, Any] = {}
-        for f in fields:
-            # Each shown as kept directly under its key, with the formula it keeps.
-            measured_only = f.measure is not None and f.apply is None
-            shown.append(
-                replace(f, path="", in_parameters=True, readonly=f.readonly or measured_only)
-            )
-            values[f.key] = read(f.key)
-            formula = formula_of(f.key)
-            if formula is not None and symbols is not None:
-                values.setdefault("_expressions", {})[f.key] = symbols.to_storage(formula)
+        shown = [
+            replace(f, readonly=f.readonly or (f.measure is not None and f.apply is None))
+            for f in fields
+        ]
 
         def changed(key: str, value: Any, formula: str | None) -> None:
             commit(key, value, formula, self._property_cell(table, key))
@@ -1499,33 +1487,9 @@ class PropertyTableMixin:
         if not {f.key for f in fields} <= set(keys):
             self._configure_property_table(table, [(f.key, f.label) for f in fields])
         for f in shown:
-            self._bind_single_parametric_field(table, f, values, changed, api)
-
-    def bind_parametric_properties(
-        self,
-        table: QTableWidget,
-        target_data: dict[str, Any],
-        fields: Sequence[ParameterField],
-        *,
-        on_changed: ParameterChanged,
-        api: Any | None = None,
-    ) -> None:
-        """Bind parameter fields to the rows of a property table.
-
-        A numeric cell accepts a number or an '=' formula. It is evaluated here,
-        and ``on_changed(key, value, expression)`` receives the number and the
-        formula (None for a plain number or a non-numeric field); the caller
-        stores both, the formula with ``set_expression``. An emptied optional
-        field gives ``(key, None, None)``. The cells show the formulas stored in
-        ``target_data['_expressions']``.
-        """
-        current_keys = [self._property_key(table, r) for r in range(table.rowCount())]
-        if current_keys != [f.key for f in fields]:
-            self._configure_property_table(table, [(f.key, f.label) for f in fields])
-
-        resolved_api = api or getattr(self, "_api", None)
-        for f in fields:
-            self._bind_single_parametric_field(table, f, target_data, on_changed, resolved_api)
+            self._bind_single_parametric_field(
+                table, f, read(f.key), formula_of(f.key), changed, api
+            )
 
     def _set_property_expression(
         self,
@@ -1539,7 +1503,6 @@ class PropertyTableMixin:
         decimals: int | None = None,
         quantity: str | None = None,
         unit: str | None = None,
-        target_data: dict[str, Any] | None = None,
         raw_callback: bool = False,
     ) -> None:
         self._set_property_spinbox(
@@ -1549,7 +1512,6 @@ class PropertyTableMixin:
             decimals=2 if decimals is None else decimals,
             quantity=quantity,
             unit=unit,
-            target_data=target_data,
             on_changed=on_changed,
             on_open_assistant=on_open_assistant,
             raw_callback=raw_callback,

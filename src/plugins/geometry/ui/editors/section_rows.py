@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import ParameterField
-from setuav_studio.model.symbol import build_component_symbol_map
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
 from setuav_studio.ui.widget.table import (
@@ -187,18 +186,10 @@ class SectionRowsMixin(_Base):
         finally:
             self._loading = was_loading
 
-    def _stored(self, formula: str | None) -> str | None:
-        """``formula`` as a cell keeps it, with component ids."""
-        if formula is None or self._api.project is None:
-            return formula
-        return build_component_symbol_map(self._api.project.data).to_storage(formula)
-
     def _load_section_transform(self, key: str, index: int) -> None:
         for row, columns in enumerate((POSITION, ROTATION)):
             for col, column in enumerate(columns):
-                formula = self._stored(
-                    self._api.cell_formula(self._component, key, index, column.key)
-                )
+                formula = self._api.cell_formula(self._component, key, index, column.key)
                 value = self._api.get_cell(self._component, key, index, column.key)
                 set_table_spinbox(
                     self.transform_table,

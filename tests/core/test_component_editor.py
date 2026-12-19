@@ -883,8 +883,8 @@ class TestComponentEditor(unittest.TestCase):
         edit_widget.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.assertFalse(isValid(edit_widget))
-        self.assertEqual(adapter.get_expression(), "=wing_1.span / 4")
-        adapter.set_expression("=wing_1.span / 2")
+        self.assertEqual(adapter.get_expression(), "=main_wing.span / 4")
+        adapter.set_expression("=main_wing.span / 2")
         self.assertAlmostEqual(comp["parameters"]["sections"][1]["chord"], 500.0, places=6)
         self.assertEqual(
             get_expression(comp["parameters"]["sections"][1], "chord"), "=wing_1.span / 2"

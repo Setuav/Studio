@@ -287,7 +287,10 @@ class ExpressionLineEdit(QLineEdit):
 
 
 class AdvancedExpressionDialog(QDialog):
-    """Rich equation editor dialog with component parameter autocomplete, variable inserter, and live preview."""
+    """Rich equation editor dialog with component parameter autocomplete, variable inserter, and live preview.
+
+    It takes and gives a formula as the editors show formulas, with formula symbols.
+    """
 
     def __init__(
         self,
@@ -322,7 +325,7 @@ class AdvancedExpressionDialog(QDialog):
         input_layout = QVBoxLayout(input_group)
 
         self.expr_edit = ExpressionLineEdit(self)
-        self.expr_edit.setText(self._symbol_map.to_display(initial_expression))
+        self.expr_edit.setText(initial_expression)
         placeholder = (
             "e.g. main_wing.planform_area >= 0.25 and main_wing.aspect_ratio <= 10.0"
             if self._is_constraint
@@ -642,8 +645,8 @@ class AdvancedExpressionDialog(QDialog):
             self.breakdown_label.setText("")
 
     def get_expression(self) -> str:
-        """Return the cleaned canonical expression string (using stable component IDs)."""
-        return self._symbol_map.to_storage(self.expr_edit.text().strip())
+        """The formula as written, with formula symbols."""
+        return self.expr_edit.text().strip()
 
 
 def _fit_name_column(header: QHeaderView, resize_to_contents: Callable[[int], None]) -> None:

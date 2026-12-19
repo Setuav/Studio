@@ -10,6 +10,14 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 These affect plugins; projects open as before.
 
+- The formula widgets take and give formulas with formula symbols, as the
+  API does: `ExpressionPropertyCell`, `set_table_spinbox(expression=...)`,
+  `evaluate_table_cell_input`, `AdvancedExpressionDialog` and
+  `set_field_from_cell`. Read a formula for them with `field_formula` or
+  `cell_formula`, not from `_expressions`. `set_anchor_field` takes
+  `formula=`, so written, instead of `expression=`. `bind_parametric_properties`
+  and the `target_data` of the numeric cell helpers are removed; bind fields
+  with `bind_item_fields` or `bind_row_fields`.
 - A project-wide record type no longer has at most one record by itself; set
   `single=True` for that.
 - `StudioAPI` no longer depends on Qt, and the user interface moved to
@@ -304,6 +312,12 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A formula typed with a component's formula symbol into a fuselage shell's
+  section override, or into a project parameter after the component was
+  renamed, is evaluated and stored with the component's id.
+- Setting a constraint's rule with `set_field` keeps it with component ids,
+  so it holds when a component is renamed; `get_field` reads it with formula
+  symbols.
 - Opening a project with `project.open` evaluated its formulas before the
   plugins upgraded it, so a project saved in an older layout reported that
   its components could not be updated.

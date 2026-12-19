@@ -11,6 +11,8 @@ import shiboken6
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox
 
+from plugins.electrical_propulsion.models.battery import BatteryModel
+from plugins.electrical_propulsion.models.propulsor import PropulsorModel
 from plugins.geometry.engine import (
     BOOM_DEFAULTS,
     boom_parameters,
@@ -581,7 +583,7 @@ class BoomTests(unittest.TestCase):
                         "type": "org.setuav.core:propulsor",
                         "mass": 120.0,
                         "transform": {"position": {"x": 0, "y": 0, "z": 0}, "rotation": {}},
-                        "parameters": {},
+                        "parameters": PropulsorModel.default_parameters(),
                     },
                     {
                         "kind": "component",
@@ -590,7 +592,7 @@ class BoomTests(unittest.TestCase):
                         "type": "org.setuav.core:battery",
                         "mass": 400.0,
                         "transform": {"position": {"x": 0, "y": 0, "z": 0}, "rotation": {}},
-                        "parameters": {},
+                        "parameters": BatteryModel.default_parameters(),
                     },
                     {
                         "kind": "component",

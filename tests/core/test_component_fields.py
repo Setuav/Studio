@@ -263,7 +263,10 @@ def test_create_component_editor_uses_contribution_fields_and_nested_path() -> N
     ui = StudioUI(api)
     editor: Any = ui.create_component_editor(wing)
     assert editor is not None
-    editor._on_param_changed("span", 1500.0, None)
+    cell = editor._property_cell(editor.parameters_table, "span")
+    cell._on_focus_in()
+    cell.line_edit.setText("1500")
+    cell._on_focus_out()
     assert wing["parameters"]["planform"]["span"] == 1500.0
     assert "span" not in wing["parameters"]
     editor.deleteLater()

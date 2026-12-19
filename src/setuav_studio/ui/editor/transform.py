@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import AttachmentAnchorContribution, ParameterField, StudioAPI
-from setuav_studio.model.expression import get_expression
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_native_button, set_swatch_button
 from setuav_studio.ui.widget.color_popup import pick_color
@@ -237,7 +236,6 @@ class TransformEditor(PropertyTableMixin, QWidget):
         decimals: int,
         quantity: str,
         suffix: str,
-        target_data: dict[str, Any] | None = None,
         transform_kind: str = "position",
         axis: str = "x",
         value: float | str = 0.0,
@@ -254,7 +252,9 @@ class TransformEditor(PropertyTableMixin, QWidget):
             decimals=decimals,
             quantity=quantity,
             suffix=suffix,
-            target_data=target_data,
+            expression=self._api.field_formula(self._component, f"{transform_kind}_{axis}")
+            if self._component is not None
+            else None,
             property_key=axis,
             raw_callback=True,
             api=self._api,
@@ -318,12 +318,13 @@ class TransformEditor(PropertyTableMixin, QWidget):
 
         if active_contrib is not None and anchor is not None:
             for field in fields:
-                self._bind_anchor_field(active_contrib, anchor, field)
+                self._bind_anchor_field(component, active_contrib, anchor, field)
 
         return active_contrib, anchor
 
     def _bind_anchor_field(
         self,
+        component: dict[str, Any],
         contrib: AttachmentAnchorContribution,
         anchor: dict[str, Any],
         field: ParameterField,
@@ -351,7 +352,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
             decimals=field.decimals,
             quantity=field.quantity,
             suffix=field.unit,
-            expression=get_expression(anchor, field.key),
+            expression=self._api.anchor_field_formula(component, field.key),
             raw_callback=True,
             api=self._api,
             on_changed=lambda text, c=contrib, f=field: self._on_anchor_numeric_changed(c, f, text),
@@ -383,7 +384,6 @@ class TransformEditor(PropertyTableMixin, QWidget):
                 decimals=3,
                 quantity="length",
                 suffix="mm",
-                target_data=pos_data,
                 transform_kind="position",
                 axis=axis,
                 value=_number(pos_data.get(axis)),
@@ -405,7 +405,6 @@ class TransformEditor(PropertyTableMixin, QWidget):
                 decimals=3,
                 quantity="angle",
                 suffix="°",
-                target_data=rot,
                 transform_kind="rotation",
                 axis=axis,
                 value=_number(rot.get(axis)),
@@ -515,7 +514,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         num_val, expr = parsed
         if cell is not None and expr is None and cell.value() != num_val:
             cell.setText(str(num_val))
-        self._api.set_anchor_field(self._component, field.key, num_val, expression=expr)
+        self._api.set_anchor_field(self._component, field.key, num_val, formula=expr)
 
     def _set_enabled(self, enabled: bool) -> None:
         self.reference_table.setEnabled(enabled)

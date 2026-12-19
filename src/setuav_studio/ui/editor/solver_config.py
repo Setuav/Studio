@@ -225,12 +225,8 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
                     )
                     self._parameter_layout = layout
                 for group, group_fields in field_groups.items():
-                    self.bind_parametric_properties(
-                        self.parameter_tables[group],
-                        config.parameters,
-                        group_fields,
-                        on_changed=self._on_schema_parameter_changed,
-                        api=self._api,
+                    self.bind_item_fields(
+                        self.parameter_tables[group], config, group_fields, self._api
                     )
             else:
                 if self._parameter_layout != [("", ["empty"])]:

@@ -55,26 +55,12 @@ class ConstraintExpressionCell(QWidget):
         layout.setSpacing(2)
 
         self.line_edit = FocusAwareLineEdit(self, api=api)
-        self.line_edit.setText(self._to_display(initial_value))
+        self.line_edit.setText(initial_value)
         self.line_edit.focused_in.connect(self._on_focus_in)
         self.line_edit.focused_out.connect(self._on_focus_out)
         self.line_edit.editingFinished.connect(self._on_editing_finished)
         self.line_edit.returnPressed.connect(self.line_edit.clearFocus)
         layout.addWidget(self.line_edit, 1)
-
-    def _to_display(self, text: str) -> str:
-        if self._api is None or self._api.project is None:
-            return text
-        from setuav_studio.model.symbol import build_component_symbol_map
-
-        return build_component_symbol_map(self._api.project.data).to_display(text)
-
-    def _to_storage(self, text: str) -> str:
-        if self._api is None or self._api.project is None:
-            return text
-        from setuav_studio.model.symbol import build_component_symbol_map
-
-        return build_component_symbol_map(self._api.project.data).to_storage(text)
 
     def _on_focus_in(self) -> None:
         self._is_focused = True
@@ -92,11 +78,11 @@ class ConstraintExpressionCell(QWidget):
             ExpressionFocusTracker.set_active_editor(None)
 
     def _on_editing_finished(self) -> None:
-        storage_text = self._to_storage(self.line_edit.text().strip())
-        if storage_text != self._committed_text:
-            self._committed_text = storage_text
+        text = self.line_edit.text().strip()
+        if text != self._committed_text:
+            self._committed_text = text
             if self._on_changed:
-                self._on_changed(storage_text)
+                self._on_changed(text)
 
     def open_assistant(self) -> None:
         self._on_editing_finished()
@@ -104,17 +90,16 @@ class ConstraintExpressionCell(QWidget):
             self._on_open_assistant(self._committed_text)
 
     def get_expression(self) -> str:
-        return self._to_storage(self.line_edit.text().strip())
+        return self.line_edit.text().strip()
 
     def set_expression(self, text: str) -> None:
-        storage_text = self._to_storage(text.strip())
-        self.setText(storage_text)
+        self.setText(text.strip())
         if self._on_changed:
-            self._on_changed(storage_text)
+            self._on_changed(text.strip())
 
     def setText(self, text: str) -> None:
         self._committed_text = text
-        self.line_edit.setText(self._to_display(text))
+        self.line_edit.setText(text)
 
     def text(self) -> str:
         return self._committed_text
@@ -258,11 +243,12 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
 
             expr_row = 0
             existing_w = self.rule_table.cellWidget(expr_row, 1)
+            expression = str(self._api.get_field(record, "expression") or "")
             if isinstance(existing_w, ConstraintExpressionCell):
-                existing_w.setText(c.get("expression", ""))
+                existing_w.setText(expression)
             else:
                 cell = ConstraintExpressionCell(
-                    initial_value=c.get("expression", ""),
+                    initial_value=expression,
                     on_changed=self._on_expression_changed,
                     on_open_assistant=self._open_assistant,
                     api=self._api,
@@ -334,12 +320,7 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
     def _on_expression_changed(self, new_expr: str) -> None:
         if self._loading or self._api.project is None:
             return
-        from setuav_studio.model.symbol import build_component_symbol_map
-
-        self._set(
-            "expression",
-            build_component_symbol_map(self._api.project.data).to_storage(new_expr.strip()),
-        )
+        self._set("expression", new_expr.strip())
 
     def _on_severity_changed(self, new_sev: str) -> None:
         self._set("severity", new_sev)

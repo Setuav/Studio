@@ -1455,7 +1455,12 @@ class StudioAPI:
         field = self._field(component, key)
         if field.measure is not None:
             return field.measure(self._item_data(component), self._components_by_id())
-        return field.read(self._field_base(component, field))
+        value = field.read(self._field_base(component, field))
+        if field.names_components and isinstance(value, str) and self._project is not None:
+            from setuav_studio.model.symbol import build_component_symbol_map
+
+            return build_component_symbol_map(self._project.data).to_display(value)
+        return value
 
     def _components_by_id(self) -> dict[str, dict[str, Any]]:
         if self._project is None:
@@ -1489,6 +1494,10 @@ class StudioAPI:
             raise ValueError(f"{field.label} is not set directly: it is computed or read-only")
         if formula is None:
             value = field.check(value)
+            if field.names_components and isinstance(value, str) and self._project is not None:
+                from setuav_studio.model.symbol import build_component_symbol_map
+
+                value = build_component_symbol_map(self._project.data).to_storage(value)
         else:
             # A formula result outside the limits is kept; the expression diagnostics
             # report it, as they do when its inputs change.
@@ -2258,29 +2267,54 @@ class StudioAPI:
         label = contribution.name if contribution is not None else "Position"
         self.edit_component(component, f"Set {name} anchor to {label}", change)
 
-    def set_anchor_field(
-        self, component: dict[str, Any], key: str, value: Any, *, expression: str | None = None
-    ) -> None:
-        """Set the field ``key`` of the anchor ``component`` is placed by to ``value``,
-        as one undoable edit; ``expression`` is the formula it was evaluated from, as
-        the editors store it, and None clears it.
+    def anchor_field_formula(self, component: Mapping[str, Any], key: str) -> str | None:
+        """The formula of the field ``key`` of the anchor ``component`` is placed by,
+        as the editors show it, with formula symbols; None when it holds a value.
 
         @throws KeyError The anchor has no such field, or there is no anchor.
-        @throws ValueError The value is not one the field takes.
         """
-        from setuav_studio.model.expression import set_expression
+        from setuav_studio.model.expression import get_expression
+        from setuav_studio.model.symbol import build_component_symbol_map
 
+        _, anchor, _ = self._anchor_field(component, key)
+        formula = get_expression(anchor, key)
+        if formula is None or self._project is None:
+            return formula
+        return build_component_symbol_map(self._project.data).to_display(formula)
+
+    def _anchor_field(
+        self, component: Mapping[str, Any], key: str
+    ) -> tuple[AttachmentAnchorContribution, dict[str, Any], ParameterField]:
         contribution, anchor = self.component_anchor(component)
         field = next((f for f in self.anchor_fields(component) if f.key == key), None)
         if contribution is None or anchor is None or field is None:
             raise KeyError(
                 f"{component.get('name') or component.get('id')} has no anchor field {key!r}"
             )
+        return contribution, anchor, field
+
+    def set_anchor_field(
+        self, component: dict[str, Any], key: str, value: Any, *, formula: str | None = None
+    ) -> None:
+        """Set the field ``key`` of the anchor ``component`` is placed by to ``value``,
+        as one undoable edit; ``formula`` is the formula it was evaluated from, as the
+        editors show it, and None clears it.
+
+        @throws KeyError The anchor has no such field, or there is no anchor.
+        @throws ValueError The value is not one the field takes.
+        """
+        from setuav_studio.model.expression import set_expression
+        from setuav_studio.model.symbol import build_component_symbol_map
+
+        contribution, anchor, field = self._anchor_field(component, key)
         value = field.check(value)
+        stored = formula
+        if formula is not None and self._project is not None:
+            stored = build_component_symbol_map(self._project.data).to_storage(formula)
 
         def change() -> None:
             anchor[key] = value
-            set_expression(anchor, key, expression)
+            set_expression(anchor, key, stored)
             if contribution.on_field_changed is not None:
                 contribution.on_field_changed(anchor, key, value)
 

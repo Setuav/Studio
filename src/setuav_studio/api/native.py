@@ -30,6 +30,7 @@ CONSTRAINT_FIELDS = (
         field_type=str,
         default="",
         allow_formula=False,
+        names_components=True,
         tooltip="A rule that holds, such as total_mass < 2000",
     ),
     ParameterField(

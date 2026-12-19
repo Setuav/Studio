@@ -172,10 +172,15 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
 
             um = get_unit_manager()
             self._set_property_value(self.general_table, "name", self._param_key)
+            formula = next(
+                (p["formula"] for p in self._api.parameters() if p["name"] == self._param_key),
+                None,
+            )
+            shown = formula if formula is not None else val_raw
             self._set_property_expression(
                 self.value_table,
                 "value",
-                str(val_raw) if val_raw is not None else "",
+                str(shown) if shown is not None else "",
                 quantity=self._current_quantity or None,
                 on_changed=self._on_value_expression_changed,
                 on_open_assistant=self._open_assistant,

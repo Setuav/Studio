@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import StudioAPI, StudioEvents
-from setuav_studio.model.expression import get_expression
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
@@ -291,18 +290,16 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         self._loading = True
         try:
             mass = _number(component.get("mass", 0.0))
-            _show(self.mass_g, mass, get_expression(component, "mass"))
+            _show(self.mass_g, mass, self._api.field_formula(component, "mass"))
 
             cg = resolve_component_local_cg(component)
-            declared_cg = component.get("local_cg_mm")
             for axis, value in zip(("x", "y", "z"), cg, strict=True):
-                _show(self.cg_spins[axis], value, get_expression(declared_cg, axis))
+                _show(self.cg_spins[axis], value, self._api.field_formula(component, f"cg_{axis}"))
 
             inertia_tensor = resolve_component_local_inertia(component, mass / 1000.0)
-            declared_inertia = component.get("inertia_kg_m2")
             for key, spin in self.inertia_spins.items():
                 value = float(getattr(inertia_tensor, key))
-                _show(spin, value, get_expression(declared_inertia, key))
+                _show(spin, value, self._api.field_formula(component, f"inertia_{key}"))
 
             if self._has_subparts and self._api.project is not None:
                 total = resolve_component_aggregate_mass_properties(
@@ -354,5 +351,5 @@ def _number(value: object) -> float:
 
 
 def _show(cell: ExpressionPropertyCell, value: float, expression: str | None) -> None:
-    """Show a stored formula, or the value when the field has none."""
+    """Show a formula, as the editors show it, or the value when the field has none."""
     cell.setText(expression if expression is not None else str(value))

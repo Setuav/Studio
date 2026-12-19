@@ -169,6 +169,10 @@ class ParameterField:
     # How a value is put in when it changes other data too, or is measured:
     # ``apply(item, value, components)`` edits the component or record.
     apply: Callable[[dict[str, Any], Any, Mapping[str, Mapping[str, Any]]], None] | None = None
+    # A text that names components as formulas do, such as a constraint's rule: read
+    # and set with formula symbols, as the editors show them, and kept with component
+    # ids, so it holds when a component is renamed.
+    names_components: bool = False
 
     @property
     def location(self) -> tuple[str, ...]:
