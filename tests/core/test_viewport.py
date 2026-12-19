@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import struct
 import unittest
 from typing import Any, cast
 
@@ -895,6 +896,16 @@ class TestStudioViewport(unittest.TestCase):
         viewer.set_selected_component("test.box")
         hl = b"".join(viewer._build_highlight_vertices())
         self.assertEqual(len(hl) // 4, 12 * 2 * 6)  # 12 line edges * 2 endpoints * 6 floats
+        # Drawn in the theme's accent, as Carbon marks what is selected.
+        from PySide6.QtGui import QColor
+
+        from setuav_studio.ui.style.theme import accent_color
+
+        accent = QColor(accent_color())
+        red, green, blue = struct.unpack_from("3f", hl, 3 * 4)
+        self.assertAlmostEqual(red, accent.redF(), places=5)
+        self.assertAlmostEqual(green, accent.greenF(), places=5)
+        self.assertAlmostEqual(blue, accent.blueF(), places=5)
 
         # Deselect
         viewer.set_selected_component(None)

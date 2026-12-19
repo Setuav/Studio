@@ -280,6 +280,9 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- The 3D viewer outlines the selected component in the theme's accent, the
+  blue Carbon gives what is selected or focused, instead of orange, and a
+  selected envelope in the theme's green instead of a fixed bright green.
 - A component's right-click menu has one **Add** submenu of everything the
   plugins can add to it, each plugin's apart, such as a lifting surface's
   subparts and its 3D print features, in place of a submenu per plugin.

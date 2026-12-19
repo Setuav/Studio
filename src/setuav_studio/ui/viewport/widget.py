@@ -1194,12 +1194,13 @@ class OpenGLViewer(QOpenGLWidget):
         return values
 
     def _build_highlight_vertices(self) -> list[bytes]:
-        from setuav_studio.ui.style.theme import chart_color, tokens
+        from setuav_studio.ui.style.theme import tokens
 
         tok = tokens()
         highlight_values: list[bytes] = []
         if self._selected_component_id and self._scene_objects:
-            sel_color = _color_rgb(chart_color("orange"))
+            # Selected as Carbon marks a selected or focused control: its accent.
+            sel_color = _color_rgb(tok["accent"])
             for obj_id, obj in self._scene_objects.items():
                 if obj.component_id == self._selected_component_id:
                     highlight_values.append(
@@ -1271,7 +1272,7 @@ class OpenGLViewer(QOpenGLWidget):
             ring_values = build_section_ring_vertices(
                 self._scene_objects, component_id, segment_index, section_index, color=wire_col
             )
-        envelope_color = (0.15, 1.0, 0.25)
+        envelope_color = _color_rgb(chart_color("green"))
         envelope_values = build_envelope_wire_vertices(
             self._scene_objects, self._selected_envelope_component_id, envelope_color
         )
