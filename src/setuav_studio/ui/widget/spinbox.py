@@ -148,7 +148,8 @@ def evaluate_table_cell_input(
     """Evaluate a number or '=...' expression for an editor cell without mutating model state.
 
     Returns ``(numeric_value, stored_expression_or_none)`` on success. On failure,
-    marks ``cell`` erroneous, shows a status bar error, and returns ``None``.
+    including a value outside the limits, marks ``cell`` erroneous, shows a status
+    bar error, and returns ``None``.
     """
     try:
         scope: dict[str, Any] = {}
@@ -173,19 +174,13 @@ def evaluate_table_cell_input(
         exclusive_min=exclusive_min,
         exclusive_max=exclusive_max,
     )
-    if exclusive_min or exclusive_max:
-        err = bounds_field.range_error(num_val)
-        if err is not None:
-            if cell is not None:
-                cell.set_error(err)
-            if api is not None:
-                api.show_status(err, "error")
-            return None
-    else:
-        if min_val is not None:
-            num_val = max(min_val, num_val)
-        if max_val is not None:
-            num_val = min(max_val, num_val)
+    err = bounds_field.range_error(num_val)
+    if err is not None:
+        if cell is not None:
+            cell.set_error(err)
+        if api is not None:
+            api.show_status(err, "error")
+        return None
     if cell is not None:
         cell.clear_error()
     return num_val, expr

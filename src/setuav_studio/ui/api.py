@@ -269,11 +269,10 @@ class StudioUI:
         if factory is not None:
             return factory(component)
 
-        fields = self._api.component_fields(component)
-        if fields:
+        if self._api.component_fields(component):
             from setuav_studio.ui.editor.component import BaseComponentEditor
 
-            return BaseComponentEditor(self._api, component, fields)
+            return BaseComponentEditor(self._api, component)
         return None
 
     def register_kind_icon(

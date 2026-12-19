@@ -653,7 +653,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         self.assertEqual(cell.line_edit.text(), "189")
         self.assertEqual(cell.unit_label.text(), "cm³")
 
-    def test_envelope_editor_rejects_invalid_and_clamps_negative_dimensions(self) -> None:
+    def test_envelope_editor_rejects_invalid_and_negative_dimensions(self) -> None:
         from pathlib import Path
 
         from setuav_studio.api import StudioAPI
@@ -693,9 +693,9 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         cell._on_focus_in()
         cell.line_edit.setText("-50")
         cell._on_return_pressed()
-        self.assertFalse(cell._has_error)
-        self.assertEqual(battery["envelope"]["size_mm"]["x"], 0.0)
-        self.assertEqual(cell.value(), 0.0)
+        self.assertTrue(cell._has_error)
+        self.assertEqual(battery["envelope"]["size_mm"]["x"], 140.0)
+        self.assertFalse(api.can_undo)
 
     def test_envelope_editor_populates_sections_table(self) -> None:
         from pathlib import Path

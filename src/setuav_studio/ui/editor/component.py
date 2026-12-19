@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
@@ -210,13 +209,12 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         self,
         api: StudioAPI,
         component: dict[str, Any],
-        parameter_fields: Sequence[ParameterField] = (),
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._api = api
         self._component = component
-        self._fields = list(parameter_fields)
+        self._fields = list(api.component_fields(component))
         self._scalar_fields = [f for f in self._fields if not isinstance(f, TableParameterField)]
         self._table_fields = [f for f in self._fields if isinstance(f, TableParameterField)]
         self._table_widgets: dict[str, ContentFitTableWidget] = {}
@@ -658,36 +656,25 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         if self._loading:
             return
 
-        field_spec = next((f for f in self._fields if f.key == key), None)
-        old_val = (
-            field_spec.read(self._committed_params)
-            if field_spec is not None
-            else self._committed_params.get(key)
-        )
+        field_spec = next(f for f in self._fields if f.key == key)
         old_expr = self._committed_expressions.get(key)
-        if old_val == final_val and old_expr == new_expr:
+        if field_spec.read(self._committed_params) == final_val and old_expr == new_expr:
             return
-
-        def apply_param() -> None:
-            params = self._component.setdefault("parameters", {})
-            if field_spec is not None:
-                node = field_spec.write(params, final_val)
-                set_expression(node, field_spec.location[-1], new_expr)
-            else:
-                params[key] = final_val
-                set_expression(params, key, new_expr)
-
-            self._committed_params = deepcopy(params)
-            if new_expr is not None:
-                self._committed_expressions[key] = new_expr
-            else:
-                self._committed_expressions.pop(key, None)
-
-        self._api.edit_component(
-            self._component,
-            f"Set {key} of {self._component.get('name', 'component')}",
-            apply_param,
-        )
+        formula = None
+        if new_expr is not None and self._api.project is not None:
+            # The cell keeps formulas as they are stored; set_field takes them as shown.
+            formula = build_component_symbol_map(self._api.project.data).to_display(new_expr)
+        try:
+            self._api.set_field(self._component, key, final_val, formula=formula)
+        except ValueError as exc:
+            self._api.show_status(str(exc), "error")
+            self._load_component()
+            return
+        self._committed_params = deepcopy(self._component.get("parameters", {}))
+        if new_expr is not None:
+            self._committed_expressions[key] = new_expr
+        else:
+            self._committed_expressions.pop(key, None)
         self.update_viewport()
 
     def update_viewport(self) -> None:

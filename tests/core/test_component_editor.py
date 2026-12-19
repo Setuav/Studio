@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -10,6 +11,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QTableWidget
 
 from setuav_studio.api import (
+    ComponentTypeContribution,
     ParameterField,
     StudioAPI,
     TableParameterField,
@@ -20,6 +22,18 @@ from setuav_studio.ui.api import StudioUI
 from setuav_studio.ui.editor import BaseComponentEditor
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
 from tests._common import get_qapp, studio_api_with_ui
+
+
+def _editor(
+    api: StudioAPI, component: dict[str, Any], fields: Sequence[ParameterField]
+) -> BaseComponentEditor:
+    """An editor for ``component``, whose type is registered with ``fields``."""
+    api.register_component_type(
+        ComponentTypeContribution(
+            id=component["type"], name="Test", fields=lambda _component: tuple(fields)
+        )
+    )
+    return BaseComponentEditor(api, component)
 
 
 def _cell(table: QTableWidget, key: str) -> ExpressionPropertyCell:
@@ -65,7 +79,7 @@ class TestComponentEditor(unittest.TestCase):
             ),
         ]
 
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         # Check loaded values in general_table and parameters_table
@@ -275,7 +289,7 @@ class TestComponentEditor(unittest.TestCase):
         api._host.set_project(doc)
         comp = doc.data["components"][0]
         fields = [ParameterField(key="length", label="Length", unit="mm", default=100.0)]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         # Passing float or int should not raise AttributeError
@@ -308,7 +322,7 @@ class TestComponentEditor(unittest.TestCase):
         api._host.set_project(doc)
         comp = doc.data["components"][0]
         fields = [ParameterField(key="length", label="Length", unit="mm", default=100.0)]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         # Invalid expressions mark cells erroneous and persist nothing.
@@ -383,7 +397,7 @@ class TestComponentEditor(unittest.TestCase):
             ParameterField(key="length", label="Length", unit="mm", decimals=1, readonly=True),
             ParameterField(key="series", label="Series", field_type=str, readonly=True),
         ]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         # Numeric read-only values use the field decimals and the active display unit.
@@ -440,7 +454,7 @@ class TestComponentEditor(unittest.TestCase):
                 key="altitude", label="Altitude", unit="m", quantity="altitude", decimals=0
             )
         ]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
         cell = _cell(editor.parameters_table, "altitude")
         self.assertEqual(cell.line_edit.text(), "1000")
@@ -502,7 +516,7 @@ class TestComponentEditor(unittest.TestCase):
             ),
         ]
 
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         self.assertIn("sections", editor._table_widgets)
@@ -595,7 +609,7 @@ class TestComponentEditor(unittest.TestCase):
         units = get_unit_manager()
         units.set_display_unit("length", "in")
         fields = [ParameterField(key="span", label="Span", unit="mm", decimals=2, default=100.0)]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         cell = _cell(editor.parameters_table, "span")
@@ -626,7 +640,7 @@ class TestComponentEditor(unittest.TestCase):
         fields = [
             ParameterField(key="limit", label="Limit", unit="mm", optional=True, default=None)
         ]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         cell = _cell(editor.parameters_table, "limit")
@@ -635,7 +649,7 @@ class TestComponentEditor(unittest.TestCase):
         cell._on_return_pressed()
         self.assertIsNone(comp["parameters"]["limit"])
 
-    def test_base_component_editor_clamps_negative_mass(self) -> None:
+    def test_base_component_editor_rejects_negative_mass(self) -> None:
         api = StudioAPI()
         doc = ProjectDocument(
             path=Path("/tmp/test-mass-clamp.json"),
@@ -655,8 +669,8 @@ class TestComponentEditor(unittest.TestCase):
         cell._on_focus_in()
         cell.line_edit.setText("-50")
         cell._on_return_pressed()
-        self.assertEqual(comp["mass"], 0.0)
-        self.assertEqual(cell.value(), 0.0)
+        self.assertEqual(comp["mass"], 25.0)
+        self.assertTrue(cell._has_error)
 
     def test_table_parameter_field_converts_active_display_units(self) -> None:
         from setuav_studio.api import StudioEvents, TableParameterField
@@ -699,7 +713,7 @@ class TestComponentEditor(unittest.TestCase):
                 )
             ]
             units.set_display_unit("length", "in")
-            editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+            editor = _editor(api, comp, fields)
             self.addCleanup(editor.deleteLater)
 
             table = editor._table_widgets["sections"]
@@ -784,7 +798,7 @@ class TestComponentEditor(unittest.TestCase):
                 ),
             )
         ]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
         table = editor._table_widgets["sections"]
 

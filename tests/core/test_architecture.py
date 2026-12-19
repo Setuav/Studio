@@ -37,7 +37,7 @@ _RAW_EDITS_LEFT = {
     "plugins/geometry/ui/editors/root_fairing.py": 4,
     "plugins/geometry/ui/editors/tip_cap.py": 2,
     "setuav_studio/ui/editor/analysis_plot.py": 1,
-    "setuav_studio/ui/editor/component.py": 9,
+    "setuav_studio/ui/editor/component.py": 5,
     "setuav_studio/ui/editor/constraint.py": 5,
     "setuav_studio/ui/editor/envelope.py": 1,
     "setuav_studio/ui/editor/mass.py": 2,
@@ -55,13 +55,15 @@ def _modules(root: Path) -> list[tuple[str, ast.Module]]:
     ]
 
 
-def _called_name(node: ast.Call) -> str | None:
+def _is_raw_edit(node: ast.AST) -> bool:
+    """A call of a raw project edit: an ``edit_*`` method, or the ``set_expression``
+    function (a widget's own ``set_expression`` method is not one)."""
+    if not isinstance(node, ast.Call):
+        return False
     func = node.func
-    if isinstance(func, ast.Attribute):
-        return func.attr
     if isinstance(func, ast.Name):
-        return func.id
-    return None
+        return func.id in _RAW_EDITS
+    return isinstance(func, ast.Attribute) and func.attr in _RAW_EDITS - {"set_expression"}
 
 
 def test_user_interface_edits_project_data_only_through_the_api() -> None:
@@ -69,11 +71,7 @@ def test_user_interface_edits_project_data_only_through_the_api() -> None:
     for module, tree in _modules(_SRC):
         if "ui" not in module.split("/"):
             continue
-        count = sum(
-            1
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call) and _called_name(node) in _RAW_EDITS
-        )
+        count = sum(1 for node in ast.walk(tree) if _is_raw_edit(node))
         if count:
             raw_edits[module] = count
     assert raw_edits == _RAW_EDITS_LEFT

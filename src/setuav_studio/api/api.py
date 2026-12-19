@@ -1239,30 +1239,26 @@ class StudioAPI:
 
         A formula names components by their formula symbols, as the editors show
         them; it is stored with their ids, as the editors store it, so it holds
-        when a component is renamed. Studio evaluates it with the others; a value
-        clears the expression.
+        when a component is renamed. Its value is evaluated and stored with it, and
+        Studio evaluates it again with the others; a value clears the expression.
 
         @throws KeyError The component has no such field.
-        @throws ValueError The field is read-only now, or the value is not one it takes.
+        @throws ValueError The field is read-only now, the value is not one it takes,
+            or the formula does not evaluate to a number.
         """
         field = self._field(component, key)
         if field.readonly:
             raise ValueError(f"{field.label} is not set directly: it is computed or read-only")
         if formula is None:
             value = field.check(value)
-        elif not field.allow_formula:
-            raise ValueError(f"{field.label} does not take a formula")
-        elif not formula.strip():
-            raise ValueError(f"{field.label} formula cannot be empty")
-        elif self._project is not None:
-            from setuav_studio.model.symbol import build_component_symbol_map
-
-            formula = build_component_symbol_map(self._project.data).to_storage(formula)
+        else:
+            # A formula result outside the limits is kept; the expression diagnostics
+            # report it, as they do when its inputs change.
+            formula, value = self._field_formula_value(field, formula)
         from setuav_studio.model.expression import set_expression
 
         def apply_to(target: dict[str, Any]) -> None:
-            parameters = target.setdefault("parameters", {})
-            node = field.write(parameters, field.read(parameters) if formula else value)
+            node = field.write(target.setdefault("parameters", {}), value)
             set_expression(node, field.location[-1], formula)
 
         if self._is_record(component):
@@ -1279,6 +1275,31 @@ class StudioAPI:
             self.edit_project(f"Set {field.label}", change_record)
         else:
             self.edit_component(component, f"Set {field.label}", lambda: apply_to(component))
+
+    def _field_formula_value(self, field: ParameterField, formula: str) -> tuple[str, Any]:
+        """``formula`` of ``field`` as it is stored, with component ids, and its value."""
+        from setuav_studio.model.expression import (
+            ExpressionEvaluationError,
+            evaluate_numeric_input,
+        )
+        from setuav_studio.model.symbol import build_component_symbol_map
+
+        if not field.allow_formula:
+            raise ValueError(f"{field.label} does not take a formula")
+        formula = formula.strip()
+        if not formula.removeprefix("=").strip():
+            raise ValueError(f"{field.label} formula cannot be empty")
+        if not formula.startswith("="):
+            formula = f"={formula}"
+        scope: dict[str, Any] = {}
+        if self._project is not None:
+            formula = build_component_symbol_map(self._project.data).to_storage(formula)
+            scope = self._project.get_scope(api=self)
+        try:
+            number, _ = evaluate_numeric_input(formula, scope)
+        except (ExpressionEvaluationError, ValueError) as error:
+            raise ValueError(f"{field.label} formula {formula!r}: {error}") from error
+        return formula, round(number) if field.field_type is int else number
 
     def field_formula(self, component: Mapping[str, Any], key: str) -> str | None:
         """The formula of the field ``key`` of ``component``, or of a record, as the

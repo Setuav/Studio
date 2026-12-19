@@ -33,6 +33,8 @@ These affect plugins; projects open as before.
   `ComponentTypeContribution`.
 - A component type's deriver is its `ComponentTypeContribution.derive`;
   `register_component_deriver` is gone.
+- `BaseComponentEditor` takes its fields from `api.component_fields`; its
+  `parameter_fields` argument is gone.
 - A plugin names its icon folder in its `icons` field, and Studio loads the
   icons before the plugin activates; `register_plugin_icons` is no longer
   part of the plugin API.
@@ -147,6 +149,10 @@ These affect plugins; projects open as before.
   and the plugin needs Studio 0.4.0rc2.
 - Opening a project drops its `parameter_relations` and `driver_groups`,
   which no Studio reads.
+- A value outside a field's limits is refused, in the editors as by
+  `set_field`, instead of being clamped to the limit.
+- `set_field` with a formula stores the formula's value in the same undo step;
+  undoing it no longer leaves the evaluated value behind.
 
 - A project keeps only its analyses' results: removing or undoing an
   analysis removes its results too, and a result without its analysis in an

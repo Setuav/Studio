@@ -10,7 +10,6 @@ from PySide6.QtWidgets import QApplication, QTableWidget, QTableWidgetItem
 from setuav_debug import DebugPlugin
 from setuav_debug.components.common import DEBUG_LAYER
 from setuav_debug.components.loft import (
-    LoftComponent,
     create_loft_component,
     loft_scene_object,
 )
@@ -74,7 +73,7 @@ class TestDebugLoft(unittest.TestCase):
         assert self.api.project is not None
         self.api.project.data["components"].append(comp_dict)
 
-        editor = BaseComponentEditor(self.api, comp_dict, LoftComponent.get_fields())
+        editor = BaseComponentEditor(self.api, comp_dict)
         self.addCleanup(editor.deleteLater)
 
         self.assertIn("sections", editor._table_widgets)
