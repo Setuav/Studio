@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import weakref
 from collections.abc import Callable
-from copy import deepcopy
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -22,8 +20,8 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from setuav_studio.api import StudioAPI, StudioEvents
-from setuav_studio.model.expression import get_expression, set_expression
+from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
+from setuav_studio.model.symbol import build_component_symbol_map
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_native_button
 from setuav_studio.ui.widget.section import SectionTitle
@@ -36,45 +34,20 @@ from setuav_studio.ui.widget.table import (
     ExpressionPropertyCell,
     PropertyTableMixin,
     rename_from_cell,
+    set_cell_from_cell,
 )
 
-from ...engine.fuselage_geometry import (
-    FUSELAGE_PROFILE_TYPES,
-    create_default_section,
-    get_default_profile,
-)
-from ...engine.pod_geometry import new_pod_geometry, pod_segment
-from .fuselage.polygon_rows import POLYGON_ROW_KEYS, PolygonRowsMixin
-from .fuselage.profile_editor import (
-    OPTIONAL_PROFILE_KEYS,
-    POINT_END_CONDITION_OPTIONS,
-    PROFILE_FIELDS,
-    SUPER_ELLIPSE_EXPONENT_KEYS,
-    section_list_headers,
-    section_list_item,
-    section_list_row,
-)
+from ...fields.common import SYMMETRY
+from ...fields.pod import END_CONDITIONS, LOFT_METHOD
+from ...fields.sections import FILLET, POSITION, ROTATION, profile_columns
+from .fuselage.profile_editor import section_list_headers, section_list_item, section_list_row
 
 _POD_TYPE = "org.setuav.core:pod"
 
-_SYMMETRY_OPTIONS = [
-    ("auto", "Follow Parent"),
-    ("bilateral", "Bilateral"),
-    ("single", "Single"),
-]
-
-_LOFT_OPTIONS = [
-    ("smooth", "Smooth"),
-    ("ruled", "Ruled"),
-]
-
-_ORIENTATION_OPTIONS = [
-    ("up", "Up"),
-    ("down", "Down"),
-]
+_SECTIONS = "sections"
 
 
-class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
+class PodEditor(PropertyTableMixin, QWidget):
     """Standalone single-segment cross-section editor for ``org.setuav.core:pod``."""
 
     table_combo_cls = NoWheelComboBox
@@ -88,7 +61,6 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
         self._component = component
         self._section_index = -1
         self._loading = False
-        self._suppress_content_reload = False
 
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
@@ -113,16 +85,9 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
 
         self._api.subscribe(StudioEvents.UNITS_CHANGED, self._on_units_changed)
 
-        self_ref = weakref.ref(self)
-
-        def _on_content_changed(_project: Any = None) -> None:
-            editor = self_ref()
-            if editor is not None:
-                editor._on_project_content_changed()
-
-        self._api.on_project_content_changed(_on_content_changed)
+        self._api.on_project_content_changed(self._on_project_content_changed)
         self.destroyed.connect(
-            lambda _obj=None, a=self._api, fn=_on_content_changed: (
+            lambda _obj=None, a=self._api, fn=self._on_project_content_changed: (
                 a.remove_project_content_listener(fn)
             )
         )
@@ -133,8 +98,8 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
     # Lifecycle & Layout Helpers
     # ------------------------------------------------------------------
 
-    def _on_project_content_changed(self) -> None:
-        if self._loading or self._suppress_content_reload:
+    def _on_project_content_changed(self, _project: object = None) -> None:
+        if self._loading:
             return
         self.load_component(self._component, preserve_selection=True)
 
@@ -249,34 +214,14 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
     # Data Accessors
     # ------------------------------------------------------------------
 
-    def _geometry(self) -> dict[str, Any]:
-        params = self._component.setdefault("parameters", {})
-        geom = params.get("geometry")
-        if not isinstance(geom, dict) or not isinstance(geom.get("segments"), list):
-            geom = new_pod_geometry()
-            params["geometry"] = geom
-        return geom
-
-    def _segment(self) -> dict[str, Any]:
-        return pod_segment(self._geometry())
-
     def _sections(self) -> list[dict[str, Any]]:
-        secs = self._segment().get("sections")
-        return secs if isinstance(secs, list) else []
+        return list(self._api.get_field(self._component, _SECTIONS))
 
-    def _current_section(self) -> dict[str, Any] | None:
-        secs = self._sections()
-        if 0 <= self._section_index < len(secs):
-            return secs[self._section_index]
-        return None
-
-    @staticmethod
-    def _subdict(parent: dict[str, Any], key: str) -> dict[str, Any]:
-        val = parent.get(key)
-        if not isinstance(val, dict):
-            val = {}
-            parent[key] = val
-        return val
+    def _stored(self, formula: str | None) -> str | None:
+        """``formula`` as a cell keeps it, with component ids."""
+        if formula is None or self._api.project is None:
+            return formula
+        return build_component_symbol_map(self._api.project.data).to_storage(formula)
 
     # ------------------------------------------------------------------
     # Loading & Refreshing
@@ -301,7 +246,7 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
         finally:
             self._loading = False
 
-        if self._sections():
+        if target_idx >= 0:
             self._load_section(target_idx)
         else:
             self._section_index = -1
@@ -310,27 +255,11 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
     def _load_general(self) -> None:
         if not isValid(self.general_table):
             return
-        geom = self._geometry()
-        seg = self._segment()
-        loft = seg.get("loft")
-        loft_method = str(loft.get("method") or "smooth") if isinstance(loft, dict) else "smooth"
-        raw_sym = geom.get("symmetry")
-        sym = (
-            ("bilateral" if geom.get("mirror") is True else "single")
-            if raw_sym is None
-            else str(raw_sym)
-        )
         name = str(self._component.get("name") or self._component.get("id") or "")
         ctype = str(self._component.get("type") or _POD_TYPE)
-
         self._set_property_value(self.general_table, "name", name, editable=True)
         self._set_property_value(self.general_table, "type", ctype, editable=False)
-        self._set_property_combo(
-            self.body_table, "symmetry", sym, _SYMMETRY_OPTIONS, self._on_symmetry_changed
-        )
-        self._set_property_combo(
-            self.body_table, "loft", loft_method, _LOFT_OPTIONS, self._on_loft_changed
-        )
+        self.bind_item_fields(self.body_table, self._component, (SYMMETRY, LOFT_METHOD), self._api)
 
     def _populate_sections(self) -> None:
         sections = self._sections()
@@ -341,13 +270,6 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
                 self.sections_table.setItem(row, col, section_list_item(col, text))
         self._fit_table_height(self.sections_table, len(sections))
 
-    def _refresh_section_row(self) -> None:
-        sec = self._current_section()
-        if sec is None or self._section_index < 0:
-            return
-        for col, text in enumerate(section_list_row(self._section_index, sec)):
-            self.sections_table.setItem(self._section_index, col, section_list_item(col, text))
-
     def _load_section(self, index: int) -> None:
         sections = self._sections()
         if not 0 <= index < len(sections):
@@ -357,212 +279,65 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
         self._loading = True
         try:
             self._section_index = index
-            sec = sections[index]
-            pos = self._subdict(sec, "position")
-            rot = self._subdict(sec, "rotation")
-            profile = self._subdict(sec, "profile")
-            self._load_section_transform(pos, rot)
-            self._load_section_properties(profile)
+            self._load_section_transform(index)
+            self._load_section_properties(index, sections)
         finally:
             self._loading = False
 
-    def _load_section_transform(self, pos: dict[str, Any], rot: dict[str, Any]) -> None:
-        for col, axis in enumerate(("x", "y", "z")):
-            set_table_spinbox(
-                self.transform_table,
-                0,
-                col,
-                float(pos.get(axis) or 0.0),
-                min_val=-100_000.0,
-                max_val=100_000.0,
-                step=1.0,
-                decimals=2,
-                quantity="length",
-                suffix="mm",
-                target_data=pos,
-                property_key=axis,
-                raw_callback=True,
-                api=self._api,
-                label=f"Section Position {axis.upper()}",
-                on_changed=lambda val, a=axis: self._on_section_transform_changed(
-                    "position", a, val
-                ),
-            )
-            set_table_spinbox(
-                self.transform_table,
-                1,
-                col,
-                float(rot.get(axis) or 0.0),
-                min_val=-180.0,
-                max_val=180.0,
-                step=1.0,
-                decimals=2,
-                quantity="angle",
-                suffix="°",
-                target_data=rot,
-                property_key=axis,
-                raw_callback=True,
-                api=self._api,
-                label=f"Section Rotation {axis.upper()}",
-                on_changed=lambda val, a=axis: self._on_section_transform_changed(
-                    "rotation", a, val
-                ),
-            )
+    def _load_section_transform(self, index: int) -> None:
+        for row, columns in enumerate((POSITION, ROTATION)):
+            for col, column in enumerate(columns):
+                formula = self._stored(
+                    self._api.cell_formula(self._component, _SECTIONS, index, column.key)
+                )
+                value = self._api.get_cell(self._component, _SECTIONS, index, column.key)
+                set_table_spinbox(
+                    self.transform_table,
+                    row,
+                    col,
+                    formula if formula is not None else value,
+                    step=column.step if column.step is not None else 1.0,
+                    decimals=column.decimals,
+                    quantity=column.quantity,
+                    suffix="°" if column.quantity == "angle" else "mm",
+                    raw_callback=True,
+                    api=self._api,
+                    label=f"Section {column.label}",
+                    on_changed=lambda raw, c=column, r=row, k=col: self._on_transform_changed(
+                        c, r, k, raw
+                    ),
+                )
 
-    def _is_end_section(self) -> bool:
-        secs = self._sections()
-        return len(secs) >= 2 and self._section_index in (0, len(secs) - 1)
+    def _end_conditions(self, index: int, count: int) -> tuple[ParameterField, ...]:
+        """The condition of the loft's end at section ``index``, and its weight."""
+        if count < 2 or index not in (0, count - 1):
+            return ()
+        condition, weight = END_CONDITIONS[0:2] if index == 0 else END_CONDITIONS[2:4]
+        if self._api.get_field(self._component, condition.key) == "point_tangent":
+            return (condition, weight)
+        return (condition,)
 
-    def _end_condition_key(self) -> str | None:
-        secs = self._sections()
-        if len(secs) < 2:
-            return None
-        if self._section_index == 0:
-            return "start_condition"
-        if self._section_index == len(secs) - 1:
-            return "end_condition"
-        return None
-
-    def _load_section_properties(self, profile: dict[str, Any]) -> None:
-        ptype = str(profile.get("type") or "circle")
-        fields = PROFILE_FIELDS.get(ptype, [])
-        sec = self._current_section()
-        end_cond_key = self._end_condition_key()
-        show_end_fillet = sec is not None and end_cond_key is not None and ptype != "point"
-        show_point_cond = sec is not None and end_cond_key is not None and ptype == "point"
-        loft_cfg = self._segment().get("loft")
-        raw_cond = (
-            loft_cfg.get(end_cond_key)
-            if isinstance(loft_cfg, dict) and end_cond_key is not None
-            else None
+    def _load_section_properties(self, index: int, sections: list[dict[str, Any]]) -> None:
+        columns = profile_columns(sections[index])
+        is_end = len(sections) >= 2 and index in (0, len(sections) - 1)
+        is_point = sections[index]["profile"].get("type") == "point"
+        row_fields = (*columns, FILLET) if is_end and not is_point else columns
+        end_fields = self._end_conditions(index, len(sections)) if is_point else ()
+        self._configure_property_table(
+            self.section_properties_table, [(f.key, f.label) for f in (*row_fields, *end_fields)]
         )
-        cond_dict: dict[str, Any] = raw_cond if isinstance(raw_cond, dict) else {}
-        cond_type = str(cond_dict.get("type") or "free").lower()
-
-        rows: list[tuple[str, str]] = [("type", "Profile"), *fields]
-        if show_end_fillet:
-            rows.append(("fillet_radius", "Edge Fillet"))
-        elif show_point_cond:
-            rows.append(("end_condition", "End Condition"))
-            if cond_type == "point_tangent":
-                rows.append(("end_condition_weight", "Tangent Weight"))
-        self._configure_property_table(self.section_properties_table, rows)
-
-        self._set_property_combo(
+        self.bind_row_fields(
             self.section_properties_table,
-            "type",
-            ptype,
-            [(value, value.replace("_", " ").title()) for value in FUSELAGE_PROFILE_TYPES],
-            self._on_profile_type_changed,
+            self._component,
+            _SECTIONS,
+            index,
+            row_fields,
+            self._api,
         )
-
-        if ptype == "polygon":
-            self._load_polygon_rows(profile)
-        for key, label in fields:
-            if ptype == "polygon" and key in POLYGON_ROW_KEYS:
-                continue
-            if key == "orientation":
-                self._set_property_combo(
-                    self.section_properties_table,
-                    key,
-                    str(profile.get(key) or "up"),
-                    _ORIENTATION_OPTIONS,
-                    self._on_orientation_changed,
-                )
-            elif key in SUPER_ELLIPSE_EXPONENT_KEYS:
-                is_optional = key in OPTIONAL_PROFILE_KEYS
-                raw_val: float | str = (
-                    ""
-                    if (is_optional and profile.get(key) is None)
-                    else float(profile.get(key, 2.0))
-                )
-                self._set_property_spinbox(
-                    self.section_properties_table,
-                    key,
-                    raw_val,
-                    min_val=0.1,
-                    max_val=50.0,
-                    step=0.2,
-                    decimals=2,
-                    quantity=None,
-                    suffix="",
-                    expression=get_expression(profile, key),
-                    raw_callback=True,
-                    allow_empty=is_optional,
-                    api=self._api,
-                    label=label,
-                    on_changed=lambda text, k=key, lbl=label: self._on_profile_field_changed(
-                        k, lbl, text
-                    ),
-                )
-            else:
-                val = float(profile.get(key) or 0.0)
-                self._set_property_spinbox(
-                    self.section_properties_table,
-                    key,
-                    val,
-                    min_val=0.0,
-                    max_val=100_000.0,
-                    step=1.0,
-                    decimals=2,
-                    quantity="length",
-                    suffix="mm",
-                    expression=get_expression(profile, key),
-                    raw_callback=True,
-                    api=self._api,
-                    label=label,
-                    on_changed=lambda text, k=key, lbl=label: self._on_profile_field_changed(
-                        k, lbl, text
-                    ),
-                )
-
-        if show_end_fillet and sec is not None:
-            fillet_val = float(sec.get("fillet_radius") or 0.0)
-            self._set_property_spinbox(
-                self.section_properties_table,
-                "fillet_radius",
-                fillet_val,
-                min_val=0.0,
-                max_val=100_000.0,
-                step=1.0,
-                decimals=2,
-                quantity="length",
-                suffix="mm",
-                expression=get_expression(sec, "fillet_radius"),
-                raw_callback=True,
-                api=self._api,
-                label="Edge Fillet",
-                on_changed=self._on_section_fillet_changed,
+        if end_fields:
+            self.bind_item_fields(
+                self.section_properties_table, self._component, end_fields, self._api
             )
-        elif show_point_cond:
-            self._set_property_combo(
-                self.section_properties_table,
-                "end_condition",
-                cond_type,
-                POINT_END_CONDITION_OPTIONS,
-                self._on_end_condition_changed,
-            )
-            if cond_type == "point_tangent":
-                self._set_property_spinbox(
-                    self.section_properties_table,
-                    "end_condition_weight",
-                    float(cond_dict.get("weight", 1.0)),
-                    min_val=0.05,
-                    max_val=10.0,
-                    step=0.1,
-                    decimals=2,
-                    quantity=None,
-                    suffix="",
-                    expression=get_expression(cond_dict, "weight"),
-                    raw_callback=True,
-                    api=self._api,
-                    label="Tangent Weight",
-                    on_changed=self._on_end_condition_weight_changed,
-                )
-
-    def _after_polygon_edit(self) -> None:
-        self._load_section(self._section_index)
-        self._refresh_section_row()
 
     def _update_section_actions(self) -> None:
         secs = self._sections()
@@ -585,13 +360,6 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
     # Edit Handlers
     # ------------------------------------------------------------------
 
-    def _edit_component(self, description: str, change_fn: Callable[[], None]) -> None:
-        self._suppress_content_reload = True
-        try:
-            self._api.edit_component(self._component, description, change_fn)
-        finally:
-            self._suppress_content_reload = False
-
     def _on_general_edited(self, row: int, column: int) -> None:
         if self._loading or column != 1:
             return
@@ -604,31 +372,6 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
         if not rename_from_cell(self._api, self._component, val_item.text()):
             self._load_general()
 
-    def _on_symmetry_changed(self, value: str) -> None:
-        if self._loading:
-            return
-        geom = self._geometry()
-        if geom.get("symmetry") == value:
-            return
-
-        def change() -> None:
-            geom["symmetry"] = value
-            if value == "bilateral":
-                geom["mirror"] = True
-            elif value == "single":
-                geom["mirror"] = False
-
-        self._edit_component("Set pod symmetry", change)
-
-    def _on_loft_changed(self, method: str) -> None:
-        if self._loading:
-            return
-        seg = self._segment()
-        loft = self._subdict(seg, "loft")
-        if loft.get("method") == method:
-            return
-        self._edit_component("Set pod loft method", lambda: loft.__setitem__("method", method))
-
     def _on_section_selected(self, row: int, _col: int, *_prev: int) -> None:
         if self._loading:
             return
@@ -639,246 +382,72 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
         self._update_section_actions()
         self._publish_section_selection()
 
-    def _reload_sections(self, selected_index: int) -> None:
+    def _edit_rows(self, edit: Callable[[], int]) -> None:
+        """Make one row edit of the sections; select the section it gives."""
+        try:
+            selected = edit()
+        except ValueError as exc:
+            self._api.show_status(str(exc), "error")
+            return
+        # The editor has reloaded with the project's content; select the section.
+        self._select_section(selected)
+
+    def _select_section(self, index: int) -> None:
         self._loading = True
         try:
-            self._populate_sections()
-            secs = self._sections()
-            idx = min(max(selected_index, 0), len(secs) - 1) if secs else -1
-            if idx >= 0:
-                self.sections_table.selectRow(idx)
+            self.sections_table.selectRow(index)
         finally:
             self._loading = False
-        if idx >= 0:
-            self._load_section(idx)
-        else:
-            self._section_index = -1
+        self._load_section(index)
         self._update_section_actions()
         self._publish_section_selection()
 
     def _add_section(self) -> None:
-        secs = self._sections()
-        insert_at = self._section_index + 1 if 0 <= self._section_index < len(secs) else len(secs)
-        x_val = _interpolated_x(secs, insert_at)
-        new_sec = create_default_section(x_val, "circle")
-        new_sec["profile"]["diameter"] = 48.0
-        self._edit_component("Add pod section", lambda: secs.insert(insert_at, new_sec))
-        self._reload_sections(insert_at)
+        count = len(self._sections())
+        at = self._section_index + 1 if 0 <= self._section_index < count else count
+        self._edit_rows(lambda: self._api.add_row(self._component, _SECTIONS, at))
 
     def _duplicate_section(self) -> None:
-        secs = self._sections()
         idx = self._section_index
-        if not 0 <= idx < len(secs):
-            return
-        insert_at = idx + 1
-        dup = deepcopy(secs[idx])
-        self._edit_component("Duplicate pod section", lambda: secs.insert(insert_at, dup))
-        self._reload_sections(insert_at)
+        self._edit_rows(lambda: self._api.duplicate_row(self._component, _SECTIONS, idx))
 
     def _move_section(self, delta: int) -> None:
-        secs = self._sections()
         src = self._section_index
         dst = src + delta
-        if not (0 <= src < len(secs) and 0 <= dst < len(secs)):
-            return
-        self._edit_component("Move pod section", lambda: secs.insert(dst, secs.pop(src)))
-        self._reload_sections(dst)
+
+        def move() -> int:
+            self._api.move_row(self._component, _SECTIONS, src, dst)
+            return dst
+
+        self._edit_rows(move)
 
     def _delete_section(self) -> None:
-        secs = self._sections()
         idx = self._section_index
-        if len(secs) <= 2 or not 0 <= idx < len(secs):
-            return
 
-        def change() -> None:
-            secs.pop(idx)
+        def remove() -> int:
+            self._api.remove_row(self._component, _SECTIONS, idx)
+            return min(idx, len(self._sections()) - 1)
 
-        self._edit_component("Delete pod section", change)
-        self._reload_sections(min(idx, len(secs) - 1))
+        self._edit_rows(remove)
 
-    def _on_section_transform_changed(self, kind: str, axis: str, raw: Any) -> None:
-        if self._loading:
+    def _on_transform_changed(self, column: ParameterField, row: int, col: int, raw: Any) -> None:
+        if self._loading or self._section_index < 0:
             return
-        sec = self._current_section()
-        if sec is None:
-            return
-        target = self._subdict(sec, kind)
-        row = 0 if kind == "position" else 1
-        col = ("x", "y", "z").index(axis)
         widget = self.transform_table.cellWidget(row, col)
         cell = widget if isinstance(widget, ExpressionPropertyCell) else None
         parsed = evaluate_table_cell_input(
-            raw,
+            raw, self._api, cell=cell, label=f"Section {column.label}"
+        )
+        if parsed is None:
+            return
+        value, formula = parsed
+        set_cell_from_cell(
             self._api,
+            self._component,
+            _SECTIONS,
+            self._section_index,
+            column.key,
+            value,
+            formula,
             cell=cell,
-            label=f"Section {kind} {axis.upper()}",
-            min_val=-180.0 if kind == "rotation" else -100_000.0,
-            max_val=180.0 if kind == "rotation" else 100_000.0,
         )
-        if parsed is None:
-            return
-        num_val, expr = parsed
-
-        def change() -> None:
-            target[axis] = num_val
-            set_expression(target, axis, expr)
-
-        self._edit_component(f"Edit pod section {kind} {axis}", change)
-        self._refresh_section_row()
-
-    def _on_profile_type_changed(self, ptype: str) -> None:
-        if self._loading:
-            return
-        sec = self._current_section()
-        if sec is None or str(self._subdict(sec, "profile").get("type")) == ptype:
-            return
-        self._edit_component(
-            f"Set pod section profile to {ptype}",
-            lambda: sec.__setitem__("profile", get_default_profile(ptype)),
-        )
-        self._load_section(self._section_index)
-        self._refresh_section_row()
-
-    def _on_orientation_changed(self, orientation: str) -> None:
-        if self._loading:
-            return
-        sec = self._current_section()
-        if sec is None:
-            return
-        profile = self._subdict(sec, "profile")
-        self._edit_component(
-            "Set pod profile orientation",
-            lambda: profile.__setitem__("orientation", orientation),
-        )
-        self._refresh_section_row()
-
-    def _on_profile_field_changed(self, key: str, label: str, text: Any) -> None:
-        if self._loading:
-            return
-        sec = self._current_section()
-        if sec is None:
-            return
-        profile = self._subdict(sec, "profile")
-        if key in OPTIONAL_PROFILE_KEYS and (text is None or str(text).strip() == ""):
-
-            def clear_opt() -> None:
-                profile.pop(key, None)
-                set_expression(profile, key, None)
-
-            self._edit_component(f"Clear pod section {key}", clear_opt)
-            self._refresh_section_row()
-            return
-
-        is_exp = key in SUPER_ELLIPSE_EXPONENT_KEYS
-        parsed = evaluate_table_cell_input(
-            text,
-            self._api,
-            cell=self._property_cell(self.section_properties_table, key),
-            label=label,
-            min_val=1e-3 if is_exp else 0.0,
-            max_val=100.0 if is_exp else 100_000.0,
-        )
-        if parsed is None:
-            return
-        num_val, expr = parsed
-
-        def change() -> None:
-            profile[key] = num_val
-            set_expression(profile, key, expr)
-
-        self._edit_component(f"Change pod section {key}", change)
-        self._refresh_section_row()
-
-    def _on_section_fillet_changed(self, text: Any) -> None:
-        if self._loading:
-            return
-        sec = self._current_section()
-        if sec is None:
-            return
-        parsed = evaluate_table_cell_input(
-            text,
-            self._api,
-            cell=self._property_cell(self.section_properties_table, "fillet_radius"),
-            label="Edge Fillet",
-            min_val=0.0,
-            max_val=100_000.0,
-        )
-        if parsed is None:
-            return
-        num_val, expr = parsed
-
-        def change() -> None:
-            set_expression(sec, "fillet_radius", expr)
-            if num_val == 0.0 and expr is None:
-                sec.pop("fillet_radius", None)
-            else:
-                sec["fillet_radius"] = num_val
-
-        self._edit_component("Change pod end fillet", change)
-
-    def _on_end_condition_changed(self, cond_type: str) -> None:
-        if self._loading:
-            return
-        end_cond_key = self._end_condition_key()
-        if end_cond_key is None:
-            return
-        loft = self._subdict(self._segment(), "loft")
-        current = loft.get(end_cond_key)
-        cur_type = (
-            str(current.get("type") or "free").lower() if isinstance(current, dict) else "free"
-        )
-        if cur_type == cond_type:
-            return
-
-        def change() -> None:
-            if cond_type == "point_tangent":
-                existing_w = float(current.get("weight", 1.0)) if isinstance(current, dict) else 1.0
-                loft[end_cond_key] = {"type": "point_tangent", "weight": existing_w}
-            else:
-                loft.pop(end_cond_key, None)
-
-        self._edit_component("Change pod end condition", change)
-        self._load_section(self._section_index)
-
-    def _on_end_condition_weight_changed(self, text: Any) -> None:
-        if self._loading:
-            return
-        end_cond_key = self._end_condition_key()
-        if end_cond_key is None:
-            return
-        loft = self._subdict(self._segment(), "loft")
-        cond = self._subdict(loft, end_cond_key)
-        parsed = evaluate_table_cell_input(
-            text,
-            self._api,
-            cell=self._property_cell(self.section_properties_table, "end_condition_weight"),
-            label="Tangent Weight",
-            min_val=0.05,
-            max_val=10.0,
-        )
-        if parsed is None:
-            return
-        num_val, expr = parsed
-
-        def change() -> None:
-            cond["type"] = "point_tangent"
-            cond["weight"] = num_val
-            set_expression(cond, "weight", expr)
-
-        self._edit_component("Change pod tangent weight", change)
-
-
-def _interpolated_x(sections: list[dict[str, Any]], insert_at: int) -> float:
-    def x_at(i: int) -> float:
-        pos = sections[i].get("position")
-        return float(pos.get("x") or 0.0) if isinstance(pos, dict) else 0.0
-
-    has_prev = insert_at > 0
-    has_next = insert_at < len(sections)
-    if has_prev and has_next:
-        return round(0.5 * (x_at(insert_at - 1) + x_at(insert_at)), 1)
-    if has_prev:
-        return round(x_at(insert_at - 1) + 60.0, 1)
-    if has_next:
-        return round(x_at(insert_at) - 60.0, 1)
-    return 0.0

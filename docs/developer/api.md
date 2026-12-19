@@ -20,7 +20,8 @@ A component's parameters are read and written through its fields, the same
 for every component type: `component_fields(component)` lists them,
 `get_field` reads one, and `set_field` writes a value or a formula as one
 undoable edit. A field's `path` says where its value is within the
-component's parameters (`"geometry.planform.span"`); a type's `fields`
+component's parameters (`"geometry.planform.span"`), a number stepping into a
+list (`"geometry.segments.0.sections"`); a type's `fields`
 callback gives the fields of one component as they are now, read-only where
 its deriver computes the value, and its `check(component)` raises
 `ValueError` for parameters that do not go together, such as a bore not
@@ -34,7 +35,10 @@ deriver to apply. The rows of a table field are edited with `add_row`,
 `duplicate_row`, `move_row` and `remove_row`, within its `min_rows` and
 `max_rows`; its `new_row(rows, index)` makes the row it adds. `set_cell(item,
 key, index, column, value, formula=None)` sets one cell, checked by its column
-as `set_field` checks a field. `ParameterField` also supports
+as `set_field` checks a field, and a column's `apply(row, value, components)`
+puts in a value that changes the row's other data too; `get_cell` and
+`cell_formula` read one. A table's `row_columns(row)` gives the columns of
+one row as it is now, such as a section's profile values by its profile type. `ParameterField` also supports
 `exclusive_min`, `exclusive_max` and `range_error(value)`. `set_field` refuses
 a read-only field, non-finite numbers, empty formulas, and a value outside the
 field's type, limits or options. Evaluated formulas whose result falls outside

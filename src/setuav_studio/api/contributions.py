@@ -114,6 +114,19 @@ class ComponentTypeContribution:
     check: Callable[[Mapping[str, Any]], None] | None = None
 
 
+_MISSING: Any = object()
+
+
+def _step(node: Any, step: str) -> Any:
+    """The value under ``step`` of a mapping, or at index ``step`` of a list;
+    ``_MISSING`` when there is none."""
+    if isinstance(node, Mapping):
+        return node.get(step, _MISSING)
+    if isinstance(node, list) and step.isdigit() and int(step) < len(node):
+        return node[int(step)]
+    return _MISSING
+
+
 @dataclass(frozen=True)
 class ParameterField:
     """Descriptor for a component or plugin parameter field in a property editor."""
@@ -159,7 +172,8 @@ class ParameterField:
     @property
     def location(self) -> tuple[str, ...]:
         """The keys leading to the value within the component's parameters, or within
-        the component itself when the field is not ``in_parameters``."""
+        the component itself when the field is not ``in_parameters``; a number steps
+        into a list, as ``"geometry.segments.0.sections"``."""
         return tuple(self.path.split(".")) if self.path else (self.key,)
 
     def range_error(self, value: float) -> str | None:
@@ -214,9 +228,9 @@ class ParameterField:
         """The value in ``parameters``, or the default when it is not there."""
         node: Any = parameters
         for step in self.location:
-            if not isinstance(node, Mapping) or step not in node:
+            node = _step(node, step)
+            if node is _MISSING:
                 return self.default
-            node = node[step]
         return node
 
     def container(self, parameters: Mapping[str, Any]) -> Any:
@@ -224,22 +238,24 @@ class ParameterField:
         when it is not there."""
         node: Any = parameters
         for step in self.location[:-1]:
-            node = node.get(step) if isinstance(node, Mapping) else None
+            node = _step(node, step)
         return node if isinstance(node, Mapping) else None
 
     def write(self, parameters: dict[str, Any], value: Any) -> dict[str, Any]:
         """Put ``value`` in ``parameters``, creating the dictionaries on the way; return
-        the dictionary that holds it."""
+        the dictionary that holds it. A list on the way is not grown."""
         node: Any = parameters
         for step in self.location[:-1]:
-            if step not in node:
+            if isinstance(node, dict) and step not in node:
                 node[step] = {}
-            next_node = node[step]
-            if not isinstance(next_node, dict):
+            next_node = _step(node, step)
+            if not isinstance(next_node, (dict, list)):
                 raise ValueError(
                     f"Cannot write {'.'.join(self.location)!r}: {step!r} is not a mapping"
                 )
             node = next_node
+        if not isinstance(node, dict):
+            raise ValueError(f"Cannot write {'.'.join(self.location)!r}: it is not in a mapping")
         node[self.location[-1]] = value
         return node
 
@@ -281,6 +297,13 @@ class TableParameterField(ParameterField):
     # The row added at ``index`` of ``rows``, as ``new_row(rows, index)`` makes it;
     # without it a row of the columns' defaults.
     new_row: Callable[[Sequence[Mapping[str, Any]], int], dict[str, Any]] | None = None
+    # The columns of one row as it is now, such as a section's profile values that
+    # depend on its profile type; without it every row has ``columns``.
+    row_columns: Callable[[Mapping[str, Any]], tuple[ParameterField, ...]] | None = None
+
+    def columns_of(self, row: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+        """The columns of ``row`` as it is now."""
+        return self.row_columns(row) if self.row_columns is not None else self.columns
 
     def make_row(self, rows: Sequence[Mapping[str, Any]], index: int) -> dict[str, Any]:
         """The row to add at ``index`` of ``rows``."""
@@ -319,10 +342,8 @@ class TableParameterField(ParameterField):
         rows: list[dict[str, Any]] = []
         for index, raw in enumerate(value):
             row = deepcopy(dict(raw))
-            for column in self.columns:
-                node: Any = row
-                for step in column.location[:-1]:
-                    node = node.get(step) if isinstance(node, Mapping) else None
+            for column in self.columns_of(row):
+                node = column.container(row)
                 if (
                     column.readonly
                     or not isinstance(node, Mapping)

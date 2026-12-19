@@ -136,9 +136,7 @@ def _range_diagnostics(data: dict[str, Any], api: Any) -> list[dict[str, str]]:
             for field_spec in fields:
                 if field_spec.min_value is None and field_spec.max_value is None:
                     continue
-                node: Any = params
-                for step in field_spec.location[:-1]:
-                    node = node.get(step) if isinstance(node, dict) else None
+                node = field_spec.container(params)
                 if not isinstance(node, dict):
                     continue
                 leaf = field_spec.location[-1]

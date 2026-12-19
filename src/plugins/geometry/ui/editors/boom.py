@@ -20,7 +20,8 @@ from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
-from ...fields.boom import CONSTRUCTION, DIMENSIONS, ROUND_TUBE, SYMMETRY, cross_section_fields
+from ...fields.boom import CONSTRUCTION, DIMENSIONS, ROUND_TUBE, cross_section_fields
+from ...fields.common import SYMMETRY
 
 _BOOM_TYPE = "org.setuav.core:boom"
 
@@ -60,6 +61,11 @@ class BoomEditor(PropertyTableMixin, QWidget):
         self._api.subscribe(StudioEvents.UNITS_CHANGED, self._on_units_changed)
 
         self._api.on_project_content_changed(self._on_project_content_changed)
+        self.destroyed.connect(
+            lambda _obj=None, a=self._api, fn=self._on_project_content_changed: (
+                a.remove_project_content_listener(fn)
+            )
+        )
 
         self.load_component(component)
 

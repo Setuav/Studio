@@ -51,6 +51,14 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- Table rows by row: a `TableParameterField`'s `row_columns(row)` gives one
+  row's columns, a column's `apply` puts in a value that changes the row too,
+  and `api.get_cell` and `api.cell_formula` read a cell. A field's `path` steps
+  into lists by number.
+- Pod parameters are fields: symmetry, loft, the sections as a table (position,
+  rotation, profile type and the profile's values by type, edge fillet) and the
+  end conditions. The pod editor sets them through the API; a section edit
+  that leaves a profile that cannot be built is refused.
 - A component type's `check(component)` refuses an edit of a field, cell or row
   that would leave the component's parameters not going together. Booms use
   it, and their construction, symmetry, lengths and cross-section are fields:

@@ -9,25 +9,11 @@ from typing import Any
 from setuav_studio.api import ParameterField
 
 from ..engine.boom_geometry import BOOM_DEFAULTS, boom_parameters
-
-SYMMETRY_OPTIONS = (("auto", "Follow Parent"), ("bilateral", "Bilateral"), ("single", "Single"))
-
-
-def _geometry(component: Mapping[str, Any]) -> Mapping[str, Any]:
-    parameters = component.get("parameters")
-    geometry = parameters.get("geometry") if isinstance(parameters, Mapping) else None
-    return geometry if isinstance(geometry, Mapping) else {}
-
-
-def _set_symmetry(component: dict[str, Any], value: Any, _components: Any) -> None:
-    geometry = component.setdefault("parameters", {}).setdefault("geometry", {})
-    geometry["symmetry"] = value
-    if value in ("bilateral", "single"):
-        geometry["mirror"] = value == "bilateral"
+from .common import SYMMETRY, geometry_of
 
 
 def _aft_length(component: Mapping[str, Any], _components: Any) -> float:
-    geometry = _geometry(component)
+    geometry = geometry_of(component)
     return float(geometry.get("length", BOOM_DEFAULTS.length)) - float(
         geometry.get("forward_extension", BOOM_DEFAULTS.forward_extension)
     )
@@ -56,16 +42,6 @@ CONSTRUCTION = ParameterField(
     options=(("tube", "Tube"), ("lofted", "Lofted")),
     allow_formula=False,
     path="geometry.construction",
-)
-SYMMETRY = ParameterField(
-    key="symmetry",
-    label="Symmetry",
-    field_type=str,
-    default=BOOM_DEFAULTS.symmetry,
-    options=SYMMETRY_OPTIONS,
-    allow_formula=False,
-    path="geometry.symmetry",
-    apply=_set_symmetry,
 )
 DIMENSIONS = (
     _length("length", "Length", BOOM_DEFAULTS.length, 1.0),
@@ -126,7 +102,7 @@ LOFTED = (
 
 def cross_section_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     """The cross-section fields its construction and profile take."""
-    geometry = _geometry(component)
+    geometry = geometry_of(component)
     if geometry.get("construction", BOOM_DEFAULTS.construction) != "tube":
         return LOFTED
     if geometry.get("cross_section", BOOM_DEFAULTS.cross_section) == "square":
@@ -142,4 +118,4 @@ def boom_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
 def check_boom(component: Mapping[str, Any]) -> None:
     """Refuse a boom whose parameters do not go together, such as a bore not
     smaller than its tube."""
-    boom_parameters(_geometry(component))
+    boom_parameters(geometry_of(component))

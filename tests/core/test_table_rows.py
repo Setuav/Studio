@@ -173,3 +173,42 @@ def test_a_cell_is_checked_by_its_column_and_takes_a_formula() -> None:
         api.set_cell(body, "stations", 0, "twist", 5.0)
     api.undo()
     assert "_expressions" not in _stations(body)[0], "one step each"
+
+
+def test_a_table_in_a_list_has_columns_by_row_and_a_column_may_apply_or_measure() -> None:
+    def double(row: dict[str, Any], value: Any, _components: Any) -> None:
+        row["half"] = value / 2.0
+
+    def columns(row: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+        if row.get("kind") == "wide":
+            return (
+                ParameterField(
+                    key="width",
+                    label="Width",
+                    measure=lambda r, _c: r["half"] * 2.0,
+                    apply=double,
+                ),
+            )
+        return (ParameterField(key="x", label="X"),)
+
+    table = TableParameterField(
+        key="stations", label="Stations", path="geometry.parts.1.stations", row_columns=columns
+    )
+    api, body = _studio(table)
+    body["parameters"]["geometry"] = {
+        "parts": [{}, {"stations": [{"x": 1.0}, {"kind": "wide", "half": 5.0}]}]
+    }
+
+    def stations() -> list[dict[str, Any]]:
+        return body["parameters"]["geometry"]["parts"][1]["stations"]
+
+    assert api.get_cell(body, "stations", 1, "width") == 10.0
+    api.set_cell(body, "stations", 1, "width", 30.0)
+    assert stations()[1]["half"] == 15.0
+    api.set_cell(body, "stations", 0, "x", formula="= 2 + 3")
+    assert stations()[0]["x"] == 5.0
+    assert api.cell_formula(body, "stations", 0, "x") == "= 2 + 3"
+    with pytest.raises(KeyError, match="no column 'width'"):
+        api.set_cell(body, "stations", 0, "width", 1.0)
+    api.undo()
+    assert stations()[0]["x"] == 1.0

@@ -1603,7 +1603,9 @@ class StudioAPI:
         formula: str | None = None,
     ) -> None:
         """Set ``column`` of row ``index`` of the table field ``key`` to ``value``, or to
-        the ``formula`` it is evaluated from, as ``set_field`` sets a field.
+        the ``formula`` it is evaluated from, as ``set_field`` sets a field: a column
+        that changes other data of the row too puts a value in with its
+        ``apply(row, value, components)``.
 
         @throws KeyError The item has no such field, or the table no such column.
         @throws ValueError The field is no editable table, has no such row, the
@@ -1613,23 +1615,67 @@ class StudioAPI:
         from setuav_studio.model.expression import set_expression
 
         field, rows = self._table_rows(item, key)
-        self._check_row(field, rows, index)
-        cell = next((c for c in field.columns if c.key == column), None)
-        if cell is None:
-            raise KeyError(f"{field.label} has no column {column!r}")
-        if cell.readonly:
+        cell = self._column(field, rows, index, column)
+        if cell.readonly or (formula is None and cell.measure is not None and cell.apply is None):
             raise ValueError(f"{field.label} {cell.label} is read-only")
         if formula is None:
             value = cell.check(value)
         else:
             formula, value = self._field_formula_value(cell, formula)
-        node = cell.write(rows[index], value)
-        set_expression(node, cell.location[-1], formula)
+        row = rows[index]
+        if formula is None and cell.apply is not None:
+            cell.apply(row, value, self._components_by_id())
+            set_expression(cell.container(row), cell.location[-1], None)
+        else:
+            node = cell.write(row, value)
+            set_expression(node, cell.location[-1], formula)
 
         def apply_to(target: dict[str, Any]) -> None:
             field.write(self._field_base(target, field, create=True), rows)
 
         self._edit_item(item, f"Set {field.label} {cell.label}", apply_to)
+
+    def get_cell(self, item: Mapping[str, Any], key: str, index: int, column: str) -> Any:
+        """The value of ``column`` of row ``index`` of the table field ``key``: measured
+        when the column measures it, else as it is kept.
+
+        @throws KeyError The item has no such field, or the row no such column.
+        @throws ValueError The field is no editable table or has no such row.
+        """
+        field, rows = self._table_rows(item, key)
+        cell = self._column(field, rows, index, column)
+        if cell.measure is not None:
+            return cell.measure(rows[index], self._components_by_id())
+        return cell.read(rows[index])
+
+    def cell_formula(
+        self, item: Mapping[str, Any], key: str, index: int, column: str
+    ) -> str | None:
+        """The formula of ``column`` of row ``index`` of the table field ``key``, with
+        formula symbols; None when it holds a value.
+
+        @throws KeyError The item has no such field, or the row no such column.
+        @throws ValueError The field is no editable table or has no such row.
+        """
+        from setuav_studio.model.expression import get_expression
+        from setuav_studio.model.symbol import build_component_symbol_map
+
+        field, rows = self._table_rows(item, key)
+        cell = self._column(field, rows, index, column)
+        node = cell.container(rows[index])
+        formula = get_expression(node, cell.location[-1]) if isinstance(node, dict) else None
+        if formula is None or self._project is None:
+            return formula
+        return build_component_symbol_map(self._project.data).to_display(formula)
+
+    def _column(
+        self, field: TableParameterField, rows: list[dict[str, Any]], index: int, column: str
+    ) -> ParameterField:
+        self._check_row(field, rows, index)
+        cell = next((c for c in field.columns_of(rows[index]) if c.key == column), None)
+        if cell is None:
+            raise KeyError(f"{field.label} row {index + 1} has no column {column!r}")
+        return cell
 
     def _table_rows(
         self, item: Mapping[str, Any], key: str

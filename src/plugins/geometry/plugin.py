@@ -9,6 +9,8 @@ from setuav_studio.api import (
 
 from .creation import AirframeCreationController
 from .fields.boom import boom_fields, check_boom
+from .fields.pod import pod_fields
+from .fields.sections import check_section_profiles
 
 
 class AirframeDesignPlugin:
@@ -133,6 +135,8 @@ class AirframeDesignPlugin:
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_pod,
+                fields=pod_fields,
+                check=check_section_profiles,
             ),
         )
         for contrib in component_types:

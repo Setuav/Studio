@@ -984,6 +984,49 @@ def set_field_from_cell(
     """Set the field ``key`` of a component, record or analysis from a property cell's
     value and formula, which the cell keeps as it is stored; show why when the API
     refuses it and return False, ``cell`` back on what the field keeps and marked."""
+    return _set_from_cell(
+        api,
+        lambda v, f: api.set_field(item, key, v, formula=f),
+        lambda: api.get_field(item, key),
+        lambda: api.field_formula(item, key),
+        value,
+        stored_formula,
+        cell,
+    )
+
+
+def set_cell_from_cell(
+    api: Any,
+    item: Any,
+    key: str,
+    index: int,
+    column: str,
+    value: Any,
+    stored_formula: str | None,
+    cell: ExpressionPropertyCell | None = None,
+) -> bool:
+    """Set ``column`` of row ``index`` of the table field ``key`` as
+    ``set_field_from_cell`` sets a field."""
+    return _set_from_cell(
+        api,
+        lambda v, f: api.set_cell(item, key, index, column, v, formula=f),
+        lambda: api.get_cell(item, key, index, column),
+        lambda: api.cell_formula(item, key, index, column),
+        value,
+        stored_formula,
+        cell,
+    )
+
+
+def _set_from_cell(
+    api: Any,
+    write: Callable[[Any, str | None], None],
+    kept_value: Callable[[], Any],
+    kept_formula: Callable[[], str | None],
+    value: Any,
+    stored_formula: str | None,
+    cell: ExpressionPropertyCell | None,
+) -> bool:
     from setuav_studio.model.symbol import build_component_symbol_map
 
     symbols = build_component_symbol_map(api.project.data) if api.project is not None else None
@@ -991,13 +1034,13 @@ def set_field_from_cell(
     if stored_formula is not None and symbols is not None:
         formula = symbols.to_display(stored_formula)
     try:
-        api.set_field(item, key, value, formula=formula)
+        write(value, formula)
     except ValueError as exc:
         if cell is not None:
-            kept = api.field_formula(item, key)
+            kept = kept_formula()
             if kept is not None and symbols is not None:
                 kept = symbols.to_storage(kept)
-            cell.setText(kept if kept is not None else api.get_field(item, key))
+            cell.setText(kept if kept is not None else kept_value())
             cell.set_error(str(exc))
         api.show_status(str(exc), "error")
         return False
@@ -1351,12 +1394,18 @@ class PropertyTableMixin:
                 lambda new_v, k=f.key: on_changed(k, new_v, None),
             )
         elif f.options:
+            # The combo keeps each option as text; a number field takes it back as one.
+            choices = [
+                (str(o[0]), o[1]) if isinstance(o, tuple) else (str(o), str(o)) for o in f.options
+            ]
             self._set_property_combo(
                 table,
                 f.key,
                 str(val),
-                list(f.options),
-                lambda new_v, k=f.key: on_changed(k, new_v, None),
+                choices,
+                lambda new_v, k=f.key: on_changed(
+                    k, f.field_type(new_v) if numeric else new_v, None
+                ),
             )
         elif f.field_type is bool:
             bool_opts = [("true", "True"), ("false", "False")]
@@ -1384,6 +1433,45 @@ class PropertyTableMixin:
         edited one through ``api.set_field``; a cell whose value the API refuses goes
         back and is marked. A table without a row for one of them is laid out for
         just these fields."""
+        self._bind_fields(
+            table,
+            fields,
+            api,
+            lambda k: api.get_field(item, k),
+            lambda k: api.field_formula(item, k),
+            lambda k, v, f, c: set_field_from_cell(api, item, k, v, f, cell=c),
+        )
+
+    def bind_row_fields(
+        self,
+        table: QTableWidget,
+        item: Any,
+        key: str,
+        index: int,
+        columns: Sequence[ParameterField],
+        api: Any,
+    ) -> None:
+        """Show ``columns`` of row ``index`` of the table field ``key`` as
+        ``bind_item_fields`` shows fields, and set an edited one through
+        ``api.set_cell``."""
+        self._bind_fields(
+            table,
+            columns,
+            api,
+            lambda c: api.get_cell(item, key, index, c),
+            lambda c: api.cell_formula(item, key, index, c),
+            lambda c, v, f, cell: set_cell_from_cell(api, item, key, index, c, v, f, cell=cell),
+        )
+
+    def _bind_fields(
+        self,
+        table: QTableWidget,
+        fields: Sequence[ParameterField],
+        api: Any,
+        read: Callable[[str], Any],
+        formula_of: Callable[[str], str | None],
+        commit: Callable[[str, Any, str | None, ExpressionPropertyCell | None], bool],
+    ) -> None:
         from dataclasses import replace
 
         from setuav_studio.model.symbol import build_component_symbol_map
@@ -1393,16 +1481,17 @@ class PropertyTableMixin:
         values: dict[str, Any] = {}
         for f in fields:
             # Each shown as kept directly under its key, with the formula it keeps.
-            shown.append(replace(f, path="", in_parameters=True))
-            values[f.key] = api.get_field(item, f.key)
-            formula = api.field_formula(item, f.key)
+            measured_only = f.measure is not None and f.apply is None
+            shown.append(
+                replace(f, path="", in_parameters=True, readonly=f.readonly or measured_only)
+            )
+            values[f.key] = read(f.key)
+            formula = formula_of(f.key)
             if formula is not None and symbols is not None:
                 values.setdefault("_expressions", {})[f.key] = symbols.to_storage(formula)
 
         def changed(key: str, value: Any, formula: str | None) -> None:
-            set_field_from_cell(
-                api, item, key, value, formula, cell=self._property_cell(table, key)
-            )
+            commit(key, value, formula, self._property_cell(table, key))
 
         keys = [self._property_key(table, row) for row in range(table.rowCount())]
         if not {f.key for f in fields} <= set(keys):
