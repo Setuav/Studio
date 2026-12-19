@@ -19,7 +19,7 @@ import threading
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, is_zipfile
 
 if TYPE_CHECKING:
     from setuav_studio.solver.results import SolverResult
@@ -77,6 +77,12 @@ class OutputFiles:
         # or was not on disk when they were made.
         self._pending: dict[str, list[str]] = {}
 
+    def _archive(self) -> Path | None:
+        """The project's ``.suav`` file, or None while it has none: it is untitled,
+        or not saved where its path names."""
+        path = self._project.path
+        return None if self._project.untitled or not is_zipfile(path) else path
+
     def new_folder(self) -> tuple[str, Path]:
         """A new result id and the empty local folder for its files."""
         from uuid import uuid4
@@ -94,8 +100,8 @@ class OutputFiles:
             if folder.is_dir():
                 return folder
             folder.mkdir()
-            path = self._project.path
-            if self._project.untitled or not path.is_file():
+            path = self._archive()
+            if path is None:
                 return folder
             prefix = _member_prefix(result_id)
             with ZipFile(path) as archive:
@@ -112,8 +118,8 @@ class OutputFiles:
         project's file now; an untitled project's at its first save."""
         artifacts = list(result.artifacts.values())
         with self._lock:
-            path = self._project.path
-            if self._project.untitled or not path.is_file():
+            path = self._archive()
+            if path is None:
                 self._pending[result.id] = artifacts
                 return
             self._append(path, result.id, artifacts)

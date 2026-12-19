@@ -129,7 +129,7 @@ def test_a_step_takes_its_inputs_from_the_output(tmp_path: Path) -> None:
     assert api.run_output(["test.split"], output_id=output_id) == output_id
     _wait(api)
 
-    parts, split = api.output_results(output_id)
+    _parts, split = api.output_results(output_id)
     assert (api.output_folder(split.id) / "stl" / "a.stl").read_text() == "parts split"
 
 
@@ -257,9 +257,7 @@ def test_the_tree_shows_each_output_with_its_steps_and_their_editors(tmp_path: P
 
         output_editor = OutputPropertyEditor(api, {"output_id": output_id})
         assert output_editor.steps_table.rowCount() == 2
-        editor = OutputResultPropertyEditor(
-            api, {"output_id": output_id, "result_id": split.id}
-        )
+        editor = OutputResultPropertyEditor(api, {"output_id": output_id, "result_id": split.id})
         target = tmp_path / "saved"
         target.mkdir()
         with patch(
@@ -270,12 +268,28 @@ def test_the_tree_shows_each_output_with_its_steps_and_their_editors(tmp_path: P
         assert (target / "stl" / "a.stl").read_text() == "parts split"
 
         api.set_selection(explorer._element_map[output_item])
-        with patch.object(
-            MessageDialog, "question", return_value=MessageDialog.StandardButton.Yes
-        ):
+        with patch.object(MessageDialog, "question", return_value=MessageDialog.StandardButton.Yes):
             explorer.delete_selected()
         app.processEvents()
         assert api.outputs() == {}
         assert parts.id
     finally:
         explorer.deleteLater()
+
+
+def test_a_project_whose_path_names_no_suav_file_writes_no_archive_into_it(
+    tmp_path: Path,
+) -> None:
+    api = StudioAPI()
+    api.register_solver("test.parts", _Parts)
+    other = tmp_path / "project.json"
+    other.write_text("{}")
+    project = create_project(tmp_path / "plane.suav")
+    project.path = other
+    api._host.set_project(project)
+    output_id = api.run_output(["test.parts"])
+    _wait(api)
+
+    assert other.read_text() == "{}", "no archive is written into another file"
+    (parts,) = api.output_results(output_id)
+    assert (api.output_folder(parts.id) / "assembly.step").read_text() == "parts"
