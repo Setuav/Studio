@@ -331,3 +331,22 @@ def test_an_edit_that_fails_leaves_the_project_as_it_was() -> None:
 
     assert lip["parameters"] == {"lip": 2.0, "limit": 5.0}
     assert api._undo_stack.count == steps
+
+
+def test_a_record_its_type_cannot_read_leaves_the_project_editable() -> None:
+    api, _manager = _studio()
+    api.register_record_type(
+        RecordTypeContribution(
+            id="org.test.tools:screw",
+            name="Screw",
+            fields=(ParameterField(key="head", label="Head", path="screw.head", default=5.0),),
+            project_wide=True,
+        )
+    )
+    screw = api.add_record("org.test.tools:screw", parameters={"screw": "iso7046_m3"})
+    tolerances = api.add_record("org.test.tools:tolerances")
+
+    api.set_field(tolerances, "clearance", 0.3)
+
+    assert api.get_field(screw, "head") == 5.0
+    assert screw["parameters"] == {"screw": "iso7046_m3"}

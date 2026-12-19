@@ -315,6 +315,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A record holding text where its fields expect a mapping, such as a catalog
+  id in place of a screw, no longer stops every formula and edit of the
+  project; it is left as it is until it is set right.
 - `get_field`, `set_field` and `field_formula` read and change what the project
   keeps for an analysis, also after an undo; a `SolverConfig` held from before
   no longer gives old values.

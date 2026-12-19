@@ -227,7 +227,10 @@ def record_parameters_with_defaults(
             node: Any = params
             missing = False
             for step in field.location:
-                if not isinstance(node, dict) or step not in node:
+                if not isinstance(node, dict):
+                    # Data the record's type cannot read stays as it is.
+                    break
+                if step not in node:
                     missing = True
                     break
                 node = node[step]
