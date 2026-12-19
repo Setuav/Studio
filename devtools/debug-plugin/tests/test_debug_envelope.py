@@ -109,6 +109,19 @@ class TestDebugEnvelopeSync(unittest.TestCase):
         assert isinstance(created, dict)
         return created
 
+    def test_clearing_deletes_the_primitives_as_one_step(self) -> None:
+        from setuav_debug.components import clear_debug_components
+
+        self._add(TYPE_DEBUG_BOX)
+        self._add(TYPE_DEBUG_POINT)
+        project = self.api.project
+        assert project is not None
+        before = len(project.data["components"])
+        clear_debug_components(self.api)
+        self.assertEqual(len(project.data["components"]), before - 2)
+        self.api.undo()
+        self.assertEqual(len(project.data["components"]), before)
+
     def test_created_primitive_stores_its_envelope(self) -> None:
         box = self._add(TYPE_DEBUG_BOX)
         self.assertEqual(box["envelope"], compute_debug_envelope(box))

@@ -168,7 +168,7 @@ def clear_debug_components(api: StudioAPI) -> None:
     if not isinstance(comps, list):
         return
     debug_ids = {
-        c.get("id")
+        str(c["id"])
         for c in comps
         if isinstance(c, dict) and str(c.get("type", "")).startswith("org.setuav.debug:")
     }
@@ -176,14 +176,7 @@ def clear_debug_components(api: StudioAPI) -> None:
         api.show_status("No debug components to clear", "info", 2000)
         return
 
-    def change() -> None:
-        project.data["components"] = [
-            c
-            for c in comps
-            if isinstance(c, dict) and not str(c.get("type", "")).startswith("org.setuav.debug:")
-        ]
-
     count = len(debug_ids)
-    api.edit_project("Clear Debug Primitives", change)
+    api.delete_components(debug_ids, "Clear Debug Primitives")
     api.set_selection(None)
     api.show_status(f"Removed {count} debug component(s)", "info", 3000)
