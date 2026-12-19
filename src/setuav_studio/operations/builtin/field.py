@@ -28,12 +28,9 @@ def _state(session: Session, ref: FieldRef) -> dict[str, Any]:
 def _list(session: Session, inputs: dict[str, Any]) -> list[dict[str, Any]]:
     names = session.names
     item = names.item(inputs["item"])
-    fields = (
-        session.api.record_fields(item.data)
-        if item.kind == "record"
-        else session.api.component_fields(item.data)
-    )
-    return [_state(session, names.field(f"#{item.id}.{f.key}")) for f in fields]
+    return [
+        _state(session, names.field(f"#{item.id}.{f.key}")) for f in session.api.fields(item.data)
+    ]
 
 
 def _get(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:

@@ -141,6 +141,9 @@ class ParameterField:
     # Where the value is within the component's parameters, as dotted keys such as
     # "geometry.planform.span"; "" for ``parameters[key]``. A formula is kept here.
     path: str = ""
+    # False when ``path`` leads from the component or record itself rather than from
+    # its parameters, as Studio's own fields such as "transform.position.x" do.
+    in_parameters: bool = True
     # A value measured from other data rather than kept at ``path``:
     # ``measure(item, components)`` gives it for a component or record and the
     # project's components by id.
@@ -151,7 +154,8 @@ class ParameterField:
 
     @property
     def location(self) -> tuple[str, ...]:
-        """The keys leading to the value within the component's parameters."""
+        """The keys leading to the value within the component's parameters, or within
+        the component itself when the field is not ``in_parameters``."""
         return tuple(self.path.split(".")) if self.path else (self.key,)
 
     def range_error(self, value: float) -> str | None:

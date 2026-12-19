@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import AttachmentAnchorContribution, ParameterField, StudioAPI
-from setuav_studio.model.expression import get_expression, set_expression
+from setuav_studio.model.expression import get_expression
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_native_button, set_swatch_button
 from setuav_studio.ui.widget.color_popup import pick_color
@@ -29,7 +29,11 @@ from setuav_studio.ui.widget.spinbox import (
     evaluate_table_cell_input,
     set_table_spinbox,
 )
-from setuav_studio.ui.widget.table import ExpressionPropertyCell, PropertyTableMixin
+from setuav_studio.ui.widget.table import (
+    ExpressionPropertyCell,
+    PropertyTableMixin,
+    set_field_from_cell,
+)
 from setuav_studio.utilities.transform import anchor_offset, components_by_id
 
 _VEHICLE_LABEL = "Vehicle"
@@ -414,33 +418,13 @@ class TransformEditor(PropertyTableMixin, QWidget):
         spins = self.position_spins if kind == "position" else self.rotation_spins
         spin = spins.get(axis)
         parsed = evaluate_table_cell_input(
-            value,
-            self._api,
-            cell=spin,
-            label=f"{kind.title()} {axis.upper()}",
-            min_val=-360.0 if kind == "rotation" else -1_000_000_000.0,
-            max_val=360.0 if kind == "rotation" else 1_000_000_000.0,
+            value, self._api, cell=spin, label=f"{kind.title()} {axis.upper()}"
         )
         if parsed is None:
             return
         num_val, expr_to_store = parsed
-        if spin is not None and expr_to_store is None and spin.value() != num_val:
-            spin.setText(str(num_val))
-        component = self._component
-        active_contrib, anchor = self._api.component_anchor(component)
-
-        def change() -> None:
-            if kind == "position" and active_contrib is not None and anchor is not None:
-                target = anchor.setdefault("offset", {"x": 0.0, "y": 0.0, "z": 0.0})
-            else:
-                target = component.setdefault("transform", {}).setdefault(kind, {})
-            target[axis] = num_val
-            set_expression(target, axis, expr_to_store)
-
-        self._api.edit_component(
-            component,
-            f"Edit transform of {component.get('name') or 'component'}",
-            change,
+        set_field_from_cell(
+            self._api, self._component, f"{kind}_{axis}", num_val, expr_to_store, cell=spin
         )
 
     def _is_attachable_target(self, target_type: str) -> bool:

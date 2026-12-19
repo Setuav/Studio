@@ -7,7 +7,7 @@ import weakref
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from copy import deepcopy
-from typing import TYPE_CHECKING, Any, TypeAlias
+from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
 from setuav_studio.project import ProjectDocument
 from setuav_studio.utilities.listeners import dispatch_listeners
@@ -1260,7 +1260,7 @@ class StudioAPI:
         field = self._field(component, key)
         if field.measure is not None:
             return field.measure(self._item_data(component), self._components_by_id())
-        return field.read(self._item_data(component).get("parameters") or {})
+        return field.read(self._field_base(component, field))
 
     def _components_by_id(self) -> dict[str, dict[str, Any]]:
         if self._project is None:
@@ -1304,10 +1304,10 @@ class StudioAPI:
             if formula is None and field.apply is not None:
                 field.apply(target, value, self._components_by_id())
                 set_expression(
-                    field.container(target.get("parameters", {})), field.location[-1], None
+                    field.container(self._field_base(target, field)), field.location[-1], None
                 )
             else:
-                node = field.write(target.setdefault("parameters", {}), value)
+                node = field.write(self._field_base(target, field, create=True), value)
                 set_expression(node, field.location[-1], formula)
 
         self._edit_item(component, f"Set {field.label}", apply_to)
@@ -1409,8 +1409,7 @@ class StudioAPI:
         field = self._field(item, key)
         if not isinstance(field, TableParameterField) or field.readonly:
             raise ValueError(f"{field.label} is no table whose rows can be edited")
-        parameters = item.get("parameters")
-        rows = field.read(parameters if isinstance(parameters, dict) else {})
+        rows = field.read(self._field_base(item, field))
         return field, deepcopy(list(rows or ()))
 
     @staticmethod
@@ -1428,7 +1427,7 @@ class StudioAPI:
         checked = field.check(rows)
 
         def apply_to(target: dict[str, Any]) -> None:
-            field.write(target.setdefault("parameters", {}), deepcopy(checked))
+            field.write(self._field_base(target, field, create=True), deepcopy(checked))
 
         self._edit_item(item, description, apply_to)
 
@@ -1468,7 +1467,7 @@ class StudioAPI:
         from setuav_studio.model.symbol import build_component_symbol_map
 
         field = self._field(component, key)
-        node = field.container(self._item_data(component).get("parameters") or {})
+        node = field.container(self._field_base(component, field))
         formula = get_expression(node, field.location[-1]) if isinstance(node, dict) else None
         if formula is None or self._project is None:
             return formula
@@ -1477,20 +1476,72 @@ class StudioAPI:
     def _is_record(self, item: Mapping[str, Any]) -> bool:
         return str(item.get("type", "")) in self._record_types
 
-    def _field(self, item: Mapping[str, Any] | SolverConfig, key: str) -> ParameterField:
+    def fields(self, item: Mapping[str, Any] | SolverConfig) -> tuple[ParameterField, ...]:
+        """Every field of a component (its type's, then where it sits), of a record or
+        of an analysis, as it is now."""
         from setuav_studio.solver.base import SolverConfig
 
         if isinstance(item, SolverConfig):
-            fields = self.analysis_fields(item)
-        elif self._is_record(item):
-            fields = self.record_fields(item)
-        else:
-            fields = self.component_fields(item)
-        for field in fields:
+            return self.analysis_fields(item)
+        if self._is_record(item):
+            return self.record_fields(item)
+        return (*self.component_fields(item), *self.transform_fields(item))
+
+    def transform_fields(self, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+        """Where ``component`` sits: its position in mm, or its offset from the anchor
+        it is placed at when it has one, and its rotation in degrees."""
+        _, anchor = self.component_anchor(component)
+        place, name = (
+            ("anchor.offset", "Offset")
+            if anchor is not None
+            else ("transform.position", "Position")
+        )
+        position = tuple(
+            ParameterField(
+                key=f"position_{axis}",
+                label=f"{name} {axis.upper()}",
+                unit="mm",
+                quantity="length",
+                decimals=3,
+                path=f"{place}.{axis}",
+                in_parameters=False,
+            )
+            for axis in ("x", "y", "z")
+        )
+        rotation = tuple(
+            ParameterField(
+                key=f"rotation_{axis}",
+                label=f"Rotation {axis.title()}",
+                unit="°",
+                quantity="angle",
+                min_value=-360.0,
+                max_value=360.0,
+                decimals=3,
+                path=f"transform.rotation.{axis}",
+                in_parameters=False,
+            )
+            for axis in ("roll", "pitch", "yaw")
+        )
+        return position + rotation
+
+    def _field(self, item: Mapping[str, Any] | SolverConfig, key: str) -> ParameterField:
+        for field in self.fields(item):
             if field.key == key:
                 return field
         data = self._item_data(item)
         raise KeyError(f"{data.get('name') or data.get('id')} has no field {key!r}")
+
+    def _field_base(
+        self, item: Mapping[str, Any] | SolverConfig, field: ParameterField, *, create: bool = False
+    ) -> Any:
+        """Where ``field``'s path starts in ``item``: its parameters, created when
+        ``create`` asks for them, or the item itself."""
+        data = self._item_data(item)
+        if not field.in_parameters:
+            return data
+        if create:
+            return cast(dict[str, Any], data).setdefault("parameters", {})
+        return data.get("parameters") or {}
 
     @staticmethod
     def _item_data(item: Mapping[str, Any] | SolverConfig) -> Mapping[str, Any]:

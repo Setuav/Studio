@@ -78,7 +78,9 @@ def _session() -> Session:
 def test_fields_are_listed_with_their_values_and_formulas() -> None:
     session = _session()
 
-    span, airfoil, stations = session.run("field.list", item="main_wing")
+    span, airfoil, stations, *placement = session.run("field.list", item="main_wing")
+    assert [f["name"] for f in placement][:2] == ["main_wing.position_x", "main_wing.position_y"]
+    assert placement[3]["unit"] == "°", "then its rotation"
     assert (span["name"], span["value"], span["unit"], span["formula"]) == (
         "main_wing.span",
         800.0,

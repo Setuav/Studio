@@ -49,6 +49,12 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- Where a component sits is a set of fields: `position_x`/`_y`/`_z` (the
+  offset from its anchor when it has one) and `rotation_roll`/`_pitch`/`_yaw`,
+  set with `api.set_field`, listed by `api.transform_fields` and, with the
+  type's fields, by `api.fields` and `field.list`. `ParameterField.in_parameters`
+  marks a field kept on the component itself. The transform editor sets them
+  through the API.
 - `api.rename_component` names a component, refusing an empty name or one
   another component has. Every editor, the project tree and
   `component.update` rename through it, so two components no longer share a

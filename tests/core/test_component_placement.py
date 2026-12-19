@@ -123,3 +123,34 @@ def test_a_component_is_placed_by_its_position_or_its_anchors_offset() -> None:
         api.place_component(pod, rotation={"roll": "90"})  # type: ignore[dict-item]
     api.undo()
     assert wing["anchor"].get("offset", {}).get("y", 0.0) == 0.0, "one undo step"
+
+
+def test_where_a_component_sits_is_set_through_its_fields() -> None:
+    api, project = _api()
+    wing = _get(project, "wing")
+
+    api.set_field(wing, "position_x", 120.0)
+    api.set_field(wing, "rotation_pitch", formula="= 1 + 2")
+    assert wing["transform"]["position"]["x"] == 120.0
+    assert (api.get_field(wing, "rotation_pitch"), api.field_formula(wing, "rotation_pitch")) == (
+        3.0,
+        "= 1 + 2",
+    )
+    with pytest.raises(ValueError, match="at most 360"):
+        api.set_field(wing, "rotation_yaw", 400.0)
+    api.undo()
+    assert api.get_field(wing, "rotation_pitch") == 0.0
+    assert "position_x" in [f.key for f in api.fields(wing)]
+
+
+def test_a_component_placed_at_an_anchor_sets_its_offset_from_it() -> None:
+    api, project = _api()
+    wing = _get(project, "wing")
+    api.set_component_anchor(wing, "org.test:station")
+
+    position_x = next(f for f in api.transform_fields(wing) if f.key == "position_x")
+    api.set_field(wing, "position_x", 15.0)
+
+    assert position_x.label == "Offset X"
+    assert wing["anchor"]["offset"]["x"] == 15.0
+    assert api.get_field(wing, "position_x") == 15.0

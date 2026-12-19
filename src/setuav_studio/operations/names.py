@@ -153,11 +153,7 @@ class Names:
         if not dot or not key:
             raise OperationError(INVALID_VALUE, f"{name!r} names no field; write <name>.<field>")
         item = self.item(head)
-        fields = (
-            self._api.record_fields(item.data)
-            if item.kind == "record"
-            else self._api.component_fields(item.data)
-        )
+        fields = self._api.fields(item.data)
         for field in fields:
             if field.key == key:
                 return FieldRef(item, field)
