@@ -104,16 +104,17 @@ _MATCH_TANGENT_OPTIONS = (
     (False, "Manual"),
 )
 
+MATCH_WING_TANGENT = ParameterField(
+    key="match_wing_tangent",
+    path="geometry.match_wing_tangent",
+    label="Match Tangent",
+    field_type=bool,
+    default=WINGLET_DEFAULTS.match_wing_tangent,
+    options=_MATCH_TANGENT_OPTIONS,
+    allow_formula=False,
+)
 WINGLET: tuple[ParameterField, ...] = (
-    ParameterField(
-        key="match_wing_tangent",
-        path="geometry.match_wing_tangent",
-        label="Match Tangent",
-        field_type=bool,
-        default=WINGLET_DEFAULTS.match_wing_tangent,
-        options=_MATCH_TANGENT_OPTIONS,
-        allow_formula=False,
-    ),
+    MATCH_WING_TANGENT,
     ParameterField(
         key="winglet_height",
         path="geometry.winglet_height",
@@ -314,17 +315,21 @@ SCALING: tuple[ParameterField, ...] = (
 )
 
 
+def _continues_wing(component: Mapping[str, Any]) -> bool:
+    return MATCH_WING_TANGENT.chosen(component.get("parameters") or {}) is True
+
+
 def leading_edge(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     """The leading edge fields of a winglet; its root sweep only when the winglet
     does not continue the wing's."""
-    if winglet_parameters(geometry_of(component)).match_wing_tangent:
+    if _continues_wing(component):
         return _LE_COMMON_FIELDS
     return (_LE_ROOT_FIELD, *_LE_COMMON_FIELDS)
 
 
 def trailing_edge(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     """The trailing edge fields of a winglet, as ``leading_edge``."""
-    if winglet_parameters(geometry_of(component)).match_wing_tangent:
+    if _continues_wing(component):
         return _TE_COMMON_FIELDS
     return (_TE_ROOT_FIELD, *_TE_COMMON_FIELDS)
 

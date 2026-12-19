@@ -215,12 +215,12 @@ def resolve_propulsor_symmetry(
 
 def has_motor(parameters: Mapping[str, Any]) -> bool:
     """Whether a motor has been picked from the catalog."""
-    return parameters["motor_model"] is not None
+    return parameters.get("motor_model") is not None
 
 
 def has_propeller(parameters: Mapping[str, Any]) -> bool:
     """Whether a propeller has been picked from the catalog."""
-    return parameters["propeller_catalog_id"] is not None
+    return parameters.get("propeller_catalog_id") is not None
 
 
 def motor_type(parameters: Mapping[str, Any]) -> str:
@@ -233,7 +233,7 @@ def motor_geometry_keys(parameters: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(
         key
         for key in MOTOR_TYPE_DIMENSIONS[motor_type(parameters)]
-        if key not in _X_MOUNT_DEFAULTS or parameters["motor_x_mount"]
+        if key not in _X_MOUNT_DEFAULTS or parameters.get("motor_x_mount")
     )
 
 

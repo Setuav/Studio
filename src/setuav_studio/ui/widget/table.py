@@ -50,7 +50,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.ui.style.carbon import TextRole, text_font
+from setuav_studio.ui.style.carbon import TextRole, color, text_font
 from setuav_studio.ui.style.theme import (
     set_text_style,
     table_header_height,
@@ -1487,9 +1487,27 @@ class PropertyTableMixin:
         if not {f.key for f in fields} <= set(keys):
             self._configure_property_table(table, [(f.key, f.label) for f in fields])
         for f in shown:
-            self._bind_single_parametric_field(
-                table, f, read(f.key), formula_of(f.key), changed, api
-            )
+            try:
+                value = read(f.key)
+            except ValueError as error:
+                # Measured from data its type cannot read; the cell says why.
+                self._set_property_unreadable(table, f.key, str(error))
+                continue
+            self._bind_single_parametric_field(table, f, value, formula_of(f.key), changed, api)
+
+    @classmethod
+    def _set_property_unreadable(cls, table: QTableWidget, key: str, reason: str) -> None:
+        """Show that the value of ``key`` cannot be read, and why."""
+        for row in range(table.rowCount()):
+            if cls._property_key(table, row) != key:
+                continue
+            table.removeCellWidget(row, 1)
+            cls._set_property_value(table, key, "Cannot be read", editable=False)
+            item = table.item(row, 1)
+            if item is not None:
+                item.setToolTip(reason)
+                item.setForeground(QColor(color("support-error")))
+            return
 
     def _set_property_expression(
         self,

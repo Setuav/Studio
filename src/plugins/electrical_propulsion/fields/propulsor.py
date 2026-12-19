@@ -104,7 +104,7 @@ _READ_ONLY = {
 
 def motor_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     """The motor's catalog values and its mass, set once it is picked."""
-    picked = has_motor(component["parameters"])
+    picked = has_motor(component.get("parameters") or {})
     return (
         *(_READ_ONLY[key] for key in MOTOR_CATALOG_KEYS),
         _MODEL["motor_mass"] if picked else _READ_ONLY["motor_mass"],
@@ -113,12 +113,15 @@ def motor_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
 
 def motor_geometry_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     """The motor's type and the dimensions that type has."""
-    return (MOTOR_TYPE, *(_MODEL[key] for key in motor_geometry_keys(component["parameters"])))
+    parameters = component.get("parameters") or {}
+    if MOTOR_TYPE.chosen(parameters) is None:
+        return (MOTOR_TYPE,)
+    return (MOTOR_TYPE, *(_MODEL[key] for key in motor_geometry_keys(parameters)))
 
 
 def propeller_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     """The propeller's catalog values and its mass, set once it is picked."""
-    picked = has_propeller(component["parameters"])
+    picked = has_propeller(component.get("parameters") or {})
     return (
         *(_READ_ONLY[key] for key in PROPELLER_CATALOG_KEYS),
         _MODEL["propeller_mass"] if picked else _READ_ONLY["propeller_mass"],

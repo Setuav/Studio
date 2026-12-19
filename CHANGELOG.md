@@ -312,6 +312,12 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A component its type cannot read, such as a battery of an unknown
+  chemistry or a winglet missing its parameters, no longer stops the project
+  from opening or every edit from being made: it keeps the fields that set it
+  right, its editor shows the values it cannot measure as such, and it is set
+  right a field at a time. A type's fields follow from its choices, read with
+  `ParameterField.chosen`.
 - An edit that fails, such as a field whose `apply` refuses the value after
   changing data, leaves the project as it was; before, the change it had made
   stayed without an undo step.

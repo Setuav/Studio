@@ -178,20 +178,17 @@ class BatteryEditor(PropertyTableMixin, QWidget):
             )
             self.bind_item_fields(self.general_table, component, (CHEMISTRY,), self._api)
             self.bind_item_fields(self.config_table, component, CONFIGURATION, self._api)
-            try:
-                cells = cell_fields(component)
-                self._bind(self.cell_table, cells, cells, _OVERRIDE_TOOLTIP)
-                self.bind_item_fields(self.pack_table, component, PACK_VALUES, self._api)
-                dimensions = geometry_fields(component)
-                self._bind(
-                    self.geometry_table,
-                    dimensions,
-                    [f for f in dimensions if f.measure is not None],
-                    _GEOMETRY_OVERRIDE_TOOLTIP,
-                )
-            except ValueError as exc:
-                # Keep the configuration editable so the value can be corrected.
-                self._api.show_status(f"{component.get('name')}: {exc}", "error", 8000)
+            # A value the battery's data cannot give shows why in its cell.
+            cells = cell_fields(component)
+            self._bind(self.cell_table, cells, cells, _OVERRIDE_TOOLTIP)
+            self.bind_item_fields(self.pack_table, component, PACK_VALUES, self._api)
+            dimensions = geometry_fields(component)
+            self._bind(
+                self.geometry_table,
+                dimensions,
+                [f for f in dimensions if f.measure is not None],
+                _GEOMETRY_OVERRIDE_TOOLTIP,
+            )
         finally:
             self._loading = False
 

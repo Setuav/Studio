@@ -153,7 +153,10 @@ _DIMENSIONS = {
 
 def cell_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     """The cell values; a charge voltage set by hand stays in its chemistry's range."""
-    profile = chemistry_profile(str(component["parameters"]["chemistry"]))
+    chemistry = CHEMISTRY.chosen(component.get("parameters") or {})
+    if chemistry is None:
+        return ()
+    profile = chemistry_profile(str(chemistry))
     charge = replace(
         _CELL["charge_voltage"],
         min_value=profile.min_charge_voltage_v,
@@ -164,7 +167,10 @@ def cell_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
 
 def geometry_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     """The pack's format and the dimensions that format has."""
-    pack_format = resolved_pack_format(component["parameters"])
+    parameters = component.get("parameters") or {}
+    if PACK_FORMAT.chosen(parameters) is None:
+        return (PACK_FORMAT,)
+    pack_format = resolved_pack_format(parameters)
     if pack_format == PACK_FORMAT_POUCH:
         return (PACK_FORMAT, *(_DIMENSIONS[key] for key in BATTERY_POUCH_OVERRIDES))
     if pack_format == PACK_FORMAT_CYLINDRICAL:

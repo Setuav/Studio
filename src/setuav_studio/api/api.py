@@ -83,6 +83,19 @@ class _Rows:
     rows: list[dict[str, Any]]
 
 
+def _passes(
+    check: Callable[[Mapping[str, Any], Mapping[str, Mapping[str, Any]]], None],
+    item: Mapping[str, Any],
+    components: Mapping[str, Mapping[str, Any]],
+) -> bool:
+    """Whether ``check`` lets ``item`` through."""
+    try:
+        check(item, components)
+    except ValueError:
+        return False
+    return True
+
+
 class StudioAPI:
     """Public service surface passed to a plugin during activation.
 
@@ -1559,7 +1572,14 @@ class StudioAPI:
             if contribution is not None and contribution.check is not None:
                 trial = deepcopy(item)
                 apply_to(trial)
-                contribution.check(trial, self._components_by_id())
+                components = self._components_by_id()
+                try:
+                    contribution.check(trial, components)
+                except ValueError:
+                    # A component its type refuses already is set right a field at a
+                    # time; each value is still checked by its field.
+                    if _passes(contribution.check, item, components):
+                        raise
             self.edit_component(item, description, lambda: apply_to(item))
             return
         record_id = str(item.get("id") or "")

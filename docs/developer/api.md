@@ -26,7 +26,13 @@ callback gives the fields of one component as they are now, read-only where
 its deriver computes the value, and its `check(component, components)`
 raises `ValueError` for parameters that do not go together, such as a bore
 not smaller than its tube or a wing whose sections cannot be laid out where it
-is attached: an edit that would leave the component so is refused.
+is attached: an edit that would leave the component so is refused. The fields
+follow from the component's choices, a shape or a mode, read with
+`field.chosen(parameters)` (its default when unset, None for an option it does
+not have), and never check its parameters: a component its type cannot read,
+say from an older file, keeps the fields that set it right, an editor shows
+a value it cannot measure as one that cannot be read, and its check lets it
+be set right a field at a time.
 A field whose value is measured from other
 data, such as a wing's span from its sections, gives `measure(item,
 components)`; a field whose value changes other data too gives

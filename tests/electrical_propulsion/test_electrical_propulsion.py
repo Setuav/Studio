@@ -324,6 +324,27 @@ class TestElectricalPropulsion(unittest.TestCase):
                 battery_pack({**parameters, key: value})
         self.assertEqual(battery_pack({**parameters, "parallel_count": 64}).parallel, 64)
 
+    def test_a_battery_of_an_unknown_chemistry_opens_and_is_set_right(self) -> None:
+        api, _doc = _api_with_fixture()
+        assert api.project is not None
+        battery = next(
+            c for c in api.project.data["components"] if c["type"] == "org.setuav.core:battery"
+        )
+        battery["parameters"].update({"chemistry": "NiMH-old", "pack_format": "hexagonal"})
+
+        keys = [f.key for f in api.component_fields(battery)]
+        self.assertIn("chemistry", keys)
+        self.assertNotIn("charge_voltage", keys, "the chemistry decides its range")
+        self.assertNotIn("pack_length", keys, "the pack format decides it")
+        editor = self._page(BatteryEditor(api, battery))
+        self.assertIsNotNone(editor)
+
+        api.set_field(battery, "chemistry", "LiPo")
+        api.set_field(battery, "pack_format", "pouch")
+        keys = [f.key for f in api.component_fields(battery)]
+        self.assertIn("charge_voltage", keys)
+        self.assertIn("pack_length", keys)
+
     def test_battery_editor_survives_a_formula_count_of_zero(self) -> None:
         api, _doc = _api_with_fixture()
         assert api.project is not None
@@ -332,13 +353,18 @@ class TestElectricalPropulsion(unittest.TestCase):
         )
         battery["parameters"]["parallel_count"] = 0
         statuses: list[str] = []
-        with patch.object(
-            api, "show_status", side_effect=lambda message, *a: statuses.append(message)
-        ):
-            editor = self._page(BatteryEditor(api, battery))
-        self.assertTrue(any("Parallel Count (P)" in message for message in statuses))
+        editor = self._page(BatteryEditor(api, battery))
         cell = editor._property_cell(editor.config_table, "parallel_count")
         self.assertIsNotNone(cell)
+        row = next(
+            r
+            for r in range(editor.pack_table.rowCount())
+            if editor._property_key(editor.pack_table, r) == "capacity"
+        )
+        unreadable = editor.pack_table.item(row, 1)
+        assert unreadable is not None
+        self.assertEqual(unreadable.text(), "Cannot be read")
+        self.assertIn("Parallel Count (P)", unreadable.toolTip())
 
         # Toggling an override checkbox while configuration is invalid must report, not crash.
         from PySide6.QtCore import Qt

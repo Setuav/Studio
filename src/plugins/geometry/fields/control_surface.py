@@ -185,17 +185,18 @@ SYMMETRY_MODE = ParameterField(
 def sizing_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     """The sizing and hinge fields of a control surface, in display order: its
     drivers set, the others measured."""
-    geometry = dict(geometry_of(component))
-    drivers = _DRIVERS[sizing_mode(geometry)]
-    fixed = hinge_mode(geometry) == "fixed_sweep"
-    return (
-        SIZING_MODE,
-        *((_DRIVEN if key in drivers else _MEASURED)[key] for key in _SIZING),
-        HINGE_MODE,
-        _DRIVEN_SWEEP if fixed else _MEASURED_SWEEP,
-        DEFLECTION,
-        SYMMETRY_MODE,
+    parameters = component.get("parameters") or {}
+    sizing = SIZING_MODE.chosen(parameters)
+    sizes = (
+        ()
+        if sizing is None
+        else tuple((_DRIVEN if key in _DRIVERS[sizing] else _MEASURED)[key] for key in _SIZING)
     )
+    sweep: tuple[ParameterField, ...] = ()
+    if HINGE_MODE.chosen(parameters) is not None:
+        fixed = hinge_mode(dict(geometry_of(component))) == "fixed_sweep"
+        sweep = (_DRIVEN_SWEEP if fixed else _MEASURED_SWEEP,)
+    return (SIZING_MODE, *sizes, HINGE_MODE, *sweep, DEFLECTION, SYMMETRY_MODE)
 
 
 def control_surface_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:

@@ -410,3 +410,44 @@ def test_apply_edits_other_data_with_the_value_in_one_undo_step() -> None:
     assert api.field_formula(boom, "length") is None
     api.undo()
     assert (geometry["style"], api.field_formula(boom, "length")) == ("tube", "= 600")
+
+
+def test_a_choice_reads_its_default_and_none_for_an_unknown_option() -> None:
+    mode = ParameterField(key="mode", field_type=str, default="a", options=("a", ("b", "B")))
+
+    assert mode.chosen({}) == "a"
+    assert mode.chosen({"mode": "b"}) == "b"
+    assert mode.chosen({"mode": "z"}) is None
+    assert ParameterField(key="n", default=2.0).chosen({"n": 3.0}) == 3.0
+
+
+def test_an_editor_shows_why_a_measured_value_cannot_be_read() -> None:
+    from PySide6.QtWidgets import QTableWidget
+
+    from setuav_studio.ui.widget.table import PropertyTableMixin
+    from tests._common import get_qapp
+
+    get_qapp()
+
+    def unreadable(_item: Mapping[str, Any], _components: Any) -> float:
+        raise ValueError("the cells are unknown")
+
+    fields = (
+        ParameterField(key="span", label="Span"),
+        ParameterField(key="capacity", label="Capacity", measure=unreadable),
+    )
+    wing: dict[str, Any] = {"id": "w", "type": "org.test:wing", "parameters": {"span": 3.0}}
+    api = _studio(wing)
+    api.register_component_type(
+        ComponentTypeContribution("org.test:battery", "Battery", fields=lambda _c: fields)
+    )
+    battery: dict[str, Any] = {"id": "b", "type": "org.test:battery", "parameters": {}}
+    assert api.project is not None
+    api.project.data["components"].append(battery)
+    table = QTableWidget()
+
+    PropertyTableMixin().bind_item_fields(table, battery, fields, api)
+
+    item = table.item(1, 1)
+    assert item is not None
+    assert (item.text(), item.toolTip()) == ("Cannot be read", "the cells are unknown")

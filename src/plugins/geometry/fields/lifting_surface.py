@@ -248,7 +248,7 @@ AIRFOIL_SHAPING = (
 
 def planform_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
     """The planform's values in display order: its drivers set, the others measured."""
-    drivers = geometry_of(component)["planform"]["active_drivers"]
+    drivers = PLANFORM_DRIVERS.read(component.get("parameters") or {})
     return tuple(
         (_PLANFORM_DRIVEN if key in drivers else _PLANFORM_MEASURED)[key]
         for key in PLANFORM_PARAM_KEYS

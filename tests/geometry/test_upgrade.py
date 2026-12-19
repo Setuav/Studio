@@ -95,6 +95,32 @@ class TipCapUpgradeTests(unittest.TestCase):
         self.assertTrue(project.modified)
 
 
+class UnreadableTipCapTests(unittest.TestCase):
+    def test_a_tip_cap_its_type_cannot_read_keeps_the_fields_that_set_it_right(self) -> None:
+        from plugins.geometry import AirframeDesignPlugin
+
+        api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        manager = activate(plugin, api)
+        self.addCleanup(lambda: manager.deactivate(plugin.id))
+        wing = _wing("wing", None)
+        cap = {
+            "id": "wing-tip-cap",
+            "name": "Tip Cap",
+            "type": _TIP_CAP,
+            "attach_to": "wing",
+            "parameters": {"geometry": {"anchor": "wing_tip", "type": "winglet"}},
+        }
+        project = ProjectDocument(Path("broken.json"), "json", {"components": [wing, cap]})
+
+        api._host.set_project(project)
+
+        self.assertIn("shape", [f.key for f in api.component_fields(cap)])
+        api.set_field(wing, "mirror", True)
+        api.set_field(cap, "shape", "round")
+        self.assertEqual(cap["parameters"]["geometry"]["type"], "round")
+
+
 class PolygonProfileUpgradeTests(unittest.TestCase):
     def test_vertex_polygons_become_regular_polygons_with_their_box(self) -> None:
         from plugins.geometry.upgrade import upgrade_polygon_profiles

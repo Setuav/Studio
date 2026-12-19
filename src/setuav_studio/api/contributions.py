@@ -106,12 +106,17 @@ class ComponentTypeContribution:
     anchor_fields: Callable[[Mapping[str, Any], str], tuple["ParameterField", ...]] | None = None
     # Optional callback returning the parameter fields of one component of this type,
     # as they are now: some may be read-only for this component, such as values its
-    # deriver computes from others. Without it the fields are the model's.
+    # deriver computes from others. Without it the fields are the model's. The fields
+    # follow from the component's choices (a shape, a mode), read with
+    # ``ParameterField.chosen``; they do not check its parameters, so a component
+    # its type cannot read keeps the fields that set it right, and its ``check`` and
+    # deriver say what is wrong.
     fields: Callable[[Mapping[str, Any]], tuple["ParameterField", ...]] | None = None
     # Optional check of one component's data as a whole, such as a bore smaller than
     # its tube, with the project's components by id: it raises ValueError for data
     # the type refuses. An edit of a field, a cell or a row that would leave the
-    # component so is refused.
+    # component so is refused; a component it refuses already, such as one read
+    # from an older file, is set right a field at a time.
     check: Callable[[Mapping[str, Any], Mapping[str, Mapping[str, Any]]], None] | None = None
 
 
@@ -237,6 +242,15 @@ class ParameterField:
             if node is _MISSING:
                 return self.default
         return node
+
+    def chosen(self, parameters: Mapping[str, Any]) -> Any:
+        """The option this field holds in ``parameters``, its default when it holds
+        none; None when what it holds is not one of its options."""
+        value = self.read(parameters)
+        if not self.options:
+            return value
+        options = [option[0] if isinstance(option, tuple) else option for option in self.options]
+        return value if value in options else None
 
     def container(self, parameters: Mapping[str, Any]) -> Any:
         """The dictionary in ``parameters`` that holds the value and its formula; None
