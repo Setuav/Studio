@@ -82,6 +82,9 @@ These affect plugins; projects open as before.
   settings say, and leaves the settings as they are.
 - `ParameterField.check(value)` checks a value by the field's type, limits and
   options.
+- `api.add_row`, `duplicate_row`, `move_row` and `remove_row` edit the rows
+  of a table field, within its row limits; `TableParameterField.new_row`
+  makes the row a table adds.
 - `ParameterField.measure` gives a value measured from other data and
   `ParameterField.apply` puts a value in that changes other data too;
   `get_field` and `set_field` use them.

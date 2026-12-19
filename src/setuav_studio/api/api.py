@@ -28,6 +28,7 @@ from .contributions import (
     ProjectUpgrader,
     RecordTypeContribution,
     SceneContribution,
+    TableParameterField,
 )
 from .events import StudioEvents
 from .problem import Problem
@@ -1277,20 +1278,109 @@ class StudioAPI:
                 node = field.write(target.setdefault("parameters", {}), value)
                 set_expression(node, field.location[-1], formula)
 
-        if self._is_record(component):
-            record_id = str(component.get("id") or "")
-            live = self._project.get_record(record_id) if self._project is not None else None
-            if live is None:
-                raise KeyError(f"No record {record_id!r} in the project")
+        self._edit_item(component, f"Set {field.label}", apply_to)
 
-            def change_record() -> None:
-                apply_to(live)
-                if live is not component:
-                    apply_to(component)
+    def _edit_item(
+        self, item: dict[str, Any], description: str, apply_to: Callable[[dict[str, Any]], None]
+    ) -> None:
+        """Apply ``apply_to`` to a component or record of the project as one undoable edit."""
+        if not self._is_record(item):
+            self.edit_component(item, description, lambda: apply_to(item))
+            return
+        record_id = str(item.get("id") or "")
+        live = self._project.get_record(record_id) if self._project is not None else None
+        if live is None:
+            raise KeyError(f"No record {record_id!r} in the project")
 
-            self.edit_project(f"Set {field.label}", change_record)
-        else:
-            self.edit_component(component, f"Set {field.label}", lambda: apply_to(component))
+        def change_record() -> None:
+            apply_to(live)
+            if live is not item:
+                apply_to(item)
+
+        self.edit_project(description, change_record)
+
+    def add_row(self, item: dict[str, Any], key: str, index: int | None = None) -> int:
+        """Add a row to the table field ``key`` of a component or record at ``index``,
+        at the end when None, as its field makes it; return the row's index.
+
+        @throws KeyError The item has no such field.
+        @throws ValueError The field is no editable table, ``index`` is not a place in
+            it, or it takes no more rows.
+        """
+        field, rows = self._table_rows(item, key)
+        at = len(rows) if index is None else index
+        if not 0 <= at <= len(rows):
+            raise ValueError(f"{field.label} has no place {at + 1} for a row")
+        rows.insert(at, field.make_row(rows, at))
+        self._write_rows(item, field, f"Add {field.label} row", rows)
+        return at
+
+    def duplicate_row(self, item: dict[str, Any], key: str, index: int) -> int:
+        """Copy row ``index`` of the table field ``key``, with its formulas, to just
+        after it; return the copy's index.
+
+        @throws KeyError The item has no such field.
+        @throws ValueError The field is no editable table, has no such row, or takes
+            no more rows.
+        """
+        field, rows = self._table_rows(item, key)
+        self._check_row(field, rows, index)
+        rows.insert(index + 1, deepcopy(rows[index]))
+        self._write_rows(item, field, f"Duplicate {field.label} row", rows)
+        return index + 1
+
+    def move_row(self, item: dict[str, Any], key: str, index: int, to: int) -> None:
+        """Move row ``index`` of the table field ``key`` to ``to``.
+
+        @throws KeyError The item has no such field.
+        @throws ValueError The field is no editable table, or has no row ``index`` or ``to``.
+        """
+        field, rows = self._table_rows(item, key)
+        self._check_row(field, rows, index)
+        self._check_row(field, rows, to)
+        rows.insert(to, rows.pop(index))
+        self._write_rows(item, field, f"Move {field.label} row", rows)
+
+    def remove_row(self, item: dict[str, Any], key: str, index: int) -> None:
+        """Remove row ``index`` of the table field ``key``.
+
+        @throws KeyError The item has no such field.
+        @throws ValueError The field is no editable table, has no such row, or needs
+            its rows.
+        """
+        field, rows = self._table_rows(item, key)
+        self._check_row(field, rows, index)
+        rows.pop(index)
+        self._write_rows(item, field, f"Remove {field.label} row", rows)
+
+    def _table_rows(
+        self, item: Mapping[str, Any], key: str
+    ) -> tuple[TableParameterField, list[dict[str, Any]]]:
+        field = self._field(item, key)
+        if not isinstance(field, TableParameterField) or field.readonly:
+            raise ValueError(f"{field.label} is no table whose rows can be edited")
+        parameters = item.get("parameters")
+        rows = field.read(parameters if isinstance(parameters, dict) else {})
+        return field, deepcopy(list(rows or ()))
+
+    @staticmethod
+    def _check_row(field: TableParameterField, rows: list[dict[str, Any]], index: int) -> None:
+        if not 0 <= index < len(rows):
+            raise ValueError(f"{field.label} has no row {index + 1}")
+
+    def _write_rows(
+        self,
+        item: dict[str, Any],
+        field: TableParameterField,
+        description: str,
+        rows: list[dict[str, Any]],
+    ) -> None:
+        checked = field.check(rows)
+
+        def apply_to(target: dict[str, Any]) -> None:
+            field.write(target.setdefault("parameters", {}), deepcopy(checked))
+
+        self._edit_item(item, description, apply_to)
 
     def _field_formula_value(self, field: ParameterField, formula: str) -> tuple[str, Any]:
         """``formula`` of ``field`` as it is stored, with component ids, and its value."""

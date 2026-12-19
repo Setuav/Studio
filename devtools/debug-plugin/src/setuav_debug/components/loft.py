@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from setuav_studio.api import Component, ParameterField, TableParameterField
@@ -141,7 +142,25 @@ class LoftComponent(Component):
         ),
         min_rows=2,
         tooltip="Parametric airfoil stations defining the loft",
+        new_row=lambda rows, index: new_station(rows, index),
     )
+
+
+def new_station(rows: Sequence[Mapping[str, Any]], index: int) -> dict[str, Any]:
+    """A station added at ``index``: halfway between its neighbours, or past the last one
+    by the last spacing (100 mm for the first, 10 mm at least)."""
+    station: dict[str, Any] = {"offset": 0.0, "chord": 150.0, "twist": 0.0}
+    raw = [row.get("offset") for row in rows]
+    offsets = [float(o) for o in raw if isinstance(o, (int, float))]
+    if not offsets or len(offsets) != len(raw):
+        return station
+    if index < len(offsets):
+        before = offsets[index - 1] if index > 0 else offsets[0] - 100.0
+        station["offset"] = (before + offsets[index]) / 2.0
+        return station
+    spacing = offsets[-1] - offsets[-2] if len(offsets) > 1 else 100.0
+    station["offset"] = offsets[-1] + max(spacing, 10.0)
+    return station
 
 
 def create_loft_component(comp_id: str, name: str) -> LoftComponent:

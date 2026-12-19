@@ -575,7 +575,7 @@ class TestComponentEditor(unittest.TestCase):
         editor._on_add_table_row("sections")
         self.assertEqual(len(comp["parameters"]["sections"]), 3)
         self.assertEqual(table.rowCount(), 4)  # 1 unit row + 3 data rows
-        self.assertEqual(comp["parameters"]["sections"][2]["offset"], 600.0)
+        self.assertEqual(comp["parameters"]["sections"][2]["offset"], 0.0, "the column default")
 
         # Test Remove Row
         editor._on_remove_table_row("sections")

@@ -12,6 +12,7 @@ from setuav_debug.components.common import DEBUG_LAYER
 from setuav_debug.components.loft import (
     create_loft_component,
     loft_scene_object,
+    new_station,
 )
 
 from setuav_studio.api import StudioAPI
@@ -110,6 +111,13 @@ class TestDebugLoft(unittest.TestCase):
         editor._on_remove_table_row("sections")
         self.assertEqual(len(comp_dict["parameters"]["sections"]), 3)
         self.assertEqual(table.rowCount(), 4)
+
+    def test_a_new_station_continues_the_spacing_or_splits_a_gap(self) -> None:
+        rows = [{"offset": 0.0}, {"offset": 200.0}]
+        self.assertEqual(new_station(rows, 2)["offset"], 400.0)
+        self.assertEqual(new_station(rows, 1)["offset"], 100.0)
+        self.assertEqual(new_station(rows[:1], 1)["offset"], 100.0)
+        self.assertEqual(new_station([{"offset": "=x"}], 1)["offset"], 0.0)
 
     def test_loft_scene_object_with_stations(self) -> None:
         loft = create_loft_component("loft-render", "Render Wing")

@@ -5,7 +5,7 @@
 """
 
 import math
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -274,6 +274,18 @@ class TableParameterField(ParameterField):
     default: Any = ()
     min_rows: int = 0
     max_rows: int | None = None
+    # The row added at ``index`` of ``rows``, as ``new_row(rows, index)`` makes it;
+    # without it a row of the columns' defaults.
+    new_row: Callable[[Sequence[Mapping[str, Any]], int], dict[str, Any]] | None = None
+
+    def make_row(self, rows: Sequence[Mapping[str, Any]], index: int) -> dict[str, Any]:
+        """The row to add at ``index`` of ``rows``."""
+        if self.new_row is not None:
+            return self.new_row(rows, index)
+        row: dict[str, Any] = {}
+        for column in self.columns:
+            column.write(row, deepcopy(column.default))
+        return row
 
     def __get__(self, instance: Any, owner: type | None = None) -> Any:
         if instance is None:

@@ -1,0 +1,154 @@
+"""The rows of a table field are added, copied, moved and removed through the API."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from setuav_studio.api import (
+    ComponentTypeContribution,
+    ParameterField,
+    RecordTypeContribution,
+    StudioAPI,
+    TableParameterField,
+)
+from setuav_studio.project import ProjectDocument
+
+
+def _next_station(rows: Sequence[Mapping[str, Any]], index: int) -> dict[str, Any]:
+    return {"x": float(index * 10), "chord": 50.0}
+
+
+_STATIONS = TableParameterField(
+    key="stations",
+    label="Stations",
+    path="geometry.stations",
+    columns=(
+        ParameterField(key="x", label="X", default=0.0),
+        ParameterField(key="chord", label="Chord", default=100.0, min_value=1.0),
+    ),
+    min_rows=1,
+    max_rows=3,
+)
+
+
+def _studio(table: TableParameterField = _STATIONS) -> tuple[StudioAPI, dict[str, Any]]:
+    body: dict[str, Any] = {
+        "id": "body",
+        "name": "Body",
+        "type": "org.test:body",
+        "parameters": {"geometry": {"stations": [{"x": 0.0, "chord": 80.0}]}},
+    }
+    api = StudioAPI()
+    api.register_component_type(
+        ComponentTypeContribution("org.test:body", "Body", fields=lambda _c: (table,))
+    )
+    api._host.set_project(ProjectDocument(Path("rows.json"), "json", {"components": [body]}))
+    return api, body
+
+
+def _stations(body: dict[str, Any]) -> list[dict[str, Any]]:
+    return body["parameters"]["geometry"]["stations"]
+
+
+def test_a_row_is_added_of_the_columns_defaults_at_the_end_or_a_place() -> None:
+    api, body = _studio()
+
+    assert api.add_row(body, "stations") == 1
+    assert api.add_row(body, "stations", 0) == 0
+
+    assert _stations(body) == [
+        {"x": 0.0, "chord": 100.0},
+        {"x": 0.0, "chord": 80.0},
+        {"x": 0.0, "chord": 100.0},
+    ]
+    api.undo()
+    assert len(_stations(body)) == 2, "each row is one undo step"
+
+
+def test_a_table_makes_its_new_rows_itself() -> None:
+    api, body = _studio(
+        TableParameterField(
+            key="stations",
+            label="Stations",
+            path="geometry.stations",
+            columns=_STATIONS.columns,
+            new_row=_next_station,
+        )
+    )
+
+    api.add_row(body, "stations")
+
+    assert _stations(body)[1] == {"x": 10.0, "chord": 50.0}
+
+
+def test_a_copied_row_keeps_its_formulas_and_follows_the_original() -> None:
+    api, body = _studio()
+    api.set_field(body, "stations", [{"x": 0.0, "chord": 80.0, "_expressions": {"chord": "=40*2"}}])
+
+    assert api.duplicate_row(body, "stations", 0) == 1
+
+    assert _stations(body)[1] == {"x": 0.0, "chord": 80.0, "_expressions": {"chord": "=40*2"}}
+
+
+def test_a_row_moves_and_is_removed() -> None:
+    api, body = _studio()
+    api.add_row(body, "stations")
+
+    api.move_row(body, "stations", 1, 0)
+    assert [row["chord"] for row in _stations(body)] == [100.0, 80.0]
+
+    api.remove_row(body, "stations", 0)
+    assert _stations(body) == [{"x": 0.0, "chord": 80.0}]
+
+
+def test_the_row_limits_and_places_are_kept() -> None:
+    api, body = _studio()
+
+    with pytest.raises(ValueError, match="at least 1 rows"):
+        api.remove_row(body, "stations", 0)
+    with pytest.raises(ValueError, match="no row 2"):
+        api.move_row(body, "stations", 0, 1)
+    with pytest.raises(ValueError, match="no place 5"):
+        api.add_row(body, "stations", 4)
+    api.add_row(body, "stations")
+    api.add_row(body, "stations")
+    with pytest.raises(ValueError, match="at most 3 rows"):
+        api.duplicate_row(body, "stations", 0)
+    assert len(_stations(body)) == 3
+
+
+def test_only_an_editable_table_takes_rows() -> None:
+    api, body = _studio(TableParameterField(key="stations", label="Stations", readonly=True))
+
+    with pytest.raises(ValueError, match="no table whose rows can be edited"):
+        api.add_row(body, "stations")
+    with pytest.raises(KeyError):
+        api.add_row(body, "missing")
+
+
+def test_a_records_table_takes_rows() -> None:
+    api, _body = _studio()
+    api.register_record_type(
+        RecordTypeContribution(
+            id="org.test:lugs",
+            name="Lugs",
+            fields=(
+                TableParameterField(
+                    key="lugs", label="Lugs", columns=(ParameterField(key="width", default=4.0),)
+                ),
+            ),
+            targets=("org.test:body",),
+        )
+    )
+    record = api.add_record("org.test:lugs", "body")
+
+    api.add_row(record, "lugs")
+
+    project = api.project
+    assert project is not None
+    live = project.get_record(record["id"])
+    assert live is not None and live["parameters"]["lugs"] == [{"width": 4.0}]

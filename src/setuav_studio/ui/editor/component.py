@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
@@ -514,48 +515,24 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
     def _on_add_table_row(self, key: str) -> None:
         if self._loading:
             return
-        tf = next((f for f in self._table_fields if f.key == key), None)
-        if tf is None or tf.readonly:
-            return
-        params = self._component.setdefault("parameters", {})
-        rows = params.get(key)
-        if not isinstance(rows, list):
-            rows = []
-            params[key] = rows
-        if tf.max_rows is not None and len(rows) >= tf.max_rows:
-            return
-
-        new_row = {col.key: col.default for col in tf.columns}
-        # Continue the spacing of numeric offsets; an expression offset leaves the default.
-        offsets = [row.get("offset") for row in rows[-2:]]
-        if "offset" in new_row and offsets and all(_is_number(o) for o in offsets):
-            prev_offset = float(offsets[-1])
-            delta = prev_offset - float(offsets[0]) if len(offsets) == 2 else 100.0
-            new_row["offset"] = prev_offset + max(delta, 10.0)
-        new_rows = deepcopy(rows)
-        new_rows.append(new_row)
-        self._commit_table_param(key, new_rows)
+        self._edit_rows(lambda: self._api.add_row(self._component, key))
 
     def _on_remove_table_row(self, key: str) -> None:
-        if self._loading:
-            return
-        tf = next((f for f in self._table_fields if f.key == key), None)
         table = self._table_widgets.get(key)
-        if tf is None or table is None or tf.readonly:
+        if self._loading or table is None:
             return
-        params = self._component.setdefault("parameters", {})
-        rows = params.get(key)
-        if not isinstance(rows, list) or len(rows) <= tf.min_rows:
-            return
+        selected = sorted({idx.row() - 1 for idx in table.selectedIndexes() if idx.row() > 0})
+        index = selected[-1] if selected else len(self._api.get_field(self._component, key)) - 1
+        self._edit_rows(lambda: self._api.remove_row(self._component, key, index))
 
-        selected_data_rows = sorted(
-            {idx.row() - 1 for idx in table.selectedIndexes() if idx.row() > 0}, reverse=True
-        )
-        target_idx = selected_data_rows[0] if selected_data_rows else len(rows) - 1
-        if 0 <= target_idx < len(rows):
-            new_rows = deepcopy(rows)
-            new_rows.pop(target_idx)
-            self._commit_table_param(key, new_rows)
+    def _edit_rows(self, edit: Callable[[], object]) -> None:
+        try:
+            edit()
+        except ValueError as exc:
+            self._api.show_status(str(exc), "warning", 3000)
+            return
+        self._load_component()
+        self.update_viewport()
 
     def _on_table_cell_changed(self, key: str, row: int, col: int) -> None:
         if self._loading or row == 0 or col == 0:
