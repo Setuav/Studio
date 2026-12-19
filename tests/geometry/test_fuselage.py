@@ -658,26 +658,50 @@ class FuselageGeometryTests(unittest.TestCase):
     def test_scale_fuselage_dialog_syncs_scale_and_target_dimensions(self) -> None:
         from plugins.geometry.ui.editors.fuselage.scale_dialog import ScaleFuselageDialog
 
-        comp = _build_fuselage_component()
-        dlg = ScaleFuselageDialog(comp)
+        dlg = ScaleFuselageDialog("Fuselage", (600.0, 120.0, 100.0))
         self.addCleanup(dlg.deleteLater)
 
-        # Uniform mode: editing width target scales all 4 factors equally.
-        dlg.target_y_spin.setValue(60.0)  # current max width is 120 mm -> 0.5x
-        sx, sy, sz, sr = dlg.scale_factors()
+        # Uniform mode: editing width target scales all factors equally.
+        dlg.target_y_spin.setValue(60.0)  # current width is 120 mm -> 0.5x
+        sx, sy, sz = dlg.scale_factors()
         self.assertAlmostEqual(sx, 0.5, places=3)
         self.assertAlmostEqual(sy, 0.5, places=3)
         self.assertAlmostEqual(sz, 0.5, places=3)
-        self.assertAlmostEqual(sr, 0.5, places=3)
 
         # Non-uniform mode: editing height does not alter length or width.
         dlg.uniform_checkbox.setChecked(False)
         dlg.scale_z_spin.setValue(0.8)
-        sx2, sy2, sz2, sr2 = dlg.scale_factors()
-        self.assertAlmostEqual(sx2, 0.5, places=3)
-        self.assertAlmostEqual(sy2, 0.5, places=3)
-        self.assertAlmostEqual(sz2, 0.8, places=3)
-        self.assertAlmostEqual(sr2, 0.5, places=3)
+        self.assertEqual([round(f, 3) for f in dlg.scale_factors()], [0.5, 0.5, 0.8])
+
+    def test_fuselage_size_is_its_loft_s_and_setting_it_scales_the_fuselage(self) -> None:
+        from plugins.geometry.engine.fuselage_geometry import fuselage_extents
+        from plugins.geometry.models import FuselageModel
+
+        comp = _build_fuselage_component()
+        api, editor = _open_editor(self, comp)
+        length, width, height, _min_x = fuselage_extents(comp)
+        self.assertAlmostEqual(api.get_field(comp, "width"), width)
+        self.assertAlmostEqual(FuselageModel(comp).length, length)
+        self.assertAlmostEqual(FuselageModel(comp).get_exposed_properties()["height"], height)
+
+        def radius() -> float:
+            return comp["parameters"]["geometry"]["segments"][1]["sections"][0]["profile"][
+                "corner_radius"
+            ]
+
+        before = radius()
+        with api.transaction("Scale"):
+            api.set_field(comp, "width", width * 2.0)
+            api.set_field(comp, "height", height * 2.0)
+        self.assertAlmostEqual(api.get_field(comp, "width"), width * 2.0, places=3)
+        self.assertAlmostEqual(api.get_field(comp, "height"), height * 2.0, places=3)
+        self.assertAlmostEqual(api.get_field(comp, "length"), length, places=3)
+        self.assertAlmostEqual(radius(), before * 2.0)
+        api.undo()
+        self.assertAlmostEqual(api.get_field(comp, "width"), width)
+        with self.assertRaisesRegex(ValueError, "formula"):
+            api.set_field(comp, "length", formula="= 500")
+        self.assertIsNotNone(editor)
 
     def test_rolling_end_fillets_geometry_clamp_and_editor(self) -> None:
         from plugins.geometry.engine import build_fuselage_geometry

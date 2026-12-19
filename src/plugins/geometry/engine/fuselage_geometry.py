@@ -1,4 +1,6 @@
+import functools
 import itertools
+import json
 import math
 from typing import Any
 
@@ -667,6 +669,22 @@ def fuselage_extents(component: dict[str, Any]) -> tuple[float, float, float, fl
         min_x = min(xs)
         return (max(xs) - min_x, max(ys) - min(ys), max(zs) - min(zs), min_x)
     return (0.0, 0.0, 0.0, 0.0)
+
+
+def fuselage_size(component: dict[str, Any]) -> tuple[float, float, float]:
+    """The fuselage's length, width and height: those of its loft, as
+    ``fuselage_extents`` measures them; kept for a geometry measured before."""
+    parameters = component.get("parameters")
+    geometry = parameters.get("geometry") if isinstance(parameters, dict) else None
+    return _loft_size(json.dumps(geometry if isinstance(geometry, dict) else {}, sort_keys=True))
+
+
+@functools.lru_cache(maxsize=64)
+def _loft_size(geometry: str) -> tuple[float, float, float]:
+    length, width, height, _min_x = fuselage_extents(
+        {"id": "fuselage", "parameters": {"geometry": json.loads(geometry)}}
+    )
+    return length, width, height
 
 
 def _format_scale_factor(factor: float) -> str:

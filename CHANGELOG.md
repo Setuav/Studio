@@ -51,6 +51,9 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- A fuselage's length, width and height are fields: its loft's size; set, the
+  fuselage scales to it along that axis. The Scale Fuselage dialog sets them as
+  one undo step.
 - The row API names a table in a row of another, as `"segments.2.sections"`.
   Fuselage segments are a table field (tag, loft method, sections, end
   conditions); the fuselage and pod editors share one section editor and set
@@ -205,6 +208,11 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- A fuselage's `length`, `width` and `height` in formulas are its loft's, the
+  same as its fields (with edge fillets and domes), not the span of its section
+  stations and their largest outline. The Scale Fuselage dialog has no Radii
+  row: corner radii and fillets scale with the cross-section, by the square root
+  of a width or height factor.
 - When a plugin is turned off, the panels replace the editors of its types
   before the project content changes, so no editor reads a field no longer
   registered.

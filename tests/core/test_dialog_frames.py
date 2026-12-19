@@ -48,7 +48,6 @@ from setuav_studio.ui.widget.window_frame import (
     DialogTitleBar,
 )
 from tests._common import get_qapp
-from tests.geometry.test_fuselage import _build_fuselage_component
 
 
 class _Plugin:
@@ -141,7 +140,7 @@ class DialogFrameTests(unittest.TestCase):
             "logs": lambda: LogWindow(),
             "task manager": lambda: TaskManagerDialog(self.api),
             "airfoil analysis": lambda: AirfoilAnalysisToolWindow(self.api),
-            "scale fuselage": lambda: ScaleFuselageDialog(_build_fuselage_component()),
+            "scale fuselage": lambda: ScaleFuselageDialog("Fuselage", (600.0, 120.0, 100.0)),
             "component catalog": lambda: ComponentCatalogDialog("all"),
         }
         for name, make in dialogs.items():
@@ -181,7 +180,7 @@ class DialogFrameTests(unittest.TestCase):
                 default_button=MessageDialog.StandardButton.Save,
             ),
             "screenshot": lambda: ScreenshotDialog(),
-            "scale fuselage": lambda: ScaleFuselageDialog(_build_fuselage_component()),
+            "scale fuselage": lambda: ScaleFuselageDialog("Fuselage", (600.0, 120.0, 100.0)),
             "install plugin": lambda: InstallPluginDialog(),
         }
         for kind, dialogs in (("tool", tools), ("prompt", prompts)):

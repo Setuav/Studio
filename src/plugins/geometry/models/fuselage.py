@@ -6,7 +6,7 @@ from typing import Any
 
 from setuav_studio.model import Component
 
-from ..engine.fuselage_geometry import compute_section_metrics, sample_profile
+from ..engine.fuselage_geometry import compute_section_metrics, fuselage_size, sample_profile
 
 
 class FuselageSectionModel:
@@ -95,47 +95,42 @@ class FuselageModel(Component):
 
     @property
     def length(self) -> float:
-        secs = self.sections
-        if secs:
-            x_coords = [s.x for s in secs]
-            return float(max(x_coords) - min(x_coords))
-        return float(self.parameters.get("length", 0.0))
-
-    @property
-    def max_width(self) -> float:
-        secs = self.sections
-        if secs:
-            widths = [s.width for s in secs]
-            return float(max(widths))
-        return float(self.parameters.get("width", 0.0))
+        """The length of the fuselage's loft."""
+        return fuselage_size(self.raw_data)[0]
 
     @property
     def width(self) -> float:
-        return self.max_width
-
-    @property
-    def max_height(self) -> float:
-        secs = self.sections
-        if secs:
-            heights = [s.height for s in secs]
-            return float(max(heights))
-        return float(self.parameters.get("height", 0.0))
+        """The width of the fuselage's loft."""
+        return fuselage_size(self.raw_data)[1]
 
     @property
     def height(self) -> float:
-        return self.max_height
+        """The height of the fuselage's loft."""
+        return fuselage_size(self.raw_data)[2]
+
+    @property
+    def max_width(self) -> float:
+        return self.width
+
+    @property
+    def max_height(self) -> float:
+        return self.height
 
     def get_exposed_properties(self) -> dict[str, Any]:
         props = super().get_exposed_properties()
-        props["length"] = self.length
-        section_props = [section.get_exposed_properties() for section in self.sections]
-        for i, section in enumerate(section_props):
-            for sp_k, sp_v in section.items():
-                props[f"section_{i}_{sp_k}"] = sp_v
-        # The overall size needs every section outline.
-        if section_props and all("width" in section for section in section_props):
-            props["width"] = props["max_width"] = max(s["width"] for s in section_props)
-            props["height"] = props["max_height"] = max(s["height"] for s in section_props)
+        length, width, height = fuselage_size(self.raw_data)
+        props.update(
+            {
+                "length": length,
+                "width": width,
+                "height": height,
+                "max_width": width,
+                "max_height": height,
+            }
+        )
+        for i, section in enumerate(self.sections):
+            for key, value in section.get_exposed_properties().items():
+                props[f"section_{i}_{key}"] = value
         return props
 
     def __getattr__(self, name: str) -> Any:
