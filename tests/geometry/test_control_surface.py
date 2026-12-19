@@ -914,6 +914,36 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertEqual(control["name"], "Aileron")
         self.assertEqual(editor._property_text(editor.general_table, 0), "Aileron")
 
+    def test_a_control_surface_ends_beyond_its_start_within_its_surface(self) -> None:
+        wing = self._wing(800.0, 200.0, 200.0)
+        control = self._control(
+            {"sizing_mode": "dimension", "span_start": 250.0, "span_end": 500.0, "chord": 50.0}
+        )
+        api, _editor = self._open([wing, control], control)
+
+        with self.assertRaisesRegex(ValueError, "beyond the 800 mm half span"):
+            api.set_field(control, "span_end", 900.0)
+        with self.assertRaisesRegex(ValueError, "not beyond where it starts"):
+            api.set_field(control, "span_start", 600.0)
+        api.set_field(control, "sizing_mode", "ratio")
+        with self.assertRaisesRegex(ValueError, "not beyond where it starts"):
+            api.set_field(control, "eta_start", 0.9)
+        self.assertEqual(control["parameters"]["geometry"]["span_end"], 500.0)
+
+    def test_a_control_surface_of_an_unknown_hinge_mode_is_set_right(self) -> None:
+        wing = self._wing(800.0, 200.0, 200.0)
+        control = self._control(
+            {"sizing_mode": "ratio", "eta_start": 0.4, "eta_end": 0.8, "hinge_mode": "curved"}
+        )
+        api, _editor = self._open([wing, control], control)
+
+        unreadable = [d for d in api.expression_diagnostics if d["component_id"] == "aileron"]
+        self.assertIn("hinge mode 'curved'", unreadable[0]["message"])
+        self.assertNotIn("hinge_sweep", [f.key for f in api.component_fields(control)])
+        api.set_field(control, "hinge_mode", "constant_chord")
+        self.assertEqual(control["parameters"]["geometry"]["hinge_mode"], "constant_chord")
+        self.assertEqual(api.expression_diagnostics, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -315,6 +315,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A control surface must end beyond where it starts, within the half span of
+  its lifting surface; one of an unknown hinge mode no longer stops formulas
+  from being evaluated: it is reported and set right like any field.
 - An old winglet opens as a tip cap with the winglet defaults for the
   parameters it did not hold, instead of one its type refuses.
 - A record holding text where its fields expect a mapping, such as a catalog

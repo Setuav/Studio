@@ -108,8 +108,13 @@ def _populate_extension_scope(scope: dict[str, Any], extensions: Any) -> None:
 def build_project_base_scope(
     project_data: dict[str, Any] | Any,
     api: Any | None = None,
+    diagnostics: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Build the non-parameter project scope (components, extensions, features, mass totals)."""
+    """Build the non-parameter project scope (components, extensions, features, mass totals).
+
+    A component whose values its model cannot read gives none; why goes in
+    ``diagnostics`` when given.
+    """
     from setuav_studio.model.symbol import build_component_models, build_component_symbol_map
     from setuav_studio.project.document import ProjectDocument
     from setuav_studio.utilities.mass_balance import resolve_aircraft_total_mass_g
@@ -133,7 +138,20 @@ def build_project_base_scope(
             scope[raw_cid] = model
 
         # Flat property names (e.g. main_wing_planform_area)
-        for prop_name, prop_val in model.get_exposed_properties().items():
+        try:
+            exposed = model.get_exposed_properties()
+        except ValueError as error:
+            if diagnostics is not None:
+                diagnostics.append(
+                    {
+                        "component_id": raw_cid,
+                        "path": "",
+                        "expression": "",
+                        "message": f"Its values cannot be read: {error}",
+                    }
+                )
+            continue
+        for prop_name, prop_val in exposed.items():
             if isinstance(prop_val, (int, float, bool, str)):
                 scope[f"{clean_cid}_{prop_name}"] = prop_val
 
@@ -177,24 +195,25 @@ def build_universal_scope_with_diagnostics(
     project_data: dict[str, Any] | Any,
     api: Any | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
-    """Build the universal evaluation scope and return any global-parameter diagnostics."""
+    """Build the universal evaluation scope and return its diagnostics: global
+    parameters that do not resolve, and components whose values cannot be read."""
     from setuav_studio.model.parameter import ParameterResolver
     from setuav_studio.project.document import ProjectDocument
 
     raw_data = project_data.data if isinstance(project_data, ProjectDocument) else project_data
     p_dict: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
 
-    scope = build_project_base_scope(p_dict, api=api)
+    diagnostics: list[dict[str, str]] = []
+    scope = build_project_base_scope(p_dict, api=api, diagnostics=diagnostics)
 
     resolver = ParameterResolver()
     raw_params = p_dict.get("parameters", {})
     if isinstance(raw_params, dict):
         resolution = resolver.resolve_all(raw_params, base_scope=scope)
         resolved_params = resolution.values
-        diagnostics = resolution.diagnostics
+        diagnostics += resolution.diagnostics
     else:
         resolved_params = {}
-        diagnostics = []
 
     for k, v in resolved_params.items():
         clean_k = k.replace("-", "_")

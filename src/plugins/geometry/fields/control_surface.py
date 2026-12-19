@@ -18,11 +18,16 @@ from ..engine.control_surface_geometry import (
     compute_control_surface_metrics,
     effective_hinge_sweep,
     hinge_mode,
+    resolve_span_values,
     sizing_mode,
+    surface_span_info,
+    sync_sizing_values,
 )
 from .common import geometry_of
 
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
+# The span values are kept to 0.1 mm.
+_SPAN_TOLERANCE = 0.05
 
 # The values that drive the size in each sizing mode.
 _DRIVERS: dict[str, tuple[str, ...]] = {
@@ -144,6 +149,7 @@ SIZING_MODE = ParameterField(
 )
 HINGE_MODE = ParameterField(
     key="hinge_mode",
+    path="geometry.hinge_mode",
     label="Hinge Mode",
     field_type=str,
     default="constant_ratio",
@@ -193,7 +199,7 @@ def sizing_fields(component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
         else tuple((_DRIVEN if key in _DRIVERS[sizing] else _MEASURED)[key] for key in _SIZING)
     )
     sweep: tuple[ParameterField, ...] = ()
-    if HINGE_MODE.chosen(parameters) is not None:
+    if sizing is not None and HINGE_MODE.chosen(parameters) is not None:
         fixed = hinge_mode(dict(geometry_of(component))) == "fixed_sweep"
         sweep = (_DRIVEN_SWEEP if fixed else _MEASURED_SWEEP,)
     return (SIZING_MODE, *sizes, HINGE_MODE, *sweep, DEFLECTION, SYMMETRY_MODE)
@@ -204,8 +210,27 @@ def control_surface_fields(component: Mapping[str, Any]) -> tuple[ParameterField
     return (FUNCTION, *sizing_fields(component))
 
 
-def check_control_surface(component: Mapping[str, Any], _components: Any) -> None:
-    """Refuse a control surface whose sizing or hinge mode is unknown."""
-    geometry = dict(geometry_of(component))
+def check_control_surface(component: Mapping[str, Any], components: Any) -> None:
+    """Refuse a control surface whose sizing or hinge mode is unknown, or that does
+    not end beyond where it starts within the half span of its lifting surface."""
+    geometry = deepcopy(dict(geometry_of(component)))
     sizing_mode(geometry)
     hinge_mode(geometry)
+    surface = components.get(str(component.get("attach_to") or ""))
+    if not isinstance(surface, Mapping) or surface.get("type") != _LIFTING_SURFACE_TYPE:
+        return
+    profiles = surface["parameters"]["geometry"].get("profiles") or []
+    if len(profiles) < 2:
+        return
+    semi_span, root_chord, *_ = surface_span_info(profiles)
+    # Its drivers decide the span, as the deriver sets it after the edit.
+    sync_sizing_values(geometry, semi_span, root_chord, profiles)
+    start, _eta_start, end, _eta_end = resolve_span_values(geometry, semi_span)
+    name = component.get("name") or component.get("id")
+    if start < -_SPAN_TOLERANCE or end > semi_span + _SPAN_TOLERANCE:
+        raise ValueError(
+            f"{name} runs from {start:g} to {end:g} mm, beyond the {semi_span:g} mm half "
+            "span of its surface"
+        )
+    if end - start <= _SPAN_TOLERANCE:
+        raise ValueError(f"{name} ends at {end:g} mm, not beyond where it starts ({start:g} mm)")
