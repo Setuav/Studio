@@ -9,6 +9,7 @@ from setuav_studio.api import (
 
 from .creation import AirframeCreationController
 from .fields.boom import boom_fields, check_boom
+from .fields.fuselage import fuselage_fields
 from .fields.pod import pod_fields
 from .fields.sections import check_section_profiles
 
@@ -65,6 +66,8 @@ class AirframeDesignPlugin:
                 model=FuselageModel,
                 category="Airframe Design",
                 attachable_targets=(),
+                fields=fuselage_fields,
+                check=check_section_profiles,
             ),
             ComponentTypeContribution(
                 id=_LIFTING_SURFACE_TYPE,

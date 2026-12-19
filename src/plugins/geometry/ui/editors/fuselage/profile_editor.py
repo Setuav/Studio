@@ -1,4 +1,4 @@
-"""Fuselage cross-section profile property configuration and formatting utilities."""
+"""How the fuselage and pod section lists show a section."""
 
 from __future__ import annotations
 
@@ -6,54 +6,6 @@ from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QTableWidgetItem
-
-from ....engine.fuselage_geometry import FUSELAGE_PROFILE_TYPES, get_default_profile
-
-PROFILE_FIELDS: dict[str, list[tuple[str, str]]] = {
-    "point": [],
-    "circle": [("diameter", "Diameter")],
-    "ellipse": [("width", "Width"), ("height", "Height")],
-    "super_ellipse": [
-        ("width", "Width"),
-        ("height", "Height"),
-        ("n", "Exponent"),
-        ("top_n", "Top exponent"),
-        ("bottom_n", "Bottom exponent"),
-    ],
-    "rectangle": [
-        ("width", "Width"),
-        ("height", "Height"),
-        ("corner_radius", "Corner radius"),
-    ],
-    "trapezoid": [
-        ("top_width", "Top width"),
-        ("bottom_width", "Bottom width"),
-        ("height", "Height"),
-        ("corner_radius", "Corner radius"),
-    ],
-    "triangle": [
-        ("base_width", "Base width"),
-        ("height", "Height"),
-        ("orientation", "Orientation"),
-        ("corner_radius", "Corner radius"),
-    ],
-    "polygon": [
-        ("sides", "Sides"),
-        ("orientation", "Orientation"),
-        ("diameter", "Diameter"),
-        ("edge_length", "Edge Length"),
-        ("width", "Width"),
-        ("height", "Height"),
-        ("corner_radius", "Corner Radius"),
-    ],
-}
-
-SUPER_ELLIPSE_EXPONENT_KEYS: frozenset[str] = frozenset({"n", "top_n", "bottom_n"})
-OPTIONAL_PROFILE_KEYS: frozenset[str] = frozenset({"top_n", "bottom_n"})
-POINT_END_CONDITION_OPTIONS: list[tuple[str, str]] = [
-    ("free", "Sharp"),
-    ("point_tangent", "Dome"),
-]
 
 
 def profile_type_label(profile_type: str) -> str:
@@ -121,12 +73,6 @@ def section_list_item(column: int, text: str) -> QTableWidgetItem:
 
 
 __all__ = [
-    "FUSELAGE_PROFILE_TYPES",
-    "OPTIONAL_PROFILE_KEYS",
-    "POINT_END_CONDITION_OPTIONS",
-    "PROFILE_FIELDS",
-    "SUPER_ELLIPSE_EXPONENT_KEYS",
-    "get_default_profile",
     "profile_type_label",
     "profile_width_height",
     "section_list_headers",

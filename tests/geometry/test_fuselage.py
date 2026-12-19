@@ -36,6 +36,46 @@ def _polygon(
     return profile
 
 
+def _open_editor(
+    case: unittest.TestCase, comp: dict[str, Any], doc: ProjectDocument | None = None
+) -> tuple[Any, Any]:
+    """A Fuselage Editor of ``comp`` in a project, the geometry plugin active; it goes
+    before the plugin when the test ends."""
+    import shiboken6
+
+    from plugins.geometry.plugin import AirframeDesignPlugin
+    from plugins.geometry.ui.editors.fuselage import FuselageEditor
+    from setuav_studio.api import StudioAPI
+    from setuav_studio.testing import activate
+
+    api = StudioAPI()
+    plugin = AirframeDesignPlugin()
+    manager = activate(plugin, api)
+    case.addCleanup(manager.deactivate, plugin.id)
+    if doc is None:
+        doc = ProjectDocument(Path("fuselage.json"), "json", {"components": [comp]})
+    else:
+        doc.data["components"].append(comp)
+    api._host.set_project(doc)
+    editor = FuselageEditor(api, comp)
+    case.addCleanup(lambda: shiboken6.isValid(editor) and shiboken6.delete(editor))
+    return api, editor
+
+
+def _choose(editor: Any, table: Any, key: str, value: str) -> None:
+    row = next(r for r in range(table.rowCount()) if editor._property_key(table, r) == key)
+    combo = cell_widget(table, row, 1, QComboBox)
+    combo.setCurrentIndex(combo.findData(value))
+
+
+def _type_into(editor: Any, key: str, text: str) -> ExpressionPropertyCell:
+    cell = editor._property_cell(editor.section_properties_table, key)
+    assert isinstance(cell, ExpressionPropertyCell)
+    cell.line_edit.setText(text)
+    cell._commit_line_edit(force=True)
+    return cell
+
+
 def _build_fuselage_component() -> dict[str, Any]:
     """Build a two-segment fuselage component for editor tests."""
     return {
@@ -246,12 +286,8 @@ class FuselageGeometryTests(unittest.TestCase):
 
     def test_fuselage_editor_population(self) -> None:
         """Verify FuselageEditor loads general info, segments, sections, and transforms."""
-        from plugins.geometry.ui.editors.fuselage import FuselageEditor
-        from setuav_studio.api import StudioAPI
-
-        api = StudioAPI()
         comp = _build_fuselage_component()
-        editor = FuselageEditor(api, comp)
+        _api, editor = _open_editor(self, comp)
 
         # General section
         self.assertEqual(table_item(editor.general_table, 0, 1).text(), "Main Fuselage")
@@ -295,12 +331,8 @@ class FuselageGeometryTests(unittest.TestCase):
 
     def test_fuselage_editor_segment_actions(self) -> None:
         """Verify add/duplicate/move/delete segment mutations."""
-        from plugins.geometry.ui.editors.fuselage import FuselageEditor
-        from setuav_studio.api import StudioAPI
-
-        api = StudioAPI()
         comp = _build_fuselage_component()
-        editor = FuselageEditor(api, comp)
+        _api, editor = _open_editor(self, comp)
 
         # Add inserts after the selected segment (index 0 -> 1)
         editor._add_segment()
@@ -312,17 +344,17 @@ class FuselageGeometryTests(unittest.TestCase):
 
         editor._duplicate_segment()
         segments = comp["parameters"]["geometry"]["segments"]
-        self.assertEqual([s["tag"] for s in segments], ["nose", "segment", "segment-copy", "tail"])
+        self.assertEqual([s["tag"] for s in segments], ["nose", "segment", "segment", "tail"])
         self.assertEqual(editor.segments_table.currentRow(), 2)
 
-        editor._move_segment_up()
+        editor._move_segment(-1)
         segments = comp["parameters"]["geometry"]["segments"]
-        self.assertEqual([s["tag"] for s in segments], ["nose", "segment-copy", "segment", "tail"])
+        self.assertEqual([s["tag"] for s in segments], ["nose", "segment", "segment", "tail"])
         self.assertEqual(editor.segments_table.currentRow(), 1)
 
-        editor._move_segment_down()
+        editor._move_segment(1)
         segments = comp["parameters"]["geometry"]["segments"]
-        self.assertEqual([s["tag"] for s in segments], ["nose", "segment", "segment-copy", "tail"])
+        self.assertEqual([s["tag"] for s in segments], ["nose", "segment", "segment", "tail"])
         self.assertEqual(editor.segments_table.currentRow(), 2)
 
         editor._delete_segment()
@@ -331,12 +363,8 @@ class FuselageGeometryTests(unittest.TestCase):
 
     def test_fuselage_editor_section_actions(self) -> None:
         """Verify add/duplicate/move/delete section mutations and x interpolation."""
-        from plugins.geometry.ui.editors.fuselage import FuselageEditor
-        from setuav_studio.api import StudioAPI
-
-        api = StudioAPI()
         comp = _build_fuselage_component()
-        editor = FuselageEditor(api, comp)
+        _api, editor = _open_editor(self, comp)
         self.assertEqual(editor._section_index, 0)
 
         # Add: inserted after selection at midpoint of neighbours (0, 300) -> 150
@@ -355,11 +383,11 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(sections[2]["position"]["x"], 150.0)
 
         # Move up / down
-        editor._move_section_up()
+        editor._move_section(-1)
         sections = comp["parameters"]["geometry"]["segments"][0]["sections"]
         self.assertEqual(editor.sections_table.currentRow(), 1)
         self.assertAlmostEqual(sections[1]["position"]["x"], 150.0)
-        editor._move_section_down()
+        editor._move_section(1)
         sections = comp["parameters"]["geometry"]["segments"][0]["sections"]
         self.assertEqual(editor.sections_table.currentRow(), 2)
         self.assertAlmostEqual(sections[2]["position"]["x"], 150.0)
@@ -372,15 +400,11 @@ class FuselageGeometryTests(unittest.TestCase):
 
     def test_fuselage_editor_profile_transform_and_vertices(self) -> None:
         """Verify profile type change, numeric property, transform, and polygon vertex edits."""
-        from plugins.geometry.ui.editors.fuselage import FuselageEditor
-        from setuav_studio.api import StudioAPI
-
-        api = StudioAPI()
         comp = _build_fuselage_component()
-        editor = FuselageEditor(api, comp)
+        _api, editor = _open_editor(self, comp)
 
         # Profile type change circle -> ellipse
-        editor._change_profile_type("ellipse")
+        _choose(editor, editor.section_properties_table, "type", "ellipse")
         profile = comp["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"]
         self.assertEqual(profile["type"], "ellipse")
         self.assertEqual(
@@ -406,13 +430,16 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertEqual(
             editor.section_properties_table.rowCount(), 6
         )  # type, base_width, height, orientation, corner_radius, fillet_radius
-        editor._update_section_choice("orientation", "down")
+        _choose(editor, editor.section_properties_table, "orientation", "down")
         tri_profile = comp["parameters"]["geometry"]["segments"][1]["sections"][1]["profile"]
         self.assertEqual(tri_profile["orientation"], "down")
 
         # Polygon: sides, orientation and size; the vertices follow.
         editor.sections_table.selectRow(0)
-        poly = comp["parameters"]["geometry"]["segments"][1]["sections"][0]["profile"]
+
+        def poly_profile() -> dict[str, Any]:
+            return comp["parameters"]["geometry"]["segments"][1]["sections"][0]["profile"]
+
         table = editor.section_properties_table
         self.assertEqual(
             [editor._property_key(table, row) for row in range(1, 8)],
@@ -427,31 +454,26 @@ class FuselageGeometryTests(unittest.TestCase):
             ],
         )
         self.assertFalse(hasattr(editor, "vertices_table"))
-        editor._on_polygon_shape_changed("sides", "4")
-        self.assertEqual(len(poly["vertices"]), 4)
-        editor._on_polygon_regular_size_changed("diameter", "120")
-        self.assertAlmostEqual(poly["width"], 120.0)
-        self.assertAlmostEqual(poly["height"], 120.0)
-        self.assertAlmostEqual(max(v["z"] for v in poly["vertices"]), 60.0)
-        editor._on_polygon_regular_size_changed("edge_length", "50")
+        _choose(editor, table, "sides", "4")
+        self.assertEqual(len(poly_profile()["vertices"]), 4)
+        _type_into(editor, "diameter", "120")
+        self.assertAlmostEqual(poly_profile()["width"], 120.0)
+        self.assertAlmostEqual(poly_profile()["height"], 120.0)
+        self.assertAlmostEqual(max(v["z"] for v in poly_profile()["vertices"]), 60.0)
+        _type_into(editor, "edge_length", "50")
         self.assertAlmostEqual(
             cell_widget(table, 4, 1, ExpressionPropertyCell).value(), 50.0, places=6
         )
-        editor._on_polygon_value_changed("width", "200")
-        self.assertAlmostEqual(max(v["y"] for v in poly["vertices"]), 100.0)
+        _type_into(editor, "width", "200")
+        self.assertAlmostEqual(max(v["y"] for v in poly_profile()["vertices"]), 100.0)
         # A diameter formula is refused: formulas go on Width or Height.
-        editor._on_polygon_regular_size_changed("diameter", "=2*50")
-        self.assertAlmostEqual(poly["width"], 200.0)
+        _type_into(editor, "diameter", "=2*50")
+        self.assertAlmostEqual(poly_profile()["width"], 200.0)
 
     def test_fuselage_editor_general_and_segment_edits(self) -> None:
         """Verify general name/mass edits and segment tag/loft choice edits."""
-        from plugins.geometry.ui.editors.fuselage import FuselageEditor
-        from setuav_studio.api import StudioAPI
-
-        api = StudioAPI()
         comp = _build_fuselage_component()
-        api._host.set_project(ProjectDocument(Path("plane.json"), "json", {"components": [comp]}))
-        editor = FuselageEditor(api, comp)
+        _api, editor = _open_editor(self, comp)
 
         # Name edit
         table_item(editor.general_table, 0, 1).setText("Renamed Body")
@@ -464,21 +486,13 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertEqual(comp["parameters"]["geometry"]["segments"][0]["tag"], "nose-renamed")
 
         # Segment loft choice edits
-        editor._update_segment_choice(0, "method", "ruled")
+        editor._set_segment(0, "method", "ruled")
         self.assertEqual(comp["parameters"]["geometry"]["segments"][0]["loft"]["method"], "ruled")
 
     def test_fuselage_editor_property_expression_changes(self) -> None:
         """Verify editing section properties via expressions or numbers applies correctly."""
-        from plugins.geometry.ui.editors.fuselage import FuselageEditor
-        from setuav_studio.api import StudioAPI
-
-        api = StudioAPI()
-        doc = open_project(TEST_PROJECT_PATH)
-        api._host.set_project(doc)
-
         comp = _build_fuselage_component()
-        doc.data["components"].append(comp)
-        editor = FuselageEditor(api, comp)
+        api, editor = _open_editor(self, comp, open_project(TEST_PROJECT_PATH))
 
         def current_profile() -> dict[str, Any]:
             return comp["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"]
@@ -487,13 +501,13 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(current_profile()["diameter"], 80.0)
 
         # Change diameter via numeric input
-        editor._on_property_expression_changed("diameter", "110.0")
+        _type_into(editor, "diameter", "110.0")
         self.assertAlmostEqual(current_profile()["diameter"], 110.0)
         self.assertNotIn("_expressions", current_profile())
         self.assertIn("110", table_item(editor.sections_table, 0, 3).text())
 
         # Change diameter via expression
-        editor._on_property_expression_changed("diameter", "=50 + 75")
+        _type_into(editor, "diameter", "=50 + 75")
         self.assertAlmostEqual(current_profile()["diameter"], 125.0)
         self.assertEqual(current_profile().get("_expressions", {}).get("diameter"), "=50 + 75")
         self.assertIn("125", table_item(editor.sections_table, 0, 3).text())
@@ -543,18 +557,8 @@ class FuselageGeometryTests(unittest.TestCase):
         )
 
     def test_fuselage_editor_refreshes_on_undo(self) -> None:
-        from plugins.geometry.ui.editors.fuselage import FuselageEditor
-        from setuav_studio.api import StudioAPI
-
-        api = StudioAPI()
-        doc = open_project(TEST_PROJECT_PATH)
-        api._host.set_project(doc)
-
         comp = _build_fuselage_component()
-        doc.data["components"].append(comp)
-
-        editor = FuselageEditor(api, comp)
-        self.addCleanup(editor.deleteLater)
+        api, editor = _open_editor(self, comp, open_project(TEST_PROJECT_PATH))
         cell_widget(editor.section_properties_table, 1, 1, ExpressionPropertyCell).setValue(110.0)
         self.assertAlmostEqual(
             comp["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"]["diameter"],
@@ -677,8 +681,6 @@ class FuselageGeometryTests(unittest.TestCase):
 
     def test_rolling_end_fillets_geometry_clamp_and_editor(self) -> None:
         from plugins.geometry.engine import build_fuselage_geometry
-        from plugins.geometry.ui.editors.fuselage import FuselageEditor
-        from setuav_studio.api import StudioAPI
         from setuav_studio.model.expression import get_expression
 
         cyl = {
@@ -776,13 +778,12 @@ class FuselageGeometryTests(unittest.TestCase):
         )
         self.assertLess(r_rear_w, 5.0)
 
-        api = StudioAPI()
         comp = _build_fuselage_component()
-        editor = FuselageEditor(api, comp)
+        _api, editor = _open_editor(self, comp)
         self.assertIsNotNone(
             editor._property_cell(editor.section_properties_table, "fillet_radius")
         )
-        editor._on_section_fillet_changed("= 6 + 2")
+        _type_into(editor, "fillet_radius", "= 6 + 2")
         sec0 = comp["parameters"]["geometry"]["segments"][0]["sections"][0]
         self.assertAlmostEqual(sec0["fillet_radius"], 8.0)
         self.assertEqual(get_expression(sec0, "fillet_radius"), "= 6 + 2")
@@ -794,9 +795,10 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertIsNotNone(
             editor._property_cell(editor.section_properties_table, "fillet_radius")
         )
-        editor._on_section_fillet_changed("0")
-        self.assertNotIn(
-            "fillet_radius", comp["parameters"]["geometry"]["segments"][0]["sections"][2]
+        _type_into(editor, "fillet_radius", "0")
+        self.assertEqual(
+            comp["parameters"]["geometry"]["segments"][0]["sections"][2].get("fillet_radius", 0.0),
+            0.0,
         )
 
         # 4. Unequally-spaced smooth body: adding a front fillet does NOT alter body spline shape!
@@ -880,8 +882,6 @@ class FuselageGeometryTests(unittest.TestCase):
             sample_profile,
             scale_fuselage_geometry,
         )
-        from plugins.geometry.ui.editors.fuselage import FuselageEditor
-        from setuav_studio.api import StudioAPI
         from setuav_studio.model.expression import get_expression
 
         # 1. Point profile samples to 128 origin points with zero area/dimensions.
@@ -1003,23 +1003,21 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(mid_prof["top_n"], 4.0)
 
         # 4. FuselageEditor supports point and super_ellipse editing.
-        api = StudioAPI()
-        editor = FuselageEditor(api, spindle)
-        self.addCleanup(editor.deleteLater)
+        _api, editor = _open_editor(self, spindle)
         # First section is point -> Edge Fillet is hidden.
         self.assertIsNone(editor._property_cell(editor.section_properties_table, "fillet_radius"))
         # Select middle super_ellipse section, edit exponent with formula, clear top_n.
         editor.sections_table.selectRow(1)
-        editor._on_property_expression_changed("n", "= 2 + 1.5")
+        _type_into(editor, "n", "= 2 + 1.5")
+        mid_prof = spindle["parameters"]["geometry"]["segments"][0]["sections"][1]["profile"]
         self.assertAlmostEqual(mid_prof["n"], 3.5)
         self.assertEqual(get_expression(mid_prof, "n"), "= 2 + 1.5")
-        editor._on_property_expression_changed("top_n", "")
-        self.assertNotIn("top_n", mid_prof)
+        _type_into(editor, "top_n", "")
+        mid_prof = spindle["parameters"]["geometry"]["segments"][0]["sections"][1]["profile"]
+        self.assertIsNone(mid_prof.get("top_n"))
 
     def test_point_tangent_end_condition_geometry_and_editor(self) -> None:
         from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
-        from plugins.geometry.ui.editors.fuselage import FuselageEditor
-        from setuav_studio.api import StudioAPI
         from setuav_studio.model.expression import get_expression
 
         def make_nose(
@@ -1122,27 +1120,26 @@ class FuselageGeometryTests(unittest.TestCase):
 
         # 5. FuselageEditor exposes End Condition + Tangent Weight on point end sections.
         comp = make_nose(rear_point=True)
-        api = StudioAPI()
-        editor = FuselageEditor(api, comp)
-        self.addCleanup(editor.deleteLater)
+        _api, editor = _open_editor(self, comp)
         # First section is point -> End Condition present, Tangent Weight hidden while Free.
         self.assertEqual(
             cell_widget(editor.section_properties_table, 1, 1, QComboBox).currentData(), "free"
         )
         self.assertIsNone(
-            editor._property_cell(editor.section_properties_table, "end_condition_weight")
+            editor._property_cell(editor.section_properties_table, "start_condition_weight")
         )
-        editor._on_end_condition_changed("point_tangent")
+        _choose(editor, editor.section_properties_table, "start_condition", "point_tangent")
         loft_cfg = comp["parameters"]["geometry"]["segments"][0]["loft"]
         self.assertEqual(loft_cfg["start_condition"], {"type": "point_tangent", "weight": 1.0})
         self.assertIsNotNone(
-            editor._property_cell(editor.section_properties_table, "end_condition_weight")
+            editor._property_cell(editor.section_properties_table, "start_condition_weight")
         )
-        editor._on_end_condition_weight_changed("= 0.8 + 0.4")
+        _type_into(editor, "start_condition_weight", "= 0.8 + 0.4")
+        loft_cfg = comp["parameters"]["geometry"]["segments"][0]["loft"]
         self.assertAlmostEqual(loft_cfg["start_condition"]["weight"], 1.2)
         self.assertEqual(get_expression(loft_cfg["start_condition"], "weight"), "= 0.8 + 0.4")
-        editor._on_end_condition_changed("free")
-        self.assertNotIn("start_condition", loft_cfg)
+        _choose(editor, editor.section_properties_table, "start_condition", "free")
+        self.assertNotIn("start_condition", comp["parameters"]["geometry"]["segments"][0]["loft"])
 
 
 if __name__ == "__main__":

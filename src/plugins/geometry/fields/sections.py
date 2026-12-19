@@ -234,11 +234,11 @@ def section_columns(row: Mapping[str, Any]) -> tuple[ParameterField, ...]:
 
 
 def section_table(
-    path: str, new_row: Callable[[Sequence[Mapping[str, Any]], int], dict[str, Any]]
+    key: str, path: str, new_row: Callable[[Sequence[Mapping[str, Any]], int], dict[str, Any]]
 ) -> TableParameterField:
     """The sections kept at ``path``, at least two; ``new_row`` makes the one added."""
     return TableParameterField(
-        key="sections",
+        key=key,
         label="Sections",
         path=path,
         min_rows=2,
@@ -277,9 +277,12 @@ def _condition_type(key: str) -> Callable[[dict[str, Any], Any, Any], None]:
     return apply
 
 
-def end_condition_fields(loft_path: str) -> tuple[ParameterField, ...]:
+def end_condition_fields(
+    loft_path: str, *, in_parameters: bool = True
+) -> tuple[ParameterField, ...]:
     """How the loft kept at ``loft_path`` ends at a point section, first or last: sharp,
-    or a dome of a tangent weight."""
+    or a dome of a tangent weight. The path leads from the component's parameters, or
+    from a row when the fields are columns, not ``in_parameters``."""
     fields: list[ParameterField] = []
     for key, end in (("start_condition", "Start"), ("end_condition", "End")):
         fields.append(
@@ -291,7 +294,7 @@ def end_condition_fields(loft_path: str) -> tuple[ParameterField, ...]:
                 options=(("free", "Sharp"), ("point_tangent", "Dome")),
                 allow_formula=False,
                 path=f"{loft_path}.{key}.type",
-                apply=_loft_apply(loft_path, _condition_type(key)),
+                apply=_loft_apply(loft_path, _condition_type(key), in_parameters),
             )
         )
         fields.append(
@@ -310,13 +313,14 @@ def end_condition_fields(loft_path: str) -> tuple[ParameterField, ...]:
 
 
 def _loft_apply(
-    loft_path: str, apply: Callable[[dict[str, Any], Any, Any], None]
+    loft_path: str, apply: Callable[[dict[str, Any], Any, Any], None], in_parameters: bool
 ) -> Callable[[dict[str, Any], Any, Any], None]:
-    """``apply`` on the loft kept at ``loft_path`` of the item, as ``in_parameters``."""
+    """``apply`` on the loft kept at ``loft_path`` of a component's parameters, or of
+    a row when not ``in_parameters``."""
     steps = loft_path.split(".")
 
     def on_item(item: dict[str, Any], value: Any, components: Any) -> None:
-        node: Any = item.setdefault("parameters", {})
+        node: Any = item.setdefault("parameters", {}) if in_parameters else item
         for step in steps:
             node = node[int(step)] if isinstance(node, list) else node.setdefault(step, {})
         apply(node, value, components)

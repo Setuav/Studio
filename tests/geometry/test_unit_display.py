@@ -6,8 +6,12 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+import shiboken6
+
+from plugins.geometry.plugin import AirframeDesignPlugin
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.project import ProjectDocument
+from setuav_studio.testing import activate
 from setuav_studio.units import get_unit_manager
 from tests._common import get_qapp, studio_api_with_ui
 
@@ -77,13 +81,16 @@ class UnitDisplayTests(unittest.TestCase):
         from plugins.geometry.ui.editors.fuselage import FuselageEditor
 
         api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
         fuselage = _fuselage()
         api._host.set_project(
             ProjectDocument(Path("test.json"), "json", {"components": [fuselage]})
         )
 
         editor = FuselageEditor(api, fuselage)
-        self.addCleanup(editor.deleteLater)
+        self.addCleanup(shiboken6.delete, editor)
         texts = [
             item.text()
             for column in range(editor.sections_table.columnCount())
@@ -177,6 +184,9 @@ class UnitDisplayTests(unittest.TestCase):
             "parameters": {"geometry": new_tip_cap_geometry("winglet")},
         }
         api = studio_api_with_ui()
+        plugin = AirframeDesignPlugin()
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
         api._host.set_project(
             ProjectDocument(Path("test.json"), "json", {"components": [fuselage, wing, cs, rf, wl]})
         )

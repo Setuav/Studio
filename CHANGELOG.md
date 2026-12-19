@@ -51,6 +51,10 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- The row API names a table in a row of another, as `"segments.2.sections"`.
+  Fuselage segments are a table field (tag, loft method, sections, end
+  conditions); the fuselage and pod editors share one section editor and set
+  everything through the row API. A duplicated segment keeps its tag.
 - Table rows by row: a `TableParameterField`'s `row_columns(row)` gives one
   row's columns, a column's `apply` puts in a value that changes the row too,
   and `api.get_cell` and `api.cell_formula` read a cell. A field's `path` steps

@@ -38,7 +38,9 @@ key, index, column, value, formula=None)` sets one cell, checked by its column
 as `set_field` checks a field, and a column's `apply(row, value, components)`
 puts in a value that changes the row's other data too; `get_cell` and
 `cell_formula` read one. A table's `row_columns(row)` gives the columns of
-one row as it is now, such as a section's profile values by its profile type. `ParameterField` also supports
+one row as it is now, such as a section's profile values by its profile type.
+A table that is a column of another is named by the row and the column:
+`add_row(fuselage, "segments.2.sections")` adds a section to segment 3. `ParameterField` also supports
 `exclusive_min`, `exclusive_max` and `range_error(value)`. `set_field` refuses
 a read-only field, non-finite numbers, empty formulas, and a value outside the
 field's type, limits or options. Evaluated formulas whose result falls outside

@@ -141,16 +141,19 @@ class EditorFormulaTests(unittest.TestCase):
     def test_polygon_width_keeps_its_formula_and_its_vertices_follow(self) -> None:
         from plugins.geometry.engine.polygon_profile import new_polygon_profile
         from plugins.geometry.ui.editors.fuselage.editor import FuselageEditor
+        from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
         fuselage = self._component("fuselage")
         section = fuselage["parameters"]["geometry"]["segments"][0]["sections"][0]
         section["profile"] = new_polygon_profile()
         editor = FuselageEditor(self.api, fuselage)
         self.addCleanup(editor.deleteLater)
-        editor._load_section(0)
-        editor._on_polygon_value_changed("width", "=k*10")
+        cell = editor._property_cell(editor.section_properties_table, "width")
+        assert isinstance(cell, ExpressionPropertyCell)
+        cell.line_edit.setText("=k*10")
+        cell._commit_line_edit(force=True)
         self._set_k(4.0)
-        profile = section["profile"]
+        profile = fuselage["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"]
         self.assertAlmostEqual(profile["width"], 40.0)
         self.assertAlmostEqual(max(v["y"] for v in profile["vertices"]), 20.0)
 

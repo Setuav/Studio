@@ -212,3 +212,32 @@ def test_a_table_in_a_list_has_columns_by_row_and_a_column_may_apply_or_measure(
         api.set_cell(body, "stations", 0, "width", 1.0)
     api.undo()
     assert stations()[0]["x"] == 1.0
+
+
+def test_a_table_in_a_row_of_another_is_named_by_the_row_and_its_column() -> None:
+    sections = TableParameterField(
+        key="sections",
+        label="Sections",
+        columns=(ParameterField(key="x", label="X", default=0.0),),
+        min_rows=1,
+    )
+    segments = TableParameterField(
+        key="segments", label="Segments", path="geometry.segments", columns=(sections,)
+    )
+    api, body = _studio(segments)
+    body["parameters"]["geometry"] = {"segments": [{"sections": [{"x": 0.0}]}, {}]}
+
+    def rows(segment: int) -> list[dict[str, Any]]:
+        return body["parameters"]["geometry"]["segments"][segment]["sections"]
+
+    assert api.add_row(body, "segments.0.sections") == 1
+    api.set_cell(body, "segments.0.sections", 1, "x", 5.0)
+    assert rows(0) == [{"x": 0.0}, {"x": 5.0}]
+    assert api.add_row(body, "segments.1.sections") == 0
+    assert rows(1) == [{"x": 0.0}]
+    with pytest.raises(ValueError, match="at least 1"):
+        api.remove_row(body, "segments.1.sections", 0)
+    with pytest.raises(KeyError, match="names no table"):
+        api.add_row(body, "segments.0")
+    api.undo()
+    assert "sections" not in body["parameters"]["geometry"]["segments"][1]

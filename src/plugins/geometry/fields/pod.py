@@ -29,7 +29,7 @@ LOFT_METHOD = ParameterField(
     allow_formula=False,
     path=f"{_SEGMENT}.loft.method",
 )
-SECTIONS = section_table(f"{_SEGMENT}.sections", _new_section)
+SECTIONS = section_table("sections", f"{_SEGMENT}.sections", _new_section)
 END_CONDITIONS = end_condition_fields(f"{_SEGMENT}.loft")
 
 
