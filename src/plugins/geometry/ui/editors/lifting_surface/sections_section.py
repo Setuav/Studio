@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
@@ -19,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.operations import OperationError, Session
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.carbon import TextRole
 from setuav_studio.ui.style.theme import set_text_style
@@ -26,7 +26,7 @@ from setuav_studio.ui.widget.button import set_native_button
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.table import ExpressionPropertyCell, set_field_from_cell
 
-from ....engine.airfoil import airfoil_label, database_airfoil_names, parse_airfoil_dat
+from ....engine.airfoil import airfoil_label, database_airfoil_names
 from ....engine.lifting_surface_layout import (
     SECTION_DEPENDENT_GROUPS,
     SECTION_PARAM_KEYS,
@@ -471,19 +471,18 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         )
         if not file_path:
             return
-        path = Path(file_path)
         try:
-            name, points = parse_airfoil_dat(path.read_text(encoding="utf-8", errors="replace"))
-            self._set_airfoil(
-                row,
-                {
-                    "type": "coordinates",
-                    "name": name or path.stem,
-                    "points": [list(point) for point in points],
-                },
+            Session(self._api).run(
+                "lifting_surface.load_airfoil",
+                component=f"#{self._component['id']}",
+                index=self._section_index,
+                station=_STATIONS[row],
+                path=file_path,
             )
-        except (OSError, ValueError) as error:
+        except OperationError as error:
             MessageDialog.critical(self, "Airfoil Import", str(error))
+            return
+        self._handle_section_property_selection(row)
 
     def _set_airfoil(self, row: int, airfoil: str | dict[str, Any]) -> None:
         """Set the airfoil in airfoil table ``row`` and show its station in the viewport.

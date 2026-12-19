@@ -209,6 +209,30 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         api.undo()
         self.assertEqual(len(geometry["sections"]), 3)
 
+        # An airfoil is loaded from a coordinates file.
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dat = Path(tmp) / "foil.dat"
+            dat.write_text("Foil\n1.0 0.0\n0.5 0.05\n0.0 0.0\n0.5 -0.05\n1.0 0.0\n", "utf-8")
+            loaded = session.run(
+                "lifting_surface.load_airfoil",
+                component="#main-wing",
+                index=1,
+                station="root",
+                path=str(dat),
+            )
+            self.assertEqual(loaded, {"name": "Foil", "points": 5})
+            self.assertEqual(geometry["sections"][0]["tip"]["airfoil"]["name"], "Foil")
+            with self.assertRaisesRegex(OperationError, "No airfoil file"):
+                session.run(
+                    "lifting_surface.load_airfoil",
+                    component="#main-wing",
+                    index=0,
+                    station="tip",
+                    path=str(Path(tmp) / "missing.dat"),
+                )
+
     def test_sections_table_lists_whole_surface_and_sections_in_display_units(self) -> None:
         from setuav_studio.units import get_unit_manager
 

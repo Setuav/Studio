@@ -57,9 +57,10 @@ These affect plugins; projects open as before.
   named by the section's index from the root (`section_0_span`,
   `section_1_tip_airfoil`). The drivers are set; the other values are
   measured. Splitting, adding and deleting sections are the operations
-  `lifting_surface.split_section`, `append_section` and `delete_section`. The
-  Lifting Surface editor sets everything through the API and runs those
-  operations.
+  `lifting_surface.split_section`, `append_section` and `delete_section`, and
+  `lifting_surface.load_airfoil` loads a section's root or tip airfoil from a
+  `.dat` file. The Lifting Surface editor sets everything through the API and
+  runs those operations.
 - A control surface's function, sizing mode, sizing values, hinge mode, hinge
   sweep, deflection and symmetry are fields. The values that drive its size in
   its sizing mode are set; the others are measured on its lifting surface. The
