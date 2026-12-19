@@ -51,6 +51,10 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- Plot API: `api.add_plot`, `set_plot`, `add_plot_series`, `set_plot_series`,
+  `remove_plot_series`, `reset_plot` and `remove_plot` check and edit a
+  result's plots as one undo step each. The plot editor and the project tree
+  use them; an edit no longer changes the result object others hold.
 - `api.add_parameter(base)` adds a parameter of 0 named `<base>_<n>`, free in
   the formula scope; the project tree adds parameters and constants with it.
 - Design constraints are project records of `org.setuav.core:constraint`,

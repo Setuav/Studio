@@ -75,7 +75,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
 | Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `add_record`, `rename_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
-| Analyses | `register_solver`, `solver_ids`, `add_analysis`, `analysis_fields`, `rename_analysis`, `set_analysis_inputs`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
+| Analyses | `register_solver`, `solver_ids`, `add_analysis`, `add_plot`, `set_plot`, `add_plot_series`, `set_plot_series`, `remove_plot_series`, `reset_plot`, `remove_plot`, `analysis_fields`, `rename_analysis`, `set_analysis_inputs`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
 | Parameters | `parameters`, `add_parameter`, `set_parameter`, `set_parameter_quantity`, `rename_parameter`, `remove_parameter` | — |
 | Operations | `register_operation`, `operations`, `get_operation` | `OperationContribution` |
@@ -116,6 +116,10 @@ are fields too: `analysis_fields(config)` lists its solver's, and
 take a component. `rename_analysis(config_id, name)` and
 `set_analysis_inputs(config_id, inputs)` set the rest; a name another
 analysis has raises `NameTakenError`, a `ValueError`.
+A result's plots are edited with `add_plot`, `set_plot` (title, x column),
+`add_plot_series`, `set_plot_series` (column, label, color, style),
+`remove_plot_series`, `reset_plot` and `remove_plot`; each is one undo step
+that keeps a fresh copy of the result.
 
 `transaction(description)` groups the edits made inside it into one undo
 step, all or none: when the block raises, its edits are undone and the error

@@ -282,6 +282,10 @@ class TableDefinition:
 
 
 PLOT_AXES = ("left", "right")
+#: The line styles a plot series takes.
+PLOT_STYLES = ("solid", "dashed", "dotted")
+#: The colors new series take in turn.
+PLOT_PALETTE = ("#2196F3", "#4CAF50", "#FF9800", "#E91E63", "#9C27B0", "#00BCD4")
 
 
 @dataclass

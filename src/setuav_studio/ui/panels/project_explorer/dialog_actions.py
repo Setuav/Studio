@@ -82,60 +82,22 @@ def add_plot_action(
         return None
 
     table_id = str(element.get("table_id") or "")
-    if not table_id or table_id not in result.tables:
-        table_id = next(iter(result.tables.keys()))
-
-    table = result.tables[table_id]
-    if not table.columns:
+    try:
+        plot_id = api.add_plot(result.id, table_id if table_id in result.tables else None)
+    except (KeyError, ValueError) as exc:
+        api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
         return None
 
-    # Determine X column and Y column
-    x_col = table.columns[0].key
-    x_label = table.columns[0].label
-    y_col = table.columns[1].key if len(table.columns) > 1 else table.columns[0].key
-    y_label = table.columns[1].label if len(table.columns) > 1 else table.columns[0].label
-
-    existing_y_cols = {
-        s.y_column for p in result.plots.values() if p.table_id == table_id for s in p.series
-    }
-    for col in table.columns[1:]:
-        if col.key not in existing_y_cols:
-            y_col = col.key
-            y_label = col.label
-            break
-
-    base_id = f"{table_id}_plot"
-    idx = len(result.plots) + 1
-    while f"{base_id}_{idx}" in result.plots:
-        idx += 1
-    plot_id = f"{base_id}_{idx}"
-    title = f"{y_label} vs {x_label}"
-
-    from setuav_studio.solver.results import PlotDefinition, PlotSeriesDef
-
-    new_plot: PlotDefinition | None = None
-
-    def _apply() -> None:
-        nonlocal new_plot
-        new_plot = result.add_plot(
-            plot_id=plot_id,
-            table_id=table_id,
-            x_column=x_col,
-            series=[PlotSeriesDef(y_column=y_col, label=f"{y_label} Curve")],
-            title=title,
-        )
-        project.add_solver_result(result)
-
-    api.edit_project(f"Add plot '{title}'", _apply)
-
-    plot_payload = {
-        "kind": "analysis_plot",
-        "id": f"{result.id}:plot:{plot_id}",
-        "result_id": result.id,
-        "plot_id": plot_id,
-        "config_id": config_id or result.config.config_id,
-        "name": title,
-    }
-    api.set_selection(plot_payload)
-
+    fresh = api.get_solver_result(result.id)
+    new_plot = fresh.plots[plot_id] if fresh is not None else None
+    api.set_selection(
+        {
+            "kind": "analysis_plot",
+            "id": f"{result.id}:plot:{plot_id}",
+            "result_id": result.id,
+            "plot_id": plot_id,
+            "config_id": config_id or result.config.config_id,
+            "name": new_plot.title if new_plot is not None else plot_id,
+        }
+    )
     return new_plot

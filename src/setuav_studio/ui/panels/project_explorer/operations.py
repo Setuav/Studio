@@ -360,17 +360,9 @@ class ProjectExplorerOperations:
     def delete_plot_action(self, element: dict[str, Any]) -> None:
         result_id = str(element.get("result_id") or "")
         plot_id = str(element.get("plot_id") or "")
-        result = self._api.get_solver_result(result_id)
-        if result is None or plot_id not in result.plots:
+        try:
+            self._api.remove_plot(result_id, plot_id)
+        except KeyError as exc:
+            self._api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
             return
-        plot = result.plots[plot_id]
-        plot_title = plot.title or plot_id
-
-        def _apply() -> None:
-            if plot_id in result.plots:
-                del result.plots[plot_id]
-            if self._api.project is not None:
-                self._api.project.add_solver_result(result)
-
-        self._api.edit_project(f"Delete plot '{plot_title}'", _apply)
         self._api.set_selection(None)

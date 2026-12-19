@@ -818,8 +818,10 @@ def test_analysis_plot_editor_updates_default_label_when_y_column_changes() -> N
             cd_idx = y_combo.findData("cd")
             assert cd_idx >= 0
             y_combo.setCurrentIndex(cd_idx)
-            assert plot.series[idx].y_column == "cd"
-            assert plot.series[idx].label == expected_label
+            live = api.get_solver_result(result.id)
+            assert live is not None, "the project keeps the edited result"
+            assert live.plots["polar"].series[idx].y_column == "cd"
+            assert live.plots["polar"].series[idx].label == expected_label
     finally:
         editor.deleteLater()
 
