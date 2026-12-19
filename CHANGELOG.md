@@ -49,6 +49,10 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- A component's mass properties are fields: `mass` (read-only when its type
+  derives it), `cg_x`/`_y`/`_z` and `inertia_ixx` … `inertia_iyz`, which follow
+  from the envelope until set. `api.mass_fields` lists them; the mass editor,
+  the component editor and `component.update` set them through `set_field`.
 - Where a component sits is a set of fields: `position_x`/`_y`/`_z` (the
   offset from its anchor when it has one) and `rotation_roll`/`_pitch`/`_yaw`,
   set with `api.set_field`, listed by `api.transform_fields` and, with the

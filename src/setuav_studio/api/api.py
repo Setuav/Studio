@@ -1485,7 +1485,73 @@ class StudioAPI:
             return self.analysis_fields(item)
         if self._is_record(item):
             return self.record_fields(item)
-        return (*self.component_fields(item), *self.transform_fields(item))
+        return (
+            *self.component_fields(item),
+            *self.transform_fields(item),
+            *self.mass_fields(item),
+        )
+
+    def mass_fields(self, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+        """``component``'s mass in g, read-only when it follows from its parameters,
+        and its local center of gravity in mm and inertia in kg·m²: those it does not
+        declare follow from its envelope."""
+        from setuav_studio.utilities.mass_balance import (
+            resolve_component_local_cg,
+            resolve_component_local_inertia,
+        )
+
+        contribution = self._component_types.get(str(component.get("type") or ""))
+
+        def declare(group: str, key: str) -> Callable[[dict[str, Any], Any, Any], None]:
+            return lambda item, value, _components: item.setdefault(group, {}).update({key: value})
+
+        mass = ParameterField(
+            key="mass",
+            label="Mass",
+            unit="g",
+            quantity="mass",
+            min_value=0.0,
+            decimals=3,
+            readonly=contribution is not None and contribution.derived_mass,
+            in_parameters=False,
+        )
+        cg = tuple(
+            ParameterField(
+                key=f"cg_{axis}",
+                label=f"CG {axis.upper()}",
+                unit="mm",
+                quantity="length",
+                decimals=3,
+                path=f"local_cg_mm.{axis}",
+                in_parameters=False,
+                measure=lambda item, _components, i=index: resolve_component_local_cg(dict(item))[
+                    i
+                ],
+                apply=declare("local_cg_mm", axis),
+            )
+            for index, axis in enumerate(("x", "y", "z"))
+        )
+        inertia = tuple(
+            ParameterField(
+                key=f"inertia_{key}",
+                label=key.upper(),
+                unit="kg·m²",
+                quantity="inertia",
+                min_value=0.0 if key in ("ixx", "iyy", "izz") else None,
+                decimals=8,
+                path=f"inertia_kg_m2.{key}",
+                in_parameters=False,
+                measure=lambda item, _components, k=key: getattr(
+                    resolve_component_local_inertia(
+                        dict(item), float(item.get("mass") or 0.0) / 1000.0
+                    ),
+                    k,
+                ),
+                apply=declare("inertia_kg_m2", key),
+            )
+            for key in ("ixx", "iyy", "izz", "ixy", "ixz", "iyz")
+        )
+        return (mass, *cg, *inertia)
 
     def transform_fields(self, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
         """Where ``component`` sits: its position in mm, or its offset from the anchor

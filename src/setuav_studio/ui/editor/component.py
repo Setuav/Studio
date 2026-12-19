@@ -681,31 +681,22 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         if self._loading:
             return
         cell = self._property_cell(self.mass_table, "mass")
-        parsed = evaluate_table_cell_input(
-            val_text,
-            self._api,
-            cell=cell,
-            label="Mass",
-            min_val=0.0,
-        )
+        parsed = evaluate_table_cell_input(val_text, self._api, cell=cell, label="Mass")
         if parsed is None:
             return
         num_val, new_expr = parsed
-        if cell is not None and new_expr is None:
-            cell.setText(str(num_val))
         if (
             self._component.get("mass") == num_val
             and get_expression(self._component, "mass") == new_expr
         ):
             return
-
-        def change() -> None:
-            self._component["mass"] = num_val
-            set_expression(self._component, "mass", new_expr)
-            self._committed_mass = num_val
-            self._committed_mass_expr = new_expr
-
-        self._api.edit_component(self._component, "Change component mass", change)
+        # Committed first, so the change the edit announces does not reload the editor.
+        previous = (self._committed_mass, self._committed_mass_expr)
+        self._committed_mass, self._committed_mass_expr = num_val, new_expr
+        if not set_field_from_cell(
+            self._api, self._component, "mass", num_val, new_expr, cell=cell
+        ):
+            self._committed_mass, self._committed_mass_expr = previous
 
     def _update_general(self, row: int, column: int) -> None:
         if self._loading or column != 1:

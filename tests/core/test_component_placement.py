@@ -154,3 +154,35 @@ def test_a_component_placed_at_an_anchor_sets_its_offset_from_it() -> None:
     assert position_x.label == "Offset X"
     assert wing["anchor"]["offset"]["x"] == 15.0
     assert api.get_field(wing, "position_x") == 15.0
+
+
+def test_a_component_s_mass_properties_are_fields() -> None:
+    api, project = _api()
+    wing = _get(project, "wing")
+    wing["envelope"] = {"offset_mm": {"x": 40.0, "y": 0.0, "z": 0.0}}
+
+    assert api.get_field(wing, "cg_x") == 40.0, "from the envelope until declared"
+    api.set_field(wing, "mass", 250.0)
+    api.set_field(wing, "cg_x", 55.0)
+    api.set_field(wing, "inertia_ixx", formula="= 0.5 / 1000")
+    assert (wing["mass"], wing["local_cg_mm"], api.get_field(wing, "inertia_ixx")) == (
+        250.0,
+        {"x": 55.0},
+        0.0005,
+    )
+    with pytest.raises(ValueError, match="at least 0"):
+        api.set_field(wing, "mass", -1.0)
+    with pytest.raises(ValueError, match="at least 0"):
+        api.set_field(wing, "inertia_iyy", -1.0)
+
+
+def test_a_mass_that_follows_from_the_parameters_is_not_set() -> None:
+    api, project = _api()
+    api.register_component_type(
+        ComponentTypeContribution("org.test:battery", "Battery", derived_mass=True)
+    )
+    battery = {"id": "battery", "name": "Battery", "type": "org.test:battery", "mass": 300.0}
+    project.data["components"].append(battery)
+
+    with pytest.raises(ValueError, match="not set directly"):
+        api.set_field(battery, "mass", 10.0)

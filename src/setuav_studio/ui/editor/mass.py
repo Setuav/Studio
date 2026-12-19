@@ -16,11 +16,15 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import StudioAPI, StudioEvents
-from setuav_studio.model.expression import get_expression, set_expression
+from setuav_studio.model.expression import get_expression
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
-from setuav_studio.ui.widget.table import ExpressionPropertyCell, PropertyTableMixin
+from setuav_studio.ui.widget.table import (
+    ExpressionPropertyCell,
+    PropertyTableMixin,
+    set_field_from_cell,
+)
 from setuav_studio.units import get_unit_manager
 from setuav_studio.utilities.mass_balance import (
     get_component_subparts,
@@ -84,8 +88,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         root_layout.addWidget(scroll)
 
         self._create_mass_section(component_id)
-        component_type = api.get_component_type(str(component.get("type") or ""))
-        if component_type is not None and component_type.derived_mass:
+        if api.mass_fields(component)[0].readonly:
             self.mass_g.setReadOnly(True)
         self._create_cg_section()
         self._create_inertia_section()
@@ -325,26 +328,13 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
             **{f"inertia.{key}": spin for key, spin in self.inertia_spins.items()},
         }
         cell = cells[field]
-        group, _, key = field.partition(".")
-        min_val = 0.0 if (group == "mass" or key in ("ixx", "iyy", "izz")) else None
-        parsed = evaluate_table_cell_input(
-            raw, self._api, cell=cell, label=cell.get_label(), min_val=min_val
-        )
+        parsed = evaluate_table_cell_input(raw, self._api, cell=cell, label=cell.get_label())
         if parsed is None:
             return
         value, expression = parsed
-
-        def change() -> None:
-            if group == "mass":
-                target, key_in_target = component, "mass"
-            else:
-                name = "local_cg_mm" if group == "cg" else "inertia_kg_m2"
-                target = component.setdefault(name, {})
-                key_in_target = key
-            target[key_in_target] = value
-            set_expression(target, key_in_target, expression)
-
-        self._api.edit_component(component, "Change component mass", change)
+        key = field.replace(".", "_")
+        if not set_field_from_cell(self._api, component, key, value, expression, cell=cell):
+            return
         self._load_component(component)
         viewport = self._api.ui.viewport
         if viewport is not None:

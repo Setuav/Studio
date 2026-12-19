@@ -6,10 +6,9 @@ from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api.contributions import OperationContribution, ParameterField
 
-from ..errors import INVALID_VALUE, OperationError, api_errors
+from ..errors import api_errors
 
 if TYPE_CHECKING:
-    from ..names import Item
     from ..session import Session
 
 
@@ -141,33 +140,18 @@ def _place(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
 
 def _update(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     api = session.api
-    item = _component_for_update(session, inputs)
+    item = session.names.component(inputs["component"])
     component = item.data
     if inputs["name"] is not None:
         with api_errors():
             api.rename_component(item.id, inputs["name"])
     if inputs["mass"] is not None:
-        from setuav_studio.model.expression import set_expression
-
-        mass = inputs["mass"]
-
-        def set_mass() -> None:
-            component["mass"] = mass
-            set_expression(component, "mass", None)
-
-        api.edit_component(component, "Change component mass", set_mass)
+        with api_errors():
+            api.set_field(component, "mass", inputs["mass"])
     if inputs["color"] is not None:
         with api_errors():
             api.set_component_color(item.id, inputs["color"] or None)
     return _get(session, {"component": "#" + item.id})
-
-
-def _component_for_update(session: Session, inputs: dict[str, Any]) -> Item:
-    item = session.names.component(inputs["component"])
-    contribution = session.api.get_component_type(str(item.data.get("type") or ""))
-    if inputs["mass"] is not None and contribution is not None and contribution.derived_mass:
-        raise OperationError(INVALID_VALUE, f"{item.name}'s mass follows from its parameters")
-    return item
 
 
 OPERATIONS = (
