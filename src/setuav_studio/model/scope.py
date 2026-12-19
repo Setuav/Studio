@@ -105,6 +105,20 @@ def _populate_extension_scope(scope: dict[str, Any], extensions: Any) -> None:
             ext_dot[cfg_id] = cfg_dot
 
 
+def _report_unreadable(
+    diagnostics: list[dict[str, str]] | None, item_id: str, error: ValueError
+) -> None:
+    if diagnostics is not None:
+        diagnostics.append(
+            {
+                "component_id": item_id,
+                "path": "",
+                "expression": "",
+                "message": f"Its values cannot be read: {error}",
+            }
+        )
+
+
 def build_project_base_scope(
     project_data: dict[str, Any] | Any,
     api: Any | None = None,
@@ -112,8 +126,8 @@ def build_project_base_scope(
 ) -> dict[str, Any]:
     """Build the non-parameter project scope (components, extensions, features, mass totals).
 
-    A component whose values its model cannot read gives none; why goes in
-    ``diagnostics`` when given.
+    A component or record whose values its type cannot read gives none; why goes
+    in ``diagnostics`` when given.
     """
     from setuav_studio.model.symbol import build_component_models, build_component_symbol_map
     from setuav_studio.project.document import ProjectDocument
@@ -141,15 +155,7 @@ def build_project_base_scope(
         try:
             exposed = model.get_exposed_properties()
         except ValueError as error:
-            if diagnostics is not None:
-                diagnostics.append(
-                    {
-                        "component_id": raw_cid,
-                        "path": "",
-                        "expression": "",
-                        "message": f"Its values cannot be read: {error}",
-                    }
-                )
+            _report_unreadable(diagnostics, raw_cid, error)
             continue
         for prop_name, prop_val in exposed.items():
             if isinstance(prop_val, (int, float, bool, str)):
@@ -178,8 +184,12 @@ def build_project_base_scope(
 
     # 4. Records, named by their id like features
     for record in project_records(p_dict):
-        record_dot = to_dot_dict(record_parameters_with_defaults(record, api))
         record_id = str(record["id"])
+        try:
+            record_dot = to_dot_dict(record_parameters_with_defaults(record, api))
+        except ValueError as error:
+            _report_unreadable(diagnostics, record_id, error)
+            continue
         scope[record_id.replace("-", "_")] = record_dot
         scope[record_id] = record_dot
 
@@ -196,7 +206,8 @@ def build_universal_scope_with_diagnostics(
     api: Any | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     """Build the universal evaluation scope and return its diagnostics: global
-    parameters that do not resolve, and components whose values cannot be read."""
+    parameters that do not resolve, and components and records whose values cannot
+    be read."""
     from setuav_studio.model.parameter import ParameterResolver
     from setuav_studio.project.document import ProjectDocument
 
@@ -236,23 +247,19 @@ def build_universal_scope(
 def record_parameters_with_defaults(
     record: Mapping[str, Any], api: Any | None = None
 ) -> dict[str, Any]:
-    """Copy of ``record['parameters']`` overlaid with declared field defaults when ``api`` is given."""
+    """Copy of ``record['parameters']`` overlaid with declared field defaults when ``api`` is given.
+
+    @throws ValueError The record holds data its type cannot read.
+    """
     raw = record.get("parameters")
     params = deepcopy(raw) if isinstance(raw, dict) else {}
     record_fields: Any = getattr(api, "record_fields", None) if api is not None else None
     if callable(record_fields):
         fields: Any = record_fields(record)
         for field in fields:
-            node: Any = params
-            missing = False
-            for step in field.location:
-                if not isinstance(node, dict):
-                    # Data the record's type cannot read stays as it is.
-                    break
-                if step not in node:
-                    missing = True
-                    break
-                node = node[step]
+            field.read(params)
+            node = field.container(params)
+            missing = node is None or field.location[-1] not in node
             if missing and field.default is not None:
                 field.write(params, deepcopy(field.default))
     return params

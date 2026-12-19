@@ -273,9 +273,16 @@ class ParameterField:
         return value
 
     def read(self, parameters: Mapping[str, Any]) -> Any:
-        """The value in ``parameters``, or the default when it is not there."""
+        """The value in ``parameters``, or the default when it is not there.
+
+        @throws ValueError A value on the way to it is no mapping or list, as in
+            data its type cannot read.
+        """
         node: Any = parameters
-        for step in self.location:
+        for index, step in enumerate(self.location):
+            if not isinstance(node, (Mapping, list)):
+                held = ".".join(self.location[:index])
+                raise ValueError(f"{self.label} cannot be read: {held} holds {node!r}")
             node = _step(node, step)
             if node is _MISSING:
                 return self.default
@@ -283,8 +290,11 @@ class ParameterField:
 
     def chosen(self, parameters: Mapping[str, Any]) -> Any:
         """The option this field holds in ``parameters``, its default when it holds
-        none; None when what it holds is not one of its options."""
-        value = self.read(parameters)
+        none; None when what it holds cannot be read or is not one of its options."""
+        try:
+            value = self.read(parameters)
+        except ValueError:
+            return None
         if not self.options:
             return value
         options = [option[0] if isinstance(option, tuple) else option for option in self.options]

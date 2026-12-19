@@ -350,8 +350,12 @@ def test_a_record_its_type_cannot_read_leaves_the_project_editable() -> None:
 
     api.set_field(tolerances, "clearance", 0.3)
 
-    assert api.get_field(screw, "head") == 5.0
+    with pytest.raises(ValueError, match="Head cannot be read: screw holds 'iso7046_m3'"):
+        api.get_field(screw, "head")
     assert screw["parameters"] == {"screw": "iso7046_m3"}
+    (unreadable,) = api.expression_diagnostics
+    assert unreadable["component_id"] == screw["id"]
+    assert unreadable["message"].startswith("Its values cannot be read: Head cannot be read")
 
 
 def _gap_record(api: StudioAPI) -> dict[str, Any]:

@@ -11,6 +11,9 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `SolverConfig`'s own `parameters` no longer follow `set_field`: they stay
   as they were read. Read the analysis again with `get_solver_config`, or its
   fields with `get_field`.
+- `ParameterField.read`, and so `get_field`, raise `ValueError` for a value
+  behind one that is no mapping or list, as in data its type cannot read,
+  instead of giving the default; `ParameterField.chosen` gives None for it.
 - `edit_component` given a copy of a component changes the project's
   component by what `change` changes in the copy, not by everything the copy
   holds otherwise, and undo and redo change the project's component only.
@@ -351,7 +354,8 @@ These affect plugins; projects open as before.
   saved as a tip cap before the defaults were filled in.
 - A record holding text where its fields expect a mapping, such as a catalog
   id in place of a screw, no longer stops every formula and edit of the
-  project; it is left as it is until it is set right.
+  project; it is left as it is until it is set right, and its values are
+  reported as unreadable rather than shown as their defaults.
 - `get_field`, `set_field` and `field_formula` read and change what the project
   keeps for an analysis, also after an undo; a `SolverConfig` held from before
   no longer gives old values.

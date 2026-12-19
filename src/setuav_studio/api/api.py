@@ -3133,7 +3133,9 @@ class StudioAPI:
             parameters = record.get("parameters")
             parameters = parameters if isinstance(parameters, dict) else {}
             for field in self.record_fields(record):
-                value = field.read(parameters) if field.component_type else None
+                # One its type cannot read is reported with its values.
+                readable = field.container(parameters) is not None
+                value = field.read(parameters) if field.component_type and readable else None
                 if value and str(value) not in components:
                     problems.append(
                         Problem(
