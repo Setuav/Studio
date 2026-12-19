@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
+
+from .engine.lifting_surface_tips import WINGLET_DEFAULTS
 
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _TIP_CAP_TYPE = "org.setuav.core:tip-cap"
@@ -47,8 +50,8 @@ def upgrade_root_fairings(data: dict[str, Any]) -> bool:
 def upgrade_tip_caps(data: dict[str, Any]) -> bool:
     """Turn winglets and wing tip treatments into tip caps.
 
-    A winglet component becomes a tip cap of type winglet, replacing a tip cap already
-    on its wing. A wing's round, sharp or
+    A winglet component becomes a tip cap of type winglet, with the winglet defaults
+    for the parameters it does not hold, replacing a tip cap already on its wing. A wing's round, sharp or
     raked ``tip_treatment`` becomes a tip cap attached to the wing, unless the wing has
     one already; a flat tip treatment is dropped, since a wing without a tip cap ends
     flat. Returns whether ``data`` changed.
@@ -78,7 +81,11 @@ def upgrade_tip_caps(data: dict[str, Any]) -> bool:
     for component in components:
         if isinstance(component, dict) and component.get("type") == _WINGLET_TYPE:
             component["type"] = _TIP_CAP_TYPE
-            component.setdefault("parameters", {}).setdefault("geometry", {})["type"] = "winglet"
+            geometry = component.setdefault("parameters", {}).setdefault("geometry", {})
+            geometry["type"] = "winglet"
+            # A winglet's parameters it does not hold had their defaults.
+            for key, value in asdict(WINGLET_DEFAULTS).items():
+                geometry.setdefault(key, value)
             changed = True
 
     capped = {

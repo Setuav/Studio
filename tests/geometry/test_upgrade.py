@@ -47,6 +47,11 @@ class TipCapUpgradeTests(unittest.TestCase):
         self.assertEqual(set(caps), {"wing", "tail"})
         self.assertEqual(caps["wing"]["id"], "wing-winglet")
         self.assertEqual(caps["wing"]["parameters"]["geometry"]["type"], "winglet")
+        from plugins.geometry.fields.tip_cap import check_tip_cap
+
+        geometry = caps["wing"]["parameters"]["geometry"]
+        self.assertEqual(geometry["winglet_height"], 90.0, "what it held stays")
+        check_tip_cap(caps["wing"], {c["id"]: c for c in data["components"]})
         self.assertEqual(
             caps["tail"]["parameters"]["geometry"],
             {"anchor": "wing_tip", "type": "raked", "length": 30.0},

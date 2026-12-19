@@ -315,6 +315,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- An old winglet opens as a tip cap with the winglet defaults for the
+  parameters it did not hold, instead of one its type refuses.
 - A record holding text where its fields expect a mapping, such as a catalog
   id in place of a screw, no longer stops every formula and edit of the
   project; it is left as it is until it is set right.
