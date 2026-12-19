@@ -85,7 +85,7 @@ def test_trees_and_menus_offer_the_probes(api: StudioAPI) -> None:
         "id": "debug.probe:box",
         "component_id": "box",
     }
-    (menu,) = api.component_menu_items(box)
+    ((menu,),) = api.component_menu_items(box)
     assert [item.title for item in menu.children] == [
         "Report a Problem",
         "Clear Problems",
