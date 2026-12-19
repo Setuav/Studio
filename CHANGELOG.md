@@ -51,6 +51,10 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- A control surface's function, sizing mode, sizing values, hinge mode, hinge
+  sweep, deflection and symmetry are fields. The values that drive its size in
+  its sizing mode are set; the others are measured on its lifting surface. The
+  Control Surface editor sets them through the API.
 - A root extension's shape and the parameters of that shape are fields
   (`le_extension`, `te_z_offset`, ...). The Root Extension editor sets them
   through the API.
@@ -214,6 +218,10 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- A control surface's sizing values are synced to its drivers only by its
+  deriver; setting a value its sizing mode does not drive is refused, and so is
+  a control chord under 1 mm (it was raised to 1 mm). The Control Surface editor
+  shows its lifting surface without letting it be changed.
 - Opening a project renames old root extension types (`blend` is `fairing`,
   `carry_through` is `straight`) and moves a blend's shared `z_offset` into its
   leading and trailing edges; the old layout is no longer read. The Root

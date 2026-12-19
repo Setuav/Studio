@@ -9,6 +9,7 @@ from setuav_studio.api import (
 
 from .creation import AirframeCreationController
 from .fields.boom import boom_fields, check_boom
+from .fields.control_surface import check_control_surface, control_surface_fields
 from .fields.fuselage import fuselage_fields
 from .fields.pod import pod_fields
 from .fields.root_fairing import check_root_fairing, root_fairing_fields
@@ -93,6 +94,8 @@ class AirframeDesignPlugin:
                 category="Airframe Design",
                 subpart=True,
                 describe=_describe_control_surface,
+                fields=control_surface_fields,
+                check=check_control_surface,
             ),
             ComponentTypeContribution(
                 id=_ROOT_FAIRING_TYPE,

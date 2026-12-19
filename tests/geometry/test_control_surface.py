@@ -342,228 +342,185 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
             delta=1e-6,
         )
 
-    def test_control_surface_editor_hinge_mode_toggles_hinge_sweep_editability(self) -> None:
-        from plugins.geometry.engine.control_surface_geometry import effective_hinge_sweep
+    def _open(self, components: list[dict], control: dict, parameters: dict | None = None) -> tuple:
+        """A Control Surface editor of ``control`` in a project of ``components``, with
+        the geometry plugin active; the editor goes before the plugin does."""
+        import shiboken6
+
+        from plugins.geometry import AirframeDesignPlugin
         from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
         from setuav_studio.api import StudioAPI
-        from setuav_studio.ui.widget.table import ExpressionPropertyCell
-
-        wing_comp = {
-            "kind": "component",
-            "id": "main-wing",
-            "type": "org.setuav.core:lifting-surface",
-            "parameters": {
-                "geometry": {
-                    "profiles": [
-                        {"position": {"x": 0.0, "y": 0.0, "z": 0.0}, "chord": 200.0},
-                        {"position": {"x": 20.0, "y": 500.0, "z": 0.0}, "chord": 100.0},
-                    ]
-                }
-            },
-        }
-        cs_comp = {
-            "kind": "component",
-            "id": "aileron",
-            "name": "Aileron",
-            "type": "org.setuav.core:control-surface",
-            "attach_to": "main-wing",
-            "parameters": {
-                "geometry": {
-                    "type": "aileron",
-                    "sizing_mode": "ratio",
-                    "eta_start": 0.5,
-                    "eta_end": 0.9,
-                    "chord_fraction": 0.25,
-                    "hinge_mode": "constant_ratio",
-                    "hinge_sweep": 0.0,
-                }
-            },
-        }
-        api = StudioAPI()
-        api._host.set_project(
-            ProjectDocument(Path("hinge-mode.json"), "json", {"components": [wing_comp, cs_comp]})
-        )
-        editor = ControlSurfaceEditor(api, cs_comp)
-        self.addCleanup(editor.deleteLater)
-
-        # In constant_ratio mode, hinge_sweep is derived (read-only), not an ExpressionPropertyCell.
-        self.assertIsNone(editor._property_cell(editor.properties_table, "hinge_sweep"))
-        expected_sweep = round(
-            effective_hinge_sweep(
-                cs_comp["parameters"]["geometry"], wing_comp["parameters"]["geometry"]["profiles"]
-            ),
-            2,
-        )
-        self.assertNotAlmostEqual(expected_sweep, 0.0)
-
-        # Switching to fixed_sweep seeds hinge_sweep from the current effective sweep and enables editing.
-        editor._on_prop_combo_changed("hinge_mode", "fixed_sweep")
-        self.assertEqual(cs_comp["parameters"]["geometry"]["hinge_mode"], "fixed_sweep")
-        self.assertAlmostEqual(cs_comp["parameters"]["geometry"]["hinge_sweep"], expected_sweep)
-        hs_cell = editor._property_cell(editor.properties_table, "hinge_sweep")
-        self.assertIsInstance(hs_cell, ExpressionPropertyCell)
-
-    def test_control_surface_editor(self) -> None:
-        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
-        from setuav_studio.api import StudioAPI
-
-        api = StudioAPI()
-        cs_comp = {
-            "kind": "component",
-            "id": "aileron",
-            "name": "Aileron",
-            "type": "org.setuav.core:control-surface",
-            "attach_to": "main-wing",
-            "mass": 25.0,
-            "parameters": {
-                "geometry": {
-                    "type": "aileron",
-                    "sizing_mode": "dimension",
-                    "span_start": 250.0,
-                    "span_end": 500.0,
-                    "chord": 70.0,
-                    "deflection": 20.0,
-                    "hinge_sweep": -1.0,
-                },
-            },
-        }
-
-        wing_comp = {
-            "id": "main-wing",
-            "type": "org.setuav.core:lifting-surface",
-            "parameters": {
-                "geometry": {
-                    "profiles": [
-                        {"position": {"x": 0.0, "y": 0.0, "z": 0.0}, "chord": 200.0},
-                        {"position": {"x": 0.0, "y": 800.0, "z": 0.0}, "chord": 150.0},
-                    ]
-                }
-            },
-        }
-        api._host.set_project(
-            ProjectDocument(Path("test.json"), "json", {"components": [wing_comp, cs_comp]})
-        )
-        editor = ControlSurfaceEditor(api, cs_comp)
-        self.assertEqual(editor._property_text(editor.general_table, 0), "Aileron")
-        # The surface's function is its main choice, in General.
-        type_widget = cell_widget(editor.general_table, 3, 1, QComboBox)
-        self.assertEqual(type_widget.currentData(), "aileron")
-
-        # Edit deflection
-        editor._on_prop_spinbox_changed("deflection", -15.0)
-        self.assertEqual(cs_comp["parameters"]["geometry"]["deflection"], -15.0)
-
-        # Edit eta_start and chord_fraction
-        editor._on_prop_spinbox_changed("eta_start", 0.35)
-        self.assertAlmostEqual(cs_comp["parameters"]["geometry"]["eta_start"], 0.35)
-        editor._on_prop_spinbox_changed("chord_fraction", 0.28)
-        self.assertAlmostEqual(cs_comp["parameters"]["geometry"]["chord_fraction"], 0.28)
-
-        # Edit type to elevon and symmetry_mode
-        editor._on_prop_combo_changed("type", "elevon")
-        self.assertEqual(cs_comp["parameters"]["geometry"]["type"], "elevon")
-        editor._on_prop_combo_changed("symmetry_mode", "symmetric")
-        self.assertEqual(cs_comp["parameters"]["geometry"]["symmetry_mode"], "symmetric")
-
-    def test_control_surface_editor_refreshes_on_surface_switch_and_handles_detach(self) -> None:
-        from plugins.geometry.creators import wing_geometry
-        from plugins.geometry.plugin import AirframeDesignPlugin
-        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
-        from setuav_studio.api import StudioAPI
+        from setuav_studio.testing import activate
 
         api = StudioAPI()
         plugin = AirframeDesignPlugin()
-        plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
-        wing1 = {
-            "id": "wing-1",
-            "name": "Wing 1",
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
+        api._host.set_project(
+            ProjectDocument(
+                Path("control.json"),
+                "json",
+                {"parameters": parameters or {}, "components": components},
+            )
+        )
+        editor = ControlSurfaceEditor(api, control)
+        self.addCleanup(shiboken6.delete, editor)
+        return api, editor
+
+    @staticmethod
+    def _wing(semi_span: float, root_chord: float, tip_chord: float) -> dict:
+        from plugins.geometry.creators import wing_geometry
+
+        return {
+            "kind": "component",
+            "id": "main-wing",
+            "name": "Main Wing",
             "type": "org.setuav.core:lifting-surface",
-            "parameters": {"geometry": wing_geometry(True, 500.0, 200.0, 200.0, "0012")},
+            "parameters": {
+                "geometry": wing_geometry(True, semi_span, root_chord, tip_chord, "0012")
+            },
         }
-        wing2 = {
-            "id": "wing-2",
-            "name": "Wing 2",
-            "type": "org.setuav.core:lifting-surface",
-            "parameters": {"geometry": wing_geometry(True, 1000.0, 400.0, 400.0, "0012")},
-        }
-        cs_comp = {
+
+    @staticmethod
+    def _control(geometry: dict) -> dict:
+        return {
             "kind": "component",
             "id": "aileron",
             "name": "Aileron",
             "type": "org.setuav.core:control-surface",
-            "attach_to": "wing-1",
-            "parameters": {
-                "geometry": {
-                    "type": "aileron",
-                    "sizing_mode": "ratio",
-                    "eta_start": 0.4,
-                    "eta_end": 0.8,
-                    "chord_fraction": 0.25,
-                }
-            },
+            "attach_to": "main-wing",
+            "parameters": {"geometry": {"type": "aileron", **geometry}},
         }
-        api._host.set_project(
-            ProjectDocument(Path("switch.json"), "json", {"components": [wing1, wing2, cs_comp]})
+
+    @staticmethod
+    def _shown(editor, key: str) -> str:
+        """A measured value as its cell shows it, with its unit."""
+        from setuav_studio.ui.widget.table import ExpressionPropertyCell
+
+        cell = editor._property_cell(editor.properties_table, key)
+        assert isinstance(cell, ExpressionPropertyCell) and cell.isReadOnly()
+        return f"{cell.line_edit.text()} {cell.unit_label.text()}"
+
+    @staticmethod
+    def _type_into(editor, key: str, text: str) -> None:
+        from setuav_studio.ui.widget.table import ExpressionPropertyCell
+
+        cell = editor._property_cell(editor.properties_table, key)
+        assert isinstance(cell, ExpressionPropertyCell)
+        cell.line_edit.setText(text)
+        cell._commit_line_edit(force=True)
+
+    @staticmethod
+    def _choose(editor, table, key: str, data: str) -> None:
+        rows = {editor._property_key(table, row): row for row in range(table.rowCount())}
+        combo = cell_widget(table, rows[key], 1, QComboBox)
+        combo.setCurrentIndex(combo.findData(data))
+
+    def test_control_surface_editor_hinge_mode_toggles_hinge_sweep_editability(self) -> None:
+        from plugins.geometry.engine.control_surface_geometry import effective_hinge_sweep
+
+        wing = self._wing(500.0, 200.0, 100.0)
+        control = self._control(
+            {
+                "sizing_mode": "ratio",
+                "eta_start": 0.5,
+                "eta_end": 0.9,
+                "chord_fraction": 0.25,
+                "hinge_mode": "constant_ratio",
+            }
         )
-        editor = ControlSurfaceEditor(api, cs_comp)
-        self.addCleanup(editor.deleteLater)
-        self.assertEqual(editor._property_value(editor.properties_table, "span_start"), "200.0 mm")
+        api, editor = self._open([wing, control], control)
 
-        # Switching to wing-2 (semi-span 1000 mm) immediately refreshes derived span_start to 400 mm.
-        editor._update_surface("wing-2")
-        self.assertEqual(cs_comp["attach_to"], "wing-2")
-        self.assertEqual(editor._property_value(editor.properties_table, "span_start"), "400.0 mm")
+        def geometry() -> dict:
+            return control["parameters"]["geometry"]
 
-        # Detaching disables the properties table cleanly instead of raising KeyError.
-        editor._update_surface("")
-        self.assertNotIn("attach_to", cs_comp)
-        self.assertFalse(editor.properties_table.isEnabled())
-        # Re-attaching re-enables it.
-        editor._update_surface("wing-1")
-        self.assertTrue(editor.properties_table.isEnabled())
-        self.assertEqual(editor._property_value(editor.properties_table, "span_start"), "200.0 mm")
+        # In constant_ratio mode the hinge sweep is measured: shown, not set.
+        expected = round(
+            effective_hinge_sweep(dict(geometry()), wing["parameters"]["geometry"]["profiles"]),
+            2,
+        )
+        self.assertNotAlmostEqual(expected, 0.0)
+        self.assertAlmostEqual(api.get_field(control, "hinge_sweep"), expected)
+        with self.assertRaisesRegex(ValueError, "Hinge Sweep"):
+            api.set_field(control, "hinge_sweep", 3.0)
+
+        # A fixed sweep starts at the sweep the hinge has, and is set from then on.
+        self._choose(editor, editor.properties_table, "hinge_mode", "fixed_sweep")
+        self.assertEqual(geometry()["hinge_mode"], "fixed_sweep")
+        self.assertAlmostEqual(geometry()["hinge_sweep"], expected)
+        self._type_into(editor, "hinge_sweep", "3")
+        self.assertEqual(geometry()["hinge_sweep"], 3.0)
+
+    def test_control_surface_editor(self) -> None:
+        wing = self._wing(800.0, 200.0, 150.0)
+        control = self._control(
+            {
+                "sizing_mode": "dimension",
+                "span_start": 250.0,
+                "span_end": 500.0,
+                "chord": 70.0,
+                "deflection": 20.0,
+            }
+        )
+        api, editor = self._open([wing, control], control)
+
+        def geometry() -> dict:
+            return control["parameters"]["geometry"]
+
+        self.assertEqual(editor._property_text(editor.general_table, 0), "Aileron")
+        # The surface's function is its main choice, in General.
+        self.assertEqual(
+            cell_widget(editor.general_table, 3, 1, QComboBox).currentData(), "aileron"
+        )
+
+        self._type_into(editor, "deflection", "-15")
+        self.assertEqual(geometry()["deflection"], -15.0)
+
+        # Dimension mode sets the span in mm; the deriver keeps the fractions in step.
+        self._type_into(editor, "span_start", "200")
+        self.assertEqual(geometry()["span_start"], 200.0)
+        self.assertAlmostEqual(geometry()["eta_start"], 0.25)
+        with self.assertRaisesRegex(ValueError, "Eta Start"):
+            api.set_field(control, "eta_start", 0.35)
+
+        self._choose(editor, editor.general_table, "function", "elevon")
+        self.assertEqual(geometry()["type"], "elevon")
+        self._choose(editor, editor.properties_table, "symmetry_mode", "symmetric")
+        self.assertEqual(geometry()["symmetry_mode"], "symmetric")
+
+        # A new sizing mode keeps the formulas of its own drivers only.
+        self._type_into(editor, "span_end", "=400 + 100")
+        self._choose(editor, editor.properties_table, "sizing_mode", "ratio")
+        self.assertIsNone(api.field_formula(control, "span_end"))
+        self._type_into(editor, "eta_end", "0.9")
+        self.assertAlmostEqual(geometry()["span_end"], 720.0)
+
+    def test_control_surface_editor_shows_its_lifting_surface_and_stays_on_it(self) -> None:
+        wing = self._wing(500.0, 200.0, 200.0)
+        other = {**self._wing(1000.0, 400.0, 400.0), "id": "wing-2", "name": "Wing 2"}
+        control = self._control(
+            {"sizing_mode": "ratio", "eta_start": 0.4, "eta_end": 0.8, "chord_fraction": 0.25}
+        )
+        api, editor = self._open([wing, other, control], control)
+        self.assertEqual(editor._property_value(editor.general_table, "attach_to"), "Main Wing")
+        self.assertEqual(api.get_field(control, "span_start"), 200.0)
+        with self.assertRaisesRegex(ValueError, "stays on the component it is part of"):
+            api.attach_component(control, "wing-2", preserve_world_transform=False)
 
     def test_derived_control_surface_values_keep_their_precision_in_the_display_unit(self) -> None:
-        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
-        from setuav_studio.api import StudioAPI
         from setuav_studio.units import get_unit_manager
 
-        api = StudioAPI()
-        cs_comp = {
-            "id": "aileron",
-            "type": "org.setuav.core:control-surface",
-            "attach_to": "main-wing",
-            "parameters": {
-                "geometry": {
-                    "sizing_mode": "dimension",
-                    "span_start": 250.0,
-                    "span_end": 505.0,
-                    "chord": 50.0,
-                }
-            },
-        }
-        wing_comp = {
-            "id": "main-wing",
-            "type": "org.setuav.core:lifting-surface",
-            "parameters": {
-                "geometry": {
-                    "profiles": [
-                        {"position": {"x": 0.0, "y": 0.0, "z": 0.0}, "chord": 200.0},
-                        {"position": {"x": 0.0, "y": 800.0, "z": 0.0}, "chord": 200.0},
-                    ]
-                }
-            },
-        }
-        api._host.set_project(
-            ProjectDocument(Path("test.json"), "json", {"components": [wing_comp, cs_comp]})
+        wing = self._wing(800.0, 200.0, 200.0)
+        control = self._control(
+            {"sizing_mode": "dimension", "span_start": 250.0, "span_end": 505.0, "chord": 50.0}
         )
-        get_unit_manager().set_display_unit("length", "m")
-        editor = ControlSurfaceEditor(api, cs_comp)
-        self.addCleanup(editor.deleteLater)
+        units = get_unit_manager()
+        units.set_display_unit("length", "m")
+        self.addCleanup(units.set_active_preset, "si")
+        _api, editor = self._open([wing, control], control)
 
-        # The 255 mm span length is derived; its 0.01 mm precision is five places in m.
-        self.assertEqual(editor._property_value(editor.properties_table, "span_length"), "0.255 m")
+        # The 255 mm span length is measured; its 0.01 mm precision is five places in m.
+        self.assertEqual(self._shown(editor, "span_length"), "0.255 m")
 
     def test_sizing_mode_decides_whether_span_and_chord_keep_ratio_or_mm(self) -> None:
         from plugins.geometry.engine.control_surface_geometry import sync_sizing_values
@@ -597,8 +554,6 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
             sync_sizing_values(control("chord"), semi_span=1000.0, root_chord=400.0)
 
     def test_control_surface_sizing_modes_and_live_sync(self) -> None:
-        from setuav_studio.api import StudioAPI
-
         wing_comp = {
             "kind": "component",
             "id": "main-wing",
@@ -673,25 +628,15 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         doc = ProjectDocument(
             Path("/tmp/test.json"), "json", {"components": [wing_comp, cs0_comp, cs1_comp]}
         )
-        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
+        api, _editor = self._open(doc.data["components"], cs0_comp)
 
-        api = StudioAPI()
-        api._host.set_project(doc)
-        cs_editor = ControlSurfaceEditor(api, cs0_comp)
-        self.addCleanup(cs_editor.deleteLater)
-
-        # 1. Test live spinbox sync when user edits eta_start on aileron
-        cs_editor._on_prop_spinbox_changed("eta_start", 0.6)
+        # 1. Setting eta_start on the ratio aileron syncs its span start.
+        api.set_field(cs0_comp, "eta_start", 0.6)
         geom0 = cs0_comp["parameters"]["geometry"]
         self.assertAlmostEqual(geom0["eta_start"], 0.6)
         self.assertAlmostEqual(geom0["span_start"], 600.0)  # 0.6 * 1000.0
 
         # 2. Scale the wing span from 1000 to 2000 mm; the plugin re-derives its control surfaces
-        from plugins.geometry.plugin import AirframeDesignPlugin
-
-        plugin = AirframeDesignPlugin()
-        plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
 
         def stretch() -> None:
             wing_comp["parameters"]["geometry"]["sections"][0]["span"] = 2000.0
@@ -710,8 +655,6 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(geom1["eta_end"], 0.20)
 
     def test_control_surface_expression_error_and_atomic_undo(self) -> None:
-        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
-        from setuav_studio.api import StudioAPI
         from setuav_studio.model.expression import get_expression
         from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
@@ -771,13 +714,10 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
             {"parameters": {"ref_eta": 0.5}, "components": [wing_comp, cs_comp]},
         )
         statuses: list[tuple[str, str, int]] = []
-        api = StudioAPI()
+        api, editor = self._open(doc.data["components"], cs_comp, doc.data["parameters"])
         api._host.bind_status_handler(lambda msg, lvl, ms: statuses.append((msg, lvl, ms)))
-        api._host.set_project(doc)
-        editor = ControlSurfaceEditor(api, cs_comp)
-        self.addCleanup(editor.deleteLater)
 
-        editor._on_prop_spinbox_changed("eta_start", "=missing_symbol * 2")
+        self._type_into(editor, "eta_start", "=missing_symbol * 2")
 
         eta_cell = editor._property_cell(editor.properties_table, "eta_start")
         assert isinstance(eta_cell, ExpressionPropertyCell)
@@ -790,7 +730,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertFalse(api._host.undo_stack.can_undo)
 
         # Valid expression writes both numeric value and formula inside one undo step.
-        editor._on_prop_spinbox_changed("eta_start", "=ref_eta + 0.1")
+        self._type_into(editor, "eta_start", "=ref_eta + 0.1")
         self.assertAlmostEqual(cs_geom["eta_start"], 0.6)
         self.assertEqual(get_expression(cs_geom, "eta_start"), "=ref_eta + 0.1")
         self.assertTrue(api._host.undo_stack.can_undo)
@@ -913,133 +853,65 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertIsNone(doc.get_component(deleted_id))
 
     def test_control_surface_editor_preserves_formulas_and_refreshes_on_undo(self) -> None:
-        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
-        from setuav_studio.api import StudioAPI
-        from setuav_studio.model.expression import get_expression, set_expression
+        from setuav_studio.model.expression import set_expression
         from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
-        wing_comp = {
-            "kind": "component",
-            "id": "main-wing",
-            "type": "org.setuav.core:lifting-surface",
-            "parameters": {
-                "geometry": {
-                    "profiles": [
-                        {"position": {"x": 0.0, "y": 0.0, "z": 0.0}, "chord": 200.0},
-                        {"position": {"x": 0.0, "y": 1000.0, "z": 0.0}, "chord": 150.0},
-                    ]
-                }
-            },
-        }
-        cs_comp = {
-            "kind": "component",
-            "id": "aileron",
-            "name": "Aileron",
-            "type": "org.setuav.core:control-surface",
-            "attach_to": "main-wing",
-            "mass": 25.0,
-            "parameters": {
-                "geometry": {
-                    "type": "aileron",
-                    "sizing_mode": "ratio",
-                    "eta_start": 0.5,
-                    "eta_end": 0.9,
-                    "chord_fraction": 0.25,
-                    "deflection": 10.0,
-                    "hinge_sweep": 2.0,
-                }
-            },
-        }
-        geom = cs_comp["parameters"]["geometry"]
+        wing = self._wing(1000.0, 200.0, 150.0)
+        control = self._control(
+            {
+                "sizing_mode": "ratio",
+                "eta_start": 0.5,
+                "eta_end": 0.9,
+                "chord_fraction": 0.25,
+                "deflection": 10.0,
+                "hinge_mode": "fixed_sweep",
+                "hinge_sweep": 2.0,
+            }
+        )
+        geom = control["parameters"]["geometry"]
         set_expression(geom, "eta_start", "=0.25 * 2")
         set_expression(geom, "deflection", "=5 + 5")
         set_expression(geom, "hinge_sweep", "=1 + 1")
+        api, editor = self._open([wing, control], control)
 
-        api = StudioAPI()
-        doc = ProjectDocument(
-            Path("cs-formula-undo.json"),
-            "json",
-            {"components": [wing_comp, cs_comp]},
-        )
-        api._host.set_project(doc)
+        def cell(key: str) -> ExpressionPropertyCell:
+            found = editor._property_cell(editor.properties_table, key)
+            assert isinstance(found, ExpressionPropertyCell)
+            return found
 
-        editor = ControlSurfaceEditor(api, cs_comp)
-        self.addCleanup(editor.deleteLater)
+        self.assertEqual(cell("eta_start")._raw_expression, "=0.25 * 2")
+        self.assertEqual(cell("deflection")._raw_expression, "=5 + 5")
+        self.assertEqual(cell("hinge_sweep")._raw_expression, "=1 + 1")
 
-        eta_cell = editor._property_cell(editor.properties_table, "eta_start")
-        def_cell = editor._property_cell(editor.properties_table, "deflection")
-        hs_cell = editor._property_cell(editor.properties_table, "hinge_sweep")
-        assert (
-            isinstance(eta_cell, ExpressionPropertyCell)
-            and isinstance(def_cell, ExpressionPropertyCell)
-            and isinstance(hs_cell, ExpressionPropertyCell)
-        )
-        self.assertEqual(eta_cell._raw_expression, "=0.25 * 2")
-        self.assertEqual(def_cell._raw_expression, "=5 + 5")
-        self.assertEqual(hs_cell._raw_expression, "=1 + 1")
-
-        editor._on_prop_spinbox_changed("deflection", "=15 + 5")
-        self.assertAlmostEqual(geom["deflection"], 20.0)
-        self.assertEqual(get_expression(geom, "deflection"), "=15 + 5")
+        self._type_into(editor, "deflection", "=15 + 5")
+        self.assertAlmostEqual(control["parameters"]["geometry"]["deflection"], 20.0)
+        self.assertEqual(api.field_formula(control, "deflection"), "=15 + 5")
 
         api.undo()
-        self.assertAlmostEqual(geom["deflection"], 10.0)
-        self.assertEqual(get_expression(geom, "deflection"), "=5 + 5")
-        def_cell_after_undo = editor._property_cell(editor.properties_table, "deflection")
-        assert isinstance(def_cell_after_undo, ExpressionPropertyCell)
-        self.assertAlmostEqual(def_cell_after_undo.value(), 10.0)
-        self.assertEqual(def_cell_after_undo._raw_expression, "=5 + 5")
+        self.assertAlmostEqual(control["parameters"]["geometry"]["deflection"], 10.0)
+        self.assertEqual(api.field_formula(control, "deflection"), "=5 + 5")
+        self.assertAlmostEqual(cell("deflection").value(), 10.0)
+        self.assertEqual(cell("deflection")._raw_expression, "=5 + 5")
 
-    def test_control_surface_editor_clamps_chord_fraction_and_rejects_blank_name(self) -> None:
-        from plugins.geometry.ui.editors.control_surface import ControlSurfaceEditor
-        from setuav_studio.api import StudioAPI
-
-        wing_comp = {
-            "id": "main-wing",
-            "type": "org.setuav.core:lifting-surface",
-            "parameters": {
-                "geometry": {
-                    "profiles": [
-                        {"position": {"x": 0.0, "y": 0.0, "z": 0.0}, "chord": 200.0},
-                        {"position": {"x": 0.0, "y": 800.0, "z": 0.0}, "chord": 200.0},
-                    ]
-                }
-            },
-        }
-        cs_comp = {
-            "kind": "component",
-            "id": "aileron",
-            "name": "Aileron",
-            "type": "org.setuav.core:control-surface",
-            "attach_to": "main-wing",
-            "parameters": {
-                "geometry": {
-                    "type": "aileron",
-                    "sizing_mode": "dimension",
-                    "span_start": 250.0,
-                    "span_end": 500.0,
-                    "chord": 50.0,
-                }
-            },
-        }
-        api = StudioAPI()
-        api._host.set_project(
-            ProjectDocument(Path("cs-clamp.json"), "json", {"components": [wing_comp, cs_comp]})
+    def test_control_surface_editor_refuses_a_too_short_chord_and_a_blank_name(self) -> None:
+        wing = self._wing(800.0, 200.0, 200.0)
+        control = self._control(
+            {"sizing_mode": "dimension", "span_start": 250.0, "span_end": 500.0, "chord": 50.0}
         )
-        editor = ControlSurfaceEditor(api, cs_comp)
-        self.addCleanup(editor.deleteLater)
+        api, editor = self._open([wing, control], control)
 
-        # Negative chord clamps to 1.0 mm, and derived chord_fraction must match the clamped value.
-        editor._on_prop_spinbox_changed("chord", -10.0)
-        geom = cs_comp["parameters"]["geometry"]
-        self.assertEqual(geom["chord"], 1.0)
-        self.assertAlmostEqual(geom["chord_fraction"], round(1.0 / 200.0, 3))
+        # A chord under 1 mm is refused; the cell is marked and the chord kept.
+        self._type_into(editor, "chord", "-10")
+        self.assertEqual(control["parameters"]["geometry"]["chord"], 50.0)
+        self.assertTrue(editor._property_cell(editor.properties_table, "chord")._has_error)
+        with self.assertRaisesRegex(ValueError, "Control Chord"):
+            api.set_field(control, "chord", 0.5)
 
         # Blank name is ignored and the displayed table cell restores the stored name.
         name_item = editor.general_table.item(0, 1)
         assert name_item is not None
         name_item.setText("   ")
-        self.assertEqual(cs_comp["name"], "Aileron")
+        self.assertEqual(control["name"], "Aileron")
         self.assertEqual(editor._property_text(editor.general_table, 0), "Aileron")
 
 
