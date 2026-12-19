@@ -29,7 +29,9 @@ components)`; a field whose value changes other data too gives
 step. A formula is kept at the field's `path` either way, for the type's
 deriver to apply. The rows of a table field are edited with `add_row`,
 `duplicate_row`, `move_row` and `remove_row`, within its `min_rows` and
-`max_rows`; its `new_row(rows, index)` makes the row it adds. `ParameterField` also supports
+`max_rows`; its `new_row(rows, index)` makes the row it adds. `set_cell(item,
+key, index, column, value, formula=None)` sets one cell, checked by its column
+as `set_field` checks a field. `ParameterField` also supports
 `exclusive_min`, `exclusive_max` and `range_error(value)`. `set_field` refuses
 a read-only field, non-finite numbers, empty formulas, and a value outside the
 field's type, limits or options. Evaluated formulas whose result falls outside

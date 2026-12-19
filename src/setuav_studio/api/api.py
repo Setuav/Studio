@@ -1403,6 +1403,45 @@ class StudioAPI:
         rows.pop(index)
         self._write_rows(item, field, f"Remove {field.label} row", rows)
 
+    def set_cell(
+        self,
+        item: dict[str, Any],
+        key: str,
+        index: int,
+        column: str,
+        value: Any = None,
+        *,
+        formula: str | None = None,
+    ) -> None:
+        """Set ``column`` of row ``index`` of the table field ``key`` to ``value``, or to
+        the ``formula`` it is evaluated from, as ``set_field`` sets a field.
+
+        @throws KeyError The item has no such field, or the table no such column.
+        @throws ValueError The field is no editable table, has no such row, the
+            column is read-only or does not take the value, or the formula does not
+            evaluate to a number.
+        """
+        from setuav_studio.model.expression import set_expression
+
+        field, rows = self._table_rows(item, key)
+        self._check_row(field, rows, index)
+        cell = next((c for c in field.columns if c.key == column), None)
+        if cell is None:
+            raise KeyError(f"{field.label} has no column {column!r}")
+        if cell.readonly:
+            raise ValueError(f"{field.label} {cell.label} is read-only")
+        if formula is None:
+            value = cell.check(value)
+        else:
+            formula, value = self._field_formula_value(cell, formula)
+        node = cell.write(rows[index], value)
+        set_expression(node, cell.location[-1], formula)
+
+        def apply_to(target: dict[str, Any]) -> None:
+            field.write(self._field_base(target, field, create=True), rows)
+
+        self._edit_item(item, f"Set {field.label} {cell.label}", apply_to)
+
     def _table_rows(
         self, item: Mapping[str, Any], key: str
     ) -> tuple[TableParameterField, list[dict[str, Any]]]:

@@ -770,6 +770,39 @@ class TestComponentEditor(unittest.TestCase):
         finally:
             units.set_active_preset("si")
 
+    def test_a_table_cell_outside_its_column_s_limits_is_rejected(self) -> None:
+        from setuav_studio.api import TableParameterField
+
+        api = StudioAPI()
+        comp = {
+            "id": "wing-l",
+            "type": "test:wing",
+            "name": "Wing",
+            "parameters": {"sections": [{"chord": 200.0}]},
+        }
+        api._host.set_project(
+            ProjectDocument(Path("/tmp/test-table-limits.json"), "json", {"components": [comp]})
+        )
+        fields = [
+            TableParameterField(
+                key="sections",
+                label="Stations",
+                columns=(ParameterField(key="chord", label="Chord", unit="mm", min_value=10.0),),
+            )
+        ]
+        editor = _editor(api, comp, fields)
+        self.addCleanup(editor.deleteLater)
+
+        table = editor._table_widgets["sections"]
+        cell = table.item(1, 1)
+        assert cell is not None
+        cell.setText("-5")
+
+        self.assertEqual(comp["parameters"]["sections"][0]["chord"], 200.0, "not clamped")
+        shown = table.item(1, 1)
+        assert shown is not None
+        self.assertEqual(shown.text(), "200.0")
+
     def test_table_delegate_assistant_and_component_symbol_storage(self) -> None:
         from PySide6.QtWidgets import QLineEdit, QStyleOptionViewItem
 

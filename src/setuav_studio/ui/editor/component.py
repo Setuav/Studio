@@ -28,7 +28,6 @@ from setuav_studio.model.expression import (
     ExpressionEvaluator,
     get_expression,
     normalize_equation_input,
-    set_expression,
 )
 from setuav_studio.model.symbol import build_component_symbol_map
 from setuav_studio.ui.style.carbon import TextRole, color, text_font
@@ -221,7 +220,6 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         self._scalar_fields = [f for f in self._fields if not isinstance(f, TableParameterField)]
         self._table_fields = [f for f in self._fields if isinstance(f, TableParameterField)]
         self._table_widgets: dict[str, ContentFitTableWidget] = {}
-        self._committed_table_params: dict[str, list[dict[str, Any]]] = {}
         self._loading = False
 
         layout = QVBoxLayout(self)
@@ -424,7 +422,6 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             for tf in self._table_fields:
                 rows = self._table_rows(tf.key)
                 self._populate_table_widget(tf, rows)
-                self._committed_table_params[tf.key] = deepcopy(rows)
 
             self._load_custom_data()
             params = self._component.get("parameters", {})
@@ -561,71 +558,35 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         row_data = rows[data_row]
 
         value: Any = raw_text
-        expression: str | None = None
+        formula: str | None = None
         if col_field.field_type in (float, int):
-            quantity = _column_quantity(col_field)
-            is_formula = ExpressionEvaluator.is_expression(raw_text)
-            eval_input = (
-                build_component_symbol_map(self._api.project.data).to_storage(raw_text)
-                if is_formula and self._api is not None and self._api.project is not None
-                else raw_text
-            )
-            if quantity and not is_formula:
-                parsed = evaluate_table_cell_input(
-                    eval_input,
-                    self._api,
-                    label=f"{tf.label} {col_field.label}",
-                )
+            if ExpressionEvaluator.is_expression(raw_text):
+                value, formula = None, raw_text
             else:
                 parsed = evaluate_table_cell_input(
-                    eval_input,
-                    self._api,
-                    label=f"{tf.label} {col_field.label}",
-                    min_val=col_field.min_value,
-                    max_val=col_field.max_value,
-                    exclusive_min=col_field.exclusive_min,
-                    exclusive_max=col_field.exclusive_max,
+                    raw_text, self._api, label=f"{tf.label} {col_field.label}"
                 )
-            if parsed is None:
-                # Put the stored value back; the status bar names the error.
-                self._populate_table_widget(tf, rows)
-                return
-            value, expression = parsed
-            if quantity and not is_formula:
-                value = get_unit_manager().to_base(value, quantity)
-                if col_field.min_value is not None:
-                    value = max(col_field.min_value, value)
-                if col_field.max_value is not None:
-                    value = min(col_field.max_value, value)
-            if col_field.field_type is int:
-                value = round(value)
-        if row_data.get(col_field.key) == value and (
-            get_expression(row_data, col_field.key) == expression
-        ):
+                if parsed is None:
+                    # Put the stored value back; the status bar names the error.
+                    self._populate_table_widget(tf, rows)
+                    return
+                value = parsed[0]
+                quantity = _column_quantity(col_field)
+                if quantity:
+                    value = get_unit_manager().to_base(value, quantity)
+                if col_field.field_type is int:
+                    value = round(value)
+        stored_formula = get_expression(row_data, col_field.key)
+        if formula is None and stored_formula is None and row_data.get(col_field.key) == value:
             return
-
-        new_rows = deepcopy(rows)
-        new_rows[data_row][col_field.key] = value
-        set_expression(new_rows[data_row], col_field.key, expression)
-        self._commit_table_param(key, new_rows)
-
-    def _commit_table_param(self, key: str, new_rows: list[dict[str, Any]]) -> None:
-        tf = next((f for f in self._table_fields if f.key == key), None)
-
-        def change() -> None:
-            self._component.setdefault("parameters", {})[key] = new_rows
-
-        if self._api is not None:
-            self._api.edit_component(
-                self._component,
-                f"Edit {tf.label if tf else key}",
-                change,
+        try:
+            self._api.set_cell(
+                self._component, key, data_row, col_field.key, value, formula=formula
             )
-        else:
-            change()
-        self._committed_table_params[key] = deepcopy(new_rows)
-        if tf is not None:
-            self._populate_table_widget(tf, new_rows)
+        except (KeyError, ValueError) as exc:
+            self._api.show_status(str(exc.args[0] if exc.args else exc), "error")
+            self._populate_table_widget(tf, rows)
+            return
         self.update_viewport()
 
     def _load_custom_data(self) -> None:

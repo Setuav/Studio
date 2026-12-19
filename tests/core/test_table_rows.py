@@ -1,4 +1,4 @@
-"""The rows of a table field are added, copied, moved and removed through the API."""
+"""The rows and cells of a table field are edited through the API."""
 
 from __future__ import annotations
 
@@ -152,3 +152,24 @@ def test_a_records_table_takes_rows() -> None:
     assert project is not None
     live = project.get_record(record["id"])
     assert live is not None and live["parameters"]["lugs"] == [{"width": 4.0}]
+
+
+def test_a_cell_is_checked_by_its_column_and_takes_a_formula() -> None:
+    api, body = _studio()
+
+    api.set_cell(body, "stations", 0, "chord", 90.0)
+    api.set_cell(body, "stations", 0, "x", formula="body.stations[0].chord / 3")
+    row = _stations(body)[0]
+    assert (row["chord"], row["x"], row["_expressions"]) == (
+        90.0,
+        30.0,
+        {"x": "=body.stations[0].chord / 3"},
+    )
+    with pytest.raises(ValueError, match="at least 1"):
+        api.set_cell(body, "stations", 0, "chord", 0.0)
+    with pytest.raises(ValueError, match="no row 2"):
+        api.set_cell(body, "stations", 1, "chord", 5.0)
+    with pytest.raises(KeyError, match="no column 'twist'"):
+        api.set_cell(body, "stations", 0, "twist", 5.0)
+    api.undo()
+    assert "_expressions" not in _stations(body)[0], "one step each"

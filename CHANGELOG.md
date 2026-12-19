@@ -49,6 +49,9 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- `api.set_cell` sets one cell of a table field, checked by its column, with
+  formulas. The component editor's tables use it: a value outside a column's
+  limits is refused instead of clamped.
 - An envelope given by hand is a set of fields: `envelope_shape`,
   `envelope_axis`, `envelope_size_x`/`_y`/`_z` and `envelope_offset_x`/`_y`/`_z`,
   read-only when the envelope comes from the geometry. The envelope editor sets
