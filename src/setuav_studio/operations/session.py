@@ -162,7 +162,8 @@ def _checked_inputs(operation: OperationContribution, inputs: Mapping[str, Any])
         )
     checked: dict[str, Any] = {}
     for key, field in fields.items():
-        if key not in inputs:
+        # An optional input given as None is not given.
+        if key not in inputs or (field.optional and inputs[key] is None):
             if not field.optional:
                 raise OperationError(INVALID_VALUE, f"{operation.id} needs {key!r}", input=key)
             # A copy: a mutable default is not shared between runs.

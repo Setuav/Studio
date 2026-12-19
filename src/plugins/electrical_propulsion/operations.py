@@ -69,7 +69,10 @@ def _find_motors(_session: Session, inputs: dict[str, Any]) -> list[dict[str, An
 
 
 def _find_propellers(_session: Session, inputs: dict[str, Any]) -> list[dict[str, Any]]:
-    return [propeller_parameters(propeller) for propeller in search_propellers(inputs["query"])]
+    return [
+        {"id": propeller.metadata.id, **propeller_parameters(propeller)}
+        for propeller in search_propellers(inputs["query"])
+    ]
 
 
 def _pick_motor(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -107,7 +110,7 @@ OPERATIONS = (
         "propulsor.find_propellers",
         "Find Propellers",
         "The catalog propellers whose manufacturer, model or id hold every word of `query`, "
-        "with the values a pick sets.",
+        "with their id and the values a pick sets.",
         _find_propellers,
         inputs=(_QUERY,),
         mutates=False,

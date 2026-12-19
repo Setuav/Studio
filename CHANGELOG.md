@@ -317,6 +317,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- An optional operation input given as None takes its default, as when it is
+  not given: `propulsor.find_motors` and `find_propellers` no longer fail on
+  `query=None`. Each found propeller carries its `id`, as a found motor does.
 - A duplicated fuselage segment gets a tag of its own (`main-copy`), and a
   segment's tag can no longer be emptied or set to another segment's.
 - Scaling a fuselage's length, width and height in turn scales its end fillets

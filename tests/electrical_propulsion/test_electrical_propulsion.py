@@ -288,7 +288,9 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertTrue(found)
         self.assertTrue(all("sunnysky" in m["motor_manufacturer"].lower() for m in found))
         propellers = session.run("propulsor.find_propellers", query="APC 13x6.5E")
-        self.assertIn("APC_13x6.5E", [p["propeller_catalog_id"] for p in propellers])
+        self.assertIn("APC_13x6.5E", [p["id"] for p in propellers])
+        self.assertTrue(session.run("propulsor.find_motors", query=None, manufacturer=None))
+        self.assertTrue(session.run("propulsor.find_propellers", query=None), "None is not given")
 
         target = f"#{propulsor['id']}"
         picked = session.run("propulsor.pick_motor", component=target, motor=found[-1]["id"])

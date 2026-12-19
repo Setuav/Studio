@@ -161,7 +161,8 @@ goes on. Changes kept outside undo, such as analysis results, stay.
 An operation is something Studio can do, written once for scripts, the
 command line and MCP: an `OperationContribution` with an id `<group>.<verb>`
 (`field.set`), a title, a description, its inputs as `ParameterField`s (an
-input that is not `optional` is required), whether it `mutates` the project,
+input that is not `optional` is required; an optional one given as None takes
+its default), whether it `mutates` the project,
 and the function `run(session, inputs)` that does it and returns JSON-ready
 data. Studio's groups (`project`, `types`, `component`, `field`, `record`,
 `analysis`, `parameter`) are its own; a plugin names its operations in a group
