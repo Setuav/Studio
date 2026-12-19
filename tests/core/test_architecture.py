@@ -21,9 +21,7 @@ _RAW_EDITS = frozenset(
 
 # User interface modules that still edit raw, with their number of raw edits. The list only
 # shrinks: a count that drops must be lowered here, and a module that reaches none leaves it.
-_RAW_EDITS_LEFT = {
-    "plugins/electrical_propulsion/ui/editors/battery.py": 12,
-}
+_RAW_EDITS_LEFT = {}
 
 
 def _modules(root: Path) -> list[tuple[str, ast.Module]]:

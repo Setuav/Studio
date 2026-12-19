@@ -2458,7 +2458,10 @@ class StudioAPI:
         if base is None:
             return
 
-        ox, oy, oz = _anchor_offset_xyz(anchor)
+        from setuav_studio.utilities.transform import anchor_offset
+
+        offset = anchor_offset(anchor)
+        ox, oy, oz = float(offset["x"]), float(offset["y"]), float(offset["z"])
         tf = component.setdefault("transform", {})
         if not isinstance(tf, dict):
             tf = {}
@@ -3125,24 +3128,6 @@ class StudioAPI:
         if listener in self._selection_listeners:
             self._selection_listeners.remove(listener)
         self._unbind_destroyed("selection", listener)
-
-
-def _anchor_offset_xyz(anchor: dict[str, Any]) -> tuple[float, float, float]:
-    """Return ``(ox, oy, oz)`` offset stored on an attachment anchor."""
-    raw = anchor.get("offset")
-    if isinstance(raw, dict):
-        return (
-            float(raw.get("x", 0.0)),
-            float(raw.get("y", 0.0)),
-            float(raw.get("z", 0.0)),
-        )
-    if isinstance(raw, (list, tuple)) and len(raw) >= 3:
-        return (float(raw[0]), float(raw[1]), float(raw[2]))
-    return (
-        float(anchor.get("x_offset", 0.0)),
-        float(anchor.get("y_offset", 0.0)),
-        float(anchor.get("z_offset", 0.0)),
-    )
 
 
 __all__ = ["StudioAPI"]

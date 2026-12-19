@@ -63,7 +63,8 @@ class _RecordingToken:
 def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
     """An API with a user interface, the fixture project and the mass derivers the
     plugin registers."""
-    from plugins.electrical_propulsion.fields import check_propulsor, propulsor_fields
+    from plugins.electrical_propulsion.fields.battery import battery_fields, check_battery
+    from plugins.electrical_propulsion.fields.propulsor import check_propulsor, propulsor_fields
     from plugins.electrical_propulsion.operations import OPERATIONS
     from plugins.electrical_propulsion.plugin import (
         _derive_battery_mass,
@@ -83,7 +84,13 @@ def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
         )
     )
     api.register_component_type(
-        ComponentTypeContribution(BATTERY_TYPE, BATTERY_TYPE, derive=_derive_battery_mass)
+        ComponentTypeContribution(
+            BATTERY_TYPE,
+            BATTERY_TYPE,
+            derive=_derive_battery_mass,
+            fields=battery_fields,
+            check=check_battery,
+        )
     )
     for operation in OPERATIONS:
         api.register_operation(operation)
@@ -569,7 +576,13 @@ class TestElectricalPropulsion(unittest.TestCase):
 
         editor._label_item(editor.cell_table, "c_rate").setCheckState(Qt.CheckState.Checked)
         self.assertEqual(params["c_rate"], chemistry_profile("LiPo").c_rate)
-        editor._on_chemistry_changed("Li-Ion")
+        rows = editor.general_table
+        chemistry = rows.cellWidget(
+            next(r for r in range(rows.rowCount()) if editor._property_key(rows, r) == "chemistry"),
+            1,
+        )
+        assert isinstance(chemistry, QComboBox)
+        chemistry.setCurrentIndex(chemistry.findData("Li-Ion"))
         li_ion = chemistry_profile("Li-Ion")
         self.assertEqual(params["chemistry"], "Li-Ion")
         self.assertIsNone(params["c_rate"])
@@ -582,6 +595,28 @@ class TestElectricalPropulsion(unittest.TestCase):
         while api.can_undo:
             api.undo()
         self.assertEqual(battery_comp, opened)
+
+    def test_battery_fields_override_and_follow_the_chemistry(self) -> None:
+        from plugins.electrical_propulsion.chemistry import chemistry_profile
+
+        api, battery, _editor = self._battery_editor()
+        params = battery["parameters"]
+        lipo = chemistry_profile("LiPo")
+        self.assertEqual(api.get_field(battery, "c_rate"), lipo.c_rate)
+        api.set_field(battery, "c_rate", 40.0)
+        self.assertEqual(params["c_rate"], 40.0)
+        with self.assertRaisesRegex(ValueError, "Charge Voltage"):
+            api.set_field(battery, "charge_voltage", lipo.max_charge_voltage_v + 1.0)
+        with self.assertRaisesRegex(ValueError, "not set directly"):
+            api.set_field(battery, "energy", 100.0)
+        api.set_field(battery, "c_rate", None)
+        self.assertEqual(api.get_field(battery, "c_rate"), lipo.c_rate)
+
+        api.set_field(battery, "manufacturer", "Tattu")
+        self.assertEqual(battery["manufacturer"], "Tattu")
+        api.set_field(battery, "pack_mass", 900.0)
+        api.set_field(battery, "chemistry", "Li-Ion")
+        self.assertIsNone(params["pack_mass"])
 
     def test_battery_model_derives_the_pack_from_its_chemistry(self) -> None:
         from plugins.electrical_propulsion.models import BatteryModel

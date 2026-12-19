@@ -11,7 +11,8 @@ from plugins.electrical_propulsion.creation import (
     new_battery,
     new_propulsor,
 )
-from plugins.electrical_propulsion.fields import check_propulsor, propulsor_fields
+from plugins.electrical_propulsion.fields.battery import battery_fields, check_battery
+from plugins.electrical_propulsion.fields.propulsor import check_propulsor, propulsor_fields
 from plugins.electrical_propulsion.models import BatteryModel, PropulsorModel
 from plugins.electrical_propulsion.models.battery import (
     PACK_FORMAT_NONE,
@@ -54,7 +55,7 @@ from setuav_studio.api import (
 )
 from setuav_studio.model.expression import set_expression
 from setuav_studio.utilities.envelope import resolve_envelope_definition
-from setuav_studio.utilities.transform import euler_to_matrix, rotate_vector
+from setuav_studio.utilities.transform import anchor_offset, euler_to_matrix, rotate_vector
 
 _ANALYSIS_TOOLBAR_PREFIX = "propulsion.add-"
 _ANALYSIS_KEYS = ("throttle-sweep", "airspeed-sweep", "operating-point")
@@ -122,6 +123,8 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 model=BatteryModel,
                 derive=_derive_battery_mass,
                 category="Electrical",
+                fields=battery_fields,
+                check=check_battery,
                 derived_mass=True,
                 can_be_attach_target=False,
             ),
@@ -293,19 +296,6 @@ def _on_propulsor_anchor_changed(component: dict[str, Any], anchor_id: str | Non
     for axis, angle in (("roll", roll), ("pitch", pitch), ("yaw", yaw)):
         rot[axis] = angle
         set_expression(rot, axis, None)
-
-
-def _anchor_offset_xyz(anchor: Mapping[str, Any]) -> tuple[float, float, float]:
-    raw = anchor.get("offset")
-    if isinstance(raw, Mapping):
-        return (
-            float(raw.get("x", 0.0)),
-            float(raw.get("y", 0.0)),
-            float(raw.get("z", 0.0)),
-        )
-    if isinstance(raw, (list, tuple)) and len(raw) >= 3:
-        return (float(raw[0]), float(raw[1]), float(raw[2]))
-    return (0.0, 0.0, 0.0)
 
 
 def _align_fuselage_end_mount(
@@ -506,10 +496,10 @@ def _seat_mounting_face(
         tf["position"] = pos
 
     ax, ay, az = _motor_axis(component)
-    ox, oy, oz = _anchor_offset_xyz(anchor)
-    nx = round(face[0] + ox - mount_offset * ax, 3)
-    ny = round(face[1] + oy - mount_offset * ay, 3)
-    nz = round(face[2] + oz - mount_offset * az, 3)
+    offset = anchor_offset(anchor)
+    nx = round(face[0] + float(offset["x"]) - mount_offset * ax, 3)
+    ny = round(face[1] + float(offset["y"]) - mount_offset * ay, 3)
+    nz = round(face[2] + float(offset["z"]) - mount_offset * az, 3)
     if pos.get("x") != nx or pos.get("y") != ny or pos.get("z") != nz:
         pos["x"] = nx
         pos["y"] = ny

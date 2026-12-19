@@ -58,6 +58,13 @@ These affect plugins; projects open as before.
   catalog values are read-only, and a mass is set once its motor or propeller
   is picked; a color is `#RRGGBB` or empty for the default. The propulsor
   pages set them through the API.
+- A battery's manufacturer, model, chemistry, cells and pack format are
+  fields; its cell values (charge voltage, resistance, C-rate, mass) and pack
+  dimensions are measured from the chemistry and the cells, and set they
+  override that; set empty, they follow them again. Its pack performance is
+  measured. Picking a chemistry drops the overrides, and picking a cell size
+  the cell dimensions. A charge voltage set by hand stays in its chemistry's
+  range. The battery editor sets them through the API.
 - The operations `propulsor.find_motors` and `find_propellers` search the
   catalogs, and `propulsor.pick_motor` and `pick_propeller` pick a
   propulsor's motor or propeller by catalog id. The catalog dialog searches
@@ -240,6 +247,8 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- An attachment anchor's offset is read only as `{x, y, z}`, as Studio writes
+  it; the list and `x_offset` forms are no longer read.
 - A single (not mirrored) lifting surface stores `mirror: false` instead of
   leaving it out. A formula typed into a section's span or chord is written as
   it evaluates, as a later change of it is; the section's other drivers no

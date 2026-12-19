@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from plugins.electrical_propulsion.fields import (
+from plugins.electrical_propulsion.fields.propulsor import (
     ASSEMBLY,
     motor_fields,
     motor_geometry_fields,

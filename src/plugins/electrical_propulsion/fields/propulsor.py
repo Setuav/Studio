@@ -16,7 +16,7 @@ from setuav_studio.api import ParameterField
 from setuav_studio.model.appearance import is_hex_color
 from setuav_studio.model.expression import set_expression
 
-from .models.propulsor import (
+from ..models.propulsor import (
     PropulsorModel,
     has_motor,
     has_propeller,

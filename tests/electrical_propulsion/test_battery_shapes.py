@@ -6,6 +6,7 @@ from copy import deepcopy
 from typing import Any
 
 import pytest
+import shiboken6
 from PySide6.QtCore import Qt
 
 from plugins.electrical_propulsion.creation import new_battery
@@ -210,7 +211,9 @@ def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> N
             len_item = editor._label_item(editor.geometry_table, "pack_length")
             len_item.setCheckState(Qt.CheckState.Checked)
             assert battery["parameters"]["pack_length"] is not None
-            editor._on_param_changed(editor.geometry_table, "pack_length", 160.0)
+            cell = editor._property_cell(editor.geometry_table, "pack_length")
+            assert cell is not None and not cell.isReadOnly()
+            cell.setValue(160.0)
             assert battery["parameters"]["pack_length"] == pytest.approx(160.0)
             assert battery["envelope"]["size_mm"]["x"] == pytest.approx(160.0)
 
@@ -218,7 +221,7 @@ def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> N
             assert battery["parameters"]["pack_length"] is None
 
             # Switching chemistry to Li-Ion switches Auto format to cylindrical rows.
-            editor._on_chemistry_changed("Li-Ion")
+            api.set_field(battery, "chemistry", "Li-Ion")
             assert rows() == [
                 "pack_format",
                 "cell_size",
@@ -228,18 +231,18 @@ def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> N
             ]
 
             # Picking a standard cell size (18650 / 21700 / 26650) updates dimensions immediately.
-            editor._on_cell_size_changed("26650")
+            api.set_field(battery, "cell_size", "26650")
             geom_26650 = battery_geometry(battery["parameters"])
             assert geom_26650.cell_diameter_mm == pytest.approx(26.5)
             assert geom_26650.cell_height_mm == pytest.approx(65.5)
 
-            editor._on_cell_size_changed("18650")
+            api.set_field(battery, "cell_size", "18650")
             geom_18650 = battery_geometry(battery["parameters"])
             assert geom_18650.cell_diameter_mm == pytest.approx(18.2)
             assert geom_18650.cell_height_mm == pytest.approx(65.2)
 
             # Explicit None hides dimension rows.
-            editor._on_pack_format_changed(PACK_FORMAT_NONE)
+            api.set_field(battery, "pack_format", PACK_FORMAT_NONE)
             assert rows() == ["pack_format"]
 
             api.undo()
@@ -251,6 +254,6 @@ def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> N
                 "cell_spacing",
             ]
         finally:
-            editor.deleteLater()
+            shiboken6.delete(editor)
     finally:
         manager.deactivate(plugin.id)

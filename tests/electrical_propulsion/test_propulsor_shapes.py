@@ -82,7 +82,7 @@ def _with_propeller(parameters: dict[str, Any]) -> dict[str, Any]:
 
 def _propulsor() -> tuple[StudioAPI, dict[str, Any]]:
     get_qapp()
-    from plugins.electrical_propulsion.fields import check_propulsor, propulsor_fields
+    from plugins.electrical_propulsion.fields.propulsor import check_propulsor, propulsor_fields
     from setuav_studio.api import ComponentTypeContribution
 
     api = StudioAPI()
