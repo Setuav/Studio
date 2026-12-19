@@ -125,6 +125,10 @@ class AirframeFormulaScopeTests(unittest.TestCase):
         self.assertNotIn("main_wing", self.project.get_scope(api=self.api))
         derive = [p for p in self.api.plugin_problems() if p.id == "derive.main-wing"]
         self.assertEqual([p.message for p in derive], [f"Its values cannot be read: {reason}"])
+        # Its fields cannot set it right: setting one is refused, saying why.
+        with self.assertRaisesRegex(ValueError, "Sweep Angle cannot be read: geometry holds"):
+            self.api.set_field(wing, "sweep", 5.0)
+        self.assertEqual(wing["parameters"]["geometry"], "naca2412")
 
 
 class EditorFormulaTests(unittest.TestCase):

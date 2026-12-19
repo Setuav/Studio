@@ -1504,12 +1504,14 @@ class StudioAPI:
 
         @throws KeyError The project has no such component or record, or it no such
             field.
-        @throws ValueError The field is read-only now, the value is not one it takes,
-            or the formula does not evaluate to a number.
+        @throws ValueError The field is read-only now, what it is kept in cannot be
+            read, the value is not one it takes, or the formula does not evaluate
+            to a number.
         """
         if isinstance(component, dict):
             component = self._live_item(component)
         field = self._field(component, key)
+        field.read(self._field_base(component, field))
         measured_only = field.measure is not None and field.apply is None
         if field.readonly or (formula is None and measured_only):
             raise ValueError(f"{field.label} is not set directly: it is computed or read-only")

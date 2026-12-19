@@ -361,7 +361,9 @@ These affect plugins; projects open as before.
 - A component whose values cannot be read, such as a fuselage, wing or pod
   whose geometry holds text, no longer stops every formula or its editor from
   opening: its editor says why, and it gives formulas no values and is not
-  derived, each reported, until it is set right.
+  derived, each reported, until it is set right. Setting a field kept in what
+  cannot be read is refused with that reason instead of failing with a
+  `TypeError`.
 - `get_field`, `set_field` and `field_formula` read and change what the project
   keeps for an analysis, also after an undo; a `SolverConfig` held from before
   no longer gives old values.

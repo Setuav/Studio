@@ -37,7 +37,8 @@ and its check lets it be set right a field at a time. `field.read` and
 list, such as text kept where the fields expect a mapping; `unreadable(item)`
 says why for a component or record so kept, which its fields cannot set right:
 it gets a message in place of its editor, gives formulas no values and is not
-derived, each reported. The edits change the project's own component or record, the
+derived, each reported, and `set_field` refuses a field kept in what cannot be
+read. The edits change the project's own component or record, the
 one the item given, it or a copy of it, names by its id.
 A field whose value is measured from other
 data, such as a wing's span from its sections, gives `measure(item,
