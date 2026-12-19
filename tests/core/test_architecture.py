@@ -19,10 +19,6 @@ _RAW_EDITS = frozenset(
     }
 )
 
-# User interface modules that still edit raw, with their number of raw edits. The list only
-# shrinks: a count that drops must be lowered here, and a module that reaches none leaves it.
-_RAW_EDITS_LEFT = {}
-
 
 def _modules(root: Path) -> list[tuple[str, ast.Module]]:
     return [
@@ -42,15 +38,43 @@ def _is_raw_edit(node: ast.AST) -> bool:
     return isinstance(func, ast.Attribute) and func.attr in _RAW_EDITS - {"set_expression"}
 
 
+def _names_extensions(node: ast.AST) -> bool:
+    """Whether ``node`` is a subscript of ``"extensions"`` or of something in them."""
+    while isinstance(node, ast.Subscript):
+        key = node.slice
+        if isinstance(key, ast.Constant) and key.value == "extensions":
+            return True
+        node = node.value
+    return False
+
+
+def _writes_extensions(node: ast.AST) -> bool:
+    """Whether ``node`` writes plugin extension data directly: an assignment or
+    deletion into ``[...]["extensions"]``, or ``setdefault("extensions", ...)``.
+    Extensions hold what plugins derive; what the user sets is a field."""
+    if isinstance(node, (ast.Assign, ast.Delete)):
+        return any(_names_extensions(target) for target in node.targets)
+    if isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+        return _names_extensions(node.target)
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "setdefault"
+        and bool(node.args)
+        and isinstance(node.args[0], ast.Constant)
+        and node.args[0].value == "extensions"
+    )
+
+
 def test_user_interface_edits_project_data_only_through_the_api() -> None:
-    raw_edits: dict[str, int] = {}
-    for module, tree in _modules(_SRC):
-        if "ui" not in module.split("/"):
-            continue
-        count = sum(1 for node in ast.walk(tree) if _is_raw_edit(node))
-        if count:
-            raw_edits[module] = count
-    assert raw_edits == _RAW_EDITS_LEFT
+    raw_edits = [
+        f"{module}:{getattr(node, 'lineno', 0)}"
+        for module, tree in _modules(_SRC)
+        if "ui" in module.split("/")
+        for node in ast.walk(tree)
+        if _is_raw_edit(node) or _writes_extensions(node)
+    ]
+    assert raw_edits == []
 
 
 def test_core_imports_no_plugin() -> None:
