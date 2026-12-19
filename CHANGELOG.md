@@ -51,6 +51,9 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- A root extension's shape and the parameters of that shape are fields
+  (`le_extension`, `te_z_offset`, ...). The Root Extension editor sets them
+  through the API.
 - A tip cap's shape and the parameters of that shape are fields; a winglet's
   projected height and span are measured. The Tip Cap editor sets them through
   the API.
@@ -211,6 +214,11 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- Opening a project renames old root extension types (`blend` is `fairing`,
+  `carry_through` is `straight`) and moves a blend's shared `z_offset` into its
+  leading and trailing edges; the old layout is no longer read. The Root
+  Extension editor shows its lifting surface without letting it be changed, and
+  a blend span of 0 shows as 0 (it reaches the wing root).
 - The Tip Cap editor shows the lifting surface it is part of without letting it
   be changed. A combo of options gives back the option it names, so an option
   that is true or false is stored as one.

@@ -174,7 +174,7 @@ class UnitDisplayTests(unittest.TestCase):
             "name": "Root Fairing",
             "type": "org.setuav.core:root-fairing",
             "attach_to": "main-wing",
-            "parameters": {"geometry": new_root_fairing_geometry("blend")},
+            "parameters": {"geometry": new_root_fairing_geometry("fairing")},
         }
         wl: dict[str, Any] = {
             "id": "wl-1",

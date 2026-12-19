@@ -6,8 +6,42 @@ from typing import Any
 
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 _TIP_CAP_TYPE = "org.setuav.core:tip-cap"
+_ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
+_ROOT_FAIRING_TYPE_NAMES = {"blend": "fairing", "carry_through": "straight"}
 _WINGLET_TYPE = "org.setuav.core:winglet"
 _PROFILED_TYPES = ("org.setuav.core:fuselage", "org.setuav.core:pod")
+
+
+def upgrade_root_fairings(data: dict[str, Any]) -> bool:
+    """Name root fairing types by their current names (blend is fairing, carry_through
+    straight) and move a fairing's ``z_offset`` into its edges that have none, with its
+    formula. Returns whether ``data`` changed."""
+    changed = False
+    for component in data.get("components") or ():
+        if not isinstance(component, dict) or component.get("type") != _ROOT_FAIRING_TYPE:
+            continue
+        parameters = component.get("parameters")
+        geometry = parameters.get("geometry") if isinstance(parameters, dict) else None
+        if not isinstance(geometry, dict):
+            continue
+        name = geometry.get("type")
+        if name in _ROOT_FAIRING_TYPE_NAMES:
+            geometry["type"] = _ROOT_FAIRING_TYPE_NAMES[name]
+            changed = True
+        if "z_offset" not in geometry:
+            continue
+        z_offset = geometry.pop("z_offset")
+        formulas = geometry.get("_expressions")
+        formula = formulas.pop("z_offset", None) if isinstance(formulas, dict) else None
+        if isinstance(formulas, dict) and not formulas:
+            del geometry["_expressions"]
+        for edge in (geometry.get("le"), geometry.get("te")):
+            if isinstance(edge, dict) and "z_offset" not in edge:
+                edge["z_offset"] = z_offset
+                if formula is not None:
+                    edge.setdefault("_expressions", {})["z_offset"] = formula
+        changed = True
+    return changed
 
 
 def upgrade_tip_caps(data: dict[str, Any]) -> bool:

@@ -43,10 +43,6 @@ from .transforms import (
 )
 
 ROOT_FAIRING_TYPES: Final = ("straight", "continue_wing", "fairing")
-_LEGACY_TYPE_MAP: Final[dict[str, str]] = {
-    "carry_through": "straight",
-    "blend": "fairing",
-}
 CARRY_THROUGH_DIRECTIONS: Final = ("horizontal", "follow_dihedral")
 
 BODY_COMPONENT_TYPES: Final = frozenset(
@@ -133,18 +129,13 @@ ROOT_BLEND_DEFAULTS: Final = RootBlendParameters(
 CARRY_THROUGH_DEFAULTS: Final = CarryThroughParameters(direction="horizontal")
 
 
-def normalize_root_fairing_type(raw_type: object) -> str:
-    """Map canonical or legacy root fairing type to ``straight``, ``continue_wing``, or ``fairing``."""
-    if not isinstance(raw_type, str):
+def _check_root_fairing_type(raw_type: object) -> str:
+    """``raw_type`` when it is ``straight``, ``continue_wing`` or ``fairing``."""
+    if not isinstance(raw_type, str) or raw_type not in ROOT_FAIRING_TYPES:
         raise ValueError(
             f"Unknown root fairing type {raw_type!r}; expected one of {ROOT_FAIRING_TYPES}"
         )
-    canonical = _LEGACY_TYPE_MAP.get(raw_type, raw_type)
-    if canonical not in ROOT_FAIRING_TYPES:
-        raise ValueError(
-            f"Unknown root fairing type {raw_type!r}; expected one of {ROOT_FAIRING_TYPES}"
-        )
-    return canonical
+    return raw_type
 
 
 def _merge_fairing_geometry(base: dict[str, Any], current: Mapping[str, Any]) -> None:
@@ -152,42 +143,22 @@ def _merge_fairing_geometry(base: dict[str, Any], current: Mapping[str, Any]) ->
     for key in ("blend_span", "thickness_scale"):
         if key in current and not isinstance(current[key], bool):
             base[key] = float(current[key])
-    legacy_z = (
-        float(current["z_offset"])
-        if "z_offset" in current and not isinstance(current["z_offset"], bool)
-        else ROOT_BLEND_DEFAULTS.z_offset
-    )
     cur_exprs = current.get("_expressions")
-    legacy_z_expr: str | None = None
     if isinstance(cur_exprs, Mapping):
         kept = {k: v for k, v in cur_exprs.items() if k in ("blend_span", "thickness_scale")}
         if kept:
             base["_expressions"] = kept
-        raw_z_expr = cur_exprs.get("z_offset")
-        if isinstance(raw_z_expr, str):
-            legacy_z_expr = raw_z_expr
 
     for edge_key in ("le", "te"):
         edge = current.get(edge_key)
         if not isinstance(edge, Mapping):
-            base[edge_key]["z_offset"] = legacy_z
-            if legacy_z_expr is not None:
-                base[edge_key]["_expressions"] = {"z_offset": legacy_z_expr}
             continue
-        for sub_key in ("extension", "angle_deg", "fullness"):
+        for sub_key in ("extension", "angle_deg", "fullness", "z_offset"):
             if sub_key in edge and not isinstance(edge[sub_key], bool):
                 base[edge_key][sub_key] = float(edge[sub_key])
-        base[edge_key]["z_offset"] = (
-            float(edge["z_offset"])
-            if "z_offset" in edge and not isinstance(edge["z_offset"], bool)
-            else legacy_z
-        )
         edge_exprs = edge.get("_expressions")
-        merged_exprs = dict(edge_exprs) if isinstance(edge_exprs, Mapping) else {}
-        if "z_offset" not in edge and legacy_z_expr is not None:
-            merged_exprs.setdefault("z_offset", legacy_z_expr)
-        if merged_exprs:
-            base[edge_key]["_expressions"] = merged_exprs
+        if isinstance(edge_exprs, Mapping) and edge_exprs:
+            base[edge_key]["_expressions"] = dict(edge_exprs)
 
 
 def new_root_fairing_geometry(
@@ -195,7 +166,7 @@ def new_root_fairing_geometry(
     current: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return a complete ``parameters.geometry`` payload for a ``root-fairing`` component."""
-    canonical = normalize_root_fairing_type(fairing_type)
+    canonical = _check_root_fairing_type(fairing_type)
     if canonical == "straight":
         direction = CARRY_THROUGH_DEFAULTS.direction
         if isinstance(current, Mapping) and current.get("direction") in CARRY_THROUGH_DIRECTIONS:
@@ -219,7 +190,7 @@ def new_root_fairing_geometry(
         "te": asdict(ROOT_BLEND_DEFAULTS.te),
         "thickness_scale": ROOT_BLEND_DEFAULTS.thickness_scale,
     }
-    if isinstance(current, Mapping) and current.get("type") in ("fairing", "blend"):
+    if isinstance(current, Mapping) and current.get("type") == "fairing":
         _merge_fairing_geometry(base, current)
     return base
 
@@ -233,7 +204,7 @@ def _check_finite_number(label: str, value: object) -> float:
     return num
 
 
-def _parse_edge_curve(name: str, raw: object, *, fallback_z: float = 0.0) -> EdgeBlendCurve:
+def _parse_edge_curve(name: str, raw: object) -> EdgeBlendCurve:
     if not isinstance(raw, Mapping):
         raise ValueError(f"Root fairing {name!r} must be an object, got {raw!r}")
     allowed = {f.name for f in fields(EdgeBlendCurve)}
@@ -251,9 +222,7 @@ def _parse_edge_curve(name: str, raw: object, *, fallback_z: float = 0.0) -> Edg
     angle_deg = _check_finite_number(f"{name}.angle_deg", raw["angle_deg"])
     fullness = _check_finite_number(f"{name}.fullness", raw["fullness"])
     z_offset = (
-        _check_finite_number(f"{name}.z_offset", raw["z_offset"])
-        if "z_offset" in raw
-        else fallback_z
+        _check_finite_number(f"{name}.z_offset", raw["z_offset"]) if "z_offset" in raw else 0.0
     )
     return EdgeBlendCurve(
         extension=extension,
@@ -270,16 +239,16 @@ def root_fairing_type(geometry: Mapping[str, Any]) -> str:
     anchor = geometry.get("anchor")
     if anchor is not None and anchor != "wing_root":
         raise ValueError(f"Root fairing anchor must be 'wing_root', got {anchor!r}")
-    return normalize_root_fairing_type(geometry.get("type"))
+    return _check_root_fairing_type(geometry.get("type"))
 
 
 def root_blend_parameters(geometry: Mapping[str, Any]) -> RootBlendParameters:
-    """Validate and return ``RootBlendParameters`` from a ``fairing`` (or legacy ``blend``) geometry."""
+    """Validate and return ``RootBlendParameters`` from a ``fairing`` geometry."""
     ftype = root_fairing_type(geometry)
     if ftype != "fairing":
         raise ValueError(f"Root fairing type {ftype!r} is not 'fairing'")
     required = {"le", "te", "thickness_scale"}
-    allowed = required | {"blend_span", "z_offset"}
+    allowed = required | {"blend_span"}
     present = {
         str(k) for k in geometry if k not in ("type", "anchor") and not str(k).startswith("_")
     }
@@ -300,11 +269,8 @@ def root_blend_parameters(geometry: Mapping[str, Any]) -> RootBlendParameters:
     thickness_scale = _check_finite_number("thickness_scale", geometry["thickness_scale"])
     if thickness_scale <= 0.05:
         raise ValueError(f"Root fairing thickness_scale must be > 0.05, got {thickness_scale}")
-    legacy_z = (
-        _check_finite_number("z_offset", geometry["z_offset"]) if "z_offset" in geometry else 0.0
-    )
-    le = _parse_edge_curve("le", geometry["le"], fallback_z=legacy_z)
-    te = _parse_edge_curve("te", geometry["te"], fallback_z=legacy_z)
+    le = _parse_edge_curve("le", geometry["le"])
+    te = _parse_edge_curve("te", geometry["te"])
     return RootBlendParameters(
         blend_span=blend_span,
         le=le,
@@ -315,7 +281,7 @@ def root_blend_parameters(geometry: Mapping[str, Any]) -> RootBlendParameters:
 
 
 def carry_through_parameters(geometry: Mapping[str, Any]) -> CarryThroughParameters:
-    """Validate and return ``CarryThroughParameters`` from a ``straight`` (legacy ``carry_through``) geometry."""
+    """Validate and return ``CarryThroughParameters`` from a ``straight`` geometry."""
     ftype = root_fairing_type(geometry)
     if ftype != "straight":
         raise ValueError(f"Root fairing type {ftype!r} is not 'straight'")
@@ -1442,7 +1408,6 @@ __all__ = [
     "fuselage_half_width_at_wing",
     "is_attached_to_body",
     "new_root_fairing_geometry",
-    "normalize_root_fairing_type",
     "prepare_root_fairing",
     "resolve_parent_body",
     "root_blend_parameters",

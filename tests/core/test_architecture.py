@@ -28,7 +28,6 @@ _RAW_EDITS_LEFT = {
     "plugins/geometry/ui/editors/lifting_surface/editor.py": 1,
     "plugins/geometry/ui/editors/lifting_surface/planform_section.py": 3,
     "plugins/geometry/ui/editors/lifting_surface/sections_section.py": 2,
-    "plugins/geometry/ui/editors/root_fairing.py": 4,
 }
 
 

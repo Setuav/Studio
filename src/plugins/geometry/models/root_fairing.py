@@ -38,8 +38,6 @@ class RootFairingModel(Component):
 
     @property
     def z_offset(self) -> float:
-        if "z_offset" in self.geometry:
-            return float(self.geometry["z_offset"])
         return 0.5 * (self.le_z_offset + self.te_z_offset)
 
     def _edge(self, key: str) -> dict[str, Any]:
@@ -60,10 +58,7 @@ class RootFairingModel(Component):
 
     @property
     def le_z_offset(self) -> float:
-        edge = self._edge("le")
-        if "z_offset" in edge:
-            return float(edge["z_offset"])
-        return float(self.geometry.get("z_offset", ROOT_BLEND_DEFAULTS.le.z_offset))
+        return float(self._edge("le").get("z_offset", ROOT_BLEND_DEFAULTS.le.z_offset))
 
     @property
     def te_extension(self) -> float:
@@ -79,10 +74,7 @@ class RootFairingModel(Component):
 
     @property
     def te_z_offset(self) -> float:
-        edge = self._edge("te")
-        if "z_offset" in edge:
-            return float(edge["z_offset"])
-        return float(self.geometry.get("z_offset", ROOT_BLEND_DEFAULTS.te.z_offset))
+        return float(self._edge("te").get("z_offset", ROOT_BLEND_DEFAULTS.te.z_offset))
 
     def get_exposed_properties(self) -> dict[str, Any]:
         props: dict[str, Any] = {

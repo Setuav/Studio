@@ -720,7 +720,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "type": "org.setuav.core:root-fairing",
             "attach_to": "wing",
             "parameters": {
-                "geometry": new_root_fairing_geometry("carry_through", {"direction": "horizontal"})
+                "geometry": new_root_fairing_geometry("straight", {"direction": "horizontal"})
             },
         }
         with_ct = build_project_geometry(
@@ -853,10 +853,19 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "parameters": {
                 "geometry": {
                     **new_root_fairing_geometry("fairing"),
-                    "le": {"extension": 0.35, "angle_deg": 45.0, "fullness": 0.60},
-                    "te": {"extension": 0.30, "angle_deg": 45.0, "fullness": 0.60},
+                    "le": {
+                        "extension": 0.35,
+                        "angle_deg": 45.0,
+                        "fullness": 0.60,
+                        "z_offset": -8.0,
+                    },
+                    "te": {
+                        "extension": 0.30,
+                        "angle_deg": 45.0,
+                        "fullness": 0.60,
+                        "z_offset": -8.0,
+                    },
                     "thickness_scale": 1.35,
-                    "z_offset": -8.0,
                 }
             },
         }
@@ -1252,20 +1261,19 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertGreater(float(pitched_stations[0]["rotation"]["y"]), 1.5)
         self.assertAlmostEqual(float(pitched_stations[-1]["rotation"]["y"]), 0.0, delta=1e-4)
 
-        # 5. Legacy top-level z_offset remains backward-compatible and blend_span=0 spans full root.
-        legacy_blend = root_blend_parameters(
+        # 5. A blend_span of 0 spans the full root.
+        full_blend = root_blend_parameters(
             {
                 "type": "fairing",
                 "le": {"extension": 0.15, "angle_deg": 75.0, "fullness": 0.75},
                 "te": {"extension": 0.20, "angle_deg": 90.0, "fullness": 0.65},
                 "thickness_scale": 1.0,
-                "z_offset": -5.0,
             }
         )
-        self.assertAlmostEqual(legacy_blend.le.z_offset, -5.0)
-        self.assertAlmostEqual(legacy_blend.te.z_offset, -5.0)
-        legacy_plan = _resolve_fairing_planform(fuselage, profiles, legacy_blend, comp_mat, 0.25)
-        self.assertAlmostEqual(legacy_plan.le.y_wall, 0.0, delta=1e-4)
+        full_plan = _resolve_fairing_planform(fuselage, profiles, full_blend, comp_mat, 0.25)
+        self.assertAlmostEqual(full_plan.le.y_wall, 0.0, delta=1e-4)
+        with self.assertRaisesRegex(ValueError, "unknown keys \\['z_offset'\\]"):
+            root_blend_parameters({"type": "fairing", **asdict(full_blend), "z_offset": -5.0})
 
     def test_twist_location_pivot_rotation(self) -> None:
         """Verify that section transform rotates exactly around the chosen twist_location chord fraction."""
@@ -1876,21 +1884,32 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # RootFairingEditor switches between fairing, straight, and continue_wing with undo/redo.
         editor = RootFairingEditor(api, rf_comp)
-        self.addCleanup(editor.deleteLater)
+        self.addCleanup(shiboken6.delete, editor)
         # The shape is the extension's main choice, in General.
         self.assertEqual(
             list(self._table_rows(editor, editor.general_table)),
             ["name", "type", "attach_to", "fairing_type"],
         )
-        editor._on_fairing_type_changed("straight")
+        self.assertEqual(
+            list(self._table_rows(editor, editor.le_table)),
+            ["le_extension", "le_angle_deg", "le_fullness", "le_z_offset"],
+        )
+        api.set_field(rf_comp, "te_z_offset", -4.0)
+        self.assertEqual(rf_comp["parameters"]["geometry"]["te"]["z_offset"], -4.0)
+        self._choose(editor, editor.general_table, "fairing_type", "straight")
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "straight")
         self.assertIn("direction", self._table_rows(editor, editor.properties_table))
-        editor._on_fairing_type_changed("continue_wing")
+        self._choose(editor, editor.properties_table, "direction", "follow_dihedral")
+        self.assertEqual(rf_comp["parameters"]["geometry"]["direction"], "follow_dihedral")
+        with self.assertRaisesRegex(KeyError, "blend_span"):
+            api.set_field(rf_comp, "blend_span", 10.0)
+        self._choose(editor, editor.general_table, "fairing_type", "continue_wing")
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "continue_wing")
         # A continuous extension has no fields of its own.
         self.assertTrue(editor._transition_section.isHidden())
         api.undo()
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "straight")
+        api.undo()
         api.undo()
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "fairing")
         api.redo()

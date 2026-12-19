@@ -11,6 +11,7 @@ from .creation import AirframeCreationController
 from .fields.boom import boom_fields, check_boom
 from .fields.fuselage import fuselage_fields
 from .fields.pod import pod_fields
+from .fields.root_fairing import check_root_fairing, root_fairing_fields
 from .fields.sections import check_section_profiles
 from .fields.tip_cap import check_tip_cap, tip_cap_fields
 
@@ -26,9 +27,10 @@ class AirframeDesignPlugin:
 
     def activate(self, api: StudioAPI) -> None:
         self._api = api
-        from .upgrade import upgrade_polygon_profiles, upgrade_tip_caps
+        from .upgrade import upgrade_polygon_profiles, upgrade_root_fairings, upgrade_tip_caps
 
         api.register_project_upgrader(_TIP_CAP_TYPE, upgrade_tip_caps)
+        api.register_project_upgrader(_ROOT_FAIRING_TYPE, upgrade_root_fairings)
         api.register_project_upgrader(_POLYGON_PROFILE_UPGRADE, upgrade_polygon_profiles)
         self._creation_controller = AirframeCreationController(api)
         if api.has_ui:
@@ -103,6 +105,8 @@ class AirframeDesignPlugin:
                 subpart=True,
                 parameters_only=True,
                 describe=_describe_root_fairing,
+                fields=root_fairing_fields,
+                check=check_root_fairing,
             ),
             ComponentTypeContribution(
                 id=_TIP_CAP_TYPE,
@@ -227,12 +231,10 @@ def _describe_control_surface(component: dict[str, Any]) -> str:
 
 
 def _describe_root_fairing(component: dict[str, Any]) -> str:
-    from .engine.lifting_surface_root_fairing import normalize_root_fairing_type
+    from .engine.lifting_surface_root_fairing import root_fairing_type
 
     try:
-        kind = normalize_root_fairing_type(
-            component["parameters"]["geometry"].get("type", "fairing")
-        )
+        kind = root_fairing_type(component["parameters"]["geometry"])
     except ValueError:
         kind = "fairing"
     labels = {

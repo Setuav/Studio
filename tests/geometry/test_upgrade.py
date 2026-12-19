@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from plugins.geometry.upgrade import upgrade_tip_caps
+from plugins.geometry.upgrade import upgrade_root_fairings, upgrade_tip_caps
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import ProjectDocument
 from setuav_studio.testing import activate
@@ -146,3 +146,42 @@ class PolygonProfileUpgradeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RootFairingUpgradeTests(unittest.TestCase):
+    def test_old_type_names_and_a_shared_z_offset_take_their_current_places(self) -> None:
+        from plugins.geometry.engine.lifting_surface_root_fairing import root_blend_parameters
+
+        edge = {"extension": 0.1, "angle_deg": 90.0, "fullness": 0.7}
+        blend = {
+            "type": "org.setuav.core:root-fairing",
+            "parameters": {
+                "geometry": {
+                    "anchor": "wing_root",
+                    "type": "blend",
+                    "blend_span": 45.0,
+                    "le": dict(edge),
+                    "te": {**edge, "z_offset": -2.0},
+                    "thickness_scale": 1.0,
+                    "z_offset": -5.0,
+                    "_expressions": {"z_offset": "=k"},
+                }
+            },
+        }
+        straight = {
+            "type": "org.setuav.core:root-fairing",
+            "parameters": {"geometry": {"type": "carry_through", "direction": "horizontal"}},
+        }
+        data = {"components": [blend, straight]}
+        self.assertTrue(upgrade_root_fairings(data))
+        geometry = blend["parameters"]["geometry"]
+        self.assertEqual(geometry["type"], "fairing")
+        self.assertNotIn("z_offset", geometry)
+        self.assertNotIn("_expressions", geometry)
+        self.assertEqual(
+            geometry["le"], {**edge, "z_offset": -5.0, "_expressions": {"z_offset": "=k"}}
+        )
+        self.assertEqual(geometry["te"], {**edge, "z_offset": -2.0})
+        self.assertEqual(root_blend_parameters(geometry).le.z_offset, -5.0)
+        self.assertEqual(straight["parameters"]["geometry"]["type"], "straight")
+        self.assertFalse(upgrade_root_fairings(data))
