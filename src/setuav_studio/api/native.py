@@ -1,4 +1,4 @@
-"""The component types Studio's core defines itself."""
+"""What Studio's core contributes itself: its component types and project upgraders."""
 
 from __future__ import annotations
 
@@ -12,6 +12,9 @@ if TYPE_CHECKING:
     from .api import StudioAPI
 
 POINT_MASS_TYPE = "org.setuav.core:point-mass"
+# Early development projects kept parameter relations and driver groups that nothing reads.
+_UNUSED_RELATIONS_UPGRADE = "org.setuav.core:drop-unused-relations"
+_UNUSED_RELATION_KEYS = ("parameter_relations", "driver_groups")
 
 
 def new_point_mass(_project: ProjectDocument, _target: dict[str, Any] | None) -> dict[str, Any]:
@@ -25,8 +28,15 @@ def new_point_mass(_project: ProjectDocument, _target: dict[str, Any] | None) ->
     }
 
 
-def register_native_component_types(api: StudioAPI) -> None:
-    """Register the component types the core itself defines."""
+def drop_unused_relations(data: dict[str, Any]) -> bool:
+    """Remove the parameter relations and driver groups no Studio reads; return whether any were."""
+    removed = [key for key in _UNUSED_RELATION_KEYS if data.pop(key, None) is not None]
+    return bool(removed)
+
+
+def register_native(api: StudioAPI) -> None:
+    """Register the component types and project upgraders the core itself defines."""
+    api.register_project_upgrader(_UNUSED_RELATIONS_UPGRADE, drop_unused_relations)
     api.register_component_type(
         ComponentTypeContribution(
             id=POINT_MASS_TYPE,
@@ -39,4 +49,4 @@ def register_native_component_types(api: StudioAPI) -> None:
     )
 
 
-__all__ = ["POINT_MASS_TYPE", "register_native_component_types"]
+__all__ = ["POINT_MASS_TYPE", "drop_unused_relations", "register_native"]

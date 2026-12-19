@@ -145,6 +145,8 @@ These affect plugins; projects open as before.
   Point.
 - The debug plugin's primitives are named like other components (Box, Box 2),
   and the plugin needs Studio 0.4.0rc2.
+- Opening a project drops its `parameter_relations` and `driver_groups`,
+  which no Studio reads.
 
 - A project keeps only its analyses' results: removing or undoing an
   analysis removes its results too, and a result without its analysis in an
