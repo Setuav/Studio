@@ -1394,7 +1394,11 @@ class PropertyTableMixin:
                 lambda new_v, k=f.key: on_changed(k, new_v, None),
             )
         elif f.options:
-            # The combo keeps each option as text; a number field takes it back as one.
+            # The combo keeps each option as text and gives back the option it names.
+            options = {
+                str(o[0] if isinstance(o, tuple) else o): o[0] if isinstance(o, tuple) else o
+                for o in f.options
+            }
             choices = [
                 (str(o[0]), o[1]) if isinstance(o, tuple) else (str(o), str(o)) for o in f.options
             ]
@@ -1403,9 +1407,7 @@ class PropertyTableMixin:
                 f.key,
                 str(val),
                 choices,
-                lambda new_v, k=f.key: on_changed(
-                    k, f.field_type(new_v) if numeric else new_v, None
-                ),
+                lambda new_v, k=f.key: on_changed(k, options[new_v], None),
             )
         elif f.field_type is bool:
             bool_opts = [("true", "True"), ("false", "False")]

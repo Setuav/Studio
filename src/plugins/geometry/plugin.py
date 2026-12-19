@@ -12,6 +12,7 @@ from .fields.boom import boom_fields, check_boom
 from .fields.fuselage import fuselage_fields
 from .fields.pod import pod_fields
 from .fields.sections import check_section_profiles
+from .fields.tip_cap import check_tip_cap, tip_cap_fields
 
 
 class AirframeDesignPlugin:
@@ -114,6 +115,8 @@ class AirframeDesignPlugin:
                 subpart=True,
                 parameters_only=True,
                 describe=_describe_tip_cap,
+                fields=tip_cap_fields,
+                check=check_tip_cap,
             ),
             ComponentTypeContribution(
                 id=_BOOM_TYPE,

@@ -51,6 +51,9 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- A tip cap's shape and the parameters of that shape are fields; a winglet's
+  projected height and span are measured. The Tip Cap editor sets them through
+  the API.
 - A fuselage's length, width and height are fields: its loft's size; set, the
   fuselage scales to it along that axis. The Scale Fuselage dialog sets them as
   one undo step.
@@ -208,6 +211,9 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- The Tip Cap editor shows the lifting surface it is part of without letting it
+  be changed. A combo of options gives back the option it names, so an option
+  that is true or false is stored as one.
 - A fuselage's `length`, `width` and `height` in formulas are its loft's, the
   same as its fields (with edge fillets and domes), not the span of its section
   stations and their largest outline. The Scale Fuselage dialog has no Radii

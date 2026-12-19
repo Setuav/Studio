@@ -24,6 +24,7 @@ from plugins.geometry.engine.lifting_surface_tips import (
     WingletParameters,
     build_winglet_loft,
     build_winglet_tip_cap_loft,
+    compute_winglet_projected_dimensions,
     winglet_parameters,
     winglet_sweep_angles,
 )
@@ -1464,45 +1465,75 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
     def test_tip_cap_editor_switches_shapes(self) -> None:
         """The shape in General picks the parameters the Tip Cap editor shows and stores."""
         from plugins.geometry.engine.lifting_surface_tips import new_tip_cap_geometry
-        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
-        from setuav_studio.api import StudioAPI
 
         wing_comp = self._winglet_wing()
         cap = _tip_cap("main-wing", new_tip_cap_geometry("round"), "main-wing-tip-cap")
-        api = StudioAPI()
-        doc = ProjectDocument(
-            Path("/tmp/test_tip_caps.json"), "json", {"components": [wing_comp, cap]}
-        )
-        api._host.set_project(doc)
-        editor = TipCapEditor(api, cap)
-        self.addCleanup(editor.deleteLater)
-        geometry = cap["parameters"]["geometry"]
+        api, editor = self._tip_cap_editor([wing_comp, cap], cap)
+
+        def geometry() -> dict[str, Any]:
+            return cap["parameters"]["geometry"]
+
         self.assertIn("shape", self._table_rows(editor, editor.general_table))
         self.assertEqual(set(self._table_rows(editor, editor.cap_table)), {"length", "offset_x"})
         self.assertEqual(
-            geometry, {"anchor": "wing_tip", "type": "round", **asdict(TIP_CAP_DEFAULTS)}
+            geometry(), {"anchor": "wing_tip", "type": "round", **asdict(TIP_CAP_DEFAULTS)}
         )
 
         length_row = self._table_rows(editor, editor.cap_table)["length"]
         cell_widget(editor.cap_table, length_row, 1, ExpressionPropertyCell).setValue(35.0)
-        self.assertAlmostEqual(geometry["length"], 35.0)
+        self.assertAlmostEqual(geometry()["length"], 35.0)
 
         # Round and sharp share their parameters, so switching keeps the edited length
-        editor._on_shape_changed("sharp")
+        self._choose(editor, editor.general_table, "shape", "sharp")
         self.assertEqual(
-            geometry, {"anchor": "wing_tip", "type": "sharp", "length": 35.0, "offset_x": 0.0}
+            geometry(), {"anchor": "wing_tip", "type": "sharp", "length": 35.0, "offset_x": 0.0}
         )
 
+        # A raked cap shows its own parameters
+        self._choose(editor, editor.general_table, "shape", "raked")
+        self.assertEqual(
+            set(self._table_rows(editor, editor.cap_table)),
+            {"length", "tip_chord_ratio", "le_curvature"},
+        )
+        with self.assertRaisesRegex(ValueError, "Chord Ratio"):
+            api.set_field(cap, "tip_chord_ratio", 1.5)
+
         # A winglet shows the winglet sections in place of the cap's
-        editor._on_shape_changed("winglet")
-        self.assertEqual(winglet_parameters(geometry), WINGLET_DEFAULTS)
+        self._choose(editor, editor.general_table, "shape", "winglet")
+        self.assertEqual(winglet_parameters(geometry()), WINGLET_DEFAULTS)
         self.assertTrue(editor._sections["Cap"].isHidden())
         self.assertFalse(editor._sections["Geometry"].isHidden())
         lofts = build_lifting_surface_geometry(wing_comp, tip_cap=cap)
         self.assertEqual(lofts[-1].component_id, "main-wing:main-wing-tip-cap")
 
         api.undo()
-        self.assertEqual(geometry["type"], "sharp")
+        self.assertEqual(geometry()["type"], "raked")
+
+    def _tip_cap_editor(self, components: list[dict[str, Any]], cap: dict[str, Any]) -> Any:
+        """A Tip Cap editor of ``cap`` in a project of ``components``, with the
+        geometry plugin active; the editor goes before the plugin does."""
+        import shiboken6
+
+        from plugins.geometry import AirframeDesignPlugin
+        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
+        from setuav_studio.api import StudioAPI
+
+        api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
+        api._host.set_project(
+            ProjectDocument(Path("/tmp/test_tip_caps.json"), "json", {"components": components})
+        )
+        editor = TipCapEditor(api, cap)
+        self.addCleanup(shiboken6.delete, editor)
+        return api, editor
+
+    @staticmethod
+    def _choose(editor: Any, table: Any, key: str, data: str) -> None:
+        rows = {editor._property_key(table, row): row for row in range(table.rowCount())}
+        combo = cell_widget(table, rows[key], 1, QComboBox)
+        combo.setCurrentIndex(combo.findData(data))
 
     @staticmethod
     def _table_rows(editor: Any, table: Any) -> dict[str, int]:
@@ -1669,8 +1700,6 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_winglet_editor_shows_the_values_the_preview_draws(self) -> None:
         """Every winglet value TipCapEditor displays is the one the preview builds from."""
-        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
-        from setuav_studio.api import StudioAPI
         from setuav_studio.units import get_unit_manager
 
         winglet = WingletParameters(
@@ -1693,13 +1722,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         )
         wing_comp = self._winglet_wing()
         wl_comp = self._winglet_component(winglet)
-        api = StudioAPI()
-        doc = ProjectDocument(
-            Path("/tmp/test_winglet.json"), "json", {"components": [wing_comp, wl_comp]}
-        )
-        api._host.set_project(doc)
-        editor = TipCapEditor(api, wl_comp)
-        self.addCleanup(editor.deleteLater)
+        _api, editor = self._tip_cap_editor([wing_comp, wl_comp], wl_comp)
 
         all_rows: dict[str, tuple[Any, int]] = {}
         for tbl in editor.property_tables:
@@ -1720,7 +1743,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         }
         mt_tbl, mt_row = all_rows["match_wing_tangent"]
         displayed["match_wing_tangent"] = (
-            cell_widget(mt_tbl, mt_row, 1, QComboBox).currentData() == "true"
+            cell_widget(mt_tbl, mt_row, 1, QComboBox).currentData() == "True"
         )
         shown = WingletParameters(**displayed)
         self.assertEqual(shown, winglet_parameters(wl_comp["parameters"]["geometry"]))
@@ -1827,13 +1850,14 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # PropertiesPanel renders parameters-only editor (no Transform/Envelope/Mass tabs) for
         # Root Fairing and Tip Cap, while keeping full tabs for Lifting Surface.
+        import shiboken6
         from PySide6.QtWidgets import QTabWidget
 
         from plugins.geometry.ui.editors.tip_cap import TipCapEditor
         from setuav_studio.ui.panels.properties import PropertiesPanel
 
         panel = PropertiesPanel(api)
-        self.addCleanup(panel.deleteLater)
+        self.addCleanup(shiboken6.delete, panel)
         panel.set_selection(wing_comp)
         self.assertIsInstance(panel._current_widget, QTabWidget)
         panel.set_selection(rf_comp)
@@ -1872,11 +1896,35 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         api.redo()
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "straight")
 
+    def test_tip_cap_fields_follow_its_shape_and_are_checked(self) -> None:
+        """A tip cap's fields are its shape's; a winglet's projected size is measured."""
+        from plugins.geometry.engine.lifting_surface_tips import new_tip_cap_geometry
+
+        wing_comp = self._winglet_wing()
+        cap = _tip_cap("main-wing", new_tip_cap_geometry("winglet"), "main-wing-tip-cap")
+        api, _editor = self._tip_cap_editor([wing_comp, cap], cap)
+        height, span = compute_winglet_projected_dimensions(WINGLET_DEFAULTS)
+        self.assertAlmostEqual(api.get_field(cap, "projected_height"), height)
+        self.assertAlmostEqual(api.get_field(cap, "projected_span"), span)
+        with self.assertRaisesRegex(ValueError, "Projected Height"):
+            api.set_field(cap, "projected_height", 10.0)
+        with self.assertRaisesRegex(KeyError, "le_sweep_root"):
+            api.set_field(cap, "le_sweep_root", 10.0)
+        api.set_field(cap, "match_wing_tangent", False)
+        api.set_field(cap, "le_sweep_root", 10.0)
+        self.assertEqual(cap["parameters"]["geometry"]["le_sweep_root"], 10.0)
+        with self.assertRaisesRegex(ValueError, "true or false"):
+            api.set_field(cap, "match_wing_tangent", "no")
+        api.set_field(cap, "shape", "round")
+        self.assertEqual(
+            cap["parameters"]["geometry"],
+            {"anchor": "wing_tip", "type": "round", **asdict(TIP_CAP_DEFAULTS)},
+        )
+        with self.assertRaisesRegex(KeyError, "winglet_height"):
+            api.set_field(cap, "winglet_height", 100.0)
+
     def test_winglet_match_wing_tangent(self) -> None:
         """Matched winglets continue the wing edges; unmatched ones use their root sweeps."""
-        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
-        from setuav_studio.api import StudioAPI
-
         winglet = replace(
             WINGLET_DEFAULTS,
             le_sweep_root=30.0,
@@ -1914,17 +1962,11 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # TipCapEditor hides the root sweeps while matching the wing tangent
         wing_comp = self._winglet_wing()
         wl_comp = self._winglet_component(winglet)
-        api = StudioAPI()
-        doc = ProjectDocument(
-            Path("/tmp/test_winglet.json"), "json", {"components": [wing_comp, wl_comp]}
-        )
-        api._host.set_project(doc)
-        editor = TipCapEditor(api, wl_comp)
-        self.addCleanup(editor.deleteLater)
+        _api, editor = self._tip_cap_editor([wing_comp, wl_comp], wl_comp)
         self.assertNotIn("le_sweep_root", self._table_rows(editor, editor.le_table))
         self.assertNotIn("te_sweep_root", self._table_rows(editor, editor.te_table))
 
-        editor._on_match_wing_tangent_changed("false")
+        self._choose(editor, editor.geometry_table, "match_wing_tangent", "False")
         self.assertFalse(wl_comp["parameters"]["geometry"]["match_wing_tangent"])
         le_rows = self._table_rows(editor, editor.le_table)
         te_rows = self._table_rows(editor, editor.te_table)
@@ -2030,27 +2072,19 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertLessEqual(max(sharp_xs), max(base_xs) + 1.0)
 
     def test_tip_cap_editor_refreshes_on_undo_redo(self) -> None:
-        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
-        from setuav_studio.api import StudioAPI
-
         wing_comp = self._winglet_wing()
         cap = _tip_cap("main-wing", {"type": "round", "length": 30.0, "offset_x": 0.0})
-        geometry = cap["parameters"]["geometry"]
-        api = StudioAPI()
-        doc = ProjectDocument(
-            Path("/tmp/test_undo_refresh.json"), "json", {"components": [wing_comp, cap]}
-        )
-        api._host.set_project(doc)
+        api, editor = self._tip_cap_editor([wing_comp, cap], cap)
 
-        editor = TipCapEditor(api, cap)
-        self.addCleanup(editor.deleteLater)
+        def geometry() -> dict[str, Any]:
+            return cap["parameters"]["geometry"]
 
         length_row = self._table_rows(editor, editor.cap_table)["length"]
         length_cell = cell_widget(editor.cap_table, length_row, 1, ExpressionPropertyCell)
         self.assertAlmostEqual(length_cell.value(), 30.0)
 
         length_cell.setValue(45.0)
-        self.assertAlmostEqual(geometry["length"], 45.0)
+        self.assertAlmostEqual(geometry()["length"], 45.0)
 
         api.undo()
         self.assertAlmostEqual(
@@ -2059,9 +2093,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         )
 
         # Switch to a raked tip cap, verify its 3 fields, edit tip_chord_ratio with a formula.
-        editor._on_shape_changed("raked")
+        self._choose(editor, editor.general_table, "shape", "raked")
         self.assertEqual(
-            geometry,
+            geometry(),
             {
                 "anchor": "wing_tip",
                 "type": "raked",
@@ -2073,8 +2107,13 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         raked_rows = self._table_rows(editor, editor.cap_table)
         self.assertIn("tip_chord_ratio", raked_rows)
         self.assertIn("le_curvature", raked_rows)
-        editor._on_parameter_changed("tip_chord_ratio", 0.40, "= 0.25 + 0.15")
-        self.assertAlmostEqual(geometry["tip_chord_ratio"], 0.4)
+        ratio = cell_widget(
+            editor.cap_table, raked_rows["tip_chord_ratio"], 1, ExpressionPropertyCell
+        )
+        ratio.line_edit.setText("= 0.25 + 0.15")
+        ratio._commit_line_edit(force=True)
+        self.assertAlmostEqual(geometry()["tip_chord_ratio"], 0.4)
+        self.assertEqual(api.field_formula(cap, "tip_chord_ratio"), "= 0.25 + 0.15")
 
     def test_wing_fuselage_root_fillet_bare_fairing_asymmetric_vtail_and_detached(self) -> None:
         """Wing-fuselage intersection fillet works for bare, blended, asymmetric, and V-tail wings."""
