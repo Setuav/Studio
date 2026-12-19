@@ -29,6 +29,8 @@ _ANCHORS = (
     "fuselage_tail",
     "boom_station",
     "between_booms",
+    "pod_nose",
+    "pod_tail",
     "pod_station",
     "between_pods",
 )

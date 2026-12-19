@@ -4,7 +4,8 @@ Contributes ``AttachmentAnchorContribution`` types to core's Transform editor:
 - ``wing_surface`` on ``org.setuav.core:lifting-surface``
 - ``fuselage_nose`` and ``fuselage_tail`` on ``org.setuav.core:fuselage``
 - ``boom_station`` and ``between_booms`` (bilateral only) on ``org.setuav.core:boom``
-- ``pod_station`` and ``between_pods`` (bilateral only) on ``org.setuav.core:pod``
+- ``pod_nose``, ``pod_tail``, ``pod_station`` and ``between_pods`` (bilateral only) on
+  ``org.setuav.core:pod``
 
 Each resolver returns the anchor base point ``(x, y, z)`` in the target component's local
 frame. Core adds ``anchor.offset`` (edited in Transform's Offset X/Y/Z row) and writes the
@@ -220,6 +221,28 @@ def new_between_booms_anchor(
     }
 
 
+def new_pod_nose_anchor(
+    *,
+    offset: tuple[float, float, float] | Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return a canonical ``pod_nose`` anchor payload."""
+    return {
+        "type": "pod_nose",
+        "offset": _offset_dict(offset),
+    }
+
+
+def new_pod_tail_anchor(
+    *,
+    offset: tuple[float, float, float] | Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return a canonical ``pod_tail`` anchor payload."""
+    return {
+        "type": "pod_tail",
+        "offset": _offset_dict(offset),
+    }
+
+
 def new_pod_station_anchor(
     *,
     fraction: float = 0.5,
@@ -344,17 +367,18 @@ def resolve_wing_surface_base(
     return (round(pt_mid[0], 3), round(pt_mid[1], 3), round(pt_mid[2], 3))
 
 
-def _fuselage_end_base(
-    fuselage: Mapping[str, Any],
+def _body_end_base(
+    body: Mapping[str, Any],
     *,
     aft: bool,
 ) -> tuple[float, float, float] | None:
-    """Resolve the foremost (``aft=False``) or aftmost (``aft=True``) fuselage section center."""
-    params = fuselage.get("parameters")
+    """Resolve the foremost (``aft=False``) or aftmost (``aft=True``) section center of a
+    fuselage or pod."""
+    params = body.get("parameters")
     geom = params.get("geometry") if isinstance(params, Mapping) else None
     if not isinstance(geom, Mapping):
         return None
-    segments = geom.get("segments")
+    segments = [pod_segment(geom)] if body.get("type") == _POD_TYPE else geom.get("segments")
     if not isinstance(segments, list) or not segments:
         return None
 
@@ -389,7 +413,7 @@ def resolve_fuselage_nose_base(
     _components: Mapping[str, dict[str, Any]] | None = None,
 ) -> tuple[float, float, float] | None:
     """Resolve the foremost fuselage cross-section center in the fuselage's local frame."""
-    return _fuselage_end_base(fuselage, aft=False)
+    return _body_end_base(fuselage, aft=False)
 
 
 def resolve_fuselage_tail_base(
@@ -399,7 +423,27 @@ def resolve_fuselage_tail_base(
     _components: Mapping[str, dict[str, Any]] | None = None,
 ) -> tuple[float, float, float] | None:
     """Resolve the aftmost fuselage cross-section center in the fuselage's local frame."""
-    return _fuselage_end_base(fuselage, aft=True)
+    return _body_end_base(fuselage, aft=True)
+
+
+def resolve_pod_nose_base(
+    _component: Mapping[str, Any],
+    pod: Mapping[str, Any],
+    _anchor: Mapping[str, Any],
+    _components: Mapping[str, dict[str, Any]] | None = None,
+) -> tuple[float, float, float] | None:
+    """Resolve the foremost pod cross-section center in the pod's local frame."""
+    return _body_end_base(pod, aft=False)
+
+
+def resolve_pod_tail_base(
+    _component: Mapping[str, Any],
+    pod: Mapping[str, Any],
+    _anchor: Mapping[str, Any],
+    _components: Mapping[str, dict[str, Any]] | None = None,
+) -> tuple[float, float, float] | None:
+    """Resolve the aftmost pod cross-section center in the pod's local frame."""
+    return _body_end_base(pod, aft=True)
 
 
 def _boom_station_x(boom: Mapping[str, Any], anchor: Mapping[str, Any]) -> float | None:
@@ -782,6 +826,22 @@ def airframe_anchor_contributions() -> tuple[AttachmentAnchorContribution, ...]:
             component_types=frozenset({_LIFTING_SURFACE_TYPE}),
         ),
         AttachmentAnchorContribution(
+            id="pod_nose",
+            name="Pod Nose",
+            target_type=_POD_TYPE,
+            fields=(),
+            create_default=new_pod_nose_anchor,
+            resolve=resolve_pod_nose_base,
+        ),
+        AttachmentAnchorContribution(
+            id="pod_tail",
+            name="Pod Tail",
+            target_type=_POD_TYPE,
+            fields=(),
+            create_default=new_pod_tail_anchor,
+            resolve=resolve_pod_tail_base,
+        ),
+        AttachmentAnchorContribution(
             id="pod_station",
             name="Pod Station",
             target_type=_POD_TYPE,
@@ -827,14 +887,18 @@ __all__ = [
     "new_boom_station_anchor",
     "new_fuselage_nose_anchor",
     "new_fuselage_tail_anchor",
+    "new_pod_nose_anchor",
     "new_pod_station_anchor",
+    "new_pod_tail_anchor",
     "new_wing_surface_anchor",
     "resolve_between_booms_base",
     "resolve_between_pods_base",
     "resolve_boom_station_base",
     "resolve_fuselage_nose_base",
     "resolve_fuselage_tail_base",
+    "resolve_pod_nose_base",
     "resolve_pod_station_base",
+    "resolve_pod_tail_base",
     "resolve_wing_surface_base",
     "spans_both_sides",
     "vehicle_y",

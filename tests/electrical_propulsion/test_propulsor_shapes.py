@@ -311,6 +311,46 @@ def test_fuselage_nose_and_tail_anchors_align_mounting_face_flush() -> None:
         manager.deactivate(airframe.id)
 
 
+def test_pod_nose_and_tail_anchors_seat_the_motor_as_on_a_fuselage() -> None:
+    get_qapp()
+    api = StudioAPI()
+    airframe = AirframeDesignPlugin()
+    propulsion = ElectricalPropulsionPlugin()
+    manager = PluginManager(api)
+    manager.activate(airframe)
+    manager.activate(propulsion)
+    try:
+        project = open_project(TEST_PROJECT_PATH)
+        api._host.set_project(project)
+        assert airframe._creation_controller is not None
+        airframe._creation_controller.add_pod()
+        pod = next(c for c in project.data["components"] if c["type"] == "org.setuav.core:pod")
+        propulsor = next(c for c in project.data["components"] if c["type"] == PROPULSOR_TYPE)
+        propulsor["parameters"].update(_with_propeller(_motor("open_bell")))
+        propulsor["attach_to"] = pod["id"]
+        mount_offset = propulsor_mounting_offset(propulsor["parameters"])
+
+        tf_editor = TransformEditor(api, propulsor)
+        try:
+            for anchor_id, yaw, sign in (("pod_tail", 180.0, 1.0), ("pod_nose", 0.0, -1.0)):
+                anchor = api.attachment_anchor(anchor_id)
+                assert anchor is not None
+                base = anchor.resolve(propulsor, pod, {}, {})
+                assert base is not None
+                tf_editor._on_anchor_mode_changed(anchor_id)
+                assert propulsor["transform"]["rotation"]["yaw"] == pytest.approx(yaw)
+                pos = propulsor["transform"]["position"]
+                assert pos["x"] == pytest.approx(base[0] + sign * mount_offset, abs=1e-3)
+                assert (pos["y"], pos["z"]) == pytest.approx(base[1:], abs=1e-3)
+            sections = pod["parameters"]["geometry"]["segments"][0]["sections"]
+            assert base[0] == pytest.approx(min(s["position"]["x"] for s in sections))
+        finally:
+            tf_editor.deleteLater()
+    finally:
+        manager.deactivate(propulsion.id)
+        manager.deactivate(airframe.id)
+
+
 def test_boom_station_seats_the_motor_on_the_boom() -> None:
     from PySide6.QtWidgets import QComboBox
 

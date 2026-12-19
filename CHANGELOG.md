@@ -101,6 +101,9 @@ These affect plugins; projects open as before.
   with **Save … As**. Outputs are renamed with undo and deleted without; see
   the [API](docs/developer/api.md). An analysis of an output solver in an older
   project is removed when it opens.
+- **Pod Nose** and **Pod Tail** anchors attach a component to a pod's ends;
+  a propulsor there points forward (puller) or aft (pusher) with its motor's
+  mounting face on the end, as on a fuselage's nose and tail.
 - **Symmetry** in a component's **Transform** tab mirrors a lifting surface,
   boom, pod or propulsor across the vehicle's XZ, XY or YZ plane
   (`ComponentTypeContribution.mirrors`, `StudioAPI.mirror_fields`).

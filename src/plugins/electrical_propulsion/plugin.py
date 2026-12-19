@@ -65,7 +65,9 @@ _ANALYSIS_ICONS = {
     "operating-point": "propulsion_operating_point",
 }
 _TREE_PROVIDER_ID = "org.setuav.studio.electrical_propulsion.propulsor-parts"
-_FUSELAGE_END_ANCHORS = frozenset({"fuselage_nose", "fuselage_tail"})
+# A body's end anchors, nose and tail, on which a propulsor's mounting face sits flush.
+_BODY_TAIL_ANCHORS = frozenset({"fuselage_tail", "pod_tail"})
+_BODY_END_ANCHORS = frozenset({"fuselage_nose", "pod_nose"}) | _BODY_TAIL_ANCHORS
 _BOOM_STATION_ANCHOR = "boom_station"
 _BOOM_END_PLACEMENT_OPTIONS = (
     ("on_boom", "Over / Under Boom"),
@@ -270,12 +272,12 @@ def _selected_propulsor(api: StudioAPI, selection: dict[str, Any]) -> dict[str, 
 
 
 def _on_propulsor_anchor_changed(component: dict[str, Any], anchor_id: str | None) -> None:
-    """Orient a propulsor forward on the fuselage nose (puller) or aft on the tail
+    """Orient a propulsor forward on a fuselage or pod nose (puller) or aft on its tail
     (pusher), and upward on a boom, keeping its configuration there."""
     params = component.get("parameters")
-    if anchor_id in _FUSELAGE_END_ANCHORS:
+    if anchor_id in _BODY_END_ANCHORS:
         thrust = "-x"
-        mode = PROPULSION_MODE_PUSHER if anchor_id == "fuselage_tail" else PROPULSION_MODE_PULLER
+        mode = PROPULSION_MODE_PUSHER if anchor_id in _BODY_TAIL_ANCHORS else PROPULSION_MODE_PULLER
     elif anchor_id == _BOOM_STATION_ANCHOR:
         thrust = "+z"
         mode = (
@@ -302,17 +304,18 @@ def _on_propulsor_anchor_changed(component: dict[str, Any], anchor_id: str | Non
         set_expression(rot, axis, None)
 
 
-def _align_fuselage_end_mount(
+def _align_body_end_mount(
     api: StudioAPI,
     component: dict[str, Any],
     components: Mapping[str, Any],
 ) -> None:
-    """Shift a fuselage-nose/tail propulsor so its motor mounting face sits flush on the surface."""
+    """Shift a propulsor on a fuselage or pod nose or tail so its motor mounting face sits
+    flush on the surface."""
     anchor = component.get("anchor")
     if not isinstance(anchor, Mapping):
         return
     anchor_id = str(anchor.get("type") or "")
-    if anchor_id not in _FUSELAGE_END_ANCHORS:
+    if anchor_id not in _BODY_END_ANCHORS:
         return
     contrib = api.attachment_anchor(anchor_id)
     if contrib is None:
@@ -517,7 +520,7 @@ def _derive_propulsor(
     components: Mapping[str, Any],
 ) -> None:
     """Align fuselage-end and boom mounts, and derive propulsor mass."""
-    _align_fuselage_end_mount(api, component, components)
+    _align_body_end_mount(api, component, components)
     _align_boom_mount(api, component, components)
     _derive_propulsor_mass(component, components)
 
