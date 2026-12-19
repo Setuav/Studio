@@ -74,7 +74,8 @@ class Session:
         if not Path(path).expanduser().exists():
             raise OperationError(NOT_FOUND, f"No project at {path}")
         try:
-            project = open_project(Path(path), api=self.api)
+            # Evaluated once upgraded, when it is set as the open project.
+            project = open_project(Path(path), recompute=False)
         except ProjectOpenError as error:
             raise OperationError(INVALID_VALUE, str(error)) from error
         self.api._host.set_project(project)

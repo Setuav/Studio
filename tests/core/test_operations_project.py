@@ -107,3 +107,20 @@ def test_validate_reports_the_projects_problems(tmp_path: Path) -> None:
             "target": None,
         }
     ]
+
+
+def test_opening_upgrades_the_project_before_anything_reads_it(tmp_path: Path) -> None:
+    path = tmp_path / "old.suav"
+    session = _session()
+    session.run("project.new", path=str(path))
+    project = session.api.project
+    assert project is not None
+    project.data["old_layout"] = True
+    session.run("project.save")
+
+    api = StudioAPI()
+    seen: list[bool] = []
+    api.register_project_upgrader("test.rename", lambda data: bool(data.pop("old_layout", None)))
+    api.register_project_deriver("test.read", lambda doc: seen.append("old_layout" in doc.data))
+    Session(api).run("project.open", path=str(path))
+    assert seen and not any(seen), "the derivers read only the upgraded layout"

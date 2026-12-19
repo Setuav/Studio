@@ -302,6 +302,14 @@ These affect plugins; projects open as before.
   from the earlier Qt settings, once. The log file is written to the same
   folder.
 
+### Fixed
+
+- Opening a project with `project.open` evaluated its formulas before the
+  plugins upgraded it, so a project saved in an older layout reported that
+  its components could not be updated.
+- The debug plugin's Clear command deletes the debug primitives as any
+  deletion does, attaching the components mounted on them to the vehicle.
+
 ## [0.3.1] - 2026-12-18
 
 ### Added
