@@ -157,6 +157,11 @@ record by its id with hyphens as underscores, anything by its stored id as
 `#<id>`, and a field as `<name>.<field>`.
 An editor runs an operation the same way, with `Session(api)` on its
 Studio's api, as the lifting surface editor splits and deletes sections.
+Editors change project data only through fields, rows, operations and the
+API's own methods, never with `edit_project`, `edit_component` or the
+extension edits, so a script, the command line and MCP change it with the
+same rules; a test holds every `ui` module to that. Extensions keep what a
+plugin derives; what the user sets is a field.
 
 An operation that cannot do what it was asked raises `OperationError(code,
 message, **details)`, with a code from `setuav_studio.operations.CODES`
