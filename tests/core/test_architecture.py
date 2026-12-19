@@ -23,7 +23,7 @@ _RAW_EDITS = frozenset(
 # shrinks: a count that drops must be lowered here, and a module that reaches none leaves it.
 _RAW_EDITS_LEFT = {
     "plugins/electrical_propulsion/ui/editors/battery.py": 12,
-    "plugins/electrical_propulsion/ui/editors/propulsor.py": 17,
+    "plugins/electrical_propulsion/ui/editors/propulsor.py": 4,
 }
 
 

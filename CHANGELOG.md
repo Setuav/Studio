@@ -51,6 +51,13 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- A propulsor's assembly (thrust direction, configuration, rotation, symmetry,
+  mirror spin, arrows), motor and propeller values, motor geometry and colors
+  are fields. Setting the thrust direction or configuration turns the
+  propulsor; setting the motor type gives it that type's dimensions. The
+  catalog values are read-only, and a mass is set once its motor or propeller
+  is picked; a color is `#RRGGBB` or empty for the default. The propulsor
+  pages set them through the API.
 - A lifting surface's symmetry, planform drivers and values, overall angles,
   sweep and twist references, section alignment and airfoil shaping are
   fields, and so are each section's values, drivers, angles and airfoils,

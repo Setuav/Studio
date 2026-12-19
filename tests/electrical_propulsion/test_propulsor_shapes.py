@@ -82,7 +82,15 @@ def _with_propeller(parameters: dict[str, Any]) -> dict[str, Any]:
 
 def _propulsor() -> tuple[StudioAPI, dict[str, Any]]:
     get_qapp()
+    from plugins.electrical_propulsion.fields import check_propulsor, propulsor_fields
+    from setuav_studio.api import ComponentTypeContribution
+
     api = StudioAPI()
+    api.register_component_type(
+        ComponentTypeContribution(
+            PROPULSOR_TYPE, PROPULSOR_TYPE, fields=propulsor_fields, check=check_propulsor
+        )
+    )
     project = open_project(TEST_PROJECT_PATH)
     api._host.set_project(project)
     return api, next(c for c in project.data["components"] if c["type"] == PROPULSOR_TYPE)
@@ -185,18 +193,18 @@ def test_the_geometry_section_follows_the_motor_type() -> None:
     parameters = propulsor["parameters"]
     assert rows() == ["motor_type"]
 
-    editor._on_geometry_changed("motor_type", "open_bell", None)
+    api.set_field(propulsor, "motor_type", "open_bell")
     assert parameters["motor_bolt_circle"] == 19.0
     assert "motor_bolt_circle" in rows()
     assert "motor_bolt_spacing_a" not in rows()
     assert "motor_x_mount_span" not in rows()
 
-    editor._on_geometry_changed("motor_x_mount", True, None)
+    api.set_field(propulsor, "motor_x_mount", True)
     assert "motor_x_mount_span" in rows()
 
-    editor._on_geometry_changed("motor_bolt_circle", 16.0, "=8*2")
+    api.set_field(propulsor, "motor_bolt_circle", formula="=8*2")
     assert parameters["_expressions"]["motor_bolt_circle"] == "=8*2"
-    editor._on_geometry_changed("motor_type", "closed_can", None)
+    api.set_field(propulsor, "motor_type", "closed_can")
     assert parameters["motor_bolt_circle"] is None
     assert "motor_bolt_circle" not in parameters.get("_expressions", {})
     assert parameters["motor_bolt_spacing_b"] == 25.0
@@ -537,8 +545,8 @@ def test_thrust_and_spin_arrows_and_editor_auto_orientation() -> None:
     editor = PropulsorEditor(api, propulsor)
     try:
         # Vertical VTOL puller (+Z Up) auto-orients pitch to +90°, thrust arrow points +Z.
-        editor._on_thrust_direction_changed("+z")
-        editor._on_propulsion_mode_changed(PROPULSION_MODE_PULLER)
+        api.set_field(propulsor, "thrust_direction", "+z")
+        api.set_field(propulsor, "propulsion_mode", PROPULSION_MODE_PULLER)
         assert propulsor["transform"]["rotation"]["pitch"] == pytest.approx(90.0)
         assert propulsor["transform"]["rotation"]["yaw"] == pytest.approx(0.0)
 
@@ -555,7 +563,7 @@ def test_thrust_and_spin_arrows_and_editor_auto_orientation() -> None:
         assert tip_z > base_z
 
         # Flipping to Pusher keeps thrust +Z while flipping pitch to -90°.
-        editor._on_propulsion_mode_changed(PROPULSION_MODE_PUSHER)
+        api.set_field(propulsor, "propulsion_mode", PROPULSION_MODE_PUSHER)
         assert propulsor["transform"]["rotation"]["pitch"] == pytest.approx(-90.0)
         prims_push = _propulsor_primitives(propulsor, {propulsor["id"]: propulsor})
         thrust_push = next(
@@ -566,9 +574,9 @@ def test_thrust_and_spin_arrows_and_editor_auto_orientation() -> None:
         assert thrust_push.triangles[0][2][2] > thrust_push.triangles[1][0][2]
 
         # 3D spin cones reflect CW vs CCW and bilateral counter vs co-rotating.
-        editor._on_thrust_direction_changed("-x")
-        editor._on_propulsion_mode_changed(PROPULSION_MODE_PULLER)
-        editor._on_rotation_direction_changed(ROTATION_CW)
+        api.set_field(propulsor, "thrust_direction", "-x")
+        api.set_field(propulsor, "propulsion_mode", PROPULSION_MODE_PULLER)
+        api.set_field(propulsor, "rotation_direction", ROTATION_CW)
         propulsor["transform"]["position"]["y"] = 250.0
         propulsor["parameters"]["mirror"] = True
         propulsor["parameters"]["symmetry"] = "bilateral"
@@ -594,7 +602,7 @@ def test_thrust_and_spin_arrows_and_editor_auto_orientation() -> None:
         dy_primary_same, dy_same = _top_cone_dy(MIRROR_ROTATION_SAME)
         assert dy_primary_same * dy_same > 0.0
 
-        editor._on_rotation_direction_changed(ROTATION_CCW)
+        api.set_field(propulsor, "rotation_direction", ROTATION_CCW)
         assert propulsor["parameters"]["rotation_direction"] == ROTATION_CCW
         api.undo()
         assert propulsor["parameters"]["rotation_direction"] == ROTATION_CW
@@ -616,3 +624,21 @@ def test_thrust_and_spin_arrows_and_editor_auto_orientation() -> None:
         assert propulsor["parameters"]["show_arrows"] is True
     finally:
         editor.deleteLater()
+
+
+def test_propulsor_fields_turn_it_and_keep_catalog_values_read_only() -> None:
+    api, propulsor = _propulsor()
+    api.set_field(propulsor, "propulsion_mode", PROPULSION_MODE_PULLER)
+    api.set_field(propulsor, "thrust_direction", "+z")
+    assert propulsor["transform"]["rotation"]["pitch"] == pytest.approx(90.0)
+    api.set_field(propulsor, "propulsion_mode", PROPULSION_MODE_PUSHER)
+    assert propulsor["transform"]["rotation"]["pitch"] == pytest.approx(-90.0)
+    with pytest.raises(ValueError, match="not set directly"):
+        api.set_field(propulsor, "motor_kv", 1200.0)
+    with pytest.raises(ValueError, match="#RRGGBB"):
+        api.set_field(propulsor, "motor_color", "red")
+    api.set_field(propulsor, "motor_color", "#112233")
+    api.set_field(propulsor, "motor_color", None)
+    assert propulsor["parameters"]["motor_color"] is None
+    api.set_field(propulsor, "motor_type", "open_bell")
+    assert propulsor["parameters"]["motor_bolt_circle"] == 19.0

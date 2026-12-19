@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from PySide6.QtWidgets import QDialog
+import shiboken6
+from PySide6.QtWidgets import QComboBox, QDialog
 
 from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE, propulsor_mass
 from plugins.electrical_propulsion.ui.editors import BatteryEditor, PropulsorEditor
@@ -62,6 +63,7 @@ class _RecordingToken:
 def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
     """An API with a user interface, the fixture project and the mass derivers the
     plugin registers."""
+    from plugins.electrical_propulsion.fields import check_propulsor, propulsor_fields
     from plugins.electrical_propulsion.plugin import (
         _derive_battery_mass,
         _derive_propulsor_mass,
@@ -70,11 +72,18 @@ def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
     from setuav_studio.api import ComponentTypeContribution
 
     api = studio_api_with_ui()
-    for type_id, derive in (
-        (PROPULSOR_TYPE, _derive_propulsor_mass),
-        (BATTERY_TYPE, _derive_battery_mass),
-    ):
-        api.register_component_type(ComponentTypeContribution(type_id, type_id, derive=derive))
+    api.register_component_type(
+        ComponentTypeContribution(
+            PROPULSOR_TYPE,
+            PROPULSOR_TYPE,
+            derive=_derive_propulsor_mass,
+            fields=propulsor_fields,
+            check=check_propulsor,
+        )
+    )
+    api.register_component_type(
+        ComponentTypeContribution(BATTERY_TYPE, BATTERY_TYPE, derive=_derive_battery_mass)
+    )
     doc = open_project(TEST_PROJECT_PATH)
     api._host.set_project(doc)
     return api, doc
@@ -137,7 +146,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         return api, propulsor
 
     def _page(self, page: Any) -> Any:
-        self.addCleanup(page.deleteLater)
+        self.addCleanup(shiboken6.delete, page)
         return page
 
     def test_propulsor_page_sums_up_its_motor_and_propeller(self) -> None:
@@ -393,7 +402,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         editor = api.ui.create_component_editor(explorer._element_map[motor_item])
         self.assertIsInstance(editor, PropulsorMotorEditor)
         assert editor is not None
-        editor.deleteLater()
+        shiboken6.delete(editor)
 
     def _battery_editor(self) -> tuple[StudioAPI, dict[str, Any], BatteryEditor]:
         api, doc = _api_with_fixture()
@@ -1188,7 +1197,13 @@ class TestElectricalPropulsion(unittest.TestCase):
 
         # 4. Switching Symmetry in PropulsorEditor to Single drops back to 1 disk & 1× mass.
         editor = self._page(PropulsorEditor(api, propulsor))
-        editor._on_symmetry_changed("single")
+        rows = editor.assembly_table
+        symmetry = next(
+            r for r in range(rows.rowCount()) if editor._property_key(rows, r) == "symmetry"
+        )
+        combo = rows.cellWidget(symmetry, 1)
+        assert isinstance(combo, QComboBox)
+        combo.setCurrentIndex(combo.findData("single"))
         self.assertIs(propulsor["parameters"]["mirror"], False)
         self.assertAlmostEqual(float(propulsor["mass"]), single_mass, places=4)
         objects = {obj.object_id: obj for obj in propulsion_scene_objects(doc)}
@@ -1203,16 +1218,14 @@ class TestElectricalPropulsion(unittest.TestCase):
         from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE
         from plugins.electrical_propulsion.ui.editors.propulsor import PropulsorMotorEditor
 
-        api = StudioAPI()
-        doc = open_project(TEST_PROJECT_PATH)
-        api._host.set_project(doc)
+        api, doc = _api_with_fixture()
         propulsor = next(c for c in doc.data["components"] if c.get("type") == PROPULSOR_TYPE)
         prop_id = str(propulsor["id"])
         original_mass = float(propulsor["parameters"]["motor_mass"])
 
         editor = self._page(PropulsorMotorEditor(api, propulsor))
         # Edit motor_mass through undo stack.
-        editor._on_param_changed(editor.motor_table, "motor_mass", original_mass + 25.0)
+        editor._set_field("motor_mass", original_mass + 25.0)
         self.assertEqual(
             editor._property_numeric(editor.motor_table, "motor_mass"), original_mass + 25.0
         )

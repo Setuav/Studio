@@ -11,6 +11,7 @@ from plugins.electrical_propulsion.creation import (
     new_battery,
     new_propulsor,
 )
+from plugins.electrical_propulsion.fields import check_propulsor, propulsor_fields
 from plugins.electrical_propulsion.models import BatteryModel, PropulsorModel
 from plugins.electrical_propulsion.models.battery import (
     PACK_FORMAT_NONE,
@@ -110,6 +111,8 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 can_be_attach_target=False,
                 on_anchor_changed=_on_propulsor_anchor_changed,
                 anchor_fields=_propulsor_anchor_fields,
+                fields=propulsor_fields,
+                check=check_propulsor,
             ),
             ComponentTypeContribution(
                 id=BATTERY_TYPE,
