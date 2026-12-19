@@ -317,6 +317,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- An anchor offset kept for only some axes is zero along the others again,
+  instead of failing the placement.
 - A battery saved without a cell value set by hand (charge voltage, cell
   resistance, C rate, pack mass) follows its cells, as one kept unset does,
   instead of failing every read.

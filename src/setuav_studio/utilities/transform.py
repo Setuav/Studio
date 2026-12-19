@@ -248,9 +248,10 @@ def compute_attached_transform(
 
 def anchor_offset(anchor: Mapping[str, Any]) -> dict[str, Any]:
     """The ``{x, y, z}`` offset of ``anchor`` in mm, where a component placed by it
-    keeps its position; zero when it has none."""
+    keeps its position; zero along an axis it has none for."""
     raw = anchor.get("offset")
-    return raw if isinstance(raw, dict) else {"x": 0.0, "y": 0.0, "z": 0.0}
+    raw = raw if isinstance(raw, dict) else {}
+    return {axis: raw.get(axis, 0.0) for axis in ("x", "y", "z")}
 
 
 def attach_component(
