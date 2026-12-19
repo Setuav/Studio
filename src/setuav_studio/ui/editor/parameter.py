@@ -275,7 +275,7 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
         if not data:
             return
 
-        raw_params: dict[str, Any] = data.setdefault("parameters", {})
+        raw_params: dict[str, Any] = data.get("parameters", {})
 
         if key == "name":
             clean_name = val_text.strip()

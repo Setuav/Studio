@@ -420,10 +420,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
 
             # Load Table Parameters
             for tf in self._table_fields:
-                rows = params.get(tf.key)
-                if not isinstance(rows, list):
-                    rows = [dict(r) if isinstance(r, dict) else r for r in (tf.default or ())]
-                    params[tf.key] = rows
+                rows = self._table_rows(tf.key)
                 self._populate_table_widget(tf, rows)
                 self._committed_table_params[tf.key] = deepcopy(rows)
 
@@ -512,6 +509,11 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         finally:
             table.blockSignals(False)
 
+    def _table_rows(self, key: str) -> list[dict[str, Any]]:
+        """A copy of the rows of the table field ``key``, its default rows when unset."""
+        rows: list[dict[str, Any]] = deepcopy(list(self._api.get_field(self._component, key) or ()))
+        return rows
+
     def _on_add_table_row(self, key: str) -> None:
         if self._loading:
             return
@@ -550,10 +552,9 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             return
         raw_text = item.text().strip()
 
-        params = self._component.setdefault("parameters", {})
-        rows = params.get(key)
+        rows = self._table_rows(key)
         data_row = row - 1
-        if not isinstance(rows, list) or not (0 <= data_row < len(rows)):
+        if not 0 <= data_row < len(rows):
             return
         row_data = rows[data_row]
 

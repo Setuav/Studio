@@ -246,25 +246,11 @@ def compute_attached_transform(
     return local_pos, local_rot
 
 
-def anchor_offset(anchor: dict[str, Any]) -> dict[str, Any]:
+def anchor_offset(anchor: Mapping[str, Any]) -> dict[str, Any]:
     """The ``{x, y, z}`` offset of ``anchor`` in mm, where a component placed by it
-    keeps its position; an offset kept as a list or as ``*_offset`` keys becomes one."""
+    keeps its position; zero when it has none."""
     raw = anchor.get("offset")
-    if isinstance(raw, dict):
-        return raw
-
-    def number(value: object) -> float:
-        try:
-            return float(value) if isinstance(value, (int, float, str)) else 0.0
-        except ValueError:
-            return 0.0
-
-    if isinstance(raw, (list, tuple)) and len(raw) >= 3:
-        offset: dict[str, Any] = {"x": number(raw[0]), "y": number(raw[1]), "z": number(raw[2])}
-    else:
-        offset = {axis: number(anchor.get(f"{axis}_offset")) for axis in ("x", "y", "z")}
-    anchor["offset"] = offset
-    return offset
+    return raw if isinstance(raw, dict) else {"x": 0.0, "y": 0.0, "z": 0.0}
 
 
 def attach_component(

@@ -216,30 +216,11 @@ class TransformEditor(PropertyTableMixin, QWidget):
         if self._component is not None:
             self._api.set_component_color(str(self._component["id"]), None)
 
-    def _transform(self) -> dict[str, Any]:
-        if self._component is None:
-            return {}
-        tf = self._component.get("transform")
-        if not isinstance(tf, dict):
-            tf = {}
-            self._component["transform"] = tf
-        return tf
-
-    def _position(self) -> dict[str, Any]:
-        tf = self._transform()
-        pos = tf.get("position")
-        if not isinstance(pos, dict):
-            pos = {}
-            tf["position"] = pos
-        return pos
-
-    def _rotation(self) -> dict[str, Any]:
-        tf = self._transform()
-        rot = tf.get("rotation")
-        if not isinstance(rot, dict):
-            rot = {}
-            tf["rotation"] = rot
-        return rot
+    def _stored(self, kind: str) -> dict[str, Any]:
+        """The component's stored ``position`` or ``rotation``; empty when it has none."""
+        transform = self._component.get("transform") if self._component is not None else None
+        values = transform.get(kind) if isinstance(transform, dict) else None
+        return values if isinstance(values, dict) else {}
 
     def _set_transform_spin(
         self,
@@ -379,9 +360,11 @@ class TransformEditor(PropertyTableMixin, QWidget):
     ) -> None:
         using_offset = active_contrib is not None and anchor is not None
         pos_data = (
-            anchor_offset(anchor) if using_offset and anchor is not None else self._position()
+            anchor_offset(anchor)
+            if using_offset and anchor is not None
+            else self._stored("position")
         )
-        rot = self._rotation()
+        rot = self._stored("rotation")
 
         row0_label = "Offset" if using_offset else "Position"
         self.transform_table.setVerticalHeaderLabels([row0_label, "Rotation"])
@@ -448,9 +431,9 @@ class TransformEditor(PropertyTableMixin, QWidget):
 
         def change() -> None:
             if kind == "position" and active_contrib is not None and anchor is not None:
-                target = anchor_offset(anchor)
+                target = anchor.setdefault("offset", {"x": 0.0, "y": 0.0, "z": 0.0})
             else:
-                target = self._position() if kind == "position" else self._rotation()
+                target = component.setdefault("transform", {}).setdefault(kind, {})
             target[axis] = num_val
             set_expression(target, axis, expr_to_store)
 

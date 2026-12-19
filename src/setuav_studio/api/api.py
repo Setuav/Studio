@@ -1664,7 +1664,6 @@ class StudioAPI:
         @throws ValueError An axis is unknown or its value not a number.
         """
         from setuav_studio.model.expression import set_expression
-        from setuav_studio.utilities.transform import anchor_offset
 
         checked: dict[str, dict[str, float]] = {}
         for kind, values, axes in (
@@ -1683,7 +1682,7 @@ class StudioAPI:
             transform = component.setdefault("transform", {})
             for kind, values in checked.items():
                 if kind == "position" and anchor is not None:
-                    target = anchor_offset(anchor)
+                    target = anchor.setdefault("offset", {"x": 0.0, "y": 0.0, "z": 0.0})
                 else:
                     target = transform.setdefault(kind, {})
                 for axis, value in values.items():

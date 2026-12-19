@@ -672,6 +672,25 @@ class TestComponentEditor(unittest.TestCase):
         self.assertEqual(comp["mass"], 25.0)
         self.assertTrue(cell._has_error)
 
+    def test_opening_the_editor_shows_a_missing_table_by_its_default_rows(self) -> None:
+        api = StudioAPI()
+        comp: dict[str, Any] = {"id": "loft-1", "type": "test:loft", "parameters": {}}
+        api._host.set_project(
+            ProjectDocument(path=Path("/tmp/t.json"), kind="json", data={"components": [comp]})
+        )
+        table = TableParameterField(
+            key="sections",
+            label="Stations",
+            columns=(ParameterField(key="offset", label="Offset", default=0.0),),
+            default=({"offset": 0.0}, {"offset": 50.0}),
+        )
+
+        editor = _editor(api, comp, [table])
+        self.addCleanup(editor.deleteLater)
+
+        self.assertEqual(comp, {"id": "loft-1", "type": "test:loft", "parameters": {}})
+        self.assertEqual(editor._table_widgets["sections"].rowCount(), 3)
+
     def test_table_parameter_field_converts_active_display_units(self) -> None:
         from setuav_studio.api import StudioEvents, TableParameterField
         from setuav_studio.units import get_unit_manager

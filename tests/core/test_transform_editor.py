@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from copy import deepcopy
 from typing import Any
 
 from PySide6.QtWidgets import QComboBox
@@ -142,6 +143,17 @@ class TransformEditorTests(unittest.TestCase):
         self.assertEqual(editor.position_spins["y"].value(), 0.0)
         self.assertFalse(editor.position_spins["y"]._has_error)
         self.assertEqual(editor.rotation_spins["roll"].value(), 0.0)
+
+    def test_opening_the_editor_leaves_the_component_as_it_is(self) -> None:
+        component = self.project.get_component("propulsor-cruise")
+        assert component is not None
+        component.pop("transform", None)
+        before = deepcopy(component)
+
+        _component, editor = self._editor("propulsor-cruise")
+
+        self.assertEqual(component, before)
+        self.assertEqual(editor.position_spins["x"].value(), 0.0)
 
     def test_rotation_outside_its_limits_is_rejected(self) -> None:
         propulsor, editor = self._editor("propulsor-cruise")
