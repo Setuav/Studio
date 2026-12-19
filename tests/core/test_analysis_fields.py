@@ -50,7 +50,6 @@ def test_an_analysis_field_is_checked_set_with_undo_and_takes_a_formula() -> Non
 
     api.set_field(sweep, "speed", 25.0)
     assert api.get_field(sweep, "speed") == 25.0
-    assert sweep.parameters["speed"] == 25.0, "the config follows"
     assert _stored(api, sweep.config_id)["parameters"]["speed"] == 25.0
     with pytest.raises(ValueError, match="at least 1"):
         api.set_field(sweep, "speed", 0.0)
@@ -60,6 +59,8 @@ def test_an_analysis_field_is_checked_set_with_undo_and_takes_a_formula() -> Non
     api.undo()
     api.undo()
     assert _stored(api, sweep.config_id)["parameters"]["speed"] == 20.0
+    assert api.get_field(sweep, "speed") == 20.0, "a config read before names its analysis"
+    assert api.field_formula(sweep, "speed") is None
 
 
 def test_an_analysis_is_renamed_once_and_never_to_a_name_taken_or_empty() -> None:

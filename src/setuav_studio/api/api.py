@@ -1545,20 +1545,12 @@ class StudioAPI:
         apply_to: Callable[[dict[str, Any]], None],
     ) -> None:
         """Apply ``apply_to`` to a component, record or analysis of the project as one
-        undoable edit; an analysis's ``SolverConfig`` follows it."""
+        undoable edit."""
         from setuav_studio.solver.base import SolverConfig
 
         if isinstance(item, SolverConfig):
-            configs = self._project.data.get("solver_configs") if self._project else None
-            stored = configs.get(item.config_id) if isinstance(configs, dict) else None
-            if not isinstance(stored, dict):
-                raise KeyError(f"No analysis {item.config_id!r} in the project")
-
-            def change_analysis() -> None:
-                apply_to(stored)
-                item.parameters = deepcopy(stored.get("parameters", {}))
-
-            self.edit_project(description, change_analysis)
+            stored = self._item_data(item)
+            self.edit_project(description, lambda: apply_to(stored))
             return
         if not self._is_record(item):
             contribution = self._component_types.get(str(item.get("type") or ""))
@@ -2031,12 +2023,21 @@ class StudioAPI:
             return cast(dict[str, Any], data).setdefault("parameters", {})
         return data.get("parameters") or {}
 
-    @staticmethod
-    def _item_data(item: Mapping[str, Any] | SolverConfig) -> Mapping[str, Any]:
-        """The data of a component or record, or an analysis's data as it is stored."""
+    def _item_data(self, item: Mapping[str, Any] | SolverConfig) -> dict[str, Any]:
+        """The data of a component or record; of an analysis, what the project keeps
+        for it now, whichever copy of its ``SolverConfig`` names it.
+
+        @throws KeyError The project has no such analysis.
+        """
         from setuav_studio.solver.base import SolverConfig
 
-        return item.to_dict() if isinstance(item, SolverConfig) else item
+        if not isinstance(item, SolverConfig):
+            return cast(dict[str, Any], item)
+        configs = self._project.data.get("solver_configs") if self._project else None
+        stored = configs.get(item.config_id) if isinstance(configs, dict) else None
+        if not isinstance(stored, dict):
+            raise KeyError(f"No analysis {item.config_id!r} in the project")
+        return stored
 
     def analysis_fields(self, config: SolverConfig) -> tuple[ParameterField, ...]:
         """The parameter fields of the analysis ``config``: its solver's; none when no

@@ -8,6 +8,9 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Breaking changes
 
+- A `SolverConfig`'s own `parameters` no longer follow `set_field`: they stay
+  as they were read. Read the analysis again with `get_solver_config`, or its
+  fields with `get_field`.
 These affect plugins; projects open as before.
 
 - The formula widgets take and give formulas with formula symbols, as the
@@ -312,6 +315,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- `get_field`, `set_field` and `field_formula` read and change what the project
+  keeps for an analysis, also after an undo; a `SolverConfig` held from before
+  no longer gives old values.
 - A formula's value goes in as a typed value does, through its field's check
   and `apply`, when it is set and each time it is evaluated again: a wing
   section formula keeps the section's other drivers, a print3d spar sweep

@@ -139,7 +139,9 @@ one another component has (`NameTakenError`), is refused. Likewise
 names the project's first component of that type. An analysis's parameters
 are fields too: `analysis_fields(config)` lists its solver's, and
 `get_field`, `set_field` and `field_formula` take the `SolverConfig` as they
-take a component. `rename_analysis(config_id, name)` and
+take a component. A `SolverConfig` names its analysis by `config_id`: these
+read and change what the project keeps for it, also after an undo, while its
+own `parameters` stay as they were read (`get_solver_config` reads them again). `rename_analysis(config_id, name)` and
 `set_analysis_inputs(config_id, inputs)` set the rest; a name another
 analysis has raises `NameTakenError`, a `ValueError`.
 A result's plots are edited with `add_plot`, `set_plot` (title, x column),
