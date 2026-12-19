@@ -69,7 +69,7 @@ def _parse_arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "project",
         nargs="?",
-        help="project folder, project.json, or .suav file to open",
+        help=".suav project to open",
     )
     parser.add_argument(
         "--verbose",

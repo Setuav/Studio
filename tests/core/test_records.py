@@ -59,7 +59,7 @@ def _studio() -> tuple[StudioAPI, PluginManager]:
         {"id": "tail", "name": "Tail", "type": "org.test:wing"},
         {"id": "body", "name": "Body", "type": "org.test:body"},
     ]
-    api._host.set_project(ProjectDocument(Path("r.json"), "json", {"components": components}))
+    api._host.set_project(ProjectDocument(Path("r.suav"), {"components": components}))
     manager = PluginManager(api)
     manager.activate(_Tools())
     return api, manager
@@ -203,8 +203,7 @@ def test_record_id_avoids_scope_collisions_and_invalid_identifiers() -> None:
     api.register_component_type(ComponentTypeContribution("org.test:wing", "Wing"))
     api._host.set_project(
         ProjectDocument(
-            Path("scope.json"),
-            "json",
+            Path("scope.suav"),
             {
                 "components": [
                     {

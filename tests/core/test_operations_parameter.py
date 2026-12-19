@@ -16,8 +16,7 @@ def _session() -> Session:
     api = StudioAPI()
     api._host.set_project(
         ProjectDocument(
-            Path("plane.json"),
-            "json",
+            Path("plane.suav"),
             {
                 "parameters": {"span": {"value": 1200.0, "quantity": "length"}},
                 "components": [

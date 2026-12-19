@@ -173,7 +173,7 @@ def test_solver_runner_registry() -> None:
 
 def test_solver_runner_executes_and_adds_result_to_project() -> None:
     studio_api = StudioAPI()
-    project = ProjectDocument(path=Path("runner.json"), kind="json", data={"components": []})
+    project = ProjectDocument(path=Path("runner.suav"), data={"components": []})
     studio_api._host.set_project(project)
 
     runner = SolverRunner(studio_api)
@@ -209,7 +209,7 @@ def test_solver_runner_executes_and_adds_result_to_project() -> None:
 
 def test_solver_runner_reports_failure_through_on_error() -> None:
     studio_api = StudioAPI()
-    project = ProjectDocument(path=Path("runner.json"), kind="json", data={"components": []})
+    project = ProjectDocument(path=Path("runner.suav"), data={"components": []})
     studio_api._host.set_project(project)
 
     runner = SolverRunner(studio_api)
@@ -230,8 +230,7 @@ def test_solver_runner_reports_failure_through_on_error() -> None:
 def test_solver_runner_isolates_project_and_config_snapshots() -> None:
     studio_api = StudioAPI()
     project = ProjectDocument(
-        path=Path("snapshot.json"),
-        kind="json",
+        path=Path("snapshot.suav"),
         data={
             "components": [{"id": "wing-1", "name": "Original Wing", "parameters": {"span": 1000}}]
         },
@@ -288,8 +287,8 @@ def test_solver_runner_isolates_project_and_config_snapshots() -> None:
 
 def test_solver_runner_cancels_and_discards_result_when_project_switches() -> None:
     studio_api = StudioAPI()
-    project_a = ProjectDocument(path=Path("a.json"), kind="json", data={"components": []})
-    project_b = ProjectDocument(path=Path("b.json"), kind="json", data={"components": []})
+    project_a = ProjectDocument(path=Path("a.suav"), data={"components": []})
+    project_b = ProjectDocument(path=Path("b.suav"), data={"components": []})
     studio_api._host.set_project(project_a)
 
     started = threading.Event()
@@ -336,7 +335,7 @@ def test_solver_runner_cancels_and_discards_result_when_project_switches() -> No
 
 def test_solver_runner_cancels_active_solvers_on_project_closed() -> None:
     studio_api = StudioAPI()
-    project = ProjectDocument(path=Path("close.json"), kind="json", data={"components": []})
+    project = ProjectDocument(path=Path("close.suav"), data={"components": []})
     studio_api._host.set_project(project)
 
     started = threading.Event()

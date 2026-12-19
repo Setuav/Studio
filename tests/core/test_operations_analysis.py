@@ -66,7 +66,7 @@ def session() -> Session:
     api.register_solver("test.build", _Build)
     api.register_solver("test.split", _Split)
     data = {"components": [], "parameters": {"span": 1200.0}}
-    api._host.set_project(ProjectDocument(Path("plane.json"), "json", data))
+    api._host.set_project(ProjectDocument(Path("plane.suav"), data))
     return Session(api)
 
 

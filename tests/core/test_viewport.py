@@ -1222,7 +1222,7 @@ class TestStudioViewport(unittest.TestCase):
         self.assertEqual(api._project_content_listeners, [])
 
         # Setting a new project after viewport destruction must not invoke deleted listeners.
-        api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
+        api._host.set_project(ProjectDocument(Path("p.suav"), {"components": []}))
 
     def test_component_cg_marker_lies_in_the_mirror_plane(self) -> None:
         from setuav_studio.scene.cg_marker import build_component_cg_primitives

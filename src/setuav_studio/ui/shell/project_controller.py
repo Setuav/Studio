@@ -52,7 +52,7 @@ class ProjectController:
             self._window,
             "New Setuav Project",
             "Untitled.suav",
-            "Setuav Archive (*.suav)",
+            "Setuav Project (*.suav)",
         )
         if not path or not self.confirm_project_close():
             return False
@@ -68,23 +68,12 @@ class ProjectController:
         return self.activate_project(doc, confirm_close=False)
 
     def open_project_dialog(self) -> None:
-        file_filter = (
-            "Setuav Projects (*.suav project.json);;"
-            "Setuav Archive (*.suav);;"
-            "Project JSON (project.json);;"
-            "All Files (*)"
-        )
         path, _ = QFileDialog.getOpenFileName(
             self._window,
             "Open Setuav Project",
             "",
-            file_filter,
+            "Setuav Project (*.suav);;All Files (*)",
         )
-        if path:
-            self.open_project(path)
-
-    def open_project_folder(self) -> None:
-        path = QFileDialog.getExistingDirectory(self._window, "Open Setuav Project Folder")
         if path:
             self.open_project(path)
 
@@ -135,7 +124,7 @@ class ProjectController:
         project.plugin_issues = self._host.check_project_requirements(project.data)
         self._host.set_project(project)
         if not project.untitled:
-            self.add_recent_project(project.location)
+            self.add_recent_project(project.path)
         self.update_window_title()
         self._window.action_manager.update_actions()
 
@@ -205,7 +194,7 @@ class ProjectController:
             MessageDialog.critical(self._window, "Cannot Save Project", str(exc))
             return False
         self._host.mark_project_saved()
-        self.add_recent_project(self.project.location)
+        self.add_recent_project(self.project.path)
         self.update_window_title()
         self._api.show_status("Project saved", "success", 3000)
         return True
@@ -213,12 +202,12 @@ class ProjectController:
     def save_project_as(self) -> bool:
         if self.project is None:
             return False
-        initial_path = str(self.project.location)
+        initial_path = str(self.project.path)
         path, _ = QFileDialog.getSaveFileName(
             self._window,
             "Save Setuav Project As",
             initial_path,
-            "Setuav Archive (*.suav);;Project JSON (project.json)",
+            "Setuav Project (*.suav)",
         )
         if not path:
             return False
@@ -231,7 +220,7 @@ class ProjectController:
             return False
         self.project.untitled = False
         self._host.mark_project_saved()
-        self.add_recent_project(self.project.location)
+        self.add_recent_project(self.project.path)
         self.update_window_title()
         return True
 
@@ -241,9 +230,9 @@ class ProjectController:
 
         changes: list[str] = []
         disk_data: dict[str, Any] = {}
-        if not self.project.untitled and self.project.location.exists():
+        if not self.project.untitled and self.project.path.exists():
             try:
-                disk_data = open_project(self.project.location, recompute=False).data
+                disk_data = open_project(self.project.path, recompute=False).data
             except ProjectOpenError as exc:
                 logger.warning("Saved project could not be read for comparison: %s", exc)
                 return changes

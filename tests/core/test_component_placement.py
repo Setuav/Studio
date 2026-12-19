@@ -44,8 +44,7 @@ def _api() -> tuple[StudioAPI, ProjectDocument]:
     )
     api.changed = changed  # type: ignore[attr-defined]
     project = ProjectDocument(
-        Path("plane.json"),
-        "json",
+        Path("plane.suav"),
         {
             "components": [
                 {"id": "body", "name": "Body", "type": "org.test:body"},

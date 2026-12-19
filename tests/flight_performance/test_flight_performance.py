@@ -355,7 +355,7 @@ class FlightPerformancePluginTests(unittest.TestCase):
         (button,) = buttons
         assert button.enabled_when is not None
 
-        api._host.set_project(ProjectDocument(Path("empty.json"), "json", {"components": []}))
+        api._host.set_project(ProjectDocument(Path("empty.suav"), {"components": []}))
         self.assertFalse(button.enabled_when())
         self.assertEqual(
             FlightPerformanceSolver.unmet_requirement(api.project),  # type: ignore[arg-type]

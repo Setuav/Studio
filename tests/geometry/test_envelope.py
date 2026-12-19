@@ -456,7 +456,7 @@ class GeometryEnvelopeTests(unittest.TestCase):
         api = StudioAPI()
         wing = _sample_wing()
         cs = _sample_control_surface()
-        api._host.set_project(ProjectDocument(Path("t.json"), "json", {"components": [wing, cs]}))
+        api._host.set_project(ProjectDocument(Path("t.suav"), {"components": [wing, cs]}))
         plugin = AirframeDesignPlugin()
         plugin.activate(api)
         self.addCleanup(plugin.deactivate, api)
@@ -573,7 +573,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         api = StudioAPI()
         fuse = _sample_fuselage()
         sync_component_envelope(fuse)
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [fuse]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [fuse]})
         api._host.set_project(doc)
 
         editor = EnvelopeEditor(api, fuse)
@@ -600,7 +600,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
                 "offset_mm": {"x": 70.0, "y": 0.0, "z": 0.0},
             },
         }
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [battery]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [battery]})
         api._host.set_project(doc)
 
         editor = EnvelopeEditor(api, battery)
@@ -634,7 +634,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
                 "offset_mm": {"x": 70.0, "y": 0.0, "z": 0.0},
             },
         }
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [battery]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [battery]})
         api._host.set_project(doc)
         editor = EnvelopeEditor(api, battery)
         self.addCleanup(editor.deleteLater)
@@ -668,7 +668,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
                 "offset_mm": {"x": 0.0, "y": 0.0, "z": 0.0},
             },
         }
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [battery]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [battery]})
         api._host.set_project(doc)
 
         editor = EnvelopeEditor(api, battery)
@@ -707,7 +707,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         api = StudioAPI()
         fuse = _sample_fuselage()
         sync_component_envelope(fuse)
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [fuse]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [fuse]})
         api._host.set_project(doc)
 
         editor = EnvelopeEditor(api, fuse)
@@ -758,7 +758,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
             }
 
         pod = box_at("pod-1", "test:pod", 1000.0)
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [fuse, pod]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [fuse, pod]})
         api._host.set_project(doc)
 
         editor = EnvelopeEditor(api, fuse)
@@ -788,7 +788,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
                     "offset_mm": {"x": 0.0, "y": 0.0, "z": 0.0},
                 },
             }
-            doc = ProjectDocument(Path("test.json"), "json", {"components": [battery]})
+            doc = ProjectDocument(Path("test.suav"), {"components": [battery]})
             api._host.set_project(doc)
 
             editor = EnvelopeEditor(api, battery)
@@ -808,7 +808,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
 
             fuse = _sample_fuselage()
             sync_component_envelope(fuse)
-            doc_fuse = ProjectDocument(Path("fuse.json"), "json", {"components": [fuse]})
+            doc_fuse = ProjectDocument(Path("fuse.suav"), {"components": [fuse]})
             api._host.set_project(doc_fuse)
             fuse_editor = EnvelopeEditor(api, fuse)
             self.addCleanup(fuse_editor.deleteLater)
@@ -829,7 +829,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         sync_component_envelope(fuse)
         sync_component_envelope(wing)
 
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [fuse, wing]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [fuse, wing]})
         providers = {
             "org.setuav.core:fuselage": build_fuselage_geometry,
             "org.setuav.core:lifting-surface": build_lifting_surface_geometry,
@@ -906,7 +906,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         api = studio_api_with_ui()
         fuse = _sample_fuselage()
         sync_component_envelope(fuse)
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [fuse]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [fuse]})
         api._host.set_project(doc)
 
         viewport = StudioViewport(api=api)
@@ -986,9 +986,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         )
         fuse = _sample_fuselage()
         pod = {"id": "pod-1", "type": "test:pod", "attach_to": fuse["id"]}
-        api._host.set_project(
-            ProjectDocument(Path("test.json"), "json", {"components": [fuse, pod]})
-        )
+        api._host.set_project(ProjectDocument(Path("test.suav"), {"components": [fuse, pod]}))
         viewport = StudioViewport(api=api)
         self.addCleanup(viewport.deleteLater)
         renderer = viewport.viewer
@@ -1083,7 +1081,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         self.assertGreater(full_env["size_mm"]["z"], bare_env["size_mm"]["z"])
 
         wing["envelope"] = full_env
-        doc = ProjectDocument(Path("mock.json"), "json", {"components": [wing, winglet, fairing]})
+        doc = ProjectDocument(Path("mock.suav"), {"components": [wing, winglet, fairing]})
         scene = build_project_geometry(
             doc, {"org.setuav.core:lifting-surface": build_lifting_surface_geometry}
         )

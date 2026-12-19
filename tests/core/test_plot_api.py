@@ -19,7 +19,7 @@ from setuav_studio.solver.results import (
 
 def _studio() -> tuple[StudioAPI, str]:
     api = StudioAPI()
-    project = ProjectDocument(Path("plot.json"), "json", {"components": []})
+    project = ProjectDocument(Path("plot.suav"), {"components": []})
     api._host.set_project(project)
     table = TableDefinition(
         id="sweep",

@@ -53,7 +53,7 @@ def _open_editor(
     manager = activate(plugin, api)
     case.addCleanup(manager.deactivate, plugin.id)
     if doc is None:
-        doc = ProjectDocument(Path("fuselage.json"), "json", {"components": [comp]})
+        doc = ProjectDocument(Path("fuselage.suav"), {"components": [comp]})
     else:
         doc.data["components"].append(comp)
     api._host.set_project(doc)
@@ -659,7 +659,7 @@ class FuselageGeometryTests(unittest.TestCase):
         from plugins.geometry.creators import new_fuselage
         from plugins.geometry.engine.fuselage_geometry import scale_fuselage_geometry
 
-        component = new_fuselage(ProjectDocument(Path("f.json"), "json", {}), None)
+        component = new_fuselage(ProjectDocument(Path("f.suav"), {}), None)
         sections = component["parameters"]["geometry"]["segments"][-1]["sections"]
         sections[-1]["fillet_radius"] = 5.0
 

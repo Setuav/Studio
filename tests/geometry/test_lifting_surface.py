@@ -100,8 +100,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_bilateral_mirror_reflects_wing_geometry(self) -> None:
         project = ProjectDocument(
-            Path("project.json"),
-            "json",
+            Path("project.suav"),
             {
                 "components": [
                     {
@@ -663,7 +662,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         }
 
         scene_geom = build_project_geometry(
-            ProjectDocument(Path("mock.json"), "json", mock_project), providers
+            ProjectDocument(Path("mock.suav"), mock_project), providers
         )
         wing_lofts = [loft for loft in scene_geom.lofts if loft.component_id == "wing"]
         self.assertEqual(len(wing_lofts), 1)
@@ -794,7 +793,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # Without a Root Fairing child node, zero heuristic stubs are attached to the fuselage.
         bare = build_project_geometry(
-            ProjectDocument(Path("mock.json"), "json", {"components": [fuselage, wing]}), providers
+            ProjectDocument(Path("mock.suav"), {"components": [fuselage, wing]}), providers
         )
         self.assertEqual(
             [loft for loft in bare.lofts if loft.owner_id == "fuse" and not loft.closed_ends],
@@ -813,7 +812,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             },
         }
         with_ct = build_project_geometry(
-            ProjectDocument(Path("mock.json"), "json", {"components": [fuselage, wing, fairing]}),
+            ProjectDocument(Path("mock.suav"), {"components": [fuselage, wing, fairing]}),
             providers,
         )
         rf_lofts = [loft for loft in with_ct.lofts if loft.component_id.endswith(":wing-rf")]
@@ -960,13 +959,11 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         }
         providers = {"org.setuav.core:lifting-surface": build_lifting_surface_geometry}
         bare_scene = build_project_geometry(
-            ProjectDocument(Path("m.json"), "json", {"components": [fuselage, wing, flap]}),
+            ProjectDocument(Path("m.suav"), {"components": [fuselage, wing, flap]}),
             providers,
         )
         blended_scene = build_project_geometry(
-            ProjectDocument(
-                Path("m.json"), "json", {"components": [fuselage, wing, flap, fairing]}
-            ),
+            ProjectDocument(Path("m.suav"), {"components": [fuselage, wing, flap, fairing]}),
             providers,
         )
 
@@ -1026,9 +1023,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             },
         }
         v_scene = build_project_geometry(
-            ProjectDocument(
-                Path("v.json"), "json", {"components": [fuselage, vtail, vtail_straight]}
-            ),
+            ProjectDocument(Path("v.suav"), {"components": [fuselage, vtail, vtail_straight]}),
             providers,
         )
         v_rf_stbd = next(
@@ -1049,7 +1044,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "parameters": {"geometry": new_root_fairing_geometry("continue_wing")},
         }
         vc_scene = build_project_geometry(
-            ProjectDocument(Path("vc.json"), "json", {"components": [fuselage, vtail, vtail_cont]}),
+            ProjectDocument(Path("vc.suav"), {"components": [fuselage, vtail, vtail_cont]}),
             providers,
         )
         vc_rf = next(
@@ -1119,7 +1114,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         providers = {"org.setuav.core:lifting-surface": build_lifting_surface_geometry}
 
         bare_scene = build_project_geometry(
-            ProjectDocument(Path("bare.json"), "json", {"components": [wing, flap]}), providers
+            ProjectDocument(Path("bare.suav"), {"components": [wing, flap]}), providers
         )
         bare_flap = next(
             loft
@@ -1147,7 +1142,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             },
         }
         faired_scene = build_project_geometry(
-            ProjectDocument(Path("short.json"), "json", {"components": [wing, flap, fairing]}),
+            ProjectDocument(Path("short.suav"), {"components": [wing, flap, fairing]}),
             providers,
         )
         rf_loft = next(
@@ -1208,7 +1203,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         }
         tapered_scene = build_project_geometry(
             ProjectDocument(
-                Path("tapered.json"), "json", {"components": [tapered_fuse, tapered_wing, fairing]}
+                Path("tapered.suav"), {"components": [tapered_fuse, tapered_wing, fairing]}
             ),
             providers,
         )
@@ -1468,9 +1463,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                 self.assertLess(float(stations[0]["position"]["y"]), -17.0)
 
                 scene = build_project_geometry(
-                    ProjectDocument(
-                        Path("fin.json"), "json", {"components": [fuselage, fin, fairing]}
-                    ),
+                    ProjectDocument(Path("fin.suav"), {"components": [fuselage, fin, fairing]}),
                     providers,
                 )
                 (extension,) = [loft for loft in scene.lofts if loft.component_id == "fin:fin-root"]
@@ -1751,7 +1744,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         manager = activate(plugin, api)
         self.addCleanup(manager.deactivate, plugin.id)
         api._host.set_project(
-            ProjectDocument(Path("/tmp/test_tip_caps.json"), "json", {"components": components})
+            ProjectDocument(Path("/tmp/test_tip_caps.suav"), {"components": components})
         )
         editor = TipCapEditor(api, cap)
         self.addCleanup(shiboken6.delete, editor)
@@ -2033,7 +2026,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         wing_comp = self._winglet_wing()
         api = studio_api_with_ui()
         doc = ProjectDocument(
-            Path("/tmp/test_subparts.json"), "json", {"components": [fuselage, wing_comp]}
+            Path("/tmp/test_subparts.suav"), {"components": [fuselage, wing_comp]}
         )
         api._host.set_project(doc)
         plugin = AirframeDesignPlugin()
@@ -2448,7 +2441,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         #    the trimmed inboard wing loft AND fuselage gets a zero-crack trimmed SurfaceMeshGeometry.
         bare_wing = make_wing(upper_r=6.0, lower_r=14.0)
         bare_scene = build_project_geometry(
-            ProjectDocument(Path("bare.json"), "json", {"components": [fuselage, bare_wing]}),
+            ProjectDocument(Path("bare.suav"), {"components": [fuselage, bare_wing]}),
             providers,
             include_root_fillets=True,
         )
@@ -2522,9 +2515,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             },
         }
         blend_scene = build_project_geometry(
-            ProjectDocument(
-                Path("blend.json"), "json", {"components": [fuselage, offset_wing, fairing]}
-            ),
+            ProjectDocument(Path("blend.suav"), {"components": [fuselage, offset_wing, fairing]}),
             providers,
             include_root_fillets=True,
         )
@@ -2541,7 +2532,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # 3. One-sided fillet (upper=0, lower=12): upper mid-chord stays collapsed on intersection
         lower_only_wing = make_wing(upper_r=0.0, lower_r=12.0)
         lo_scene = build_project_geometry(
-            ProjectDocument(Path("lo.json"), "json", {"components": [fuselage, lower_only_wing]}),
+            ProjectDocument(Path("lo.suav"), {"components": [fuselage, lower_only_wing]}),
             providers,
             include_root_fillets=True,
         )
@@ -2562,7 +2553,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # 4. V-tail (45° dihedral) intersecting fuselage produces bilateral stitched fillets
         vtail = make_wing(z=5.0, roll=45.0, upper_r=6.0, lower_r=6.0)
         vt_scene = build_project_geometry(
-            ProjectDocument(Path("vt.json"), "json", {"components": [fuselage, vtail]}),
+            ProjectDocument(Path("vt.suav"), {"components": [fuselage, vtail]}),
             providers,
             include_root_fillets=True,
         )
@@ -2573,7 +2564,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # 5. Detached parasol wing above fuselage produces no fillets and keeps fuselage uncut
         parasol = make_wing(z=200.0, upper_r=8.0, lower_r=8.0)
         par_scene = build_project_geometry(
-            ProjectDocument(Path("par.json"), "json", {"components": [fuselage, parasol]}),
+            ProjectDocument(Path("par.suav"), {"components": [fuselage, parasol]}),
             providers,
             include_root_fillets=True,
         )
@@ -2585,7 +2576,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # 6. Live viewport default (include_root_fillets=False) skips fillet & trim.
         default_scene = build_project_geometry(
-            ProjectDocument(Path("default.json"), "json", {"components": [fuselage, bare_wing]}),
+            ProjectDocument(Path("default.suav"), {"components": [fuselage, bare_wing]}),
             providers,
         )
         self.assertEqual(default_scene.meshes, ())
@@ -2613,7 +2604,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "mirror": "XZ",
             "parameters": {"geometry": wing_geometry(500.0, 200.0, 120.0, "2412")},
         }
-        doc = ProjectDocument(Path("cs-ids.json"), "json", {"components": [wing]})
+        doc = ProjectDocument(Path("cs-ids.suav"), {"components": [wing]})
         api._host.set_project(doc)
         ctrl = AirframeCreationController(api)
 

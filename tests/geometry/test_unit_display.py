@@ -86,9 +86,7 @@ class UnitDisplayTests(unittest.TestCase):
         manager = activate(plugin, api)
         self.addCleanup(manager.deactivate, plugin.id)
         fuselage = _fuselage()
-        api._host.set_project(
-            ProjectDocument(Path("test.json"), "json", {"components": [fuselage]})
-        )
+        api._host.set_project(ProjectDocument(Path("test.suav"), {"components": [fuselage]}))
 
         editor = FuselageEditor(api, fuselage)
         self.addCleanup(shiboken6.delete, editor)
@@ -116,9 +114,7 @@ class UnitDisplayTests(unittest.TestCase):
                 ],
             },
         }
-        api._host.set_project(
-            ProjectDocument(Path("test.json"), "json", {"components": [component]})
-        )
+        api._host.set_project(ProjectDocument(Path("test.suav"), {"components": [component]}))
         editor = EnvelopeEditor(api, component)
         self.addCleanup(editor.deleteLater)
         item = editor.sections_table.item(0, 0)
@@ -189,7 +185,7 @@ class UnitDisplayTests(unittest.TestCase):
         manager = activate(plugin, api)
         self.addCleanup(manager.deactivate, plugin.id)
         api._host.set_project(
-            ProjectDocument(Path("test.json"), "json", {"components": [fuselage, wing, cs, rf, wl]})
+            ProjectDocument(Path("test.suav"), {"components": [fuselage, wing, cs, rf, wl]})
         )
 
         before = len(api._event_subscribers.get(StudioEvents.UNITS_CHANGED, []))

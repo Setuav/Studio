@@ -46,7 +46,7 @@ def _studio(table: TableParameterField = _STATIONS) -> tuple[StudioAPI, dict[str
     api.register_component_type(
         ComponentTypeContribution("org.test:body", "Body", fields=lambda _c: (table,))
     )
-    api._host.set_project(ProjectDocument(Path("rows.json"), "json", {"components": [body]}))
+    api._host.set_project(ProjectDocument(Path("rows.suav"), {"components": [body]}))
     return api, body
 
 

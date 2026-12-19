@@ -88,7 +88,7 @@ def _session(tmp_path: Any) -> Any:
     api = StudioAPI()
     session = Session(api)
     api._host.set_project(
-        ProjectDocument(tmp_path / "p.json", "json", {"components": [], "parameters": {}})
+        ProjectDocument(tmp_path / "p.json", {"components": [], "parameters": {}})
     )
     return session
 

@@ -35,7 +35,7 @@ def _api() -> StudioAPI:
     api = StudioAPI()
     api.register_solver("org.test.sweep", _Sweep)
     api.register_solver("org.test.range", _Range)
-    api._host.set_project(ProjectDocument(Path("plane.json"), "json", {"components": []}))
+    api._host.set_project(ProjectDocument(Path("plane.suav"), {"components": []}))
     return api
 
 

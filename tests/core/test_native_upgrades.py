@@ -2,24 +2,24 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
 from setuav_studio.api import NameTakenError, StudioAPI
 from setuav_studio.project import create_project, open_project, save_project
+from tests._common import read_archive, write_archive
 
 
 def test_opening_a_project_drops_unused_parameter_relations_and_driver_groups(
     tmp_path: Path,
 ) -> None:
-    path = tmp_path / "project.json"
+    path = tmp_path / "plane.suav"
     save_project(create_project(path))
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = read_archive(path)
     data["parameter_relations"] = [{"id": "wing-sizing"}]
     data["driver_groups"] = [{"id": "wing-drivers"}]
-    path.write_text(json.dumps(data), encoding="utf-8")
+    write_archive(path, data)
 
     api = StudioAPI()
     api._host.set_project(open_project(path))
@@ -32,9 +32,9 @@ def test_opening_a_project_drops_unused_parameter_relations_and_driver_groups(
 
 
 def test_opening_a_project_makes_its_constraints_records(tmp_path: Path) -> None:
-    path = tmp_path / "project.json"
+    path = tmp_path / "plane.suav"
     save_project(create_project(path))
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = read_archive(path)
     data["components"] = [{"id": "c_1", "name": "Wing"}]
     data["constraints"] = [
         {
@@ -46,7 +46,7 @@ def test_opening_a_project_makes_its_constraints_records(tmp_path: Path) -> None
             "description": "",
         }
     ]
-    path.write_text(json.dumps(data), encoding="utf-8")
+    write_archive(path, data)
 
     api = StudioAPI()
     api._host.set_project(open_project(path))
@@ -78,7 +78,7 @@ def test_opening_a_project_makes_its_constraints_records(tmp_path: Path) -> None
 
 def test_a_project_has_any_number_of_constraints(tmp_path: Path) -> None:
     api = StudioAPI()
-    api._host.set_project(create_project(tmp_path / "project.json"))
+    api._host.set_project(create_project(tmp_path / "plane.suav"))
 
     first = api.add_record("org.setuav.core:constraint", name="A")
     second = api.add_record("org.setuav.core:constraint", name="B")

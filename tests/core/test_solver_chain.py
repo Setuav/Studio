@@ -54,7 +54,7 @@ def _studio() -> tuple[StudioAPI, SolverConfig, SolverConfig]:
     api.register_solver("test.build", _Build)
     api.register_solver("test.split", _Split)
     data = {"components": [], "parameters": {"span": 1200.0}}
-    api._host.set_project(ProjectDocument(Path("chain.json"), "json", data))
+    api._host.set_project(ProjectDocument(Path("chain.suav"), data))
     build = SolverConfig(solver_id="test.build", name="Build")
     split = SolverConfig(solver_id="test.split", name="Split", inputs={"parts": build.config_id})
     api.add_solver_config(build)
@@ -266,7 +266,7 @@ def test_three_step_chain_uses_fresh_middle_result_without_checking_its_inputs()
     api.register_solver("test.a", _A)
     api.register_solver("test.b", _B)
     api.register_solver("test.c", _C)
-    api._host.set_project(ProjectDocument(Path("three.json"), "json", {"components": []}))
+    api._host.set_project(ProjectDocument(Path("three.suav"), {"components": []}))
     a = SolverConfig(solver_id="test.a", name="A")
     b = SolverConfig(solver_id="test.b", name="B", inputs={"a": a.config_id})
     c = SolverConfig(solver_id="test.c", name="C", inputs={"b": b.config_id})
@@ -373,7 +373,7 @@ def test_chain_fingerprint_avoids_pipe_delimiter_collisions() -> None:
             raise AssertionError("not run")
 
     api.register_solver("test.da", _DelimA)
-    api._host.set_project(ProjectDocument(Path("p.json"), "json", data={"a": "x|y"}))
+    api._host.set_project(ProjectDocument(Path("p.suav"), data={"a": "x|y"}))
     cfg = SolverConfig(solver_id="test.da", name="A")
     api.add_solver_config(cfg)
     a_id = cfg.config_id

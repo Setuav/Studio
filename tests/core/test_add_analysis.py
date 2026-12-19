@@ -32,7 +32,7 @@ class _Deflect(AbstractSolver):
 def _api(components: list[dict[str, Any]]) -> StudioAPI:
     api = StudioAPI()
     api.register_solver("org.test.deflect", _Deflect)
-    api._host.set_project(ProjectDocument(Path("plane.json"), "json", {"components": components}))
+    api._host.set_project(ProjectDocument(Path("plane.suav"), {"components": components}))
     return api
 
 

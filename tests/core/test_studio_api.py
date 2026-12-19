@@ -291,8 +291,7 @@ def test_selection_changed_dispatch() -> None:
 def test_studio_api_project_edits_undo_redo() -> None:
     studio_api = StudioAPI()
     project = ProjectDocument(
-        Path("test.json"),
-        "json",
+        Path("test.suav"),
         {
             "components": [
                 {
@@ -349,8 +348,7 @@ def test_studio_api_project_edits_undo_redo() -> None:
 def test_component_edit_undo_redo_survives_project_list_replacement() -> None:
     studio_api = StudioAPI()
     project = ProjectDocument(
-        Path("test.json"),
-        "json",
+        Path("test.suav"),
         {
             "components": [
                 {"id": "c1", "name": "Wing", "type": "x", "mass": 100.0},
@@ -381,7 +379,7 @@ def test_component_edit_undo_redo_survives_project_list_replacement() -> None:
 def test_an_undone_edit_keeps_the_components_that_hold_their_place() -> None:
     studio_api = StudioAPI()
     components = [{"id": "a", "type": "x", "mass": 1.0}, {"id": "b", "type": "x", "mass": 2.0}]
-    project = ProjectDocument(Path("test.json"), "json", {"components": components})
+    project = ProjectDocument(Path("test.suav"), {"components": components})
     studio_api._host.set_project(project)
     a, b = components
 
@@ -402,8 +400,7 @@ def test_an_undone_edit_keeps_the_components_that_hold_their_place() -> None:
 def test_studio_api_extension_edits_undo_redo() -> None:
     studio_api = StudioAPI()
     project = ProjectDocument(
-        Path("test.json"),
-        "json",
+        Path("test.suav"),
         {
             "components": [{"id": "c1", "name": "Part", "extensions": {}}],
             "extensions": {},
@@ -444,8 +441,7 @@ def test_studio_api_extension_edits_undo_redo() -> None:
 def test_studio_api_attach_component_undo_redo() -> None:
     studio_api = StudioAPI()
     project = ProjectDocument(
-        Path("test.json"),
-        "json",
+        Path("test.suav"),
         {
             "components": [
                 {
@@ -480,8 +476,7 @@ def _deletion_project(studio_api: StudioAPI) -> ProjectDocument:
         ComponentTypeContribution(id="org.test:flap", name="Flap", subpart=True)
     )
     project = ProjectDocument(
-        Path("test.json"),
-        "json",
+        Path("test.suav"),
         {
             "components": [
                 {"id": "wing", "transform": {"position": {"x": 500.0, "y": 0.0, "z": 50.0}}},
@@ -666,7 +661,7 @@ def test_project_property_is_canonical_and_readonly() -> None:
     studio_api = StudioAPI()
     assert studio_api.project is None
 
-    project = ProjectDocument(Path("test.json"), "json", {"components": []})
+    project = ProjectDocument(Path("test.suav"), {"components": []})
     studio_api._host.set_project(project)
     assert studio_api.project is project
     with pytest.raises(AttributeError):
@@ -680,7 +675,7 @@ def test_components_derive_after_the_component_they_attach_to() -> None:
         {"id": "wing", "type": "test:part", "attach_to": "body"},
         {"id": "body", "type": "test:part"},
     ]
-    studio._host.set_project(ProjectDocument(Path("test.json"), "json", {"components": components}))
+    studio._host.set_project(ProjectDocument(Path("test.suav"), {"components": components}))
     derived: list[str] = []
     studio.register_component_type(
         ComponentTypeContribution(
@@ -699,7 +694,7 @@ def test_a_component_that_cannot_be_derived_is_reported_and_the_rest_still_deriv
         {"id": "a", "name": "Wing", "type": "test:part"},
         {"id": "b", "type": "test:part"},
     ]
-    studio._host.set_project(ProjectDocument(Path("test.json"), "json", {"components": components}))
+    studio._host.set_project(ProjectDocument(Path("test.suav"), {"components": components}))
     messages: list[tuple[str, str]] = []
     studio._host.bind_status_handler(
         lambda message, level, _timeout: messages.append((message, level))
@@ -722,7 +717,7 @@ def test_new_analyses_with_a_taken_name_are_numbered() -> None:
     from setuav_studio.solver import SolverConfig
 
     studio_api = StudioAPI()
-    project = ProjectDocument(Path("analyses.json"), "json", {"components": []})
+    project = ProjectDocument(Path("analyses.suav"), {"components": []})
     studio_api._host.set_project(project)
 
     for _ in range(3):
@@ -770,9 +765,7 @@ def test_modified_state_stays_dirty_across_undo_when_solver_results_change() -> 
     from setuav_studio.solver import SolverConfig, SolverResult, SolverStatus
 
     studio_api = StudioAPI()
-    project = ProjectDocument(
-        Path("mod.json"), "json", {"parameters": {"k": 1.0}, "components": []}
-    )
+    project = ProjectDocument(Path("mod.suav"), {"parameters": {"k": 1.0}, "components": []})
     studio_api._host.set_project(project)
 
     events: list[bool] = []
@@ -810,8 +803,7 @@ def test_undo_clears_deleted_selection_and_properties_panel_editor() -> None:
 
     studio_api = studio_api_with_ui()
     project = ProjectDocument(
-        Path("sel.json"),
-        "json",
+        Path("sel.suav"),
         {"parameters": {}, "records": [], "components": []},
     )
     studio_api._host.set_project(project)
@@ -870,7 +862,7 @@ def test_project_content_changed_event_and_destroyed_hook_cleanup() -> None:
 
     studio_api = StudioAPI()
     ui = StudioUI(studio_api)
-    project = ProjectDocument(Path("ev.json"), "json", {"parameters": {"k": 1.0}, "components": []})
+    project = ProjectDocument(Path("ev.suav"), {"parameters": {"k": 1.0}, "components": []})
     studio_api._host.set_project(project)
 
     receiver = _Receiver()
@@ -906,7 +898,7 @@ def test_project_content_changed_event_and_destroyed_hook_cleanup() -> None:
 def test_a_widget_going_away_stops_hearing_project_changes() -> None:
     get_qapp()
     studio_api = studio_api_with_ui()
-    studio_api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
+    studio_api._host.set_project(ProjectDocument(Path("p.suav"), {"components": []}))
     heard: list[str] = []
 
     class _Listener(QWidget):
@@ -990,7 +982,7 @@ def test_undo_stack_groups_macros_and_tracks_the_saved_state() -> None:
 
 
 def test_a_transaction_that_raises_undoes_what_it_did() -> None:
-    project = ProjectDocument(Path("t.json"), "json", {"parameters": {"k": 1.0}, "components": []})
+    project = ProjectDocument(Path("t.suav"), {"parameters": {"k": 1.0}, "components": []})
     studio_api = StudioAPI()
     studio_api._host.set_project(project)
     studio_api.edit_project("Before", lambda: project.data["parameters"].update(k=2.0))

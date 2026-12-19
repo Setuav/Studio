@@ -13,7 +13,7 @@ from setuav_studio.project import ProjectDocument
 def _api() -> StudioAPI:
     api = StudioAPI()
     components = [{"id": "wing", "name": "Wing"}, {"id": "tail", "name": "Tail"}]
-    api._host.set_project(ProjectDocument(Path("plane.json"), "json", {"components": components}))
+    api._host.set_project(ProjectDocument(Path("plane.suav"), {"components": components}))
     return api
 
 

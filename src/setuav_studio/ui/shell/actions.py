@@ -51,16 +51,6 @@ class ActionManager:
         self.open_action.setShortcut(QKeySequence.StandardKey.Open)
         self.open_action.triggered.connect(self._window.project_controller.open_project_dialog)
 
-        self.open_project_action = self.open_action
-        self.open_folder_action = self.open_action
-
-        self.open_directory_action = self.file_menu.addAction(
-            get_icon("project_folder"), "Open Project Folder…"
-        )
-        self.open_directory_action.triggered.connect(
-            self._window.project_controller.open_project_folder
-        )
-
         self.recent_menu = QMenu("Open Recent", self.file_menu)
         self.recent_menu.setIcon(get_icon("recently-viewed"))
         self.file_menu.addMenu(self.recent_menu)
@@ -101,7 +91,6 @@ class ActionManager:
             {
                 "core.project.new": self.new_project_action,
                 "core.project.open": self.open_action,
-                "core.project.open-folder": self.open_directory_action,
                 "core.project.save": self.save_action,
                 "core.project.save-as": self.save_as_action,
                 "core.edit.undo": self.undo_action,
@@ -163,7 +152,6 @@ class ActionManager:
     def update_all_icons(self) -> None:
         self.new_project_action.setIcon(get_icon("file_new"))
         self.open_action.setIcon(get_icon("document"))
-        self.open_directory_action.setIcon(get_icon("project_folder"))
         self.recent_menu.setIcon(get_icon("recently-viewed"))
         self.save_action.setIcon(get_icon("save"))
         self.save_as_action.setIcon(get_icon("save_as"))

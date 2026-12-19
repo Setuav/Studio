@@ -108,7 +108,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
                 },
             ]
         }
-        doc = ProjectDocument(Path("/tmp/test.json"), "json", proj_data)
+        doc = ProjectDocument(Path("/tmp/test.suav"), proj_data)
         providers: dict[str, GeometryProvider] = {
             "org.setuav.core:lifting-surface": build_lifting_surface_geometry
         }
@@ -358,8 +358,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.addCleanup(manager.deactivate, plugin.id)
         api._host.set_project(
             ProjectDocument(
-                Path("control.json"),
-                "json",
+                Path("control.suav"),
                 {"parameters": parameters or {}, "components": components},
             )
         )
@@ -625,7 +624,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
             },
         }
         doc = ProjectDocument(
-            Path("/tmp/test.json"), "json", {"components": [wing_comp, cs0_comp, cs1_comp]}
+            Path("/tmp/test.suav"), {"components": [wing_comp, cs0_comp, cs1_comp]}
         )
         api, _editor = self._open(doc.data["components"], cs0_comp)
 
@@ -708,8 +707,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
             },
         }
         doc = ProjectDocument(
-            Path("/tmp/test-err.json"),
-            "json",
+            Path("/tmp/test-err.suav"),
             {"parameters": {"ref_eta": 0.5}, "components": [wing_comp, cs_comp]},
         )
         statuses: list[tuple[str, str, int]] = []
@@ -812,7 +810,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
             ]
         }
 
-        doc = ProjectDocument(Path("/fake/path"), "json", doc_data)
+        doc = ProjectDocument(Path("/fake/path"), doc_data)
         api = StudioAPI()
         from plugins.geometry.plugin import AirframeDesignPlugin
 

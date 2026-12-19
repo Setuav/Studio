@@ -67,7 +67,7 @@ class MirrorFieldTests(unittest.TestCase):
             self.api.register_component_type(
                 ComponentTypeContribution(id=type_id, name=type_id, mirrors=mirrors)
             )
-        self.project = ProjectDocument(Path("mirror.json"), "json", {"components": _components()})
+        self.project = ProjectDocument(Path("mirror.suav"), {"components": _components()})
         self.api._host.set_project(self.project)
 
     def _get(self, component_id: str) -> dict[str, Any]:

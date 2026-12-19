@@ -45,9 +45,7 @@ def _studio(*components: dict[str, Any]) -> StudioAPI:
     api.register_component_type(
         ComponentTypeContribution("org.test:wing", "Wing", fields=_wing_fields)
     )
-    api._host.set_project(
-        ProjectDocument(Path("fields.json"), "json", {"components": list(components)})
-    )
+    api._host.set_project(ProjectDocument(Path("fields.suav"), {"components": list(components)}))
     return api
 
 

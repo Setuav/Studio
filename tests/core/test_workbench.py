@@ -51,7 +51,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
         api = StudioAPI()
         StudioUI(api)
         register_native_editors(api)
-        project = ProjectDocument(Path("point-mass.json"), "json", {"components": []})
+        project = ProjectDocument(Path("point-mass.suav"), {"components": []})
         api._host.set_project(project)
 
         _on_add_point_mass_triggered(api)
@@ -367,7 +367,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
 
                 # Create an unrelated saved file at the same path as the untitled placeholder name
                 unrelated = create_project(
-                    Path(win.project_controller.project.location),
+                    Path(win.project_controller.project.path),
                 )
                 unrelated.data["components"].append(
                     {"id": "disk-only", "name": "Disk Only", "type": "org.setuav.core:point-mass"}

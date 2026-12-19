@@ -8,9 +8,9 @@ import textwrap
 from pathlib import Path
 
 from setuav_studio.testing import check_imports_without_qt
+from tests._common import TEST_PROJECT_PATH
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
-_FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "fixed-wing"
 
 
 def _core_modules() -> list[str]:
@@ -98,4 +98,4 @@ def test_core_modules_import_without_qt() -> None:
 
 
 def test_built_in_plugins_run_an_analysis_without_qt() -> None:
-    _run(_RUN_WITHOUT_QT, str(_FIXTURE))
+    _run(_RUN_WITHOUT_QT, str(TEST_PROJECT_PATH))

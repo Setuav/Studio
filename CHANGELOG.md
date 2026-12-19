@@ -8,6 +8,11 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Breaking changes
 
+- A project is a `.suav` file only: Studio no longer opens or saves a project
+  folder or a bare `project.json`, and **Open Project Folder** is gone. Zip an
+  old project's `project.json` into a `.suav` file to open it.
+  `ProjectDocument` has no `kind` or `location`; its `path` is the `.suav`
+  file.
 - A component's mirroring is its `mirror` key, `"XZ"`, `"XY"` or `"YZ"`: a
   plane of the vehicle through its origin, read with `StudioAPI.mirror_plane`
   or `setuav_studio.model.mirror.mirror_plane`. The `mirror` and `symmetry`

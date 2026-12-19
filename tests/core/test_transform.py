@@ -193,7 +193,7 @@ def test_studio_api_attach_undo_redo() -> None:
     api = StudioAPI()
     box = _placed("box_1", 100.0, 30.0)
     cyl = _placed("cyl_1", 150.0, 35.0)
-    proj = ProjectDocument(Path("test.json"), "json", {"components": [box, cyl]})
+    proj = ProjectDocument(Path("test.suav"), {"components": [box, cyl]})
     api._host.set_project(proj)
     w_pos_before, _ = resolve_world_transform("cyl_1", components_by_id(proj))
 

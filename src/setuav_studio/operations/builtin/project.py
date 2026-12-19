@@ -136,7 +136,7 @@ OPERATIONS = (
     OperationContribution(
         "project.open",
         "Open Project",
-        "Open the project at `path` (a .suav file, a project.json or its folder), "
+        "Open the .suav project at `path`, "
         "upgraded and evaluated with the active plugins. Returns the project's info.",
         _open,
         inputs=(_PATH,),

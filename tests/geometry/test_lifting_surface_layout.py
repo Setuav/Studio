@@ -230,14 +230,13 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
             set_planform(geometry, {"span": 1400.0}, symmetric=False, y_offset=0.0)
 
     def test_a_saved_wing_keeps_its_fields_in_a_fixed_order(self) -> None:
-        import json
         import tempfile
         from pathlib import Path
 
         from plugins.geometry.plugin import AirframeDesignPlugin
         from setuav_studio.api import StudioAPI
         from setuav_studio.project import open_project, save_project
-        from tests._common import TEST_PROJECT_PATH, get_qapp
+        from tests._common import TEST_PROJECT_PATH, get_qapp, read_archive
 
         get_qapp()
         api = StudioAPI()
@@ -257,9 +256,9 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
 
         api.edit_component(wing, "Edit wing", edit)
         with tempfile.TemporaryDirectory() as folder:
-            target = Path(folder) / "project.json"
+            target = Path(folder) / "plane.suav"
             save_project(doc, target)
-            saved = json.loads(target.read_text(encoding="utf-8"))
+            saved = read_archive(target)
 
         stored = next(c for c in saved["components"] if c["id"] == "main-wing")
         stored_geometry = stored["parameters"]["geometry"]

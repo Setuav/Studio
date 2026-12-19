@@ -37,7 +37,7 @@ def _api() -> tuple[StudioAPI, ProjectDocument]:
         )
     )
     api.register_component_type(ComponentTypeContribution("org.test:imported", "Imported"))
-    project = ProjectDocument(Path("plane.json"), "json", {"components": []})
+    project = ProjectDocument(Path("plane.suav"), {"components": []})
     api._host.set_project(project)
     return api, project
 

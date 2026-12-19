@@ -45,7 +45,7 @@ def _session(*components: dict[str, Any]) -> Session:
     api.register_component_type(ComponentTypeContribution("org.test:wing", "Wing", model=_Wing))
     PluginManager(api).activate(_Tools())
     api._host.set_project(
-        ProjectDocument(Path("n.json"), "json", {"components": list(components), "parameters": {}})
+        ProjectDocument(Path("n.suav"), {"components": list(components), "parameters": {}})
     )
     return Session(api)
 

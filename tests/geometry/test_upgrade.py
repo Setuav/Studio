@@ -114,8 +114,7 @@ class TipCapUpgradeTests(unittest.TestCase):
         manager = activate(plugin, api)
         self.addCleanup(lambda: manager.deactivate(plugin.id))
         project = ProjectDocument(
-            Path("old.json"),
-            "json",
+            Path("old.suav"),
             {"components": [_wing("wing", {"type": "sharp", "length": 15.0, "offset_x": 0.0})]},
         )
         api._host.set_project(project)
@@ -194,7 +193,7 @@ class UnreadableTipCapTests(unittest.TestCase):
             "attach_to": "wing",
             "parameters": {"geometry": {"anchor": "wing_tip", "type": "winglet"}},
         }
-        project = ProjectDocument(Path("broken.json"), "json", {"components": [wing, cap]})
+        project = ProjectDocument(Path("broken.suav"), {"components": [wing, cap]})
 
         api._host.set_project(project)
 

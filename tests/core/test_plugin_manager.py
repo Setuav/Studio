@@ -397,8 +397,7 @@ def test_plugin_toggle_refreshes_open_project_derivers_issues_and_editor() -> No
     manager = PluginManager(api)
     comp = {"id": "g1", "name": "Gadget 1", "type": "org.test:gadget", "mass": 0.0}
     project = ProjectDocument(
-        Path("live_toggle.json"),
-        "json",
+        Path("live_toggle.suav"),
         {
             "plugins": [{"id": "org.test.gadget", "version": "^1.0.0"}],
             "components": [comp],
@@ -923,7 +922,7 @@ def test_deactivating_plugin_with_tree_provider_does_not_notify_mid_teardown() -
     from setuav_studio.project import ProjectDocument
 
     api = StudioAPI()
-    api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
+    api._host.set_project(ProjectDocument(Path("p.suav"), {"components": []}))
     called_after_deactivate: list[bool] = []
 
     class _Plugin:

@@ -132,8 +132,7 @@ class PodTests(unittest.TestCase):
         self.assertAlmostEqual(pod_env["size_mm"]["x"], 280.0, delta=1.0)
 
         project = ProjectDocument(
-            Path("pod-mirror.json"),
-            "json",
+            Path("pod-mirror.suav"),
             {"components": [boom, pod], "assemblies": []},
         )
         scene = build_project_geometry(
@@ -174,8 +173,7 @@ class PodTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("pod-editor.json"),
-                "json",
+                Path("pod-editor.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -315,7 +313,7 @@ class PodTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             pod = self._pod_component()
-            project = ProjectDocument(Path("pod-rows.json"), "json", {"components": [pod]})
+            project = ProjectDocument(Path("pod-rows.suav"), {"components": [pod]})
             api._host.set_project(project)
             profile = lambda: pod["parameters"]["geometry"]["segments"][0]["sections"][1]["profile"]  # noqa: E731
 
@@ -358,7 +356,7 @@ class PodTests(unittest.TestCase):
             profile["width"] = 50.8
             profile["corner_radius"] = 12.7
             pod["parameters"]["geometry"]["segments"][0]["sections"][0]["profile"] = profile
-            project = ProjectDocument(Path("pod-poly.json"), "json", {"components": [pod]})
+            project = ProjectDocument(Path("pod-poly.suav"), {"components": [pod]})
             api._host.set_project(project)
             editor = PodEditor(api, pod)
 
@@ -383,8 +381,7 @@ class PodTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("pod-fallback.json"),
-                "json",
+                Path("pod-fallback.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)

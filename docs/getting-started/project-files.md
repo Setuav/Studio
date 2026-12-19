@@ -1,17 +1,15 @@
 # Project Files
 
-Setuav Studio supports three project forms:
+A Setuav project is one `.suav` file: a zip archive holding the project's
+`project.json` and the files Studio keeps with it.
 
-- a project folder;
-- a `project.json` file;
-- a portable `.suav` archive.
+Use **File → New Project** to create an empty project, **Open Project** to
+open one, **File → Save** to write the current project, and **Save As** to
+write a copy at another location. A `.suav` file can also be opened by
+passing its path on the command line.
 
-Use **File → New Project** to create an empty `.suav` archive, **Open
-Project** to open a `.suav` archive or `project.json` file, or **Open Project
-Folder** to open an existing project folder. **File → Save** writes
-the current project, while **Save As** creates a copy in another format or
-location. A `project.json`, `.suav` file, or project folder can also be opened
-by passing its path on the command line.
+Studio opens no project folder or bare `project.json`. To open one saved by
+an older Studio, zip its `project.json` into a file named `<project>.suav`.
 
 ## Project format version
 

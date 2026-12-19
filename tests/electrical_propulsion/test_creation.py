@@ -34,8 +34,7 @@ class PropulsionCreationTests(unittest.TestCase):
             lambda message, level, timeout: self.statuses.append((message, level, timeout))
         )
         self.project = ProjectDocument(
-            Path("propulsion-creation.json"),
-            "json",
+            Path("propulsion-creation.suav"),
             {"components": []},
         )
         self.api._host.set_project(self.project)

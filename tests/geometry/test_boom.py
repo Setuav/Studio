@@ -170,7 +170,7 @@ class BoomTests(unittest.TestCase):
         self.assertAlmostEqual(env["offset_mm"]["x"], 150.0, delta=0.5)
 
         scene = build_project_geometry(
-            ProjectDocument(Path("boom.json"), "json", {"components": [comp], "assemblies": []}),
+            ProjectDocument(Path("boom.suav"), {"components": [comp], "assemblies": []}),
             {"org.setuav.core:boom": build_boom_geometry},
         )
         self.assertEqual(len(scene.lofts), 2)
@@ -209,8 +209,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("boom-editor.json"),
-                "json",
+                Path("boom-editor.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -279,7 +278,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("boom-fields.json"), "json", {"components": [], "assemblies": []}
+                Path("boom-fields.suav"), {"components": [], "assemblies": []}
             )
             api._host.set_project(project)
             assert plugin._creation_controller is not None
@@ -313,8 +312,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("transform-anchor.json"),
-                "json",
+                Path("transform-anchor.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -437,8 +435,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("tail-boom.json"),
-                "json",
+                Path("tail-boom.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -461,8 +458,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("between-booms.json"),
-                "json",
+                Path("between-booms.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -539,8 +535,7 @@ class BoomTests(unittest.TestCase):
         manager.activate(prop)
         try:
             project = ProjectDocument(
-                Path("attach-rules.json"),
-                "json",
+                Path("attach-rules.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -612,8 +607,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("anchor-formula.json"),
-                "json",
+                Path("anchor-formula.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -670,8 +664,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("between-pods.json"),
-                "json",
+                Path("between-pods.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -775,8 +768,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("mirror-anchors.json"),
-                "json",
+                Path("mirror-anchors.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)

@@ -54,8 +54,7 @@ def _session() -> Session:
     PluginManager(api).activate(_Tools())
     api._host.set_project(
         ProjectDocument(
-            Path("plane.json"),
-            "json",
+            Path("plane.suav"),
             {
                 "components": [
                     {"id": "main-wing", "name": "Main Wing", "type": "org.test:wing"},

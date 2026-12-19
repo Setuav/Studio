@@ -32,8 +32,7 @@ class GeometryCreationTests(unittest.TestCase):
             lambda message, level, timeout: self.statuses.append((message, level, timeout))
         )
         self.project = ProjectDocument(
-            Path("geometry-creation.json"),
-            "json",
+            Path("geometry-creation.suav"),
             {"components": [], "assemblies": []},
         )
         self.api._host.set_project(self.project)

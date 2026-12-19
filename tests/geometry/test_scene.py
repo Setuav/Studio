@@ -236,8 +236,7 @@ class GeometrySceneTests(unittest.TestCase):
             },
         }
         doc = ProjectDocument(
-            Path("/tmp/scene-bilateral.json"),
-            "json",
+            Path("/tmp/scene-bilateral.suav"),
             {"components": [wing, source_aileron]},
         )
         seen_calls: list[tuple[str, list[dict]]] = []
@@ -421,7 +420,7 @@ def test_mirrored_control_surface_envelope_reflects_across_outermost_bilateral_a
     }
     sync_component_envelope(fin)
     sync_component_envelope(rudder, fin)
-    proj = ProjectDocument(Path("t.json"), "json", {"components": [boom, fin, rudder]})
+    proj = ProjectDocument(Path("t.suav"), {"components": [boom, fin, rudder]})
     geom = build_project_geometry(
         proj,
         {

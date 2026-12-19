@@ -101,7 +101,7 @@ class MainWindow(QMainWindow):
         self.action_manager = ActionManager(self, api)
         self.toolbar_manager.setup_standard_actions(
             self.action_manager.new_project_action,
-            self.action_manager.open_folder_action,
+            self.action_manager.open_action,
             self.action_manager.save_action,
             self.action_manager.undo_action,
             self.action_manager.redo_action,

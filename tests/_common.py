@@ -2,15 +2,46 @@
 
 from __future__ import annotations
 
+import atexit
+import json
+import shutil
+import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from zipfile import ZipFile
 
 from PySide6.QtWidgets import QApplication, QTableWidget, QTableWidgetItem, QWidget
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
 
-TEST_PROJECT_PATH = Path(__file__).parent / "fixtures" / "fixed-wing"
+# The fixture project's files; its project.json is kept as text to read and review.
+TEST_PROJECT_DIR = Path(__file__).parent / "fixtures" / "fixed-wing"
+
+
+def _fixture_archive() -> Path:
+    """The fixture project as the .suav file Studio opens, made once per test run."""
+    folder = Path(tempfile.mkdtemp(prefix="setuav-fixture-"))
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    path = folder / "fixed-wing.suav"
+    with ZipFile(path, "w") as archive:
+        archive.write(TEST_PROJECT_DIR / "project.json", "project.json")
+    return path
+
+
+TEST_PROJECT_PATH = _fixture_archive()
+
+
+def read_archive(path: Path) -> dict[str, Any]:
+    """The project.json of the .suav file at ``path``."""
+    with ZipFile(path) as archive:
+        return json.loads(archive.read("project.json"))
+
+
+def write_archive(path: Path, data: dict[str, Any]) -> None:
+    """Write ``data`` as the only file of the .suav file at ``path``."""
+    with ZipFile(path, "w") as archive:
+        archive.writestr("project.json", json.dumps(data))
 
 
 def register_fixture_component_types(api: StudioAPI) -> None:

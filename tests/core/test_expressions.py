@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import math
 from pathlib import Path
 
@@ -181,7 +180,6 @@ def test_resolve_all_reports_failed_expression() -> None:
 def test_evaluate_component_parameters(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "test.json",
-        "json",
         {
             "parameters": {
                 "aspect_ratio": 8.0,
@@ -225,7 +223,6 @@ def test_evaluate_component_parameters(tmp_path: Path) -> None:
 def test_evaluate_component_extensions_and_solver_configs(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "test.json",
-        "json",
         {
             "parameters": {"rod": 8.0, "cruise": 18.0},
             "components": [
@@ -467,7 +464,6 @@ def test_component_referencing_expression_evaluates_and_readers_use_stored_value
 
     proj = ProjectDocument(
         tmp_path / "component_ref.json",
-        "json",
         {
             "parameters": {"wing_mass_base": 400.0},
             "components": [
@@ -515,7 +511,6 @@ def test_recompute_invalid_expression_produces_diagnostic_and_preserves_value(
     get_qapp()
     proj = ProjectDocument(
         tmp_path / "invalid_expr.json",
-        "json",
         {
             "components": [
                 {
@@ -568,23 +563,21 @@ def test_recompute_invalid_expression_produces_diagnostic_and_preserves_value(
 def test_invalid_global_parameter_is_reported_not_raised(tmp_path: Path) -> None:
     from setuav_studio.api import StudioAPI
     from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
-    from tests._common import get_qapp
+    from tests._common import get_qapp, read_archive, write_archive
 
     get_qapp()
-    project_file = tmp_path / "project.json"
-    project_file.write_text(
-        json.dumps(
-            {
-                "format_version": "1.0",
-                "name": "Bad Global",
-                "parameters": {"bad": "= missing_global_var + 1", "k": 0.5},
-                "components": [
-                    {"id": "a", "type": "x", "mass": 3.0, "_expressions": {"mass": "= bad * 2"}},
-                    {"id": "b", "type": "x", "mass": 1.0, "_expressions": {"mass": "= k * 10"}},
-                ],
-            }
-        ),
-        encoding="utf-8",
+    project_file = tmp_path / "plane.suav"
+    write_archive(
+        project_file,
+        {
+            "format_version": "1.0",
+            "name": "Bad Global",
+            "parameters": {"bad": "= missing_global_var + 1", "k": 0.5},
+            "components": [
+                {"id": "a", "type": "x", "mass": 3.0, "_expressions": {"mass": "= bad * 2"}},
+                {"id": "b", "type": "x", "mass": 1.0, "_expressions": {"mass": "= k * 10"}},
+            ],
+        },
     )
     proj = open_project(project_file)
 
@@ -594,9 +587,7 @@ def test_invalid_global_parameter_is_reported_not_raised(tmp_path: Path) -> None
     assert proj.data["components"][1]["mass"] == 5.0
 
     save_project(proj)
-    assert json.loads(project_file.read_text(encoding="utf-8"))["parameters"]["bad"] == (
-        "= missing_global_var + 1"
-    )
+    assert read_archive(project_file)["parameters"]["bad"] == ("= missing_global_var + 1")
 
     api = StudioAPI()
     api._host.set_project(proj)
@@ -654,7 +645,6 @@ def test_single_expression_detection_and_scientific_notation(tmp_path: Path) -> 
 
     proj = ProjectDocument(
         tmp_path / "sci.json",
-        "json",
         {
             "parameters": {"k": 1.0},
             "components": [
@@ -707,7 +697,6 @@ def test_single_expression_detection_and_scientific_notation(tmp_path: Path) -> 
 def test_recompute_reports_component_expression_cycle(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "cycle.json",
-        "json",
         {
             "parameters": {},
             "components": [
@@ -730,7 +719,6 @@ def test_recompute_reports_component_expression_cycle(tmp_path: Path) -> None:
 def test_recompute_rolls_back_all_members_of_multi_step_cycle(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "cycle3.json",
-        "json",
         {
             "parameters": {},
             "components": [
@@ -754,7 +742,6 @@ def test_recompute_rolls_back_all_members_of_multi_step_cycle(tmp_path: Path) ->
 def test_recompute_settles_long_chain_within_one_component(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "chain.json",
-        "json",
         {
             "parameters": {},
             "components": [
@@ -785,7 +772,6 @@ def test_recompute_settles_long_chain_within_one_component(tmp_path: Path) -> No
 def test_recompute_rejects_non_finite_expression_without_false_cycle(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "nonfinite.json",
-        "json",
         {
             "parameters": {},
             "components": [
@@ -816,7 +802,6 @@ def test_parameter_and_constraint_editors_follow_undo(tmp_path: Path) -> None:
     get_qapp()
     proj = ProjectDocument(
         tmp_path / "undo_editors.json",
-        "json",
         {
             "parameters": {"k": 10.0, "other": 20.0},
             "records": [
@@ -878,7 +863,6 @@ def test_parameter_rename_updates_selection_and_follows_undo_redo(tmp_path: Path
     get_qapp()
     proj = ProjectDocument(
         tmp_path / "rename_param.json",
-        "json",
         {"parameters": {"k": 10.0}, "components": []},
     )
     api = studio_api_with_ui()
@@ -937,7 +921,6 @@ def test_parameter_stores_quantity_without_display_unit_and_formats_live(tmp_pat
     try:
         proj = ProjectDocument(
             tmp_path / "param_units.json",
-            "json",
             {
                 "parameters": {
                     "span": 254.0,
@@ -1053,7 +1036,6 @@ def test_expression_cell_shows_base_unit_badge_while_editing_formula(tmp_path: P
     try:
         proj = ProjectDocument(
             tmp_path / "formula_badge.json",
-            "json",
             {"parameters": {"span": {"value": 254.0, "quantity": "length"}}, "components": []},
         )
         api = StudioAPI()
@@ -1108,7 +1090,6 @@ def test_global_parameters_share_universal_scope_and_hyphen_aliases(tmp_path: Pa
     get_qapp()
     proj = ProjectDocument(
         tmp_path / "unified_scope.json",
-        "json",
         {
             "parameters": {
                 "wing-span": 2000.0,
@@ -1186,7 +1167,6 @@ def test_recompute_converges_with_component_derivers_and_detects_deriver_cycles(
 
     proj = ProjectDocument(
         tmp_path / "deriver_converge.json",
-        "json",
         {
             "parameters": {"n_cells": 3.0},
             "components": [
@@ -1256,7 +1236,6 @@ def test_parameter_rename_rewrites_formulas_and_constraints_atomically(tmp_path:
 
     proj = ProjectDocument(
         tmp_path / "rename_refs.json",
-        "json",
         {
             "parameters": {
                 "wing_area": 32.0,
@@ -1327,7 +1306,6 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
 
     proj = ProjectDocument(
         tmp_path / "component_symbols.json",
-        "json",
         {
             "parameters": {"k": 2.0},
             "components": [
@@ -1614,7 +1592,6 @@ def test_plugin_extension_aliases_and_project_deriver_feed_formulas(tmp_path: Pa
 
     proj = ProjectDocument(
         tmp_path / "plugin_ext_formula.json",
-        "json",
         {
             "parameters": {"density_scale": 1.0},
             "extensions": {

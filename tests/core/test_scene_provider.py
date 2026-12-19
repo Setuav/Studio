@@ -45,7 +45,7 @@ def _studio() -> tuple[StudioAPI, Any, list[tuple[str, str]]]:
 
     get_qapp()
     api = studio_api_with_ui()
-    api._host.set_project(ProjectDocument(Path("boxes.json"), "json", {"components": []}))
+    api._host.set_project(ProjectDocument(Path("boxes.suav"), {"components": []}))
     viewport = StudioViewport()
     viewport.attach_renderer(MockRenderer())
     api.ui._host.bind_viewport(viewport)
@@ -101,7 +101,7 @@ def test_without_a_user_interface_nothing_is_drawn() -> None:
         return []
 
     api = StudioAPI()
-    api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
+    api._host.set_project(ProjectDocument(Path("p.suav"), {"components": []}))
     api.register_scene_provider(SceneContribution("org.test.layer", "Layer", objects))
 
     assert calls == []

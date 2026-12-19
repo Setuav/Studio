@@ -24,7 +24,7 @@ from plugins.aerodynamics.engine.base import (
 from plugins.aerodynamics.engine.stability_engine import (
     StabilityAnalysisEngine,
 )
-from tests._common import TEST_PROJECT_PATH
+from tests._common import TEST_PROJECT_DIR
 
 
 def _sample_components() -> list[dict]:
@@ -295,7 +295,7 @@ class AeroSandboxEngineTests(unittest.TestCase):
 
     def test_fixed_wing_fixture_matches_regression_snapshot(self) -> None:
         """Detect aerodynamic regressions against the pinned fixed-wing baseline."""
-        fixture_dir = TEST_PROJECT_PATH
+        fixture_dir = TEST_PROJECT_DIR
         proj_data = json.loads((fixture_dir / "project.json").read_text(encoding="utf-8"))
         golden = json.loads(
             (fixture_dir / "aerodynamics-reference.json").read_text(encoding="utf-8")
@@ -402,7 +402,7 @@ class AeroSandboxEngineTests(unittest.TestCase):
 
         from tests._aerosandbox_reference import build_fixed_wing_reference
 
-        fixture_dir = TEST_PROJECT_PATH
+        fixture_dir = TEST_PROJECT_DIR
         project = json.loads((fixture_dir / "project.json").read_text(encoding="utf-8"))
         components = project["components"]
         main_wing = next(component for component in components if component["id"] == "main-wing")
@@ -598,7 +598,7 @@ class AeroSandboxEngineTests(unittest.TestCase):
 
     def test_fixed_wing_fixture_geometry_contract(self) -> None:
         """Keep the project-to-AeroSandbox geometry contract explicit."""
-        fixture_path = TEST_PROJECT_PATH / "project.json"
+        fixture_path = TEST_PROJECT_DIR / "project.json"
         components = json.loads(fixture_path.read_text(encoding="utf-8"))["components"]
         airplane = AeroSandboxEngine()._build_airplane(components)
 
@@ -1128,7 +1128,7 @@ def asb_operating_point() -> Any:
 
 
 def _fixture_components() -> list[dict]:
-    project = json.loads((TEST_PROJECT_PATH / "project.json").read_text(encoding="utf-8"))
+    project = json.loads((TEST_PROJECT_DIR / "project.json").read_text(encoding="utf-8"))
     return project["components"]
 
 

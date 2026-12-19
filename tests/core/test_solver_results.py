@@ -67,7 +67,7 @@ def test_solver_config_serialization_roundtrip() -> None:
 
 
 def test_solver_config_shares_no_parameters_with_project_data() -> None:
-    project = ProjectDocument(Path("config.json"), "json", {"components": []})
+    project = ProjectDocument(Path("config.suav"), {"components": []})
     config = SolverConfig(
         solver_id="org.setuav.vlm",
         parameters={"alpha": 3.5, "_expressions": {"alpha": "=a"}},
@@ -250,7 +250,7 @@ def test_project_solver_configs_and_results_lifecycle(tmp_path: Path) -> None:
 
 def test_studio_api_solver_config_selection_events() -> None:
     studio_api = StudioAPI()
-    project = ProjectDocument(Path("test.json"), "json", {"components": []})
+    project = ProjectDocument(Path("test.suav"), {"components": []})
     studio_api._host.set_project(project)
 
     config = SolverConfig(solver_id="vlm", name="Test Config")
@@ -360,7 +360,7 @@ def test_solver_config_editor_refreshes_summary_units_when_units_change() -> Non
     units.set_active_preset("si")
     try:
         studio_api = StudioAPI()
-        studio_api._host.set_project(ProjectDocument(Path("sc.json"), "json", {"components": []}))
+        studio_api._host.set_project(ProjectDocument(Path("sc.suav"), {"components": []}))
         config = SolverConfig(solver_id="org.setuav.aero", name="Aero Run 1")
         studio_api.add_solver_config(config)
         result = SolverResult(
@@ -400,7 +400,7 @@ def test_analysis_table_and_plot_editors_reflect_active_display_units() -> None:
     units.set_active_preset("si")
     try:
         studio_api = StudioAPI()
-        studio_api._host.set_project(ProjectDocument(Path("at.json"), "json", {"components": []}))
+        studio_api._host.set_project(ProjectDocument(Path("at.suav"), {"components": []}))
         config = SolverConfig(solver_id="org.setuav.aero", name="Sweep")
         studio_api.add_solver_config(config)
         result = SolverResult(
@@ -601,7 +601,7 @@ def test_chart_draws_right_axis_series_and_shades_invalid_ranges() -> None:
 
 
 def test_results_belong_to_their_own_configuration() -> None:
-    project = ProjectDocument(Path("results.json"), "json", {"components": []})
+    project = ProjectDocument(Path("results.suav"), {"components": []})
     first = SolverConfig(solver_id="org.setuav.aero", name="Cruise")
     second = SolverConfig(solver_id="org.setuav.aero", name="Climb")
     project.add_solver_result(SolverResult(solver_id="org.setuav.aero", config=first))
@@ -614,7 +614,7 @@ def test_results_belong_to_their_own_configuration() -> None:
 
 def test_solver_config_edits_are_undoable() -> None:
     api = StudioAPI()
-    project = ProjectDocument(Path("configs.json"), "json", {"components": []})
+    project = ProjectDocument(Path("configs.suav"), {"components": []})
     api._host.set_project(project)
     config = SolverConfig(solver_id="org.setuav.aero", name="Cruise")
 
@@ -653,7 +653,7 @@ def _result(config: SolverConfig, result_id: str) -> SolverResult:
 
 def test_a_result_does_not_outlive_its_analysis() -> None:
     api = StudioAPI()
-    project = ProjectDocument(Path("results.json"), "json", {"components": []})
+    project = ProjectDocument(Path("results.suav"), {"components": []})
     api._host.set_project(project)
     config = SolverConfig(solver_id="org.setuav.aero", name="Cruise")
     api.add_solver_config(config)
@@ -686,7 +686,7 @@ def test_opening_a_project_drops_results_without_their_analysis() -> None:
         },
     }
     api = StudioAPI()
-    project = ProjectDocument(Path("old.json"), "json", data)
+    project = ProjectDocument(Path("old.suav"), data)
 
     api._host.set_project(project)
 
@@ -708,7 +708,7 @@ def test_a_result_provider_shows_results_that_are_no_analysis() -> None:
             )
 
     api = StudioAPI()
-    api._host.set_project(ProjectDocument(Path("parts.json"), "json", {"components": []}))
+    api._host.set_project(ProjectDocument(Path("parts.suav"), {"components": []}))
     manager = PluginManager(api)
     manager.activate(_Parts())
 
@@ -768,7 +768,7 @@ def test_summary_and_table_display_unit_conversion() -> None:
 
 def test_analysis_plot_editor_updates_default_label_when_y_column_changes() -> None:
     api = StudioAPI()
-    project = ProjectDocument(Path("plot.json"), "json", {"components": []})
+    project = ProjectDocument(Path("plot.suav"), {"components": []})
     api._host.set_project(project)
 
     table = TableDefinition(
@@ -830,7 +830,7 @@ def test_analysis_plot_edits_are_undoable() -> None:
     from PySide6.QtWidgets import QLineEdit
 
     api = StudioAPI()
-    project = ProjectDocument(Path("plot.json"), "json", {"components": []})
+    project = ProjectDocument(Path("plot.suav"), {"components": []})
     api._host.set_project(project)
     table = TableDefinition(
         id="sweep",
@@ -957,7 +957,7 @@ def test_analysis_table_editor_updates_headers_on_units_changed(tmp_path: Path) 
     units.set_active_preset("si")
     try:
         api = StudioAPI()
-        project = create_project(tmp_path / "project.json")
+        project = create_project(tmp_path / "plane.suav")
         api._host.set_project(project)
         table = TableDefinition(
             id="sweep",
@@ -1019,7 +1019,7 @@ def test_solver_config_editor_names_the_analysis_type_and_shows_every_result() -
             raise NotImplementedError
 
     studio_api = StudioAPI()
-    studio_api._host.set_project(ProjectDocument(Path("sc.json"), "json", {"components": []}))
+    studio_api._host.set_project(ProjectDocument(Path("sc.suav"), {"components": []}))
     studio_api.register_solver("org.example.readable", _LabelledSolver)
     config = SolverConfig(solver_id="org.example.readable", name="Run")
     studio_api.add_solver_config(config)
@@ -1096,7 +1096,7 @@ def test_solver_config_editor_shows_a_titled_table_per_group() -> None:
             raise NotImplementedError
 
     studio_api = StudioAPI()
-    studio_api._host.set_project(ProjectDocument(Path("sc.json"), "json", {"components": []}))
+    studio_api._host.set_project(ProjectDocument(Path("sc.suav"), {"components": []}))
     studio_api.register_solver("org.example.grouped", _GroupedSolver)
     config = SolverConfig(
         solver_id="org.example.grouped",
@@ -1194,7 +1194,7 @@ def test_result_views_opens_plots_group_in_single_grid_tab_and_tables_stacked_ve
     from setuav_studio.ui.shell.view_area import ViewArea
 
     get_qapp()
-    project = ProjectDocument(Path("group_views.json"), "json", {"components": []})
+    project = ProjectDocument(Path("group_views.suav"), {"components": []})
     api = StudioAPI()
     api._host.set_project(project)
 
@@ -1294,7 +1294,7 @@ def test_result_views_opens_plots_group_in_single_grid_tab_and_tables_stacked_ve
 
 def test_an_analysis_added_outside_undo_stays_with_its_results() -> None:
     api = StudioAPI()
-    project = ProjectDocument(Path("steps.json"), "json", {"components": [], "parameters": {}})
+    project = ProjectDocument(Path("steps.suav"), {"components": [], "parameters": {}})
     api._host.set_project(project)
     api.edit_project("Edit", lambda: project.data["parameters"].update(k=1.0))
     step = SolverConfig(solver_id="org.setuav.step", name="Step")
@@ -1312,7 +1312,7 @@ def test_an_analysis_added_outside_undo_stays_with_its_results() -> None:
 def test_undoing_first_undoable_analysis_keeps_analysis_added_outside_undo() -> None:
     """Ö8-5: undoing an edit that created solver_configs must not drop undoable=False configs."""
     api = StudioAPI()
-    project = ProjectDocument(Path("steps.json"), "json", {"components": []})
+    project = ProjectDocument(Path("steps.suav"), {"components": []})
     api._host.set_project(project)
     user = SolverConfig(solver_id="org.setuav.user", name="User")
     step = SolverConfig(solver_id="org.setuav.step", name="Step")

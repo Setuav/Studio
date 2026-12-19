@@ -11,7 +11,7 @@ from setuav_studio.project import ProjectDocument
 def test_a_new_parameter_takes_the_first_name_free_in_the_formula_scope() -> None:
     api = StudioAPI()
     data = {"parameters": {"param_1": 2.0}, "components": [{"id": "param_2", "name": "P"}]}
-    api._host.set_project(ProjectDocument(Path("plane.json"), "json", data))
+    api._host.set_project(ProjectDocument(Path("plane.suav"), data))
 
     assert api.add_parameter() == "param_3"
     assert api.add_parameter("const") == "const_1"

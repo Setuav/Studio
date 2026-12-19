@@ -99,8 +99,7 @@ def _trigger(item: ToolbarContribution) -> None:
 
 def _project(components: list[dict[str, Any]] | None = None) -> ProjectDocument:
     return ProjectDocument(
-        path=Path("aero-analysis.json"),
-        kind="json",
+        path=Path("aero-analysis.suav"),
         data={"name": "Aero Analysis", "components": list(components or [])},
     )
 
@@ -831,8 +830,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
             "type": "org.setuav.core:lifting-surface",
         }
         project = ProjectDocument(
-            path=Path("test_comp.json"),
-            kind="json",
+            path=Path("test_comp.suav"),
             data={"components": [component]},
         )
         self.api._host.set_project(project)

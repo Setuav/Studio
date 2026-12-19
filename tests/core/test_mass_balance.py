@@ -14,7 +14,7 @@ from setuav_studio.utilities.mass_balance import (
     resolve_component_intrinsic_mass_properties,
     resolve_component_local_cg,
 )
-from tests._common import TEST_PROJECT_PATH
+from tests._common import TEST_PROJECT_DIR
 
 
 def test_parallel_axis_theorem() -> None:
@@ -167,7 +167,7 @@ class MirroredMassTests(unittest.TestCase):
     """A mirrored part's CG lies in the plane it is mirrored in."""
 
     def _components(self) -> list[dict]:
-        return json.loads((TEST_PROJECT_PATH / "project.json").read_text(encoding="utf-8"))[
+        return json.loads((TEST_PROJECT_DIR / "project.json").read_text(encoding="utf-8"))[
             "components"
         ]
 

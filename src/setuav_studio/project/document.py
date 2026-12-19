@@ -7,7 +7,7 @@ import tempfile
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 if TYPE_CHECKING:
@@ -29,13 +29,13 @@ class ProjectSaveError(Exception):
 class ProjectDocument:
     """Represent the open Setuav project exposed to plugins.
 
-    `data` contains the JSON-compatible project model. Plugins should mutate it
+    A project is a ``.suav`` file at `path`: a zip archive holding its
+    ``project.json``. `data` contains the JSON-compatible project model. Plugins should mutate it
     through `StudioAPI.edit_project`, `StudioAPI.edit_component`, or their
     extension helpers so undo/redo and modified-state tracking remain correct.
     """
 
     path: Path
-    kind: Literal["folder", "json", "archive"]
     data: dict[str, Any]
     modified: bool = field(default=False, compare=False)
     plugin_issues: list[str] = field(default_factory=list, compare=False)
@@ -50,17 +50,9 @@ class ProjectDocument:
     )
 
     @property
-    def location(self) -> Path:
-        if self.kind == "folder":
-            return self.path.parent
-        return self.path
-
-    @property
     def name(self) -> str:
-        """The project's name: its archive's file name, or the name of its folder."""
-        if self.kind == "archive":
-            return self.path.stem
-        return self.path.parent.name
+        """The project's name: its file's name without ``.suav``."""
+        return self.path.stem
 
     @property
     def degraded(self) -> bool:
@@ -70,7 +62,6 @@ class ProjectDocument:
         """Return a detached read-only deep copy safe to read from background threads."""
         return ProjectDocument(
             path=self.path,
-            kind=self.kind,
             data=deepcopy(self.data),
             modified=self.modified,
             plugin_issues=list(self.plugin_issues),
@@ -279,16 +270,11 @@ def create_project(path: str | Path) -> ProjectDocument:
     until the caller saves it.
     """
     selected_path = Path(path).expanduser().resolve()
-    if selected_path.suffix.lower() == ".suav":
-        kind: Literal["json", "archive"] = "archive"
-    elif selected_path.name == "project.json":
-        kind = "json"
-    else:
-        raise ProjectSaveError("Expected a project.json or a .suav file")
+    if selected_path.suffix.lower() != ".suav":
+        raise ProjectSaveError(f"A project is a .suav file; {selected_path.name} is not")
 
     return ProjectDocument(
         path=selected_path,
-        kind=kind,
         data={
             "format_version": _format_text(PROJECT_FORMAT_VERSION),
             "studio_version": _studio_version(),
@@ -312,15 +298,12 @@ def open_project(
     selected_path = Path(path).expanduser().resolve()
     logger.info("Opening project: %s", selected_path)
 
-    if selected_path.is_dir():
-        project_file = selected_path / "project.json"
-        doc = ProjectDocument(project_file, "folder", _read_json_file(project_file))
-    elif selected_path.name == "project.json":
-        doc = ProjectDocument(selected_path, "json", _read_json_file(selected_path))
-    elif selected_path.suffix.lower() == ".suav":
-        doc = ProjectDocument(selected_path, "archive", _read_suav(selected_path))
-    else:
-        raise ProjectOpenError("Expected a project folder, project.json, or .suav file")
+    if selected_path.suffix.lower() != ".suav":
+        raise ProjectOpenError(
+            f"Setuav Studio opens .suav projects; {selected_path.name} is not one. "
+            "A project.json opens once zipped into a .suav file."
+        )
+    doc = ProjectDocument(selected_path, _read_suav(selected_path))
     doc.format_warning = _check_format_version(doc.data, selected_path)
 
     if recompute:
@@ -382,34 +365,15 @@ def save_project(
         error_msgs = "; ".join(e.message for e in errors[:5])
         raise ProjectSaveError(f"Cannot save invalid project: {error_msgs}")
 
+    if target.suffix.lower() != ".suav":
+        raise ProjectSaveError(f"A project is a .suav file; {target.name} is not")
     try:
-        if target.suffix.lower() == ".suav":
-            _write_suav(project, target, data=save_data)
-            project.path = target
-            project.kind = "archive"
-        elif target.name == "project.json":
-            _write_json_file(target, save_data)
-            project.path = target
-            if path is not None or project.kind != "folder":
-                project.kind = "json"
-        else:
-            raise ProjectSaveError("Expected project.json or a .suav file")
-    except ProjectSaveError:
-        raise
+        _write_suav(project, target, data=save_data)
+        project.path = target
     except OSError as exc:
         raise ProjectSaveError(f"Cannot save project: {target}") from exc
 
     project.modified = False
-
-
-def _read_json_file(path: Path) -> dict[str, Any]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise ProjectOpenError(f"Project file not found: {path}") from exc
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        raise ProjectOpenError(f"Cannot read project file: {path}") from exc
-    return _require_object(data)
 
 
 def _read_suav(path: Path) -> dict[str, Any]:
@@ -423,27 +387,6 @@ def _read_suav(path: Path) -> dict[str, Any]:
     except (BadZipFile, OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ProjectOpenError(f"Cannot read project archive: {path}") from exc
     return _require_object(data)
-
-
-def _write_json_file(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary_file:
-            json.dump(data, temporary_file, ensure_ascii=False, indent=2, default=_json_default)
-            temporary_file.write("\n")
-            temporary_path = Path(temporary_file.name)
-        os.replace(temporary_path, path)
-    finally:
-        if temporary_path is not None and temporary_path.exists():
-            temporary_path.unlink()
 
 
 def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | None = None) -> None:
@@ -460,11 +403,7 @@ def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | N
             temporary_path = Path(temporary_file.name)
 
         with ZipFile(temporary_path, "w", compression=ZIP_DEFLATED) as destination:
-            _copy_project_files_to_archive(
-                project,
-                destination,
-                exclude_paths={target.resolve(), temporary_path.resolve()},
-            )
+            _copy_project_files_to_archive(project, destination)
             destination.writestr(
                 "project.json",
                 json.dumps(payload, ensure_ascii=False, indent=2, default=_json_default) + "\n",
@@ -475,31 +414,13 @@ def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | N
             temporary_path.unlink()
 
 
-def _copy_project_files_to_archive(
-    project: ProjectDocument,
-    destination: ZipFile,
-    *,
-    exclude_paths: set[Path] | None = None,
-) -> None:
-    if project.kind == "archive" and project.path.exists():
+def _copy_project_files_to_archive(project: ProjectDocument, destination: ZipFile) -> None:
+    # An untitled project has no file of its own yet.
+    if not project.untitled and project.path.exists():
         with ZipFile(project.path) as source:
             for info in source.infolist():
                 if info.filename != "project.json":
                     destination.writestr(info, source.read(info.filename))
-        return
-
-    if project.kind != "folder":
-        return
-
-    excluded = exclude_paths or set()
-    root = project.path.parent
-    for source_path in root.rglob("*"):
-        if (
-            source_path.is_file()
-            and source_path != project.path
-            and source_path.resolve() not in excluded
-        ):
-            destination.write(source_path, source_path.relative_to(root).as_posix())
 
 
 def _require_object(data: Any) -> dict[str, Any]:
