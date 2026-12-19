@@ -305,3 +305,29 @@ def test_project_wide_record_metadata_has_none_parent_id() -> None:
     metadata = get_available_symbols_metadata(api.project.data, api=api)
     tol_meta = next(entry for entry in metadata["components"] if entry["raw_id"] == "tol")
     assert tol_meta["parent_id"] is None
+
+
+def test_an_edit_that_fails_leaves_the_project_as_it_was() -> None:
+    api, _manager = _studio()
+
+    def apply_within_limit(record: dict[str, Any], value: Any, _components: Any) -> None:
+        record["parameters"]["lip"] = value
+        if value > record["parameters"]["limit"]:
+            raise ValueError("the lip is beyond the limit")
+
+    api.register_record_type(
+        RecordTypeContribution(
+            id="org.test.tools:lip",
+            name="Lip",
+            fields=(ParameterField(key="lip", label="Lip", apply=apply_within_limit),),
+            project_wide=True,
+        )
+    )
+    lip = api.add_record("org.test.tools:lip", parameters={"lip": 2.0, "limit": 5.0})
+    steps = api._undo_stack.count
+
+    with pytest.raises(ValueError, match="beyond the limit"):
+        api.set_field(lip, "lip", 7.0)
+
+    assert lip["parameters"] == {"lip": 2.0, "limit": 5.0}
+    assert api._undo_stack.count == steps

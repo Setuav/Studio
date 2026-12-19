@@ -47,6 +47,7 @@ from .undo import (
     _ProjectEditCommand,
     apply_diff,
     compute_dict_diff,
+    restore,
 )
 
 UnsubscribeCallable: TypeAlias = Callable[[], None]
@@ -464,7 +465,8 @@ class StudioAPI:
 
         @param component Mutable component object owned by the current project.
         @param description Human-readable undo command text.
-        @param change Callback that performs the mutation.
+        @param change Callback that performs the mutation; when it raises, the
+            component is left as it was.
         """
         comp_id = str(component.get("id") or "")
         live_component = (
@@ -473,7 +475,15 @@ class StudioAPI:
         target = live_component if live_component is not None else component
 
         before = deepcopy(target)
-        change()
+        source_before = deepcopy(component) if target is not component else None
+        try:
+            change()
+        except BaseException:
+            # An edit that fails leaves the component as it was.
+            restore(target, before)
+            if source_before is not None:
+                restore(component, source_before)
+            raise
         if target is not component:
             comp_diffs = compute_dict_diff(target, component)
             for path, _, val in comp_diffs:
@@ -551,12 +561,18 @@ class StudioAPI:
         description: str,
         change: Callable[[], None],
     ) -> None:
-        """Apply one undoable edit to the current project data."""
+        """Apply one undoable edit to the current project data; a ``change`` that
+        raises leaves the data as it was."""
         if self._project is None:
             change()
             return
         before = deepcopy(self._project.data)
-        change()
+        try:
+            change()
+        except BaseException:
+            # An edit that fails leaves the project as it was.
+            restore(self._project.data, before)
+            raise
         diffs = compute_dict_diff(before, self._project.data)
         if not diffs:
             return

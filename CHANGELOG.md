@@ -312,6 +312,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- An edit that fails, such as a field whose `apply` refuses the value after
+  changing data, leaves the project as it was; before, the change it had made
+  stayed without an undo step.
 - A formula typed with a component's formula symbol into a fuselage shell's
   section override, or into a project parameter after the component was
   renamed, is evaluated and stored with the component's id.

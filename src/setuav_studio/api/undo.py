@@ -61,6 +61,33 @@ def apply_diff(target: dict[str, Any], path: tuple[str, ...], value: Any) -> Non
         curr[last_key] = deepcopy(value) if isinstance(value, (dict, list)) else value
 
 
+def restore(target: dict[str, Any], before: dict[str, Any]) -> None:
+    """Put ``target`` back as ``before``, a copy taken earlier, in place: the dicts
+    and lists in it stay the same objects, so what holds them sees the old data."""
+    for key in [k for k in target if k not in before]:
+        del target[key]
+    for key, value in before.items():
+        if key not in target or not _restore_in_place(target[key], value):
+            target[key] = deepcopy(value)
+
+
+def _restore_in_place(current: Any, value: Any) -> bool:
+    """Put ``current`` back as ``value`` in place; False when it cannot be, being
+    of another kind or a different plain value."""
+    if isinstance(current, dict) and isinstance(value, dict):
+        restore(current, value)
+        return True
+    if isinstance(current, list) and isinstance(value, list):
+        del current[len(value) :]
+        for index, item in enumerate(value):
+            if index == len(current):
+                current.append(deepcopy(item))
+            elif not _restore_in_place(current[index], item):
+                current[index] = deepcopy(item)
+        return True
+    return type(current) is type(value) and current == value
+
+
 class UndoCommand:
     """One undoable step; ``redo`` applies it and runs once as it is pushed."""
 
