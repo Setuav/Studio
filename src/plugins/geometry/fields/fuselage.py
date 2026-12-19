@@ -43,7 +43,13 @@ SEGMENTS = TableParameterField(
     new_row=_new_segment,
     columns=(
         ParameterField(
-            key="tag", label="Tag", field_type=str, default="", allow_formula=False, path="tag"
+            key="tag",
+            label="Tag",
+            field_type=str,
+            default="",
+            allow_formula=False,
+            path="tag",
+            unique=True,
         ),
         ParameterField(
             key="method",

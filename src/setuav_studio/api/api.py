@@ -1598,7 +1598,7 @@ class StudioAPI:
 
     def duplicate_row(self, item: dict[str, Any], key: str, index: int) -> int:
         """Copy row ``index`` of the table field ``key``, with its formulas, to just
-        after it; return the copy's index.
+        after it, a unique column's value marked as a copy; return the copy's index.
 
         @throws KeyError The item has no such field.
         @throws ValueError The field is no editable table, has no such row, or takes
@@ -1607,7 +1607,16 @@ class StudioAPI:
         table = self._table_rows(item, key)
         field, rows = table.field, table.rows
         self._check_row(field, rows, index)
-        rows.insert(index + 1, deepcopy(rows[index]))
+        copy = deepcopy(rows[index])
+        for column in field.columns_of(copy):
+            if column.unique:
+                taken = {column.read(row) for row in rows}
+                name = base = f"{column.read(copy)}-copy"
+                number = 2
+                while name in taken:
+                    name, number = f"{base}-{number}", number + 1
+                column.write(copy, name)
+        rows.insert(index + 1, copy)
         self._write_rows(item, table, f"Duplicate {field.label} row")
         return index + 1
 
@@ -1668,6 +1677,14 @@ class StudioAPI:
             formula, value = self._field_formula_value(cell, formula)
         row = rows[index]
         cell.put(row, row, value, formula, self._components_by_id())
+        if cell.unique:
+            # Only the row set must differ: one kept from before is set right a row
+            # at a time.
+            name, kept = cell.label or cell.key, cell.read(row)
+            if kept in (None, ""):
+                raise ValueError(f"{field.label} row {index + 1}: {name} cannot be empty")
+            if any(cell.read(other) == kept for other in rows if other is not row):
+                raise ValueError(f"{field.label} has another row with the {name} {kept!r}")
 
         def apply_to(target: dict[str, Any]) -> None:
             table.top.write(self._field_base(target, table.top, create=True), table.top_rows)

@@ -62,6 +62,8 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- A table column can be `unique` (`ParameterField.unique`): its value names
+  the row, set and different from every other row's.
 - A propulsor's assembly (thrust direction, configuration, rotation, symmetry,
   mirror spin, arrows), motor and propeller values, motor geometry and colors
   are fields. Setting the thrust direction or configuration turns the
@@ -315,6 +317,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A duplicated fuselage segment gets a tag of its own (`main-copy`), and a
+  segment's tag can no longer be emptied or set to another segment's.
 - Scaling a fuselage's length, width and height in turn scales its end fillets
   as much as the fuselage; before they kept their radius.
 - A boom saved with an aft `length` and a `forward_length` opens with its

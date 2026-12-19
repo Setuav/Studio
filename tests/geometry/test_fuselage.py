@@ -344,17 +344,17 @@ class FuselageGeometryTests(unittest.TestCase):
 
         editor._duplicate_segment()
         segments = comp["parameters"]["geometry"]["segments"]
-        self.assertEqual([s["tag"] for s in segments], ["nose", "segment", "segment", "tail"])
+        self.assertEqual([s["tag"] for s in segments], ["nose", "segment", "segment-copy", "tail"])
         self.assertEqual(editor.segments_table.currentRow(), 2)
 
         editor._move_segment(-1)
         segments = comp["parameters"]["geometry"]["segments"]
-        self.assertEqual([s["tag"] for s in segments], ["nose", "segment", "segment", "tail"])
+        self.assertEqual([s["tag"] for s in segments], ["nose", "segment-copy", "segment", "tail"])
         self.assertEqual(editor.segments_table.currentRow(), 1)
 
         editor._move_segment(1)
         segments = comp["parameters"]["geometry"]["segments"]
-        self.assertEqual([s["tag"] for s in segments], ["nose", "segment", "segment", "tail"])
+        self.assertEqual([s["tag"] for s in segments], ["nose", "segment", "segment-copy", "tail"])
         self.assertEqual(editor.segments_table.currentRow(), 2)
 
         editor._delete_segment()

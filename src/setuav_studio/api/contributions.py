@@ -178,6 +178,9 @@ class ParameterField:
     # and set with formula symbols, as the editors show them, and kept with component
     # ids, so it holds when a component is renamed.
     names_components: bool = False
+    # A column whose value names its row: set, and unique among the rows of its
+    # table; a copied row gets one of its own.
+    unique: bool = False
 
     @property
     def location(self) -> tuple[str, ...]:
@@ -405,7 +408,28 @@ class TableParameterField(ParameterField):
                 except ValueError as error:
                     raise ValueError(f"{name} row {index + 1}: {error}") from error
             rows.append(row)
+        error = self._unique_error(rows)
+        if error is not None:
+            raise ValueError(error)
         return rows
+
+    def _unique_error(self, rows: Sequence[Mapping[str, Any]]) -> str | None:
+        """Why the unique columns of ``rows`` do not name each row once, or None."""
+        name = self.label or self.key
+        seen: dict[tuple[str, Any], int] = {}
+        for index, row in enumerate(rows):
+            for column in self.columns_of(row):
+                if not column.unique:
+                    continue
+                value = column.read(row)
+                label = column.label or column.key
+                if value in (None, ""):
+                    return f"{name} row {index + 1}: {label} cannot be empty"
+                if (column.key, value) in seen:
+                    first = seen[(column.key, value)] + 1
+                    return f"{name} rows {first} and {index + 1} have the same {label} {value!r}"
+                seen[(column.key, value)] = index
+        return None
 
 
 @dataclass(frozen=True)

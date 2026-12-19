@@ -256,3 +256,44 @@ def test_a_table_in_a_row_of_another_is_named_by_the_row_and_its_column() -> Non
         api.add_row(body, "segments.0")
     api.undo()
     assert "sections" not in body["parameters"]["geometry"]["segments"][1]
+
+
+def test_a_unique_column_names_each_row_once() -> None:
+    table = TableParameterField(
+        key="parts",
+        label="Parts",
+        path="geometry.parts",
+        columns=(ParameterField(key="tag", label="Tag", field_type=str, unique=True),),
+    )
+    api, body = _studio(table)
+    body["parameters"]["geometry"] = {"parts": [{"tag": "main"}]}
+
+    api.duplicate_row(body, "parts", 0)
+    api.duplicate_row(body, "parts", 0)
+
+    parts = body["parameters"]["geometry"]["parts"]
+    assert [p["tag"] for p in parts] == ["main", "main-copy-2", "main-copy"]
+    with pytest.raises(ValueError, match="another row with the Tag 'main'"):
+        api.set_cell(body, "parts", 1, "tag", "main")
+    with pytest.raises(ValueError, match="row 3: Tag cannot be empty"):
+        api.set_cell(body, "parts", 2, "tag", "")
+    assert [p["tag"] for p in parts] == ["main", "main-copy-2", "main-copy"]
+
+
+def test_rows_that_name_themselves_the_same_are_set_right_a_row_at_a_time() -> None:
+    table = TableParameterField(
+        key="parts",
+        label="Parts",
+        path="geometry.parts",
+        columns=(ParameterField(key="tag", label="Tag", field_type=str, unique=True),),
+    )
+    api, body = _studio(table)
+    body["parameters"]["geometry"] = {
+        "parts": [{"tag": "a"}, {"tag": "a"}, {"tag": "b"}, {"tag": "b"}]
+    }
+
+    with pytest.raises(ValueError, match="rows 1 and 3 have the same Tag 'a'"):
+        api.duplicate_row(body, "parts", 0)
+    api.set_cell(body, "parts", 1, "tag", "c")
+    api.set_cell(body, "parts", 3, "tag", "d")
+    api.duplicate_row(body, "parts", 0)

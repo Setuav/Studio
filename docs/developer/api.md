@@ -48,7 +48,10 @@ hold when a component is renamed. A text field that names components as
 formulas do, such as a constraint's rule, sets `names_components`, and is read
 and set the same way. The rows of a table field are edited with `add_row`,
 `duplicate_row`, `move_row` and `remove_row`, within its `min_rows` and
-`max_rows`; its `new_row(rows, index)` makes the row it adds. `set_cell(item,
+`max_rows`; its `new_row(rows, index)` makes the row it adds. A column that
+names its row, such as a fuselage segment's tag, sets `unique`: its value is
+set and differs from every other row's, and a duplicated row's is marked as a
+copy. `set_cell(item,
 key, index, column, value, formula=None)` sets one cell, checked by its column
 as `set_field` checks a field, and a column's `apply(row, value, components)`
 puts in a value that changes the row's other data too; `get_cell` and
