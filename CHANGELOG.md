@@ -310,6 +310,10 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- A tip cap or root extension is clicked, hovered and colored in the 3D Viewer
+  as itself, as a control surface is, instead of as its lifting surface. A
+  subpart without a color of its own is drawn in the color of the component it
+  is part of; `component_color` takes the subpart types to follow this rule.
 - A mirrored component is mirrored across a plane of the vehicle, not the XZ
   plane of what it is attached to, and everything attached to it is mirrored
   across the same plane; its **Symmetry** then shows that plane, read-only.

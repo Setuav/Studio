@@ -94,8 +94,9 @@ choose **Set Color…**. A color picker opens there: pick a swatch of the
 Carbon palette or one of your recent colors, type a hex code and press Enter,
 or click **More…** to pick any color by hue and saturation. **Default** in the picker
 (or **Reset Color** in the right-click menu, shown when a custom color is set)
-returns to gray. Pure geometry subparts (**Tip Cap** and **Root Extension**)
-follow their lifting surface's color. A mirrored half is drawn in the color of
+returns to gray. A subpart without a color of its own (**Control Surface**,
+**Tip Cap**, **Root Extension**) is drawn in the color of the surface it is
+part of, and can be clicked and colored on its own. A mirrored half is drawn in the color of
 the component it copies. The monochrome button of the 3D Viewer draws every
 part in one color.
 

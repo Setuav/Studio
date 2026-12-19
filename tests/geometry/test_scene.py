@@ -294,6 +294,22 @@ class AirframeSceneObjectsTests(unittest.TestCase):
         self.assertEqual([obj.object_id for obj in objects], ["body"])
         self.assertEqual(objects[0].layer, "geometry")
 
+    def test_a_tip_cap_is_clicked_as_its_own_component(self) -> None:
+        from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
+        from plugins.geometry.engine.scene_objects import airframe_scene_objects
+
+        objects = airframe_scene_objects(
+            open_project(TEST_PROJECT_PATH),
+            {
+                "org.setuav.core:fuselage": build_fuselage_geometry,
+                "org.setuav.core:lifting-surface": build_lifting_surface_geometry,
+            },
+        )
+        # The fixture's winglet, starboard and mirrored port, picks and colors as itself.
+        winglets = [obj for obj in objects if obj.object_id.endswith(":main-wing-winglet")]
+        self.assertEqual(len(winglets), 2)
+        self.assertEqual({obj.component_id for obj in winglets}, {"main-wing-winglet"})
+
     def test_invalid_geometry_raises_for_studio_to_report(self) -> None:
         with self.assertRaisesRegex(ValueError, "hexagon"):
             self._objects(_fuselage_project({"type": "hexagon"}))

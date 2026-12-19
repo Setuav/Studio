@@ -397,7 +397,8 @@ class StudioAPI:
     def component_color(self, component_id: str) -> str:
         """The ``#RRGGBB`` color component ``component_id`` is drawn in.
 
-        A component without a color of its own is drawn in the default gray.
+        Without a color of its own, a subpart is drawn in the color of the
+        component it is part of, and any other component in the default gray.
         """
         from setuav_studio.model.appearance import component_color
 
@@ -408,7 +409,7 @@ class StudioAPI:
         }
         if component_id not in components:
             raise LookupError(f"Component {component_id!r} is not in the project.")
-        return component_color(components[component_id], components)
+        return component_color(components[component_id], components, self.subpart_types)
 
     def rename_component(self, component_id: str, name: str) -> None:
         """Name the component ``component_id`` ``name``, stripped, as one undoable edit.

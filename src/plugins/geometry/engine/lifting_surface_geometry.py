@@ -181,7 +181,8 @@ def _build_tip_lofts(
     if not isinstance(cap_geom, dict):
         raise ValueError(f"Tip cap '{tip_cap.get('id')}' is missing parameters.geometry")
     tip_type = tip_cap_type(cap_geom)
-    loft_id = f"{comp_id}:{tip_cap.get('id') or 'tip-cap'}"
+    tip_id = str(tip_cap["id"])
+    loft_id = f"{comp_id}:{tip_id}"
 
     y0 = (
         float(profiles[0].get("position", {}).get("y", 0.0))
@@ -214,7 +215,7 @@ def _build_tip_lofts(
         in_le = math.degrees(math.atan2(dx_le, abs(dy))) if has_span else 0.0
         in_te = math.degrees(math.atan2(dx_te, abs(dy))) if has_span else 0.0
         wl_loft = build_winglet_loft(
-            comp_id=comp_id,
+            owner_id=tip_id,
             tip_profile=profiles[-1],
             winglet=wl,
             span_dir=span_dir,
@@ -229,7 +230,7 @@ def _build_tip_lofts(
         if wl_loft is None:
             return ()
         wl_cap = build_winglet_tip_cap_loft(
-            comp_id=comp_id,
+            owner_id=tip_id,
             tip_profile=profiles[-1],
             winglet=wl,
             span_dir=span_dir,
@@ -247,7 +248,7 @@ def _build_tip_lofts(
     te_sweep_slope = dx_te / dy if has_span else 0.0
     if tip_type == "raked":
         raked_loft = build_raked_tip_loft(
-            comp_id=comp_id,
+            owner_id=tip_id,
             loft_id=loft_id,
             tip_profile=profiles[-1],
             raked=raked_tip_parameters(cap_geom),
@@ -262,7 +263,7 @@ def _build_tip_lofts(
         return (raked_loft,) if raked_loft is not None else ()
 
     cap_loft = build_tip_cap_loft(
-        comp_id=comp_id,
+        owner_id=tip_id,
         loft_id=loft_id,
         tip_profile=profiles[-1],
         tip_type=tip_type,

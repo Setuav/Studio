@@ -1,13 +1,14 @@
 """The display color of project components.
 
-A component may carry ``"color": "#RRGGBB"``; without one it is drawn in
-:data:`DEFAULT_COMPONENT_COLOR`.
+A component may carry ``"color": "#RRGGBB"``. Without one, a subpart (a control
+surface, a tip cap, ...) is drawn in the color of the component it is part of,
+and any other component in :data:`DEFAULT_COMPONENT_COLOR`.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 DEFAULT_COMPONENT_COLOR = "#B4B9C0"
@@ -29,11 +30,20 @@ def hex_to_rgb(color: str) -> tuple[float, float, float]:
 
 def component_color(
     component: Mapping[str, Any],
-    _components: Mapping[str, Any] | None = None,
+    components: Mapping[str, Mapping[str, Any]] | None = None,
+    subpart_types: Collection[str] = (),
 ) -> str:
-    """The ``#RRGGBB`` color ``component`` is drawn in."""
+    """The ``#RRGGBB`` color ``component`` is drawn in.
+
+    ``components`` maps each project component's id to it; a component of one
+    of ``subpart_types`` without a color of its own takes the color of the
+    component it attaches to there.
+    """
     color = component.get("color")
     if color is None:
+        owner = (components or {}).get(str(component.get("attach_to")))
+        if component.get("type") in subpart_types and owner is not None:
+            return component_color(owner, components, subpart_types)
         return DEFAULT_COMPONENT_COLOR
     if not is_hex_color(color):
         raise ValueError(f"Component {component.get('id')!r} has an invalid color {color!r}")

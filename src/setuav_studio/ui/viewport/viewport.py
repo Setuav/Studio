@@ -294,9 +294,10 @@ class StudioViewport(QWidget):
         project = self._api.project if self._api is not None else None
         components = project.data.get("components", []) if project is not None else []
         by_id = {str(c["id"]): c for c in components if isinstance(c, dict) and c.get("id")}
+        subpart_types = self._api.subpart_types if self._api is not None else frozenset()
         self._renderer.set_component_colors(
             {
-                component_id: hex_to_rgb(component_color(component, by_id))
+                component_id: hex_to_rgb(component_color(component, by_id, subpart_types))
                 for component_id, component in by_id.items()
             }
         )

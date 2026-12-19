@@ -308,8 +308,10 @@ with a `SolverConfig` for the solver.
 
 ## Component colors
 
-Each component's color is part of the project (`"color": "#RRGGBB"`, gray when
-absent), and the 3D Viewer paints the surfaces of every scene object drawing a
+Each component's color is part of the project (`"color": "#RRGGBB"`). Without
+one, a component of a `subpart` type takes the color of the component it
+attaches to, and any other is gray; `component_color` answers with this rule.
+The 3D Viewer paints the surfaces of every scene object drawing a
 component in that color. A plugin therefore builds its scene objects with the
 right `component_id` and does not choose colors for component geometry. Rings,
 lines and overlays keep their own colors, for markers and other visual aids.

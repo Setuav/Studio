@@ -817,7 +817,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         )
         rf_lofts = [loft for loft in with_ct.lofts if loft.component_id.endswith(":wing-rf")]
         self.assertEqual(len(rf_lofts), 2)
-        self.assertTrue(all(loft.owner_id == "wing" for loft in rf_lofts))
+        # The root extension is its own scene object: clicked and colored on its own.
+        self.assertTrue(all(loft.owner_id == "wing-rf" for loft in rf_lofts))
         ys = [p[1] for loft in rf_lofts for sec in loft.sections for p in sec.points]
         self.assertAlmostEqual(min(ys), -60.0, places=2)
         self.assertAlmostEqual(max(ys), 60.0, places=2)
@@ -840,9 +841,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         winglet_lofts = [
             loft for loft in scene_geom.lofts if loft.component_id.endswith(":main-wing-winglet")
         ]
-        # Mirrored main wing emits both starboard and port winglet lofts owned by main-wing.
+        # Mirrored main wing emits both starboard and port winglet lofts, owned by the winglet.
         self.assertEqual(len(winglet_lofts), 2)
-        self.assertTrue(all(loft.owner_id == "main-wing" for loft in winglet_lofts))
+        self.assertTrue(all(loft.owner_id == "main-wing-winglet" for loft in winglet_lofts))
 
     def test_root_fairing_blend_cuts_controls_inside_blend_and_dihedral_carry_through(
         self,
@@ -1812,7 +1813,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         incoming_te_sweep_deg: float = 0.0,
     ) -> LoftGeometry | None:
         return build_winglet_loft(
-            comp_id="wing",
+            owner_id="wing",
             loft_id="wing:winglet",
             tip_profile=tip_profile,
             winglet=winglet,
@@ -1975,7 +1976,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         from_editor = self._winglet_loft(tip_profile, shown)
         assert from_editor is not None
         self.assertEqual(preview.component_id, "main-wing:main-wing-winglet")
-        self.assertEqual(preview.owner_id, "main-wing")
+        self.assertEqual(preview.owner_id, "main-wing-winglet")
         self.assertEqual(preview.sections, from_editor.sections)
 
         # Projected metrics display converts cleanly via read-only ExpressionPropertyCell

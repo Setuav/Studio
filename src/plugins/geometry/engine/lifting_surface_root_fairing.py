@@ -1413,7 +1413,7 @@ def prepare_root_fairing(
         )
         loft = LoftGeometry(
             component_id=f"{wing_id}:{fairing_id}",
-            owner_id=wing_id,
+            owner_id=fairing_id,
             sections=(inner_sec, outer_sec),
             interpolation="linear",
             station_spacing=10.0,
@@ -1438,7 +1438,7 @@ def prepare_root_fairing(
         flush_mirror_center = mirror and _root_planar_in_xz(wing_component, profiles[0])
         loft = LoftGeometry(
             component_id=f"{wing_id}:{fairing_id}",
-            owner_id=wing_id,
+            owner_id=fairing_id,
             sections=(inner_sec, outer_sec),
             interpolation="linear",
             station_spacing=10.0,
@@ -1482,7 +1482,7 @@ def prepare_root_fairing(
     flush_mirror_center = mirror and _root_planar_in_xz(wing_component, profiles[0])
     inward_loft = LoftGeometry(
         component_id=f"{wing_id}:{fairing_id}",
-        owner_id=wing_id,
+        owner_id=fairing_id,
         sections=tuple(in_sections),
         interpolation="linear",
         station_spacing=10.0,

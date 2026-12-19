@@ -352,7 +352,6 @@ def _get_fuselage_surface(
 
 def _find_inboard_wing_indices(
     lofts: list[LoftGeometry],
-    wing_id: str,
     side_prefix: str,
     fairing_id: str | None,
 ) -> list[int]:
@@ -360,8 +359,6 @@ def _find_inboard_wing_indices(
     inward_cid = f"{side_prefix}:{fairing_id}" if fairing_id else None
     indices: list[int] = []
     for idx, loft in enumerate(lofts):
-        if loft.owner_id != wing_id:
-            continue
         if inward_cid is not None and loft.component_id == inward_cid:
             indices.append(idx)
             continue
@@ -380,7 +377,7 @@ def _apply_side_fillet(
     surface: FuselageSurface,
     fillet_params: Any,
 ) -> FuselageFilletHole | None:
-    inboard_indices = _find_inboard_wing_indices(lofts, wing_id, side_prefix, fairing_id)
+    inboard_indices = _find_inboard_wing_indices(lofts, side_prefix, fairing_id)
     if not inboard_indices:
         return None
     inboard_lofts = [lofts[i] for i in inboard_indices]
