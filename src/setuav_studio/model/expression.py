@@ -328,25 +328,24 @@ def rewrite_project_expression_identifiers(
 
     count = walk_expressions(project_data, _rewrite)
 
-    constraints = project_data.get("constraints")
-    if isinstance(constraints, list):
-        for constraint in constraints:
-            if not isinstance(constraint, dict):
-                continue
-            expr = constraint.get("expression")
-            if not isinstance(expr, str) or not expr.strip():
-                continue
-            local_vars = constraint.get("variables")
-            if isinstance(local_vars, dict) and local_vars:
-                eff_map = {k: v for k, v in active_map.items() if k not in local_vars}
-            else:
-                eff_map = active_map
-            if not eff_map:
-                continue
-            updated = rewrite_root_identifiers(expr, eff_map)
-            if updated != expr:
-                constraint["expression"] = updated
-                count += 1
+    from setuav_studio.model.constraint import constraint_records
+
+    for constraint in constraint_records(project_data):
+        rule = constraint.get("parameters")
+        expr = rule.get("expression") if isinstance(rule, dict) else None
+        if not isinstance(rule, dict) or not isinstance(expr, str) or not expr.strip():
+            continue
+        local_vars = rule.get("variables")
+        if isinstance(local_vars, dict) and local_vars:
+            eff_map = {k: v for k, v in active_map.items() if k not in local_vars}
+        else:
+            eff_map = active_map
+        if not eff_map:
+            continue
+        updated = rewrite_root_identifiers(expr, eff_map)
+        if updated != expr:
+            rule["expression"] = updated
+            count += 1
 
     return count
 
@@ -405,22 +404,21 @@ def find_symbol_usages_in_project(  # noqa: C901
 
     walk_expressions(project_data, _inspect)
 
-    constraints = project_data.get("constraints")
-    if isinstance(constraints, list):
-        for constraint in constraints:
-            if not isinstance(constraint, dict):
-                continue
-            expr = constraint.get("expression")
-            if not isinstance(expr, str) or not expr.strip():
-                continue
-            if ExpressionEvaluator.is_expression(expr):
-                continue
-            local_vars = constraint.get("variables")
-            if isinstance(local_vars, dict) and (raw_sym in local_vars or clean_sym in local_vars):
-                continue
-            if _references_symbol(expr):
-                name_tag = constraint.get("name") or constraint.get("id") or "constraint"
-                usages.append((f"constraints -> {name_tag} -> expression", expr))
+    from setuav_studio.model.constraint import constraint_records
+
+    for constraint in constraint_records(project_data):
+        rule = constraint.get("parameters")
+        expr = rule.get("expression") if isinstance(rule, dict) else None
+        if not isinstance(rule, dict) or not isinstance(expr, str) or not expr.strip():
+            continue
+        if ExpressionEvaluator.is_expression(expr):
+            continue
+        local_vars = rule.get("variables")
+        if isinstance(local_vars, dict) and (raw_sym in local_vars or clean_sym in local_vars):
+            continue
+        if _references_symbol(expr):
+            name_tag = constraint.get("name") or constraint.get("id") or "constraint"
+            usages.append((f"constraints -> {name_tag} -> expression", expr))
 
     return usages
 

@@ -72,12 +72,15 @@ class AirframeFormulaScopeTests(unittest.TestCase):
 
         constraint = {
             "id": "c_span",
+            "type": "org.setuav.core:constraint",
             "name": "Span",
-            "expression": "main_wing.span > 0",
-            "severity": "warning",
-            "enabled": True,
+            "parameters": {
+                "expression": "main_wing.span > 0",
+                "severity": "warning",
+                "enabled": True,
+            },
         }
-        self.project.data["constraints"] = [constraint]
+        self.project.data["records"] = [constraint]
         editor = ConstraintPropertyEditor(self.api, constraint)
         self.addCleanup(editor.deleteLater)
         self.assertEqual(editor._property_value(editor.rule_table, "status"), "Passed")

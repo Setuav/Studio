@@ -79,7 +79,7 @@ class ProjectExplorer(QTreeWidget):
         ] = {}
         self._saved_components: dict[str, dict[str, Any]] = {}
         self._saved_parameters: dict[str, Any] = {}
-        self._saved_constraints: dict[str, dict[str, Any]] = {}
+        self._saved_records: dict[str, dict[str, Any]] = {}
         self._saved_solver_configs: dict[str, dict[str, Any]] = {}
         self._saved_analysis_results: dict[str, dict[str, Any]] = {}
 
@@ -227,7 +227,7 @@ class ProjectExplorer(QTreeWidget):
     def _capture_saved_state(self, project: ProjectDocument) -> None:
         self._saved_components = self._snapshot_collection(project, "components")
         self._saved_parameters = deepcopy(project.data.get("parameters", {}))
-        self._saved_constraints = self._snapshot_collection(project, "constraints")
+        self._saved_records = self._snapshot_collection(project, "records")
         self._saved_solver_configs = {
             cid: deepcopy(cfg.to_dict()) for cid, cfg in project.solver_configs.items()
         }
@@ -304,8 +304,7 @@ class ProjectExplorer(QTreeWidget):
             return saved_value != element.get("value")
         if kind == "constraint":
             cid = str(element.get("id") or "")
-            raw_c = {k: v for k, v in element.items() if k != "kind"}
-            return self._saved_constraints.get(cid) != raw_c
+            return self._saved_records.get(cid) != (project.get_record(cid) if project else None)
         if kind == "analysis_config":
             cid = str(element.get("id") or "")
             current_cfg = project.get_solver_config(cid) if project else None

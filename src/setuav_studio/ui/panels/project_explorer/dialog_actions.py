@@ -38,29 +38,24 @@ def add_constraint_action(
     tree: QWidget | None = None,
     parent: QWidget | None = None,
 ) -> None:
-    data = api.project.data if api.project else {}
-    raw = data.get("constraints", []) if isinstance(data, dict) else []
+    from setuav_studio.model.constraint import CONSTRAINT_TYPE
+
+    names = {str(r.get("name") or "") for r in api.records(type_id=CONSTRAINT_TYPE)}
     idx = 1
-    existing_ids = {str(c.get("id")) for c in raw if isinstance(c, dict)}
-    while f"c_{idx}" in existing_ids:
+    while f"Constraint {idx}" in names:
         idx += 1
-    cid = f"c_{idx}"
-    cname = f"Constraint {idx}"
-    new_constraint = {
-        "id": cid,
-        "name": cname,
-        "expression": "total_mass > 0",
-        "severity": "warning",
-        "enabled": True,
-        "description": "",
-    }
-
-    def _apply() -> None:
-        pdata = api.project.data if api.project else {}
-        pdata.setdefault("constraints", []).append(new_constraint)
-
-    api.edit_project(f"Add constraint '{cname}'", _apply)
-    api.set_selection({"kind": "constraint", "id": cid, "name": cname, **new_constraint})
+    record = api.add_record(
+        CONSTRAINT_TYPE,
+        name=f"Constraint {idx}",
+        id=f"c_{idx}",
+        parameters={
+            "expression": "total_mass > 0",
+            "severity": "warning",
+            "enabled": True,
+            "description": "",
+        },
+    )
+    api.set_selection({"kind": "constraint", "id": record["id"], "name": record["name"]})
 
 
 def toggle_constraint(
@@ -68,16 +63,9 @@ def toggle_constraint(
     _tree: QWidget,
     element: dict[str, Any],
 ) -> None:
-    cid = str(element.get("id") or "")
-
-    def _apply() -> None:
-        pdata = api.project.data if api.project else {}
-        for c in pdata.get("constraints", []):
-            if c.get("id") == cid:
-                c["enabled"] = not c.get("enabled", True)
-                break
-
-    api.edit_project("Toggle constraint", _apply)
+    record = api.project.get_record(str(element.get("id") or "")) if api.project else None
+    if record is not None:
+        api.set_field(record, "enabled", not api.get_field(record, "enabled"))
 
 
 def add_plot_action(

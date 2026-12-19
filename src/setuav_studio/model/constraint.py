@@ -12,6 +12,19 @@ from typing import Any
 from setuav_studio.model.expression import ExpressionEvaluationError, ExpressionEvaluator
 from setuav_studio.units import get_unit_manager
 
+#: The record type of a design constraint: a rule about the whole project.
+CONSTRAINT_TYPE = "org.setuav.core:constraint"
+
+
+def constraint_records(project_data: dict[str, Any]) -> list[dict[str, Any]]:
+    """The project's constraints, its records of :data:`CONSTRAINT_TYPE`."""
+    records = project_data.get("records")
+    return [
+        r
+        for r in (records if isinstance(records, list) else ())
+        if isinstance(r, dict) and r.get("type") == CONSTRAINT_TYPE
+    ]
+
 
 def parse_path_segments(path: str) -> list[str | int]:
     """Parse a dot/bracket notation path into list of key/index segments."""
@@ -247,14 +260,16 @@ class ConstraintChecker:
         context: dict[str, Any] | None = None,
         api: Any | None = None,
     ) -> ConstraintResult:
-        """Evaluate a single constraint against the project context."""
+        """Evaluate a single constraint record against the project context."""
         cid = str(constraint.get("id") or "")
         name = str(constraint.get("name") or cid)
-        expr = str(constraint.get("expression") or "").strip()
-        severity = str(constraint.get("severity") or "warning")
-        message = str(constraint.get("message") or "")
-        description = str(constraint.get("description") or "")
-        enabled = constraint.get("enabled", True)
+        rule = constraint.get("parameters")
+        rule = rule if isinstance(rule, dict) else {}
+        expr = str(rule.get("expression") or "").strip()
+        severity = str(rule.get("severity") or "warning")
+        message = str(rule.get("message") or "")
+        description = str(rule.get("description") or "")
+        enabled = rule.get("enabled", True)
 
         if not enabled:
             return ConstraintResult(
@@ -285,7 +300,7 @@ class ConstraintChecker:
             context if context is not None else self.extract_context(project_data, api=api)
         )
 
-        var_mappings = constraint.get("variables")
+        var_mappings = rule.get("variables")
         resolved_values: dict[str, Any] = {}
 
         def _to_display(text: str) -> str:
@@ -354,13 +369,8 @@ class ConstraintChecker:
         api: Any | None = None,
     ) -> list[ConstraintResult]:
         """Evaluate all constraints defined in project."""
-        constraints = project_data.get("constraints", [])
-        if not isinstance(constraints, list):
+        constraints = constraint_records(project_data)
+        if not constraints:
             return []
-
         context = self.extract_context(project_data, api=api)
-        results: list[ConstraintResult] = []
-        for c in constraints:
-            if isinstance(c, dict):
-                results.append(self.check_constraint(c, project_data, context, api=api))
-        return results
+        return [self.check_constraint(c, project_data, context, api=api) for c in constraints]

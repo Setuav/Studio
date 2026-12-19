@@ -239,23 +239,22 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
             f"}}"
         )
 
-    def _get_project_data(self) -> dict[str, Any] | None:
-        if self._api.project is None:
-            return None
-        return self._api.project.data
+    def _record(self) -> dict[str, Any] | None:
+        project = self._api.project
+        return project.get_record(self._cid) if project is not None else None
 
     def _load_data(self) -> None:
-        data = self._get_project_data()
-        if not data:
+        project = self._api.project
+        record = self._record()
+        if project is None or record is None:
             return
-        constraints = data.get("constraints", [])
-        c = next((item for item in constraints if item.get("id") == self._cid), None)
-        if not c:
-            return
+        data = project.data
+        rule = record.get("parameters")
+        c = rule if isinstance(rule, dict) else {}
 
         self._loading = True
         try:
-            self._set_property_value(self.general_table, "name", c.get("name", ""))
+            self._set_property_value(self.general_table, "name", record.get("name", ""))
 
             expr_row = 0
             existing_w = self.rule_table.cellWidget(expr_row, 1)
@@ -287,7 +286,7 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
             )
 
             # Evaluate status
-            res = self._checker.check_constraint(c, data, api=self._api)
+            res = self._checker.check_constraint(record, data, api=self._api)
             if not c.get("enabled", True):
                 status_text = "Disabled"
                 status_level = "info"
@@ -333,67 +332,29 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
             self._on_expression_changed(new_expr)
 
     def _on_expression_changed(self, new_expr: str) -> None:
-        if self._loading:
-            return
-        data = self._get_project_data()
-        if not data:
+        if self._loading or self._api.project is None:
             return
         from setuav_studio.model.symbol import build_component_symbol_map
 
-        clean_expr = build_component_symbol_map(data).to_storage(new_expr.strip())
-        constraints = data.setdefault("constraints", [])
-        c = next((item for item in constraints if item.get("id") == self._cid), None)
-        if not c or c.get("expression") == clean_expr:
-            return
-
-        def _apply() -> None:
-            c["expression"] = clean_expr
-
-        self._api.edit_project(
-            f"Edit constraint '{c.get('name') or self._cid}' expression",
-            _apply,
+        self._set(
+            "expression",
+            build_component_symbol_map(self._api.project.data).to_storage(new_expr.strip()),
         )
-        self._load_data()
 
     def _on_severity_changed(self, new_sev: str) -> None:
-        if self._loading:
-            return
-        data = self._get_project_data()
-        if not data:
-            return
-        constraints = data.setdefault("constraints", [])
-        c = next((item for item in constraints if item.get("id") == self._cid), None)
-        if not c or c.get("severity") == new_sev:
-            return
-
-        def _apply() -> None:
-            c["severity"] = new_sev
-
-        self._api.edit_project(
-            f"Set constraint '{c.get('name') or self._cid}' severity to {new_sev}",
-            _apply,
-        )
-        self._load_data()
+        self._set("severity", new_sev)
 
     def _on_enabled_changed(self, val: str) -> None:
-        if self._loading:
-            return
-        is_enabled = val == "true"
-        data = self._get_project_data()
-        if not data:
-            return
-        constraints = data.setdefault("constraints", [])
-        c = next((item for item in constraints if item.get("id") == self._cid), None)
-        if not c or c.get("enabled") == is_enabled:
-            return
+        self._set("enabled", val == "true")
 
-        def _apply() -> None:
-            c["enabled"] = is_enabled
-
-        self._api.edit_project(
-            f"{'Enable' if is_enabled else 'Disable'} constraint '{c.get('name') or self._cid}'",
-            _apply,
-        )
+    def _set(self, key: str, value: Any) -> None:
+        record = self._record()
+        if self._loading or record is None or self._api.get_field(record, key) == value:
+            return
+        try:
+            self._api.set_field(record, key, value)
+        except ValueError as exc:
+            self._api.show_status(str(exc), "error")
         self._load_data()
 
     def _on_cell_changed(self, row: int, column: int) -> None:
@@ -401,33 +362,11 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
             return
         key = self._property_key(self.general_table, row)
         val_text = self._property_text(self.general_table, row)
-        data = self._get_project_data()
-        if not data:
-            return
-
-        constraints = data.setdefault("constraints", [])
-        c = next((item for item in constraints if item.get("id") == self._cid), None)
-        if not c:
-            return
-
         if key == "name":
-            clean_name = val_text.strip()
-            if not clean_name:
+            try:
+                self._api.rename_record(self._cid, val_text)
+            except (KeyError, ValueError) as exc:
+                self._api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
                 self._load_data()
-            elif clean_name != c.get("name"):
-
-                def _apply() -> None:
-                    c["name"] = clean_name
-
-                self._api.edit_project(f"Rename constraint to '{clean_name}'", _apply)
         elif key == "description":
-            clean_desc = val_text.strip()
-            if clean_desc != c.get("description"):
-
-                def _apply() -> None:
-                    c["description"] = clean_desc
-
-                self._api.edit_project(
-                    f"Edit constraint '{c.get('name') or self._cid}' description",
-                    _apply,
-                )
+            self._set("description", val_text.strip())

@@ -647,11 +647,7 @@ class StudioAPI:
             return selection
         if kind == "constraint":
             cid = str(selection.get("id") or "")
-            constraints = self._project.data.get("constraints")
-            if cid and not (
-                isinstance(constraints, list)
-                and any(isinstance(c, dict) and c.get("id") == cid for c in constraints)
-            ):
+            if cid and self._project.get_record(cid) is None:
                 return None
             return selection
         if kind == "analysis_config":
@@ -2516,7 +2512,7 @@ class StudioAPI:
         if contribution.project_wide:
             if target is not None:
                 raise ValueError(f"A {contribution.name} is about the project, not a component")
-            if self.records(type_id=type_id):
+            if contribution.single and self.records(type_id=type_id):
                 raise ValueError(f"The project already has a {contribution.name}")
         else:
             component = project.get_component(target) if target is not None else None
@@ -2541,6 +2537,29 @@ class StudioAPI:
             lambda: project.data.setdefault("records", []).append(record),
         )
         return project.get_record(record["id"]) or record
+
+    def rename_record(self, record_id: str, name: str) -> None:
+        """Name the record ``record_id`` ``name``, stripped, as one undoable edit.
+
+        @throws KeyError The project has no such record.
+        @throws ValueError The name is empty.
+        @throws NameTakenError Another record of its type has the name.
+        """
+        project = self._require_project()
+        record = project.get_record(record_id)
+        if record is None:
+            raise KeyError(f"No record {record_id!r} in the project")
+        clean = name.strip()
+        if not clean:
+            raise ValueError("A record's name cannot be empty")
+        if clean == record.get("name"):
+            return
+        if any(
+            other is not record and other.get("name") == clean
+            for other in self.records(type_id=str(record.get("type") or ""))
+        ):
+            raise NameTakenError(f"Another record is named {clean!r}")
+        self._edit_item(record, f"Rename {record_id} to {clean}", lambda r: r.update(name=clean))
 
     def remove_record(self, record_id: str) -> None:
         """Remove the record ``record_id`` as one undoable edit.

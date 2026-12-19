@@ -1,10 +1,13 @@
-"""What Studio's core contributes itself: its component types and project upgraders."""
+"""What Studio's core contributes itself: its component and record types and project
+upgraders."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from .contributions import ComponentTypeContribution
+from setuav_studio.model.constraint import CONSTRAINT_TYPE
+
+from .contributions import ComponentTypeContribution, ParameterField, RecordTypeContribution
 
 if TYPE_CHECKING:
     from setuav_studio.project import ProjectDocument
@@ -15,6 +18,35 @@ POINT_MASS_TYPE = "org.setuav.core:point-mass"
 # Early development projects kept parameter relations and driver groups that nothing reads.
 _UNUSED_RELATIONS_UPGRADE = "org.setuav.core:drop-unused-relations"
 _UNUSED_RELATION_KEYS = ("parameter_relations", "driver_groups")
+
+
+# Constraints were a list of their own before they became records.
+_CONSTRAINT_RECORDS_UPGRADE = "org.setuav.core:constraints-as-records"
+
+CONSTRAINT_FIELDS = (
+    ParameterField(
+        key="expression",
+        label="Expression",
+        field_type=str,
+        default="",
+        allow_formula=False,
+        tooltip="A rule that holds, such as total_mass < 2000",
+    ),
+    ParameterField(
+        key="severity",
+        label="Severity",
+        field_type=str,
+        default="warning",
+        options=(("warning", "Warning"), ("error", "Error"), ("info", "Info")),
+        allow_formula=False,
+    ),
+    ParameterField(
+        key="enabled", label="Enabled", field_type=bool, default=True, allow_formula=False
+    ),
+    ParameterField(
+        key="description", label="Description", field_type=str, default="", allow_formula=False
+    ),
+)
 
 
 def new_point_mass(_project: ProjectDocument, _target: dict[str, Any] | None) -> dict[str, Any]:
@@ -34,9 +66,44 @@ def drop_unused_relations(data: dict[str, Any]) -> bool:
     return bool(removed)
 
 
+def constraints_as_records(data: dict[str, Any]) -> bool:
+    """Make the project's list of constraints its constraint records, each keeping its
+    id and name and its rule as parameters; return whether it had any."""
+    constraints = [c for c in data.pop("constraints", None) or () if isinstance(c, dict)]
+    records = data.setdefault("records", []) if constraints else []
+    taken = {
+        str(item.get("id"))
+        for item in (*(data.get("components") or ()), *records)
+        if isinstance(item, dict)
+    }
+    for index, constraint in enumerate(constraints, start=1):
+        base = str(constraint.get("id") or f"c_{index}")
+        record_id, suffix = base, 2
+        while record_id in taken:
+            record_id, suffix = f"{base}_{suffix}", suffix + 1
+        taken.add(record_id)
+        record: dict[str, Any] = {"id": record_id, "type": CONSTRAINT_TYPE}
+        if constraint.get("name"):
+            record["name"] = str(constraint["name"])
+        record["parameters"] = {k: v for k, v in constraint.items() if k not in ("id", "name")}
+        records.append(record)
+    return bool(constraints)
+
+
 def register_native(api: StudioAPI) -> None:
-    """Register the component types and project upgraders the core itself defines."""
+    """Register the component and record types and project upgraders the core itself
+    defines."""
     api.register_project_upgrader(_UNUSED_RELATIONS_UPGRADE, drop_unused_relations)
+    api.register_project_upgrader(_CONSTRAINT_RECORDS_UPGRADE, constraints_as_records)
+    api.register_record_type(
+        RecordTypeContribution(
+            id=CONSTRAINT_TYPE,
+            name="Constraint",
+            fields=CONSTRAINT_FIELDS,
+            project_wide=True,
+            icon="constraint",
+        )
+    )
     api.register_component_type(
         ComponentTypeContribution(
             id=POINT_MASS_TYPE,
@@ -49,4 +116,10 @@ def register_native(api: StudioAPI) -> None:
     )
 
 
-__all__ = ["POINT_MASS_TYPE", "drop_unused_relations", "register_native"]
+__all__ = [
+    "CONSTRAINT_FIELDS",
+    "POINT_MASS_TYPE",
+    "constraints_as_records",
+    "drop_unused_relations",
+    "register_native",
+]

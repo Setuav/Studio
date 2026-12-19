@@ -295,7 +295,6 @@ def create_project(path: str | Path) -> ProjectDocument:
             "plugins": [],
             "components": [],
             "parameters": {},
-            "constraints": [],
             "solver_configs": {},
             "solver_results": {},
             "extensions": {},

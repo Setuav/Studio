@@ -58,7 +58,11 @@ written through its fields like a component's, and named in formulas by its id
 the formula scope). Studio deletes a record with its target, reports one
 whose component references (fields with `component_type`) are broken, and
 records the plugin as needed by the project. The plugin shows its records in
-the tree and draws them.
+the tree and draws them. A project-wide type has any number of records unless
+it is `single`. `rename_record(record_id, name)` names one; an empty name, or
+one another record of its type has, is refused. Studio's own design constraints
+are records of `org.setuav.core:constraint`, with the fields `expression`,
+`severity`, `enabled` and `description`.
 
 What a plugin registers while its `activate` runs is removed by Studio when the
 plugin is deactivated, so there are no `unregister_*` methods; see
@@ -70,7 +74,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | Placement | `attach_targets`, `attach_component`, `component_anchors`, `component_anchor`, `anchor_fields`, `set_component_anchor`, `set_anchor_field`, `place_component` | `AttachmentAnchorContribution` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
-| Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `add_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
+| Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `add_record`, `rename_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
 | Analyses | `register_solver`, `solver_ids`, `add_analysis`, `analysis_fields`, `rename_analysis`, `set_analysis_inputs`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
 | Parameters | `parameters`, `set_parameter`, `set_parameter_quantity`, `rename_parameter`, `remove_parameter` | — |

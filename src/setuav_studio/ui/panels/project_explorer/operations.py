@@ -201,13 +201,8 @@ class ProjectExplorerOperations:
         if not self.confirm_delete(f"Constraint '{cname}'", []):
             return
 
-        def _apply_c_del() -> None:
-            pdata = self._api.project.data if self._api.project else {}
-            constraints = pdata.get("constraints", [])
-            pdata["constraints"] = [c for c in constraints if c.get("id") != cid]
-
         self._api.set_selection(None)
-        self._api.edit_project(f"Delete constraint '{cname}'", _apply_c_del)
+        self._api.remove_record(cid)
         self._api.show_status(f'Deleted constraint "{cname}"', "success", 3000)
 
     def delete_component_item(self, element: dict[str, Any]) -> None:

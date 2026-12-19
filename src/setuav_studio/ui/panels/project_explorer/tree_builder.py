@@ -228,12 +228,10 @@ class ProjectTreeBuilder:
         top_level: QTreeWidgetItem,
         project: ProjectDocument,
     ) -> None:
-        constraints = project.data.get("constraints", [])
-        if not isinstance(constraints, list) or not constraints:
-            return
+        from setuav_studio.model.constraint import constraint_records
 
-        valid_constraints = [c for c in constraints if isinstance(c, dict)]
-        if not valid_constraints:
+        constraints = constraint_records(project.data)
+        if not constraints:
             return
 
         constraint_group = QTreeWidgetItem(["Constraints"])
@@ -243,10 +241,12 @@ class ProjectTreeBuilder:
         self._tree._constraints_group_item = constraint_group
         top_level.addChild(constraint_group)
 
-        for c in valid_constraints:
-            cid = c.get("id", "")
-            name = c.get("name", cid)
-            expr = c.get("expression", "")
+        for record in constraints:
+            cid = str(record.get("id") or "")
+            name = str(record.get("name") or cid)
+            rule = record.get("parameters")
+            rule = rule if isinstance(rule, dict) else {}
+            expr = str(rule.get("expression") or "")
 
             item = QTreeWidgetItem([name])
             item.setIcon(0, get_icon("constraint"))
@@ -254,10 +254,14 @@ class ProjectTreeBuilder:
                 0,
                 f"Constraint: {name}\nExpression: {expr}" if expr else f"Constraint: {name}",
             )
-            constraint_payload = {"kind": "constraint", "id": cid, **c}
-            self._tree._element_map[item] = constraint_payload
+            self._tree._element_map[item] = {
+                "kind": "constraint",
+                "id": cid,
+                "name": name,
+                "enabled": bool(rule.get("enabled", True)),
+            }
             self._tree._item_map[cid] = item
-            if project.modified and self._tree._saved_constraints.get(cid) != c:
+            if project.modified and self._tree._saved_records.get(cid) != record:
                 item.setForeground(0, QBrush(QColor(status_color("warning"))))
             constraint_group.addChild(item)
 

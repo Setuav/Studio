@@ -265,26 +265,32 @@ def test_evaluate_constraints() -> None:
             "wing_area": 2.0,
             "mtow": 50.0,
         },
-        "constraints": [
+        "records": [
             {
                 "id": "c1",
+                "type": "org.setuav.core:constraint",
                 "name": "Wing Loading Limit",
-                "expression": "mtow / wing_area <= 30",
-                "severity": "warning",
-                "enabled": True,
+                "parameters": {
+                    "expression": "mtow / wing_area <= 30",
+                    "severity": "warning",
+                    "enabled": True,
+                },
             },
             {
                 "id": "c2",
+                "type": "org.setuav.core:constraint",
                 "name": "Aspect Ratio Minimum",
-                "expression": "aspect_ratio >= 6.0",
-                "severity": "error",
-                "enabled": True,
+                "parameters": {
+                    "expression": "aspect_ratio >= 6.0",
+                    "severity": "error",
+                    "enabled": True,
+                },
             },
             {
                 "id": "c3",
+                "type": "org.setuav.core:constraint",
                 "name": "Disabled Rule",
-                "expression": "mtow < 10",
-                "enabled": False,
+                "parameters": {"expression": "mtow < 10", "enabled": False},
             },
         ],
     }
@@ -312,12 +318,12 @@ def test_violated_constraint() -> None:
             "wing_area": 2.0,
             "mtow": 80.0,
         },
-        "constraints": [
+        "records": [
             {
                 "id": "c1",
+                "type": "org.setuav.core:constraint",
                 "name": "Wing Loading Limit",
-                "expression": "mtow / wing_area <= 30",
-                "enabled": True,
+                "parameters": {"expression": "mtow / wing_area <= 30", "enabled": True},
             }
         ],
     }
@@ -328,7 +334,12 @@ def test_violated_constraint() -> None:
 
     # Simple variable comparison shows evaluated value and excess directly without clutter.
     mass_res = checker.check_constraint(
-        {"id": "c_mass", "name": "Mass", "expression": "total_mass < 1000"},
+        {
+            "id": "c_mass",
+            "type": "org.setuav.core:constraint",
+            "name": "Mass",
+            "parameters": {"expression": "total_mass < 1000"},
+        },
         {"parameters": {"total_mass": 1245.3}},
     )
     assert not mass_res.passed
@@ -337,7 +348,12 @@ def test_violated_constraint() -> None:
 
     # Passing comparison includes evaluated value and margin without leaking component reprs.
     pass_res = checker.check_constraint(
-        {"id": "c_mass", "name": "Mass", "expression": "total_mass < 1000"},
+        {
+            "id": "c_mass",
+            "type": "org.setuav.core:constraint",
+            "name": "Mass",
+            "parameters": {"expression": "total_mass < 1000"},
+        },
         {"parameters": {"total_mass": 850.0}},
     )
     assert pass_res.passed
@@ -349,9 +365,9 @@ def test_constraint_syntax_or_unknown_variable() -> None:
     checker = ConstraintChecker()
     bad_constraint = {
         "id": "bad",
+        "type": "org.setuav.core:constraint",
         "name": "Bad Expression",
-        "expression": "unknown_var > 10",
-        "enabled": True,
+        "parameters": {"expression": "unknown_var > 10", "enabled": True},
     }
     res = checker.check_constraint(bad_constraint, {"parameters": {}})
     assert not res.passed
@@ -365,9 +381,9 @@ def test_constraint_variables_map_to_project_numbers() -> None:
     def constraint(path: str) -> dict[str, object]:
         return {
             "id": "c",
+            "type": "org.setuav.core:constraint",
             "name": "Mass",
-            "expression": "m < 3",
-            "variables": {"m": path},
+            "parameters": {"expression": "m < 3", "variables": {"m": path}},
         }
 
     assert checker.check_constraint(constraint("limits.mass"), project_data).passed
@@ -803,13 +819,12 @@ def test_parameter_and_constraint_editors_follow_undo(tmp_path: Path) -> None:
         "json",
         {
             "parameters": {"k": 10.0, "other": 20.0},
-            "constraints": [
+            "records": [
                 {
                     "id": "c1",
+                    "type": "org.setuav.core:constraint",
                     "name": "Min K",
-                    "expression": "k >= 5",
-                    "severity": "warning",
-                    "enabled": True,
+                    "parameters": {"expression": "k >= 5", "severity": "warning", "enabled": True},
                 }
             ],
             "components": [],
@@ -837,13 +852,13 @@ def test_parameter_and_constraint_editors_follow_undo(tmp_path: Path) -> None:
 
     const_editor = ConstraintPropertyEditor(api, {"id": "c1"})
     const_editor._on_expression_changed("k >= 15")
-    assert proj.data["constraints"][0]["expression"] == "k >= 15"
+    assert proj.data["records"][0]["parameters"]["expression"] == "k >= 15"
     status_item = const_editor.rule_table.item(1, 1)
     assert status_item is not None
     assert status_item.text() == "Violated"
     assert const_editor.status_detail_label.text() == "10.0, expected >= 15.0 (short by 5.0)"
     api.undo()
-    assert proj.data["constraints"][0]["expression"] == "k >= 5"
+    assert proj.data["records"][0]["parameters"]["expression"] == "k >= 5"
     status_item = const_editor.rule_table.item(1, 1)
     assert status_item is not None
     assert status_item.text() == "Passed"
@@ -1255,12 +1270,12 @@ def test_parameter_rename_rewrites_formulas_and_constraints_atomically(tmp_path:
                     "_expressions": {"mass": "= wing_area * 10"},
                 }
             ],
-            "constraints": [
+            "records": [
                 {
                     "id": "c1",
+                    "type": "org.setuav.core:constraint",
                     "name": "Min Area",
-                    "expression": "wing_area >= 20",
-                    "enabled": True,
+                    "parameters": {"expression": "wing_area >= 20", "enabled": True},
                 }
             ],
         },
@@ -1277,7 +1292,7 @@ def test_parameter_rename_rewrites_formulas_and_constraints_atomically(tmp_path:
     assert "wing_area" not in proj.data["parameters"]
     assert proj.data["parameters"]["double_area"] == "= s_ref * 2"
     assert proj.data["components"][0]["_expressions"]["mass"] == "= s_ref * 10"
-    assert proj.data["constraints"][0]["expression"] == "s_ref >= 20"
+    assert proj.data["records"][0]["parameters"]["expression"] == "s_ref >= 20"
     assert api.expression_diagnostics == []
     assert math.isclose(proj.data["components"][0]["mass"], 320.0)
 
@@ -1286,7 +1301,7 @@ def test_parameter_rename_rewrites_formulas_and_constraints_atomically(tmp_path:
     assert "wing_area" in proj.data["parameters"]
     assert proj.data["parameters"]["double_area"] == "= wing_area * 2"
     assert proj.data["components"][0]["_expressions"]["mass"] == "= wing_area * 10"
-    assert proj.data["constraints"][0]["expression"] == "wing_area >= 20"
+    assert proj.data["records"][0]["parameters"]["expression"] == "wing_area >= 20"
     assert api.expression_diagnostics == []
     editor.deleteLater()
 
@@ -1346,12 +1361,12 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
                     "mass": 0.0,
                 },
             ],
-            "constraints": [
+            "records": [
                 {
                     "id": "c1",
+                    "type": "org.setuav.core:constraint",
                     "name": "Tail Mass",
-                    "expression": "lifting_surface_2.mass > 100",
-                    "enabled": True,
+                    "parameters": {"expression": "lifting_surface_2.mass > 100", "enabled": True},
                 }
             ],
         },
@@ -1471,17 +1486,21 @@ def test_find_symbol_usages_avoids_false_positives_and_checks_constraints() -> N
                 },
             },
         ],
-        "constraints": [
+        "records": [
             {
                 "id": "c-span",
+                "type": "org.setuav.core:constraint",
                 "name": "Max Span",
-                "expression": "span <= 2000",
+                "parameters": {"expression": "span <= 2000"},
             },
             {
                 "id": "c-shadow",
+                "type": "org.setuav.core:constraint",
                 "name": "Local Shadow",
-                "expression": "wing > 0",
-                "variables": {"wing": "components[0].parameters.span"},
+                "parameters": {
+                    "expression": "wing > 0",
+                    "variables": {"wing": "components[0].parameters.span"},
+                },
             },
         ],
     }

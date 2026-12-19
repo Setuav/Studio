@@ -10,6 +10,8 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 These affect plugins; projects open as before.
 
+- A project-wide record type no longer has at most one record by itself; set
+  `single=True` for that.
 - `StudioAPI` no longer depends on Qt, and the user interface moved to
   `api.ui` (`StudioUI`): panels, toolbar items, actions, tools, settings
   pages, component and kind editors, component icons and the 3D viewport.
@@ -49,6 +51,10 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- Design constraints are project records of `org.setuav.core:constraint`,
+  edited through `set_field`, renamed with `api.rename_record` and listed by
+  the record operations. A project's list of constraints becomes these records
+  when it opens.
 - `api.set_cell` sets one cell of a table field, checked by its column, with
   formulas. The component editor's tables use it: a value outside a column's
   limits is refused instead of clamped.

@@ -45,7 +45,7 @@ class FormulaToolsTests(unittest.TestCase):
     def test_new_constraint_checks_without_error(self) -> None:
         add_constraint_action(self.api)
 
-        constraint = self.project.data["constraints"][-1]
+        constraint = self.project.data["records"][-1]
         result = ConstraintChecker().check_constraint(constraint, self.project.data)
         self.assertIsNone(result.error)
         self.assertTrue(result.passed)

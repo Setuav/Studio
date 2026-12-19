@@ -785,7 +785,7 @@ def test_undo_clears_deleted_selection_and_properties_panel_editor() -> None:
     project = ProjectDocument(
         Path("sel.json"),
         "json",
-        {"parameters": {}, "constraints": [], "components": []},
+        {"parameters": {}, "records": [], "components": []},
     )
     studio_api._host.set_project(project)
     panel = PropertiesPanel(studio_api)
@@ -810,11 +810,16 @@ def test_undo_clears_deleted_selection_and_properties_panel_editor() -> None:
     assert studio_api.current_selection is None
 
     # 3. Add constraint, select it, then undo -> selection clears cleanly.
-    constraint = {"id": "c1", "name": "Rule", "expression": "1 > 0", "enabled": True}
+    constraint = {
+        "id": "c1",
+        "type": "org.setuav.core:constraint",
+        "name": "Rule",
+        "parameters": {"expression": "1 > 0", "enabled": True},
+    }
     studio_api.edit_project(
-        "Add constraint", lambda: project.data["constraints"].append(constraint)
+        "Add constraint", lambda: project.data.setdefault("records", []).append(constraint)
     )
-    studio_api.set_selection({"kind": "constraint", **constraint})
+    studio_api.set_selection({"kind": "constraint", "id": "c1"})
     assert studio_api.current_selection is not None
     studio_api.undo()
     assert studio_api.current_selection is None

@@ -622,8 +622,9 @@ class RecordTypeContribution:
     @param targets Component types a record of this type can be about; empty for
         any type.
     @param project_wide Whether a record of this type is about the project, with
-        no target; there is at most one in a project.
-    @param single Whether a component has at most one record of this type.
+        no target.
+    @param single Whether there is at most one record of this type on a component,
+        or in the project for a project-wide type.
     @param icon Optional icon name or file path.
     """
 

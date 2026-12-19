@@ -38,6 +38,7 @@ _TOLERANCES = RecordTypeContribution(
     name="Tolerances",
     fields=(ParameterField(key="clearance", label="Clearance", unit="mm", default=0.2),),
     project_wide=True,
+    single=True,
 )
 
 
