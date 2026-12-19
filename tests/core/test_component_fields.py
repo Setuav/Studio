@@ -10,6 +10,7 @@ import pytest
 
 from setuav_studio.api import ComponentTypeContribution, ParameterField, StudioAPI
 from setuav_studio.model.component import Component
+from setuav_studio.model.expression import set_expression
 from setuav_studio.project import ProjectDocument
 
 
@@ -308,3 +309,101 @@ def test_a_formula_is_stored_with_ids_and_shown_with_formula_symbols() -> None:
     api.edit_project("Rename", lambda: project.data["components"][0].update(name="Front Wing"))
     assert api.field_formula(sensor, "gain") == "= front_wing.range_m / 50", "it follows the name"
     assert api.field_formula(sensor, "range_m") is None
+
+
+def _aft(boom: Mapping[str, Any], _components: Mapping[str, Mapping[str, Any]]) -> float:
+    geometry = boom["parameters"]["geometry"]
+    return geometry["length"] - geometry["forward"]
+
+
+def _set_aft(boom: dict[str, Any], aft: float, _components: Mapping[str, Any]) -> None:
+    geometry = boom["parameters"]["geometry"]
+    geometry["forward"] = geometry["length"] - aft
+
+
+def _set_style(boom: dict[str, Any], style: str, _components: Mapping[str, Any]) -> None:
+    """A style of its own drops the formula of the length it no longer follows."""
+    geometry = boom["parameters"]["geometry"]
+    geometry["style"] = style
+    set_expression(geometry, "length", None)
+
+
+def _boom_fields(_component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+    return (
+        ParameterField(key="length", label="Length", path="geometry.length"),
+        ParameterField(key="forward", label="Forward", path="geometry.forward"),
+        ParameterField(key="aft", label="Aft", path="geometry.aft", measure=_aft, apply=_set_aft),
+        ParameterField(key="total", label="Total", path="geometry.total", measure=_aft),
+        ParameterField(
+            key="style",
+            label="Style",
+            field_type=str,
+            options=("tube", "lofted"),
+            path="geometry.style",
+            apply=_set_style,
+        ),
+    )
+
+
+def _boom() -> tuple[StudioAPI, dict[str, Any]]:
+    boom: dict[str, Any] = {
+        "id": "boom",
+        "name": "Boom",
+        "type": "org.test:boom",
+        "parameters": {"geometry": {"length": 500.0, "forward": 100.0, "style": "tube"}},
+    }
+    api = _studio(boom)
+    api.register_component_type(
+        ComponentTypeContribution("org.test:boom", "Boom", fields=_boom_fields)
+    )
+    return api, boom
+
+
+def test_a_measured_field_is_read_from_the_data_it_is_measured_from() -> None:
+    api, boom = _boom()
+
+    assert api.get_field(boom, "aft") == 400.0
+    assert "aft" not in boom["parameters"]["geometry"], "nothing is kept for it"
+
+
+def test_a_measured_value_is_applied_by_changing_that_data_in_one_undo_step() -> None:
+    api, boom = _boom()
+
+    api.set_field(boom, "aft", 350.0)
+
+    assert boom["parameters"]["geometry"] == {"length": 500.0, "forward": 150.0, "style": "tube"}
+    assert api.get_field(boom, "aft") == 350.0
+    api.undo()
+    assert boom["parameters"]["geometry"]["forward"] == 100.0
+
+
+def test_a_measured_field_without_apply_takes_no_value() -> None:
+    api, boom = _boom()
+
+    with pytest.raises(ValueError, match="not set directly"):
+        api.set_field(boom, "total", 10.0)
+
+
+def test_a_formula_of_a_measured_field_is_kept_at_its_path_and_a_value_clears_it() -> None:
+    api, boom = _boom()
+
+    api.set_field(boom, "aft", formula="= 2 * 150")
+    geometry = boom["parameters"]["geometry"]
+    assert (geometry["aft"], geometry["_expressions"]) == (300.0, {"aft": "= 2 * 150"})
+
+    api.set_field(boom, "aft", 320.0)
+    assert api.field_formula(boom, "aft") is None
+    assert geometry["forward"] == 180.0
+
+
+def test_apply_edits_other_data_with_the_value_in_one_undo_step() -> None:
+    api, boom = _boom()
+    api.set_field(boom, "length", formula="= 600")
+
+    api.set_field(boom, "style", "lofted")
+
+    geometry = boom["parameters"]["geometry"]
+    assert geometry["style"] == "lofted"
+    assert api.field_formula(boom, "length") is None
+    api.undo()
+    assert (geometry["style"], api.field_formula(boom, "length")) == ("tube", "= 600")

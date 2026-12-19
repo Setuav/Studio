@@ -22,7 +22,12 @@ for every component type: `component_fields(component)` lists them,
 undoable edit. A field's `path` says where its value is within the
 component's parameters (`"geometry.planform.span"`); a type's `fields`
 callback gives the fields of one component as they are now, read-only where
-its deriver computes the value. `ParameterField` also supports
+its deriver computes the value. A field whose value is measured from other
+data, such as a wing's span from its sections, gives `measure(item,
+components)`; a field whose value changes other data too gives
+`apply(item, value, components)`, which `set_field` calls in the same undo
+step. A formula is kept at the field's `path` either way, for the type's
+deriver to apply. `ParameterField` also supports
 `exclusive_min`, `exclusive_max` and `range_error(value)`. `set_field` refuses
 a read-only field, non-finite numbers, empty formulas, and a value outside the
 field's type, limits or options. Evaluated formulas whose result falls outside

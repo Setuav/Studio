@@ -139,8 +139,15 @@ class ParameterField:
     # The titled group an editor shows the field under; "" for none.
     group: str = ""
     # Where the value is within the component's parameters, as dotted keys such as
-    # "geometry.planform.span"; "" for ``parameters[key]``.
+    # "geometry.planform.span"; "" for ``parameters[key]``. A formula is kept here.
     path: str = ""
+    # A value measured from other data rather than kept at ``path``:
+    # ``measure(item, components)`` gives it for a component or record and the
+    # project's components by id.
+    measure: Callable[[Mapping[str, Any], Mapping[str, Mapping[str, Any]]], Any] | None = None
+    # How a value is put in when it changes other data too, or is measured:
+    # ``apply(item, value, components)`` edits the component or record.
+    apply: Callable[[dict[str, Any], Any, Mapping[str, Mapping[str, Any]]], None] | None = None
 
     @property
     def location(self) -> tuple[str, ...]:
@@ -203,6 +210,14 @@ class ParameterField:
                 return self.default
             node = node[step]
         return node
+
+    def container(self, parameters: Mapping[str, Any]) -> Any:
+        """The dictionary in ``parameters`` that holds the value and its formula; None
+        when it is not there."""
+        node: Any = parameters
+        for step in self.location[:-1]:
+            node = node.get(step) if isinstance(node, Mapping) else None
+        return node if isinstance(node, Mapping) else None
 
     def write(self, parameters: dict[str, Any], value: Any) -> dict[str, Any]:
         """Put ``value`` in ``parameters``, creating the dictionaries on the way; return

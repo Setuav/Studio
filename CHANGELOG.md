@@ -82,6 +82,9 @@ These affect plugins; projects open as before.
   settings say, and leaves the settings as they are.
 - `ParameterField.check(value)` checks a value by the field's type, limits and
   options.
+- `ParameterField.measure` gives a value measured from other data and
+  `ParameterField.apply` puts a value in that changes other data too;
+  `get_field` and `set_field` use them.
 
 - Studio's core and its built-in plugins run without Qt: a script can create
   a `StudioAPI`, discover the plugins, open a project and run an analysis.

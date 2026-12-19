@@ -1219,12 +1219,21 @@ class StudioAPI:
         return fields(record) if callable(fields) else tuple(fields)
 
     def get_field(self, component: Mapping[str, Any], key: str) -> Any:
-        """The value of the parameter field ``key`` of ``component``, or of a record.
+        """The value of the parameter field ``key`` of ``component``, or of a record:
+        measured when the field measures it, else as it is kept.
 
         @throws KeyError The component has no such field.
         """
+        field = self._field(component, key)
+        if field.measure is not None:
+            return field.measure(component, self._components_by_id())
         parameters = component.get("parameters")
-        return self._field(component, key).read(parameters if isinstance(parameters, dict) else {})
+        return field.read(parameters if isinstance(parameters, dict) else {})
+
+    def _components_by_id(self) -> dict[str, dict[str, Any]]:
+        if self._project is None:
+            return {}
+        return {str(c.get("id")): c for c in self._project.data.get("components", [])}
 
     def set_field(
         self,
@@ -1247,7 +1256,8 @@ class StudioAPI:
             or the formula does not evaluate to a number.
         """
         field = self._field(component, key)
-        if field.readonly:
+        measured_only = field.measure is not None and field.apply is None
+        if field.readonly or (formula is None and measured_only):
             raise ValueError(f"{field.label} is not set directly: it is computed or read-only")
         if formula is None:
             value = field.check(value)
@@ -1258,8 +1268,14 @@ class StudioAPI:
         from setuav_studio.model.expression import set_expression
 
         def apply_to(target: dict[str, Any]) -> None:
-            node = field.write(target.setdefault("parameters", {}), value)
-            set_expression(node, field.location[-1], formula)
+            if formula is None and field.apply is not None:
+                field.apply(target, value, self._components_by_id())
+                set_expression(
+                    field.container(target.get("parameters", {})), field.location[-1], None
+                )
+            else:
+                node = field.write(target.setdefault("parameters", {}), value)
+                set_expression(node, field.location[-1], formula)
 
         if self._is_record(component):
             record_id = str(component.get("id") or "")
@@ -1312,9 +1328,7 @@ class StudioAPI:
 
         field = self._field(component, key)
         parameters = component.get("parameters")
-        node: Any = parameters if isinstance(parameters, dict) else {}
-        for step in field.location[:-1]:
-            node = node.get(step) if isinstance(node, dict) else None
+        node = field.container(parameters if isinstance(parameters, dict) else {})
         formula = get_expression(node, field.location[-1]) if isinstance(node, dict) else None
         if formula is None or self._project is None:
             return formula
