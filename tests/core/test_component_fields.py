@@ -393,6 +393,7 @@ def test_a_formula_of_a_measured_field_is_kept_at_its_path_and_a_value_clears_it
     api.set_field(boom, "aft", formula="= 2 * 150")
     geometry = boom["parameters"]["geometry"]
     assert (geometry["aft"], geometry["_expressions"]) == (300.0, {"aft": "= 2 * 150"})
+    assert geometry["forward"] == 200.0, "a formula's value goes in as a typed one"
 
     api.set_field(boom, "aft", 320.0)
     assert api.field_formula(boom, "aft") is None
@@ -451,3 +452,37 @@ def test_an_editor_shows_why_a_measured_value_cannot_be_read() -> None:
     item = table.item(1, 1)
     assert item is not None
     assert (item.text(), item.toolTip()) == ("Cannot be read", "the cells are unknown")
+
+
+def test_a_formula_evaluated_again_puts_its_value_in_as_its_field_does() -> None:
+    api, boom = _boom()
+    assert api.project is not None
+    project = api.project
+    project.data["parameters"] = {"aft": 300.0, "blades": 3.4}
+    sensor: dict[str, Any] = {"id": "s", "type": "org.test:sensor", "parameters": {}}
+    project.data["components"].append(sensor)
+    api.set_field(boom, "aft", formula="= aft")
+    api.set_field(sensor, "blades", formula="= blades")
+    assert sensor["parameters"]["blades"] == 3, "a whole number's rounded"
+
+    api.edit_project("Lengthen", lambda: project.data["parameters"].update(aft=350.0, blades=7.0))
+
+    assert boom["parameters"]["geometry"]["forward"] == 150.0, "through its apply"
+    assert sensor["parameters"]["blades"] == 3, "a value its options refuse goes back"
+    (refused,) = api.expression_diagnostics
+    assert (refused["path"], refused["message"]) == (
+        "parameters.blades",
+        "Blades takes one of [2, 3, 4], not 7",
+    )
+
+
+def test_only_a_number_takes_a_formula() -> None:
+    sensor: dict[str, Any] = {"id": "s", "type": "org.test:sensor", "parameters": {}}
+    api = _studio(sensor)
+
+    for key in ("mode", "tag"):
+        with pytest.raises(ValueError, match="does not take a formula"):
+            api.set_field(sensor, key, formula="= 1")
+    with pytest.raises(ValueError, match="takes one of"):
+        api.set_field(sensor, "blades", formula="= 5")
+    assert "_expressions" not in sensor["parameters"]

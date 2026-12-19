@@ -312,6 +312,15 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A formula's value goes in as a typed value does, through its field's check
+  and `apply`, when it is set and each time it is evaluated again: a wing
+  section formula keeps the section's other drivers, a print3d spar sweep
+  formula takes the spar out of the fuselage, a whole-number formula is
+  rounded, and a value not among the field's options is refused and reported.
+  Only number fields take formulas, and a table cell formula outside its
+  column's bounds is reported as a field's is.
+- A wing span, chord or angle, typed or a formula, no longer silently changes
+  a section value that has a formula of its own; it is refused.
 - A component its type cannot read, such as a battery of an unknown
   chemistry or a winglet missing its parameters, no longer stops the project
   from opening or every edit from being made: it keeps the fields that set it

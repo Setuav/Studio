@@ -63,6 +63,7 @@ def recompute_project_expressions(
             originals=originals,
         )
         current.visit_project(project.data)
+        _put_in_fields(project.data, current, api)
         passes += 1
         # A dependency chain over N expression fields settles within N passes.
         if not current.changed or passes > current.evaluated:
@@ -89,6 +90,7 @@ def recompute_project_expressions(
                 originals=originals,
             )
             probe.visit_project(project.data)
+            _put_in_fields(project.data, probe, api)
             extra_passes += 1
             before = len(cyclic)
             for changed in probe.changed:
@@ -115,10 +117,25 @@ def recompute_project_expressions(
     return current.diagnostics
 
 
-def _range_diagnostics(data: dict[str, Any], api: Any) -> list[dict[str, str]]:
-    """Warn when a formula's evaluated result falls outside its field's declared bounds."""
-    diagnostics: list[dict[str, str]] = []
-    groups: tuple[tuple[Any, Any], ...] = (
+@dataclass
+class _Place:
+    """Where a field of a component or record puts its value: ``owner`` is what its
+    ``apply`` changes (the item, or a row of a table) and ``base`` where its path
+    starts."""
+
+    field: Any
+    item_id: str
+    owner: dict[str, Any]
+    base: dict[str, Any]
+    path: str
+
+
+def _field_places(data: dict[str, Any], api: Any) -> list[_Place]:
+    """Each field of each component and record, the cells of its tables in rows."""
+    from setuav_studio.api.contributions import TableParameterField
+
+    places: list[_Place] = []
+    groups = (
         (data.get("components"), getattr(api, "component_fields", None)),
         (data.get("records"), getattr(api, "record_fields", None)),
     )
@@ -128,35 +145,90 @@ def _range_diagnostics(data: dict[str, Any], api: Any) -> list[dict[str, str]]:
         for item in items:
             if not isinstance(item, dict):
                 continue
-            params = item.get("parameters")
-            if not isinstance(params, dict):
-                continue
+            parameters = item.get("parameters")
             item_id = str(item.get("id") or "")
             fields: Any = get_fields(item)
-            for field_spec in fields:
-                if field_spec.min_value is None and field_spec.max_value is None:
+            pending: list[_Place] = []
+            for f in fields:
+                if not f.in_parameters:
+                    pending.append(_Place(f, item_id, item, item, ".".join(f.location)))
+                elif isinstance(parameters, dict):
+                    path = f"parameters.{'.'.join(f.location)}"
+                    pending.append(_Place(f, item_id, item, parameters, path))
+            while pending:
+                place = pending.pop(0)
+                places.append(place)
+                if not isinstance(place.field, TableParameterField):
                     continue
-                node = field_spec.container(params)
-                if not isinstance(node, dict):
-                    continue
-                leaf = field_spec.location[-1]
-                expr = get_expression(node, leaf)
-                if expr is None:
-                    continue
-                val = node.get(leaf)
-                if isinstance(val, bool) or not isinstance(val, (int, float)):
-                    continue
-                error = field_spec.range_error(val)
-                if error is not None:
-                    diagnostics.append(
-                        {
-                            "component_id": item_id,
-                            "path": f"parameters.{'.'.join(field_spec.location)}",
-                            "expression": expr,
-                            "message": error,
-                            "severity": "warning",
-                        }
-                    )
+                rows = place.field.read(place.base)
+                for index, row in enumerate(rows if isinstance(rows, list) else ()):
+                    if not isinstance(row, dict):
+                        continue
+                    pending += [
+                        _Place(
+                            c, item_id, row, row, f"{place.path}[{index}].{'.'.join(c.location)}"
+                        )
+                        for c in place.field.columns_of(row)
+                    ]
+    return places
+
+
+def _put_in_fields(data: dict[str, Any], sweep: _Pass, api: Any) -> None:
+    """Put each value a formula changed in this ``sweep`` in as its field puts a typed
+    one: checked, a whole number's rounded, through ``apply`` when it changes other
+    data with it. A value its field refuses goes back to what it was, reported."""
+    if api is None or not sweep.changed:
+        return
+    changed = {(id(entry.node), entry.key): entry for entry in sweep.changed}
+    components = {str(c.get("id")): c for c in data.get("components") or () if isinstance(c, dict)}
+    for place in _field_places(data, api):
+        spec = place.field
+        node = spec.container(place.base)
+        entry = changed.get((id(node), spec.location[-1])) if isinstance(node, dict) else None
+        if entry is None:
+            continue
+        value = node[entry.key]
+        if spec.field_type is int and isinstance(value, float):
+            value = round(value)
+        try:
+            value = spec.check(value, limits=False)
+            spec.put(place.owner, place.base, value, entry.expression, components)
+        except ValueError as exc:
+            original = sweep.originals.get((id(node), entry.key), _MISSING)
+            if original is _MISSING:
+                node.pop(entry.key, None)
+            else:
+                node[entry.key] = original
+            sweep.changed.remove(entry)
+            sweep.diagnostics.append(entry.diagnostic(str(exc)))
+
+
+def _range_diagnostics(data: dict[str, Any], api: Any) -> list[dict[str, str]]:
+    """Warn when a formula's evaluated result falls outside its field's declared bounds."""
+    diagnostics: list[dict[str, str]] = []
+    for place in _field_places(data, api):
+        spec = place.field
+        if spec.min_value is None and spec.max_value is None:
+            continue
+        node = spec.container(place.base)
+        if not isinstance(node, dict):
+            continue
+        leaf = spec.location[-1]
+        expr = get_expression(node, leaf)
+        val = node.get(leaf)
+        if expr is None or isinstance(val, bool) or not isinstance(val, (int, float)):
+            continue
+        error = spec.range_error(val)
+        if error is not None:
+            diagnostics.append(
+                {
+                    "component_id": place.item_id,
+                    "path": place.path,
+                    "expression": expr,
+                    "message": error,
+                    "severity": "warning",
+                }
+            )
     return diagnostics
 
 

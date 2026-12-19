@@ -29,7 +29,7 @@ def field_info(field: ParameterField) -> dict[str, Any]:
         "default": field.default,
         "optional": field.optional,
         "readonly": field.readonly,
-        "formula": field.allow_formula,
+        "formula": field.takes_formula,
     }
     if field.quantity:
         info["quantity"] = field.quantity

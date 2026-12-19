@@ -224,7 +224,7 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
         set_expression(geometry["planform"], "span", "SPAN")
 
         with self.assertRaisesRegex(
-            ValueError, "wing span formula would change the section 1 span formula"
+            ValueError, "wing span would change the section 1 span formula"
         ):
             apply_wing_formulas(geometry, symmetric=False, y_offset=0.0)
 

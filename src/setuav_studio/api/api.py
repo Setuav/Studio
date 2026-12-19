@@ -1531,17 +1531,10 @@ class StudioAPI:
             # A formula result outside the limits is kept; the expression diagnostics
             # report it, as they do when its inputs change.
             formula, value = self._field_formula_value(field, formula)
-        from setuav_studio.model.expression import set_expression
 
         def apply_to(target: dict[str, Any]) -> None:
-            if formula is None and field.apply is not None:
-                field.apply(target, value, self._components_by_id())
-                set_expression(
-                    field.container(self._field_base(target, field)), field.location[-1], None
-                )
-            else:
-                node = field.write(self._field_base(target, field, create=True), value)
-                set_expression(node, field.location[-1], formula)
+            base = self._field_base(target, field, create=True)
+            field.put(target, base, value, formula, self._components_by_id())
 
         self._edit_item(component, f"Set {field.label}", apply_to)
 
@@ -1672,8 +1665,6 @@ class StudioAPI:
             column is read-only or does not take the value, or the formula does not
             evaluate to a number.
         """
-        from setuav_studio.model.expression import set_expression
-
         table = self._table_rows(item, key)
         field, rows = table.field, table.rows
         cell = self._column(field, rows, index, column)
@@ -1684,12 +1675,7 @@ class StudioAPI:
         else:
             formula, value = self._field_formula_value(cell, formula)
         row = rows[index]
-        if formula is None and cell.apply is not None:
-            cell.apply(row, value, self._components_by_id())
-            set_expression(cell.container(row), cell.location[-1], None)
-        else:
-            node = cell.write(row, value)
-            set_expression(node, cell.location[-1], formula)
+        cell.put(row, row, value, formula, self._components_by_id())
 
         def apply_to(target: dict[str, Any]) -> None:
             table.top.write(self._field_base(target, table.top, create=True), table.top_rows)
@@ -1787,7 +1773,7 @@ class StudioAPI:
         )
         from setuav_studio.model.symbol import build_component_symbol_map
 
-        if not field.allow_formula:
+        if not field.takes_formula:
             raise ValueError(f"{field.label} does not take a formula")
         formula = formula.strip()
         if not formula.removeprefix("=").strip():
@@ -1802,7 +1788,8 @@ class StudioAPI:
             number, _ = evaluate_numeric_input(formula, scope)
         except (ExpressionEvaluationError, ValueError) as error:
             raise ValueError(f"{field.label} formula {formula!r}: {error}") from error
-        return formula, round(number) if field.field_type is int else number
+        value = field.check(round(number) if field.field_type is int else number, limits=False)
+        return formula, value
 
     def field_formula(self, component: Mapping[str, Any] | SolverConfig, key: str) -> str | None:
         """The formula of the field ``key`` of ``component``, or of a record or an

@@ -175,6 +175,21 @@ def test_a_cell_is_checked_by_its_column_and_takes_a_formula() -> None:
     assert "_expressions" not in _stations(body)[0], "one step each"
 
 
+def test_a_cell_formula_outside_its_limits_is_kept_and_reported() -> None:
+    api, body = _studio()
+
+    api.set_cell(body, "stations", 0, "chord", formula="= -4")
+
+    assert _stations(body)[0]["chord"] == -4.0
+    (warning,) = api.expression_diagnostics
+    assert (warning["path"], warning["severity"]) == (
+        "parameters.geometry.stations[0].chord",
+        "warning",
+    )
+    api.set_cell(body, "stations", 0, "x", 5.0)
+    assert _stations(body)[0]["chord"] == -4.0, "another edit keeps it"
+
+
 def test_a_table_in_a_list_has_columns_by_row_and_a_column_may_apply_or_measure() -> None:
     def double(row: dict[str, Any], value: Any, _components: Any) -> None:
         row["half"] = value / 2.0

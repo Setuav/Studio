@@ -37,8 +37,10 @@ A field whose value is measured from other
 data, such as a wing's span from its sections, gives `measure(item,
 components)`; a field whose value changes other data too gives
 `apply(item, value, components)`, which `set_field` calls in the same undo
-step. A formula is kept at the field's `path` either way, for the type's
-deriver to apply. Formulas are read and written with formula symbols, as the
+step. A formula's value goes in as a typed one does, through the field's
+`check` and its `apply`, both when it is set and each time it is evaluated
+again; the formula is kept at the field's `path`. Only a number field takes a
+formula (`field.takes_formula`); a whole number's is rounded. Formulas are read and written with formula symbols, as the
 editors show them (`field_formula`, `cell_formula`, `anchor_field_formula`,
 `parameters`, and the `formula` of `set_field`, `set_cell`,
 `set_anchor_field` and `set_parameter`), and kept with component ids, so they
@@ -56,8 +58,10 @@ A table that is a column of another is named by the row and the column:
 `add_row(fuselage, "segments.2.sections")` adds a section to segment 3. `ParameterField` also supports
 `exclusive_min`, `exclusive_max` and `range_error(value)`. `set_field` refuses
 a read-only field, non-finite numbers, empty formulas, and a value outside the
-field's type, limits or options. Evaluated formulas whose result falls outside
-a field's bounds are kept and reported as a warning expression diagnostic.
+field's type, limits or options. A formula whose value falls outside a
+field's or a column's bounds is kept and reported as a warning expression
+diagnostic; one its field refuses otherwise, such as a number not among its
+options, keeps the value it had and is reported as an error.
 
 An analysis can take the results of others: its solver's `INPUTS` maps input
 names to solver ids, its `SolverConfig.inputs` names the analyses that give

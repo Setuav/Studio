@@ -200,8 +200,9 @@ class ParameterField:
             return f"{name} is {bound} {high:g}, not {value:g}"
         return None
 
-    def check(self, value: Any) -> Any:
-        """``value`` as the field stores it.
+    def check(self, value: Any, *, limits: bool = True) -> Any:
+        """``value`` as the field stores it; outside its limits too when ``limits`` is
+        False, as a formula's value is kept and reported.
 
         @throws ValueError It is not of the field's type, outside its limits, or not
             one of its options.
@@ -216,7 +217,7 @@ class ParameterField:
                 raise ValueError(f"{name} takes a whole number, not {value!r}")
             number = self.field_type(value)
             error = self.range_error(number)
-            if error is not None:
+            if error is not None and limits:
                 raise ValueError(error)
             value = number
         elif self.field_type is bool and not isinstance(value, bool):
@@ -259,6 +260,32 @@ class ParameterField:
         for step in self.location[:-1]:
             node = _step(node, step)
         return node if isinstance(node, Mapping) else None
+
+    @property
+    def takes_formula(self) -> bool:
+        """Whether a formula can give the field its value: a number's that allows one."""
+        return self.allow_formula and self.field_type in (float, int)
+
+    def put(
+        self,
+        item: dict[str, Any],
+        base: dict[str, Any],
+        value: Any,
+        formula: str | None,
+        components: Mapping[str, Mapping[str, Any]],
+    ) -> None:
+        """Put in ``value`` of ``item`` (a component, a record or a table row), whose
+        values start at ``base``: through ``apply`` when the field has it, else at
+        its path, and keep ``formula`` with it at its path, or clear it when None. A
+        formula's value goes in as a typed one does."""
+        from setuav_studio.model.expression import set_expression
+
+        if self.apply is not None:
+            self.apply(item, value, components)
+            if formula is None:
+                set_expression(self.container(base), self.location[-1], None)
+                return
+        set_expression(self.write(base, value), self.location[-1], formula)
 
     def write(self, parameters: dict[str, Any], value: Any) -> dict[str, Any]:
         """Put ``value`` in ``parameters``, creating the dictionaries on the way; return
@@ -342,9 +369,10 @@ class TableParameterField(ParameterField):
             return [dict(r) if isinstance(r, dict) else r for r in rows or ()]
         return rows
 
-    def check(self, value: Any) -> Any:
+    def check(self, value: Any, *, limits: bool = True) -> Any:
         """``value`` as the table stores it: a list of rows, each a mapping whose
-        columns each take their value.
+        columns each take their value; a cell a formula gives outside its column's
+        limits too, and every cell so when ``limits`` is False.
 
         @throws ValueError It is not a list of mappings, has too few or too many
             rows, or a column does not take a row's value.
@@ -369,8 +397,11 @@ class TableParameterField(ParameterField):
                     or column.location[-1] not in node
                 ):
                     continue
+                leaf = column.location[-1]
+                formula = node.get("_expressions", {}).get(leaf)
                 try:
-                    column.write(row, column.check(node[column.location[-1]]))
+                    checked = column.check(node[leaf], limits=limits and formula is None)
+                    column.write(row, checked)
                 except ValueError as error:
                     raise ValueError(f"{name} row {index + 1}: {error}") from error
             rows.append(row)

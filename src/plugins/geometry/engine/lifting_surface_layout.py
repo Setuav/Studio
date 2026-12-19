@@ -385,8 +385,10 @@ def set_planform(
 
     The active drivers decide which values hold; the other drivers keep the current
     planform. The span is spread over the sections in proportion to their spans and the
-    inner chords keep their place between the root and tip chords.
+    inner chords keep their place between the root and tip chords. A span or chord
+    with its own formula on the root or a section may not change.
     """
+    before = _formula_values(geometry)
     drivers = geometry["planform"]["active_drivers"]
     current = layout_planform(geometry, symmetric=symmetric, y_offset=y_offset)
     wanted = {**current, **targets}
@@ -408,6 +410,7 @@ def set_planform(
             abs(reached[key] - goal) <= _PANEL_TOLERANCE * max(abs(goal), 1.0)
             for key, goal in goals.items()
         ):
+            _check_unchanged(before, geometry, ("span", "chord"), ", ".join(sorted(targets)))
             return
         for key, goal in goals.items():
             inputs[key] *= goal / reached[key]
@@ -418,14 +421,17 @@ def set_overall_angle(geometry: dict[str, Any], key: str, target: float) -> None
     """Change the sections so the wing's root-to-tip ``key`` angle is ``target`` degrees.
 
     Sweep and dihedral move every section's slope by the same amount; twist adds the
-    difference to the sections in proportion to their spans.
+    difference to the sections in proportion to their spans. An angle with its own
+    formula on a section may not change.
     """
+    before = _formula_values(geometry)
     sections = geometry["sections"]
     total_span = sum(float(section["span"]) for section in sections)
     if key == "twist":
         delta = target - sum(float(section["twist"]) for section in sections)
         for section in sections:
             section["twist"] = float(section["twist"]) + delta * float(section["span"]) / total_span
+        _check_unchanged(before, geometry, (key,), key)
         return
     if key not in ("sweep", "dihedral"):
         raise ValueError(f"Unknown lifting surface angle {key!r}")
@@ -435,6 +441,7 @@ def set_overall_angle(geometry: dict[str, Any], key: str, target: float) -> None
     delta = math.tan(math.radians(target)) - slope / total_span
     for section in sections:
         section[key] = math.degrees(math.atan(math.tan(math.radians(float(section[key]))) + delta))
+    _check_unchanged(before, geometry, (key,), key)
 
 
 def apply_wing_formulas(geometry: dict[str, Any], *, symmetric: bool, y_offset: float) -> None:
@@ -458,15 +465,10 @@ def apply_wing_formulas(geometry: dict[str, Any], *, symmetric: bool, y_offset: 
         if get_expression(planform, key) is not None
     }
     if targets:
-        before = _formula_values(geometry)
         set_planform(geometry, targets, symmetric=symmetric, y_offset=y_offset)
-        _check_unchanged(before, geometry, ("span", "chord"), ", ".join(targets))
     for key in ANGLE_KEYS:
-        if get_expression(planform, key) is None:
-            continue
-        before = _formula_values(geometry)
-        set_overall_angle(geometry, key, float(planform[key]))
-        _check_unchanged(before, geometry, (key,), key)
+        if get_expression(planform, key) is not None:
+            set_overall_angle(geometry, key, float(planform[key]))
     _check_section_formulas(geometry)
 
 
@@ -642,6 +644,6 @@ def _check_unchanged(
     for place, (kind, value) in before.items():
         if kind in kinds and abs(after[place][1] - value) > tolerance:
             raise ValueError(
-                f"The wing {wing_value} formula would change the {place[0]} {place[1]} formula; "
+                f"The wing {wing_value} would change the {place[0]} {place[1]} formula; "
                 "keep the formula on only one of them"
             )
