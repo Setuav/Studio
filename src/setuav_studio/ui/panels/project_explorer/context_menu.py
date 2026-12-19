@@ -166,7 +166,10 @@ class ProjectExplorerContextMenu:
         return contrib is None or not contrib.parameters_only
 
     def default_context_menu(self, item: QTreeWidgetItem, can_edit: bool) -> QMenu:
-        """Standard 3-section component menu: actions, appearance (if applicable), management."""
+        """Standard 3-section component menu: actions, appearance (if applicable), management.
+
+        The actions start with one Add submenu of what the plugins can add to the
+        component, each plugin's apart, then the plugins' other commands."""
         menu = QMenu(self._tree)
         menu.setToolTipsVisible(True)
         element = self._tree._element_map.get(item)
@@ -176,10 +179,23 @@ class ProjectExplorerContextMenu:
             else None
         )
         if component is not None:
-            contributions = self._api.component_menu_items(component)
-            for contribution in contributions:
-                self._add_contributed_item(menu, contribution)
-            if contributions:
+            groups = self._api.component_menu_items(component)
+            additions = [[entry for entry in group if entry.adds] for group in groups]
+            additions = [group for group in additions if group]
+            if additions:
+                add_menu = menu.addMenu(get_icon("add"), "Add")
+                add_menu.setToolTipsVisible(True)
+                for index, group in enumerate(additions):
+                    if index:
+                        add_menu.addSeparator()
+                    for entry in group:
+                        self._add_contributed_item(add_menu, entry)
+                add_menu.setEnabled(any(entry.enabled for group in additions for entry in group))
+            for group in groups:
+                for entry in group:
+                    if not entry.adds:
+                        self._add_contributed_item(menu, entry)
+            if groups:
                 menu.addSeparator()
 
             if self._supports_custom_color(component):

@@ -1917,10 +1917,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.addCleanup(lambda: manager.deactivate(plugin.id))
 
         ctrl = AirframeCreationController(api)
-        # Detached wing cannot add Root Extension (grouped under the Add submenu).
-        detached_top = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
-        self.assertIn("Add", detached_top)
-        detached_add = {child.title: child for child in detached_top["Add"].children}
+        # Detached wing cannot add Root Extension (in the context menu's Add submenu).
+        detached_add = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
+        self.assertTrue(all(item.adds for item in detached_add.values()))
         self.assertFalse(detached_add["Root Extension"].enabled)
         ctrl.add_root_fairing("main-wing")
         self.assertEqual(len(doc.data["components"]), 2)
@@ -1937,8 +1936,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         ctrl.add_tip_cap("main-wing")
         self.assertEqual(len(doc.data["components"]), 4)
 
-        menu_top = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
-        menu_add = {child.title: child for child in menu_top["Add"].children}
+        menu_add = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
         self.assertFalse(menu_add["Root Extension"].enabled)
         self.assertFalse(menu_add["Tip Cap"].enabled)
 

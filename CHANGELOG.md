@@ -8,6 +8,8 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Breaking changes
 
+- `StudioAPI.component_menu_items` gives the commands grouped by the plugin
+  that offers them, one tuple of commands per plugin.
 - A `SolverConfig`'s own `parameters` no longer follow `set_field`: they stay
   as they were read. Read the analysis again with `get_solver_config`, or its
   fields with `get_field`.
@@ -77,6 +79,9 @@ These affect plugins; projects open as before.
 - `ComponentTypeContribution.refusal(component, before, components)` says why
   a component's type refuses it as an edit left it; the edits and the formulas
   evaluated again use it.
+- A component menu command can say that it `adds` something to the component
+  (`ComponentMenuItemContribution.adds`): it is shown in the menu's one Add
+  submenu.
 - `StudioAPI.unreadable(item)` says why the values of a component or record
   cannot be read, such as text kept where its fields expect a mapping.
 - A propulsor's assembly (thrust direction, configuration, rotation, symmetry,
@@ -275,6 +280,9 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- A component's right-click menu has one **Add** submenu of everything the
+  plugins can add to it, each plugin's apart, such as a lifting surface's
+  subparts and its 3D print features, in place of a submenu per plugin.
 - An attachment anchor's offset is read only as `{x, y, z}`, as Studio writes
   it; the list and `x_offset` forms are no longer read.
 - A single (not mirrored) lifting surface stores `mirror: false` instead of

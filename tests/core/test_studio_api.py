@@ -572,7 +572,7 @@ def test_component_menu_providers() -> None:
     with pytest.raises(ValueError):
         studio_api.register_component_menu_provider("org.test.menu", provider)
 
-    assert studio_api.component_menu_items({"id": "w", "type": "org.test:wing"}) == (add,)
+    assert studio_api.component_menu_items({"id": "w", "type": "org.test:wing"}) == ((add,),)
     assert studio_api.component_menu_items({"id": "b", "type": "org.test:battery"}) == ()
     studio_api._remove_component_menu_provider("org.test.menu")
     assert studio_api.component_menu_items({"id": "w", "type": "org.test:wing"}) == ()
@@ -593,6 +593,12 @@ def test_component_menu_items_take_a_callback_or_children() -> None:
     )
     with pytest.raises(ValueError):
         ComponentMenuItemContribution(title="Too deep", children=(nested,))
+    with pytest.raises(ValueError, match="adds is a command"):
+        ComponentMenuItemContribution(
+            title="Add",
+            adds=True,
+            children=(ComponentMenuItemContribution(title="Child", callback=lambda: None),),
+        )
 
 
 # ==============================================================================

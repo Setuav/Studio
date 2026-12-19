@@ -2710,12 +2710,13 @@ class StudioAPI:
     def component_menu_items(
         self,
         component: dict[str, Any],
-    ) -> tuple[ComponentMenuItemContribution, ...]:
-        """Context-menu commands the registered providers offer for ``component``."""
-        items: list[ComponentMenuItemContribution] = []
-        for provider in self._component_menu_providers.values():
-            items.extend(provider(component))
-        return tuple(items)
+    ) -> tuple[tuple[ComponentMenuItemContribution, ...], ...]:
+        """Context-menu commands the registered providers offer for ``component``:
+        those of each provider that offers any, in the order they were registered."""
+        groups = (
+            tuple(provider(component)) for provider in self._component_menu_providers.values()
+        )
+        return tuple(group for group in groups if group)
 
     def component_deletion_scope(self, component_ids: Iterable[str]) -> frozenset[str]:
         """``component_ids`` with the subparts deleted along with them."""

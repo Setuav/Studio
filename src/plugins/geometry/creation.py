@@ -115,29 +115,25 @@ class AirframeCreationController:
             on_body = is_attached_to_body(component, self._components())
             return (
                 ComponentMenuItemContribution(
-                    title="Add",
-                    icon="add",
+                    title="Control Surface",
+                    icon="geometry_add_control_surface",
+                    callback=lambda: self.add_control_surface(comp_id),
                     enabled=editable,
-                    children=(
-                        ComponentMenuItemContribution(
-                            title="Control Surface",
-                            icon="geometry_add_control_surface",
-                            callback=lambda: self.add_control_surface(comp_id),
-                            enabled=editable,
-                        ),
-                        ComponentMenuItemContribution(
-                            title="Root Extension",
-                            icon="geometry_add_root_fairing",
-                            callback=lambda: self.add_root_fairing(comp_id),
-                            enabled=editable and on_body and not has_fairing,
-                        ),
-                        ComponentMenuItemContribution(
-                            title="Tip Cap",
-                            icon="geometry_add_winglet",
-                            callback=lambda: self.add_tip_cap(comp_id),
-                            enabled=editable and not has_tip_cap,
-                        ),
-                    ),
+                    adds=True,
+                ),
+                ComponentMenuItemContribution(
+                    title="Root Extension",
+                    icon="geometry_add_root_fairing",
+                    callback=lambda: self.add_root_fairing(comp_id),
+                    enabled=editable and on_body and not has_fairing,
+                    adds=True,
+                ),
+                ComponentMenuItemContribution(
+                    title="Tip Cap",
+                    icon="geometry_add_winglet",
+                    callback=lambda: self.add_tip_cap(comp_id),
+                    enabled=editable and not has_tip_cap,
+                    adds=True,
                 ),
             )
         if comp_type == _FUSELAGE_TYPE:

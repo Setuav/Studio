@@ -170,6 +170,34 @@ class ProjectExplorerComponentMenuTests(unittest.TestCase):
         spar.trigger()
         self.assertEqual(self.chosen, ["spar"])
 
+    def test_what_the_plugins_add_shares_one_add_submenu_each_plugin_apart(self) -> None:
+        def first(component: dict[str, Any]) -> tuple[ComponentMenuItemContribution, ...]:
+            return (
+                ComponentMenuItemContribution(title="Tip", callback=lambda: None, adds=True),
+                ComponentMenuItemContribution(title="Scale…", callback=lambda: None),
+            )
+
+        def second(component: dict[str, Any]) -> tuple[ComponentMenuItemContribution, ...]:
+            return (
+                ComponentMenuItemContribution(title="Spar", callback=lambda: None, adds=True),
+                ComponentMenuItemContribution(
+                    title="Joint", callback=lambda: None, adds=True, enabled=False
+                ),
+            )
+
+        self.api._remove_component_menu_provider("org.test.menu")
+        self.api.register_component_menu_provider("org.test.first", first)
+        self.api.register_component_menu_provider("org.test.second", second)
+        actions = self._menu("fuselage").actions()
+        self.assertEqual(
+            [action.text() for action in actions],
+            ["Add", "Scale…", "", "Set Color…", "", "Rename", "Delete"],
+        )
+        submenu = actions[0].menu()
+        assert isinstance(submenu, QMenu)
+        self.assertEqual([a.text() for a in submenu.actions()], ["Tip", "", "Spar", "Joint"])
+        self.assertEqual([a.isEnabled() for a in submenu.actions()][-1], False)
+
     def test_components_without_contributions_show_color_rename_and_delete(self) -> None:
         menu = self._menu("fuselage")
         self.assertEqual(

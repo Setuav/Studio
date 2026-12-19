@@ -532,7 +532,10 @@ class ComponentMenuItemContribution:
     """Command shown in the project explorer's context menu of a component.
 
     Supply exactly one of ``callback`` or ``children``. An item with children is a
-    submenu; its children are commands and cannot have children of their own.
+    submenu; its children are commands and cannot have children of their own. A
+    command that ``adds`` something to the component, such as a subpart or a
+    feature, is shown in the menu's one Add submenu, with those of the other
+    plugins.
 
     @ingroup contributions
     @param title User-visible command label.
@@ -541,8 +544,9 @@ class ComponentMenuItemContribution:
     @param icon Optional icon name or file path.
     @param enabled Whether the command can be chosen.
     @param tooltip Optional explanatory text.
+    @param adds Whether the command adds something to the component.
     @exception ValueError If both or neither of ``callback`` and ``children`` are
-        supplied, or a child has children.
+        supplied, a child has children, or a submenu adds.
     """
 
     title: str
@@ -551,12 +555,15 @@ class ComponentMenuItemContribution:
     icon: IconSource = None
     enabled: bool = True
     tooltip: str | None = None
+    adds: bool = False
 
     def __post_init__(self) -> None:
         if (self.callback is None) == (not self.children):
             raise ValueError("Component menu items require exactly one of callback or children")
         if any(child.children for child in self.children):
             raise ValueError("Component menu submenus cannot contain submenus")
+        if self.adds and self.children:
+            raise ValueError("A component menu item that adds is a command, not a submenu")
 
 
 #: Callback that updates the data a component derives from its parameters, such as its
