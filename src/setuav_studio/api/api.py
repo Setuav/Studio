@@ -1349,19 +1349,12 @@ class StudioAPI:
         self.add_solver_config(config)
         return project.solver_configs[config.config_id]
 
-    def add_solver_config(
-        self, config: SolverConfig, *, undoable: bool = True, activate: bool = True
-    ) -> None:
+    def add_solver_config(self, config: SolverConfig) -> None:
         """Add or update a SolverConfig in the current project, as one undoable
         edit, and make it the active one.
 
         A new config whose name another analysis already has is numbered, like
         components: "Alpha Sweep Analysis 2"; an update keeps its name.
-
-        A plugin that adds an analysis the user did not ask for, such as a step it
-        runs, passes ``undoable=False``: the change is kept like a result, outside
-        undo, so undoing the user's edits never takes it and its results away;
-        ``activate=False`` leaves the active analysis as it is.
         """
         project = self._project
         if project is None:
@@ -1374,19 +1367,12 @@ class StudioAPI:
                 name = f"{base} {suffix}"
                 suffix += 1
             config = dataclasses.replace(config, name=name)
-        if undoable:
-            if not isinstance(project.data.get("solver_configs"), dict):
-                project.data["solver_configs"] = {}
-            self.edit_project(
-                f"Set analysis '{config.name}'", lambda: project.add_solver_config(config)
-            )
-        else:
-            project.add_solver_config(config)
-            self._dirty_outside_undo = True
-            self._sync_modified_state()
-            self._notify_project_content_changed()
-        if activate:
-            self.set_current_solver_config(config.config_id)
+        if not isinstance(project.data.get("solver_configs"), dict):
+            project.data["solver_configs"] = {}
+        self.edit_project(
+            f"Set analysis '{config.name}'", lambda: project.add_solver_config(config)
+        )
+        self.set_current_solver_config(config.config_id)
 
     def _drop_output_solver_analyses(self) -> bool:
         """Remove the analyses of solvers that make outputs, whose results then

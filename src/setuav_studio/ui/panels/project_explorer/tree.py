@@ -81,7 +81,6 @@ class ProjectExplorer(QTreeWidget):
         self._saved_parameters: dict[str, Any] = {}
         self._saved_records: dict[str, dict[str, Any]] = {}
         self._saved_solver_configs: dict[str, dict[str, Any]] = {}
-        self._saved_analysis_results: dict[str, dict[str, Any]] = {}
 
         self._ops = ProjectExplorerOperations(self, api)
         self._builder = ProjectTreeBuilder(self, api)
@@ -231,26 +230,6 @@ class ProjectExplorer(QTreeWidget):
         self._saved_solver_configs = {
             cid: deepcopy(cfg.to_dict()) for cid, cfg in project.solver_configs.items()
         }
-        self._saved_analysis_results = self._snapshot_analysis_results(project)
-
-    @staticmethod
-    def _snapshot_analysis_results(
-        project: ProjectDocument,
-    ) -> dict[str, dict[str, Any]]:
-        results: dict[str, dict[str, Any]] = {}
-        plugins_data = project.data.get("plugins") or project.data.get("extensions") or {}
-        if not isinstance(plugins_data, dict):
-            return results
-        for ns_data in plugins_data.values():
-            if not isinstance(ns_data, dict):
-                continue
-            for list_key in ("results", "analysis_runs", "entries"):
-                items = ns_data.get(list_key)
-                if isinstance(items, list):
-                    for entry in items:
-                        if isinstance(entry, dict) and (eid := str(entry.get("id") or "")):
-                            results[eid] = deepcopy(entry)
-        return results
 
     @staticmethod
     def _snapshot_collection(
@@ -338,16 +317,11 @@ class ProjectExplorer(QTreeWidget):
                 item.setData(0, Qt.ItemDataRole.ForegroundRole, None)
                 continue
 
-            is_modified = False
-            if item in self._virtual_items:
-                analysis_id = element.get("analysis_id") if isinstance(element, dict) else None
-                if analysis_id:
-                    current_entries = self._snapshot_analysis_results(project) if project else {}
-                    current_entry = current_entries.get(analysis_id)
-                    saved_entry = self._saved_analysis_results.get(analysis_id)
-                    is_modified = saved_entry != current_entry
-            elif isinstance(element, dict):
-                is_modified = self._is_element_modified(element, project)
+            is_modified = (
+                item not in self._virtual_items
+                and isinstance(element, dict)
+                and self._is_element_modified(element, project)
+            )
 
             if is_modified:
                 item.setForeground(0, QBrush(QColor(status_color("warning"))))

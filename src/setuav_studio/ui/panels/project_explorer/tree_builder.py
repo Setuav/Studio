@@ -563,24 +563,6 @@ class ProjectTreeBuilder:
         self._tree._virtual_items.add(item)
         self._tree._project_contributions[item] = contribution
 
-        analysis_id = (
-            contribution.selection.get("analysis_id")
-            if isinstance(contribution.selection, dict)
-            else None
-        )
-        if analysis_id:
-            project = self._api.project
-            current_entries = self._tree._snapshot_analysis_results(project) if project else {}
-            current_entry = current_entries.get(analysis_id)
-            saved_entry = self._tree._saved_analysis_results.get(analysis_id)
-            if saved_entry != current_entry:
-                from setuav_studio.ui.style.theme import status_color
-
-                item.setForeground(
-                    0,
-                    QBrush(QColor(status_color("warning"))),
-                )
-
         parent.addChild(item)
         for child in contribution.children:
             self.append_project_contribution(item, child)

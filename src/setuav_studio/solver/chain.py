@@ -76,9 +76,7 @@ class Chain:
         latest = results[-1] if results else None
         result: SolverResult | None = None
         if latest is not None and latest.fingerprint == self._fingerprints.get(config_id):
-            solver_cls = self._api.get_solver_class(latest.config.solver_id)
-            if solver_cls is None or solver_cls.result_usable(latest):
-                result = latest
+            result = latest
         self._fresh[config_id] = result
         return result
 

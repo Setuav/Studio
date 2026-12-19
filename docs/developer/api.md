@@ -83,11 +83,9 @@ them, and the solver reads them in `self.inputs`. `run_analysis` runs the
 analysis after those whose latest result is missing or stale, each as a task
 that waits for the one before; a result is stale when the project
 (`AbstractSolver.input_state(project)`), the configuration or an input changed
-since it was computed, as its `fingerprint` records, or when
-`AbstractSolver.result_usable(result)` returns `False`. Planning starts at the
+since it was computed, as its `fingerprint` records. Planning starts at the
 target and reuses a fresh input without inspecting that input's own inputs. A
-step that fails skips the steps after it (`outcome="skipped"`). Plugins adding
-internal step analyses pass `add_solver_config(..., undoable=False, activate=False)`.
+step that fails skips the steps after it (`outcome="skipped"`).
 
 A solver whose `KIND` is `"output"` makes files rather than studies the
 design: STEP parts, a print project. Its runs make outputs, which the project

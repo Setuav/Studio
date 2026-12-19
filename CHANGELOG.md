@@ -276,8 +276,7 @@ These affect plugins; projects open as before.
   read-only where derived, with `ComponentTypeContribution.fields`.
 - An analysis can take other analyses' results: `run_analysis` runs it after
   the ones whose result is missing or stale, as a chain of tasks. Solvers
-  can declare `input_state(project)` and `result_usable(result)`; plugins can
-  register internal step analyses with `add_solver_config(..., undoable=False, activate=False)`.
+  can declare `input_state(project)`.
 - A background task can wait for another: `api.tasks.submit(..., after=task, on_skipped=...)`
   runs it when that one succeeded, cancels it with it, and skips it
   (`TaskStatus.SKIPPED`) when it failed.

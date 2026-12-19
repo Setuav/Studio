@@ -73,6 +73,22 @@ def _run(api: StudioAPI, config: SolverConfig) -> list[tuple[str, str]]:
     return steps
 
 
+def _checked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The analyses whose latest result a chain checks, each time it does."""
+    from setuav_studio.solver.chain import Chain
+
+    checked: list[str] = []
+    fresh_result = Chain.fresh_result
+
+    def _recording(self: Chain, config_id: str) -> SolverResult | None:
+        if config_id not in self._fresh:
+            checked.append(config_id)
+        return fresh_result(self, config_id)
+
+    monkeypatch.setattr(Chain, "fresh_result", _recording)
+    return checked
+
+
 def _latest(api: StudioAPI, config: SolverConfig) -> SolverResult:
     assert api.project is not None
     return api.project.results_of_config(config.config_id)[-1]
@@ -158,26 +174,6 @@ def test_a_solver_that_reads_less_stays_current_when_the_rest_changes() -> None:
     assert RUNS == ["split"], "the build read only the span"
 
 
-def test_a_result_no_longer_usable_is_run_again() -> None:
-    api, _build, split = _studio()
-    usable = {"value": True}
-
-    class _Files(_Build):
-        @classmethod
-        def result_usable(cls, result: SolverResult) -> bool:
-            return usable["value"]
-
-    api._solver_runner.unregister_solver("test.build")
-    api.register_solver("test.build", _Files)
-    _run(api, split)
-    usable["value"] = False
-    RUNS.clear()
-
-    _run(api, split)
-
-    assert RUNS == ["build", "split"], "its files are gone"
-
-
 def test_skipped_step_reports_skipped_even_when_predecessor_fails_synchronously(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -216,16 +212,12 @@ def test_active_tasks_does_not_leak_synchronously_skipped_or_finished_solver(
     assert api._solver_runner._active_tasks == {}
 
 
-def test_three_step_chain_uses_fresh_middle_result_without_checking_its_inputs() -> None:
+def test_three_step_chain_uses_fresh_middle_result_without_checking_its_inputs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Ö8-1 / Decision 3: in A -> B -> C, if B is fresh, C runs using B and A is untouched."""
-    usable_checks: list[str] = []
 
     class _A(AbstractSolver):
-        @classmethod
-        def result_usable(cls, result: SolverResult) -> bool:
-            usable_checks.append("a")
-            return False
-
         def run(self) -> SolverResult:
             RUNS.append("a")
             return SolverResult(
@@ -274,28 +266,18 @@ def test_three_step_chain_uses_fresh_middle_result_without_checking_its_inputs()
     api.add_solver_config(b)
     api.add_solver_config(c)
 
-    # Run all three initially while A's result is still usable via subclass override.
-    class _AReady(_A):
-        @classmethod
-        def result_usable(cls, result: SolverResult) -> bool:
-            return True
-
-    api._solver_runner.unregister_solver("test.a")
-    api.register_solver("test.a", _AReady)
     assert _run(api, c) == [("A", "completed"), ("B", "completed"), ("C", "completed")]
 
-    # Now delete A's result and restore _A whose result_usable records calls and returns False.
+    # Without A's result, B's is still fresh: C runs on it, and A is not checked.
     assert api.project is not None
     for res in api.project.results_of_config(a.config_id):
         api.remove_solver_result(res.id)
-    api._solver_runner.unregister_solver("test.a")
-    api.register_solver("test.a", _A)
     RUNS.clear()
-    usable_checks.clear()
+    checked = _checked(monkeypatch)
 
     assert _run(api, c) == [("C", "completed")]
     assert RUNS == ["c"]
-    assert usable_checks == []
+    assert a.config_id not in checked
     assert _latest(api, c).summary["v"].value == pytest.approx(3)
 
 
@@ -324,35 +306,28 @@ def test_unregistered_or_unmet_step_prevents_any_step_from_starting() -> None:
     assert RUNS == []
 
 
-def test_run_chain_evaluates_fresh_result_once_and_clones_input_results() -> None:
+def test_run_chain_evaluates_fresh_result_once_and_clones_input_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Ö8-4: fresh_result is evaluated once per input and inputs are cloned before worker runs."""
     api, build, split = _studio()
     _run(api, split)
 
-    calls = 0
     seen_same_object: list[bool] = []
     cached = _latest(api, build)
-
-    class _CountingBuild(_Build):
-        @classmethod
-        def result_usable(cls, result: SolverResult) -> bool:
-            nonlocal calls
-            calls += 1
-            return True
+    checked = _checked(monkeypatch)
 
     class _CheckingSplit(_Split):
         def run(self) -> SolverResult:
             seen_same_object.append(self.inputs["parts"] is cached)
             return super().run()
 
-    api._solver_runner.unregister_solver("test.build")
-    api.register_solver("test.build", _CountingBuild)
     api._solver_runner.unregister_solver("test.split")
     api.register_solver("test.split", _CheckingSplit)
 
     _run(api, split)
 
-    assert calls == 1
+    assert checked.count(build.config_id) == 1
     assert seen_same_object == [False]
 
 
