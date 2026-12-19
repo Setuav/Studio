@@ -80,7 +80,8 @@ class UnitDisplayTests(unittest.TestCase):
     def test_fuselage_section_list(self) -> None:
         from plugins.geometry.ui.editors.fuselage import FuselageEditor
 
-        api = StudioAPI()
+        # An editor's subscriptions end with it only when Studio has a user interface.
+        api = studio_api_with_ui()
         plugin = AirframeDesignPlugin()
         manager = activate(plugin, api)
         self.addCleanup(manager.deactivate, plugin.id)
