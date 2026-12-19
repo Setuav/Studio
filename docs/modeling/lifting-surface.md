@@ -237,21 +237,26 @@ and **Scaling** sections):
 Projects saved with a wing **End Caps** setting or a **Winglet** component open
 with a Tip Cap in their place; save them to keep the new layout.
 
-**Root Extension** bridges the inboard root of a lifting surface into the
-parent body or across the centerline. Its **General** section holds **Name**,
-**Type**, **Lifting Surface**, and **Shape**:
+**Root Extension** bridges the inboard root of a lifting surface to where it
+closes. A surface mirrored across XZ closes on that plane, where it meets its
+mirrored half. Any other surface, such as a single vertical fin, closes inside
+the fuselage, boom, or pod it is attached to: the extension runs inward along
+the surface's span until its whole closing section is inside the body, so it
+meets a sloped or curved body without a gap. Such a surface attached to no
+body gets no extension. Its **General** section holds **Name**, **Type**,
+**Lifting Surface**, and **Shape**:
 
 | Shape | Description |
 |---|---|
-| Straight | Extrudes the root profile straight inboard to the symmetry plane. |
-| Continuous | Linearly continues the inboard section's sweep, dihedral, taper, and twist to the symmetry plane. |
+| Straight | Extrudes the root profile straight inboard to where it closes. |
+| Continuous | Linearly continues the inboard section's sweep, dihedral, taper, and twist to where it closes. |
 | Blend | Parametric fairing flaring the leading edge, trailing edge, and thickness smoothly into the body with G1 tangent continuity at the wing root. The default. |
 
 Straight (**Root Extension** section):
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
-| Direction | — | Horizontal | **Horizontal** extrudes flat in the XY plane; **Follow Dihedral** extrudes along the inboard panel's dihedral plane. |
+| Direction | — | Horizontal | For a surface mirrored across XZ: **Horizontal** extrudes flat in the XY plane; **Follow Dihedral** extrudes along the inboard panel's dihedral plane. Any other surface extrudes along its span. |
 
 Continuous has no extra parameters.
 
@@ -259,7 +264,7 @@ Blend (**Root Extension**, **Leading Edge**, **Trailing Edge**, and **Root Profi
 
 | Section | Parameter | Unit | Default | Description |
 |---|---|---|---|---|
-| **Root Extension** | Span | mm | 50 | Inboard span over which the blend flares into the body. Range 0 to 2000. |
+| **Root Extension** | Span | mm | 50 | Inboard span, from where the extension closes, over which the blend flares into the body; 0 flares over all of it. Range 0 to 2000. |
 | **Leading Edge** | Extension | × | 0.30 | Leading-edge chordwise flare at the body as a fraction of root chord. Range 0 to 3. |
 | **Leading Edge** | Takeoff Angle | ° | 80 | Departure angle of the leading-edge blend curve from the body. Range 0 to 90. |
 | **Leading Edge** | Fullness | — | 0.72 | Curve fullness of the cubic-Bézier flare (0 = straight, 1 = fullest). Range 0 to 1. |

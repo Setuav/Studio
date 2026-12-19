@@ -21,6 +21,9 @@ from setuav_studio.utilities.transform import (
 from .aerosandbox_module import asb, np
 from .base import AeroAnalysisError, ControlSurfaceType, FlightCondition
 
+if TYPE_CHECKING:
+    from plugins.geometry.engine.lifting_surface_root_fairing import RootExtensionReach
+
 # A mirrored surface that AeroSandbox cannot mirror becomes two wings named with
 # these suffixes.
 SPLIT_RIGHT_SUFFIX = "_Right"
@@ -705,30 +708,22 @@ class AeroSandboxGeometryMixin:
         return stations[-1]
 
     @staticmethod
-    def _centerline_carry_through_station(
+    def _carry_through_station(
         root_profile: dict[str, Any],
-        frames: dict[str, Any],
+        reach: RootExtensionReach,
     ) -> dict[str, Any]:
-        """Build a constant-chord carry-through station of ``root_profile`` at ``Y_world = 0``."""
+        """A constant-chord carry-through station of ``root_profile`` where its root
+        extension closes, ``reach`` away."""
         pos0 = root_profile.get("position")
         pos0_d = pos0 if isinstance(pos0, dict) else {}
         rot0 = root_profile.get("rotation")
         rot0_d = rot0 if isinstance(rot0, dict) else {}
-        p0_local = np.array(
-            [
-                float(pos0_d.get("x", 0.0)) / 1000.0,
-                float(pos0_d.get("y", 0.0)) / 1000.0,
-                float(pos0_d.get("z", 0.0)) / 1000.0,
-            ]
-        )
-        p0_world = frames["right_rot"] @ p0_local + frames["right_pos"]
-        delta_world = np.array([0.0, -float(p0_world[1]), 0.0])
-        delta_local_mm = (frames["right_rot"].T @ delta_world) * 1000.0
+        dx, dy, dz = reach.delta
         return {
             "position": {
-                "x": float(pos0_d.get("x", 0.0)) + float(delta_local_mm[0]),
-                "y": float(pos0_d.get("y", 0.0)) + float(delta_local_mm[1]),
-                "z": float(pos0_d.get("z", 0.0)) + float(delta_local_mm[2]),
+                "x": float(pos0_d.get("x", 0.0)) + dx,
+                "y": float(pos0_d.get("y", 0.0)) + dy,
+                "z": float(pos0_d.get("z", 0.0)) + dz,
             },
             "chord": float(root_profile.get("chord", 100.0)),
             "rotation": dict(rot0_d),
@@ -740,32 +735,30 @@ class AeroSandboxGeometryMixin:
         cls,
         inboard: list[dict[str, Any]],
         root_profile: dict[str, Any],
-        frames: dict[str, Any],
-        *,
-        y_root_abs: float,
-        y_body: float,
+        reach: RootExtensionReach,
     ) -> list[dict[str, Any]]:
-        """Keep constant main-wing root chord inside the fuselage wall and exposed fairing outside."""
-        if y_root_abs <= 1e-3 or y_body <= 1e-3:
+        """Keep constant main-wing root chord inside the body wall and exposed fairing outside."""
+        length = reach.length
+        inside = length - reach.exposed
+        if length <= 1e-3 or inside <= 1e-3:
             return cls._resample_aero_fairing_stations(inboard)
 
-        centerline = cls._centerline_carry_through_station(root_profile, frames)
-        if y_body >= y_root_abs - 1e-3:
-            return [centerline, inboard[-1]]
+        carry_through = cls._carry_through_station(root_profile, reach)
+        if inside >= length - 1e-3:
+            return [carry_through, inboard[-1]]
 
         y0_local = cls._station_pos(inboard[0])[1]
         y_root_local = cls._station_pos(inboard[-1])[1]
-        wall_frac = y_body / y_root_abs
+        wall_frac = inside / length
         y_wall_local = y0_local + wall_frac * (y_root_local - y0_local)
-        exposed_span = max(0.0, y_root_abs - y_body)
-        n_segments = max(1, min(3, round(exposed_span / 15.0)))
+        n_segments = max(1, min(3, round(reach.exposed / 15.0)))
 
         sampled_exposed: list[dict[str, Any]] = [cls._interp_station_by_y(inboard, y_wall_local)]
         for step in range(1, n_segments):
             y_target = y_wall_local + (step / n_segments) * (y_root_local - y_wall_local)
             sampled_exposed.append(cls._interp_station_by_y(inboard, y_target))
         sampled_exposed.append(inboard[-1])
-        return [centerline, *sampled_exposed]
+        return [carry_through, *sampled_exposed]
 
     @staticmethod
     def _wing_world_matrix_mm(
@@ -884,45 +877,43 @@ class AeroSandboxGeometryMixin:
         if fairing is not None:
             from plugins.geometry.engine.lifting_surface_root_fairing import (
                 compute_root_transition_stations,
-                fuselage_half_width_at_wing,
                 resolve_parent_body,
-                root_fairing_exposed_span,
+                root_extension_reach,
                 root_fairing_type,
             )
 
             parent_body = resolve_parent_body(comp, comp_by_id)
             wing_mat = self._wing_world_matrix_mm(frames)
+            # The extension of a surface with a left and a right half closes on its plane.
+            spans_both_sides = resolve_mirror_plane(comp, comp_by_id) == "XZ"
             inboard = compute_root_transition_stations(
                 comp,
                 profiles,
                 fairing,
+                mirror=spans_both_sides,
                 parent_body=parent_body,
                 wing_world_matrix=wing_mat,
                 twist_location=twist_location,
             )
-            if len(inboard) >= 2:
-                f_params = fairing.get("parameters")
-                f_geom = f_params.get("geometry") if isinstance(f_params, dict) else {}
-                f_type = root_fairing_type(f_geom) if isinstance(f_geom, dict) else ""
-                if f_type == "fairing":
-                    y_root_abs, _exposed = root_fairing_exposed_span(
-                        comp, profiles, parent_body, wing_world_matrix=wing_mat
-                    )
-                    y_body = (
-                        fuselage_half_width_at_wing(parent_body, comp, profiles, wing_mat)
-                        if parent_body is not None
-                        else 0.0
-                    )
-                    inboard = self._build_option_a_fairing_stations(
-                        inboard,
-                        profiles[0],
-                        frames,
-                        y_root_abs=y_root_abs,
-                        y_body=y_body,
-                    )
+            f_params = fairing.get("parameters")
+            f_geom = f_params.get("geometry") if isinstance(f_params, dict) else None
+            if len(inboard) >= 2 and isinstance(f_geom, dict):
+                reach = root_extension_reach(
+                    comp,
+                    profiles,
+                    f_geom,
+                    mirror=spans_both_sides,
+                    parent_body=parent_body,
+                    wing_world_matrix=wing_mat,
+                    twist_location=twist_location,
+                )
+                if root_fairing_type(f_geom) == "fairing" and reach is not None:
+                    inboard = self._build_option_a_fairing_stations(inboard, profiles[0], reach)
                     # Reference planform uses straight root carry-through (no fairing bulge).
-                    centerline_ref = self._centerline_carry_through_station(profiles[0], frames)
-                    base_ref_profiles = [centerline_ref, *profiles]
+                    base_ref_profiles = [
+                        self._carry_through_station(profiles[0], reach),
+                        *profiles,
+                    ]
                 else:
                     inboard = self._resample_aero_fairing_stations(inboard)
                     base_ref_profiles = [*inboard[:-1], *profiles]

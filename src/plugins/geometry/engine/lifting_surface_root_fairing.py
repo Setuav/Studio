@@ -1,17 +1,19 @@
 """Inboard wing-body root transition (straight, continue wing, parametric fairing).
 
-Every mode bridges strictly *inboard* from the parent body surface / centerline (``Y = 0``)
-to the lifting surface's nominal root profile ``profiles[0]`` at ``attachment.y``.
-``profiles[0..N]`` on the lifting surface are never mutated, keeping wing spars,
-control surfaces, wing joints, and wing splitting anchored to the clean wing root:
+Every mode bridges strictly *inboard* from where the extension closes to the lifting
+surface's nominal root profile ``profiles[0]``: the XZ plane for a surface mirrored
+across it, where it meets its mirrored half; inside the body it is attached to for
+any other (see :class:`RootExtensionReach`). ``profiles[0..N]`` on the lifting surface
+are never mutated, keeping wing spars, control surfaces, wing joints, and wing
+splitting anchored to the clean wing root:
 
-- ``straight`` (legacy ``carry_through``): extrudes ``profiles[0]`` straight inward to ``Y = 0``
-  (horizontally or along the panel dihedral plane).
+- ``straight`` (legacy ``carry_through``): extrudes ``profiles[0]`` straight inward
+  (for a mirrored surface horizontally or along the panel dihedral plane).
 - ``continue_wing``: linearly extrapolates the root panel slope (sweep, dihedral, taper, twist)
-  inward to ``Y = 0``.
-- ``fairing`` (legacy ``blend``): parametric transition across ``[y_body_surface .. attachment.y]``
-  (embedded flush to ``Y = 0``) with cubic-Bézier LE/TE flare, quintic smoothstep thickness cuff,
-  and vertical saddle offset, meeting ``profiles[0]`` with G1 tangent continuity.
+  inward.
+- ``fairing`` (legacy ``blend``): parametric transition over its blend span with
+  cubic-Bézier LE/TE flare, quintic smoothstep thickness cuff, and vertical saddle
+  offset, meeting ``profiles[0]`` with G1 tangent continuity.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from typing import Any, Final
 import numpy as np
 from numpy.typing import NDArray
 
+from .airfoil import sample_airfoil_points
 from .boom_geometry import build_boom_geometry
 from .data import LoftGeometry, Section
 from .fuselage_geometry import build_fuselage_geometry
@@ -41,6 +44,8 @@ from .transforms import (
     transform_matrix,
     transform_point,
 )
+
+Vec3 = tuple[float, float, float]
 
 ROOT_FAIRING_TYPES: Final = ("straight", "continue_wing", "fairing")
 CARRY_THROUGH_DIRECTIONS: Final = ("horizontal", "follow_dihedral")
@@ -391,9 +396,10 @@ class _BodySegmentSlice:
         self._sigma: NDArray[np.float64] = sigma
         self._is_smooth = is_smooth
 
-    def half_width(self, qx: float, qz: float) -> float:
+    def outline(self, qx: float) -> NDArray[np.float64] | None:
+        """The ``(y, z)`` cross-section outline at ``qx``; None outside the segment."""
         if not self.valid or qx < self.x_min - 1e-4 or qx > self.x_max + 1e-4:
-            return 0.0
+            return None
         xc = min(max(qx, self.x_min), self.x_max)
         count = len(self._src_x)
         idx = int(np.clip(np.searchsorted(self._src_x, xc, side="right") - 1, 0, count - 2))
@@ -411,34 +417,74 @@ class _BodySegmentSlice:
             )
         else:
             row = a * self._flat[idx] + b * self._flat[idx + 1]
-        yz = row.reshape(-1, 2)
-        z0 = yz[:, 1]
-        z1 = np.roll(z0, -1)
-        cond = (z0 <= qz) != (z1 <= qz)
-        if not np.any(cond):
+        return row.reshape(-1, 2)
+
+    def entry_distance(self, origin: Vec3, direction: Vec3) -> float | None:
+        """Distance along the ray from ``origin`` in ``direction`` to where it enters
+        the segment: 0 when ``origin`` is inside, None when the ray misses it.
+
+        The ray is crossed with the outline at the x it is at, again at the x of
+        the crossing, until that x settles."""
+        if math.hypot(direction[1], direction[2]) <= 1e-9:
+            return None
+        t = 0.0
+        for _ in range(6):
+            outline = self.outline(origin[0] + t * direction[0])
+            if outline is None:
+                return None
+            hit = _ray_entry_2d((origin[1], origin[2]), (direction[1], direction[2]), outline)
+            if hit is None:
+                return None
+            if abs(hit - t) <= 1e-3:
+                return hit
+            t = hit
+        return t
+
+
+def _ray_entry_2d(
+    point: tuple[float, float],
+    direction: tuple[float, float],
+    outline: NDArray[np.float64],
+) -> float | None:
+    """Ray parameter where ``point + s * direction`` first is inside the closed
+    ``outline``: 0 when ``point`` is, None when it never is."""
+    y0 = outline[:, 0]
+    z0 = outline[:, 1]
+    y1 = np.roll(y0, -1)
+    z1 = np.roll(z0, -1)
+    py, pz = point
+    crosses = (z0 <= pz) != (z1 <= pz)
+    if np.any(crosses):
+        y_at = y0[crosses] + (pz - z0[crosses]) * (y1[crosses] - y0[crosses]) / (
+            z1[crosses] - z0[crosses]
+        )
+        if int(np.count_nonzero(y_at > py)) % 2 == 1:
             return 0.0
-        y0 = yz[:, 0]
-        y1 = np.roll(y0, -1)
-        t = (qz - z0[cond]) / (z1[cond] - z0[cond])
-        y_hits = y0[cond] + t * (y1[cond] - y0[cond])
-        return float(np.max(np.abs(y_hits)))
+    dy, dz = direction
+    ey = y1 - y0
+    ez = z1 - z0
+    denom = dy * ez - dz * ey
+    ok = np.abs(denom) > 1e-12
+    if not np.any(ok):
+        return None
+    wy = y0[ok] - py
+    wz = z0[ok] - pz
+    s_ray = (wy * ez[ok] - wz * ey[ok]) / denom[ok]
+    u_edge = (wy * dz - wz * dy) / denom[ok]
+    valid = (s_ray >= 0.0) & (u_edge >= -1e-9) & (u_edge <= 1.0 + 1e-9)
+    if not np.any(valid):
+        return None
+    return float(np.min(s_ray[valid]))
 
 
 class _BodySurfaceQuery:
-    """Exact 3D body surface query supporting smooth/ruled fuselages, pods, and booms."""
+    """Rays against a fuselage, pod, or boom, placed by ``body_matrix``."""
 
     __slots__ = ("_inv_mat", "_segments")
 
-    def __init__(self, parent_body: Mapping[str, Any] | None) -> None:
+    def __init__(self, parent_body: Mapping[str, Any], body_matrix: Matrix4) -> None:
         self._segments: tuple[_BodySegmentSlice, ...] = ()
-        self._inv_mat: Matrix4 = (
-            (1.0, 0.0, 0.0, 0.0),
-            (0.0, 1.0, 0.0, 0.0),
-            (0.0, 0.0, 1.0, 0.0),
-            (0.0, 0.0, 0.0, 1.0),
-        )
-        if parent_body is None:
-            return
+        self._inv_mat = invert_matrix(body_matrix)
         body_type = str(parent_body.get("type") or "")
         body_dict = dict(parent_body)
         body_dict.setdefault("id", "_body")
@@ -449,70 +495,30 @@ class _BodySurfaceQuery:
             lofts = build_pod_geometry(body_dict)
         elif body_type == "org.setuav.core:boom":
             lofts = build_boom_geometry(body_dict)
-        if not lofts:
-            return
-        self._inv_mat = invert_matrix(transform_matrix(parent_body.get("transform")))
         slices = [_BodySegmentSlice(loft) for loft in lofts]
         self._segments = tuple(s for s in slices if s.valid)
 
-    @property
-    def valid(self) -> bool:
-        return bool(self._segments)
-
-    def half_width(self, world_x: float, world_z: float) -> float:
-        if not self._segments:
-            return 0.0
-        qx, _qy, qz = transform_point(self._inv_mat, (world_x, 0.0, world_z))
-        best = 0.0
-        for seg in self._segments:
-            hw = seg.half_width(qx, qz)
-            if hw > best:
-                best = hw
-        return best
-
-
-def _body_half_width_at_xz(
-    parent_body: Mapping[str, Any] | None,
-    world_x: float,
-    world_z: float,
-) -> float:
-    """Half-width of ``parent_body`` at world ``(world_x, world_z)`` in mm."""
-    return _BodySurfaceQuery(parent_body).half_width(world_x, world_z)
-
-
-def fuselage_half_width_at_wing(
-    parent_body: Mapping[str, Any] | None,
-    wing_component: Mapping[str, Any],
-    profiles: list[dict[str, Any]],
-    wing_world_matrix: Matrix4 | None = None,
-) -> float:
-    """Half-width of ``parent_body`` at the lifting surface root mid-chord (in mm)."""
-    if parent_body is None or not profiles:
-        return 0.0
-    mat = (
-        wing_world_matrix
-        if wing_world_matrix is not None
-        else transform_matrix(wing_component.get("transform"))
-    )
-    pos0 = _as_mapping(profiles[0].get("position"))
-    chord0 = float(profiles[0].get("chord", 0.0))
-    root_mid = transform_point(
-        mat,
-        (
-            float(pos0.get("x", 0.0)) + 0.5 * chord0,
-            float(pos0.get("y", 0.0)),
-            float(pos0.get("z", 0.0)),
-        ),
-    )
-    return _body_half_width_at_xz(parent_body, root_mid[0], root_mid[2])
+    def entry_distance(self, origin: Vec3, direction: Vec3) -> float | None:
+        """Distance along the ray from ``origin`` in the unit ``direction`` to where it
+        enters the body: 0 when ``origin`` is inside, None when the ray misses it."""
+        local_origin = transform_point(self._inv_mat, origin)
+        local_direction = _mat_transform_vec(self._inv_mat, direction)
+        hits = [
+            hit
+            for segment in self._segments
+            if (hit := segment.entry_distance(local_origin, local_direction)) is not None
+        ]
+        return min(hits) if hits else None
 
 
 def _wing_root_edge_slopes(
     profiles: list[dict[str, Any]],
     comp_mat: Matrix4,
     twist_location: float,
+    inward_world: Vec3,
 ) -> tuple[float, float]:
-    """Return wing root panel ``(dx_le/dy, dx_te/dy)`` slopes along root chord axis."""
+    """Return wing root panel ``(dx_le/ds, dx_te/ds)`` slopes along the root chord axis,
+    per unit of distance ``s`` along the root extension's unit ``inward_world``."""
     if len(profiles) < 2:
         return 0.0, 0.0
     p0, p1 = profiles[0], profiles[1]
@@ -527,7 +533,11 @@ def _wing_root_edge_slopes(
 
     le0_w = transform_point(comp_mat, le0)
     le1_w = transform_point(comp_mat, le1)
-    dy_panel = abs(le1_w[1] - le0_w[1])
+    dy_panel = abs(
+        (le1_w[0] - le0_w[0]) * inward_world[0]
+        + (le1_w[1] - le0_w[1]) * inward_world[1]
+        + (le1_w[2] - le0_w[2]) * inward_world[2]
+    )
     if dy_panel <= 1e-4:
         return 0.0, 0.0
 
@@ -717,53 +727,26 @@ class _ResolvedFairingPlanform:
 
 
 def _resolve_fairing_planform(
-    parent_body: Mapping[str, Any] | None,
     profiles: list[dict[str, Any]],
     blend: RootBlendParameters,
     comp_mat: Matrix4,
     twist_location: float,
-    root_coords: tuple[tuple[float, float], ...] | None = None,
+    reach: float,
+    inward_world: Vec3,
 ) -> _ResolvedFairingPlanform:
-    """Resolve explicit-span dual-G1 LE/TE curves over ``[y_start .. y_root]``."""
-    del parent_body, root_coords
-    p0 = profiles[0]
-    pos0 = _as_mapping(p0.get("position"))
-    chord0 = float(p0.get("chord", 100.0))
-    root_world = transform_point(
-        comp_mat,
-        (float(pos0.get("x", 0.0)), float(pos0.get("y", 0.0)), float(pos0.get("z", 0.0))),
-    )
-    y_root_abs = abs(root_world[1])
-    le_slope, te_slope = _wing_root_edge_slopes(profiles, comp_mat, twist_location)
+    """Resolve explicit-span dual-G1 LE/TE curves over ``[y_start .. y_root]``, where
+    ``y`` is the distance from where the extension closes, ``reach`` from the root
+    along the unit ``inward_world``."""
+    chord0 = float(profiles[0].get("chord", 100.0))
+    le_slope, te_slope = _wing_root_edge_slopes(profiles, comp_mat, twist_location, inward_world)
 
-    if y_root_abs <= 1e-4:
-        empty_le = _solve_edge_planform(
-            curve=blend.le,
-            x_wing=0.0,
-            chord0=chord0,
-            y_root=0.0,
-            y_wall=0.0,
-            wing_slope_dxdy=0.0,
-            side=-1.0,
-        )
-        empty_te = _solve_edge_planform(
-            curve=blend.te,
-            x_wing=chord0,
-            chord0=chord0,
-            y_root=0.0,
-            y_wall=0.0,
-            wing_slope_dxdy=0.0,
-            side=1.0,
-        )
-        return _ResolvedFairingPlanform(0.0, 1.0, 1.0, 1.0, empty_le, empty_te, chord0)
-
-    # Explicit inboard blend span: blend runs over [y_start .. y_root]; 0 = full span to Y = 0.
-    y_start = max(0.0, y_root_abs - blend.blend_span) if blend.blend_span > 1e-4 else 0.0
+    # Explicit inboard blend span: blend runs over [y_start .. y_root]; 0 = all the way in.
+    y_start = max(0.0, reach - blend.blend_span) if blend.blend_span > 1e-4 else 0.0
     le_plan = _solve_edge_planform(
         curve=blend.le,
         x_wing=0.0,
         chord0=chord0,
-        y_root=y_root_abs,
+        y_root=reach,
         y_wall=y_start,
         wing_slope_dxdy=le_slope,
         side=-1.0,
@@ -772,15 +755,15 @@ def _resolve_fairing_planform(
         curve=blend.te,
         x_wing=chord0,
         chord0=chord0,
-        y_root=y_root_abs,
+        y_root=reach,
         y_wall=y_start,
         wing_slope_dxdy=te_slope,
         side=1.0,
     )
 
-    f_start = max(0.0, min(1.0, y_start / y_root_abs))
+    f_start = max(0.0, min(1.0, y_start / reach))
     return _ResolvedFairingPlanform(
-        y_root=y_root_abs,
+        y_root=reach,
         f_start=f_start,
         f_le_wall=f_start,
         f_te_wall=f_start,
@@ -864,29 +847,165 @@ def _compute_centerline_delta_local(
     return (inward_local[0] * dist, inward_local[1] * dist, inward_local[2] * dist)
 
 
-def root_fairing_exposed_span(
+@dataclass(frozen=True, slots=True)
+class RootExtensionReach:
+    """How far a root extension reaches inward from the root profile ``profiles[0]``.
+
+    A surface mirrored across XZ closes on that plane, where it meets its mirrored
+    half; any other closes inside the body it is attached to, moved along its span
+    until its closing section is all inside, so it meets a sloped or curved body
+    without a gap. ``delta`` is that move in the surface's frame; ``exposed`` the
+    distance along it from the root to the body, the share of the extension
+    outside it: all of it without a body.
+    """
+
+    delta: Vec3
+    exposed: float
+
+    @property
+    def length(self) -> float:
+        return _vec_norm(self.delta)
+
+
+def _body_query(
+    wing_component: Mapping[str, Any],
+    parent_body: Mapping[str, Any] | None,
+    comp_mat: Matrix4,
+) -> _BodySurfaceQuery | None:
+    """``parent_body``, which ``wing_component`` attaches to, placed in the frame
+    ``comp_mat`` places the wing in."""
+    if parent_body is None:
+        return None
+    local = transform_matrix(wing_component.get("transform"))
+    return _BodySurfaceQuery(parent_body, multiply_matrix(comp_mat, invert_matrix(local)))
+
+
+def _profile_outline(
+    profile: Mapping[str, Any],
+    coords: tuple[tuple[float, float], ...],
+    twist_location: float,
+) -> list[Vec3]:
+    """The airfoil ``coords`` of ``profile`` in the surface's frame."""
+    chord = float(profile.get("chord", 100.0))
+    mat = section_transform(profile, chord=chord, twist_location=twist_location)
+    return [transform_point(mat, (x * chord, 0.0, z * chord)) for x, z in coords]
+
+
+def _closing_depth(
+    closing: Callable[[float], list[Vec3]],
+    comp_mat: Matrix4,
+    inward_local: Vec3,
+    body: _BodySurfaceQuery,
+) -> float | None:
+    """How far along ``inward_local`` the closing section ``closing(depth)`` must move
+    for all of it to be inside ``body``; None when none of it ever gets there."""
+    inward_world = _vec_normalize(_mat_transform_vec(comp_mat, inward_local), inward_local)
+    depth = 0.0
+    for _ in range(4):
+        hits = [
+            hit
+            for point in closing(depth)
+            if (hit := body.entry_distance(transform_point(comp_mat, point), inward_world))
+            is not None
+        ]
+        if not hits:
+            return None
+        step = max(hits)
+        depth += step
+        if step <= 0.05:
+            break
+    return depth
+
+
+def root_extension_reach(
     wing_component: Mapping[str, Any],
     profiles: list[dict[str, Any]],
+    fairing_geometry: Mapping[str, Any],
+    *,
+    mirror: bool,
     parent_body: Mapping[str, Any] | None = None,
     wing_world_matrix: Matrix4 | None = None,
-) -> tuple[float, float]:
-    """Return ``(wing_root_y_world, exposed_fairing_span)`` in mm."""
-    if not profiles:
-        return 0.0, 0.0
+    twist_location: float = 0.25,
+) -> RootExtensionReach | None:
+    """Where the root extension ``fairing_geometry`` of ``wing_component`` closes, one
+    of a surface that ``mirror``s across XZ or not (see :class:`RootExtensionReach`);
+    None when there is nothing to bridge: a mirrored root already on its plane, a
+    single surface attached to no body or with its root already inside it."""
+    if len(profiles) < 2:
+        return None
+    ftype = root_fairing_type(fairing_geometry)
     comp_mat = (
         wing_world_matrix
         if wing_world_matrix is not None
         else transform_matrix(wing_component.get("transform"))
     )
-    pos0 = profiles[0].get("position")
-    pos0 = pos0 if isinstance(pos0, Mapping) else {}
-    root_world = transform_point(
-        comp_mat,
-        (float(pos0.get("x", 0.0)), float(pos0.get("y", 0.0)), float(pos0.get("z", 0.0))),
-    )
-    y_root_abs = abs(root_world[1])
-    y_body = fuselage_half_width_at_wing(parent_body, wing_component, profiles, comp_mat)
-    return y_root_abs, max(0.0, y_root_abs - y_body)
+    _values, _y_root, _semi_span, span_dir = profile_span_context(profiles)
+    body = _body_query(wing_component, parent_body, comp_mat)
+    p0 = profiles[0]
+    chord0 = float(p0.get("chord", 100.0))
+
+    if mirror:
+        if ftype == "straight":
+            direction = carry_through_parameters(fairing_geometry).direction
+        elif ftype == "continue_wing":
+            direction = "follow_dihedral"
+        else:
+            direction = "horizontal"
+        delta = _compute_centerline_delta_local(
+            wing_component, profiles, span_dir, direction, comp_mat
+        )
+    else:
+        if body is None:
+            return None
+        inward_local: Vec3 = (0.0, -span_dir, 0.0)
+        coords = sample_airfoil_points(p0.get("airfoil"))
+        coords = coords[:: max(1, len(coords) // 48)]
+        root_outline = _profile_outline(p0, coords, twist_location)
+
+        def closing(depth: float) -> list[Vec3]:
+            move: Vec3 = (0.0, -span_dir * depth, 0.0)
+            if depth <= 0.0 or ftype == "straight":
+                return [(p[0], p[1] + move[1], p[2]) for p in root_outline]
+            if ftype == "continue_wing":
+                return _profile_outline(
+                    _extrapolated_root_profile(profiles, move), coords, twist_location
+                )
+            blend = root_blend_parameters(fairing_geometry)
+            inward_world = _vec_normalize(_mat_transform_vec(comp_mat, move), move)
+            planform = _resolve_fairing_planform(
+                profiles, blend, comp_mat, twist_location, depth, inward_world
+            )
+            station, z_height_scale, _is_station = _build_paired_blend_stations(
+                p0, blend, planform, move, twist_location=twist_location, n_blend=2
+            )[0]
+            return list(
+                _build_section_from_paired_station(
+                    station, z_height_scale, coords, twist_location=twist_location
+                ).points
+            )
+
+        depth = _closing_depth(closing, comp_mat, inward_local, body)
+        delta = None if depth is None or depth <= 1e-4 else (0.0, -span_dir * depth, 0.0)
+    if delta is None:
+        return None
+
+    length = _vec_norm(delta)
+    exposed = length
+    if body is not None:
+        pos0 = _as_mapping(p0.get("position"))
+        root_mid = transform_point(
+            comp_mat,
+            (
+                float(pos0.get("x", 0.0)) + 0.5 * chord0,
+                float(pos0.get("y", 0.0)),
+                float(pos0.get("z", 0.0)),
+            ),
+        )
+        inward_world = _vec_normalize(_mat_transform_vec(comp_mat, delta), delta)
+        hit = body.entry_distance(root_mid, inward_world)
+        if hit is not None:
+            exposed = min(hit, length)
+    return RootExtensionReach(delta, exposed)
 
 
 def _root_planar_in_xz(wing_component: Mapping[str, Any], root_profile: Mapping[str, Any]) -> bool:
@@ -1130,15 +1249,17 @@ def compute_root_transition_stations(
     profiles: list[dict[str, Any]],
     fairing_component: Mapping[str, Any],
     *,
+    mirror: bool,
     parent_body: Mapping[str, Any] | None = None,
     wing_world_matrix: Matrix4 | None = None,
     twist_location: float = 0.25,
 ) -> list[dict[str, Any]]:
-    """Return ordered wing-local station dicts from ``Y_world = 0`` to ``profiles[0]``.
+    """Return ordered wing-local station dicts from where the extension closes to
+    ``profiles[0]``: the XZ plane for a surface that ``mirror``s across it, inside
+    ``parent_body`` for any other (see :class:`RootExtensionReach`).
 
     Used by both CAD translation (fusing the inboard transition into the fuselage) and
-    aerodynamic modeling. Returns an empty list when the root is already at ``Y = 0``
-    or when ``fairing`` mode has no exposed span outside ``parent_body``.
+    aerodynamic modeling. Returns an empty list when there is nothing to bridge.
     """
     if len(profiles) < 2:
         return []
@@ -1146,58 +1267,50 @@ def compute_root_transition_stations(
     f_geom = f_params.get("geometry") if isinstance(f_params, Mapping) else None
     if not isinstance(f_geom, Mapping):
         return []
+    reach = root_extension_reach(
+        wing_component,
+        profiles,
+        f_geom,
+        mirror=mirror,
+        parent_body=parent_body,
+        wing_world_matrix=wing_world_matrix,
+        twist_location=twist_location,
+    )
+    if reach is None:
+        return []
 
-    _values, _y_root, _semi_span, span_dir = profile_span_context(profiles)
     ftype = root_fairing_type(f_geom)
     p0 = profiles[0]
     pos0 = _as_mapping(p0.get("position"))
-    rot0 = _as_mapping(p0.get("rotation"))
-    chord0 = float(p0.get("chord", 100.0))
+    delta = reach.delta
 
     if ftype == "straight":
-        ct = carry_through_parameters(f_geom)
-        delta_local = _compute_centerline_delta_local(
-            wing_component, profiles, span_dir, ct.direction, wing_world_matrix
-        )
-        if delta_local is None:
-            return []
         inner = {
             "position": {
-                "x": float(pos0.get("x", 0.0)) + delta_local[0],
-                "y": float(pos0.get("y", 0.0)) + delta_local[1],
-                "z": float(pos0.get("z", 0.0)) + delta_local[2],
+                "x": float(pos0.get("x", 0.0)) + delta[0],
+                "y": float(pos0.get("y", 0.0)) + delta[1],
+                "z": float(pos0.get("z", 0.0)) + delta[2],
             },
-            "chord": chord0,
-            "rotation": dict(rot0),
+            "chord": float(p0.get("chord", 100.0)),
+            "rotation": dict(_as_mapping(p0.get("rotation"))),
             "airfoil": p0.get("airfoil"),
         }
         return [inner, dict(p0)]
 
     if ftype == "continue_wing":
-        delta_local = _compute_centerline_delta_local(
-            wing_component, profiles, span_dir, "follow_dihedral", wing_world_matrix
-        )
-        if delta_local is None:
-            return []
-        return [_extrapolated_root_profile(profiles, delta_local), dict(p0)]
+        return [_extrapolated_root_profile(profiles, delta), dict(p0)]
 
-    # Parametric fairing: inboard [Y = 0 .. y_body .. attachment.y].
+    # Parametric fairing: from where it closes, past the body surface, to the root.
     blend = root_blend_parameters(f_geom)
     comp_mat = (
         wing_world_matrix
         if wing_world_matrix is not None
         else transform_matrix(wing_component.get("transform"))
     )
-    delta_local = _compute_centerline_delta_local(
-        wing_component, profiles, span_dir, "horizontal", comp_mat
+    inward_world = _vec_normalize(_mat_transform_vec(comp_mat, delta), delta)
+    planform = _resolve_fairing_planform(
+        profiles, blend, comp_mat, twist_location, reach.length, inward_world
     )
-    if delta_local is None:
-        return []
-    l_in = _vec_norm(delta_local)
-    if l_in <= 1e-4:
-        return []
-
-    planform = _resolve_fairing_planform(parent_body, profiles, blend, comp_mat, twist_location)
     if planform.y_root * (1.0 - planform.f_start) <= 1e-3:
         return []
 
@@ -1205,7 +1318,7 @@ def compute_root_transition_stations(
         p0,
         blend,
         planform,
-        delta_local,
+        delta,
         twist_location=twist_location,
         n_blend=14,
     )
@@ -1264,22 +1377,28 @@ def prepare_root_fairing(
     if not isinstance(f_geom, Mapping):
         raise ValueError(f"Root fairing '{fairing_id}' is missing parameters.geometry")
 
-    _values, y_root, _semi_span, span_dir = profile_span_context(profiles)
+    _values, y_root, _semi_span, _span_dir = profile_span_context(profiles)
     ftype = root_fairing_type(f_geom)
     comp_mat = (
         wing_world_matrix
         if wing_world_matrix is not None
         else transform_matrix(wing_component.get("transform"))
     )
+    reach = root_extension_reach(
+        wing_component,
+        profiles,
+        f_geom,
+        mirror=mirror,
+        parent_body=parent_body,
+        wing_world_matrix=comp_mat,
+        twist_location=twist_location,
+    )
+    if reach is None:
+        return PreparedRootFairing(None, profiles, base_interpolate_fn, False)
+    delta_local = reach.delta
 
     if ftype == "straight":
         ct = carry_through_parameters(f_geom)
-        delta_local = _compute_centerline_delta_local(
-            wing_component, profiles, span_dir, ct.direction, comp_mat
-        )
-        if delta_local is None:
-            return PreparedRootFairing(None, profiles, base_interpolate_fn, False)
-
         chord, root_prof, coords = base_interpolate_fn(y_root, profiles)
         coords = apply_shaping_fn(coords, te_thickness, thickness_scale, camber_scale)
         sec_mat = section_transform(root_prof, chord=chord, twist_location=twist_location)
@@ -1305,12 +1424,6 @@ def prepare_root_fairing(
         return PreparedRootFairing(loft, profiles, base_interpolate_fn, False)
 
     if ftype == "continue_wing":
-        delta_local = _compute_centerline_delta_local(
-            wing_component, profiles, span_dir, "follow_dihedral", comp_mat
-        )
-        if delta_local is None:
-            return PreparedRootFairing(None, profiles, base_interpolate_fn, False)
-
         chord, root_prof, coords = base_interpolate_fn(y_root, profiles)
         coords = apply_shaping_fn(coords, te_thickness, thickness_scale, camber_scale)
         main_2d, _ = sample_structured_airfoil_round(coords, x_h=1.0, is_flap=False)
@@ -1335,19 +1448,14 @@ def prepare_root_fairing(
         )
         return PreparedRootFairing(loft, profiles, base_interpolate_fn, False)
 
-    # Parametric fairing: strictly inboard across [Y = 0 .. y_body .. attachment.y].
+    # Parametric fairing: from where it closes, past the body surface, to the root.
     blend = root_blend_parameters(f_geom)
-    inward_delta = _compute_centerline_delta_local(
-        wing_component, profiles, span_dir, "horizontal", comp_mat
-    )
-    if inward_delta is None or _vec_norm(inward_delta) <= 1e-4:
-        return PreparedRootFairing(None, profiles, base_interpolate_fn, False)
-
     _c0, root_prof, root_coords = base_interpolate_fn(y_root, profiles)
     root_coords_shaped = apply_shaping_fn(root_coords, te_thickness, thickness_scale, camber_scale)
 
+    inward_world = _vec_normalize(_mat_transform_vec(comp_mat, delta_local), delta_local)
     planform = _resolve_fairing_planform(
-        parent_body, profiles, blend, comp_mat, twist_location, root_coords=root_coords_shaped
+        profiles, blend, comp_mat, twist_location, reach.length, inward_world
     )
     if planform.y_root * (1.0 - planform.f_start) <= 1e-3:
         return PreparedRootFairing(None, profiles, base_interpolate_fn, False)
@@ -1356,7 +1464,7 @@ def prepare_root_fairing(
         root_prof,
         blend,
         planform,
-        inward_delta,
+        delta_local,
         twist_location=twist_location,
         n_blend=20,
     )
@@ -1401,14 +1509,14 @@ __all__ = [
     "EdgeBlendCurve",
     "PreparedRootFairing",
     "RootBlendParameters",
+    "RootExtensionReach",
     "carry_through_parameters",
     "compute_root_transition_stations",
-    "fuselage_half_width_at_wing",
     "is_attached_to_body",
     "new_root_fairing_geometry",
     "prepare_root_fairing",
     "resolve_parent_body",
     "root_blend_parameters",
-    "root_fairing_exposed_span",
+    "root_extension_reach",
     "root_fairing_type",
 ]

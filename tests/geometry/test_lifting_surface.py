@@ -1309,7 +1309,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         profiles = wing["parameters"]["geometry"]["profiles"]
         comp_mat = transform_matrix(wing["transform"])
         blend = root_blend_parameters(fairing_geom)
-        plan = _resolve_fairing_planform(fuselage, profiles, blend, comp_mat, 0.25)
+        # Mirrored across XZ, it closes on that plane, 80 mm in along -Y.
+        plan = _resolve_fairing_planform(profiles, blend, comp_mat, 0.25, 80.0, (0.0, -1.0, 0.0))
 
         # 1. Explicit blend_span = 45 mm on y_root = 80 mm starts both LE and TE at y = 35 mm.
         self.assertAlmostEqual(plan.le.y_wall, 35.0, delta=1e-4)
@@ -1324,7 +1325,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # 3. CAD/aero stations are un-yawed, strictly monotonic in Y from Y=0 to attachment.y.
         stations = compute_root_transition_stations(
-            wing, profiles, fairing, parent_body=fuselage, wing_world_matrix=comp_mat
+            wing, profiles, fairing, mirror=True, parent_body=fuselage, wing_world_matrix=comp_mat
         )
         self.assertGreaterEqual(len(stations), 14)
         ys = [float(s["position"]["y"]) for s in stations]
@@ -1345,7 +1346,12 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         }
         pitched_fairing = {**fairing, "parameters": {"geometry": pitched_geom}}
         pitched_stations = compute_root_transition_stations(
-            wing, profiles, pitched_fairing, parent_body=fuselage, wing_world_matrix=comp_mat
+            wing,
+            profiles,
+            pitched_fairing,
+            mirror=True,
+            parent_body=fuselage,
+            wing_world_matrix=comp_mat,
         )
         self.assertGreater(float(pitched_stations[0]["rotation"]["y"]), 1.5)
         self.assertAlmostEqual(float(pitched_stations[-1]["rotation"]["y"]), 0.0, delta=1e-4)
@@ -1359,10 +1365,135 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                 "thickness_scale": 1.0,
             }
         )
-        full_plan = _resolve_fairing_planform(fuselage, profiles, full_blend, comp_mat, 0.25)
+        full_plan = _resolve_fairing_planform(
+            profiles, full_blend, comp_mat, 0.25, 80.0, (0.0, -1.0, 0.0)
+        )
         self.assertAlmostEqual(full_plan.le.y_wall, 0.0, delta=1e-4)
         with self.assertRaisesRegex(ValueError, "unknown keys \\['z_offset'\\]"):
             root_blend_parameters({"type": "fairing", **asdict(full_blend), "z_offset": -5.0})
+
+    def test_a_single_surface_root_extension_closes_inside_its_sloped_body(self) -> None:
+        """A fin's root extension reaches down its span until its closing section is all
+        inside the tapering, rising tail cone, and no deeper."""
+        from plugins.geometry.engine.lifting_surface_root_fairing import (
+            compute_root_transition_stations,
+            new_root_fairing_geometry,
+        )
+        from plugins.geometry.engine.transforms import transform_matrix
+
+        # A cone from radius 60 at the nose to 20 at x = 800, its axis rising to z = 30.
+        def radius(x: float) -> float:
+            return 60.0 - 40.0 * x / 800.0
+
+        def axis_z(x: float) -> float:
+            return 30.0 * x / 800.0
+
+        fuselage = {
+            "kind": "component",
+            "id": "fuselage",
+            "name": "Fuselage",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {
+                "geometry": {
+                    "segments": [
+                        {
+                            "loft": {"method": "ruled"},
+                            "sections": [
+                                {
+                                    "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "circle", "diameter": 120.0},
+                                },
+                                {
+                                    "position": {"x": 800.0, "y": 0.0, "z": 30.0},
+                                    "profile": {"type": "circle", "diameter": 40.0},
+                                },
+                            ],
+                        }
+                    ]
+                }
+            },
+        }
+        # A fin rolled up, its root about 17 mm above the cone.
+        fin = {
+            "kind": "component",
+            "id": "fin",
+            "name": "Fin",
+            "type": "org.setuav.core:lifting-surface",
+            "attach_to": "fuselage",
+            "transform": {
+                "position": {"x": 520.0, "y": 0.0, "z": 70.0},
+                "rotation": {"roll": 90.0, "pitch": 0.0, "yaw": 0.0},
+            },
+            "parameters": {
+                "geometry": {
+                    "profiles": [
+                        {
+                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                            "chord": 160.0,
+                            "airfoil": "0010",
+                        },
+                        {
+                            "position": {"x": 60.0, "y": 220.0, "z": 0.0},
+                            "chord": 90.0,
+                            "airfoil": "0010",
+                        },
+                    ]
+                }
+            },
+        }
+        profiles = fin["parameters"]["geometry"]["profiles"]
+        providers = {
+            "org.setuav.core:fuselage": build_fuselage_geometry,
+            "org.setuav.core:lifting-surface": build_lifting_surface_geometry,
+        }
+        for mode in ("straight", "continue_wing", "fairing"):
+            with self.subTest(mode=mode):
+                fairing = {
+                    "kind": "component",
+                    "id": "fin-root",
+                    "name": "Root Extension",
+                    "type": "org.setuav.core:root-fairing",
+                    "attach_to": "fin",
+                    "parameters": {"geometry": new_root_fairing_geometry(mode)},
+                }
+                stations = compute_root_transition_stations(
+                    fin,
+                    profiles,
+                    fairing,
+                    mirror=False,
+                    parent_body=fuselage,
+                    wing_world_matrix=transform_matrix(fin["transform"]),
+                )
+                self.assertGreaterEqual(len(stations), 2)
+                self.assertLess(float(stations[0]["position"]["y"]), -17.0)
+
+                scene = build_project_geometry(
+                    ProjectDocument(
+                        Path("fin.json"), "json", {"components": [fuselage, fin, fairing]}
+                    ),
+                    providers,
+                )
+                (extension,) = [loft for loft in scene.lofts if loft.component_id == "fin:fin-root"]
+                # How far inside the cone each point of the closing section is.
+                depths = [
+                    radius(x) - math.hypot(y, z - axis_z(x))
+                    for x, y, z in extension.sections[0].points
+                ]
+                self.assertGreater(min(depths), -0.5)
+                self.assertLess(min(depths), 1.5)
+
+        # A single surface attached to no body has nothing to reach.
+        free_fin = {**fin, "attach_to": None}
+        self.assertEqual(
+            compute_root_transition_stations(
+                free_fin,
+                profiles,
+                fairing,
+                mirror=False,
+                wing_world_matrix=transform_matrix(fin["transform"]),
+            ),
+            [],
+        )
 
     def test_twist_location_pivot_rotation(self) -> None:
         """Verify that section transform rotates exactly around the chosen twist_location chord fraction."""

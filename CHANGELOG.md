@@ -366,6 +366,10 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- The root extension of a surface not mirrored across XZ, such as a single
+  vertical fin, closes inside the fuselage, boom or pod it is attached to,
+  reaching in until its whole closing section is inside; before it built
+  nothing.
 - An anchor offset kept for only some axes is zero along the others again,
   instead of failing the placement.
 - A battery saved without a cell value set by hand (charge voltage, cell
