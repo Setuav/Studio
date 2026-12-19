@@ -1,7 +1,7 @@
 """Component Catalog Picker and Database Browser Dialog.
 
-High-performance virtualized catalog browser using QAbstractTableModel
-with debounced search and pre-indexed search tokens.
+High-performance virtualized catalog browser using QAbstractTableModel; the
+search is the catalog's own.
 """
 
 from __future__ import annotations
@@ -24,9 +24,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from plugins.electrical_propulsion.database import (
-    get_motor_database,
-    get_propeller_database,
+from plugins.electrical_propulsion.catalog import (
+    MOTOR_SEARCH_LIMIT,
+    motor_count,
+    motor_manufacturers,
+    search_motors,
+    search_propellers,
 )
 from setuav_studio.ui.style.carbon import TextRole, text_font
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
@@ -338,10 +341,6 @@ class ComponentCatalogDialog(QDialog):
         self.selected_motor: MotorEntry | None = None
         self.selected_propeller: PropellerEntry | None = None
 
-        # Pre-indexed entries: list of (entry, mfg_lower, search_token_lower)
-        self._indexed_motors: list[tuple[MotorEntry, str, str]] = []
-        self._indexed_props: list[tuple[PropellerEntry, str, str]] = []
-
         title = "Component Database Catalog"
         if component_type == "motor":
             title = "Select Motor from Catalog"
@@ -485,53 +484,23 @@ class ComponentCatalogDialog(QDialog):
         view.setShowGrid(True)
 
     def _load_motors(self) -> None:
-        db = get_motor_database()
-        all_motors = [db.get(mid) for mid in db.list_motors()]
-        valid_motors = [m for m in all_motors if m is not None]
-
-        # Build index: (m, mfg_lower, token_lower)
-        self._indexed_motors = [
-            (
-                m,
-                (m.manufacturer or "").lower(),
-                f"{m.manufacturer or ''} {m.name or ''} {m.id or ''}".lower(),
-            )
-            for m in valid_motors
-        ]
-
-        # Populate manufacturers dropdown
-        manufacturers = sorted({m.manufacturer for m in valid_motors if m.manufacturer})
         self.motor_mfg_combo.blockSignals(True)
         self.motor_mfg_combo.clear()
         self.motor_mfg_combo.addItem("All Manufacturers", "")
-        for mfg in manufacturers:
+        for mfg in motor_manufacturers():
             self.motor_mfg_combo.addItem(mfg, mfg)
         self.motor_mfg_combo.blockSignals(False)
 
-        # Initial population
-        initial_list = [t[0] for t in self._indexed_motors[:500]]
-        self.motor_model.set_entries(initial_list)
-        self.status_label.setText(f"Loaded {len(valid_motors):,} motors from PyThrust catalog")
+        self.motor_model.set_entries(search_motors())
+        self.status_label.setText(f"Loaded {motor_count():,} motors from PyThrust catalog")
 
     def _on_motor_search_changed(self) -> None:
         self._do_filter_motors()
 
     def _do_filter_motors(self) -> None:
-        query = self.motor_search.text().strip().lower()
-        selected_mfg = str(self.motor_mfg_combo.currentData() or "").lower()
-
-        filtered: list[MotorEntry] = []
-        tokens = query.split() if query else []
-
-        for m, mfg_l, token_l in self._indexed_motors:
-            if selected_mfg and mfg_l != selected_mfg:
-                continue
-            if tokens and not all(t in token_l for t in tokens):
-                continue
-            filtered.append(m)
-            if len(filtered) >= 500:
-                break
-
+        filtered = search_motors(
+            self.motor_search.text(), str(self.motor_mfg_combo.currentData() or "")
+        )
         self.motor_model.set_entries(filtered)
         if filtered:
             self.motor_view.selectRow(0)
@@ -539,9 +508,11 @@ class ComponentCatalogDialog(QDialog):
             self.selected_motor = None
             self.apply_btn.setEnabled(False)
 
-        total = len(self._indexed_motors)
-        if len(filtered) >= 500:
-            self.status_label.setText(f"Showing top 500 matches (out of {total:,} motors)")
+        total = motor_count()
+        if len(filtered) >= MOTOR_SEARCH_LIMIT:
+            self.status_label.setText(
+                f"Showing top {MOTOR_SEARCH_LIMIT} matches (out of {total:,} motors)"
+            )
         else:
             self.status_label.setText(f"Showing {len(filtered)} matching motors (out of {total:,})")
 
@@ -562,38 +533,18 @@ class ComponentCatalogDialog(QDialog):
                 self.accept()
 
     def _load_propellers(self) -> None:
-        db = get_propeller_database()
-        all_props = [db.get(pid) for pid in db.list_propellers()]
-        valid_props = [p for p in all_props if p is not None]
-
-        self._indexed_props = [
-            (
-                p,
-                (p.metadata.manufacturer or "").lower(),
-                f"{p.metadata.manufacturer or ''} {p.metadata.model or ''} {p.metadata.id or ''}".lower(),
-            )
-            for p in valid_props
-        ]
-
-        self.prop_model.set_entries([t[0] for t in self._indexed_props])
+        propellers = search_propellers()
+        self.prop_model.set_entries(propellers)
         if self.component_type in {"propeller", "rotor"}:
             self.status_label.setText(
-                f"Loaded {len(valid_props):,} propellers from PyThrust catalog"
+                f"Loaded {len(propellers):,} propellers from PyThrust catalog"
             )
 
     def _on_prop_search_changed(self) -> None:
         self._do_filter_propellers()
 
     def _do_filter_propellers(self) -> None:
-        query = self.prop_search.text().strip().lower()
-        tokens = query.split() if query else []
-
-        filtered: list[PropellerEntry] = []
-        for p, _mfg_l, token_l in self._indexed_props:
-            if tokens and not all(t in token_l for t in tokens):
-                continue
-            filtered.append(p)
-
+        filtered = search_propellers(self.prop_search.text())
         self.prop_model.set_entries(filtered)
         if filtered:
             self.prop_view.selectRow(0)

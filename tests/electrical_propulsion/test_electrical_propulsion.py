@@ -64,6 +64,7 @@ def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
     """An API with a user interface, the fixture project and the mass derivers the
     plugin registers."""
     from plugins.electrical_propulsion.fields import check_propulsor, propulsor_fields
+    from plugins.electrical_propulsion.operations import OPERATIONS
     from plugins.electrical_propulsion.plugin import (
         _derive_battery_mass,
         _derive_propulsor_mass,
@@ -84,6 +85,8 @@ def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
     api.register_component_type(
         ComponentTypeContribution(BATTERY_TYPE, BATTERY_TYPE, derive=_derive_battery_mass)
     )
+    for operation in OPERATIONS:
+        api.register_operation(operation)
     doc = open_project(TEST_PROJECT_PATH)
     api._host.set_project(doc)
     return api, doc
@@ -268,6 +271,25 @@ class TestElectricalPropulsion(unittest.TestCase):
         kv_cell = motor_page._property_cell(motor_page.motor_table, "motor_kv")
         assert kv_cell is not None
         self.assertEqual(kv_cell.line_edit.text(), "900")
+
+    def test_catalog_search_and_pick_operations(self) -> None:
+        from setuav_studio.operations import OperationError, Session
+
+        api, propulsor = self._propulsor()
+        session = Session(api)
+        found = session.run("propulsor.find_motors", query="sunnysky x2814")
+        self.assertTrue(found)
+        self.assertTrue(all("sunnysky" in m["motor_manufacturer"].lower() for m in found))
+        propellers = session.run("propulsor.find_propellers", query="APC 13x6.5E")
+        self.assertIn("APC_13x6.5E", [p["propeller_catalog_id"] for p in propellers])
+
+        target = f"#{propulsor['id']}"
+        picked = session.run("propulsor.pick_motor", component=target, motor=found[-1]["id"])
+        self.assertEqual(propulsor["parameters"]["motor_model"], picked["motor_model"])
+        with self.assertRaisesRegex(OperationError, "No motor"):
+            session.run("propulsor.pick_motor", component=target, motor="no-such-motor")
+        with self.assertRaisesRegex(OperationError, "No propeller"):
+            session.run("propulsor.pick_propeller", component=target, propeller="nope")
 
     def test_propeller_mass_sums_into_the_component_mass(self) -> None:
         api, propulsor = self._propulsor()

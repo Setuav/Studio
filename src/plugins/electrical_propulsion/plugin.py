@@ -128,6 +128,10 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         )
         for ct in component_types:
             api.register_component_type(ct)
+        from plugins.electrical_propulsion.operations import OPERATIONS
+
+        for operation in OPERATIONS:
+            api.register_operation(operation)
         api.derive_components()
 
         # A propulsor's motor and propeller are nodes beneath it with pages of their own.

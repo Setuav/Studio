@@ -37,7 +37,7 @@ from plugins.electrical_propulsion.shapes import DEFAULT_PROPELLER_COLOR, defaul
 from plugins.electrical_propulsion.ui.catalog_dialog import ComponentCatalogDialog
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.model.appearance import is_hex_color
-from setuav_studio.model.expression import set_expression
+from setuav_studio.operations import OperationError, Session
 from setuav_studio.ui.widget.button import (
     button_bar,
     set_button_role,
@@ -126,6 +126,14 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
         if keys != [f.key for f in fields]:
             self._configure_property_table(table, [(f.key, f.label) for f in fields])
         self.bind_item_fields(table, self._component, fields, self._api)
+
+    def _run_operation(self, operation_id: str, **inputs: Any) -> None:
+        """Run the operation ``operation_id`` on the propulsor; the status bar says why
+        when it fails."""
+        try:
+            Session(self._api).run(operation_id, component=f"#{self._component['id']}", **inputs)
+        except OperationError as error:
+            self._api.show_status(str(error), "error", 6000)
 
     def _set_field(self, key: str, value: Any) -> None:
         """Set the field ``key``; the status bar says why when it is refused."""
@@ -389,23 +397,7 @@ class PropulsorMotorEditor(_PropulsorPage):
         dialog = ComponentCatalogDialog(component_type="motor", parent=self.window())
         if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selected_motor:
             return
-        motor = dialog.selected_motor
-
-        def apply_edit() -> None:
-            params = self._component["parameters"]
-            for key in self._KEYS:
-                set_expression(params, key, None)
-            params.update(
-                motor_manufacturer=motor.manufacturer or None,
-                motor_model=motor.name,
-                motor_kv=float(motor.kv),
-                motor_resistance=float(motor.resistance),
-                motor_no_load_current=float(motor.io),
-                motor_max_current=float(motor.max_current),
-                motor_mass=float(motor.weight_g),
-            )
-
-        self._api.edit_component(self._component, f"Pick motor '{motor.name}'", apply_edit)
+        self._run_operation("propulsor.pick_motor", motor=dialog.selected_motor.id)
 
 
 class PropulsorPropellerEditor(_PropulsorPage):
@@ -471,21 +463,8 @@ class PropulsorPropellerEditor(_PropulsorPage):
         dialog = ComponentCatalogDialog(component_type="propeller", parent=self.window())
         if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selected_propeller:
             return
-        propeller = dialog.selected_propeller
-
-        def apply_edit() -> None:
-            params = self._component["parameters"]
-            for key in self._KEYS[:-1]:
-                set_expression(params, key, None)
-            params.update(
-                propeller_catalog_id=propeller.metadata.id,
-                propeller_diameter=round(propeller.diameter_m * 1000.0, 1),
-                propeller_pitch=round(propeller.pitch_m * 1000.0, 1),
-                propeller_blade_count=int(propeller.metadata.blade_count),
-            )
-
-        self._api.edit_component(
-            self._component, f"Pick propeller '{propeller.metadata.id}'", apply_edit
+        self._run_operation(
+            "propulsor.pick_propeller", propeller=dialog.selected_propeller.metadata.id
         )
 
 

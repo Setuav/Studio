@@ -58,6 +58,10 @@ These affect plugins; projects open as before.
   catalog values are read-only, and a mass is set once its motor or propeller
   is picked; a color is `#RRGGBB` or empty for the default. The propulsor
   pages set them through the API.
+- The operations `propulsor.find_motors` and `find_propellers` search the
+  catalogs, and `propulsor.pick_motor` and `pick_propeller` pick a
+  propulsor's motor or propeller by catalog id. The catalog dialog searches
+  the same way, and the propulsor pages pick through those operations.
 - A lifting surface's symmetry, planform drivers and values, overall angles,
   sweep and twist references, section alignment and airfoil shaping are
   fields, and so are each section's values, drivers, angles and airfoils,
