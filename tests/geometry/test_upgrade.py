@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from plugins.geometry.upgrade import upgrade_root_fairings, upgrade_tip_caps
+from plugins.geometry.upgrade import upgrade_boom_lengths, upgrade_root_fairings, upgrade_tip_caps
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import ProjectDocument
 from setuav_studio.testing import activate
@@ -98,6 +98,37 @@ class TipCapUpgradeTests(unittest.TestCase):
         api._host.set_project(project)
         self.assertEqual([c["type"] for c in project.data["components"]][-1], _TIP_CAP)
         self.assertTrue(project.modified)
+
+
+class BoomLengthUpgradeTests(unittest.TestCase):
+    def test_an_aft_length_and_a_forward_length_become_the_whole_length(self) -> None:
+        def boom(geometry: dict) -> dict:
+            return {"id": "b", "type": "org.setuav.core:boom", "parameters": {"geometry": geometry}}
+
+        plain = boom({"length": 400.0, "forward_length": 150.0})
+        formulas = boom(
+            {
+                "length": 400.0,
+                "forward_length": 150.0,
+                "_expressions": {"forward_length": "=fwd"},
+            }
+        )
+        current = boom({"length": 500.0, "forward_extension": 50.0, "forward_length": 9.0})
+        data = {"components": [plain, formulas, current]}
+
+        self.assertTrue(upgrade_boom_lengths(data))
+
+        self.assertEqual(
+            plain["parameters"]["geometry"], {"length": 550.0, "forward_extension": 150.0}
+        )
+        self.assertEqual(
+            formulas["parameters"]["geometry"]["_expressions"],
+            {"forward_extension": "=fwd", "length": "=(400.0) + (fwd)"},
+        )
+        self.assertEqual(
+            current["parameters"]["geometry"], {"length": 500.0, "forward_extension": 50.0}
+        )
+        self.assertFalse(upgrade_boom_lengths(data), "upgraded data stays as it is")
 
 
 class UnreadableTipCapTests(unittest.TestCase):

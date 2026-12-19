@@ -143,19 +143,11 @@ def _resolve_construction(geometry: Mapping[str, Any]) -> str:
 
 
 def _resolve_lengths(geometry: Mapping[str, Any]) -> tuple[float, float]:
-    if "forward_extension" not in geometry and "forward_length" in geometry:
-        fwd_raw = _check_finite("forward_length", geometry["forward_length"])
-        aft_raw = _check_finite("length", geometry.get("length", BOOM_DEFAULTS.length))
-        if aft_raw < 0.0 or fwd_raw < 0.0:
-            raise ValueError("Boom 'length' and 'forward_length' must be >= 0")
-        length = aft_raw + fwd_raw
-        forward_extension = fwd_raw
-    else:
-        length = _check_finite("length", geometry.get("length", BOOM_DEFAULTS.length))
-        forward_extension = _check_finite(
-            "forward_extension",
-            geometry.get("forward_extension", BOOM_DEFAULTS.forward_extension),
-        )
+    length = _check_finite("length", geometry.get("length", BOOM_DEFAULTS.length))
+    forward_extension = _check_finite(
+        "forward_extension",
+        geometry.get("forward_extension", BOOM_DEFAULTS.forward_extension),
+    )
     if length <= 1e-6:
         raise ValueError(f"Boom 'length' must be > 0, got {length}")
     if forward_extension < 0.0 or forward_extension > length + 1e-6:

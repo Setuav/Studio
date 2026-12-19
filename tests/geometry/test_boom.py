@@ -71,19 +71,9 @@ class BoomTests(unittest.TestCase):
         self.assertAlmostEqual(params.aft_length, 500.0)
 
         legacy = boom_parameters(
-            {
-                "length": 400.0,
-                "forward_length": 150.0,
-                "root_diameter": 24.0,
-                "tip_diameter": 16.0,
-                "aspect_ratio": 1.2,
-                "mirror": True,
-            }
+            {"root_diameter": 24.0, "tip_diameter": 16.0, "aspect_ratio": 1.2, "mirror": True}
         )
         self.assertEqual(legacy.construction, "lofted")
-        self.assertAlmostEqual(legacy.length, 550.0)
-        self.assertAlmostEqual(legacy.forward_extension, 150.0)
-        self.assertAlmostEqual(legacy.aft_length, 400.0)
 
         with self.assertRaises(ValueError):
             boom_parameters({"construction": "printed"})

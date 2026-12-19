@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
+from .engine.boom_geometry import BOOM_DEFAULTS
 from .engine.lifting_surface_tips import WINGLET_DEFAULTS
 
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
@@ -12,7 +13,46 @@ _TIP_CAP_TYPE = "org.setuav.core:tip-cap"
 _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
 _ROOT_FAIRING_TYPE_NAMES = {"blend": "fairing", "carry_through": "straight"}
 _WINGLET_TYPE = "org.setuav.core:winglet"
+_BOOM_TYPE = "org.setuav.core:boom"
 _PROFILED_TYPES = ("org.setuav.core:fuselage", "org.setuav.core:pod")
+
+
+def upgrade_boom_lengths(data: dict[str, Any]) -> bool:
+    """Turn a boom's aft ``length`` and its ``forward_length`` into its whole
+    ``length`` and its ``forward_extension``, with their formulas. Returns whether
+    ``data`` changed."""
+    changed = False
+    for component in data.get("components") or ():
+        if not isinstance(component, dict) or component.get("type") != _BOOM_TYPE:
+            continue
+        parameters = component.get("parameters")
+        geometry = parameters.get("geometry") if isinstance(parameters, dict) else None
+        if not isinstance(geometry, dict) or "forward_length" not in geometry:
+            continue
+        forward = float(geometry.pop("forward_length"))
+        formulas = geometry.get("_expressions")
+        formulas = formulas if isinstance(formulas, dict) else {}
+        forward_formula = formulas.pop("forward_length", None)
+        # A forward extension kept beside it was the one in use.
+        if "forward_extension" not in geometry:
+            aft = float(geometry.get("length", BOOM_DEFAULTS.length))
+            geometry["forward_extension"] = forward
+            geometry["length"] = aft + forward
+            aft_formula = formulas.get("length")
+            if forward_formula is not None:
+                formulas["forward_extension"] = forward_formula
+            if aft_formula is not None or forward_formula is not None:
+                aft_term = aft_formula.removeprefix("=") if aft_formula else repr(aft)
+                forward_term = (
+                    forward_formula.removeprefix("=") if forward_formula else repr(forward)
+                )
+                formulas["length"] = f"=({aft_term}) + ({forward_term})"
+        if formulas:
+            geometry["_expressions"] = formulas
+        else:
+            geometry.pop("_expressions", None)
+        changed = True
+    return changed
 
 
 def upgrade_root_fairings(data: dict[str, Any]) -> bool:

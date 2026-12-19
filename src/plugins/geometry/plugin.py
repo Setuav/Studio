@@ -29,9 +29,15 @@ class AirframeDesignPlugin:
 
     def activate(self, api: StudioAPI) -> None:
         self._api = api
-        from .upgrade import upgrade_polygon_profiles, upgrade_root_fairings, upgrade_tip_caps
+        from .upgrade import (
+            upgrade_boom_lengths,
+            upgrade_polygon_profiles,
+            upgrade_root_fairings,
+            upgrade_tip_caps,
+        )
 
         api.register_project_upgrader(_TIP_CAP_TYPE, upgrade_tip_caps)
+        api.register_project_upgrader(_BOOM_TYPE, upgrade_boom_lengths)
         api.register_project_upgrader(_ROOT_FAIRING_TYPE, upgrade_root_fairings)
         from .operations import OPERATIONS
 

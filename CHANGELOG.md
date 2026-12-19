@@ -315,6 +315,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A boom saved with an aft `length` and a `forward_length` opens with its
+  whole `length` and its `forward_extension`, formulas included, so its fields
+  show the boom the model builds.
 - A control surface must end beyond where it starts, within the half span of
   its lifting surface; one of an unknown hinge mode no longer stops formulas
   from being evaluated: it is reported and set right like any field.
