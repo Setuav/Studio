@@ -1372,6 +1372,44 @@ class PropertyTableMixin:
         else:
             self._set_property_value(table, f.key, val, editable=True)
 
+    def bind_item_fields(
+        self,
+        table: QTableWidget,
+        item: Any,
+        fields: Sequence[ParameterField],
+        api: Any,
+    ) -> None:
+        """Show the fields of a component, record or analysis, in the rows of ``table``
+        named by their keys, as ``api`` reads them, with their formulas, and set an
+        edited one through ``api.set_field``; a cell whose value the API refuses goes
+        back and is marked. A table without a row for one of them is laid out for
+        just these fields."""
+        from dataclasses import replace
+
+        from setuav_studio.model.symbol import build_component_symbol_map
+
+        symbols = build_component_symbol_map(api.project.data) if api.project is not None else None
+        shown: list[ParameterField] = []
+        values: dict[str, Any] = {}
+        for f in fields:
+            # Each shown as kept directly under its key, with the formula it keeps.
+            shown.append(replace(f, path="", in_parameters=True))
+            values[f.key] = api.get_field(item, f.key)
+            formula = api.field_formula(item, f.key)
+            if formula is not None and symbols is not None:
+                values.setdefault("_expressions", {})[f.key] = symbols.to_storage(formula)
+
+        def changed(key: str, value: Any, formula: str | None) -> None:
+            set_field_from_cell(
+                api, item, key, value, formula, cell=self._property_cell(table, key)
+            )
+
+        keys = [self._property_key(table, row) for row in range(table.rowCount())]
+        if not {f.key for f in fields} <= set(keys):
+            self._configure_property_table(table, [(f.key, f.label) for f in fields])
+        for f in shown:
+            self._bind_single_parametric_field(table, f, values, changed, api)
+
     def bind_parametric_properties(
         self,
         table: QTableWidget,

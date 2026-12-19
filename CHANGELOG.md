@@ -51,6 +51,10 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- A component type's `check(component)` refuses an edit of a field, cell or row
+  that would leave the component's parameters not going together. Booms use
+  it, and their construction, symmetry, lengths and cross-section are fields:
+  the boom editor sets them through `set_field`.
 - Plot API: `api.add_plot`, `set_plot`, `add_plot_series`, `set_plot_series`,
   `remove_plot_series`, `reset_plot` and `remove_plot` check and edit a
   result's plots as one undo step each. The plot editor and the project tree
@@ -189,6 +193,9 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- When a plugin is turned off, the panels replace the editors of its types
+  before the project content changes, so no editor reads a field no longer
+  registered.
 - A transaction that raises undoes the edits made inside it, an inner one
   alone; it used to keep them as one step.
 - A new analysis is named after its solver: the two Operating Point

@@ -108,6 +108,10 @@ class ComponentTypeContribution:
     # as they are now: some may be read-only for this component, such as values its
     # deriver computes from others. Without it the fields are the model's.
     fields: Callable[[Mapping[str, Any]], tuple["ParameterField", ...]] | None = None
+    # Optional check of one component's data as a whole, such as a bore smaller than
+    # its tube: it raises ValueError for data the type refuses. An edit of a field,
+    # a cell or a row that would leave the component so is refused.
+    check: Callable[[Mapping[str, Any]], None] | None = None
 
 
 @dataclass(frozen=True)

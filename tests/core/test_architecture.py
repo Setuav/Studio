@@ -24,7 +24,6 @@ _RAW_EDITS = frozenset(
 _RAW_EDITS_LEFT = {
     "plugins/electrical_propulsion/ui/editors/battery.py": 12,
     "plugins/electrical_propulsion/ui/editors/propulsor.py": 17,
-    "plugins/geometry/ui/editors/boom.py": 2,
     "plugins/geometry/ui/editors/control_surface.py": 10,
     "plugins/geometry/ui/editors/fuselage/editor.py": 1,
     "plugins/geometry/ui/editors/fuselage/polygon_rows.py": 2,

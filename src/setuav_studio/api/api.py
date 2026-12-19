@@ -1519,6 +1519,11 @@ class StudioAPI:
             self.edit_project(description, change_analysis)
             return
         if not self._is_record(item):
+            contribution = self._component_types.get(str(item.get("type") or ""))
+            if contribution is not None and contribution.check is not None:
+                trial = deepcopy(item)
+                apply_to(trial)
+                contribution.check(trial)
             self.edit_component(item, description, lambda: apply_to(item))
             return
         record_id = str(item.get("id") or "")

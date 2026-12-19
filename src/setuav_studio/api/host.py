@@ -133,8 +133,9 @@ class _StudioHost:
         if project is None:
             return
         project.plugin_issues = self.check_project_requirements(project.data)
-        api._notify_project_content_changed()
+        # First the panels replace the editors of types gone, which then stop listening.
         api.publish(StudioEvents.PLUGINS_CHANGED, project)
+        api._notify_project_content_changed()
 
     def show_expression_diagnostics(self) -> None:
         """Show the first expression diagnostic in the shell status bar, if any."""

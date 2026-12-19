@@ -22,7 +22,10 @@ for every component type: `component_fields(component)` lists them,
 undoable edit. A field's `path` says where its value is within the
 component's parameters (`"geometry.planform.span"`); a type's `fields`
 callback gives the fields of one component as they are now, read-only where
-its deriver computes the value. A field whose value is measured from other
+its deriver computes the value, and its `check(component)` raises
+`ValueError` for parameters that do not go together, such as a bore not
+smaller than its tube: an edit that would leave the component so is refused.
+A field whose value is measured from other
 data, such as a wing's span from its sections, gives `measure(item,
 components)`; a field whose value changes other data too gives
 `apply(item, value, components)`, which `set_field` calls in the same undo
@@ -70,7 +73,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 
 | Area | `StudioAPI` members | Descriptor |
 |---|---|---|
-| Components | `register_component_type` (its `model`, `icon`, `derive`, `fields` and `create` included), `component_types`, `add_component`, `component_fields`, `fields`, `transform_fields`, `mass_fields`, `envelope_fields`, `get_field`, `set_field`, `field_formula`, `rename_component` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
+| Components | `register_component_type` (its `model`, `icon`, `derive`, `fields`, `check` and `create` included), `component_types`, `add_component`, `component_fields`, `fields`, `transform_fields`, `mass_fields`, `envelope_fields`, `get_field`, `set_field`, `field_formula`, `rename_component` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
 | Placement | `attach_targets`, `attach_component`, `component_anchors`, `component_anchor`, `anchor_fields`, `set_component_anchor`, `set_anchor_field`, `place_component` | `AttachmentAnchorContribution` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |

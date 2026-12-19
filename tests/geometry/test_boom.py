@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+import shiboken6
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox
 
@@ -262,20 +263,25 @@ class BoomTests(unittest.TestCase):
             self.assertIn("inner_diameter", geom_keys())
             self.assertNotIn("root_diameter", geom_keys())
 
-            length_cell = cell_widget(editor.geometry_table, 0, 1, ExpressionPropertyCell)
-            length_cell.setText("= 500 + 200")
-            editor._on_parameter_changed("length", 700.0, "= 500 + 200")
+            def type_into(table: Any, row: int, text: str) -> ExpressionPropertyCell:
+                cell = cell_widget(table, row, 1, ExpressionPropertyCell)
+                cell.line_edit.setText(text)
+                cell._commit_line_edit(force=True)
+                return cell
+
+            type_into(editor.geometry_table, 0, "= 500 + 200")
             self.assertAlmostEqual(boom["parameters"]["geometry"]["length"], 700.0)
             self.assertEqual(
                 get_expression(boom["parameters"]["geometry"], "length"), "= 500 + 200"
             )
 
-            # Forward extension > length is rejected with a warning.
-            editor._on_parameter_changed("forward_extension", 850.0, None)
+            # A forward extension longer than the boom is refused and its cell marked.
+            cell = type_into(editor.geometry_table, 1, "850")
             self.assertAlmostEqual(boom["parameters"]["geometry"]["forward_extension"], 0.0)
-            self.assertTrue(any(level == "warning" for _, level, _ in statuses))
+            self.assertTrue(cell._has_error)
+            self.assertTrue(any(level == "error" for _, level, _ in statuses))
 
-            editor._on_parameter_changed("construction", "lofted", None)
+            api.set_field(boom, "construction", "lofted")
             self.assertIn("root_diameter", geom_keys())
             self.assertIn("tip_diameter", geom_keys())
             self.assertNotIn("diameter", geom_keys())
@@ -284,6 +290,43 @@ class BoomTests(unittest.TestCase):
             api.undo()
             self.assertEqual(boom["parameters"]["geometry"]["construction"], "tube")
             self.assertIn("diameter", geom_keys())
+            shiboken6.delete(editor)
+        finally:
+            manager.deactivate(plugin.id)
+
+    def test_boom_fields_are_set_through_the_api_and_checked_as_a_whole(self) -> None:
+        api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        manager = activate(plugin, api)
+        try:
+            project = ProjectDocument(
+                Path("boom-fields.json"), "json", {"components": [], "assemblies": []}
+            )
+            api._host.set_project(project)
+            assert plugin._creation_controller is not None
+            plugin._creation_controller.add_lifting_surface()
+            plugin._creation_controller.add_boom()
+            boom = project.get_component("boom")
+            assert boom is not None
+            geometry = boom["parameters"]["geometry"]
+
+            api.set_field(boom, "length", 800.0)
+            api.set_field(boom, "forward_extension", 200.0)
+            self.assertAlmostEqual(api.get_field(boom, "aft_length"), 600.0)
+            with self.assertRaisesRegex(ValueError, "not set directly"):
+                api.set_field(boom, "aft_length", 100.0)
+            with self.assertRaisesRegex(ValueError, "inner_diameter"):
+                api.set_field(boom, "inner_diameter", geometry["diameter"])
+            with self.assertRaisesRegex(ValueError, "forward_extension"):
+                api.set_field(boom, "length", 100.0)
+            self.assertAlmostEqual(geometry["length"], 800.0)
+
+            api.set_field(boom, "symmetry", "single")
+            self.assertEqual((geometry["symmetry"], geometry["mirror"]), ("single", False))
+            api.set_field(boom, "construction", "lofted")
+            keys = [f.key for f in api.fields(boom)]
+            self.assertIn("root_diameter", keys)
+            self.assertNotIn("inner_diameter", keys)
         finally:
             manager.deactivate(plugin.id)
 
