@@ -20,12 +20,15 @@ from setuav_studio.api import StudioAPI, StudioEvents
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
-from setuav_studio.ui.widget.table import ExpressionPropertyCell, PropertyTableMixin
+from setuav_studio.ui.widget.table import (
+    ExpressionPropertyCell,
+    PropertyTableMixin,
+    set_field_from_cell,
+)
 from setuav_studio.units import get_unit_manager
 from setuav_studio.utilities.envelope import (
     is_geometry_envelope,
     resolve_component_envelope,
-    resolve_envelope_definition,
 )
 
 # Shapes that a hand-defined envelope can take; geometry-derived envelopes keep
@@ -148,7 +151,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
             "axis",
             "x",
             list(_CYLINDER_AXES),
-            self._on_shape_changed,
+            self._on_axis_changed,
         )
         self.axis_combo = self._find_combo(self.definition_table, "axis")
 
@@ -240,37 +243,17 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         return cell
 
     def _on_vector_changed(self, cell: ExpressionPropertyCell, raw: str) -> None:
-        if self._loading:
+        if self._loading or self._component is None:
             return
-        dim_axis = next((a for a, s in self.dimension_spins.items() if s is cell), None)
-        is_dimension = dim_axis is not None
-        axis = dim_axis or next((a for a, s in self.offset_spins.items() if s is cell), None)
-        # The envelope's volume and inertia are derived when it is set, so its sizes
-        # take numbers only; a formula would not update them.
-        if raw.strip().startswith("="):
-            msg = "Envelope sizes take numbers, not formulas."
-            if self._component is not None and axis is not None:
-                vec_key = "size_mm" if is_dimension else "offset_mm"
-                vec = self._envelope(self._component).get(vec_key)
-                if isinstance(vec, dict):
-                    cell.setText(str(_number(vec.get(axis))))
-            cell.set_error(msg)
-            self._api.show_status(msg, "error")
-            return
-        min_val = 0.0 if is_dimension else -1_000_000_000.0
-        parsed = evaluate_table_cell_input(
-            raw,
-            self._api,
-            cell=cell,
-            label="Envelope dimension" if is_dimension else "Envelope offset",
-            min_val=min_val,
-            max_val=1_000_000_000.0,
-        )
+        size_axis = next((a for a, s in self.dimension_spins.items() if s is cell), None)
+        offset_axis = next((a for a, s in self.offset_spins.items() if s is cell), None)
+        key = f"envelope_size_{size_axis}" if size_axis else f"envelope_offset_{offset_axis}"
+        parsed = evaluate_table_cell_input(raw, self._api, cell=cell, label="Envelope")
         if parsed is None:
             return
-        if parsed[0] != cell.value():
-            cell.setText(str(parsed[0]))
-        self._update_envelope()
+        value, formula = parsed
+        if set_field_from_cell(self._api, self._component, key, value, formula, cell=cell):
+            self._update_volume_display()
 
     def _load_component(self, component: dict[str, Any]) -> None:
         self._loading = True
@@ -347,31 +330,17 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
             self.sections_table.setRowCount(0)
             self.sections_table.setFixedHeight(0)
 
-    def _on_shape_changed(self, _shape: str) -> None:
-        self._update_envelope()
+    def _on_shape_changed(self, shape: str) -> None:
+        self._set_choice("envelope_shape", shape)
 
-    def _update_envelope(self) -> None:
+    def _on_axis_changed(self, axis: str) -> None:
+        self._set_choice("envelope_axis", axis)
+
+    def _set_choice(self, key: str, value: str) -> None:
         if self._loading or self._component is None:
             return
-        shape = (
-            str(self.shape_combo.currentData() or "box") if self.shape_combo is not None else "box"
-        )
-        size = {axis: spin.value() for axis, spin in self.dimension_spins.items()}
-        offset = {axis: spin.value() for axis, spin in self.offset_spins.items()}
-        definition: dict[str, Any] = {"shape": shape, "size_mm": size, "offset_mm": offset}
-        if shape == "cylinder" and self.axis_combo is not None:
-            definition["axis"] = str(self.axis_combo.currentData())
-        component = self._component
-
-        def change() -> None:
-            component["envelope"] = resolve_envelope_definition(definition)
-
-        self._api.edit_component(
-            component,
-            f"Edit envelope of {component.get('name') or 'component'}",
-            change,
-        )
-        self._update_volume_display()
+        if set_field_from_cell(self._api, self._component, key, value, None):
+            self._update_volume_display()
 
     def _update_volume_display(self) -> None:
         self._set_property_spinbox(

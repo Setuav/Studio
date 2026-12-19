@@ -186,3 +186,30 @@ def test_a_mass_that_follows_from_the_parameters_is_not_set() -> None:
 
     with pytest.raises(ValueError, match="not set directly"):
         api.set_field(battery, "mass", 10.0)
+
+
+def test_an_envelope_given_by_hand_is_set_through_its_fields() -> None:
+    api, project = _api()
+    wing = _get(project, "wing")
+
+    api.set_field(wing, "envelope_size_x", 100.0)
+    api.set_field(wing, "envelope_size_y", 20.0)
+    api.set_field(wing, "envelope_size_z", 10.0)
+    assert wing["envelope"]["volume_mm3"] == 20000.0, "its volume follows"
+    api.set_field(wing, "envelope_shape", "cylinder")
+    api.set_field(wing, "envelope_axis", "y")
+    assert (api.get_field(wing, "envelope_shape"), wing["envelope"]["axis"]) == ("cylinder", "y")
+    with pytest.raises(ValueError, match="does not take a formula"):
+        api.set_field(wing, "envelope_size_x", formula="= 2 * 3")
+    with pytest.raises(ValueError, match="at least 0"):
+        api.set_field(wing, "envelope_size_x", -1.0)
+
+
+def test_an_envelope_from_the_geometry_is_read_only() -> None:
+    api, project = _api()
+    wing = _get(project, "wing")
+    wing["envelope"] = {"shape": "loft", "size_mm": {"x": 1.0}, "sections": [{"shape": "box"}]}
+
+    assert api.get_field(wing, "envelope_size_x") == 1.0
+    with pytest.raises(ValueError, match="not set directly"):
+        api.set_field(wing, "envelope_size_x", 5.0)

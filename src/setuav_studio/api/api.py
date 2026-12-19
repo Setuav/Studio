@@ -1489,7 +1489,94 @@ class StudioAPI:
             *self.component_fields(item),
             *self.transform_fields(item),
             *self.mass_fields(item),
+            *self.envelope_fields(item),
         )
+
+    def envelope_fields(self, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+        """The envelope ``component`` is given by hand: its shape, a cylinder's axis,
+        its size and offset in mm, numbers only, as its volume and inertia follow
+        from them; read-only when the envelope comes from its geometry."""
+        from setuav_studio.utilities.envelope import (
+            is_geometry_envelope,
+            resolve_component_envelope,
+            resolve_envelope_definition,
+        )
+
+        stored = component.get("envelope")
+        derived = isinstance(stored, dict) and is_geometry_envelope(stored)
+
+        def current(item: Mapping[str, Any]) -> dict[str, Any]:
+            return resolve_component_envelope(dict(item))
+
+        def setter(*keys: str) -> Callable[[dict[str, Any], Any, Any], None]:
+            def apply(item: dict[str, Any], value: Any, _components: Any) -> None:
+                envelope = current(item)
+                definition: dict[str, Any] = {
+                    "shape": envelope.get("shape", "box"),
+                    "size_mm": dict(envelope.get("size_mm") or {}),
+                    "offset_mm": dict(envelope.get("offset_mm") or {}),
+                    "axis": envelope.get("axis", "x"),
+                }
+                node = definition
+                for key in keys[:-1]:
+                    node = node[key]
+                node[keys[-1]] = value
+                if definition["shape"] != "cylinder":
+                    del definition["axis"]
+                item["envelope"] = resolve_envelope_definition(definition)
+
+            return apply
+
+        def reader(*keys: str) -> Callable[[Mapping[str, Any], Any], Any]:
+            def measure(item: Mapping[str, Any], _components: Any) -> Any:
+                node: Any = current(item)
+                for key in keys:
+                    node = node.get(key) if isinstance(node, Mapping) else None
+                return node
+
+            return measure
+
+        choices = (
+            ParameterField(
+                key="envelope_shape",
+                label="Envelope Shape",
+                field_type=str,
+                default="box",
+                options=(("box", "Box"), ("cylinder", "Cylinder"), ("sphere", "Sphere")),
+                allow_formula=False,
+                readonly=derived,
+                measure=reader("shape"),
+                apply=setter("shape"),
+            ),
+            ParameterField(
+                key="envelope_axis",
+                label="Cylinder Axis",
+                field_type=str,
+                default="x",
+                options=(("x", "X"), ("y", "Y"), ("z", "Z")),
+                allow_formula=False,
+                readonly=derived,
+                measure=lambda item, _components: current(item).get("axis", "x"),
+                apply=setter("axis"),
+            ),
+        )
+        vectors = tuple(
+            ParameterField(
+                key=f"envelope_{name}_{axis}",
+                label=f"Envelope {name.title()} {axis.upper()}",
+                unit="mm",
+                quantity="length",
+                min_value=0.0 if name == "size" else None,
+                decimals=3,
+                allow_formula=False,
+                readonly=derived,
+                measure=reader(f"{name}_mm", axis),
+                apply=setter(f"{name}_mm", axis),
+            )
+            for name in ("size", "offset")
+            for axis in ("x", "y", "z")
+        )
+        return choices + vectors
 
     def mass_fields(self, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
         """``component``'s mass in g, read-only when it follows from its parameters,

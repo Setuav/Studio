@@ -49,6 +49,11 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- An envelope given by hand is a set of fields: `envelope_shape`,
+  `envelope_axis`, `envelope_size_x`/`_y`/`_z` and `envelope_offset_x`/`_y`/`_z`,
+  read-only when the envelope comes from the geometry. The envelope editor sets
+  them through `set_field`; a value the API refuses puts the cell back on the
+  value kept and marks it.
 - A component's mass properties are fields: `mass` (read-only when its type
   derives it), `cg_x`/`_y`/`_z` and `inertia_ixx` … `inertia_iyz`, which follow
   from the envelope until set. `api.mass_fields` lists them; the mass editor,

@@ -983,16 +983,21 @@ def set_field_from_cell(
 ) -> bool:
     """Set the field ``key`` of a component, record or analysis from a property cell's
     value and formula, which the cell keeps as it is stored; show why when the API
-    refuses it, on ``cell`` too, and return False."""
-    formula = None
-    if stored_formula is not None and api.project is not None:
-        from setuav_studio.model.symbol import build_component_symbol_map
+    refuses it and return False, ``cell`` back on what the field keeps and marked."""
+    from setuav_studio.model.symbol import build_component_symbol_map
 
-        formula = build_component_symbol_map(api.project.data).to_display(stored_formula)
+    symbols = build_component_symbol_map(api.project.data) if api.project is not None else None
+    formula = None
+    if stored_formula is not None and symbols is not None:
+        formula = symbols.to_display(stored_formula)
     try:
         api.set_field(item, key, value, formula=formula)
     except ValueError as exc:
         if cell is not None:
+            kept = api.field_formula(item, key)
+            if kept is not None and symbols is not None:
+                kept = symbols.to_storage(kept)
+            cell.setText(kept if kept is not None else api.get_field(item, key))
             cell.set_error(str(exc))
         api.show_status(str(exc), "error")
         return False

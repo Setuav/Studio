@@ -64,7 +64,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 
 | Area | `StudioAPI` members | Descriptor |
 |---|---|---|
-| Components | `register_component_type` (its `model`, `icon`, `derive`, `fields` and `create` included), `component_types`, `add_component`, `component_fields`, `fields`, `transform_fields`, `mass_fields`, `get_field`, `set_field`, `field_formula`, `rename_component` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
+| Components | `register_component_type` (its `model`, `icon`, `derive`, `fields` and `create` included), `component_types`, `add_component`, `component_fields`, `fields`, `transform_fields`, `mass_fields`, `envelope_fields`, `get_field`, `set_field`, `field_formula`, `rename_component` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
 | Placement | `attach_targets`, `attach_component`, `component_anchors`, `component_anchor`, `anchor_fields`, `set_component_anchor`, `set_anchor_field`, `place_component` | `AttachmentAnchorContribution` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
@@ -94,7 +94,9 @@ are Studio's own: `position_x`/`_y`/`_z` in mm, the offset from its anchor
 when it has one, and `rotation_roll`/`_pitch`/`_yaw` in degrees; then `mass_fields(component)`:
 `mass` in g, read-only when the type derives it, `cg_x`/`_y`/`_z` in mm and
 `inertia_ixx` … `inertia_iyz` in kg·m², which follow from the envelope until
-set. A field whose
+set. Last come `envelope_fields(component)`: `envelope_shape`,
+`envelope_axis`, `envelope_size_x` … and `envelope_offset_x` … in mm, numbers
+only, read-only when the envelope comes from the geometry. A field whose
 value is kept on the component itself rather than in its parameters sets
 `in_parameters=False`; its `path` then leads from the component.
 
