@@ -317,6 +317,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A battery saved without a cell value set by hand (charge voltage, cell
+  resistance, C rate, pack mass) follows its cells, as one kept unset does,
+  instead of failing every read.
 - An optional operation input given as None takes its default, as when it is
   not given: `propulsor.find_motors` and `find_propellers` no longer fail on
   `query=None`. Each found propeller carries its `id`, as a found motor does.

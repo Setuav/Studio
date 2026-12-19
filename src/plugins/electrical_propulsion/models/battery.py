@@ -166,7 +166,8 @@ def battery_pack(parameters: Mapping[str, Any]) -> BatteryPack:
     capacity_ah = float(parameters["cell_capacity"]) / 1000.0
 
     def value(key: str, default: float) -> float:
-        override = parameters[key]
+        # A value not set by hand, kept as None or not kept at all, follows the cells.
+        override = parameters.get(key)
         return default if override is None else float(override)
 
     return BatteryPack(

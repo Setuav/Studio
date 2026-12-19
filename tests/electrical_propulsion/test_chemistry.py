@@ -110,6 +110,14 @@ def test_overrides_replace_the_derived_values() -> None:
     assert pack.energy_wh > defaults.energy_wh
 
 
+def test_a_value_not_kept_follows_the_cells_as_one_kept_unset_does() -> None:
+    params = _params()
+    for key in ("charge_voltage", "cell_resistance", "c_rate", "pack_mass"):
+        params.pop(key, None)
+
+    assert battery_pack(params) == battery_pack(_params())
+
+
 def test_unknown_chemistry_is_rejected() -> None:
     with pytest.raises(ValueError, match="not supported"):
         chemistry_profile("NiCd")
