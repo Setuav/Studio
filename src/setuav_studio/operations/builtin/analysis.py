@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import difflib
 from typing import TYPE_CHECKING, Any
 
@@ -10,9 +9,7 @@ from setuav_studio.api.contributions import OperationContribution, ParameterFiel
 
 from ..errors import (
     CANCELLED,
-    CONFLICT,
     FAILED,
-    INVALID_VALUE,
     NOT_FOUND,
     OperationError,
     api_errors,
@@ -58,11 +55,6 @@ def _describe(session: Session, config: SolverConfig) -> dict[str, Any]:
     }
 
 
-def _solver_fields(session: Session, config: SolverConfig) -> list[ParameterField]:
-    solver_cls = session.api.get_solver_class(config.solver_id)
-    return list(solver_cls.PARAMETER_FIELDS) if solver_cls else []
-
-
 def _list(session: Session, _inputs: dict[str, Any]) -> list[dict[str, Any]]:
     session.require_project()
     return [_describe(session, c) for c in session.api.get_solver_configs().values()]
@@ -73,8 +65,8 @@ def _get(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     return {
         **_describe(session, config),
         "fields": [
-            {**field_info(f), "value": config.parameters.get(f.key, f.default)}
-            for f in _solver_fields(session, config)
+            {**field_info(f), "value": session.api.get_field(config, f.key)}
+            for f in session.api.analysis_fields(config)
         ],
     }
 
@@ -86,55 +78,32 @@ def _add(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
 
 
 def _set(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
-    from setuav_studio.model.expression import set_expression
-    from setuav_studio.solver.chain import Chain
-
     api = session.api
     names = session.names
     config = names.analysis(inputs["analysis"])
-    fields = {f.key: f for f in _solver_fields(session, config)}
-    parameters = dict(config.parameters)
+    keys = [f.key for f in api.analysis_fields(config)]
     for key, value in (inputs["values"] or {}).items():
-        field = fields.get(str(key))
-        if field is None:
+        if key not in keys:
             raise OperationError(
                 NOT_FOUND,
                 f"{config.name} has no field {key!r}",
-                closest=difflib.get_close_matches(str(key), list(fields)),
-                fields=list(fields),
+                closest=difflib.get_close_matches(str(key), keys),
+                fields=keys,
             )
-        try:
-            parameters[field.key] = field.check(value)
-        except ValueError as error:
-            raise OperationError(INVALID_VALUE, str(error), field=field.key) from error
-        set_expression(parameters, field.key, None)
-    name = config.name
-    if inputs["name"] is not None:
-        name = inputs["name"].strip()
-        if not name:
-            raise OperationError(INVALID_VALUE, "An analysis's name cannot be empty")
-        if any(
-            c.name == name and c.config_id != config.config_id
-            for c in api.get_solver_configs().values()
-        ):
-            raise OperationError(CONFLICT, f"Another analysis is named {name!r}")
-    taken = dict(config.inputs)
-    solver_cls = api.get_solver_class(config.solver_id)
-    declared = solver_cls.INPUTS if solver_cls else {}
-    for key, other in (inputs["inputs"] or {}).items():
-        if key not in declared:
-            raise OperationError(
-                NOT_FOUND, f"{config.name} takes no input {key!r}", inputs=sorted(declared)
-            )
-        if other in (None, ""):
-            taken.pop(key, None)
-        else:
-            taken[key] = names.analysis(str(other)).config_id
-    updated = dataclasses.replace(config, name=name, parameters=parameters, inputs=taken)
-    api.add_solver_config(updated)
+        with api_errors():
+            api.set_field(config, key, value)
     with api_errors():
-        Chain(api, updated.config_id)  # Refuse inputs that name the wrong solver or loop.
-    return _get(session, {"analysis": "#" + updated.config_id})
+        if inputs["name"] is not None:
+            api.rename_analysis(config.config_id, inputs["name"])
+        if inputs["inputs"]:
+            api.set_analysis_inputs(
+                config.config_id,
+                {
+                    key: None if other in (None, "") else names.analysis(str(other)).config_id
+                    for key, other in inputs["inputs"].items()
+                },
+            )
+    return _get(session, {"analysis": "#" + config.config_id})
 
 
 def _result_info(result: SolverResult) -> dict[str, Any]:

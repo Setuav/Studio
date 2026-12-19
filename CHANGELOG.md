@@ -49,6 +49,11 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- An analysis's parameters are set through `api.set_field` like a component's
+  fields, checked against their limits and with formulas;
+  `api.rename_analysis` and `api.set_analysis_inputs` set its name and inputs.
+  The analysis editor, the project tree and the `analysis.set` operation all
+  use them.
 - Operations: what Studio can do, written once for scripts, the command line
   and MCP. `api.register_operation` takes an `OperationContribution` (an id
   `<group>.<verb>`, inputs as parameter fields, whether it changes the

@@ -41,6 +41,7 @@ from setuav_studio.ui.widget.table import (
     ExpressionFocusTracker,
     FocusAwareLineEdit,
     PropertyTableMixin,
+    set_field_from_cell,
 )
 from setuav_studio.units import get_quantity_for_unit, get_unit_manager
 
@@ -638,14 +639,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         old_expr = self._committed_expressions.get(key)
         if field_spec.read(self._committed_params) == final_val and old_expr == new_expr:
             return
-        formula = None
-        if new_expr is not None and self._api.project is not None:
-            # The cell keeps formulas as they are stored; set_field takes them as shown.
-            formula = build_component_symbol_map(self._api.project.data).to_display(new_expr)
-        try:
-            self._api.set_field(self._component, key, final_val, formula=formula)
-        except ValueError as exc:
-            self._api.show_status(str(exc), "error")
+        if not set_field_from_cell(self._api, self._component, key, final_val, new_expr):
             self._load_component()
             return
         self._committed_params = deepcopy(self._component.get("parameters", {}))

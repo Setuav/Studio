@@ -67,6 +67,10 @@ _DERIVE_PROBLEMS = "org.setuav.studio.derive"
 _STATUS_LOG_LEVELS = {"warning": logging.WARNING, "error": logging.ERROR}
 
 
+class NameTakenError(ValueError):
+    """A name another item of the project already has."""
+
+
 class StudioAPI:
     """Public service surface passed to a plugin during activation.
 
@@ -1219,17 +1223,16 @@ class StudioAPI:
         fields = contribution.fields
         return fields(record) if callable(fields) else tuple(fields)
 
-    def get_field(self, component: Mapping[str, Any], key: str) -> Any:
-        """The value of the parameter field ``key`` of ``component``, or of a record:
-        measured when the field measures it, else as it is kept.
+    def get_field(self, component: Mapping[str, Any] | SolverConfig, key: str) -> Any:
+        """The value of the parameter field ``key`` of ``component``, or of a record or
+        an analysis: measured when the field measures it, else as it is kept.
 
         @throws KeyError The component has no such field.
         """
         field = self._field(component, key)
         if field.measure is not None:
-            return field.measure(component, self._components_by_id())
-        parameters = component.get("parameters")
-        return field.read(parameters if isinstance(parameters, dict) else {})
+            return field.measure(self._item_data(component), self._components_by_id())
+        return field.read(self._item_data(component).get("parameters") or {})
 
     def _components_by_id(self) -> dict[str, dict[str, Any]]:
         if self._project is None:
@@ -1238,14 +1241,15 @@ class StudioAPI:
 
     def set_field(
         self,
-        component: dict[str, Any],
+        component: dict[str, Any] | SolverConfig,
         key: str,
         value: Any = None,
         *,
         formula: str | None = None,
     ) -> None:
-        """Set the parameter field ``key`` of ``component``, or of a record, to ``value``,
-        or to the ``formula`` it is evaluated from, as one undoable edit.
+        """Set the parameter field ``key`` of ``component``, or of a record or an
+        analysis, to ``value``, or to the ``formula`` it is evaluated from, as one
+        undoable edit.
 
         A formula names components by their formula symbols, as the editors show
         them; it is stored with their ids, as the editors store it, so it holds
@@ -1281,9 +1285,27 @@ class StudioAPI:
         self._edit_item(component, f"Set {field.label}", apply_to)
 
     def _edit_item(
-        self, item: dict[str, Any], description: str, apply_to: Callable[[dict[str, Any]], None]
+        self,
+        item: dict[str, Any] | SolverConfig,
+        description: str,
+        apply_to: Callable[[dict[str, Any]], None],
     ) -> None:
-        """Apply ``apply_to`` to a component or record of the project as one undoable edit."""
+        """Apply ``apply_to`` to a component, record or analysis of the project as one
+        undoable edit; an analysis's ``SolverConfig`` follows it."""
+        from setuav_studio.solver.base import SolverConfig
+
+        if isinstance(item, SolverConfig):
+            configs = self._project.data.get("solver_configs") if self._project else None
+            stored = configs.get(item.config_id) if isinstance(configs, dict) else None
+            if not isinstance(stored, dict):
+                raise KeyError(f"No analysis {item.config_id!r} in the project")
+
+            def change_analysis() -> None:
+                apply_to(stored)
+                item.parameters = deepcopy(stored.get("parameters", {}))
+
+            self.edit_project(description, change_analysis)
+            return
         if not self._is_record(item):
             self.edit_component(item, description, lambda: apply_to(item))
             return
@@ -1407,9 +1429,10 @@ class StudioAPI:
             raise ValueError(f"{field.label} formula {formula!r}: {error}") from error
         return formula, round(number) if field.field_type is int else number
 
-    def field_formula(self, component: Mapping[str, Any], key: str) -> str | None:
-        """The formula of the field ``key`` of ``component``, or of a record, as the
-        editors show it, with formula symbols; None when it holds a value.
+    def field_formula(self, component: Mapping[str, Any] | SolverConfig, key: str) -> str | None:
+        """The formula of the field ``key`` of ``component``, or of a record or an
+        analysis, as the editors show it, with formula symbols; None when it holds a
+        value.
 
         @throws KeyError The component has no such field.
         """
@@ -1417,8 +1440,7 @@ class StudioAPI:
         from setuav_studio.model.symbol import build_component_symbol_map
 
         field = self._field(component, key)
-        parameters = component.get("parameters")
-        node = field.container(parameters if isinstance(parameters, dict) else {})
+        node = field.container(self._item_data(component).get("parameters") or {})
         formula = get_expression(node, field.location[-1]) if isinstance(node, dict) else None
         if formula is None or self._project is None:
             return formula
@@ -1427,16 +1449,94 @@ class StudioAPI:
     def _is_record(self, item: Mapping[str, Any]) -> bool:
         return str(item.get("type", "")) in self._record_types
 
-    def _field(self, component: Mapping[str, Any], key: str) -> ParameterField:
-        fields = (
-            self.record_fields(component)
-            if self._is_record(component)
-            else self.component_fields(component)
-        )
+    def _field(self, item: Mapping[str, Any] | SolverConfig, key: str) -> ParameterField:
+        from setuav_studio.solver.base import SolverConfig
+
+        if isinstance(item, SolverConfig):
+            fields = self.analysis_fields(item)
+        elif self._is_record(item):
+            fields = self.record_fields(item)
+        else:
+            fields = self.component_fields(item)
         for field in fields:
             if field.key == key:
                 return field
-        raise KeyError(f"{component.get('name') or component.get('id')} has no field {key!r}")
+        data = self._item_data(item)
+        raise KeyError(f"{data.get('name') or data.get('id')} has no field {key!r}")
+
+    @staticmethod
+    def _item_data(item: Mapping[str, Any] | SolverConfig) -> Mapping[str, Any]:
+        """The data of a component or record, or an analysis's data as it is stored."""
+        from setuav_studio.solver.base import SolverConfig
+
+        return item.to_dict() if isinstance(item, SolverConfig) else item
+
+    def analysis_fields(self, config: SolverConfig) -> tuple[ParameterField, ...]:
+        """The parameter fields of the analysis ``config``: its solver's; none when no
+        active plugin registers the solver."""
+        solver_cls = self.get_solver_class(config.solver_id)
+        return tuple(solver_cls.PARAMETER_FIELDS) if solver_cls is not None else ()
+
+    def rename_analysis(self, config_id: str, name: str) -> None:
+        """Name the analysis ``config_id`` ``name`` as one undoable edit.
+
+        @throws KeyError The project has no such analysis.
+        @throws ValueError The name is empty.
+        @throws NameTakenError Another analysis has the name.
+        """
+        project = self._require_project()
+        config = self._analysis(config_id)
+        clean = name.strip()
+        if not clean:
+            raise ValueError("An analysis's name cannot be empty")
+        if clean == config.name:
+            return
+        if any(c.name == clean for c in project.solver_configs.values()):
+            raise NameTakenError(f"Another analysis is named {clean!r}")
+        renamed = dataclasses.replace(config, name=clean)
+        self.edit_project(f"Rename analysis to {clean}", lambda: project.add_solver_config(renamed))
+
+    def set_analysis_inputs(self, config_id: str, inputs: Mapping[str, str | None]) -> None:
+        """Make the analyses ``inputs`` names, by input name and config id, give the
+        analysis ``config_id`` the results its solver takes, as one undoable edit; None
+        takes an input away.
+
+        @throws KeyError The project has no such analysis or input analysis, or the
+            solver takes no such input.
+        @throws ValueError An input analysis has another solver, or the inputs loop.
+        """
+        from setuav_studio.solver.chain import Chain
+
+        project = self._require_project()
+        config = self._analysis(config_id)
+        solver_cls = self.get_solver_class(config.solver_id)
+        declared = solver_cls.INPUTS if solver_cls is not None else {}
+        taken = dict(config.inputs)
+        for key, other in inputs.items():
+            if key not in declared:
+                takes = ", ".join(sorted(declared)) or "none"
+                raise KeyError(f"{config.name} takes no input {key!r}; it takes {takes}")
+            if other is None:
+                taken.pop(key, None)
+            else:
+                taken[key] = self._analysis(other).config_id
+        updated = dataclasses.replace(config, inputs=taken)
+        with self.transaction(f"Set inputs of {config.name}"):
+            self.edit_project(
+                f"Set inputs of {config.name}", lambda: project.add_solver_config(updated)
+            )
+            Chain(self, config_id)  # Refuses inputs of the wrong solver, or a loop.
+
+    def _require_project(self) -> ProjectDocument:
+        if self._project is None:
+            raise RuntimeError("No project is open.")
+        return self._project
+
+    def _analysis(self, config_id: str) -> SolverConfig:
+        config = self._require_project().get_solver_config(config_id)
+        if config is None:
+            raise KeyError(f"No analysis {config_id!r} in the project")
+        return config
 
     def get_component_type(self, type_id: str) -> ComponentTypeContribution | None:
         """Retrieve a registered component type contribution by ID."""

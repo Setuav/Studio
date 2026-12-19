@@ -973,6 +973,25 @@ class ExpressionPropertyCell(QWidget):
         pass
 
 
+def set_field_from_cell(
+    api: Any, item: Any, key: str, value: Any, stored_formula: str | None
+) -> bool:
+    """Set the field ``key`` of a component, record or analysis from a property cell's
+    value and formula, which the cell keeps as it is stored; show why when the API
+    refuses it and return False."""
+    formula = None
+    if stored_formula is not None and api.project is not None:
+        from setuav_studio.model.symbol import build_component_symbol_map
+
+        formula = build_component_symbol_map(api.project.data).to_display(stored_formula)
+    try:
+        api.set_field(item, key, value, formula=formula)
+    except ValueError as exc:
+        api.show_status(str(exc), "error")
+        return False
+    return True
+
+
 class PropertyTableMixin:
     """Provides the standard property table helpers to QWidget subclasses."""
 

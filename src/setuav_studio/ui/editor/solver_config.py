@@ -15,13 +15,12 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import StudioEvents
-from setuav_studio.model.expression import set_expression
 from setuav_studio.solver.base import SolverConfig
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import group_title_style
 from setuav_studio.ui.widget.button import button_bar
 from setuav_studio.ui.widget.section import SectionTitle
-from setuav_studio.ui.widget.table import PropertyTableMixin
+from setuav_studio.ui.widget.table import PropertyTableMixin, set_field_from_cell
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -314,12 +313,11 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             return
 
         if key == "name":
-            clean_name = val_text.strip()
-            if not clean_name:
+            try:
+                self._api.rename_analysis(config.config_id, val_text)
+            except ValueError as exc:
+                self._api.show_status(str(exc), "warning", 3000)
                 self._load_data()
-            elif clean_name != config.name:
-                config.name = clean_name
-                self._api.add_solver_config(config)
 
     def _solver_label(self, config: SolverConfig) -> str:
         solver_cls = self._api.get_solver_class(config.solver_id)
@@ -353,6 +351,5 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         config = self._get_config()
         if config is None:
             return
-        config.parameters[key] = new_val
-        set_expression(config.parameters, key, expression)
-        self._api.add_solver_config(config)
+        if not set_field_from_cell(self._api, config, key, new_val, expression):
+            self._load_data()

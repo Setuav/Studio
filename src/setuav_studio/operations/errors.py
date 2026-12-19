@@ -47,13 +47,17 @@ class OperationError(Exception):
 @contextmanager
 def api_errors() -> Generator[None, None, None]:
     """Turn the errors Studio's API documents into operation errors, around calls
-    that raise them: ``KeyError`` for something not there, ``ValueError`` for a
-    value refused. Wrap only those calls, so a bug elsewhere is not taken for
+    that raise them: ``KeyError`` for something not there, ``NameTakenError`` for a
+    name taken, ``ValueError`` for a value refused. Wrap only those calls, so a bug elsewhere is not taken for
     the caller's mistake."""
+    from setuav_studio.api import NameTakenError
+
     try:
         yield
     except KeyError as error:
         raise OperationError(NOT_FOUND, str(error.args[0] if error.args else error)) from error
+    except NameTakenError as error:
+        raise OperationError(CONFLICT, str(error)) from error
     except ValueError as error:
         raise OperationError(INVALID_VALUE, str(error)) from error
 

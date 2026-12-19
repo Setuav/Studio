@@ -248,21 +248,16 @@ class ProjectExplorerOperations:
         if not self.can_edit_project():
             self.restore_item_text(item, old_name)
             return
-        if not new_name:
-            self.restore_item_text(item, old_name)
-            self._api.show_status("Name cannot be empty", "warning", 3000)
-            return
         if new_name == old_name:
             self.restore_item_text(item, new_name)
             return
-        project = self._api.project
-        if project is not None:
-            config = project.get_solver_config(config_id)
-            if config is not None:
-                config.name = new_name
-                self._api.add_solver_config(config)
-                self._api.notify_project_content_changed()
-                self._api.show_status(f'Renamed analysis to "{new_name}"', "success", 3000)
+        try:
+            self._api.rename_analysis(config_id, new_name)
+        except (KeyError, ValueError) as exc:
+            self.restore_item_text(item, old_name)
+            self._api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
+            return
+        self._api.show_status(f'Renamed analysis to "{new_name}"', "success", 3000)
 
     def rename_item(self, item: QTreeWidgetItem, column: int) -> None:
         if column != 0:

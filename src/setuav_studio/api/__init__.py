@@ -5,7 +5,7 @@ from __future__ import annotations
 from setuav_studio.model.component import Component
 from setuav_studio.plugin.plugin import StudioPlugin
 
-from .api import StudioAPI, UnsubscribeCallable
+from .api import NameTakenError, StudioAPI, UnsubscribeCallable
 from .contributions import (
     ActionContribution,
     AnchorResolver,
@@ -45,6 +45,7 @@ __all__ = [
     "ComponentTreeNodeContribution",
     "ComponentTreeProvider",
     "ComponentTypeContribution",
+    "NameTakenError",
     "OperationContribution",
     "ParameterField",
     "Problem",

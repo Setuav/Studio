@@ -8,9 +8,9 @@ from typing import ClassVar
 import pytest
 from PySide6.QtWidgets import QApplication, QTableWidget
 
-from setuav_studio.api import StudioAPI
+from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.project import ProjectDocument, create_project, open_project, save_project
-from setuav_studio.solver.base import SolverConfig, SolverStatus
+from setuav_studio.solver.base import AbstractSolver, SolverConfig, SolverStatus
 from setuav_studio.solver.results import (
     PlotDefinition,
     PlotSeriesDef,
@@ -305,7 +305,17 @@ def test_solver_config_property_editor(tmp_path: Path) -> None:
 def test_solver_config_editor_edits_the_live_config_not_the_result_copy(
     tmp_path: Path,
 ) -> None:
+    class _Sweep(AbstractSolver):
+        PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
+            ParameterField(key="alpha", label="Alpha", default=0.0),
+            ParameterField(key="speed", label="Speed", default=20.0),
+        ]
+
+        def run(self) -> SolverResult:
+            raise NotImplementedError
+
     studio_api = StudioAPI()
+    studio_api.register_solver("vlm_solver", _Sweep)
     project = create_project(tmp_path / "live_vs_snapshot.suav")
     studio_api._host.set_project(project)
 

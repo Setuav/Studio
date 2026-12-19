@@ -69,7 +69,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
 | Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `add_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
-| Analyses | `register_solver`, `solver_ids`, `add_analysis`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
+| Analyses | `register_solver`, `solver_ids`, `add_analysis`, `analysis_fields`, `rename_analysis`, `set_analysis_inputs`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
 | Parameters | `parameters`, `set_parameter`, `set_parameter_quantity`, `rename_parameter`, `remove_parameter` | — |
 | Operations | `register_operation`, `operations`, `get_operation` | `OperationContribution` |
@@ -90,7 +90,12 @@ operations and scripts all add components this way, so what a new component
 holds lives with its type and not in a toolbar callback. Likewise
 `add_analysis(solver_id)` adds an analysis with
 `default_parameters(project)`: a field with a `component_type` and no default
-names the project's first component of that type.
+names the project's first component of that type. An analysis's parameters
+are fields too: `analysis_fields(config)` lists its solver's, and
+`get_field`, `set_field` and `field_formula` take the `SolverConfig` as they
+take a component. `rename_analysis(config_id, name)` and
+`set_analysis_inputs(config_id, inputs)` set the rest; a name another
+analysis has raises `NameTakenError`, a `ValueError`.
 
 `transaction(description)` groups the edits made inside it into one undo
 step, all or none: when the block raises, its edits are undone and the error
