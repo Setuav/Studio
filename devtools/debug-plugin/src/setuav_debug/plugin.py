@@ -53,11 +53,10 @@ from .components import (
 )
 from .probe import (
     ABOVE_BOX_ANCHOR,
-    LOG_RESULT_ID,
     PROBE_KIND,
+    PROBE_LOG_KIND,
     component_nodes,
     derive_summary,
-    log_result,
     menu_provider,
     project_nodes,
     upgrade_probe_log,
@@ -116,7 +115,7 @@ class DebugPlugin:
     id = "org.setuav.studio.debug"
     icons = "assets/icons"
     name = "Debug"
-    version = "0.1.0"
+    version = "0.2.0"
 
     def __init__(self) -> None:
         self._api: StudioAPI | None = None
@@ -133,10 +132,6 @@ class DebugPlugin:
         api.register_attachment_anchor(ABOVE_BOX_ANCHOR)
         api.register_component_tree_provider(self.id, component_nodes)
         api.register_component_menu_provider(self.id, menu_provider(api))
-        api.register_result_provider(
-            f"{self.id}.log",
-            lambda result_id: log_result(api.project) if result_id == LOG_RESULT_ID else None,
-        )
         # Last: registering it redraws an open project's tree.
         api.register_scene_provider(SceneContribution(DEBUG_LAYER, "Debug", debug_scene_objects))
         api.register_project_tree_provider(self.id, project_nodes)
@@ -148,11 +143,13 @@ class DebugPlugin:
     def _activate_ui(self, api: StudioAPI) -> None:
         from setuav_studio.ui.api import SettingsPageContribution
 
-        from .probe_page import DebugSettingsPage, ProbePage, apply_debug_settings
+        from .probe_page import DebugSettingsPage, ProbeLogPage, ProbePage, apply_debug_settings
 
         self._register_panel(api)
         api.ui.register_kind_editor(PROBE_KIND, lambda selection: ProbePage(api, selection))
         api.ui.register_kind_icon(PROBE_KIND, "debug_panel")
+        api.ui.register_kind_editor(PROBE_LOG_KIND, lambda selection: ProbeLogPage(api, selection))
+        api.ui.register_kind_icon(PROBE_LOG_KIND, "debug_panel")
         api.ui.register_settings_page(
             SettingsPageContribution(
                 id=f"{self.id}.settings",

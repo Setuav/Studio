@@ -3,7 +3,7 @@
 Each probe uses one thing a plugin can do, so trying them in Studio, or in a
 script, shows whether it works: tree and menu contributions, an attachment
 anchor, a project deriver and upgrader, problems, a background task with
-progress, a process of its own, events and a result provider.
+progress, a process of its own and events.
 """
 
 from __future__ import annotations
@@ -24,8 +24,6 @@ from setuav_studio.api import (
 )
 from setuav_studio.plugin import module_command
 from setuav_studio.settings import load_settings
-from setuav_studio.solver import SolverConfig, SolverResult, SolverStatus
-from setuav_studio.solver.results import TableColumn, TableDefinition
 from setuav_studio.utilities.transform import resolve_world_transform
 
 from .components import TYPE_DEBUG_BOX, BoxComponent
@@ -36,7 +34,7 @@ if TYPE_CHECKING:
 
 PLUGIN_ID = "org.setuav.studio.debug"
 PROBE_KIND = "debug.probe"
-LOG_RESULT_ID = f"{PLUGIN_ID}.log"
+PROBE_LOG_KIND = "debug.probe_log"
 PROBE_FINISHED = f"{PLUGIN_ID}.probe_finished"
 ANCHOR_ABOVE_BOX = "debug.above_box"
 STEPS_SETTING = "debug/probe_steps"
@@ -123,14 +121,9 @@ def project_nodes(project: ProjectDocument) -> tuple[ProjectTreeNodeContribution
     if probe_log(project):
         children = (
             ProjectTreeNodeContribution(
-                id=f"{LOG_RESULT_ID}.node",
+                id="debug.probe_log",
                 title="Probe Log",
-                selection={
-                    "kind": "analysis_tables_group",
-                    "id": f"{LOG_RESULT_ID}:tables",
-                    "result_id": LOG_RESULT_ID,
-                    "name": "Probe Log",
-                },
+                selection={"kind": PROBE_LOG_KIND, "id": "debug.probe_log"},
                 icon="debug_panel",
             ),
         )
@@ -277,28 +270,3 @@ def _failed(api: StudioAPI) -> Callable[[Exception], None]:
         api.show_status(f"Debug probe failed: {error}", "error", 8000)
 
     return failed
-
-
-def log_result(project: ProjectDocument | None) -> SolverResult | None:
-    """The probe log as a result for Studio's result views; it is no analysis's."""
-    probes = probe_log(project)
-    if not probes:
-        return None
-    table = TableDefinition(
-        id="probes",
-        title="Probes",
-        columns=[
-            TableColumn(key="name", label="Probe"),
-            TableColumn(key="detail", label="Detail"),
-            TableColumn(key="at", label="At"),
-        ],
-        data={key: [str(p.get(key, "")) for p in probes] for key in ("name", "detail", "at")},
-    )
-    return SolverResult(
-        solver_id=PLUGIN_ID,
-        config=SolverConfig(solver_id=PLUGIN_ID, name="Probe Log", config_id=LOG_RESULT_ID),
-        id=LOG_RESULT_ID,
-        name="Probe Log",
-        status=SolverStatus.COMPLETED,
-        tables={"probes": table},
-    )

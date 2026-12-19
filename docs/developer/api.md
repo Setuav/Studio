@@ -132,7 +132,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
 | Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `add_record`, `rename_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
-| Analyses | `register_solver`, `solver_ids`, `add_analysis`, `add_plot`, `set_plot`, `add_plot_series`, `set_plot_series`, `remove_plot_series`, `reset_plot`, `remove_plot`, `analysis_fields`, `rename_analysis`, `set_analysis_inputs`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
+| Analyses | `register_solver`, `solver_ids`, `add_analysis`, `add_plot`, `set_plot`, `add_plot_series`, `set_plot_series`, `remove_plot_series`, `reset_plot`, `remove_plot`, `analysis_fields`, `rename_analysis`, `set_analysis_inputs`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Outputs | `run_output`, `running_outputs`, `outputs`, `output_results`, `output_folder`, `save_output_file`, `rename_output`, `remove_output` | `AbstractSolver` (`KIND = "output"`), `SolverResult.artifacts` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
 | Parameters | `parameters`, `add_parameter`, `set_parameter`, `set_parameter_quantity`, `rename_parameter`, `remove_parameter` | — |
@@ -140,12 +140,6 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | Appearance | `component_color`, `set_component_color` | — |
 | Events | `subscribe`, `publish`, `on_project_changed`, `on_selection_changed`, `set_selection` | `StudioEvents` (incl. `PROBLEMS_CHANGED`) |
 | Feedback | `show_status`, `report_progress`, `set_problems`, `clear_problems`, `tasks.submit` (`after`, `on_skipped`, `TaskStatus.SKIPPED`) | `Problem` (optional `target`) |
-
-The project keeps only its analyses' results, and a result goes with its
-analysis: removing it, undoing its creation or opening a file that lacks it.
-A plugin that shows other tables in Studio's result views, a bill of
-materials for example, keeps them in its own `extensions` data and gives
-them with `register_result_provider`.
 
 A component type's `create(project, target)` returns a new component's data,
 valid as it is; `add_component(type_id, attach_to=None, name=None)` adds it

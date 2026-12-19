@@ -125,7 +125,6 @@ class StudioAPI:
         self._component_types: dict[str, ComponentTypeContribution] = {}
         self._component_models: dict[str, Any] = {}
         self._component_tree_providers: dict[str, ComponentTreeProvider] = {}
-        self._result_providers: dict[str, Callable[[str], SolverResult | None]] = {}
         self._scene_providers: dict[str, SceneContribution] = {}
         self._record_types: dict[str, RecordTypeContribution] = {}
         self._operations: dict[str, OperationContribution] = {}
@@ -881,10 +880,6 @@ class StudioAPI:
                     from setuav_studio.solver.results import SolverResult
 
                     return SolverResult.from_dict(stored)
-        for provider in list(self._result_providers.values()):
-            provided = provider(result_id)
-            if provided is not None:
-                return provided
         return None
 
     def add_plot(self, result_id: str, table_id: str | None = None) -> str:
@@ -1075,24 +1070,6 @@ class StudioAPI:
         change(copy)
         self.edit_project(description, lambda: project.add_solver_result(copy))
 
-    def register_result_provider(
-        self, provider_id: str, provider: Callable[[str], SolverResult | None]
-    ) -> None:
-        """Register a provider of results that are not an analysis's.
-
-        The project keeps only its analyses' results, and a result goes with
-        its analysis. A plugin that shows other tables and summaries in
-        Studio's result views, a bill of materials for example, keeps them in
-        its own extension data and gives them as a ``SolverResult`` here:
-        ``provider(result_id)`` returns the result with that id, or None.
-        """
-        if provider_id in self._result_providers:
-            raise ValueError(f"A result provider is already registered for: {provider_id}")
-        self._result_providers[provider_id] = provider
-        self._track_entry(
-            self._result_providers, provider_id, provider, self._remove_result_provider
-        )
-
     def register_scene_provider(self, contribution: SceneContribution) -> None:
         """Register a layer of the 3D Viewer that Studio fills from the project.
 
@@ -1111,10 +1088,6 @@ class StudioAPI:
     def _remove_scene_provider(self, provider_id: str) -> None:
         if self._scene_providers.pop(provider_id, None) is not None and self._ui is not None:
             self._ui._drop_scene_layer(provider_id)
-
-    def _remove_result_provider(self, provider_id: str) -> None:
-        """Unregister a result provider by ID."""
-        self._result_providers.pop(provider_id, None)
 
     def add_solver_result(self, result: SolverResult) -> None:
         """Add or update a result of one of the current project's analyses.

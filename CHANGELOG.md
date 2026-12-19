@@ -297,8 +297,6 @@ These affect plugins; projects open as before.
   defaults.
 - `api.register_scene_provider` gives the 3D Viewer a layer that Studio
   fills from the project and keeps up to date; it needs no Qt.
-- `api.register_result_provider` lets a plugin show tables that are no
-  analysis's, such as a bill of materials, in the result views.
 - The debug plugin, `setuav-debug-plugin` on PyPI, tries every part of the
   plugin API, with and without a user interface; install it from the Plugin
   Manager by its name.

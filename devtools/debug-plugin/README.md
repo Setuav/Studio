@@ -25,8 +25,7 @@ setuav-studio plugin install setuav-debug-plugin
   each primitive open the probe page; a primitive's context menu has them too.
   Each probe tries one thing: reporting and clearing a problem, a background
   task with progress, running the plugin's own module in a separate process,
-  and recording a probe in the project's data. The **Probe Log** lists them in
-  Studio's result views.
+  and recording a probe in the project's data. The **Probe Log** node lists them.
 - **Debug: Above the Box**, an attachment anchor on boxes.
 - A project deriver that counts the primitives, and an upgrader for probes
   saved in an older layout.

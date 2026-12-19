@@ -10,10 +10,10 @@ from setuav_debug import DebugPlugin
 from setuav_debug.components import TYPE_DEBUG_BOX, create_box_component
 from setuav_debug.probe import (
     ANCHOR_ABOVE_BOX,
-    LOG_RESULT_ID,
     PLUGIN_ID,
     PROBE_FINISHED,
     PROBE_KIND,
+    PROBE_LOG_KIND,
     STEPS_SETTING,
     probe_log,
     record_probe,
@@ -162,21 +162,17 @@ def test_a_process_probe_runs_the_plugins_module_on_its_own(api: StudioAPI) -> N
     assert entry["detail"].startswith("Python ")
 
 
-def test_the_probe_log_is_shown_through_a_result_provider(api: StudioAPI) -> None:
-    manager = activate(DebugPlugin(), api)
-    assert api.get_solver_result(LOG_RESULT_ID) is None
+def test_the_probe_log_node_lists_the_probes_recorded(api: StudioAPI) -> None:
+    activate(DebugPlugin(), api)
+    assert api.project is not None
+    assert api.project_tree_nodes(api.project) == ()
 
     record_probe(api, "Manual", "by hand")
 
-    result = api.get_solver_result(LOG_RESULT_ID)
-    assert result is not None
-    assert result.tables["probes"].get_column("name") == ["Manual"]
-    assert api.get_solver_results() == {}, "the log is no analysis result"
-    assert api.project is not None
     (debug_node,) = api.project_tree_nodes(api.project)
-    assert debug_node.children[0].selection["result_id"] == LOG_RESULT_ID
-    manager.deactivate(PLUGIN_ID)
-    assert api.get_solver_result(LOG_RESULT_ID) is None
+    assert debug_node.children[0].selection == {"kind": PROBE_LOG_KIND, "id": "debug.probe_log"}
+    assert [p["name"] for p in probe_log(api.project)] == ["Manual"]
+    assert api.get_solver_results() == {}, "the log is no analysis result"
 
 
 def test_probes_saved_as_names_become_records() -> None:
@@ -212,6 +208,13 @@ def test_the_probe_page_and_the_settings_page(tmp_path: Path) -> None:
     assert page.outcome.text() == "No probe finished yet."
     assert [p["name"] for p in probe_log(api.project)] == ["Manual"]
     assert PLUGIN_ID + ".settings" in api.ui._settings_pages
+
+    log: Any = api.ui.create_component_editor({"kind": PROBE_LOG_KIND, "id": "debug.probe_log"})
+    assert log is not None and log.table.rowCount() == 1
+    assert log.table.item(0, 0).text() == "Manual"
+    page.findChild(QPushButton, "debugProbeRecord").click()
+    assert log.table.rowCount() == 2, "it follows the probes recorded"
+    log.deleteLater()
 
     settings = DebugSettingsPage()
     settings.steps.setValue(7)

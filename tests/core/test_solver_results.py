@@ -694,34 +694,6 @@ def test_opening_a_project_drops_results_without_their_analysis() -> None:
     assert project.modified, "saving stores the project without it"
 
 
-def test_a_result_provider_shows_results_that_are_no_analysis() -> None:
-    from setuav_studio.plugin import PluginManager
-
-    bom = _result(SolverConfig(solver_id="org.test.parts", name="Parts"), "org.test.bom")
-
-    class _Parts:
-        id = "org.test.parts"
-
-        def activate(self, api: StudioAPI) -> None:
-            api.register_result_provider(
-                self.id, lambda result_id: bom if result_id == bom.id else None
-            )
-
-    api = StudioAPI()
-    api._host.set_project(ProjectDocument(Path("parts.suav"), {"components": []}))
-    manager = PluginManager(api)
-    manager.activate(_Parts())
-
-    assert api.get_solver_result("org.test.bom") is bom
-    assert api.get_solver_result("other") is None
-    assert api.get_solver_results() == {}, "the project keeps only analysis results"
-    with pytest.raises(ValueError, match="already registered"):
-        api.register_result_provider("org.test.parts", lambda _id: None)
-
-    manager.deactivate("org.test.parts")
-    assert api.get_solver_result("org.test.bom") is None
-
-
 def test_summary_and_table_display_unit_conversion() -> None:
     import math
 
