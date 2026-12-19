@@ -72,7 +72,7 @@ class FuselageModel(Component):
 
     @property
     def geometry(self) -> dict[str, Any]:
-        return self.parameters.setdefault("geometry", {})
+        return self.parameters.get("geometry", {})
 
     @property
     def segments(self) -> list[dict[str, Any]]:

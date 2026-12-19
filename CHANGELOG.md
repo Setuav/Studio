@@ -35,6 +35,10 @@ These affect plugins; projects open as before.
   `register_component_deriver` is gone.
 - `BaseComponentEditor` takes its fields from `api.component_fields`; its
   `parameter_fields` argument is gone.
+- A `Component` model wraps a component's data without changing it: its
+  `parameters`, `transform`, `position` and `rotation` are views readable by
+  attribute, and writing to them changes nothing; edit through the API.
+  Only a new model, made without data, fills in its defaults.
 - A plugin names its icon folder in its `icons` field, and Studio loads the
   icons before the plugin activates; `register_plugin_icons` is no longer
   part of the plugin API.

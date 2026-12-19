@@ -244,15 +244,11 @@ class ParameterField:
     def __get__(self, instance: Any, owner: type | None = None) -> Any:
         if instance is None:
             return self
-        params = getattr(instance, "parameters", None)
-        if isinstance(params, dict):
-            return self.read(params)
-        return self.default
+        params = instance.raw_data.get("parameters")
+        return self.read(params if isinstance(params, dict) else {})
 
     def __set__(self, instance: Any, value: Any) -> None:
-        params = getattr(instance, "parameters", None)
-        if isinstance(params, dict):
-            self.write(params, value)
+        self.write(instance.raw_data.setdefault("parameters", {}), value)
 
 
 @dataclass(frozen=True)
@@ -290,22 +286,11 @@ class TableParameterField(ParameterField):
     def __get__(self, instance: Any, owner: type | None = None) -> Any:
         if instance is None:
             return self
-        params = getattr(instance, "parameters", None)
-        if isinstance(params, dict):
-            val = params.get(self.key)
-            if val is not None:
-                return val
-            if self.default:
-                default_rows = [dict(r) if isinstance(r, dict) else r for r in self.default]
-                params[self.key] = default_rows
-                return default_rows
-            return []
-        return [dict(r) if isinstance(r, dict) else r for r in self.default] if self.default else []
-
-    def __set__(self, instance: Any, value: Any) -> None:
-        params = getattr(instance, "parameters", None)
-        if isinstance(params, dict):
-            params[self.key] = value
+        params = instance.raw_data.get("parameters")
+        rows = self.read(params if isinstance(params, dict) else {})
+        if rows is self.default:
+            return [dict(r) if isinstance(r, dict) else r for r in rows or ()]
+        return rows
 
     def check(self, value: Any) -> Any:
         """``value`` as the table stores it: a list of rows, each a mapping whose

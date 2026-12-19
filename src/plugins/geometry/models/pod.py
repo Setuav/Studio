@@ -14,7 +14,7 @@ class PodModel(Component):
 
     @property
     def geometry(self) -> dict[str, Any]:
-        return self.parameters.setdefault("geometry", {})
+        return self.parameters.get("geometry", {})
 
     @property
     def symmetry(self) -> str:

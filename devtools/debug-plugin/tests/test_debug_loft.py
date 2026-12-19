@@ -60,13 +60,13 @@ class TestDebugLoft(unittest.TestCase):
 
         # Initial default stations, stored under parameters["sections"]
         self.assertEqual(len(loft.stations), 3)
-        self.assertIs(loft.stations, loft.parameters["sections"])
-        self.assertEqual(loft.stations[0].offset, 0.0)
-        self.assertEqual(loft.stations[0].chord, 180.0)
-        self.assertEqual(loft.stations[1].offset, 200.0)
-        self.assertEqual(loft.stations[1].chord, 135.0)
-        self.assertEqual(loft.stations[2].offset, 400.0)
-        self.assertEqual(loft.stations[2].chord, 90.0)
+        self.assertIs(loft.stations, loft.raw_data["parameters"]["sections"])
+        self.assertEqual(loft.stations[0]["offset"], 0.0)
+        self.assertEqual(loft.stations[0]["chord"], 180.0)
+        self.assertEqual(loft.stations[1]["offset"], 200.0)
+        self.assertEqual(loft.stations[1]["chord"], 135.0)
+        self.assertEqual(loft.stations[2]["offset"], 400.0)
+        self.assertEqual(loft.stations[2]["chord"], 90.0)
 
     def test_loft_component_editor_table_rendering(self) -> None:
         loft = create_loft_component("loft-test", "Test Wing")

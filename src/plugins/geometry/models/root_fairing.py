@@ -18,7 +18,7 @@ class RootFairingModel(Component):
 
     @property
     def geometry(self) -> dict[str, Any]:
-        return self.parameters.setdefault("geometry", {})
+        return self.parameters.get("geometry", {})
 
     @property
     def fairing_type(self) -> str:

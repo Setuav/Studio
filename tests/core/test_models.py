@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from copy import deepcopy
 from typing import Any, cast
 
 import pytest
@@ -209,7 +210,7 @@ def test_component_parameters_and_attributes() -> None:
             },
         }
     )
-    comp.parameters["max_current"] = 80.0
+    comp.raw_data["parameters"]["max_current"] = 80.0
 
     # __getattr__ parameter routing
     assert comp.max_current == 80.0
@@ -220,6 +221,26 @@ def test_component_parameters_and_attributes() -> None:
     # Non-existent attribute raises AttributeError
     with pytest.raises(AttributeError):
         _ = comp.non_existent_attribute
+
+
+def test_wrapping_and_reading_a_component_leaves_its_data_as_it_is() -> None:
+    data: dict[str, Any] = {"id": "pm", "type": "x", "parameters": {"geometry": {"a": {"b": 1}}}}
+    before = deepcopy(data)
+    comp = Component(data)
+
+    assert (comp.x, comp.transform, comp.local_cg["x"], comp.envelope) == (0.0, {}, 0.0, {})
+    assert cast(Any, comp.parameters).geometry.a.b == 1, "readable by attribute"
+    assert comp.geometry.a.b == 1
+    comp.parameters["geometry"]["a"]["b"] = 2
+
+    assert data == before, "a view: edits go through the API"
+
+
+def test_a_new_component_starts_with_its_defaults() -> None:
+    comp = Component(id="pm")
+
+    assert comp.raw_data["kind"] == "component"
+    assert comp.raw_data["transform"]["position"] == {"x": 0.0, "y": 0.0, "z": 0.0}
 
 
 def test_component_profiles_routing() -> None:

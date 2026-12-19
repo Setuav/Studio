@@ -25,45 +25,16 @@ class Component:
         attach_to: str | None = None,
         **kwargs: Any,
     ) -> None:
-        if (
-            data is not None
-            and "parameters" not in data
-            and "kind" not in data
-            and "id" not in data
-        ):
-            self._raw_data: dict[str, Any] = {"parameters": dict(data)}
-        else:
-            self._raw_data = data if data is not None else {}
-
-        self._raw_data.setdefault("kind", "component")
-        self._raw_data.setdefault(
-            "transform",
-            {
-                "position": {"x": 0.0, "y": 0.0, "z": 0.0},
-                "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
-            },
+        # A component's data is wrapped as it is; reading it never changes it. A new
+        # component, from nothing or from bare parameters, starts with its defaults.
+        wraps = data is not None and ("parameters" in data or "kind" in data or "id" in data)
+        self._raw_data: dict[str, Any] = (
+            data if data is not None and wraps else {"parameters": dict(data or {})}
         )
-        self._raw_data.setdefault("parameters", {})
         self._children: dict[str, Any] = {}
         self._attach_target_model: Component | None = None
-
-        # 1. Class-level component type default
-        if self.COMPONENT_TYPE and not self._raw_data.get("type"):
-            self._raw_data["type"] = self.COMPONENT_TYPE
-
-        # 2. Populate parameter defaults from class field descriptors
-        from setuav_studio.api.contributions import TableParameterField
-
-        fields = self.get_fields()
-        params = self._raw_data.setdefault("parameters", {})
-        for f in fields:
-            if f.key and f.key not in params:
-                if isinstance(f, TableParameterField):
-                    params[f.key] = [
-                        dict(r) if isinstance(r, dict) else r for r in (f.default or ())
-                    ]
-                else:
-                    params[f.key] = f.default
+        if not wraps:
+            self._fill_defaults()
 
         if id:
             self.id = id
@@ -80,7 +51,33 @@ class Component:
             if hasattr(self.__class__, k):
                 setattr(self, k, v)
             else:
-                self.parameters[k] = v
+                self._raw_data.setdefault("parameters", {})[k] = v
+
+    def _fill_defaults(self) -> None:
+        """Give new data its kind, type, transform and its fields' defaults."""
+        from setuav_studio.api.contributions import TableParameterField
+
+        self._raw_data["kind"] = "component"
+        if self.COMPONENT_TYPE:
+            self._raw_data["type"] = self.COMPONENT_TYPE
+        self._raw_data["transform"] = {
+            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+            "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
+        }
+        params = self._raw_data["parameters"]
+        for field in self.get_fields():
+            node = field.container(params)
+            if isinstance(node, dict) and field.location[-1] in node:
+                continue
+            default = field.default
+            if isinstance(field, TableParameterField):
+                default = [dict(row) if isinstance(row, dict) else row for row in default or ()]
+            field.write(params, deepcopy(default))
+
+    def _stored(self, key: str) -> dict[str, Any]:
+        """The data's mapping ``key``; empty when it has none."""
+        value = self._raw_data.get(key)
+        return value if isinstance(value, dict) else {}
 
     @classmethod
     def get_fields(cls) -> tuple[ParameterField, ...]:
@@ -176,9 +173,7 @@ class Component:
     def local_cg(self) -> dict[str, float]:
         """Local center of gravity offset in mm relative to component origin."""
         val = self._raw_data.get("local_cg_mm")
-        if not isinstance(val, dict):
-            val = self._raw_data.setdefault("local_cg_mm", {"x": 0.0, "y": 0.0, "z": 0.0})
-        return val
+        return val if isinstance(val, dict) else {"x": 0.0, "y": 0.0, "z": 0.0}
 
     @local_cg.setter
     def local_cg(self, value: dict[str, float]) -> None:
@@ -192,12 +187,9 @@ class Component:
     def inertia(self) -> dict[str, float]:
         """Local inertia tensor moments and products in kg·m²."""
         val = self._raw_data.get("inertia_kg_m2")
-        if not isinstance(val, dict):
-            val = self._raw_data.setdefault(
-                "inertia_kg_m2",
-                {"ixx": 0.0, "iyy": 0.0, "izz": 0.0, "ixy": 0.0, "ixz": 0.0, "iyz": 0.0},
-            )
-        return val
+        if isinstance(val, dict):
+            return val
+        return {"ixx": 0.0, "iyy": 0.0, "izz": 0.0, "ixy": 0.0, "ixz": 0.0, "iyz": 0.0}
 
     @inertia.setter
     def inertia(self, value: dict[str, float]) -> None:
@@ -218,17 +210,14 @@ class Component:
 
     @property
     def transform(self) -> dict[str, Any]:
+        """The transform, readable by attribute; a view, edited through the API."""
         from setuav_studio.model.scope import to_dot_dict
 
-        tf = self._raw_data.get("transform")
-        if not isinstance(tf, dict) or not hasattr(tf, "__getattr__"):
-            tf = to_dot_dict(tf if isinstance(tf, dict) else {})
-            self._raw_data["transform"] = tf
-        return cast(dict[str, Any], tf)
+        return cast(dict[str, Any], to_dot_dict(self._stored("transform")))
 
     @property
     def envelope(self) -> dict[str, Any]:
-        return self._raw_data.setdefault("envelope", {})
+        return self._stored("envelope")
 
     @envelope.setter
     def envelope(self, value: dict[str, Any]) -> None:
@@ -236,25 +225,27 @@ class Component:
 
     @property
     def position(self) -> dict[str, float]:
+        """The position in mm, readable by attribute; a view, edited through the API."""
         from setuav_studio.model.scope import to_dot_dict
 
-        pos = self.transform.get("position")
-        if not isinstance(pos, dict) or not hasattr(pos, "__getattr__"):
-            pos = to_dot_dict(pos if isinstance(pos, dict) else {"x": 0.0, "y": 0.0, "z": 0.0})
-            self.transform["position"] = pos
-        return cast(dict[str, float], pos)
+        position = self.transform.get("position")
+        if not isinstance(position, dict):
+            position = {"x": 0.0, "y": 0.0, "z": 0.0}
+        return cast(dict[str, float], to_dot_dict(position))
 
     @property
     def rotation(self) -> dict[str, float]:
+        """The rotation in degrees, readable by attribute; a view, edited through the API."""
         from setuav_studio.model.scope import to_dot_dict
 
-        rot = self.transform.get("rotation")
-        if not isinstance(rot, dict) or not hasattr(rot, "__getattr__"):
-            rot = to_dot_dict(
-                rot if isinstance(rot, dict) else {"roll": 0.0, "pitch": 0.0, "yaw": 0.0}
-            )
-            self.transform["rotation"] = rot
-        return cast(dict[str, float], rot)
+        rotation = self.transform.get("rotation")
+        if not isinstance(rotation, dict):
+            rotation = {"roll": 0.0, "pitch": 0.0, "yaw": 0.0}
+        return cast(dict[str, float], to_dot_dict(rotation))
+
+    def _set_position(self, axis: str, value: float) -> None:
+        transform = self._raw_data.setdefault("transform", {})
+        transform.setdefault("position", {})[axis] = float(value)
 
     @property
     def x(self) -> float:
@@ -262,7 +253,7 @@ class Component:
 
     @x.setter
     def x(self, val: float) -> None:
-        self.position["x"] = float(val)
+        self._set_position("x", val)
 
     @property
     def y(self) -> float:
@@ -270,7 +261,7 @@ class Component:
 
     @y.setter
     def y(self, val: float) -> None:
-        self.position["y"] = float(val)
+        self._set_position("y", val)
 
     @property
     def z(self) -> float:
@@ -278,7 +269,7 @@ class Component:
 
     @z.setter
     def z(self, val: float) -> None:
-        self.position["z"] = float(val)
+        self._set_position("z", val)
 
     @property
     def roll(self) -> float:
@@ -294,20 +285,15 @@ class Component:
 
     @property
     def parameters(self) -> dict[str, Any]:
+        """The parameters, readable by attribute; a view, edited through the API."""
         from setuav_studio.model.scope import to_dot_dict
 
-        p = self._raw_data.get("parameters")
-        if not isinstance(p, dict) or not hasattr(p, "__getattr__"):
-            p = to_dot_dict(p if isinstance(p, dict) else {})
-            self._raw_data["parameters"] = p
-        return cast(dict[str, Any], p)
+        return cast(dict[str, Any], to_dot_dict(self._stored("parameters")))
 
     @property
     def extensions(self) -> dict[str, Any]:
         """Extension namespaced data storage for plugin contributions."""
-        if "extensions" in self._raw_data and isinstance(self._raw_data["extensions"], dict):
-            return self._raw_data["extensions"]
-        return self._raw_data.setdefault("extensions", {})
+        return self._stored("extensions")
 
     @property
     def cg_x(self) -> float:
@@ -345,7 +331,7 @@ class Component:
             "cg_y": cg_y,
             "cg_z": cg_z,
         }
-        for k, v in self.parameters.items():
+        for k, v in self._stored("parameters").items():
             if isinstance(v, (int, float, str, bool)):
                 props[k] = v
             elif isinstance(v, list):
@@ -410,23 +396,20 @@ class Component:
         """The geometry's profile stations, readable by attribute."""
         from setuav_studio.model.scope import to_dot_dict
 
-        geom = self.parameters.get("geometry")
+        geom = self._stored("parameters").get("geometry")
         profs = geom.get("profiles", []) if isinstance(geom, dict) else []
         return [to_dot_dict(x) for x in profs] if isinstance(profs, list) else []
 
     def __getattr__(self, name: str) -> Any:
-        params = self.parameters
-        if name in params:
-            return params[name]
+        from setuav_studio.model.scope import to_dot_dict
+
+        params = self._stored("parameters")
         hyphen = name.replace("_", "-")
-        if hyphen in params:
-            return params[hyphen]
         geom = params.get("geometry")
-        if isinstance(geom, dict):
-            if name in geom:
-                return geom[name]
-            if hyphen in geom:
-                return geom[hyphen]
+        for source in (params, geom if isinstance(geom, dict) else {}):
+            for key in (name, hyphen):
+                if key in source:
+                    return to_dot_dict(source[key])
         name_lower = name.lower()
         if hasattr(self, "_children") and name_lower in self._children:
             return self._children[name_lower]

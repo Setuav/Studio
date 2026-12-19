@@ -121,7 +121,7 @@ class LiftingSurfaceModel(Component):
 
     @property
     def geometry(self) -> dict[str, Any]:
-        return self.parameters.setdefault("geometry", {})
+        return self.parameters.get("geometry", {})
 
     @property
     def profiles(self) -> list[dict[str, Any]]:
