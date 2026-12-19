@@ -51,6 +51,8 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- `api.add_parameter(base)` adds a parameter of 0 named `<base>_<n>`, free in
+  the formula scope; the project tree adds parameters and constants with it.
 - Design constraints are project records of `org.setuav.core:constraint`,
   edited through `set_field`, renamed with `api.rename_record` and listed by
   the record operations. A project's list of constraints becomes these records

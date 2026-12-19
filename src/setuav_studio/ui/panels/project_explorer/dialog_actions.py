@@ -14,23 +14,8 @@ def add_parameter_action(
     is_constant: bool = False,
     parent: QWidget | None = None,
 ) -> None:
-    data = api.project.data if api.project else {}
-    raw = data.get("parameters", {}) if isinstance(data, dict) else {}
-    prefix = "const_" if is_constant else "param_"
-    idx = 1
-    while f"{prefix}{idx}" in raw:
-        idx += 1
-    param_name = f"{prefix}{idx}"
-
-    def _apply() -> None:
-        pdata = api.project.data if api.project else {}
-        pdata.setdefault("parameters", {})[param_name] = 0.0
-
-    action_name = "constant" if is_constant else "parameter"
-    api.edit_project(f"Add {action_name} '{param_name}'", _apply)
-    api.set_selection(
-        {"kind": "parameter", "id": f"param_{param_name}", "key": param_name, "value": 0.0}
-    )
+    name = api.add_parameter("const" if is_constant else "param")
+    api.set_selection({"kind": "parameter", "id": f"param_{name}", "key": name, "value": 0.0})
 
 
 def add_constraint_action(

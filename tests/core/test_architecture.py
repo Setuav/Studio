@@ -37,7 +37,7 @@ _RAW_EDITS_LEFT = {
     "plugins/geometry/ui/editors/root_fairing.py": 4,
     "plugins/geometry/ui/editors/tip_cap.py": 2,
     "setuav_studio/ui/editor/analysis_plot.py": 1,
-    "setuav_studio/ui/panels/project_explorer/dialog_actions.py": 2,
+    "setuav_studio/ui/panels/project_explorer/dialog_actions.py": 1,
     "setuav_studio/ui/panels/project_explorer/operations.py": 1,
 }
 

@@ -2727,13 +2727,33 @@ class StudioAPI:
             raise KeyError(f"No parameter {name!r} in the project")
         self.edit_project(f"Delete parameter '{name}'", lambda: raw.pop(name))
 
+    def add_parameter(self, base: str = "param") -> str:
+        """Add a project parameter of 0, named ``<base>_<n>`` with the first number free
+        in the formula scope, as one undoable edit; return its name."""
+        taken = self._formula_names()
+        number = 1
+        while f"{base}_{number}" in taken:
+            number += 1
+        name = f"{base}_{number}"
+        self.set_parameter(name, 0.0)
+        return name
+
     def _new_item_id(self, name: str) -> str:
         """An id made from ``name``, unique in the project's formula scope."""
-        from setuav_studio.model.expression import STANDARD_SYMBOLS
-        from setuav_studio.model.scope import extension_alias, extension_features
         from setuav_studio.model.symbol import slugify_identifier
 
         base = slugify_identifier(name, fallback="record").replace("_", "-")
+        taken = self._formula_names()
+        candidate, number = base, 2
+        while candidate.replace("-", "_") in taken:
+            candidate, number = f"{base}-{number}", number + 1
+        return candidate
+
+    def _formula_names(self) -> set[str]:
+        """The names the project's formula scope takes, with ``_`` for ``-``."""
+        from setuav_studio.model.expression import STANDARD_SYMBOLS
+        from setuav_studio.model.scope import extension_alias, extension_features
+
         taken: set[str] = {s.replace("-", "_") for s in STANDARD_SYMBOLS} | {"total_mass", "mtow"}
         project = self._project
         if project is not None:
@@ -2757,10 +2777,7 @@ class StudioAPI:
                     alias = extension_alias(key_text)
                     if alias:
                         taken.add(alias)
-        candidate, number = base, 2
-        while candidate.replace("-", "_") in taken:
-            candidate, number = f"{base}-{number}", number + 1
-        return candidate
+        return taken
 
     def _report_broken_record_references(self) -> None:
         """Report the records whose component references point at no component."""
