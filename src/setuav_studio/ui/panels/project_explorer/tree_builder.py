@@ -23,6 +23,7 @@ if TYPE_CHECKING:
         StudioAPI,
     )
     from setuav_studio.project import ProjectDocument
+    from setuav_studio.solver.results import SolverResult
     from setuav_studio.ui.panels.project_explorer.tree import ProjectExplorer
 
 
@@ -53,6 +54,7 @@ class ProjectTreeBuilder:
             self.create_parameters_group(top_level, project)
             self.create_constraints_group(top_level, project)
             self.create_analysis_configs_group(top_level, project)
+            self.create_outputs_group(top_level)
             for contribution in self._api.project_tree_nodes(project):
                 self.append_project_contribution(top_level, contribution)
             self._apply_expansion_state(expanded_state)
@@ -372,6 +374,86 @@ class ProjectTreeBuilder:
                         self._tree._element_map[p_item] = p_payload
                         self._tree._item_map[p_payload["id"]] = p_item
                         plots_group.addChild(p_item)
+
+    def create_outputs_group(self, top_level: QTreeWidgetItem) -> None:
+        """The Outputs group: each output, its results in the order they were made,
+        and their tables."""
+        outputs = self._api.outputs()
+        if not outputs:
+            return
+        group = QTreeWidgetItem(["Outputs"])
+        group.setIcon(0, get_icon("document--export"))
+        group.setToolTip(0, "What output solvers made, files included")
+        group.setData(0, Qt.ItemDataRole.UserRole, "group:outputs")
+        top_level.addChild(group)
+        editable = self._tree._can_edit_project()
+        for output_id, output in outputs.items():
+            name = str(output.get("name") or "Output")
+            results = self._api.output_results(output_id)
+            item = QTreeWidgetItem([name])
+            first = results[0].solver_id if results else ""
+            item.setIcon(0, get_icon(self._api.solver_icon(first)))
+            item.setToolTip(0, f"Output: {name}")
+            if editable:
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+            else:
+                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            payload = {"kind": "output", "id": output_id, "output_id": output_id, "name": name}
+            self._tree._element_map[item] = payload
+            self._tree._item_map[output_id] = item
+            group.addChild(item)
+            for result in results:
+                self._add_output_result(item, output_id, result)
+
+    def _add_output_result(
+        self, output_item: QTreeWidgetItem, output_id: str, result: SolverResult
+    ) -> None:
+        solver = self._api.get_solver_class(result.solver_id)
+        label = (solver.LABEL if solver is not None else "") or result.solver_id
+        item = QTreeWidgetItem([label])
+        item.setIcon(0, get_icon(self._api.solver_icon(result.solver_id)))
+        item.setToolTip(0, f"{label}\nMade {result.timestamp}")
+        # A result two outputs share shows under each: its node ids name the output.
+        node_id = f"{output_id}:{result.id}"
+        payload = {
+            "kind": "output_result",
+            "id": node_id,
+            "result_id": result.id,
+            "output_id": output_id,
+            "name": label,
+        }
+        self._tree._element_map[item] = payload
+        self._tree._item_map[node_id] = item
+        output_item.addChild(item)
+        if not result.tables:
+            return
+        tables = QTreeWidgetItem(["Tables"])
+        tables.setIcon(0, get_icon("table"))
+        tables_payload = {
+            "kind": "analysis_tables_group",
+            "id": f"{node_id}:tables",
+            "result_id": result.id,
+            "output_id": output_id,
+            "name": "Tables",
+        }
+        self._tree._element_map[tables] = tables_payload
+        self._tree._item_map[tables_payload["id"]] = tables
+        item.addChild(tables)
+        for table_id, table in result.tables.items():
+            title = table.title or table_id
+            table_item = QTreeWidgetItem([title])
+            table_item.setIcon(0, get_icon("data-table"))
+            table_payload = {
+                "kind": "analysis_table",
+                "id": f"{node_id}:table:{table_id}",
+                "result_id": result.id,
+                "table_id": table_id,
+                "output_id": output_id,
+                "name": title,
+            }
+            self._tree._element_map[table_item] = table_payload
+            self._tree._item_map[table_payload["id"]] = table_item
+            tables.addChild(table_item)
 
     def create_component_items(
         self,

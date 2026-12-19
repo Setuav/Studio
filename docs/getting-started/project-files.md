@@ -1,7 +1,10 @@
 # Project Files
 
 A Setuav project is one `.suav` file: a zip archive holding the project's
-`project.json` and the files Studio keeps with it.
+`project.json` and the files Studio keeps with it, such as the files of its
+outputs. An output's files are written into the project file as soon as they
+are made, while the rest of the project waits for **Save**; saving drops the
+files of outputs you deleted.
 
 Use **File → New Project** to create an empty project, **Open Project** to
 open one, **File → Save** to write the current project, and **Save As** to

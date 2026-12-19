@@ -310,7 +310,7 @@ class ProjectExplorer(QTreeWidget):
             current_cfg = project.get_solver_config(cid) if project else None
             current_dict = current_cfg.to_dict() if current_cfg else None
             return self._saved_solver_configs.get(cid) != current_dict
-        if kind in ("analysis_table", "analysis_plot"):
+        if kind in ("analysis_table", "analysis_plot", "output", "output_result"):
             return False
 
         element_id = str(element.get("id") or "")

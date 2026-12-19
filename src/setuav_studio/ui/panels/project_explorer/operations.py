@@ -155,7 +155,9 @@ class ProjectExplorerOperations:
             self.delete_constraint_item(element)
         elif kind == "analysis_config":
             self.delete_analysis_config_item(element)
-        elif kind in ("analysis_table", "analysis_plot"):
+        elif kind == "output":
+            self.delete_output_item(element)
+        elif kind in ("analysis_table", "analysis_plot", "output_result"):
             return
         else:
             self.delete_component_item(element)
@@ -254,6 +256,30 @@ class ProjectExplorerOperations:
             return
         self._api.show_status(f'Renamed analysis to "{new_name}"', "success", 3000)
 
+    def delete_output_item(self, element: dict[str, Any]) -> None:
+        output_id = str(element["output_id"])
+        name = str(element.get("name") or "Output")
+        details = ["Its files leave the project file when it is saved; this is not undone."]
+        if not self.confirm_delete(f"Output '{name}'", details):
+            return
+        self._api.remove_output(output_id)
+        self._api.set_selection(None)
+        self._api.show_status(f"Deleted output '{name}'", "info", 3000)
+
+    def rename_output_item(self, item: QTreeWidgetItem, element: dict[str, Any]) -> None:
+        old_name = str(element.get("name") or "Output").strip()
+        new_name = item.text(0).strip()
+        if not self.can_edit_project() or new_name == old_name:
+            self.restore_item_text(item, old_name if new_name != old_name else new_name)
+            return
+        try:
+            self._api.rename_output(str(element["output_id"]), new_name)
+        except (KeyError, ValueError) as exc:
+            self.restore_item_text(item, old_name)
+            self._api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
+            return
+        self._api.show_status(f'Renamed output to "{new_name}"', "success", 3000)
+
     def rename_item(self, item: QTreeWidgetItem, column: int) -> None:
         if column != 0:
             return
@@ -269,6 +295,9 @@ class ProjectExplorerOperations:
 
         if element.get("kind") == "analysis_config":
             self.rename_analysis_config_item(item, element)
+            return
+        if element.get("kind") == "output":
+            self.rename_output_item(item, element)
             return
 
         element_id = str(element.get("id") or "")

@@ -89,6 +89,25 @@ target and reuses a fresh input without inspecting that input's own inputs. A
 step that fails skips the steps after it (`outcome="skipped"`). Plugins adding
 internal step analyses pass `add_solver_config(..., undoable=False, activate=False)`.
 
+A solver whose `KIND` is `"output"` makes files rather than studies the
+design: STEP parts, a print project. Its runs make outputs, which the project
+keeps with their files in its `.suav` file. `run_output(steps, output_id=None,
+branch=False, name="")` runs output solvers one after the other: without
+`output_id` into a new output, named `name` or the first step's `LABEL` and
+numbered when taken; with it in place of that output's results of the steps
+and of those that take theirs, or with `branch` into a new output that shares
+the results the steps take. A step takes its `INPUTS` from the steps before it
+or from the output. It writes its files in `self.directory` and names those
+to keep in its result's `artifacts`, label to path: they go into the project
+file as soon as it ends, into an untitled project's at its first save. It reads
+its inputs' files in `self.input_directories`. `outputs()` lists the outputs,
+`output_results(output_id)` their results, `output_folder(result_id)` is where
+a result's files are read and `save_output_file(result_id, artifact,
+destination)` saves one as its solver's `save_artifact` does: a copy, unless the solver overrides it. `rename_output` is undone; `remove_output` is not,
+and saving drops the removed output's files. An output solver makes no
+analysis: `add_analysis` refuses it, and an analysis of one in an older project
+is removed when the project opens.
+
 A record is a plugin's data about a component, its `target`, or about the
 project: a hinge on a wing, a project's print tolerances. Record type ids must
 be named `<plugin id>:<name>` with a non-empty name containing no `:`. It is no
@@ -116,6 +135,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
 | Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `add_record`, `rename_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
 | Analyses | `register_solver`, `solver_ids`, `add_analysis`, `add_plot`, `set_plot`, `add_plot_series`, `set_plot_series`, `remove_plot_series`, `reset_plot`, `remove_plot`, `analysis_fields`, `rename_analysis`, `set_analysis_inputs`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results`, `register_result_provider` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
+| Outputs | `run_output`, `running_outputs`, `outputs`, `output_results`, `output_folder`, `save_output_file`, `rename_output`, `remove_output` | `AbstractSolver` (`KIND = "output"`), `SolverResult.artifacts` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
 | Parameters | `parameters`, `add_parameter`, `set_parameter`, `set_parameter_quantity`, `rename_parameter`, `remove_parameter` | — |
 | Operations | `register_operation`, `operations`, `get_operation` | `OperationContribution` |

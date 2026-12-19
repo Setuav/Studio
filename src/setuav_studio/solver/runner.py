@@ -71,8 +71,11 @@ class SolverRunner:
     def __init__(self, api: StudioAPI) -> None:
         self._api_ref = weakref.ref(api)
         self._registry: dict[str, type[AbstractSolver]] = {}
-        # Each running or waiting solver task: its project, its task and its config id.
-        self._active_tasks: dict[str, tuple[weakref.ref[ProjectDocument] | None, Any, str]] = {}
+        # Each running or waiting solver task: its project, its task, its config id
+        # and the output it is for, if any.
+        self._active_tasks: dict[
+            str, tuple[weakref.ref[ProjectDocument] | None, Any, str, str | None]
+        ] = {}
         self._active_tasks_lock = threading.Lock()
         runner_ref = weakref.ref(self)
 
@@ -116,7 +119,9 @@ class SolverRunner:
         """Cancel all active solver tasks bound to ``project``."""
         to_cancel: list[Any] = []
         with self._active_tasks_lock:
-            for task_id, (project_ref, handle, _config_id) in list(self._active_tasks.items()):
+            for task_id, (project_ref, handle, _config_id, _output) in list(
+                self._active_tasks.items()
+            ):
                 owner = project_ref() if project_ref is not None else None
                 if owner is project:
                     to_cancel.append(handle)
@@ -127,7 +132,9 @@ class SolverRunner:
         """Cancel active project-bound solver tasks whose owner is no longer ``active_project``."""
         to_cancel: list[Any] = []
         with self._active_tasks_lock:
-            for task_id, (project_ref, handle, _config_id) in list(self._active_tasks.items()):
+            for task_id, (project_ref, handle, _config_id, _output) in list(
+                self._active_tasks.items()
+            ):
                 if project_ref is None:
                     continue
                 owner = project_ref()
@@ -148,11 +155,16 @@ class SolverRunner:
         after: Any = None,
         inputs: Callable[[], dict[str, SolverResult]] | None = None,
         fingerprint: str = "",
+        keep: Callable[[SolverResult], None] | None = None,
+        output_id: str | None = None,
     ) -> Any:
         """Submit a solver instance to run asynchronously on an isolated snapshot.
 
         With ``after`` it waits for that task; ``inputs`` gives the solver its input
         results when it starts, and ``fingerprint`` is stamped on its result.
+        Its result goes to the project's analysis results, or to ``keep`` while
+        the project it ran for is open: an output solver's, for the output
+        ``output_id``.
         """
         api = self._api
         target_project = api.project
@@ -185,7 +197,7 @@ class SolverRunner:
                 owner = target_project_ref() if target_project_ref is not None else None
                 if owner is None or current_api.project is not owner:
                     return
-                current_api.add_solver_result(result)
+                (keep or current_api.add_solver_result)(result)
             if on_complete:
                 on_complete(result)
 
@@ -211,10 +223,22 @@ class SolverRunner:
                     target_project_ref,
                     handle,
                     solver.config.config_id,
+                    output_id,
                 )
         return handle
 
     def running_configs(self) -> frozenset[str]:
         """The config ids of the analyses running or waiting to run."""
         with self._active_tasks_lock:
-            return frozenset(config_id for _ref, _handle, config_id in self._active_tasks.values())
+            return frozenset(
+                config_id
+                for _ref, _handle, config_id, output in self._active_tasks.values()
+                if output is None
+            )
+
+    def running_outputs(self) -> frozenset[str]:
+        """The ids of the outputs a solver runs or waits to run for."""
+        with self._active_tasks_lock:
+            return frozenset(
+                output for *_rest, output in self._active_tasks.values() if output is not None
+            )

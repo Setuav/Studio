@@ -24,11 +24,12 @@ if TYPE_CHECKING:
 
 
 def project_state(project: ProjectDocument) -> str:
-    """A digest of the project's data, without its analyses and their results."""
+    """A digest of the project's data, without its analyses, their results and
+    its outputs."""
     data = {
         key: value
         for key, value in project.data.items()
-        if key not in ("solver_configs", "solver_results")
+        if key not in ("solver_configs", "solver_results", "outputs")
     }
     text = json.dumps(data, sort_keys=True, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

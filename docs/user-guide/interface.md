@@ -29,6 +29,11 @@ The tree holds these groups:
 - **Constants** — named values that fields and formulas can reference.
   Constraints, when the project has any, are listed in their own group.
 - **Analyses** — each analysis with its **Tables** and **Plots** after it runs.
+- **Outputs** — what a run made, such as a 3D print's parts and print project,
+  once it has run: each output with its steps, and their **Tables**. Select a
+  step to see its summary and save its files with **Save … As**. Outputs are
+  kept in the project file; rename them like other items. Deleting one is not
+  undone.
 
 Use the filter box to find an item by name, and the buttons beside it to expand
 or collapse the whole tree. Right-click an item to rename, delete, or run it.

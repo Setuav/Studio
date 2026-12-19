@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
+from .outputs import ARCHIVE_FOLDER, OutputFiles, kept_result_ids
+
 if TYPE_CHECKING:
     from setuav_studio.solver.base import SolverConfig
     from setuav_studio.solver.results import SolverResult
@@ -48,11 +50,25 @@ class ProjectDocument:
     _solver_results_cache: dict[str, SolverResult] = field(
         default_factory=dict, init=False, compare=False, repr=False
     )
+    _output_files: OutputFiles | None = field(default=None, init=False, compare=False, repr=False)
 
     @property
     def name(self) -> str:
         """The project's name: its file's name without ``.suav``."""
         return self.path.stem
+
+    @property
+    def output_files(self) -> OutputFiles:
+        """The files of the project's outputs; see :mod:`setuav_studio.project.outputs`."""
+        if self._output_files is None:
+            self._output_files = OutputFiles(self)
+        return self._output_files
+
+    def close_output_files(self) -> None:
+        """Remove the local copies of the output files; the project is closed."""
+        if self._output_files is not None:
+            self._output_files.close()
+            self._output_files = None
 
     @property
     def degraded(self) -> bool:
@@ -409,18 +425,25 @@ def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | N
                 json.dumps(payload, ensure_ascii=False, indent=2, default=_json_default) + "\n",
             )
         os.replace(temporary_path, target)
+        project.output_files.saved()
     finally:
         if temporary_path is not None and temporary_path.exists():
             temporary_path.unlink()
 
 
 def _copy_project_files_to_archive(project: ProjectDocument, destination: ZipFile) -> None:
+    """Write the files the project keeps besides its project.json into
+    ``destination``; output files only of results an output still holds."""
+    kept = kept_result_ids(project.data)
     # An untitled project has no file of its own yet.
-    if not project.untitled and project.path.exists():
-        with ZipFile(project.path) as source:
-            for info in source.infolist():
-                if info.filename != "project.json":
-                    destination.writestr(info, source.read(info.filename))
+    if project.untitled or not project.path.exists():
+        project.output_files.write_into(destination, None, kept)
+        return
+    with ZipFile(project.path) as source:
+        for info in source.infolist():
+            if info.filename != "project.json" and info.filename.split("/")[0] != ARCHIVE_FOLDER:
+                destination.writestr(info, source.read(info.filename))
+        project.output_files.write_into(destination, source, kept)
 
 
 def _require_object(data: Any) -> dict[str, Any]:

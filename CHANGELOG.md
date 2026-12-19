@@ -93,6 +93,14 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- **Outputs**: what a solver makes, files included, rather than what it
+  studies. A solver with `KIND = "output"` runs through
+  `StudioAPI.run_output` into an output, shown under **Outputs** in the
+  Project Explorer with its steps and their tables; a step's files go into
+  the project's `.suav` file as soon as it ends, and its editor saves each
+  with **Save … As**. Outputs are renamed with undo and deleted without; see
+  the [API](docs/developer/api.md). An analysis of an output solver in an older
+  project is removed when it opens.
 - **Symmetry** in a component's **Transform** tab mirrors a lifting surface,
   boom, pod or propulsor across the vehicle's XZ, XY or YZ plane
   (`ComponentTypeContribution.mirrors`, `StudioAPI.mirror_fields`).

@@ -74,6 +74,13 @@ class ProjectExplorerContextMenu:
             self.open_analysis_config_menu(item, element, position, can_edit)
             return
 
+        if element and element.get("kind") == "output":
+            self.open_output_menu(item, position, can_edit)
+            return
+
+        if element and element.get("kind") == "output_result":
+            return
+
         if element and element.get("kind") == "analysis_table":
             self.open_analysis_table_menu(item, element, position)
             return
@@ -320,14 +327,29 @@ class ProjectExplorerContextMenu:
         elem = element or self._tree._element_map.get(item)
         menu = QMenu(self._tree)
         open_all_act = menu.addAction(get_icon("table"), "Open All Tables")
-        menu.addSeparator()
-        add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
+        add_plot_act = None
+        # An output's results stay as their solver made them.
+        if not (elem and elem.get("output_id")):
+            menu.addSeparator()
+            add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_all_act:
             if elem:
                 self._api.set_selection(elem)
         elif chosen is add_plot_act:
             self._ops.add_plot_action(elem)
+
+    def open_output_menu(self, item: QTreeWidgetItem, position: QPoint, can_edit: bool) -> None:
+        menu = QMenu(self._tree)
+        rename_act = menu.addAction(get_icon("edit"), "Rename")
+        delete_act = menu.addAction(get_icon("remove"), "Delete")
+        rename_act.setEnabled(can_edit)
+        delete_act.setEnabled(can_edit)
+        chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
+        if chosen is rename_act:
+            self._tree.editItem(item, 0)
+        elif chosen is delete_act:
+            self._ops.delete_item(item)
 
     def open_analysis_table_menu(
         self,
@@ -337,8 +359,10 @@ class ProjectExplorerContextMenu:
     ) -> None:
         menu = QMenu(self._tree)
         open_act = menu.addAction(get_icon("data-table"), "Open Table")
-        menu.addSeparator()
-        add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
+        add_plot_act = None
+        if not element.get("output_id"):
+            menu.addSeparator()
+            add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_act:
             self._api.set_selection(element)

@@ -171,6 +171,8 @@ def register_native_editors(api: StudioAPI) -> None:
         AnalysisPlotPropertyEditor,
         AnalysisTablePropertyEditor,
         ConstraintPropertyEditor,
+        OutputPropertyEditor,
+        OutputResultPropertyEditor,
         ParameterPropertyEditor,
         SolverConfigPropertyEditor,
         VehicleSummaryEditor,
@@ -183,6 +185,8 @@ def register_native_editors(api: StudioAPI) -> None:
         "analysis_config": lambda selection: SolverConfigPropertyEditor(api, selection),
         "analysis_plot": lambda selection: AnalysisPlotPropertyEditor(api, selection),
         "analysis_table": lambda selection: AnalysisTablePropertyEditor(api, selection),
+        "output": lambda selection: OutputPropertyEditor(api, selection),
+        "output_result": lambda selection: OutputResultPropertyEditor(api, selection),
     }
     for kind, factory in defaults.items():
         if not api.ui.has_kind_editor(kind):

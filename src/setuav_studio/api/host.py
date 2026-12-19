@@ -100,9 +100,12 @@ class _StudioHost:
 
     def set_project(self, project: ProjectDocument) -> None:
         api = self._api
+        if api._project is not None and api._project is not project:
+            api._project.close_output_files()
         api._project = project
         api._plugin_problems.clear()
         upgraded = api._upgrade_project_data(project.data)
+        upgraded = api._drop_output_solver_analyses() or upgraded
         dropped = project.drop_results_without_analysis()
         api._report_broken_record_references()
         # Opening evaluated the formulas without the plugins' component models;
@@ -133,6 +136,8 @@ class _StudioHost:
         if project is None:
             return
         project.plugin_issues = self.check_project_requirements(project.data)
+        if api._drop_output_solver_analyses():
+            api._dirty_outside_undo = True
         # First the panels replace the editors of types gone, which then stop listening.
         api.publish(StudioEvents.PLUGINS_CHANGED, project)
         api._notify_project_content_changed()

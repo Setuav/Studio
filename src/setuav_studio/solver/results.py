@@ -420,7 +420,8 @@ class SolverResult:
             k: PlotDefinition.from_dict(v.to_dict()) for k, v in self.plots.items()
         }
 
-        # Artifacts & errors
+        # An output result's files by what they are, e.g. "STEP Assembly": paths of
+        # files or folders in its solver's directory.
         self.artifacts: dict[str, str] = dict(artifacts) if artifacts else {}
 
     def __repr__(self) -> str:

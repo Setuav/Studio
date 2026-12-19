@@ -7,10 +7,11 @@ from abc import ABC, abstractmethod
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from pathlib import Path
 
     from setuav_studio.api.contributions import ParameterField
     from setuav_studio.project.document import ProjectDocument
@@ -76,9 +77,15 @@ class AbstractSolver(ABC):
     """
 
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = []
-    # The results the solver takes from other analyses: input name -> solver id.
-    # Its configuration names the analyses in ``inputs``; Studio runs those first
-    # when their results are missing or stale, and gives them in ``self.inputs``.
+    # What the solver's result is. An "analysis" is a study of the design: the
+    # user adds it, and its latest result shows under Analyses. An "output" is
+    # what the solver makes, files kept with the project: each run adds its
+    # result to an output, see ``StudioAPI.run_output``.
+    KIND: ClassVar[Literal["analysis", "output"]] = "analysis"
+    # The results the solver takes from other solvers: input name -> solver id.
+    # An analysis's configuration names the analyses in ``inputs``; Studio runs
+    # those first when their results are missing or stale. An output solver
+    # takes them from its output. Either way they are in ``self.inputs``.
     INPUTS: ClassVar[dict[str, str]] = {}
     # The analysis type as the user reads it, e.g. "Flight Performance".
     LABEL: ClassVar[str] = ""
@@ -141,6 +148,23 @@ class AbstractSolver(ABC):
         return True
 
     @classmethod
+    def save_artifact(
+        cls, result: SolverResult, artifact: str, source: Path, destination: Path
+    ) -> None:
+        """Copy ``source``, the file or folder of the output result's ``artifact``,
+        to ``destination``, replacing what is there. A solver that saves a file
+        otherwise, STLs in a folder per material for example, overrides it."""
+        import shutil
+
+        if source.is_dir():
+            if destination.is_dir():
+                shutil.rmtree(destination)
+            shutil.copytree(source, destination)
+        else:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+
+    @classmethod
     def unmet_requirement(cls, project: ProjectDocument) -> str | None:
         """What the design lacks for this analysis, as a sentence, or None when it can run.
 
@@ -166,8 +190,13 @@ class AbstractSolver(ABC):
         self.error_message: str | None = None
         self._cancel_requested: bool = False
         self.token: CancellationToken | None = None
-        # The results of the analyses named in the configuration's inputs.
+        # The results of the solvers named in INPUTS.
         self.inputs: dict[str, SolverResult] = {}
+        # An output solver's folder for its files: those its result's artifacts
+        # name are kept with the project, the rest only while it is open.
+        self.directory: Path | None = None
+        # The folders of the inputs' files, by input name.
+        self.input_directories: dict[str, Path] = {}
 
     @property
     def is_cancel_requested(self) -> bool:
