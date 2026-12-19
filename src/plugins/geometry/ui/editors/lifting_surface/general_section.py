@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from setuav_studio.ui.widget.table import rename_from_cell
+
 from .host import LiftingSurfaceEditorHost
 
 
@@ -57,9 +59,7 @@ class GeneralSectionMixin(LiftingSurfaceEditorHost):
         key = self._property_key(self.general_table, row)
         if key != "name":
             return
-        val_str = self._property_text(self.general_table, row)
-
-        def change() -> None:
-            self._component["name"] = val_str.strip()
-
-        self._edit_component(f"Edit {key}", change)
+        if not rename_from_cell(
+            self._api, self._component, self._property_text(self.general_table, row)
+        ):
+            self._load_general()

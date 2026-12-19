@@ -23,7 +23,7 @@ _RAW_EDITS = frozenset(
 # shrinks: a count that drops must be lowered here, and a module that reaches none leaves it.
 _RAW_EDITS_LEFT = {
     "plugins/electrical_propulsion/ui/editors/battery.py": 12,
-    "plugins/electrical_propulsion/ui/editors/propulsor.py": 18,
+    "plugins/electrical_propulsion/ui/editors/propulsor.py": 17,
     "plugins/geometry/ui/editors/boom.py": 2,
     "plugins/geometry/ui/editors/control_surface.py": 10,
     "plugins/geometry/ui/editors/fuselage/editor.py": 1,
@@ -37,13 +37,13 @@ _RAW_EDITS_LEFT = {
     "plugins/geometry/ui/editors/root_fairing.py": 4,
     "plugins/geometry/ui/editors/tip_cap.py": 2,
     "setuav_studio/ui/editor/analysis_plot.py": 1,
-    "setuav_studio/ui/editor/component.py": 5,
+    "setuav_studio/ui/editor/component.py": 4,
     "setuav_studio/ui/editor/constraint.py": 5,
     "setuav_studio/ui/editor/envelope.py": 1,
     "setuav_studio/ui/editor/mass.py": 2,
     "setuav_studio/ui/editor/transform.py": 2,
     "setuav_studio/ui/panels/project_explorer/dialog_actions.py": 4,
-    "setuav_studio/ui/panels/project_explorer/operations.py": 3,
+    "setuav_studio/ui/panels/project_explorer/operations.py": 2,
 }
 
 

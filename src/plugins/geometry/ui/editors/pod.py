@@ -32,7 +32,11 @@ from setuav_studio.ui.widget.spinbox import (
     evaluate_table_cell_input,
     set_table_spinbox,
 )
-from setuav_studio.ui.widget.table import ExpressionPropertyCell, PropertyTableMixin
+from setuav_studio.ui.widget.table import (
+    ExpressionPropertyCell,
+    PropertyTableMixin,
+    rename_from_cell,
+)
 
 from ...engine.fuselage_geometry import (
     FUSELAGE_PROFILE_TYPES,
@@ -597,10 +601,8 @@ class PodEditor(PolygonRowsMixin, PropertyTableMixin, QWidget):
             return
         if key_item.data(Qt.ItemDataRole.UserRole) != "name":
             return
-        new_name = val_item.text().strip()
-        if not new_name or new_name == str(self._component.get("name") or ""):
-            return
-        self._edit_component("Rename pod", lambda: self._component.__setitem__("name", new_name))
+        if not rename_from_cell(self._api, self._component, val_item.text()):
+            self._load_general()
 
     def _on_symmetry_changed(self, value: str) -> None:
         if self._loading:

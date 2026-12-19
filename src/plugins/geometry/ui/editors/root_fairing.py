@@ -21,7 +21,7 @@ from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
 from setuav_studio.model.expression import set_expression
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
-from setuav_studio.ui.widget.table import PropertyTableMixin
+from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
 from ...engine.lifting_surface_root_fairing import (
     CARRY_THROUGH_DEFAULTS,
@@ -454,14 +454,8 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         item = self.general_table.item(row, 1)
         if item is None:
             return
-        new_name = item.text().strip()
-        if not new_name or new_name == str(self._component.get("name") or ""):
-            return
-
-        def change() -> None:
-            self._component["name"] = new_name
-
-        self._edit_component("Rename root extension", change)
+        if not rename_from_cell(self._api, self._component, item.text()):
+            self._load_general()
 
     def _update_surface(self, surface_id: str) -> None:
         if self._loading:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtWidgets import QComboBox
@@ -13,7 +14,7 @@ from plugins.geometry.engine.fuselage_geometry import (
     build_fuselage_geometry,
     sample_profile,
 )
-from setuav_studio.project import open_project
+from setuav_studio.project import ProjectDocument, open_project
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
 from tests._common import TEST_PROJECT_PATH, cell_widget, get_qapp, table_item
 
@@ -449,6 +450,7 @@ class FuselageGeometryTests(unittest.TestCase):
 
         api = StudioAPI()
         comp = _build_fuselage_component()
+        api._host.set_project(ProjectDocument(Path("plane.json"), "json", {"components": [comp]}))
         editor = FuselageEditor(api, comp)
 
         # Name edit

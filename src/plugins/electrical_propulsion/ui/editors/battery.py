@@ -35,7 +35,7 @@ from plugins.electrical_propulsion.models.battery import (
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.expression import set_expression
 from setuav_studio.ui.widget.section import SectionTitle
-from setuav_studio.ui.widget.table import PropertyTableMixin
+from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
 # Cell properties derived from the chemistry unless overridden:
 # (key, label, unit, quantity, decimals, step).
@@ -394,21 +394,17 @@ class BatteryEditor(PropertyTableMixin, QWidget):
             return
         val_text = self._property_text(table, row).strip()
         if key == "name":
-            if not val_text:
+            if not rename_from_cell(self._api, self._component, val_text):
                 was_loading = self._loading
                 self._loading = True
                 try:
                     self._load_general()
                 finally:
                     self._loading = was_loading
-                return
-            if val_text == str(self._component.get("name") or ""):
-                return
+            return
 
         def apply_edit() -> None:
-            if key == "name":
-                self._component["name"] = val_text
-            elif key in {"manufacturer", "model"}:
+            if key in {"manufacturer", "model"}:
                 if val_text:
                     self._component[key] = val_text
                 elif key in self._component:

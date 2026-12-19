@@ -22,7 +22,7 @@ from setuav_studio.ui.style.carbon import TextRole, text_font
 from setuav_studio.ui.style.theme import tokens
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
-from setuav_studio.ui.widget.table import PropertyTableMixin
+from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
 from ...engine.control_surface_geometry import (
     effective_hinge_sweep,
@@ -555,22 +555,13 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
             return
         key = self._property_key(self.general_table, row)
         val_str = self._property_text(self.general_table, row).strip()
-        if key == "name":
-            if not val_str:
-                was_loading = self._loading
-                self._loading = True
-                try:
-                    self._load_general()
-                finally:
-                    self._loading = was_loading
-                return
-            if val_str == str(self._component.get("name") or ""):
-                return
-
-            def change() -> None:
-                self._component["name"] = val_str
-
-            self._edit_component("Rename control surface", change)
+        if key == "name" and not rename_from_cell(self._api, self._component, val_str):
+            was_loading = self._loading
+            self._loading = True
+            try:
+                self._load_general()
+            finally:
+                self._loading = was_loading
 
     def _update_surface(self, surface_id: str | None) -> None:
         if self._loading:

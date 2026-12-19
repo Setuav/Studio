@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api.contributions import OperationContribution, ParameterField
 
-from ..errors import CONFLICT, INVALID_VALUE, OperationError, api_errors
+from ..errors import INVALID_VALUE, OperationError, api_errors
 
 if TYPE_CHECKING:
     from ..names import Item
@@ -143,23 +143,9 @@ def _update(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     api = session.api
     item = _component_for_update(session, inputs)
     component = item.data
-    name = inputs["name"]
-    if name is not None:
-        name = name.strip()
-        if not name:
-            raise OperationError(INVALID_VALUE, "A component's name cannot be empty")
-        taken = {
-            str(c.get("name") or "")
-            for c in session.require_project().data.get("components") or ()
-            if isinstance(c, dict) and c is not component
-        }
-        if name in taken:
-            raise OperationError(CONFLICT, f"Another component is named {name!r}")
-        api.edit_component(
-            component,
-            f"Rename {component.get('name')} to {name}",
-            lambda: component.update(name=name),
-        )
+    if inputs["name"] is not None:
+        with api_errors():
+            api.rename_component(item.id, inputs["name"])
     if inputs["mass"] is not None:
         from setuav_studio.model.expression import set_expression
 

@@ -49,6 +49,10 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- `api.rename_component` names a component, refusing an empty name or one
+  another component has. Every editor, the project tree and
+  `component.update` rename through it, so two components no longer share a
+  name.
 - An analysis's parameters are set through `api.set_field` like a component's
   fields, checked against their limits and with formulas;
   `api.rename_analysis` and `api.set_analysis_inputs` set its name and inputs.

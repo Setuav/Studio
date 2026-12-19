@@ -283,20 +283,15 @@ class ProjectExplorerOperations:
         if not self.can_edit_project():
             self.restore_item_text(item, old_label)
             return
-        if not new_name:
-            self.restore_item_text(item, old_label)
-            self._api.show_status("Name cannot be empty", "warning", 3000)
-            return
         if new_name == old_name:
             self.restore_item_text(item, new_name)
             return
-
-        def change() -> None:
-            fresh_element = self.find_component(element_id)
-            if fresh_element is not None:
-                fresh_element["name"] = new_name
-
-        self._api.edit_project(f"Rename {old_label} to {new_name}", change)
+        try:
+            self._api.rename_component(element_id, new_name)
+        except (KeyError, ValueError) as exc:
+            self.restore_item_text(item, old_label)
+            self._api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
+            return
         fresh_element = self.find_component(element_id)
         if fresh_element is not None:
             self._api.set_selection(fresh_element)

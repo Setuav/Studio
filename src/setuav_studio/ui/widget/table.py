@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 import re
 import weakref
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
@@ -988,6 +988,17 @@ def set_field_from_cell(
         api.set_field(item, key, value, formula=formula)
     except ValueError as exc:
         api.show_status(str(exc), "error")
+        return False
+    return True
+
+
+def rename_from_cell(api: Any, component: Mapping[str, Any], text: str) -> bool:
+    """Name ``component`` as its name cell reads; show why when the API refuses the
+    name and return False, for the editor to show the name it keeps."""
+    try:
+        api.rename_component(str(component.get("id") or ""), text)
+    except (KeyError, ValueError) as exc:
+        api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
         return False
     return True
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from setuav_studio.ui.widget.table import rename_from_cell
+
 from .host import FuselageEditorHost
 
 
@@ -18,13 +20,9 @@ class GeneralSectionMixin(FuselageEditorHost):
         if self._loading or column != 1:
             return
 
-        key = self._property_key(self.general_table, row)
-        value = self._property_text(self.general_table, row)
-        if key != "name":
+        if self._property_key(self.general_table, row) != "name":
             return
-
-        def change() -> None:
-            if key == "name":
-                self._component["name"] = value.strip()
-
-        self._edit_component("Edit fuselage properties", change)
+        if not rename_from_cell(
+            self._api, self._component, self._property_text(self.general_table, row)
+        ):
+            self._load_component(preserve_selection=True)

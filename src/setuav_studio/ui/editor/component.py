@@ -41,6 +41,7 @@ from setuav_studio.ui.widget.table import (
     ExpressionFocusTracker,
     FocusAwareLineEdit,
     PropertyTableMixin,
+    rename_from_cell,
     set_field_from_cell,
 )
 from setuav_studio.units import get_quantity_for_unit, get_unit_manager
@@ -713,19 +714,12 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         key = self._property_key(self.general_table, row)
         if key != "name":
             return
-        val_text = self._property_text(self.general_table, row)
-        if val_text == self._committed_name:
-            return
-
-        def apply_edit() -> None:
-            self._component["name"] = val_text
-            self._committed_name = val_text
-
-        self._api.edit_component(
-            self._component,
-            f"Edit {key} of {self._component.get('name', 'component')}",
-            apply_edit,
-        )
+        if rename_from_cell(
+            self._api, self._component, self._property_text(self.general_table, row)
+        ):
+            self._committed_name = str(self._component.get("name") or "")
+        else:
+            self._load_component()
 
     def _update_parameter_cell(self, row: int, column: int) -> None:
         """Commit a user edit of a plain-text parameter item.

@@ -64,7 +64,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 
 | Area | `StudioAPI` members | Descriptor |
 |---|---|---|
-| Components | `register_component_type` (its `model`, `icon`, `derive`, `fields` and `create` included), `component_types`, `add_component`, `component_fields`, `get_field`, `set_field`, `field_formula` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
+| Components | `register_component_type` (its `model`, `icon`, `derive`, `fields` and `create` included), `component_types`, `add_component`, `component_fields`, `get_field`, `set_field`, `field_formula`, `rename_component` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
 | Placement | `attach_targets`, `attach_component`, `component_anchors`, `component_anchor`, `anchor_fields`, `set_component_anchor`, `set_anchor_field`, `place_component` | `AttachmentAnchorContribution` |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
@@ -87,7 +87,9 @@ A component type's `create(project, target)` returns a new component's data,
 valid as it is; `add_component(type_id, attach_to=None, name=None)` adds it
 as the toolbar does, naming it and giving it an id. The toolbar, the
 operations and scripts all add components this way, so what a new component
-holds lives with its type and not in a toolbar callback. Likewise
+holds lives with its type and not in a toolbar callback.
+`rename_component(component_id, name)` names a component; an empty name, or
+one another component has (`NameTakenError`), is refused. Likewise
 `add_analysis(solver_id)` adds an analysis with
 `default_parameters(project)`: a field with a `component_type` and no default
 names the project's first component of that type. An analysis's parameters

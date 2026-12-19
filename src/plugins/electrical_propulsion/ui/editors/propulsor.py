@@ -51,7 +51,7 @@ from setuav_studio.ui.widget.button import (
 )
 from setuav_studio.ui.widget.color_popup import pick_color
 from setuav_studio.ui.widget.section import SectionTitle
-from setuav_studio.ui.widget.table import PropertyTableMixin
+from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
 _FIELDS = {field.key: field for field in PropulsorModel.get_scalar_fields()}
 _NOT_SELECTED = "Not selected: pick one from the catalog"
@@ -358,17 +358,10 @@ class PropulsorEditor(_PropulsorPage):
             return
         if self._property_key(self.general_table, row) != "name":
             return
-        name = self._property_text(self.general_table, row).strip()
-        if not name:
+        if not rename_from_cell(
+            self._api, self._component, self._property_text(self.general_table, row)
+        ):
             self._load()
-            return
-        if name == str(self._component.get("name") or ""):
-            return
-
-        def apply_edit() -> None:
-            self._component["name"] = name
-
-        self._api.edit_component(self._component, "Edit name", apply_edit)
 
     def _on_symmetry_changed(self, symmetry: str) -> None:
         if self._loading:

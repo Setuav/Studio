@@ -22,7 +22,7 @@ from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
 from setuav_studio.model.expression import set_expression
 from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
-from setuav_studio.ui.widget.table import PropertyTableMixin
+from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
 from ...engine.boom_geometry import BOOM_DEFAULTS, boom_parameters, new_boom_geometry
 
@@ -374,10 +374,8 @@ class BoomEditor(PropertyTableMixin, QWidget):
             return
         if key_item.data(Qt.ItemDataRole.UserRole) != "name":
             return
-        new_name = val_item.text().strip()
-        if not new_name or new_name == str(self._component.get("name") or ""):
-            return
-        self._edit_component("Rename boom", lambda: self._component.__setitem__("name", new_name))
+        if not rename_from_cell(self._api, self._component, val_item.text()):
+            self._load_general()
 
     def _on_symmetry_changed(self, value: str) -> None:
         if self._loading:

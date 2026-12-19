@@ -396,6 +396,34 @@ class StudioAPI:
             raise LookupError(f"Component {component_id!r} is not in the project.")
         return component_color(components[component_id], components)
 
+    def rename_component(self, component_id: str, name: str) -> None:
+        """Name the component ``component_id`` ``name``, stripped, as one undoable edit.
+
+        @throws KeyError The project has no such component.
+        @throws ValueError The name is empty.
+        @throws NameTakenError Another component has the name.
+        """
+        project = self._require_project()
+        component = project.get_component(component_id)
+        if component is None:
+            raise KeyError(f"No component {component_id!r} in the project")
+        clean = name.strip()
+        if not clean:
+            raise ValueError("A component's name cannot be empty")
+        old = str(component.get("name") or "")
+        if clean == old:
+            return
+        if any(
+            isinstance(other, dict) and other is not component and other.get("name") == clean
+            for other in project.data.get("components") or ()
+        ):
+            raise NameTakenError(f"Another component is named {clean!r}")
+        self.edit_component(
+            component,
+            f"Rename {old or component_id} to {clean}",
+            lambda: component.update(name=clean),
+        )
+
     def set_component_color(self, component_id: str, color: str | None) -> None:
         """Set a component's ``#RRGGBB`` color as one undoable edit; None restores the default."""
         from setuav_studio.model.appearance import is_hex_color
