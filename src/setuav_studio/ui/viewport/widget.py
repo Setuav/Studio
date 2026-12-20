@@ -72,10 +72,11 @@ _GL_DEPTH_BUFFER_BIT = 0x00000100
 _GL_DEPTH_TEST = 0x0B71
 _GL_LEQUAL = 0x0203
 _GL_LESS = 0x0201
+# Lines are drawn this many pixels' width towards the camera (see _line_depth_bias).
+_LINE_DEPTH_BIAS_PX = 0.6
 _GL_FLOAT = 0x1406
 _FLOAT_SIZE = 4
 _GL_LINES = 0x0001
-_GL_POLYGON_OFFSET_FILL = 0x8037
 _GL_TRIANGLES = 0x0004
 _GL_BLEND = 0x0BE2
 _GL_SRC_ALPHA = 0x0302
@@ -127,6 +128,7 @@ in vec3 vColor[];
 uniform vec2 viewportSize;
 uniform float lineWidth;
 uniform float feather;
+uniform float depthBias;
 
 out float gDist;
 out vec3 gColor;
@@ -170,8 +172,10 @@ void main() {
 
     vec4 q0 = p0;
     q0.xy -= ndcCap * p0.w;
+    q0.z -= depthBias;
     vec4 q1 = p1;
     q1.xy += ndcCap * p1.w;
+    q1.z -= depthBias;
 
     vec2 off0 = ndcPerp * q0.w;
     vec2 off1 = ndcPerp * q1.w;
@@ -361,6 +365,7 @@ class _AALineShader:
     line_width: int
     feather: int
     alpha: int
+    depth_bias: int
 
     @classmethod
     def from_program(cls, program: QOpenGLShaderProgram) -> _AALineShader:
@@ -371,6 +376,7 @@ class _AALineShader:
             line_width=program.uniformLocation("lineWidth"),
             feather=program.uniformLocation("feather"),
             alpha=program.uniformLocation("alpha"),
+            depth_bias=program.uniformLocation("depthBias"),
         )
 
 
@@ -596,25 +602,16 @@ class OpenGLViewer(QOpenGLWidget):
         gl.functions.glClear(_GL_COLOR_BUFFER_BIT | _GL_DEPTH_BUFFER_BIT)
         mvp = self._projection() * self._view()
 
-        lines_overlay = (
-            self._highlight_count > 0
-            or self._section_ring_count > 0
-            or self._envelope_count > 0
-            or (self._show_wireframe and self._primitive_wire_count > 0)
-            or self._primitive_annotation_count > 0
-        )
         dpr = max(1.0, float(self.devicePixelRatioF()))
         vp_size = (max(1.0, self.width() * dpr), max(1.0, self.height() * dpr))
         self._draw_grid(gl, mvp, vp_size, dpr)
-        self._draw_solid_mesh(gl, mvp, lines_overlay)
+        self._draw_solid_mesh(gl, mvp)
         self._draw_wire_mesh(gl, mvp, vp_size, dpr)
         self._draw_on_top_lines(gl, mvp, vp_size, dpr)
 
-    def _draw_solid_mesh(self, gl: _GLResources, mvp: QMatrix4x4, lines_overlay: bool) -> None:
+    def _draw_solid_mesh(self, gl: _GLResources, mvp: QMatrix4x4) -> None:
         if self._show_solid and self._primitive_solid_count > 0:
-            self._draw_solid_batch(
-                gl, self._primitive_solid_vao, self._primitive_solid_count, mvp, lines_overlay
-            )
+            self._draw_solid_batch(gl, self._primitive_solid_vao, self._primitive_solid_count, mvp)
 
     def _draw_solid_batch(
         self,
@@ -622,13 +619,9 @@ class OpenGLViewer(QOpenGLWidget):
         vao: QOpenGLVertexArrayObject,
         count: int,
         mvp: QMatrix4x4,
-        lines_overlay: bool,
     ) -> None:
         functions = gl.functions
         shader = gl.solid
-        if lines_overlay:
-            functions.glEnable(_GL_POLYGON_OFFSET_FILL)
-            functions.glPolygonOffset(1.5, 2.0)
         shader.program.bind()
         shader.program.setUniformValue(shader.mvp, mvp)
         shader.program.setUniformValue(shader.view, self._view())
@@ -648,8 +641,6 @@ class OpenGLViewer(QOpenGLWidget):
             functions.glDepthMask(True)
             functions.glColorMask(True, True, True, True)
             functions.glDisable(_GL_BLEND)
-        if lines_overlay:
-            functions.glDisable(_GL_POLYGON_OFFSET_FILL)
 
     def _draw_aa_line_batch(
         self,
@@ -683,6 +674,7 @@ class OpenGLViewer(QOpenGLWidget):
         program.bind()
         program.setUniformValue(shader.mvp, mvp)
         functions.glUniform2f(shader.viewport_size, vp_size[0], vp_size[1])
+        functions.glUniform1f(shader.depth_bias, self._line_depth_bias(vp_size[1]))
         functions.glEnable(_GL_BLEND)
         functions.glBlendFuncSeparate(
             _GL_SRC_ALPHA, _GL_ONE_MINUS_SRC_ALPHA, _GL_ONE, _GL_ONE_MINUS_SRC_ALPHA
@@ -755,6 +747,7 @@ class OpenGLViewer(QOpenGLWidget):
         program.bind()
         program.setUniformValue(shader.mvp, mvp)
         functions.glUniform2f(shader.viewport_size, vp_size[0], vp_size[1])
+        functions.glUniform1f(shader.depth_bias, self._line_depth_bias(vp_size[1]))
         functions.glEnable(_GL_BLEND)
         functions.glBlendFuncSeparate(
             _GL_SRC_ALPHA, _GL_ONE_MINUS_SRC_ALPHA, _GL_ONE, _GL_ONE_MINUS_SRC_ALPHA
@@ -788,6 +781,7 @@ class OpenGLViewer(QOpenGLWidget):
         program.bind()
         program.setUniformValue(shader.mvp, mvp)
         functions.glUniform2f(shader.viewport_size, vp_size[0], vp_size[1])
+        functions.glUniform1f(shader.depth_bias, self._line_depth_bias(vp_size[1]))
         functions.glDisable(_GL_DEPTH_TEST)
         functions.glEnable(_GL_BLEND)
         functions.glBlendFuncSeparate(
@@ -1507,6 +1501,24 @@ class OpenGLViewer(QOpenGLWidget):
         matrix.lookAt(self._eye_position(), self._target, QVector3D(0.0, 0.0, 1.0))
         return matrix
 
+    def _depth_range(self) -> tuple[float, float]:
+        """The near and far planes: the near one as far out as the view allows, so
+        the depth buffer resolves surfaces a fraction of a millimetre apart."""
+        if self._orthographic:
+            return -100_000.0, 100_000.0
+        return max(1.0, 0.02 * self._distance), max(100_000.0, 100.0 * self._distance)
+
+    def _line_depth_bias(self, height_px: float) -> float:
+        """How far lines are drawn towards the camera, in clip-space depth: a fraction
+        of a pixel's width at their depth. Lines on a surface stay over it, lines
+        under it stay hidden; the same at every depth, so one value for the frame."""
+        near, far = self._depth_range()
+        tan_half = math.tan(math.radians(45.0) * 0.5)
+        if self._orthographic:
+            half_height = max(self._distance * tan_half, 1.0)
+            return 4.0 * _LINE_DEPTH_BIAS_PX * half_height / ((far - near) * height_px)
+        return 4.0 * _LINE_DEPTH_BIAS_PX * far * near * tan_half / ((far - near) * height_px)
+
     def _projection(self, aspect_override: float | None = None) -> QMatrix4x4:
         matrix = QMatrix4x4()
         aspect = (
@@ -1518,16 +1530,10 @@ class OpenGLViewer(QOpenGLWidget):
                 1.0,
             )
             half_width = half_height * aspect
-            matrix.ortho(
-                -half_width,
-                half_width,
-                -half_height,
-                half_height,
-                -100_000.0,
-                100_000.0,
-            )
+            near, far = self._depth_range()
+            matrix.ortho(-half_width, half_width, -half_height, half_height, near, far)
         else:
-            matrix.perspective(45.0, aspect, 1.0, 100_000.0)
+            matrix.perspective(45.0, aspect, *self._depth_range())
         return matrix
 
     def capture_screenshot(
@@ -1583,16 +1589,9 @@ class OpenGLViewer(QOpenGLWidget):
             aspect = width / max(1, height)
             mvp = self._projection(aspect_override=aspect) * self._view()
 
-            lines_overlay = (
-                self._highlight_count > 0
-                or self._section_ring_count > 0
-                or self._envelope_count > 0
-                or (self._show_wireframe and self._primitive_wire_count > 0)
-                or self._primitive_annotation_count > 0
-            )
             vp_size = (float(max(1, width)), float(max(1, height)))
             self._draw_grid(gl, mvp, vp_size, 1.0)
-            self._draw_solid_mesh(gl, mvp, lines_overlay)
+            self._draw_solid_mesh(gl, mvp)
             self._draw_wire_mesh(gl, mvp, vp_size, 1.0)
             self._draw_on_top_lines(gl, mvp, vp_size, 1.0)
 
