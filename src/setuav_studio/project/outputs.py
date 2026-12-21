@@ -3,7 +3,8 @@
 An output is an entry of ``data["outputs"]``, by its id: ``{"name", "results"}``,
 its results in the order they were made, each a solver result's dict. A
 result's files are kept in the project's ``.suav`` file under
-``outputs/<result id>/``, at the paths its ``artifacts`` give. Two outputs
+``outputs/<result id>/``, at the paths its ``artifacts`` and ``data_files``
+give. Two outputs
 may hold the same result, and so share its files.
 
 While the project is open its output files are used from a local folder:
@@ -114,9 +115,10 @@ class OutputFiles:
             return folder
 
     def keep(self, result: SolverResult) -> None:
-        """Write the artifacts of ``result``, made in its local folder, into the
-        project's file now; an untitled project's at its first save."""
-        artifacts = list(result.artifacts.values())
+        """Write the artifacts and data files of ``result``, made in its local
+        folder, into the project's file now; an untitled project's at its first
+        save."""
+        artifacts = [*result.artifacts.values(), *result.data_files]
         with self._lock:
             path = self._archive()
             if path is None:

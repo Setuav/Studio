@@ -396,6 +396,7 @@ class SolverResult:
         plots: dict[str, PlotDefinition] | None = None,
         artifacts: dict[str, str] | None = None,
         fingerprint: str = "",
+        data_files: list[str] | None = None,
     ) -> None:
         self.solver_id = solver_id
         # What the result was computed from: the project, the configuration and the
@@ -423,6 +424,9 @@ class SolverResult:
         # An output result's files by what they are, e.g. "STEP Assembly": paths of
         # files or folders in its solver's directory.
         self.artifacts: dict[str, str] = dict(artifacts) if artifacts else {}
+        # Files or folders the solvers that take this result read, kept with the
+        # project as the artifacts are but not offered to the user.
+        self.data_files: list[str] = list(data_files) if data_files else []
 
     def __repr__(self) -> str:
         return (
@@ -517,6 +521,7 @@ class SolverResult:
             "plots": {k: plot.to_dict() for k, plot in self.plots.items()},
             "initial_plots": {k: plot.to_dict() for k, plot in self._initial_plots.items()},
             "artifacts": self.artifacts,
+            "data_files": self.data_files,
             "fingerprint": self.fingerprint,
         }
 
@@ -539,6 +544,7 @@ class SolverResult:
             },
             plots=_plots_from_dict(data["plots"]),
             artifacts={str(k): str(v) for k, v in data["artifacts"].items()},
+            data_files=[str(f) for f in data.get("data_files", [])],
             fingerprint=str(data.get("fingerprint", "")),
         )
         res._initial_plots = _plots_from_dict(data["initial_plots"])

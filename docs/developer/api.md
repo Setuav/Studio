@@ -96,7 +96,8 @@ numbered when taken; with it in place of that output's results of the steps
 and of those that take theirs, or with `branch` into a new output that shares
 the results the steps take. A step takes its `INPUTS` from the steps before it
 or from the output. It writes its files in `self.directory` and names those
-to keep in its result's `artifacts`, label to path: they go into the project
+to keep in its result's `artifacts`, label to path, offered to the user, and
+`data_files`, paths only the steps that take it read: they go into the project
 file as soon as it ends, into an untitled project's at its first save. It reads
 its inputs' files in `self.input_directories`. `outputs()` lists the outputs,
 `output_results(output_id)` their results, `output_folder(result_id)` is where

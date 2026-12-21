@@ -22,11 +22,13 @@ class _Parts(AbstractSolver):
         assert self.directory is not None
         (self.directory / "assembly.step").write_text("parts")
         (self.directory / "scratch.glb").write_text("not kept")
+        (self.directory / "design.json").write_text("{}")
         return SolverResult(
             solver_id="test.parts",
             config=self.config,
             status=SolverStatus.COMPLETED,
             artifacts={"STEP Assembly": "assembly.step"},
+            data_files=["design.json"],
         )
 
 
@@ -99,8 +101,10 @@ def test_an_output_keeps_its_results_files_in_the_project_file_at_once(tmp_path:
     assert (parts.solver_id, split.solver_id) == ("test.parts", "test.split")
     assert _members(path) == {
         f"outputs/{parts.id}/assembly.step",
+        f"outputs/{parts.id}/design.json",
         f"outputs/{split.id}/stl/a.stl",
-    }, "only the artifacts are kept, before the project is saved"
+    }, "only the artifacts and data files are kept, before the project is saved"
+    assert parts.data_files == ["design.json"]
     assert (api.output_folder(split.id) / "stl" / "a.stl").read_text() == "parts split"
     assert api.get_solver_result(split.id) is not None
     assert api.project is not None and api.project.modified
@@ -175,7 +179,10 @@ def test_saving_drops_the_files_of_removed_outputs(tmp_path: Path) -> None:
     assert api.project is not None
     save_project(api.project)
 
-    assert _members(path) == {f"outputs/{kept.id}/assembly.step"}
+    assert _members(path) == {
+        f"outputs/{kept.id}/assembly.step",
+        f"outputs/{kept.id}/design.json",
+    }
 
 
 def test_an_untitled_projects_outputs_go_into_its_first_save(tmp_path: Path) -> None:
@@ -191,7 +198,10 @@ def test_an_untitled_projects_outputs_go_into_its_first_save(tmp_path: Path) -> 
     target = tmp_path / "plane.suav"
     save_project(project, target)
 
-    assert _members(target) == {f"outputs/{parts.id}/assembly.step"}
+    assert _members(target) == {
+        f"outputs/{parts.id}/assembly.step",
+        f"outputs/{parts.id}/design.json",
+    }
 
 
 def test_an_output_is_renamed_with_undo(tmp_path: Path) -> None:
