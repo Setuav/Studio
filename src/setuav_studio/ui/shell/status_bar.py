@@ -362,8 +362,8 @@ class StatusBarManager:
             # 1. Evaluate project design rules & constraints
             results = self._checker.check_all(proj.data, api=self._api)
             for r in results:
-                if not r.passed and r.enabled:
-                    sev = "error" if r.severity == "error" else "warning"
+                sev = r.problem_severity
+                if sev is not None:
                     msg = r.message or f"Rule violated: {r.expression}"
                     problems.append(
                         Problem(

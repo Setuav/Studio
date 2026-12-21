@@ -50,7 +50,7 @@ class ProjectExplorerDelegate(QStyledItemDelegate):
         index: QModelIndex | QPersistentModelIndex,
     ) -> None:
         severity = index.data(PROBLEM_SEVERITY_ROLE)
-        if severity in ("error", "warning"):
+        if severity in ("error", "warning", "info"):
             rect = option.rect
             base = QColor(status_color(severity))
             base.setAlpha(85 if severity == "error" else 70)
@@ -69,7 +69,7 @@ class ProjectExplorerDelegate(QStyledItemDelegate):
         desc_severity = index.data(DESCENDANT_PROBLEM_ROLE)
         view = option.widget
         if (
-            desc_severity in ("error", "warning")
+            desc_severity in ("error", "warning", "info")
             and isinstance(view, QTreeView)
             and not view.isExpanded(index)
         ):

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api.events import StudioEvents
+from setuav_studio.model.constraint import ConstraintChecker
 from setuav_studio.ui.panels.project_explorer.context_menu import (
     ProjectExplorerContextMenu,
 )
@@ -62,6 +63,7 @@ class ProjectExplorer(QTreeWidget):
         self.setItemDelegate(ProjectExplorerDelegate(self))
 
         self._api = api
+        self._checker = ConstraintChecker()
         self._item_map: dict[str, QTreeWidgetItem] = {}
         self._element_map: dict[QTreeWidgetItem, dict[str, Any]] = {}
         self._vehicle_item: QTreeWidgetItem | None = None
@@ -124,7 +126,7 @@ class ProjectExplorer(QTreeWidget):
 
     def _collect_target_problems(self) -> dict[str, tuple[str, list[str]]]:
         """Map target component/record IDs to ``(highest_severity, messages)``."""
-        rank = {"warning": 1, "error": 2}
+        rank = {"info": 1, "warning": 2, "error": 3}
         found: dict[str, tuple[str, list[str]]] = {}
 
         def record(target: str | None, severity: str, message: str) -> None:
@@ -145,12 +147,16 @@ class ProjectExplorer(QTreeWidget):
                     str(diag.get("severity", "error")),
                     str(diag.get("message", "")),
                 )
+            for result in self._checker.check_all(project.data, api=self._api):
+                severity = result.problem_severity
+                if severity is not None:
+                    record(result.id, severity, result.message)
         for problem in self._api.plugin_problems():
             record(problem.target, problem.severity, problem.message)
         return found
 
     def _refresh_problem_markers(self) -> None:
-        rank = {"warning": 1, "error": 2}
+        rank = {"info": 1, "warning": 2, "error": 3}
         by_target = self._collect_target_problems()
 
         def apply(item: QTreeWidgetItem) -> str | None:

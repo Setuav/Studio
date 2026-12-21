@@ -287,7 +287,7 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
                 detail_text = res.detail
             else:
                 status_text = "Violated"
-                status_level = "error" if res.severity == "error" else "warning"
+                status_level = res.problem_severity or "warning"
                 detail_text = res.message or res.detail or "Condition evaluated to False"
 
             self._set_property_value(self.rule_table, "status", status_text, editable=False)

@@ -81,6 +81,16 @@ class ConstraintResult:
     error: str | None = None
     resolved_values: dict[str, Any] = field(default_factory=dict)
 
+    @property
+    def problem_severity(self) -> str | None:
+        """How severe a problem the constraint is: its own severity when violated, an
+        error when it cannot be evaluated, None when it holds or is disabled."""
+        if self.passed or not self.enabled:
+            return None
+        if self.error:
+            return "error"
+        return self.severity if self.severity in ("error", "info") else "warning"
+
 
 _CMP_SYMBOLS: dict[type[ast.cmpop], str] = {
     ast.Lt: "<",

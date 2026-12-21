@@ -524,6 +524,54 @@ def test_problem_markers_on_tree_nodes_parents_tooltips_and_click_selection(
         explorer.deleteLater()
 
 
+def test_violated_constraints_are_marked_by_their_severity(tmp_path: Path) -> None:
+    from setuav_studio.model.constraint import CONSTRAINT_TYPE
+    from setuav_studio.project import create_project
+    from setuav_studio.ui.panels.project_explorer.style import (
+        DESCENDANT_PROBLEM_ROLE,
+        PROBLEM_SEVERITY_ROLE,
+    )
+
+    get_qapp()
+    api = studio_api_with_ui()
+    api._host.set_project(create_project(tmp_path / "constraints.suav"))
+
+    def constraint(expression: str, severity: str) -> str:
+        record = api.add_record(
+            CONSTRAINT_TYPE,
+            name=f"{severity} {expression}",
+            parameters={"expression": expression, "severity": severity, "enabled": True},
+        )
+        return str(record["id"])
+
+    violated = {severity: constraint("1 > 2", severity) for severity in ("info", "warning")}
+    violated["error"] = constraint("1 > 2", "error")
+    held = constraint("1 < 2", "error")
+    broken = constraint("no_such_value > 2", "warning")
+
+    explorer = ProjectExplorer(api)
+    try:
+
+        def marker(constraint_id: str) -> object:
+            return explorer._item_map[constraint_id].data(0, PROBLEM_SEVERITY_ROLE)
+
+        assert {s: marker(i) for s, i in violated.items()} == {s: s for s in violated}
+        assert marker(held) is None
+        assert marker(broken) == "error"
+        group = explorer._constraints_group_item
+        assert group is not None
+        assert group.data(0, DESCENDANT_PROBLEM_ROLE) == "error"
+
+        # Editing the rule or its severity marks it anew.
+        record = api.project.get_record(violated["info"])
+        api.set_field(record, "severity", "error")
+        assert marker(violated["info"]) == "error"
+        api.set_field(record, "expression", "1 < 2")
+        assert marker(violated["info"]) is None
+    finally:
+        explorer.deleteLater()
+
+
 def test_deriver_and_expression_diagnostics_populate_problem_target(tmp_path: Path) -> None:
     """Step 26: derive failures, broken record refs, and formula diagnostics set Problem.target."""
     from setuav_studio.api import (
