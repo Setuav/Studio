@@ -1370,8 +1370,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_a_single_surface_root_extension_closes_inside_its_sloped_body(self) -> None:
         """A fin's root extension reaches down its span until its closing section is all
-        inside the tapering, rising tail cone, and no deeper."""
+        inside the tapering, rising tail cone, and the seat depth more."""
         from plugins.geometry.engine.lifting_surface_root_fairing import (
+            ROOT_SEAT_DEPTH_MM,
             compute_root_transition_stations,
             new_root_fairing_geometry,
         )
@@ -1468,13 +1469,14 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                     providers,
                 )
                 (extension,) = [loft for loft in scene.lofts if loft.component_id == "fin:fin-root"]
-                # How far inside the cone each point of the closing section is.
+                # How far inside the cone each point of the closing section is: the
+                # shallowest by the seat depth.
                 depths = [
                     radius(x) - math.hypot(y, z - axis_z(x))
                     for x, y, z in extension.sections[0].points
                 ]
-                self.assertGreater(min(depths), -0.5)
-                self.assertLess(min(depths), 1.5)
+                self.assertGreater(min(depths), ROOT_SEAT_DEPTH_MM - 0.5)
+                self.assertLess(min(depths), ROOT_SEAT_DEPTH_MM + 1.5)
 
         # A single surface attached to no body has nothing to reach.
         free_fin = {**fin, "attach_to": None}

@@ -847,6 +847,10 @@ def _compute_centerline_delta_local(
     return (inward_local[0] * dist, inward_local[1] * dist, inward_local[2] * dist)
 
 
+# How far past all inside its body a single surface's root extension reaches.
+ROOT_SEAT_DEPTH_MM = 2.0
+
+
 @dataclass(frozen=True, slots=True)
 class RootExtensionReach:
     """How far a root extension reaches inward from the root profile ``profiles[0]``.
@@ -985,7 +989,12 @@ def root_extension_reach(
             )
 
         depth = _closing_depth(closing, comp_mat, inward_local, body)
-        delta = None if depth is None or depth <= 1e-4 else (0.0, -span_dir * depth, 0.0)
+        # And a little deeper, so it joins the body cleanly, as the engine builds it.
+        delta = (
+            None
+            if depth is None or depth <= 1e-4
+            else (0.0, -span_dir * (depth + ROOT_SEAT_DEPTH_MM), 0.0)
+        )
     if delta is None:
         return None
 
