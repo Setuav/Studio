@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
     QScrollArea,
-    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -18,7 +17,7 @@ from setuav_studio.model.expression import (
 )
 from setuav_studio.model.parameter import ParameterResolution, ParameterResolver
 from setuav_studio.model.scope import build_project_base_scope
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 if TYPE_CHECKING:
@@ -104,37 +103,13 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
                     self._api.set_selection(self._selection_payload(params.get(candidate)))
                 return
 
-    def _create_section(
-        self,
-        title: str,
-        icon_name: str | None = None,
-        action_widget: QWidget | None = None,
-    ) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title)
-
-        if action_widget is not None:
-            header.add_action(action_widget)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_general_section(self) -> None:
         # General: the constant's name and its quantity, which decides its unit.
-        layout = self._create_section("General", "constant")
+        layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table([("name", "Name"), ("quantity", "Quantity")])
         self.general_table.cellChanged.connect(self._on_cell_changed)
         layout.addWidget(self.general_table)
-        value_layout = self._create_section("Value", "calculator")
+        value_layout = add_section(self._content_layout, "Value")
         self.value_table = self._property_table(
             [
                 ("value", "Value / Formula"),

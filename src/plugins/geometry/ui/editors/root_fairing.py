@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QLabel,
     QScrollArea,
-    QSizePolicy,
     QTableWidget,
     QVBoxLayout,
     QWidget,
@@ -17,7 +16,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section, section_of
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
@@ -105,23 +104,8 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         finally:
             self._loading = False
 
-    def _create_section(
-        self, title: str, icon_name: str | None = None
-    ) -> tuple[QWidget, QVBoxLayout]:
-        section = QWidget()
-        section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return section, layout
-
     def _create_general_section(self) -> None:
-        _sec, layout = self._create_section("General", "information")
+        layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -140,21 +124,23 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
     def _create_properties_sections(self) -> None:
         # The fields of the chosen shape: a straight extension's direction or a
         # blend's span; a continuous extension has none.
-        self._transition_section, layout = self._create_section(
-            "Root Extension", "geometry_add_root_fairing"
-        )
+        layout = add_section(self._content_layout, "Root Extension")
+        self._transition_section = section_of(layout)
         self.properties_table = self._property_table([])
         layout.addWidget(self.properties_table)
 
-        self._le_section, le_layout = self._create_section("Leading Edge", "math-curve")
+        le_layout = add_section(self._content_layout, "Leading Edge")
+        self._le_section = section_of(le_layout)
         self.le_table = self._property_table([(f.key, f.label) for f in LEADING_EDGE])
         le_layout.addWidget(self.le_table)
 
-        self._te_section, te_layout = self._create_section("Trailing Edge", "math-curve")
+        te_layout = add_section(self._content_layout, "Trailing Edge")
+        self._te_section = section_of(te_layout)
         self.te_table = self._property_table([(f.key, f.label) for f in TRAILING_EDGE])
         te_layout.addWidget(self.te_table)
 
-        self._root_section, root_layout = self._create_section("Root Profile", "arrows--horizontal")
+        root_layout = add_section(self._content_layout, "Root Profile")
+        self._root_section = section_of(root_layout)
         self.root_table = self._property_table([(THICKNESS_SCALE.key, THICKNESS_SCALE.label)])
         root_layout.addWidget(self.root_table)
 

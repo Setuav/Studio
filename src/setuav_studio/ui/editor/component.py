@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLineEdit,
     QScrollArea,
-    QSizePolicy,
     QStyledItemDelegate,
     QTableWidget,
     QTableWidgetItem,
@@ -32,7 +31,7 @@ from setuav_studio.model.expression import (
 from setuav_studio.ui.style.carbon import TextRole, color, text_font
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.ui.widget.table import (
     ContentFitTableWidget,
@@ -272,35 +271,8 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             self._api.remove_project_content_listener(self._on_external_content_changed)
         super().closeEvent(event)
 
-    def _create_section(
-        self,
-        title: str,
-        icon_name: str | None = None,
-        action_widget: QWidget | None = None,
-    ) -> QVBoxLayout:
-        section = QWidget()
-        # Tables already calculate and fix their content height. Prevent the
-        # scroll area's spare vertical space from being distributed into the
-        # section and separating its header from its table.
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title)
-
-        if action_widget is not None:
-            header.add_action(action_widget)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "information")
+        layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -312,7 +284,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
 
     def _create_parameters_section(self) -> None:
         """The component's mass, then its scalar parameters."""
-        layout = self._create_section("Parameters", "settings--adjust")
+        layout = add_section(self._content_layout, "Parameters")
         self.mass_table = self._property_table([("mass", "Mass")])
         layout.addWidget(self.mass_table)
         if not self._scalar_fields:
@@ -348,7 +320,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             remove_btn.clicked.connect(lambda checked=False, k=tf.key: self._on_remove_table_row(k))
             ab_layout.addWidget(remove_btn)
 
-            layout = self._create_section(tf.label, "data-table", action_widget=action_bar)
+            layout = add_section(self._content_layout, tf.label, action=action_bar)
 
             headers = ["#"] + [col.label for col in tf.columns]
             table = ContentFitTableWidget(0, len(headers))

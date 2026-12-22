@@ -2,20 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtWidgets import (
     QScrollArea,
-    QSizePolicy,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
-from setuav_studio.ui.widget.button import set_native_button
-from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
@@ -85,26 +80,6 @@ class FuselageEditor(
         self._populate_sections()
         if self._section_index >= 0:
             self._load_section(self._section_index)
-
-    def _create_section(self, title: str, icon_name: str | None = None) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-        layout.addWidget(SectionTitle(title))
-        self._content_layout.addWidget(section)
-        return layout
-
-    @staticmethod
-    def _action_button(icon_name: str, tooltip: str, callback: Callable[[], None]) -> QToolButton:
-        button = QToolButton()
-        set_native_button(button, icon_name)
-        button.setToolTip(tooltip)
-        button.setFixedSize(24, 24)
-        button.setAutoRaise(True)
-        button.clicked.connect(callback)
-        return button
 
     def _load_component(self, *, preserve_selection: bool = False) -> None:
         segment = self._segment_index if preserve_selection else 0

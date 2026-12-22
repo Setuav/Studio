@@ -14,6 +14,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.widget.button import action_button
+from setuav_studio.ui.widget.section import add_section
+
 from .host import FuselageEditorHost
 from .scale_dialog import open_scale_fuselage_dialog
 
@@ -25,7 +28,7 @@ class SegmentsSectionMixin(FuselageEditorHost):
     """The fuselage's segments: their tags and loft methods, and the row actions."""
 
     def _create_segments_section(self) -> None:
-        layout = self._create_section("Segments", "layers")
+        layout = add_section(self._content_layout, "Segments")
 
         self.segments_table = self._table(["Tag", "Sections", "Method"])
         self.segments_table.setEditTriggers(
@@ -43,20 +46,18 @@ class SegmentsSectionMixin(FuselageEditorHost):
         segment_actions = QHBoxLayout()
         segment_actions.setContentsMargins(0, 2, 0, 2)
         segment_actions.setSpacing(2)
-        self.add_segment_button = self._action_button("add", "Add segment", self._add_segment)
-        self.duplicate_segment_button = self._action_button(
+        self.add_segment_button = action_button("add", "Add segment", self._add_segment)
+        self.duplicate_segment_button = action_button(
             "instance", "Duplicate segment", self._duplicate_segment
         )
-        self.move_segment_up_button = self._action_button(
+        self.move_segment_up_button = action_button(
             "arrow--up", "Move segment up", lambda: self._move_segment(-1)
         )
-        self.move_segment_down_button = self._action_button(
+        self.move_segment_down_button = action_button(
             "arrow--down", "Move segment down", lambda: self._move_segment(1)
         )
-        self.delete_segment_button = self._action_button(
-            "remove", "Delete segment", self._delete_segment
-        )
-        self.scale_fuselage_button = self._action_button(
+        self.delete_segment_button = action_button("remove", "Delete segment", self._delete_segment)
+        self.scale_fuselage_button = action_button(
             "maximize", "Scale fuselage…", self._scale_fuselage
         )
         for button in (

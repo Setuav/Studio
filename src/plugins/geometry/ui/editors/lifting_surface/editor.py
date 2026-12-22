@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from typing import Any
 
 from PySide6.QtGui import QCloseEvent, QHideEvent
 from PySide6.QtWidgets import (
     QScrollArea,
-    QSizePolicy,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -17,8 +15,6 @@ from shiboken6 import isValid
 
 from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
 from setuav_studio.operations import OperationError, Session
-from setuav_studio.ui.widget.button import set_native_button
-from setuav_studio.ui.widget.section import SectionTitle
 from setuav_studio.ui.widget.spinbox import (
     NoWheelComboBox,
 )
@@ -122,40 +118,6 @@ class LiftingSurfaceEditor(
     # -------------------------------------------------------------------------
     # UI Sections Creation
     # -------------------------------------------------------------------------
-
-    def _create_section(
-        self,
-        title: str,
-        icon_name: str | None = None,
-        *,
-        parent_layout: QVBoxLayout | None = None,
-    ) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title)
-
-        layout.addWidget(header)
-        target = parent_layout if parent_layout is not None else self._content_layout
-        target.addWidget(section)
-        return layout
-
-    @staticmethod
-    def _action_button(
-        icon_name: str,
-        tooltip: str,
-        callback: Callable[[], None],
-    ) -> QToolButton:
-        button = QToolButton()
-        set_native_button(button, icon_name)
-        button.setToolTip(tooltip)
-        button.setFixedSize(24, 24)
-        button.setAutoRaise(True)
-        button.clicked.connect(callback)
-        return button
 
     # -------------------------------------------------------------------------
     # Loading & Populating Data

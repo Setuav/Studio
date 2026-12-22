@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QScrollArea,
-    QSizePolicy,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -17,7 +16,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import group_title_style
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import SectionTitle, add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 if TYPE_CHECKING:
@@ -45,16 +44,6 @@ class _OutputEditorBase(PropertyTableMixin, QWidget):
         scroll.setWidget(content)
         layout.addWidget(scroll)
 
-    def _section(self, title: str) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-        layout.addWidget(SectionTitle(title))
-        self._content_layout.addWidget(section)
-        return layout
-
     def _step_label(self, result: SolverResult) -> str:
         solver = self._api.get_solver_class(result.solver_id)
         return (solver.LABEL if solver is not None else "") or result.solver_id
@@ -68,8 +57,8 @@ class OutputPropertyEditor(_OutputEditorBase):
         self._loading = False
         self.general_table = self._property_table([("name", "Name")])
         self.general_table.cellChanged.connect(self._on_general_cell_changed)
-        self._section("General").addWidget(self.general_table)
-        self._steps_layout = self._section("Steps")
+        add_section(self._content_layout, "General").addWidget(self.general_table)
+        self._steps_layout = add_section(self._content_layout, "Steps")
         self.steps_table = self._property_table([])
         self._steps_layout.addWidget(self.steps_table)
         self._content_layout.addStretch()
@@ -123,7 +112,7 @@ class OutputResultPropertyEditor(_OutputEditorBase):
         general = self._property_table([("step", "Step"), ("made", "Made")])
         self._set_property_value(general, "step", self._step_label(result), editable=False)
         self._set_property_value(general, "made", result.timestamp, editable=False)
-        self._section("General").addWidget(general)
+        add_section(self._content_layout, "General").addWidget(general)
         self._add_summary(result)
         self._add_files(result)
         self._content_layout.addStretch()
@@ -131,7 +120,7 @@ class OutputResultPropertyEditor(_OutputEditorBase):
     def _add_summary(self, result: SolverResult) -> None:
         if not result.summary:
             return
-        layout = self._section("Summary")
+        layout = add_section(self._content_layout, "Summary")
         groups: dict[str, list[Any]] = {}
         for item in result.summary.values():
             groups.setdefault(item.group, []).append(item)
@@ -146,7 +135,7 @@ class OutputResultPropertyEditor(_OutputEditorBase):
     def _add_files(self, result: SolverResult) -> None:
         if not result.artifacts:
             return
-        layout = self._section("Files")
+        layout = add_section(self._content_layout, "Files")
         table = self._property_table([(label, label) for label in result.artifacts])
         for label, path in result.artifacts.items():
             self._set_property_value(table, label, path, editable=False)

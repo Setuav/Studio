@@ -8,7 +8,6 @@ from typing import Any
 from PySide6.QtWidgets import (
     QFrame,
     QScrollArea,
-    QSizePolicy,
     QTableWidget,
     QVBoxLayout,
     QWidget,
@@ -16,7 +15,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section, section_of
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
@@ -53,7 +52,6 @@ class TipCapEditor(PropertyTableMixin, QWidget):
         self._api = api
         self._component = component
         self._loading = False
-        self._sections: dict[str, QWidget] = {}
 
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
@@ -114,22 +112,8 @@ class TipCapEditor(PropertyTableMixin, QWidget):
         finally:
             self._loading = False
 
-    def _create_section(self, title: str, icon_name: str | None = None) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        self._sections[title] = section
-        return layout
-
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "information")
+        layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -142,29 +126,39 @@ class TipCapEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.general_table)
 
     def _create_properties_sections(self) -> None:
-        cap_layout = self._create_section("Cap")
+        cap_layout = add_section(self._content_layout, "Cap")
         self.cap_table = self._property_table([(f.key, f.label) for f in RAKED])
         cap_layout.addWidget(self.cap_table)
 
-        geom_layout = self._create_section("Geometry", "geometry_add_winglet")
+        geom_layout = add_section(self._content_layout, "Geometry")
         self.geometry_table = self._property_table([(f.key, f.label) for f in WINGLET])
         geom_layout.addWidget(self.geometry_table)
 
-        le_layout = self._create_section("Leading Edge", "math-curve")
+        le_layout = add_section(self._content_layout, "Leading Edge")
         self.le_table = self._property_table([])
         le_layout.addWidget(self.le_table)
 
-        te_layout = self._create_section("Trailing Edge", "math-curve")
+        te_layout = add_section(self._content_layout, "Trailing Edge")
         self.te_table = self._property_table([])
         te_layout.addWidget(self.te_table)
 
-        cant_layout = self._create_section("Orientation", "compass")
+        cant_layout = add_section(self._content_layout, "Orientation")
         self.cant_toe_table = self._property_table([(f.key, f.label) for f in ORIENTATION])
         cant_layout.addWidget(self.cant_toe_table)
 
-        chord_layout = self._create_section("Scaling", "arrows--horizontal")
+        chord_layout = add_section(self._content_layout, "Scaling")
         self.chord_table = self._property_table([(f.key, f.label) for f in SCALING])
         chord_layout.addWidget(self.chord_table)
+
+        # The sections the cap's shape shows or hides, by title.
+        self._sections = {
+            "Cap": section_of(cap_layout),
+            "Geometry": section_of(geom_layout),
+            "Leading Edge": section_of(le_layout),
+            "Trailing Edge": section_of(te_layout),
+            "Orientation": section_of(cant_layout),
+            "Scaling": section_of(chord_layout),
+        }
 
     def _load_general(self) -> None:
         if not isValid(self.general_table):

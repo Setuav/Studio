@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -29,7 +28,7 @@ from setuav_studio.solver.results import (
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.button import button_bar
 from setuav_studio.ui.widget.color_picker import ColorPickerWidget
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 if TYPE_CHECKING:
@@ -102,32 +101,8 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         table = res.tables.get(plot.table_id)
         return res, plot, table
 
-    def _create_section(
-        self,
-        title: str,
-        icon_name: str | None = None,
-        action_widget: QWidget | None = None,
-    ) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4)
-
-        header = SectionTitle(title)
-
-        if action_widget is not None:
-            header.add_action(action_widget)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_details_section(self) -> None:
-        layout = self._create_section("General", "chart--line")
+        layout = add_section(self._content_layout, "General", spacing=4)
         self.details_table = self._property_table(
             [
                 ("title", "Title"),
@@ -139,7 +114,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.details_table)
 
     def _create_axes_section(self) -> None:
-        layout = self._create_section("Axes Configuration", "arrows--horizontal")
+        layout = add_section(self._content_layout, "Axes Configuration", spacing=4)
         self.axes_table = self._property_table(
             [
                 ("x_column", "X-Axis Column"),
@@ -153,7 +128,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         self._add_curve_btn.setToolTip("Add a new data series / curve to this plot")
         self._add_curve_btn.clicked.connect(self._on_add_curve_clicked)
 
-        layout = self._create_section("Series", "chart--column", action_widget=self._add_curve_btn)
+        layout = add_section(self._content_layout, "Series", action=self._add_curve_btn, spacing=4)
 
         self._series_container = QWidget()
         self._series_layout = QVBoxLayout(self._series_container)
@@ -162,7 +137,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self._series_container)
 
     def _create_actions_section(self) -> None:
-        layout = self._create_section("Actions", "tool-kit")
+        layout = add_section(self._content_layout, "Actions", spacing=4)
 
         self._reset_btn = QPushButton("Reset Plot")
         self._reset_btn.setIcon(get_icon("reset"))

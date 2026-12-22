@@ -2,8 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6.QtGui import QColor, QIcon, QPalette
-from PySide6.QtWidgets import QAbstractButton, QApplication, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QApplication,
+    QHBoxLayout,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from setuav_studio.ui.style.carbon import GAP
 from setuav_studio.ui.style.icons import get_icon
@@ -44,6 +53,17 @@ def set_native_button(
     if icon_source:
         button.setProperty(_ICON_PROPERTY, icon_source)
     refresh_button_role(button)
+
+
+def action_button(icon_name: str, tooltip: str, callback: Callable[[], None]) -> QToolButton:
+    """A flat icon button that calls ``callback``, as the rows of a list are edited with."""
+    button = QToolButton()
+    set_native_button(button, icon_name)
+    button.setToolTip(tooltip)
+    button.setFixedSize(24, 24)
+    button.setAutoRaise(True)
+    button.clicked.connect(callback)
+    return button
 
 
 def button_bar(*rows: QAbstractButton | tuple[QAbstractButton, ...]) -> QWidget:

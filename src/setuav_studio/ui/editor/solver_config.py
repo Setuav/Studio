@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QTableWidget,
     QVBoxLayout,
     QWidget,
@@ -19,7 +18,7 @@ from setuav_studio.solver.base import SolverConfig
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import group_title_style
 from setuav_studio.ui.widget.button import button_bar
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import SectionTitle, add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin, set_field_from_cell
 
 if TYPE_CHECKING:
@@ -78,32 +77,8 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         if not self._loading:
             self._load_data()
 
-    def _create_section(
-        self,
-        title: str,
-        icon_name: str | None = None,
-        action_widget: QWidget | None = None,
-    ) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title)
-
-        if action_widget is not None:
-            header.add_action(action_widget)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "settings--services")
+        layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -114,14 +89,14 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.general_table)
 
     def _create_parameters_section(self) -> None:
-        layout = self._create_section("Analysis Parameters", "settings--adjust")
+        layout = add_section(self._content_layout, "Analysis Parameters")
         self._parameter_groups = self._group_holder(layout)
         # The table of each parameter group, by group title ("" when ungrouped).
         self.parameter_tables: dict[str, QTableWidget] = {}
         self._parameter_layout: list[tuple[str, list[str]]] = []
 
     def _create_results_section(self) -> None:
-        layout = self._create_section("Results Summary", "report")
+        layout = add_section(self._content_layout, "Results Summary")
         self._result_groups = self._group_holder(layout)
         # The table of each summary group, by group title ("" when ungrouped).
         self.result_tables: dict[str, QTableWidget] = {}

@@ -13,10 +13,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from typing import Any
 
-    from PySide6.QtWidgets import QToolButton, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QVBoxLayout, QWidget
 
     from setuav_studio.api import StudioAPI
     from setuav_studio.ui.widget.table import PropertyTableMixin
@@ -29,17 +28,9 @@ if TYPE_CHECKING:
         _segment_index: int
         _section_index: int
         _loading: bool
+        _content_layout: QVBoxLayout
 
         # editor.py
-        def _create_section(self, title: str, icon_name: str | None = None) -> QVBoxLayout: ...
-
-        @staticmethod
-        def _action_button(
-            icon_name: str,
-            tooltip: str,
-            callback: Callable[[], None],
-        ) -> QToolButton: ...
-
         def _load_component(self, *, preserve_selection: bool = False) -> None: ...
 
         # segments_section.py

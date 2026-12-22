@@ -14,12 +14,13 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QTableWidget,
-    QToolButton,
     QVBoxLayout,
 )
 
 from setuav_studio.api import ParameterField
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
+from setuav_studio.ui.widget.button import action_button
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
 from setuav_studio.ui.widget.table import (
     ExpressionPropertyCell,
@@ -44,15 +45,9 @@ class SectionRowsMixin(_Base):
 
     _api: StudioAPI
     _component: dict[str, Any]
+    _content_layout: QVBoxLayout
     _loading: bool
     _section_index: int
-
-    def _create_section(self, title: str, icon_name: str | None = None) -> QVBoxLayout:
-        raise NotImplementedError
-
-    @staticmethod
-    def _action_button(icon_name: str, tooltip: str, callback: Callable[[], None]) -> QToolButton:
-        raise NotImplementedError
 
     def _sections_key(self) -> str | None:
         """The key of the sections table the editor shows; None when it shows none."""
@@ -75,7 +70,7 @@ class SectionRowsMixin(_Base):
     # ------------------------------------------------------------------
 
     def _create_section_rows(self) -> None:
-        layout = self._create_section("Sections", "draw")
+        layout = add_section(self._content_layout, "Sections")
         self.sections_table = self._table(section_list_headers())
         self.sections_table.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.ResizeToContents
@@ -86,19 +81,17 @@ class SectionRowsMixin(_Base):
         actions = QHBoxLayout()
         actions.setContentsMargins(0, 2, 0, 2)
         actions.setSpacing(2)
-        self.add_section_button = self._action_button("add", "Add section", self._add_section)
-        self.duplicate_section_button = self._action_button(
+        self.add_section_button = action_button("add", "Add section", self._add_section)
+        self.duplicate_section_button = action_button(
             "instance", "Duplicate section", self._duplicate_section
         )
-        self.move_section_up_button = self._action_button(
+        self.move_section_up_button = action_button(
             "arrow--up", "Move section up", lambda: self._move_section(-1)
         )
-        self.move_section_down_button = self._action_button(
+        self.move_section_down_button = action_button(
             "arrow--down", "Move section down", lambda: self._move_section(1)
         )
-        self.delete_section_button = self._action_button(
-            "remove", "Delete section", self._delete_section
-        )
+        self.delete_section_button = action_button("remove", "Delete section", self._delete_section)
         for button in (
             self.add_section_button,
             self.duplicate_section_button,
@@ -110,7 +103,7 @@ class SectionRowsMixin(_Base):
         actions.addStretch()
         layout.addLayout(actions)
 
-        transform_layout = self._create_section("Section Transform", "move")
+        transform_layout = add_section(self._content_layout, "Section Transform")
         self.transform_table = QTableWidget(2, 3)
         self.transform_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
         self.transform_table.setVerticalHeaderLabels(["Position", "Rotation"])
@@ -127,7 +120,7 @@ class SectionRowsMixin(_Base):
         self.transform_table.setFixedHeight(table_header_height() + 2 * table_row_height() + 2)
         transform_layout.addWidget(self.transform_table)
 
-        properties_layout = self._create_section("Section Properties", "settings--adjust")
+        properties_layout = add_section(self._content_layout, "Section Properties")
         self.section_properties_table = self._property_table([])
         properties_layout.addWidget(self.section_properties_table)
 

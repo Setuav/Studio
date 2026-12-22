@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
     QScrollArea,
-    QSizePolicy,
     QTableWidget,
     QVBoxLayout,
     QWidget,
@@ -17,7 +16,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api import StudioAPI, StudioEvents
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
 from setuav_studio.ui.widget.table import (
     ExpressionPropertyCell,
@@ -106,24 +105,8 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
             self._component = comp
             self._load_component(comp)
 
-    def _create_section(self, title: str, icon_name: str) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title, section)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_mass_section(self, component_id: str) -> None:
-        layout = self._create_section("Mass", "scale")
+        layout = add_section(self._content_layout, "Mass")
         rows = [("component", "Component"), ("mass", "Mass")]
         if self._has_subparts:
             rows.append(("total_mass", "Total with Subparts"))
@@ -153,7 +136,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.mass_table)
 
     def _create_cg_section(self) -> None:
-        layout = self._create_section("Local Center of Gravity", "center--square")
+        layout = add_section(self._content_layout, "Local Center of Gravity")
         self.cg_table = QTableWidget(1, 3)
         self.cg_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
         self.cg_table.setVerticalHeaderLabels(["Position"])
@@ -192,7 +175,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.cg_table)
 
     def _create_inertia_section(self) -> None:
-        layout = self._create_section("Inertia Tensor", "cube")
+        layout = add_section(self._content_layout, "Inertia Tensor")
         moment_keys = ("ixx", "iyy", "izz")
         product_keys = ("ixy", "ixz", "iyz")
         self.inertia_moments_table = self._inertia_row_table(

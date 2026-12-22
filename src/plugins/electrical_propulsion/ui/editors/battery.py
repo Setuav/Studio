@@ -8,7 +8,6 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QScrollArea,
-    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -24,7 +23,7 @@ from plugins.electrical_propulsion.fields.battery import (
     geometry_fields,
 )
 from setuav_studio.api import ParameterField, StudioAPI
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
 _OVERRIDE_TOOLTIP = "Check to override the value derived from the chemistry."
@@ -83,21 +82,8 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         if not self._loading and isValid(self):
             self._load_battery()
 
-    def _create_section(self, title: str, icon_name: str | None = None) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "information")
+        layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table(
             [("name", "Name"), ("type", "Type"), (CHEMISTRY.key, CHEMISTRY.label)]
         )
@@ -107,7 +93,7 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.general_table)
 
     def _create_configuration_section(self) -> None:
-        layout = self._create_section("Pack Configuration", "battery--full")
+        layout = add_section(self._content_layout, "Pack Configuration")
         self.config_table = self._property_table([(f.key, f.label) for f in CONFIGURATION])
         self.config_table.cellChanged.connect(
             lambda row, column: self._update_text(self.config_table, row, column)
@@ -115,18 +101,18 @@ class BatteryEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.config_table)
 
     def _create_cell_section(self) -> None:
-        layout = self._create_section("Cell Properties", "chip")
+        layout = add_section(self._content_layout, "Cell Properties")
         self.cell_table = self._property_table([])
         self.cell_table.itemChanged.connect(self._on_override_toggled)
         layout.addWidget(self.cell_table)
 
     def _create_pack_section(self) -> None:
-        layout = self._create_section("Pack Performance", "lightning")
+        layout = add_section(self._content_layout, "Pack Performance")
         self.pack_table = self._property_table([(f.key, f.label) for f in PACK_VALUES])
         layout.addWidget(self.pack_table)
 
     def _create_geometry_section(self) -> None:
-        layout = self._create_section("Geometry", "battery--full")
+        layout = add_section(self._content_layout, "Geometry")
         self.geometry_table = self._property_table([])
         self.geometry_table.itemChanged.connect(self._on_override_toggled)
         layout.addWidget(self.geometry_table)

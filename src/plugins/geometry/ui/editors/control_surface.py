@@ -7,7 +7,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QFrame,
     QScrollArea,
-    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -16,7 +15,7 @@ from shiboken6 import isValid
 from setuav_studio.api import StudioAPI, StudioEvents
 from setuav_studio.ui.style.carbon import TextRole, text_font
 from setuav_studio.ui.style.theme import tokens
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
 from ...fields.control_surface import FUNCTION, sizing_fields
@@ -80,21 +79,8 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         finally:
             self._loading = False
 
-    def _create_section(self, title: str, icon_name: str | None = None) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "information")
+        layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -107,7 +93,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.general_table)
 
     def _create_properties_section(self) -> None:
-        layout = self._create_section("Control Surface", "geometry_add_control_surface")
+        layout = add_section(self._content_layout, "Control Surface")
         self.properties_table = self._property_table(
             [
                 ("sizing_mode", "Sizing Driver Mode"),

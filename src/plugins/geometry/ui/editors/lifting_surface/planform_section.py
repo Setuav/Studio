@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QVBoxLayout
 
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import ExpressionPropertyCell, set_field_from_cell
 
 from ....fields.lifting_surface import (
@@ -28,9 +29,9 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
     to a new value.
     """
 
-    def _create_planform_section(self, parent_layout: QVBoxLayout | None = None) -> None:
+    def _create_planform_section(self, parent_layout: QVBoxLayout) -> None:
         """Whole-surface planform drivers (3-driver checkbox system)."""
-        layout = self._create_section("Planform", "ruler--alt", parent_layout=parent_layout)
+        layout = add_section(parent_layout, "Planform")
         self.planform_table = DriverPlanformTable(
             active_drivers=[],
             on_driver_changed=self._on_planform_driver_changed,
@@ -39,9 +40,9 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
         )
         layout.addWidget(self.planform_table)
 
-    def _create_angles_section(self, parent_layout: QVBoxLayout | None = None) -> None:
+    def _create_angles_section(self, parent_layout: QVBoxLayout) -> None:
         """Overall sweep, dihedral and twist with their reference chord locations."""
-        layout = self._create_section("Angles", "rotate", parent_layout=parent_layout)
+        layout = add_section(parent_layout, "Angles")
         self.angles_table = self._property_table([(f.key, f.label) for f in _ANGLE_FIELDS])
         layout.addWidget(self.angles_table)
 

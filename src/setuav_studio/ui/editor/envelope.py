@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QHeaderView,
     QScrollArea,
-    QSizePolicy,
     QTableWidget,
     QVBoxLayout,
     QWidget,
@@ -18,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api import StudioAPI, StudioEvents
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import SectionTitle, add_section
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
 from setuav_studio.ui.widget.table import (
     ExpressionPropertyCell,
@@ -111,24 +110,8 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         self._api.unsubscribe(StudioEvents.UNITS_CHANGED, self._on_units_changed)
         super().closeEvent(event)
 
-    def _create_section(self, title: str, icon_name: str) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title, section)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_definition_section(self) -> None:
-        layout = self._create_section("Envelope", "envelope")
+        layout = add_section(self._content_layout, "Envelope")
         self.definition_table = self._property_table(
             [
                 ("component", "Component"),
@@ -156,7 +139,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         self.axis_combo = self._find_combo(self.definition_table, "axis")
 
     def _create_dimensions_section(self) -> None:
-        layout = self._create_section("Dimensions", "arrows--horizontal")
+        layout = add_section(self._content_layout, "Dimensions")
         self.dimensions_table = self._vector_table("Size")
         self.dimension_spins = {
             axis: self._set_vector_spin(self.dimensions_table, column, axis)
@@ -165,7 +148,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.dimensions_table)
 
     def _create_offset_section(self) -> None:
-        layout = self._create_section("Local Offset", "move")
+        layout = add_section(self._content_layout, "Local Offset")
         self.offset_table = self._vector_table("Offset")
         self.offset_spins = {
             axis: self._set_vector_spin(self.offset_table, column, axis)

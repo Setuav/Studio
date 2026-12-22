@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import rename_from_cell
 
 from .host import LiftingSurfaceEditorHost
@@ -11,7 +12,7 @@ class GeneralSectionMixin(LiftingSurfaceEditorHost):
     """The lifting surface's identity."""
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "information")
+        layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),

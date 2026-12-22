@@ -22,8 +22,8 @@ from setuav_studio.operations import OperationError, Session
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.carbon import TextRole
 from setuav_studio.ui.style.theme import set_text_style
-from setuav_studio.ui.widget.button import set_native_button
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.button import action_button, set_native_button
+from setuav_studio.ui.widget.section import SectionTitle, add_section
 from setuav_studio.ui.widget.table import ExpressionPropertyCell, set_field_from_cell
 
 from ....engine.airfoil import airfoil_label, database_airfoil_names
@@ -134,7 +134,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
 
     def _create_sections_selector(self) -> None:
         """Master selector table listing Whole Surface and every section, plus actions."""
-        layout = self._create_section("Sections", "draw")
+        layout = add_section(self._content_layout, "Sections")
 
         self.sections_table = self._table(["Item", "Span", "Root", "Tip"])
         self.sections_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -150,13 +150,13 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         section_actions.setContentsMargins(0, 2, 0, 2)
         section_actions.setSpacing(4)
 
-        self.split_section_button = self._action_button(
+        self.split_section_button = action_button(
             "split", "Split selected section into two panels", self._split_section
         )
-        self.insert_section_button = self._action_button(
+        self.insert_section_button = action_button(
             "add", "Insert new connected section at tip", self._insert_section
         )
-        self.delete_section_button = self._action_button(
+        self.delete_section_button = action_button(
             "remove", "Delete selected section", self._delete_section
         )
 
@@ -171,9 +171,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
 
     def _create_section_detail(self, parent_layout: QVBoxLayout) -> None:
         """Selected section detail: 3-driver planform, angles, and airfoils."""
-        selected_layout = self._create_section(
-            "Section 1", "settings--adjust", parent_layout=parent_layout
-        )
+        selected_layout = add_section(parent_layout, "Section 1")
         title_item = selected_layout.itemAt(0)
         title = title_item.widget() if title_item is not None else None
         assert isinstance(title, SectionTitle)
@@ -215,9 +213,9 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
             self._airfoil_cells.append(cell)
         selected_layout.addWidget(self.section_airfoil_table)
 
-    def _create_airfoil_shaping_section(self, parent_layout: QVBoxLayout | None = None) -> None:
+    def _create_airfoil_shaping_section(self, parent_layout: QVBoxLayout) -> None:
         """Airfoil Shaping: TE blunting, thickness/camber scalers, and dihedral section alignment."""
-        layout = self._create_section("Airfoil Shaping", "ruler", parent_layout=parent_layout)
+        layout = add_section(parent_layout, "Airfoil Shaping")
         self.airfoil_shaping_table = self._property_table(
             [(f.key, f.label) for f in (SECTION_ALIGN, *AIRFOIL_SHAPING)]
         )

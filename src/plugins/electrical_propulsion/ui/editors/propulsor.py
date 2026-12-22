@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QTableWidget,
     QVBoxLayout,
     QWidget,
@@ -44,7 +43,7 @@ from setuav_studio.ui.widget.button import (
     set_swatch_button,
 )
 from setuav_studio.ui.widget.color_popup import pick_color
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
 _FIELDS = {field.key: field for field in PropulsorModel.get_scalar_fields()}
@@ -99,17 +98,10 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
     def _create_section(
         self,
         title: str,
-        icon_name: str,
         rows: list[tuple[str, str]],
         on_catalog: Any | None = None,
     ) -> QTableWidget:
-        section = QWidget()
-        section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-        header = SectionTitle(title)
-        layout.addWidget(header)
+        layout = add_section(self._content_layout, title)
         table = self._property_table(rows)
         layout.addWidget(table)
         if on_catalog is not None:
@@ -117,7 +109,6 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
             set_button_role(button, "primary")
             button.clicked.connect(on_catalog)
             layout.addWidget(button_bar(button))
-        self._content_layout.addWidget(section)
         return table
 
     def _bind(self, table: QTableWidget, fields: Sequence[ParameterField]) -> None:
@@ -207,7 +198,6 @@ class PropulsorEditor(_PropulsorPage):
         super().__init__(api, component)
         self.general_table = self._create_section(
             "General",
-            "information",
             [
                 ("name", "Name"),
                 ("type", "Type"),
@@ -216,7 +206,6 @@ class PropulsorEditor(_PropulsorPage):
         self.general_table.cellChanged.connect(self._update_name)
         self.assembly_table = self._create_section(
             "Assembly",
-            "propulsion_propulsor",
             [
                 ("thrust_direction", "Thrust Direction"),
                 ("propulsion_mode", "Configuration"),
@@ -325,14 +314,12 @@ class PropulsorMotorEditor(_PropulsorPage):
         super().__init__(api, component)
         self.motor_table = self._create_section(
             "Motor",
-            "propulsion_motor",
             [(key, _FIELDS[key].label) for key in self._KEYS],
             self._open_catalog,
         )
-        self.geometry_table = self._create_section("Geometry", "propulsion_motor", [])
+        self.geometry_table = self._create_section("Geometry", [])
         self.appearance_table = self._create_section(
             "Appearance",
-            "view_colored",
             [
                 ("motor_color", "Body Color"),
                 ("motor_accent_color", "Top Color"),
@@ -413,13 +400,11 @@ class PropulsorPropellerEditor(_PropulsorPage):
         super().__init__(api, component)
         self.propeller_table = self._create_section(
             "Propeller",
-            "propulsion_propeller",
             [(key, _FIELDS[key].label) for key in self._KEYS],
             self._open_catalog,
         )
         self.appearance_table = self._create_section(
             "Appearance",
-            "view_colored",
             [("propeller_color", "Color")],
         )
         self.color_button, self.default_color_button = self._add_color_row(

@@ -5,10 +5,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
     from typing import Any
 
-    from PySide6.QtWidgets import QTableWidget, QToolButton, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QTableWidget, QVBoxLayout, QWidget
 
     from setuav_studio.api import ParameterField, StudioAPI
     from setuav_studio.ui.widget.table import PropertyTableMixin
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
         _api: StudioAPI
         _component: dict[str, Any]
         _loading: bool
+        _content_layout: QVBoxLayout
         _section_index: int
         _whole_surface_container: QWidget
         _section_container: QWidget
@@ -33,21 +34,6 @@ if TYPE_CHECKING:
         sections_table: QTableWidget
 
         # LiftingSurfaceEditor
-        def _create_section(
-            self,
-            title: str,
-            icon_name: str | None = None,
-            *,
-            parent_layout: QVBoxLayout | None = None,
-        ) -> QVBoxLayout: ...
-
-        @staticmethod
-        def _action_button(
-            icon_name: str,
-            tooltip: str,
-            callback: Callable[[], None],
-        ) -> QToolButton: ...
-
         def _geometry(self) -> dict[str, Any]: ...
 
         def _set_field(self, key: str, value: Any) -> None: ...
