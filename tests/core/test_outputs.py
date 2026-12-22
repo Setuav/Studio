@@ -241,6 +241,8 @@ def test_output_solvers_make_no_analyses(tmp_path: Path) -> None:
 def test_the_tree_shows_each_output_with_its_steps_and_their_editors(tmp_path: Path) -> None:
     from unittest.mock import patch
 
+    from PySide6.QtWidgets import QToolButton
+
     from setuav_studio.ui.dialog.message import MessageDialog
     from setuav_studio.ui.editor import OutputPropertyEditor, OutputResultPropertyEditor
     from setuav_studio.ui.panels.project_explorer import ProjectExplorer
@@ -279,7 +281,10 @@ def test_the_tree_shows_each_output_with_its_steps_and_their_editors(tmp_path: P
             "setuav_studio.ui.editor.output.QFileDialog.getExistingDirectory",
             return_value=str(target),
         ):
-            editor.save_as("STLs")
+            (button,) = [
+                b for b in editor.findChildren(QToolButton) if b.toolTip() == "Save STLs As…"
+            ]
+            button.click()
         assert (target / "stl" / "a.stl").read_text() == "parts split"
 
         api.set_selection(explorer._element_map[output_item])

@@ -7,9 +7,10 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
     QFileDialog,
-    QPushButton,
+    QHBoxLayout,
     QScrollArea,
     QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -150,11 +151,20 @@ class OutputResultPropertyEditor(_OutputEditorBase):
         for label, path in result.artifacts.items():
             self._set_property_value(table, label, path, editable=False)
         layout.addWidget(table)
-        for label in result.artifacts:
-            button = QPushButton(f"Save {label} As…")
+        # Each row ends in its own save button, over the file name the cell shows.
+        for row, label in enumerate(result.artifacts):
+            button = QToolButton()
             button.setIcon(get_icon("save"))
+            button.setToolTip(f"Save {label} As…")
+            button.setAutoRaise(True)
+            button.setFixedSize(20, 20)
             button.clicked.connect(lambda _checked=False, a=label: self.save_as(a))
-            layout.addWidget(button)
+            cell = QWidget()
+            cell_layout = QHBoxLayout(cell)
+            cell_layout.setContentsMargins(0, 0, 2, 0)
+            cell_layout.addStretch()
+            cell_layout.addWidget(button)
+            table.setCellWidget(row, 1, cell)
 
     def save_as(self, artifact: str) -> None:
         """Ask where to save the file or folder ``artifact``, and save it there."""
