@@ -30,7 +30,7 @@ Select a component and open its **Transform** tab.
 | Parameter | Unit | Description |
 |---|---|---|
 | Attached to | — | **Vehicle**, or the component whose frame this component is placed in. |
-| Position X, Y, Z | mm | Origin of the component in the frame it is attached to. |
+| Position X, Y, Z | mm | Origin of the component in the frame it is attached to, up to 100 m along each axis. |
 | Rotation X | ° | Roll, about the X axis. |
 | Rotation Y | ° | Pitch, about the Y axis. A positive value raises the nose or the leading edge. |
 | Rotation Z | ° | Yaw, about the Z axis. |

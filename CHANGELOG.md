@@ -315,6 +315,8 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- A component's position, and its offset from an anchor, takes up to 100 m along
+  each axis. A mistyped position of kilometres could freeze Studio.
 - Formula cells and constraints read their values from one scope, built once per
   change of the project (`StudioAPI.formula_scope`), instead of one each: an
   edit no longer slows down with the number of formulas shown.

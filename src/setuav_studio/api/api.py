@@ -66,6 +66,11 @@ STUDIO_OPERATION_GROUPS = frozenset(
 _RECORD_PROBLEMS = "org.setuav.studio.records"
 _DERIVE_PROBLEMS = "org.setuav.studio.derive"
 
+# How far from its frame's origin a component is placed at most, along each axis: far
+# beyond any aircraft, and near enough that a slip of the keys does not have plugins
+# cut a wing root of kilometres into parts.
+_MAX_POSITION_MM = 100_000.0
+
 _STATUS_LOG_LEVELS = {"warning": logging.WARNING, "error": logging.ERROR}
 
 
@@ -2223,6 +2228,8 @@ class StudioAPI:
                 label=f"{name} {axis.upper()}",
                 unit="mm",
                 quantity="length",
+                min_value=-_MAX_POSITION_MM,
+                max_value=_MAX_POSITION_MM,
                 decimals=3,
                 path=f"{place}.{axis}",
                 in_parameters=False,
@@ -2596,10 +2603,12 @@ class StudioAPI:
         rotation (degrees) by axis, as one undoable edit; a value clears the formula
         of its axis.
 
-        @throws ValueError An axis is unknown or its value not a number.
+        @throws ValueError An axis is unknown, its value not a number, or a position
+            outside its field's range.
         """
         from setuav_studio.model.expression import set_expression
 
+        fields = {field.key: field for field in self.transform_fields(component)}
         checked: dict[str, dict[str, float]] = {}
         for kind, values, axes in (
             ("position", position, ("x", "y", "z")),
@@ -2610,6 +2619,10 @@ class StudioAPI:
                     raise ValueError(f"Unknown {kind} axis {axis!r}: expected {', '.join(axes)}")
                 if isinstance(value, bool) or not isinstance(value, (int, float)):
                     raise ValueError(f"{kind.title()} {axis} must be a number, got {value!r}")
+                if kind == "position" and (
+                    error := fields[f"position_{axis}"].range_error(float(value))
+                ):
+                    raise ValueError(error)
                 checked.setdefault(kind, {})[axis] = float(value)
         _contribution, anchor = self.component_anchor(component)
 

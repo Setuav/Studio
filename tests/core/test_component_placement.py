@@ -133,6 +133,8 @@ def test_a_component_is_placed_by_its_position_or_its_anchors_offset() -> None:
     assert wing["anchor"]["offset"] == {"x": 0.0, "y": 20.0, "z": 0.0}
     with pytest.raises(ValueError, match="Unknown position axis"):
         api.place_component(pod, position={"w": 1.0})
+    with pytest.raises(ValueError, match="Position X is at most 100000"):
+        api.place_component(pod, position={"x": 1e9})
     with pytest.raises(ValueError, match="must be a number"):
         api.place_component(pod, rotation={"roll": "90"})  # type: ignore[dict-item]
     api.undo()
@@ -152,6 +154,10 @@ def test_where_a_component_sits_is_set_through_its_fields() -> None:
     )
     with pytest.raises(ValueError, match="at most 360"):
         api.set_field(wing, "rotation_yaw", 400.0)
+    with pytest.raises(ValueError, match="Position Y is at most 100000, not 1e\\+09"):
+        api.set_field(wing, "position_y", 1e9)
+    with pytest.raises(ValueError, match="Position Y is at least -100000"):
+        api.set_field(wing, "position_y", -1e9)
     api.undo()
     assert api.get_field(wing, "rotation_pitch") == 0.0
     assert "position_x" in [f.key for f in api.fields(wing)]
