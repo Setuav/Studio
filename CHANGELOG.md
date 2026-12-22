@@ -399,6 +399,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- The unsaved changes listed when a project closes include its parameters,
+  records, analyses, their results and its outputs, not only its components.
 - The message for a file without a project format version lists the settings in
   it that are no longer used.
 - An unexpected error, such as one of a button's, is written to the log file and
