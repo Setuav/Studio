@@ -258,9 +258,13 @@ class ConstraintChecker:
         project_data: dict[str, Any],
         api: Any | None = None,
     ) -> dict[str, Any]:
-        """Build evaluation context containing resolved parameters and component values."""
+        """The evaluation context with resolved parameters and component values: the one
+        ``api`` shares for its own project, else built for ``project_data``."""
         from setuav_studio.model.symbol import build_evaluation_context
 
+        project = api.project if api is not None else None
+        if api is not None and project is not None and project.data is project_data:
+            return api.formula_scope()
         return build_evaluation_context(project_data, api=api)
 
     def check_constraint(

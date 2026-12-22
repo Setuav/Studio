@@ -314,6 +314,9 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- Formula cells and constraints read their values from one scope, built once per
+  change of the project (`StudioAPI.formula_scope`), instead of one each: an
+  edit no longer slows down with the number of formulas shown.
 - A tip cap or root extension is clicked, hovered and colored in the 3D Viewer
   as itself, as a control surface is, instead of as its lifting surface. A
   subpart without a color of its own is drawn in the color of the component it

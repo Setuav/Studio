@@ -138,6 +138,7 @@ class _StudioHost:
         project.plugin_issues = self.check_project_requirements(project.data)
         if api._drop_output_solver_analyses():
             api._dirty_outside_undo = True
+        api._formula_scope = None
         # First the panels replace the editors of types gone, which then stop listening.
         api.publish(StudioEvents.PLUGINS_CHANGED, project)
         api._notify_project_content_changed()

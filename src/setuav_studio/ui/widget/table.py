@@ -669,9 +669,7 @@ class ExpressionPropertyCell(QWidget):
 
         try:
             evaluator = ExpressionEvaluator()
-            scope = {}
-            if self._api is not None and self._api.project is not None:
-                scope = self._api.project.get_scope(api=self._api)
+            scope = self._api.formula_scope() if self._api is not None else {}
             expr = expr_text.lstrip("=").strip()
             val = evaluator.evaluate(expr, scope)
             return True, val, None

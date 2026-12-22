@@ -120,6 +120,9 @@ class StudioAPI:
         self._is_recomputing_expressions: bool = False
         # Whether the formulas were evaluated with the edit whose notice comes next.
         self._expressions_current: bool = False
+        # The names formulas use, with their values, as the project is now; None until
+        # they are asked for after a change.
+        self._formula_scope: dict[str, Any] | None = None
         self._dirty_outside_undo: bool = False
         self._last_notified_modified: bool | None = None
         self._component_types: dict[str, ComponentTypeContribution] = {}
@@ -751,6 +754,19 @@ class StudioAPI:
             6000,
         )
 
+    def formula_scope(self) -> dict[str, Any]:
+        """The names formulas use, with their values, as of the project's last change;
+        empty without a project.
+
+        It is built once per change and shared by all who show a formula's value, so
+        do not change it. ``ProjectDocument.get_scope`` builds one of its own.
+        """
+        if self._project is None:
+            return {}
+        if self._formula_scope is None:
+            self._formula_scope = self._project.get_scope(api=self)
+        return self._formula_scope
+
     def recompute_project_expressions(self) -> list[dict[str, str]]:
         """Evaluate all parametric formulas across the project and return any diagnostics."""
         if self._project is None:
@@ -758,6 +774,7 @@ class StudioAPI:
         from setuav_studio.project.evaluator import recompute_project_expressions
 
         diagnostics = recompute_project_expressions(self._project, api=self)
+        self._formula_scope = None
         self._show_expression_diagnostics()
         return diagnostics
 
@@ -1417,6 +1434,7 @@ class StudioAPI:
             self._expressions_current = False
         else:
             self._recompute_expressions()
+        self._formula_scope = None
         self._show_expression_diagnostics()
 
         self._dispatch(self._project_content_listeners, self._project)
