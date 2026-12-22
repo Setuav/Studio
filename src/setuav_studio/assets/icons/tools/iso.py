@@ -1224,6 +1224,19 @@ def icon_run_analysis():
     return sc
 
 
+def icon_outputs():
+    """A written sheet with an arrow carrying it out: the files a run made."""
+    sc = Scene(fit=22.0)
+    sheet = [(-1.0, -1.25), (0.55, -1.25), (0.55, 0.75), (0.05, 1.25), (-1.0, 1.25)]
+    glyph_slab(sc, sheet, -0.12, 0.12, "x")
+    glyph_slab(sc, [(0.05, 1.25), (0.05, 0.75), (0.55, 0.75)], 0.12, 0.16, "m", 1, 2)
+    for v, u1 in ((0.75, -0.2), (0.35, 0.25), (-0.05, 0.25)):
+        glyph_slab(sc, bar(-0.7, v, u1, v, 0.16), 0.12, 0.15, "c", 1, 2)
+    arrow = [(-0.3, -0.66), (0.6, -0.66), (0.6, -1.0), (1.35, -0.45), (0.6, 0.1), (0.6, -0.24), (-0.3, -0.24)]
+    glyph_slab(sc, arrow, 0.3, 0.62, "o", 2, 3)
+    return sc
+
+
 def icon_manufacturing_add_feature():
     sc = icon_manufacturing()
     sc.badge = "+"

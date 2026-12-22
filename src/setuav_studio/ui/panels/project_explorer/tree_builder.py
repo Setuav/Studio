@@ -382,7 +382,7 @@ class ProjectTreeBuilder:
         if not outputs:
             return
         group = QTreeWidgetItem(["Outputs"])
-        group.setIcon(0, get_icon("document--export"))
+        group.setIcon(0, get_icon("outputs"))
         group.setToolTip(0, "What output solvers made, files included")
         group.setData(0, Qt.ItemDataRole.UserRole, "group:outputs")
         top_level.addChild(group)
