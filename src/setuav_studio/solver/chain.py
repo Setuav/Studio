@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 from .results import SolverResult
 
 if TYPE_CHECKING:
-    from setuav_studio.api import StudioAPI
+    from setuav_studio.api.solvers import SolversAPI
     from setuav_studio.project import ProjectDocument
 
     from .base import SolverConfig
@@ -61,7 +61,7 @@ class Chain:
         solver than declared, or the inputs loop.
     """
 
-    def __init__(self, api: StudioAPI, config_id: str) -> None:
+    def __init__(self, api: SolversAPI, config_id: str) -> None:
         self._api = api
         project = api.project
         if project is None:
@@ -154,7 +154,7 @@ class Chain:
 
 
 def run_chain(
-    api: StudioAPI,
+    api: SolversAPI,
     config_id: str,
     *,
     on_step: Callable[[SolverConfig, str, Any], None] | None = None,
@@ -226,7 +226,7 @@ def run_chain(
     return previous
 
 
-def result_state(api: StudioAPI, config_id: str) -> str:
+def result_state(api: SolversAPI, config_id: str) -> str:
     """``current``, ``stale`` or ``none``: whether the latest result of the analysis
     ``config_id`` still holds."""
     project = api.project

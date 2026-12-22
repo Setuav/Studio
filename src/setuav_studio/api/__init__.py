@@ -5,7 +5,8 @@ from __future__ import annotations
 from setuav_studio.model.component import Component
 from setuav_studio.plugin.plugin import StudioPlugin
 
-from .api import NameTakenError, StudioAPI, UnsubscribeCallable
+from .api import StudioAPI
+from .base import UnsubscribeCallable
 from .contributions import (
     ActionContribution,
     AnchorResolver,
@@ -29,6 +30,7 @@ from .contributions import (
     ToolbarMenuItemContribution,
     ToolContribution,
 )
+from .errors import NameTakenError
 from .events import StudioEvents
 from .host import _StudioHost
 from .problem import Problem

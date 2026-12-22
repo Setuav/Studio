@@ -17,7 +17,7 @@ from .results import SolverResult
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from setuav_studio.api.api import StudioAPI
+    from setuav_studio.api.editing import EditingAPI
     from setuav_studio.project.document import ProjectDocument
 
 
@@ -41,7 +41,7 @@ class _OutputRun:
 
     def __init__(
         self,
-        api: StudioAPI,
+        api: EditingAPI,
         steps: Sequence[str],
         output_id: str | None,
         branch: bool,
@@ -147,7 +147,7 @@ class _OutputRun:
 
 
 def run_output(
-    api: StudioAPI,
+    api: EditingAPI,
     steps: Sequence[str],
     *,
     output_id: str | None = None,

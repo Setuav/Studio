@@ -26,7 +26,7 @@ from .types import (
 )
 
 if TYPE_CHECKING:
-    from ..api.api import StudioAPI
+    from ..api.base import BaseAPI
 
 logger = logging.getLogger(__name__)
 
@@ -214,7 +214,7 @@ class TaskManager:
     tasks, which runs them in :meth:`wait_for_done`.
     """
 
-    def __init__(self, api: StudioAPI | None = None) -> None:
+    def __init__(self, api: BaseAPI | None = None) -> None:
         self._api_ref = weakref.ref(api) if api is not None else None
         self._pool = _WorkerPool(os.cpu_count() or 4, lambda call: self._dispatch(call))
         self._dispatcher: Dispatcher | None = None
@@ -235,7 +235,7 @@ class TaskManager:
         self._lock = threading.Lock()
 
     @property
-    def _api(self) -> StudioAPI | None:
+    def _api(self) -> BaseAPI | None:
         return self._api_ref() if self._api_ref is not None else None
 
     def set_dispatcher(self, dispatch: Dispatcher) -> None:
