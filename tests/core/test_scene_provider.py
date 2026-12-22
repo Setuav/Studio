@@ -93,6 +93,23 @@ def test_a_value_error_empties_the_layer_and_is_reported() -> None:
     viewport.deleteLater()
 
 
+def test_a_failing_provider_leaves_the_other_layers_up_to_date() -> None:
+    api, viewport, _statuses = _studio()
+
+    def failing(project: ProjectDocument) -> list[SceneObject]:
+        if project.data["components"]:
+            raise TypeError("provider bug")
+        return []
+
+    api.register_scene_provider(SceneContribution("org.test.failing", "Failing", failing))
+    PluginManager(api).activate(_Boxes())
+    with pytest.raises(TypeError, match="provider bug"):
+        _add(api, {"id": "a", "type": "org.test:box"})
+
+    assert viewport.object_ids(layer="org.test.boxes") == ["a"]
+    viewport.deleteLater()
+
+
 def test_without_a_user_interface_nothing_is_drawn() -> None:
     calls: list[object] = []
 

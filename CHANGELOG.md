@@ -391,6 +391,12 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- An error in a listener, such as a plugin's, no longer keeps the panels after
+  it, the 3D Viewer and the undo history from following a change: the edit it
+  came with can be undone and counts as unsaved. The error is raised once all
+  were told.
+- Running analyses in a script without a user interface no longer fails now and
+  then with `dictionary changed size during iteration`.
 - A formula or constraint that cannot be evaluated says why in one plain line,
   such as `name 'mtow' is not defined`, and a constraint with a message of its
   own gives the reason after it.

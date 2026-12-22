@@ -261,6 +261,67 @@ def test_listener_errors_propagate_and_deleted_objects_are_dropped() -> None:
         studio_api.set_selection({"id": "wing"})
 
 
+def _studio_with_a_failing_listener() -> tuple[StudioAPI, list[Any]]:
+    """A Studio whose first content listener raises, and what the next one was told."""
+    studio_api = StudioAPI()
+    project = ProjectDocument(Path("p.suav"), {"components": [], "parameters": {"span": 1.0}})
+    studio_api._host.set_project(project)
+    told: list[Any] = []
+
+    def failing(_project: Any) -> None:
+        raise ValueError("listener bug")
+
+    studio_api.on_project_content_changed(failing)
+    studio_api.on_project_content_changed(lambda p: told.append(p.data["parameters"]["span"]))
+    return studio_api, told
+
+
+def test_a_failing_listener_keeps_no_other_from_a_change_nor_the_change_from_undo() -> None:
+    studio_api, told = _studio_with_a_failing_listener()
+    project = studio_api.project
+    assert project is not None
+    events: list[Any] = []
+    studio_api.subscribe(StudioEvents.PROJECT_CONTENT_CHANGED, events.append)
+
+    with pytest.raises(ValueError, match="listener bug"):
+        studio_api.edit_project("Span", lambda: project.data["parameters"].update(span=2.0))
+    assert told == [2.0]
+    assert events == [project]
+    # The edit was made: it is unsaved, and can be undone and redone.
+    assert project.modified
+    stack = studio_api._host.undo_stack
+    with pytest.raises(ValueError, match="listener bug"):
+        stack.undo()
+    assert told == [2.0, 1.0]
+    assert not project.modified
+    with pytest.raises(ValueError, match="listener bug"):
+        stack.redo()
+    assert told == [2.0, 1.0, 2.0]
+    assert (stack.can_undo, stack.can_redo) == (True, False)
+
+
+def test_a_failing_listener_leaves_no_group_half_undone() -> None:
+    studio_api, _told = _studio_with_a_failing_listener()
+    project = studio_api.project
+    assert project is not None
+    parameters = project.data["parameters"]
+
+    # A transaction whose step raised is taken back whole.
+    with pytest.raises(ValueError, match="listener bug"), studio_api.transaction("Size"):
+        studio_api.edit_project("Span", lambda: parameters.update(span=2.0))
+    assert parameters == {"span": 1.0}
+    assert not studio_api._host.undo_stack.can_undo
+
+    studio_api.begin_macro("Size")
+    for key in ("span", "chord"):
+        with pytest.raises(ValueError, match="listener bug"):
+            studio_api.edit_project(key, lambda key=key: parameters.update({key: 3.0}))
+    studio_api.end_macro()
+    with pytest.raises(ValueError, match="listener bug"):
+        studio_api._host.undo_stack.undo()
+    assert parameters == {"span": 1.0}
+
+
 def test_selection_changed_dispatch() -> None:
     studio_api = StudioAPI()
     selections: list[Any] = []

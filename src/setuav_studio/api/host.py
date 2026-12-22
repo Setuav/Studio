@@ -114,15 +114,18 @@ class _StudioHost:
         api._dirty_outside_undo = upgraded or bool(dropped)
         api._undo_stack.clear()
         api._undo_stack.set_clean()
-        api._sync_modified_state(force_notify=True)
-        api.set_selection(None)
-        api.set_section_selection(None)
-        from setuav_studio.utilities.listeners import dispatch_listeners
+        from setuav_studio.utilities.listeners import dispatch_listeners, run_all
 
-        dispatch_listeners(api._project_listeners, project)
-        if api._ui is not None:
-            api._ui._sync_scene()
-        api.publish(StudioEvents.PROJECT_OPENED, project)
+        run_all(
+            (
+                lambda: api._sync_modified_state(force_notify=True),
+                lambda: api.set_selection(None),
+                lambda: api.set_section_selection(None),
+                lambda: dispatch_listeners(api._project_listeners, project),
+                lambda: api._ui._sync_scene() if api._ui is not None else None,
+                lambda: api.publish(StudioEvents.PROJECT_OPENED, project),
+            )
+        )
 
     def mark_project_saved(self) -> None:
         self._api._dirty_outside_undo = False

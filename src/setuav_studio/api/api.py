@@ -10,7 +10,7 @@ from copy import deepcopy
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
 from setuav_studio.project import ProjectDocument
-from setuav_studio.utilities.listeners import dispatch_listeners
+from setuav_studio.utilities.listeners import dispatch_listeners, run_all
 
 from .contributions import (
     AttachmentAnchorContribution,
@@ -1428,19 +1428,31 @@ class StudioAPI:
         if self._project.drop_results_without_analysis():
             self._dirty_outside_undo = True
             self._sync_modified_state()
-        self._report_broken_record_references()
+        # An error in one step, such as in a plugin's listener, does not keep the
+        # rest of Studio from following the change.
+        run_all(
+            (
+                self._report_broken_record_references,
+                self._settle_expressions,
+                lambda: self._dispatch(self._project_content_listeners, self._project),
+                lambda: self._ui._sync_scene() if self._ui is not None else None,
+                lambda: self.publish(StudioEvents.PROJECT_CONTENT_CHANGED, self._project),
+                self._drop_deleted_selection,
+            )
+        )
 
-        if self._expressions_current:
-            self._expressions_current = False
-        else:
-            self._recompute_expressions()
-        self._formula_scope = None
+    def _settle_expressions(self) -> None:
+        """Evaluate the formulas after a change, unless they were with it."""
+        try:
+            if self._expressions_current:
+                self._expressions_current = False
+            else:
+                self._recompute_expressions()
+        finally:
+            self._formula_scope = None
         self._show_expression_diagnostics()
 
-        self._dispatch(self._project_content_listeners, self._project)
-        if self._ui is not None:
-            self._ui._sync_scene()
-        self.publish(StudioEvents.PROJECT_CONTENT_CHANGED, self._project)
+    def _drop_deleted_selection(self) -> None:
         if (
             self.current_selection is not None
             and self._resolve_live_selection(self.current_selection) is None

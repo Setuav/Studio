@@ -6,6 +6,7 @@ from typing import Any
 
 from setuav_studio.project import ProjectDocument
 from setuav_studio.signal import Signal
+from setuav_studio.utilities.listeners import run_all
 
 _ABSENT = object()
 
@@ -145,12 +146,10 @@ class _MacroCommand(UndoCommand):
         self.children: list[UndoCommand] = []
 
     def undo(self) -> None:
-        for child in reversed(self.children):
-            child.undo()
+        run_all([child.undo for child in reversed(self.children)])
 
     def redo(self) -> None:
-        for child in self.children:
-            child.redo()
+        run_all([child.redo for child in self.children])
 
 
 class UndoStack:
@@ -158,6 +157,8 @@ class UndoStack:
 
     ``changed`` is emitted after every change to what can be undone or redone;
     ``clean_changed`` with the new state when the stack becomes clean or not.
+    A command raises when a listener of its change does, with the change made: the
+    stack keeps the step, and the error goes on.
     """
 
     def __init__(self) -> None:
@@ -171,11 +172,13 @@ class UndoStack:
 
     def push(self, command: UndoCommand) -> None:
         """Apply ``command`` and record it, dropping the steps that were undone."""
-        command.redo()
-        if self._macro is not None:
-            self._macro.children.append(command)
-            return
-        self._record(command)
+        try:
+            command.redo()
+        finally:
+            if self._macro is not None:
+                self._macro.children.append(command)
+            else:
+                self._record(command)
 
     def begin_macro(self, text: str) -> None:
         """Group the steps pushed until the matching :meth:`end_macro` into one."""
@@ -206,24 +209,27 @@ class UndoStack:
             raise RuntimeError("rollback() without an open macro")
         taken = self._macro.children[mark:]
         del self._macro.children[mark:]
-        for command in reversed(taken):
-            command.undo()
+        run_all([command.undo for command in reversed(taken)])
 
     def undo(self) -> None:
         if not self.can_undo:
             return
         was_clean = self.is_clean
         self._index -= 1
-        self._commands[self._index].undo()
-        self._notify(was_clean)
+        try:
+            self._commands[self._index].undo()
+        finally:
+            self._notify(was_clean)
 
     def redo(self) -> None:
         if not self.can_redo:
             return
         was_clean = self.is_clean
-        self._commands[self._index].redo()
-        self._index += 1
-        self._notify(was_clean)
+        try:
+            self._commands[self._index].redo()
+        finally:
+            self._index += 1
+            self._notify(was_clean)
 
     def clear(self) -> None:
         """Forget every step; the empty stack is clean.

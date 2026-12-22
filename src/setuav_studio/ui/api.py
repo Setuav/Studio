@@ -6,6 +6,7 @@ import weakref
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import QWidget
 
 from setuav_studio.api.contributions import (
     ActionContribution,
+    SceneContribution,
     ToolbarContribution,
     ToolContribution,
 )
@@ -23,7 +25,7 @@ from setuav_studio.scene.scene_object import SceneObject
 from setuav_studio.ui.contributions import PanelContribution, SettingsPageContribution
 from setuav_studio.ui.dispatch import UiThreadDispatcher
 from setuav_studio.ui.style.icons import get_icon
-from setuav_studio.utilities.listeners import dispatch_listeners
+from setuav_studio.utilities.listeners import dispatch_listeners, run_all
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -362,10 +364,8 @@ class StudioUI:
             return
         api = self._api
         providers = api._scene_providers
-        for provider_id in provider_ids or tuple(providers):
-            contribution = providers.get(provider_id)
-            if contribution is None:
-                continue
+
+        def fill_layer(contribution: SceneContribution) -> None:
             if not viewport.has_layer(contribution.id):
                 viewport.add_layer(contribution.id, name=contribution.name)
             objects: list[SceneObject] = []
@@ -378,6 +378,14 @@ class StudioUI:
                 except ValueError as exc:
                     api.show_status(f"Cannot draw {contribution.name}: {exc}", "error", 6000)
             viewport.set_layer_objects(contribution.id, objects)
+
+        run_all(
+            [
+                partial(fill_layer, contribution)
+                for provider_id in provider_ids or tuple(providers)
+                if (contribution := providers.get(provider_id)) is not None
+            ]
+        )
 
     def _drop_scene_layer(self, provider_id: str) -> None:
         if self._viewport is not None:
