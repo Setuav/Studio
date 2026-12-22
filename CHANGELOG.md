@@ -104,6 +104,8 @@ These affect plugins; projects open as before.
 
 - `AbstractSolver.VERSION`: raise it when a solver computes other results from the
   same inputs, and its earlier results are stale.
+- An analysis whose result is out of date, as the design or the analysis changed
+  since, is a warning in **Problems** and marked in the Project Explorer.
 - Studio keeps the unsaved changes of the open project in a recovery file every 2
   minutes, and offers to recover them when it starts after a crash.
 - A project saved with a newer version of a plugin's data than Studio has opens

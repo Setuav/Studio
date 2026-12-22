@@ -65,6 +65,7 @@ STUDIO_OPERATION_GROUPS = frozenset(
 # The problems source for records whose component references are broken.
 _RECORD_PROBLEMS = "org.setuav.studio.records"
 _DERIVE_PROBLEMS = "org.setuav.studio.derive"
+_RESULT_PROBLEMS = "org.setuav.studio.results"
 
 # How far from its frame's origin a component is placed at most, along each axis: far
 # beyond any aircraft, and near enough that a slip of the keys does not have plugins
@@ -1439,6 +1440,7 @@ class StudioAPI:
             (
                 self._report_broken_record_references,
                 self._settle_expressions,
+                self._report_stale_results,
                 lambda: self._dispatch(self._project_content_listeners, self._project),
                 lambda: self._ui._sync_scene() if self._ui is not None else None,
                 lambda: self.publish(StudioEvents.PROJECT_CONTENT_CHANGED, self._project),
@@ -1456,6 +1458,31 @@ class StudioAPI:
         finally:
             self._formula_scope = None
         self._show_expression_diagnostics()
+
+    def _report_stale_results(self) -> None:
+        """Report the analyses whose latest result no longer holds. One whose solver is
+        not there, as its plugin is missing, cannot tell."""
+        from setuav_studio.solver.chain import result_state
+
+        project = self._project
+        if project is None:
+            return
+        problems = [
+            Problem(
+                id=f"analysis.{config_id}.stale",
+                title=config.name,
+                message="Its result is out of date: the design, the analysis or how it "
+                "computes changed since. Run it again.",
+                severity="warning",
+                source="Analysis",
+                target=config_id,
+            )
+            for config_id, config in project.solver_configs.items()
+            if self.get_solver_class(config.solver_id) is not None
+            and result_state(self, config_id) == "stale"
+        ]
+        if problems != self._plugin_problems.get(_RESULT_PROBLEMS, []):
+            self.set_problems(_RESULT_PROBLEMS, problems)
 
     def _drop_deleted_selection(self) -> None:
         if (

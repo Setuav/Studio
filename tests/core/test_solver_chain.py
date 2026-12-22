@@ -314,12 +314,14 @@ def test_run_chain_evaluates_fresh_result_once_and_clones_input_results(
     _run(api, split)
 
     seen_same_object: list[bool] = []
+    checks_before_it_ran: list[int] = []
     cached = _latest(api, build)
     checked = _checked(monkeypatch)
 
     class _CheckingSplit(_Split):
         def run(self) -> SolverResult:
             seen_same_object.append(self.inputs["parts"] is cached)
+            checks_before_it_ran.append(checked.count(build.config_id))
             return super().run()
 
     api._solver_runner.unregister_solver("test.split")
@@ -327,7 +329,7 @@ def test_run_chain_evaluates_fresh_result_once_and_clones_input_results(
 
     _run(api, split)
 
-    assert checked.count(build.config_id) == 1
+    assert checks_before_it_ran == [1]
     assert seen_same_object == [False]
 
 

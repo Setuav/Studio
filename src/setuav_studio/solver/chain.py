@@ -226,4 +226,17 @@ def run_chain(
     return previous
 
 
-__all__ = ["Chain", "project_state", "run_chain"]
+def result_state(api: StudioAPI, config_id: str) -> str:
+    """``current``, ``stale`` or ``none``: whether the latest result of the analysis
+    ``config_id`` still holds."""
+    project = api.project
+    if project is None or not project.results_of_config(config_id):
+        return "none"
+    try:
+        fresh = Chain(api, config_id).fresh_result(config_id)
+    except ValueError:
+        return "stale"
+    return "current" if fresh is not None else "stale"
+
+
+__all__ = ["Chain", "project_state", "result_state", "run_chain"]

@@ -6,6 +6,7 @@ import difflib
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api.contributions import OperationContribution, ParameterField
+from setuav_studio.solver.chain import result_state
 
 from ..errors import (
     CANCELLED,
@@ -24,20 +25,6 @@ if TYPE_CHECKING:
     from ..session import Session
 
 
-def _result_state(session: Session, config: SolverConfig) -> str:
-    """``current``, ``stale`` or ``none``: whether its latest result still holds."""
-    from setuav_studio.solver.chain import Chain
-
-    project = session.require_project()
-    if not project.results_of_config(config.config_id):
-        return "none"
-    try:
-        fresh = Chain(session.api, config.config_id).fresh_result(config.config_id)
-    except ValueError:
-        return "stale"
-    return "current" if fresh is not None else "stale"
-
-
 def _describe(session: Session, config: SolverConfig) -> dict[str, Any]:
     api = session.api
     solver_cls = api.get_solver_class(config.solver_id)
@@ -51,7 +38,7 @@ def _describe(session: Session, config: SolverConfig) -> dict[str, Any]:
         "active": current is not None and current.config_id == config.config_id,
         "running": config.config_id in api.running_analyses(),
         "inputs": {k: configs[v].name if v in configs else None for k, v in config.inputs.items()},
-        "result": _result_state(session, config),
+        "result": result_state(session.api, config.config_id),
     }
 
 
@@ -166,7 +153,7 @@ def _results(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     latest = results[-1]
     found: dict[str, Any] = {
         "analysis": config.name,
-        "state": _result_state(session, config),
+        "state": result_state(session.api, config.config_id),
         **_result_info(latest),
     }
     if inputs["table"]:

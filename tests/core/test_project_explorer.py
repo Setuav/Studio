@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import unittest
 from pathlib import Path
 from typing import Any
@@ -570,6 +571,59 @@ def test_violated_constraints_are_marked_by_their_severity(tmp_path: Path) -> No
         assert marker(violated["info"]) is None
     finally:
         explorer.deleteLater()
+
+
+def test_an_analysis_whose_result_is_out_of_date_is_a_problem(tmp_path: Path) -> None:
+    from setuav_studio.project import create_project, open_project, save_project
+    from setuav_studio.solver import AbstractSolver, SolverConfig, SolverResult
+    from setuav_studio.ui.dialog.problems import ProblemsDialog
+    from setuav_studio.ui.panels.project_explorer.style import PROBLEM_SEVERITY_ROLE
+
+    class _Weigh(AbstractSolver):
+        def run(self) -> SolverResult:
+            return SolverResult(solver_id="test.weigh", config=self.config)
+
+    get_qapp()
+    api = studio_api_with_ui()
+    api.register_solver("test.weigh", _Weigh)
+    project = create_project(tmp_path / "plane.suav")
+    api._host.set_project(project)
+    config = SolverConfig(solver_id="test.weigh", name="Weight")
+    api.add_solver_config(config)
+    explorer = ProjectExplorer(api)
+
+    def reported() -> list[str | None]:
+        targets = [problem.target for problem in api.plugin_problems()]
+        item = explorer._item_map[config.config_id]
+        marked = item.data(0, PROBLEM_SEVERITY_ROLE)
+        assert marked == ("warning" if targets else None)
+        return targets
+
+    assert reported() == [], "it has no result yet"
+    api.run_analysis(config.config_id)
+    deadline = time.monotonic() + 10
+    while not api.get_solver_results() and time.monotonic() < deadline:
+        QApplication.processEvents()
+    assert api.get_solver_results()
+    assert reported() == []
+
+    api.add_parameter("payload")
+    assert reported() == [config.config_id]
+    dialog = ProblemsDialog(api.plugin_problems(), api=api)
+    dialog.problem_table.cellClicked.emit(0, 0)
+    assert explorer.currentItem() is explorer._item_map[config.config_id]
+    api.undo()
+    assert reported() == []
+
+    api.add_parameter("payload")
+    save_project(project)
+    api._host.set_project(open_project(tmp_path / "plane.suav"))
+    assert reported() == [config.config_id], "it is known as soon as the project opens"
+    api._remove_solver("test.weigh")
+    api.notify_project_content_changed()
+    assert reported() == [], "without its solver there is no telling"
+    dialog.deleteLater()
+    explorer.deleteLater()
 
 
 def test_deriver_and_expression_diagnostics_populate_problem_target(tmp_path: Path) -> None:
