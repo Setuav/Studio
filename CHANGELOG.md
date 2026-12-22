@@ -344,6 +344,8 @@ These affect plugins; projects open as before.
   off the part that got built, and is now within half a millimetre. Its width, height,
   mass balance and analysis results change slightly with it, and those analyses show
   as out of date once.
+- A nose or tail dome stays behind its tip at any **Tangent Weight**; a full one bulged up
+  to 0.7 mm past it.
 - An edit is up to eight times faster: a shape is built again only when a value it
   depends on changes. Renaming a component or changing its mass builds none.
   Plugins can keep the shapes they build with `kept_shape` of

@@ -25,6 +25,9 @@ _Array = NDArray[np.float64]
 _ROW_SPACING: Final = 5.0  # mm
 _MAX_ROWS_BETWEEN: Final = 64
 _DOME_ROWS: Final = 12
+# How far out the handles of a cubic run along a quarter of an ellipse.
+_QUARTER_ELLIPSE: Final = 0.5523
+_SLIDE_DAMPING: Final = 0.05
 # Where a pointed end takes its extra sections, from its tip to the next section.
 _DOME_SECTIONS: Final = (0.20, 0.45, 0.72)
 _SHARP_SECTIONS: Final = (0.25, 0.55, 0.80)
@@ -244,22 +247,38 @@ def _dome(tip: _Array, rim: _Array, leaving: _Array) -> list[_Array]:
     """Rows from ``tip`` up to, but without, ``rim``: flat at the tip, and at the rim in the
     slope the skin has there, ``leaving`` it away from the tip."""
     spokes = rim - tip
+    lengths = np.maximum(np.hypot(spokes[:, 1], spokes[:, 2]), 1e-9)
     around = np.roll(rim, -1, axis=0) - np.roll(rim, 1, axis=0)
-    # How far along the skin a point goes as it goes out by its spoke, sliding around the
-    # rim as it needs to, and how steeply it then moves along the body.
-    turn = around[:, 1] * leaving[:, 2] - around[:, 2] * leaving[:, 1]
-    along = around[:, 1] * spokes[:, 2] - around[:, 2] * spokes[:, 1]
-    rise = along * leaving[:, 0] * np.sign(spokes[:, 0] * turn)
-    run = np.abs(spokes[:, 0] * turn)
-    # Any steeper, or where the skin narrows behind the rim, it would bulge past the tip.
-    steepest = 4.0
-    steep = np.where(
-        (rise > 0.0) & (rise < steepest * run), rise / np.maximum(run, 1e-12), steepest
+    around /= np.maximum(np.hypot(around[:, 1], around[:, 2]), 1e-12)[:, None]
+    # The skin leaves the rim along the spoke from the tip and by sliding around the rim.
+    # Where the rim runs along the spoke the two are alike: it hardly slides.
+    turn = np.sum(around[:, 1:] * spokes[:, 1:], axis=1) / lengths
+    by_spoke = np.sum(leaving[:, 1:] * spokes[:, 1:], axis=1) / lengths
+    by_rim = np.sum(leaving[:, 1:] * around[:, 1:], axis=1)
+    slide = (by_rim - turn * by_spoke) / (1.0 - turn**2 + _SLIDE_DAMPING)
+    # How fast it opens away from the tip, against a cone from it: 1 along the cone, 0
+    # where it runs straight back, less where it narrows again.
+    ahead = np.where(np.abs(spokes[:, 0]) > 1e-9, spokes[:, 0], np.inf)
+    back = (leaving[:, 0] - slide * around[:, 0]) / ahead
+    opening = (by_spoke - turn * slide) / lengths / np.maximum(back, 1e-12)
+    opening = np.clip(opening, -1.0, 10.0)
+    # The straighter back the skin runs, the nearer to an ellipse; else a cubic by the
+    # distance from the tip. Neither passes the tip.
+    blunt = np.clip(1.0 - 3.0 * opening, 0.0, 1.0)
+    reach = np.where(
+        blunt > 0.0,
+        1.0 - (1.0 - _QUARTER_ELLIPSE) * blunt,
+        1.0 / np.maximum(3.0 * opening, 1.0),
     )
+    out_by_tip = (1.0 - blunt) / 3.0 + blunt * _QUARTER_ELLIPSE
+    out_by_rim = 1.0 - opening * reach
     rows = []
-    for out in np.arange(_DOME_ROWS) / _DOME_ROWS:
-        row = tip + spokes * out
-        row[:, 0] = tip[0] + spokes[:, 0] * ((3.0 - steep) * out**2 + (steep - 2.0) * out**3)
+    for at in np.arange(_DOME_ROWS) / _DOME_ROWS:
+        near_tip = 3.0 * at * (1.0 - at) ** 2
+        near_rim = 3.0 * at**2 * (1.0 - at)
+        out = near_tip * out_by_tip + near_rim * out_by_rim + at**3
+        row = tip + spokes * out[:, None]
+        row[:, 0] = tip[0] + spokes[:, 0] * (near_rim * (1.0 - reach) + at**3)
         rows.append(row)
     return rows
 
