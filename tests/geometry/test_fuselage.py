@@ -9,11 +9,8 @@ from typing import Any
 
 from PySide6.QtWidgets import QComboBox
 
-from plugins.geometry.engine.fuselage_geometry import (
-    SECTION_SAMPLES,
-    build_fuselage_geometry,
-    sample_profile,
-)
+from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
+from plugins.geometry.engine.section_outline import SECTION_SAMPLES, sample_profile
 from setuav_studio.project import ProjectDocument, open_project
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
 from tests._common import (
@@ -263,14 +260,11 @@ class FuselageGeometryTests(unittest.TestCase):
         }
         lofts = build_fuselage_geometry(component)
         self.assertEqual(len(lofts), 1)
-        self.assertEqual(len(lofts[0].sections), 3)
+        self.assertEqual(sum(section.is_station for section in lofts[0].sections), 3)
 
     def test_fuselage_section_metrics(self) -> None:
         """Verify 2D fuselage section metrics calculation."""
-        from plugins.geometry.engine.fuselage_geometry import (
-            compute_section_metrics,
-            sample_profile,
-        )
+        from plugins.geometry.engine.fuselage_geometry import compute_section_metrics
 
         # 1. Test geometric metrics calculation
         circle_pts = sample_profile({"type": "circle", "diameter": 100.0})
@@ -625,8 +619,9 @@ class FuselageGeometryTests(unittest.TestCase):
 
         length, width, height, min_x = fuselage_extents(comp)
         self.assertAlmostEqual(length, 200.0, places=1)
-        self.assertAlmostEqual(width, 120.0, places=1)
-        self.assertAlmostEqual(height, 105.0, places=1)
+        # The skin swells past its widest section, as in the solid setuav-cad builds.
+        self.assertAlmostEqual(width, 123.11, places=1)
+        self.assertAlmostEqual(height, 106.56, places=1)
         self.assertAlmostEqual(min_x, 10.0, places=1)
 
         changed = scale_fuselage_geometry(
@@ -711,8 +706,9 @@ class FuselageGeometryTests(unittest.TestCase):
         with api.transaction("Scale"):
             api.set_field(comp, "width", width * 2.0)
             api.set_field(comp, "height", height * 2.0)
-        self.assertAlmostEqual(api.get_field(comp, "width"), width * 2.0, places=3)
-        self.assertAlmostEqual(api.get_field(comp, "height"), height * 2.0, places=3)
+        # To the decimal the fields show: the skin between the sections scales a little unevenly.
+        self.assertAlmostEqual(api.get_field(comp, "width"), width * 2.0, places=1)
+        self.assertAlmostEqual(api.get_field(comp, "height"), height * 2.0, places=1)
         self.assertAlmostEqual(api.get_field(comp, "length"), length, places=3)
         self.assertAlmostEqual(radius(), before * 2.0)
         api.undo()
@@ -917,11 +913,9 @@ class FuselageGeometryTests(unittest.TestCase):
     def test_point_and_super_ellipse_profiles_geometry_metrics_scaling_and_editors(self) -> None:
         from plugins.geometry.engine.envelope import compute_geometry_envelope
         from plugins.geometry.engine.fuselage_geometry import (
-            SECTION_SAMPLES,
             build_fuselage_geometry,
             compute_section_metrics,
             format_profile_size,
-            sample_profile,
             scale_fuselage_geometry,
         )
         from setuav_studio.model.expression import get_expression
@@ -1024,7 +1018,7 @@ class FuselageGeometryTests(unittest.TestCase):
         }
         lofts = build_fuselage_geometry(spindle)
         self.assertEqual(len(lofts), 1)
-        self.assertEqual(len(lofts[0].sections), 3)
+        self.assertEqual(sum(section.is_station for section in lofts[0].sections), 3)
 
         env = compute_geometry_envelope(spindle)
         assert env is not None

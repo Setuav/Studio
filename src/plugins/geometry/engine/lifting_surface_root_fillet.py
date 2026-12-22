@@ -94,53 +94,6 @@ def root_fillet_parameters(geometry: Mapping[str, Any]) -> RootFilletParameters 
     return RootFilletParameters(upper_radius=upper, lower_radius=lower)
 
 
-def _natural_cubic_spline_eval(
-    ts: NDArray[np.float64],
-    ys: NDArray[np.float64],
-    query_ts: NDArray[np.float64],
-) -> NDArray[np.float64]:
-    """Evaluate natural cubic spline on ``(ts, ys)`` where ``ys`` has shape ``(S, ...)``."""
-    count = len(ts)
-    if count <= 2:
-        u = np.clip((query_ts - ts[0]) / max(ts[-1] - ts[0], 1e-12), 0.0, 1.0)
-        shape = (len(query_ts),) + (1,) * (ys.ndim - 1)
-        return ys[0] + u.reshape(shape) * (ys[-1] - ys[0])
-
-    flat = ys.reshape(count, -1)
-    h = np.maximum(np.diff(ts), 1e-9)
-    slopes = np.diff(flat, axis=0) / h[:, None]
-
-    n_inner = count - 2
-    diag = np.empty(n_inner, dtype=np.float64)
-    rhs = np.empty((n_inner, flat.shape[1]), dtype=np.float64)
-    diag[0] = 2.0 * (h[0] + h[1])
-    rhs[0] = 6.0 * (slopes[1] - slopes[0])
-    for i in range(1, n_inner):
-        factor = h[i] / diag[i - 1]
-        diag[i] = 2.0 * (h[i] + h[i + 1]) - factor * h[i]
-        rhs[i] = 6.0 * (slopes[i + 1] - slopes[i]) - factor * rhs[i - 1]
-
-    sigma = np.zeros_like(flat)
-    sigma[count - 2] = rhs[-1] / diag[-1]
-    for i in range(n_inner - 2, -1, -1):
-        sigma[i + 1] = (rhs[i] - h[i + 1] * sigma[i + 2]) / diag[i]
-
-    idx = np.clip(np.searchsorted(ts, query_ts, side="right") - 1, 0, count - 2)
-    h_seg = h[idx]
-    a = (ts[idx + 1] - query_ts) / h_seg
-    b = (query_ts - ts[idx]) / h_seg
-    a3 = (a * a * a - a) * (h_seg * h_seg) / 6.0
-    b3 = (b * b * b - b) * (h_seg * h_seg) / 6.0
-
-    out = (
-        a[:, None] * flat[idx]
-        + b[:, None] * flat[idx + 1]
-        + a3[:, None] * sigma[idx]
-        + b3[:, None] * sigma[idx + 1]
-    )
-    return out.reshape((len(query_ts), *ys.shape[1:]))
-
-
 class _FuselageSegmentSampler:
     """Fast local-frame inside/projection/smooth-normal sampler for one fuselage loft."""
 
@@ -185,12 +138,9 @@ class _FuselageSegmentSampler:
         n_samples = max(64, min(200, math.ceil(x_span / 5.0) + 1))
         query_x = np.linspace(src_x[0], src_x[-1], n_samples)
 
-        if loft.interpolation == "smooth" and len(src_x) >= 3:
-            sampled_yz = _natural_cubic_spline_eval(src_x, src_yz, query_x)
-        else:
-            idx = np.clip(np.searchsorted(src_x, query_x, side="right") - 1, 0, len(src_x) - 2)
-            t = (query_x - src_x[idx]) / np.maximum(src_x[idx + 1] - src_x[idx], 1e-9)
-            sampled_yz = src_yz[idx] + t[:, None, None] * (src_yz[idx + 1] - src_yz[idx])
+        idx = np.clip(np.searchsorted(src_x, query_x, side="right") - 1, 0, len(src_x) - 2)
+        t = (query_x - src_x[idx]) / np.maximum(src_x[idx + 1] - src_x[idx], 1e-9)
+        sampled_yz = src_yz[idx] + t[:, None, None] * (src_yz[idx + 1] - src_yz[idx])
 
         self.valid = True
         self.x_min = float(query_x[0])

@@ -419,6 +419,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
     """Evaluates lateral-directional aerodynamic characteristics across a sideslip angle range."""
 
     LABEL = "Beta Sweep"
+    VERSION = 2
 
     SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
         "Lateral Stability": ("cy_beta", "cl_beta", "cn_beta"),
@@ -698,6 +699,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
     """Evaluates control surface authority and aerodynamic moments across deflection angles."""
 
     LABEL = "Control Deflection"
+    VERSION = 2
 
     SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
         "Control Authority": (

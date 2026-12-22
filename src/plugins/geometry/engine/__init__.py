@@ -66,14 +66,12 @@ from .envelope import (
 from .fuselage_geometry import (
     DEFAULT_PROFILES,
     FUSELAGE_PROFILE_TYPES,
-    SECTION_SAMPLES,
     build_fuselage_geometry,
     compute_section_metrics,
     create_default_section,
     create_default_segment,
     format_profile_size,
     get_default_profile,
-    sample_profile,
 )
 from .lifting_surface_driver_solver import compute_all_8_parameters
 from .lifting_surface_geometry import build_lifting_surface_geometry
@@ -126,6 +124,7 @@ from .pod_geometry import (
     pod_to_fuselage_segments,
 )
 from .scene import GeometryProvider, build_project_geometry
+from .section_outline import SECTION_SAMPLES, sample_profile
 from .transforms import (
     Matrix4,
     derivation_matrix,

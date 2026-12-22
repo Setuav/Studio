@@ -24,6 +24,10 @@ The **Segments** table has one row per segment.
 | Sections | Number of sections in the segment. Read-only. |
 | Method | **Smooth** lofts a smooth surface through the sections. **Ruled** joins neighbouring sections with straight lines. |
 
+A smooth surface is drawn as the CAD engine builds it. Between its sections it can
+swell a little past them, so the fuselage's width or height can be slightly more
+than that of its widest section.
+
 The buttons under the table add a segment after the selected one, duplicate,
 move up, move down, delete the selected segment, and open **Scale fuselage…**
 (also available via **Scale…** in the fuselage's right-click menu)

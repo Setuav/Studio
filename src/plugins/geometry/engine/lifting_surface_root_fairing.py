@@ -339,9 +339,9 @@ def resolve_parent_body(
 
 
 class _BodySegmentSlice:
-    """Smooth/ruled cross-section evaluator for one body loft segment."""
+    """The cross-section of one body loft segment at any x."""
 
-    __slots__ = ("_flat", "_h", "_is_smooth", "_sigma", "_src_x", "valid", "x_max", "x_min")
+    __slots__ = ("_src_x", "_src_yz", "valid", "x_max", "x_min")
 
     def __init__(self, loft: LoftGeometry) -> None:
         raw = np.array([sec.points for sec in loft.sections], dtype=np.float64)
@@ -365,59 +365,21 @@ class _BodySegmentSlice:
             self.x_max = 0.0
             return
 
-        src_x = centroids_x[keep]
-        src_yz = raw[keep, :, 1:3]
-        count = len(src_x)
-        flat = src_yz.reshape(count, -1)
-        h = np.maximum(np.diff(src_x), 1e-9)
-        is_smooth = loft.interpolation == "smooth" and count >= 3
-        sigma = np.zeros_like(flat)
-        if is_smooth:
-            slopes = np.diff(flat, axis=0) / h[:, None]
-            n_inner = count - 2
-            diag = np.empty(n_inner, dtype=np.float64)
-            rhs = np.empty((n_inner, flat.shape[1]), dtype=np.float64)
-            diag[0] = 2.0 * (h[0] + h[1])
-            rhs[0] = 6.0 * (slopes[1] - slopes[0])
-            for i in range(1, n_inner):
-                factor = h[i] / diag[i - 1]
-                diag[i] = 2.0 * (h[i] + h[i + 1]) - factor * h[i]
-                rhs[i] = 6.0 * (slopes[i + 1] - slopes[i]) - factor * rhs[i - 1]
-            sigma[count - 2] = rhs[-1] / diag[-1]
-            for i in range(n_inner - 2, -1, -1):
-                sigma[i + 1] = (rhs[i] - h[i + 1] * sigma[i + 2]) / diag[i]
-
         self.valid = True
-        self.x_min = float(src_x[0])
-        self.x_max = float(src_x[-1])
-        self._src_x: NDArray[np.float64] = src_x
-        self._flat: NDArray[np.float64] = flat
-        self._h: NDArray[np.float64] = h
-        self._sigma: NDArray[np.float64] = sigma
-        self._is_smooth = is_smooth
+        self._src_x: NDArray[np.float64] = centroids_x[keep]
+        self._src_yz: NDArray[np.float64] = raw[keep, :, 1:3]
+        self.x_min = float(self._src_x[0])
+        self.x_max = float(self._src_x[-1])
 
     def outline(self, qx: float) -> NDArray[np.float64] | None:
         """The ``(y, z)`` cross-section outline at ``qx``; None outside the segment."""
         if not self.valid or qx < self.x_min - 1e-4 or qx > self.x_max + 1e-4:
             return None
         xc = min(max(qx, self.x_min), self.x_max)
-        count = len(self._src_x)
-        idx = int(np.clip(np.searchsorted(self._src_x, xc, side="right") - 1, 0, count - 2))
-        h_seg = float(self._h[idx])
-        a = (float(self._src_x[idx + 1]) - xc) / h_seg
-        b = (xc - float(self._src_x[idx])) / h_seg
-        if self._is_smooth:
-            a3 = (a * a * a - a) * (h_seg * h_seg) / 6.0
-            b3 = (b * b * b - b) * (h_seg * h_seg) / 6.0
-            row = (
-                a * self._flat[idx]
-                + b * self._flat[idx + 1]
-                + a3 * self._sigma[idx]
-                + b3 * self._sigma[idx + 1]
-            )
-        else:
-            row = a * self._flat[idx] + b * self._flat[idx + 1]
-        return row.reshape(-1, 2)
+        idx = int(np.searchsorted(self._src_x, xc, side="right")) - 1
+        idx = min(max(idx, 0), len(self._src_x) - 2)
+        share = (xc - self._src_x[idx]) / (self._src_x[idx + 1] - self._src_x[idx])
+        return self._src_yz[idx] + share * (self._src_yz[idx + 1] - self._src_yz[idx])
 
     def entry_distance(self, origin: Vec3, direction: Vec3) -> float | None:
         """Distance along the ray from ``origin`` in ``direction`` to where it enters

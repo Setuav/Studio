@@ -10,8 +10,8 @@ from .data import LoftGeometry
 from .fuselage_geometry import (
     build_fuselage_geometry,
     create_default_section,
-    sample_profile,
 )
+from .section_outline import sample_profile
 
 POD_LOFT_METHODS: Final = ("smooth", "ruled")
 

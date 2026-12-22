@@ -21,9 +21,10 @@ from setuav_studio.scene.types import LoftGeometry
 
 from .airfoil import apply_airfoil_shaping, sample_airfoil_points
 from .boom_geometry import boom_parameters, boom_to_fuselage_segments, build_boom_geometry
-from .fuselage_geometry import build_fuselage_geometry, sample_profile
+from .fuselage_geometry import build_fuselage_geometry
 from .lifting_surface_geometry import _build_profile_section, build_lifting_surface_geometry
 from .pod_geometry import build_pod_geometry, pod_to_fuselage_segments
+from .section_outline import sample_profile
 from .transforms import number_field, section_transform, transform_point
 
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"

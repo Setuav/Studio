@@ -7,7 +7,8 @@ from typing import Any, ClassVar
 
 from setuav_studio.model import Component
 
-from ..engine.fuselage_geometry import compute_section_metrics, fuselage_size, sample_profile
+from ..engine.fuselage_geometry import compute_section_metrics, fuselage_size
+from ..engine.section_outline import sample_profile
 
 
 class FuselageSectionModel:

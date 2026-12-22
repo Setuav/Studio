@@ -84,6 +84,10 @@ These affect plugins; projects open as before.
   registered when it is deactivated; so are `register_component_model` and
   `api.ui.register_component_icon`, whose `model` and `icon` are fields of
   `ComponentTypeContribution`.
+- `build_fuselage_geometry` and `build_pod_geometry` give a smooth body as closely spaced
+  rows joined by straight lines, not as its sections and a curve through them; those that
+  stand at a section have `is_station`. `sample_fuselage_segment_loft` takes no
+  `station_spacing`.
 - A component type's deriver is its `ComponentTypeContribution.derive`;
   `register_component_deriver` is gone.
 - `BaseComponentEditor` takes its fields from `api.component_fields`; its
@@ -335,6 +339,11 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- A smooth fuselage or pod is drawn, weighed and analysed as the CAD engine builds it,
+  pointed and domed ends included. On the aircraft tried, the drawing was up to 3 mm
+  off the part that got built, and is now within half a millimetre. Its width, height,
+  mass balance and analysis results change slightly with it, and those analyses show
+  as out of date once.
 - An edit is up to eight times faster: a shape is built again only when a value it
   depends on changes. Renaming a component or changing its mass builds none.
   Plugins can keep the shapes they build with `kept_shape` of

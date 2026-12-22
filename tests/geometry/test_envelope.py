@@ -13,7 +13,7 @@ from plugins.geometry.engine.envelope import (
     compute_geometry_envelope,
     sync_component_envelope,
 )
-from plugins.geometry.engine.fuselage_geometry import sample_profile
+from plugins.geometry.engine.section_outline import sample_profile
 from setuav_studio.ui.editor.envelope import EnvelopeEditor
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from tests._common import get_qapp, studio_api_with_ui, table_item
@@ -245,9 +245,9 @@ class GeometryEnvelopeTests(unittest.TestCase):
         self.assertLess(offset["x"], 395.0)
         self.assertGreater(offset["x"], 340.0)
 
-        # Max diameter is 120 mm -> Y and Z size ~ 120 mm
-        self.assertAlmostEqual(size["y"], 120.0, delta=2.0)
-        self.assertAlmostEqual(size["z"], 120.0, delta=15.0)
+        # The skin swells past the 120 mm section, as in the solid setuav-cad builds.
+        self.assertAlmostEqual(size["y"], 124.31, delta=0.1)
+        self.assertAlmostEqual(size["z"], 124.57, delta=0.1)
         self.assertAlmostEqual(offset["y"], 0.0, delta=1.0)
         self.assertGreater(env["volume_mm3"], 0.0)
         self.assertIn("unit_inertia", env)
