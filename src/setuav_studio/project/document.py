@@ -254,6 +254,24 @@ class ProjectDocument:
 PROJECT_FORMAT_VERSION = (1, 0)
 
 
+#: What a project file holds, by its top-level keys.
+_PROJECT_KEYS = frozenset(
+    {
+        "format_version",
+        "studio_version",
+        "data_versions",
+        "plugins",
+        "components",
+        "records",
+        "parameters",
+        "solver_configs",
+        "solver_results",
+        "outputs",
+        "extensions",
+    }
+)
+
+
 def _format_text(version: tuple[int, int]) -> str:
     return f"{version[0]}.{version[1]}"
 
@@ -270,6 +288,13 @@ def _check_format_version(data: dict[str, Any], path: Path) -> str | None:
     written_by = data.get("studio_version")
     by = f" by Setuav Studio {written_by}" if written_by else ""
     current = _format_text(PROJECT_FORMAT_VERSION)
+    if found is None:
+        unused = sorted(key for key in set(data) - _PROJECT_KEYS if not key.startswith("$"))
+        settings = f" These settings in it are no longer used: {', '.join(unused)}."
+        raise ProjectOpenError(
+            f"{path.name} has no project format version, so Studio does not open it."
+            + (settings if unused else "")
+        )
     parts = found.split(".") if isinstance(found, str) else []
     if len(parts) != 2 or not all(part.isdigit() for part in parts):
         raise ProjectOpenError(

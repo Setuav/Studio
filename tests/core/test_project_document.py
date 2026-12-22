@@ -236,7 +236,7 @@ def test_save_records_the_format_and_studio_version(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("format_version", "message"),
     [
-        (None, "no valid project format version"),
+        (None, "no project format version"),
         (1, "no valid project format version"),
         ("2.0", "Update Setuav Studio"),
         ("0.9", "no longer reads"),
@@ -248,6 +248,21 @@ def test_open_rejects_a_format_of_another_major(
     path = _archive(tmp_path / "plane.suav", {"format_version": format_version, "components": []})
     with pytest.raises(ProjectOpenError, match=message):
         open_project(path)
+
+
+def test_open_names_the_settings_of_an_older_studio_that_are_no_longer_used(
+    tmp_path: Path,
+) -> None:
+    path = _archive(
+        tmp_path / "plane.suav",
+        {"$schema": "x", "components": [], "driver_groups": [], "assemblies": []},
+    )
+    with pytest.raises(ProjectOpenError) as refused:
+        open_project(path)
+    assert str(refused.value) == (
+        "plane.suav has no project format version, so Studio does not open it. "
+        "These settings in it are no longer used: assemblies, driver_groups."
+    )
 
 
 def test_open_warns_about_a_newer_minor(tmp_path: Path) -> None:

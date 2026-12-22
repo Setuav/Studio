@@ -399,6 +399,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- The message for a file without a project format version lists the settings in
+  it that are no longer used.
 - An unexpected error, such as one of a button's, is written to the log file and
   the Application Logs window with its traceback, and shown in the status bar;
   before it only reached the terminal.
