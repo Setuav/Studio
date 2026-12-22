@@ -25,7 +25,7 @@ project that was never saved are not recovered; make the output again.
 
 ## Project format version
 
-Every project file records its format version, such as `1.0`, and the Studio
+Every project file records its format version, such as `1.1`, and the Studio
 version that saved it. Studio opens files of its own major format version.
 
 | File | Result |

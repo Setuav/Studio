@@ -331,6 +331,43 @@ def test_run_chain_evaluates_fresh_result_once_and_clones_input_results(
     assert seen_same_object == [False]
 
 
+def test_a_result_of_an_older_version_of_its_solver_is_stale() -> None:
+    api, _build_id, split = _studio()
+    _run(api, split)
+
+    class _Better(_Build):
+        VERSION: ClassVar[int] = 2
+
+    api._solver_runner.unregister_solver("test.build")
+    api.register_solver("test.build", _Better)
+    RUNS.clear()
+    _run(api, split)
+    assert RUNS == ["build", "split"]
+
+    RUNS.clear()
+    _run(api, split)
+    assert RUNS == ["split"], "computed by the new version, it is current"
+
+
+def test_a_color_and_what_the_project_was_saved_with_keep_results() -> None:
+    api, _build_id, split = _studio()
+    project = api.project
+    assert project is not None
+    component = api.add_component("org.setuav.core:point-mass", name="Ballast")
+    _run(api, split)
+
+    api.set_component_color(component["id"], "#112233")
+    project.data.update(format_version="1.9", studio_version="9.9", plugins=[{"id": "x"}])
+    RUNS.clear()
+    _run(api, split)
+    assert RUNS == ["split"]
+
+    api.set_field(component, "mass", 80.0)
+    RUNS.clear()
+    _run(api, split)
+    assert RUNS == ["build", "split"]
+
+
 def test_chain_fingerprint_avoids_pipe_delimiter_collisions() -> None:
     import hashlib
     import json
@@ -355,7 +392,7 @@ def test_chain_fingerprint_avoids_pipe_delimiter_collisions() -> None:
 
     from setuav_studio.solver.chain import Chain
 
-    expected_parts = ["x|y", json.dumps(cfg.to_dict(), sort_keys=True, default=str)]
+    expected_parts = [1, "x|y", json.dumps(cfg.to_dict(), sort_keys=True, default=str)]
     assert (
         Chain(api, a_id).fingerprint(a_id)
         == hashlib.sha256(json.dumps(expected_parts).encode()).hexdigest()

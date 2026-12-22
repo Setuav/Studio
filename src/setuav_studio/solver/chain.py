@@ -3,8 +3,9 @@
 An analysis names, in its configuration's ``inputs``, the analyses whose
 results it takes. Running it runs first those whose latest result is missing
 or stale, each after the one before, as tasks that wait for each other; an
-analysis is stale when the project, its configuration or its inputs changed
-since its result was computed, which the result's fingerprint records.
+analysis is stale when the project, its configuration, its inputs or its
+solver's version changed since its result was computed, which the result's
+fingerprint records.
 """
 
 from __future__ import annotations
@@ -23,14 +24,27 @@ if TYPE_CHECKING:
     from .base import SolverConfig
 
 
+# What a project keeps beside its design: its analyses and outputs, and what saving it
+# records of the Studio and the plugins it was saved with.
+_BESIDE_THE_DESIGN = (
+    "solver_configs",
+    "solver_results",
+    "outputs",
+    "format_version",
+    "studio_version",
+    "data_versions",
+    "plugins",
+)
+
+
 def project_state(project: ProjectDocument) -> str:
-    """A digest of the project's data, without its analyses, their results and
-    its outputs."""
-    data = {
-        key: value
-        for key, value in project.data.items()
-        if key not in ("solver_configs", "solver_results", "outputs", "data_versions")
-    }
+    """A digest of the project's design: its data without its analyses, their results,
+    its outputs, its components' colors and what it was saved with."""
+    data = {key: value for key, value in project.data.items() if key not in _BESIDE_THE_DESIGN}
+    data["components"] = [
+        {key: value for key, value in component.items() if key != "color"}
+        for component in data.get("components") or ()
+    ]
     text = json.dumps(data, sort_keys=True, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -130,7 +144,8 @@ class Chain:
                 )
             self._visit(source.config_id, (*path, config_id))
         state = solver_cls.input_state(self._project)
-        parts = [state, json.dumps(config.to_dict(), sort_keys=True, default=str)]
+        settings = json.dumps(config.to_dict(), sort_keys=True, default=str)
+        parts = [solver_cls.VERSION, state, settings]
         parts += [self._fingerprints[config.inputs[name]] for name in sorted(declared)]
         self._fingerprints[config_id] = hashlib.sha256(json.dumps(parts).encode()).hexdigest()
         self._configs[config_id] = config

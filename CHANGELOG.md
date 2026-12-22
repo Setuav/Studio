@@ -102,6 +102,8 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- `AbstractSolver.VERSION`: raise it when a solver computes other results from the
+  same inputs, and its earlier results are stale.
 - Studio keeps the unsaved changes of the open project in a recovery file every 2
   minutes, and offers to recover them when it starts after a crash.
 - A project saved with a newer version of a plugin's data than Studio has opens
@@ -323,6 +325,10 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- An analysis's result stays current when a component's color changes or another
+  Studio saves the project. Results computed before are stale once.
+- The project format is 1.1. A Studio that reads 1.0 opens such a file with a
+  warning that saving it there may lose data.
 - A component's position, and its offset from an anchor, takes up to 100 m along
   each axis. A mistyped position of kilometres could freeze Studio.
 - Formula cells and constraints read their values from one scope, built once per

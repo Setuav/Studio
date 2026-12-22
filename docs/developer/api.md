@@ -82,8 +82,10 @@ names to solver ids, its `SolverConfig.inputs` names the analyses that give
 them, and the solver reads them in `self.inputs`. `run_analysis` runs the
 analysis after those whose latest result is missing or stale, each as a task
 that waits for the one before; a result is stale when the project
-(`AbstractSolver.input_state(project)`), the configuration or an input changed
-since it was computed, as its `fingerprint` records. Planning starts at the
+(`AbstractSolver.input_state(project)`, by default the project without its
+components' colors), the configuration, an input or the solver's `VERSION` changed
+since it was computed, as its `fingerprint` records. Raise `VERSION` when a release
+computes other results from the same inputs. Planning starts at the
 target and reuses a fresh input without inspecting that input's own inputs. A
 step that fails skips the steps after it (`outcome="skipped"`).
 

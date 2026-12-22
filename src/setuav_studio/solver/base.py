@@ -87,6 +87,9 @@ class AbstractSolver(ABC):
     # those first when their results are missing or stale. An output solver
     # takes them from its output. Either way they are in ``self.inputs``.
     INPUTS: ClassVar[dict[str, str]] = {}
+    # The version of what the solver computes: raise it when the same inputs come to
+    # give other results, and the results computed before are stale.
+    VERSION: ClassVar[int] = 1
     # The analysis type as the user reads it, e.g. "Flight Performance".
     LABEL: ClassVar[str] = ""
     # Summary keys by the group the results summary shows them under, in order.
@@ -135,8 +138,9 @@ class AbstractSolver(ABC):
     @classmethod
     def input_state(cls, project: ProjectDocument) -> str:
         """What of ``project`` the solver reads, as text: its result is stale once
-        this changes. By default the whole project but its analyses; a solver
-        that reads less gives just that, so other changes keep its result."""
+        this changes. By default the whole project but its analyses and its
+        components' colors; a solver that reads less gives just that, so other
+        changes keep its result."""
         from .chain import project_state
 
         return project_state(project)

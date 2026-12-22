@@ -112,7 +112,7 @@ def test_save_as_keeps_the_archives_other_files(tmp_path: Path) -> None:
     assert project.path == target_archive
     with ZipFile(target_archive, "r") as zf:
         assert json.loads(zf.read("project.json")) == {
-            "format_version": "1.0",
+            "format_version": "1.1",
             "studio_version": version("setuav-studio"),
             "components": [],
         }
@@ -229,7 +229,7 @@ def test_save_records_the_format_and_studio_version(tmp_path: Path) -> None:
     save_project(project)
     with ZipFile(tmp_path / "plane.suav") as archive:
         data = json.loads(archive.read("project.json"))
-    assert data["format_version"] == "1.0"
+    assert data["format_version"] == "1.1"
     assert data["studio_version"] == version("setuav-studio")
 
 

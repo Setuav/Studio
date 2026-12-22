@@ -399,8 +399,9 @@ class SolverResult:
         data_files: list[str] | None = None,
     ) -> None:
         self.solver_id = solver_id
-        # What the result was computed from: the project, the configuration and the
-        # inputs' fingerprints; a result whose fingerprint differs from now is stale.
+        # What the result was computed from: the solver's version, the project, the
+        # configuration and the inputs' fingerprints; a result whose fingerprint
+        # differs from now is stale.
         self.fingerprint = fingerprint
         self.config = config
         self.id = id or str(uuid.uuid4())

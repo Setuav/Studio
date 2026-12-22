@@ -251,7 +251,7 @@ class ProjectDocument:
 #: Version of the project file layout as (major, minor). Raise the minor when fields
 #: are only added, so older Studios still open the file; raise the major when the
 #: layout changes otherwise. Studio opens files of its own major only.
-PROJECT_FORMAT_VERSION = (1, 0)
+PROJECT_FORMAT_VERSION = (1, 1)
 
 
 #: What a project file holds, by its top-level keys.
