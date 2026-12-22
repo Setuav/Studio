@@ -27,12 +27,12 @@ setuav-studio plugin install setuav-debug-plugin
   task with progress, running the plugin's own module in a separate process,
   and recording a probe in the project's data. The **Probe Log** node lists them.
 - **Debug: Above the Box**, an attachment anchor on boxes.
-- A project deriver that counts the primitives, and an upgrader for probes
-  saved in an older layout.
+- A project deriver that counts the primitives, and an upgrade step for
+  probes saved in an older layout.
 - **Mock Analysis**: an analysis that generates tables and plots of a chosen
   size and duration.
 - **Debug panel**: the selection, project, events, memory and uptime.
 - **Settings → Debug**: the number of steps of the background probe.
 
 Without a user interface, in a script, it registers the primitives, the mock
-analysis, the anchor, the deriver, the upgrader and the probes.
+analysis, the anchor, the deriver, the upgrade step and the probes.

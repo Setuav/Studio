@@ -128,7 +128,7 @@ class DebugPlugin:
         self._register_component_types(api)
         api.register_solver(SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver)
         api.register_project_deriver(f"{self.id}.summary", derive_summary)
-        api.register_project_upgrader(f"{self.id}.probe-log", upgrade_probe_log)
+        api.register_project_upgrades(self.id, [upgrade_probe_log])
         api.register_attachment_anchor(ABOVE_BOX_ANCHOR)
         api.register_component_tree_provider(self.id, component_nodes)
         api.register_component_menu_provider(self.id, menu_provider(api))

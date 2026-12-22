@@ -75,7 +75,7 @@ def record_probe(api: StudioAPI, name: str, detail: str = "") -> None:
 
 
 def upgrade_probe_log(data: dict[str, Any]) -> bool:
-    """Project upgrader: probes saved as plain names become records."""
+    """Version 1: probes saved as plain names are records; return whether any were."""
     extension = _extension(data)
     probes = extension.get("probes") if extension is not None else None
     if not isinstance(probes, list) or not any(isinstance(p, str) for p in probes):
