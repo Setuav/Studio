@@ -1,6 +1,8 @@
 import argparse
 import logging
 import sys
+from collections.abc import Callable
+from types import TracebackType
 
 
 def _configure_logging(verbose: bool = False) -> None:
@@ -59,6 +61,24 @@ def _install_qt_message_handler() -> None:
             sys.stderr.flush()
 
     qInstallMessageHandler(_handler)
+
+
+def _report_uncaught_errors(show: Callable[[str], None]) -> None:
+    """Log an error nothing caught, such as one of a button's, with its traceback, and
+    ``show`` it in a line. Python and Qt only write it to the terminal, which someone
+    who starts Studio from the desktop does not see."""
+
+    def report(
+        error_type: type[BaseException], error: BaseException, trace: TracebackType | None
+    ) -> None:
+        if issubclass(error_type, KeyboardInterrupt):
+            sys.__excepthook__(error_type, error, trace)
+            return
+        text = f"Unexpected error: {error_type.__name__}: {error}"
+        logging.getLogger("setuav_studio").error(text, exc_info=(error_type, error, trace))
+        show(f"{text.splitlines()[0]} (see the log)")
+
+    sys.excepthook = report
 
 
 def _parse_arguments(argv: list[str]) -> argparse.Namespace:
@@ -146,6 +166,7 @@ def main() -> int:
     apply_theme(app, settings.theme)
 
     api = StudioAPI()
+    _report_uncaught_errors(lambda text: api.show_status(text, level="error", timeout_ms=10000))
     window = MainWindow(api)
     if settings_warning := take_settings_warning():
         api.show_status(settings_warning, level="warning", timeout_ms=0)

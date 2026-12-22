@@ -391,6 +391,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- An unexpected error, such as one of a button's, is written to the log file and
+  the Application Logs window with its traceback, and shown in the status bar;
+  before it only reached the terminal.
 - An error in a listener, such as a plugin's, no longer keeps the panels after
   it, the 3D Viewer and the undo history from following a change: the edit it
   came with can be undone and counts as unsaved. The error is raised once all

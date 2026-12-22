@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+import traceback
 from collections import deque
 from typing import NamedTuple
 
@@ -52,6 +53,8 @@ class _LogBufferHandler(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         try:
             message = record.getMessage()
+            if record.exc_info and record.exc_info[0] is not None:
+                message += "\n" + "".join(traceback.format_exception(*record.exc_info)).rstrip()
         except Exception:
             # The logging contract for a record whose arguments do not format.
             self.handleError(record)
