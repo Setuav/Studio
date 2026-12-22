@@ -39,6 +39,7 @@ from .constants import (
     WIRE_FULL,
 )
 from .mesh import (
+    PickMesh,
     build_envelope_wire_vertices,
     build_primitive_annotation_vertices,
     build_primitive_highlight_vertices,
@@ -470,6 +471,8 @@ class OpenGLViewer(QOpenGLWidget):
         self._mesh_cache: dict[
             tuple[str, str], tuple[tuple[VisualPrimitive, ...], Hashable, bytes]
         ] = {}
+        # What the mouse picks of each scene object, made when it is first looked for.
+        self._pick_meshes: dict[str, PickMesh] = {}
         self._grid_z: float | None = None
         self._show_solid = True
         self._show_wireframe = True
@@ -1117,7 +1120,9 @@ class OpenGLViewer(QOpenGLWidget):
             self._distance *= zoom_factor
             self._distance = max(10.0, min(100_000.0, self._distance))
         else:
+            # Draws again only when another component is under the mouse.
             self._pick_hover(current)
+            return
         self.update()
 
     def wheelEvent(self, event) -> None:
@@ -1132,18 +1137,21 @@ class OpenGLViewer(QOpenGLWidget):
             self._update_gpu_meshes()
         super().leaveEvent(event)
 
+    def _component_at(self, point: QPoint) -> str | None:
+        return hit_test_scene(self._scene_objects, self._pick_mesh, *self._screen_ray(point))
+
+    def _pick_mesh(self, obj_id: str, obj: SceneObject) -> PickMesh:
+        mesh = self._pick_meshes.get(obj_id)
+        if mesh is None:
+            mesh = PickMesh(self._solid_vertices(obj_id, obj), obj.primitives)
+            self._pick_meshes[obj_id] = mesh
+        return mesh
+
     def _pick(self, point: QPoint) -> None:
-        component_id = None
-        if self._primitive_solid_count > 0 or self._scene_objects:
-            origin, direction = self._screen_ray(point)
-            component_id = hit_test_scene(self._scene_objects, origin, direction)
-        self.componentPicked.emit(component_id)
+        self.componentPicked.emit(self._component_at(point))
 
     def _pick_hover(self, point: QPoint) -> None:
-        component_id = None
-        if self._primitive_solid_count > 0 or self._scene_objects:
-            origin, direction = self._screen_ray(point)
-            component_id = hit_test_scene(self._scene_objects, origin, direction)
+        component_id = self._component_at(point)
         if self._hovered_component_id != component_id:
             self._hovered_component_id = component_id
             self._update_gpu_meshes()
@@ -1186,6 +1194,19 @@ class OpenGLViewer(QOpenGLWidget):
         values = _float_bytes(build())
         self._mesh_cache[(kind, obj_id)] = (source, params, values)
         return values
+
+    def _solid_vertices(self, obj_id: str, obj: SceneObject) -> bytes:
+        """The surface ``obj`` is drawn with."""
+        body_color = None if obj.own_colors else self._body_color(obj.component_id)
+        return self._object_vertices(
+            "solid",
+            obj_id,
+            obj.primitives,
+            (self._face_style, body_color),
+            lambda: build_primitive_solid_vertices(
+                obj.primitives, face_style=self._face_style, body_color=body_color
+            ),
+        )
 
     def _build_highlight_vertices(self) -> list[bytes]:
         from setuav_studio.ui.style.theme import tokens
@@ -1297,18 +1318,7 @@ class OpenGLViewer(QOpenGLWidget):
                     bool(self._hovered_component_id)
                     and obj.component_id == self._hovered_component_id
                 )
-                body_color = None if obj.own_colors else self._body_color(obj.component_id)
-                primitive_solid_values.append(
-                    self._object_vertices(
-                        "solid",
-                        obj_id,
-                        prims,
-                        (self._face_style, body_color),
-                        lambda prims=prims, body_color=body_color: build_primitive_solid_vertices(
-                            prims, face_style=self._face_style, body_color=body_color
-                        ),
-                    )
-                )
+                primitive_solid_values.append(self._solid_vertices(obj_id, obj))
 
                 # Skip wireframe and annotations for selected or hovered objects; their visual is rendered by _highlight_vbo
                 if is_sel or is_hov:
@@ -1701,6 +1711,7 @@ class OpenGLViewer(QOpenGLWidget):
             for key, entry in self._mesh_cache.items()
             if key[0].startswith("overlay_") or key[1] in self._scene_objects
         }
+        self._pick_meshes.clear()
         self._grid_z = None
         self._mesh_dirty = True
         if not had_objects and self._scene_objects:

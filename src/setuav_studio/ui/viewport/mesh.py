@@ -32,7 +32,7 @@ from .primitives_mesh import (
     build_primitive_wire_vertices,
 )
 from .raycast import (
-    _ray_primitive_intersection,
+    PickMesh,
     hit_test_scene,
 )
 
@@ -48,7 +48,7 @@ __all__ = [
     "WIRE_FULL",
     "_SOLID_GREY",
     "_WIRE_GREY",
-    "_ray_primitive_intersection",
+    "PickMesh",
     "build_envelope_wire_vertices",
     "build_primitive_annotation_vertices",
     "build_primitive_highlight_vertices",

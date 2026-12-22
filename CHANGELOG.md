@@ -428,6 +428,10 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- Moving the mouse over the model no longer stutters: the part under it is found
+  on the surfaces already drawn, in about a millisecond instead of a tenth of a
+  second, and the view is drawn again only when that part changes. A shape drawn
+  without a surface is no longer picked.
 - The volume, center of gravity and inertia of a fuselage, boom or pod come from
   the shape drawn in the 3D view, with the mass spread evenly over its skin.
   Before, straight lines joined its sections, which nearly halved the volume of
