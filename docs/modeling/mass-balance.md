@@ -65,8 +65,12 @@ The tab shows the values in use:
   zero.
 
 The envelope of a fuselage, lifting surface, control surface, boom, or pod is
-computed from its geometry, so its CG and inertia follow the shape. When you
-edit a field on the **Mass** tab, Studio stores that one value on the
+computed from its geometry, so its CG and inertia follow the shape. A fuselage,
+boom, or pod counts as a shell: its mass is spread evenly over the skin you see
+in the 3D view and its closed ends. A lifting or control surface counts as a
+solid.
+
+When you edit a field on the **Mass** tab, Studio stores that one value on the
 component; it replaces the envelope's value for that field only, and the other
 fields keep following the shape. Every field accepts a formula, which is kept
 and evaluated again when the constants it uses change.

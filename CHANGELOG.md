@@ -428,6 +428,12 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- The volume, center of gravity and inertia of a fuselage, boom or pod come from
+  the shape drawn in the 3D view, with the mass spread evenly over its skin.
+  Before, straight lines joined its sections, which nearly halved the volume of
+  some smooth fuselages, and it counted as a solid. A center of gravity or
+  inertia entered by hand stays as it is. The analyses of an aircraft with such
+  a body show as out of date once.
 - The unsaved changes listed when a project closes include its parameters,
   records, analyses, their results and its outputs, not only its components.
 - The message for a file without a project format version lists the settings in

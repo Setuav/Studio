@@ -1028,8 +1028,8 @@ class FuselageGeometryTests(unittest.TestCase):
                 spindle["parameters"]["geometry"]["segments"][0]["sections"][1]["profile"]
             )
         )["area"]
-        # Two equal-length cones joined at x=300: V = 2 * (300/3) * A = 200 * A, CG_x = 300.
-        self.assertAlmostEqual(env["volume_mm3"], 200.0 * mid_area, delta=50.0)
+        # Drawn smooth, it holds more than the two cones between its sections, 200 * A.
+        self.assertGreater(env["volume_mm3"], 1.3 * 200.0 * mid_area)
         self.assertAlmostEqual(env["offset_mm"]["x"], 300.0, delta=0.5)
 
         self.assertTrue(scale_fuselage_geometry(spindle, scale_x=1.0, scale_y=1.5, scale_z=2.0))

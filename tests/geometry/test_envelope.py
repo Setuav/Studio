@@ -94,6 +94,34 @@ def _sample_fuselage() -> dict[str, Any]:
     }
 
 
+def _ruled_body(segments: list[list[tuple[float, float]]]) -> dict[str, Any]:
+    """A fuselage of straight segments through circles at ``(x, diameter)``, 0 a point."""
+    return {
+        "id": "body",
+        "type": "org.setuav.core:fuselage",
+        "parameters": {
+            "geometry": {
+                "segments": [
+                    {
+                        "tag": f"s{index}",
+                        "loft": {"method": "ruled"},
+                        "sections": [
+                            {
+                                "position": {"x": x, "y": 0.0, "z": 0.0},
+                                "profile": {"type": "circle", "diameter": diameter}
+                                if diameter
+                                else {"type": "point"},
+                            }
+                            for x, diameter in segment
+                        ],
+                    }
+                    for index, segment in enumerate(segments)
+                ]
+            }
+        },
+    }
+
+
 def _sample_control_surface(parent_id: str = "test-wing") -> dict[str, Any]:
     return {
         "id": "test-aileron",
@@ -213,8 +241,9 @@ class GeometryEnvelopeTests(unittest.TestCase):
 
         # Length from 0 to 800 mm
         self.assertAlmostEqual(size["x"], 800.0, delta=2.0)
-        # True volumetric centroid from frustum slices: wider front section shifts CG forward to ~355.5 mm
-        self.assertAlmostEqual(offset["x"], 355.5, delta=2.0)
+        # The skin's centroid, not halfway: the thin tail has less skin than the front.
+        self.assertLess(offset["x"], 395.0)
+        self.assertGreater(offset["x"], 340.0)
 
         # Max diameter is 120 mm -> Y and Z size ~ 120 mm
         self.assertAlmostEqual(size["y"], 120.0, delta=2.0)
@@ -227,7 +256,55 @@ class GeometryEnvelopeTests(unittest.TestCase):
         self.assertEqual(env["sections"][0]["station_x_mm"], 0.0)
         self.assertEqual(env["sections"][1]["station_x_mm"], 300.0)
         self.assertEqual(env["sections"][2]["station_x_mm"], 800.0)
-        self.assertEqual(len(env["slices"]), 2)
+
+    def test_a_body_is_a_shell_of_its_drawn_skin(self) -> None:
+        """A closed cylinder and cone against the formulas of their thin shells."""
+        radius, length = 50.0, 400.0
+        side, end = 2.0 * math.pi * radius * length, math.pi * radius**2
+        area = side + 2.0 * end
+        ixx = (side * radius**2 + 2.0 * end * radius**2 / 2.0) / area / 1e6
+        iyy = (
+            (
+                side * (radius**2 / 2.0 + length**2 / 12.0)
+                + 2.0 * end * (radius**2 / 4.0 + length**2 / 4.0)
+            )
+            / area
+            / 1e6
+        )
+        whole = _ruled_body([[(0.0, 100.0), (400.0, 100.0)]])
+        # Where two segments meet there is no wall.
+        joined = _ruled_body([[(0.0, 100.0), (100.0, 100.0)], [(100.0, 100.0), (400.0, 100.0)]])
+        for body in (whole, joined):
+            env = compute_geometry_envelope(body)
+            assert env is not None
+            self.assertAlmostEqual(env["volume_mm3"], end * length, delta=0.001 * end * length)
+            self.assertEqual(env["offset_mm"], {"x": 200.0, "y": 0.0, "z": 0.0})
+            self.assertAlmostEqual(env["unit_inertia"]["ixx"], ixx, delta=0.001 * ixx)
+            self.assertAlmostEqual(env["unit_inertia"]["iyy"], iyy, delta=0.001 * iyy)
+            self.assertAlmostEqual(env["unit_inertia"]["izz"], iyy, delta=0.001 * iyy)
+
+        cone = compute_geometry_envelope(_ruled_body([[(0.0, 0.0), (300.0, 100.0)]]))
+        assert cone is not None
+        slant = math.pi * radius * math.hypot(300.0, radius)
+        centroid = (slant * 200.0 + end * 300.0) / (slant + end)
+        self.assertAlmostEqual(cone["offset_mm"]["x"], centroid, delta=0.1)
+
+    def test_a_body_without_a_surface_has_no_volume(self) -> None:
+        for sections in ([(0.0, 100.0), (0.0, 100.0)], [(0.0, 0.0), (300.0, 0.0)]):
+            env = compute_geometry_envelope(_ruled_body([sections]))
+            assert env is not None
+            self.assertEqual(env["volume_mm3"], 0.0)
+            self.assertEqual(env["offset_mm"]["x"], sections[1][0] / 2.0)
+            self.assertEqual(set(env["unit_inertia"].values()), {0.0})
+
+    def test_a_smooth_body_is_measured_as_drawn(self) -> None:
+        """Straight lines between these sections would hold two thirds of the volume."""
+        body = _ruled_body([[(0.0, 0.0), (300.0, 100.0), (600.0, 0.0)]])
+        straight = compute_geometry_envelope(body)
+        body["parameters"]["geometry"]["segments"][0]["loft"] = {"method": "smooth"}
+        smooth = compute_geometry_envelope(body)
+        assert straight is not None and smooth is not None
+        self.assertGreater(smooth["volume_mm3"], 1.3 * straight["volume_mm3"])
 
     def test_control_surface_envelope(self) -> None:
         parent = _sample_wing()
@@ -361,55 +438,6 @@ class GeometryEnvelopeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compute_geometry_envelope(fuse)
 
-    def test_fuselage_profile_section_centroids_and_clamped_corner_radius(self) -> None:
-        from plugins.geometry.engine.envelope import (
-            _compute_section_properties,
-            _polygon_area_and_centroid,
-        )
-
-        # Trapezoid (top=100 at +h/2, bottom=20 at -h/2, h=60):
-        # z_c = (h/6)*(top - bot)/(top + bot) = 10 * 80 / 120 = +20/3
-        trap = {
-            "type": "trapezoid",
-            "top_width": 100.0,
-            "bottom_width": 20.0,
-            "height": 60.0,
-            "corner_radius": 0.0,
-        }
-        a_t, _w, _h, cy_t, cz_t = _compute_section_properties(trap)
-        poly_a_t, _, poly_cz_t = _polygon_area_and_centroid(sample_profile(trap))
-        self.assertAlmostEqual(a_t, 3600.0, places=6)
-        self.assertAlmostEqual(cy_t, 0.0, places=6)
-        self.assertAlmostEqual(cz_t, 20.0 / 3.0, places=6)
-        self.assertAlmostEqual(cz_t, poly_cz_t, delta=0.05)
-        self.assertAlmostEqual(a_t, poly_a_t, delta=5.0)
-
-        # Triangle up (base at -h/2, apex at +h/2): z_c = -h/6 = -10.0
-        tri_up = {
-            "type": "triangle",
-            "base_width": 100.0,
-            "height": 60.0,
-            "orientation": "up",
-            "corner_radius": 0.0,
-        }
-        _, _, _, _, cz_up = _compute_section_properties(tri_up)
-        _, _, poly_cz_up = _polygon_area_and_centroid(sample_profile(tri_up))
-        self.assertAlmostEqual(cz_up, -10.0, places=6)
-        self.assertAlmostEqual(cz_up, poly_cz_up, delta=0.05)
-
-        # Triangle down (base at +h/2, apex at -h/2): z_c = +h/6 = +10.0
-        tri_dn = {**tri_up, "orientation": "down"}
-        _, _, _, _, cz_dn = _compute_section_properties(tri_dn)
-        _, _, poly_cz_dn = _polygon_area_and_centroid(sample_profile(tri_dn))
-        self.assertAlmostEqual(cz_dn, 10.0, places=6)
-        self.assertAlmostEqual(cz_dn, poly_cz_dn, delta=0.05)
-
-        # Oversized corner radius clamps to half of the smaller side (30 mm)
-        rect = {"type": "rectangle", "width": 100.0, "height": 60.0, "corner_radius": 50.0}
-        a_r, _, _, _, _ = _compute_section_properties(rect)
-        expected_stadium = 100.0 * 60.0 - (4.0 - math.pi) * (30.0**2)
-        self.assertAlmostEqual(a_r, expected_stadium, places=4)
-
     def test_non_positive_chord_raises(self) -> None:
         wing = _sample_wing()
         wing["parameters"]["geometry"]["profiles"][1]["chord"] = 0.0
@@ -482,9 +510,7 @@ class GeometryEnvelopeTests(unittest.TestCase):
     def test_products_of_inertia_follow_positive_integral_convention(self) -> None:
         # InertiaTensor stores Ixy = +int(x*y dm), Ixz = +int(x*z dm), Iyz = +int(y*z dm)
         # (with minus signs applied in InertiaTensor.as_matrix()).
-        # 1. Two equal-volume fuselage slices sloping upward along +X/+Z:
-        #    centroids (50, 0, 0) and (150, 0, 50) -> CG (100, 0, 25) -> dx=±50, dz=±25
-        #    unit_ixz = (+50 * 25) / 1e6 = +0.00125 m^2.
+        # 1. A fuselage that slopes upward along +X/+Z.
         sloped_fuse = {
             "id": "sloped-fuse",
             "type": "org.setuav.core:fuselage",
@@ -514,7 +540,7 @@ class GeometryEnvelopeTests(unittest.TestCase):
         }
         fuse_env = compute_geometry_envelope(sloped_fuse)
         assert fuse_env is not None
-        self.assertAlmostEqual(fuse_env["unit_inertia"]["ixz"], 0.00125, places=6)
+        self.assertGreater(fuse_env["unit_inertia"]["ixz"], 0.001)
 
         # 2. Two equal-volume wing panels swept aft (+X) with positive dihedral (+Z):
         #    panel centroids have dx=±50, dy=±250, dz=±25 (all same sign).

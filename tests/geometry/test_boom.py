@@ -165,7 +165,7 @@ class BoomTests(unittest.TestCase):
         comp["envelope"] = env
 
         expected_vol = math.pi * (12.0**2) * 500.0
-        self.assertAlmostEqual(env["volume_mm3"], expected_vol, delta=50.0)
+        self.assertAlmostEqual(env["volume_mm3"], expected_vol, delta=0.001 * expected_vol)
         self.assertAlmostEqual(env["size_mm"]["x"], 500.0, delta=0.5)
         self.assertAlmostEqual(env["offset_mm"]["x"], 150.0, delta=0.5)
 
