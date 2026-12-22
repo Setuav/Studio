@@ -620,8 +620,8 @@ class FuselageGeometryTests(unittest.TestCase):
         length, width, height, min_x = fuselage_extents(comp)
         self.assertAlmostEqual(length, 200.0, places=1)
         # The skin swells past its widest section, as in the solid setuav-cad builds.
-        self.assertAlmostEqual(width, 123.11, places=1)
-        self.assertAlmostEqual(height, 106.56, places=1)
+        self.assertAlmostEqual(width, 123.19, places=1)
+        self.assertAlmostEqual(height, 106.55, places=1)
         self.assertAlmostEqual(min_x, 10.0, places=1)
 
         changed = scale_fuselage_geometry(

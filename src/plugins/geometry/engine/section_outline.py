@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import math
-from bisect import bisect_right
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Sequence
 from functools import partial
 from itertools import pairwise
 from typing import Any, Final
@@ -48,7 +47,7 @@ def facing_outlines(profiles: Sequence[dict[str, Any]]) -> list[NDArray[np.float
     ]
     if len({len(edges) for edges in outlines}) == 1 and not all(curved):
         return [np.array(_edge_samples(edges)) for edges in outlines]
-    return _cut_at_same_angles(outlines, curved)
+    return _cut_at_same_angles(outlines)
 
 
 def _has_size(edges: list[_Edge]) -> bool:
@@ -254,72 +253,86 @@ def _spread(ends: NDArray[np.float64]) -> NDArray[np.float64]:
 class _Walk:
     """The way once around an outline: the angle it is seen at from its middle, by place."""
 
-    def __init__(self, edges: list[_Edge], curved: bool) -> None:
+    def __init__(self, edges: list[_Edge]) -> None:
         steps = 32
-        self.edges = edges
-        self._curved = curved
-        self.cuts = [float(index) for index in range(len(edges))]
-        places = np.arange(len(edges) * steps) / steps
+        self.count = len(edges)
+        places = np.arange(self.count * steps + 1) / steps
         points = np.array(_points_at(edges, places))
-        moves = np.roll(points, -1, axis=0) - points
+        moves = np.diff(points, axis=0)
         weights = np.linalg.norm(moves, axis=1)
-        spokes = points - np.average(points + 0.5 * moves, axis=0, weights=weights)
-        angles = np.maximum.accumulate(np.unwrap(np.arctan2(spokes[:, 1], spokes[:, 0])))
-        # A turn before and after it, for places and angles past its start and end.
-        turns = np.array([[-1.0], [0.0], [1.0]])
-        self._places = (places + len(edges) * turns).ravel()
-        self._angles = (angles + 2.0 * math.pi * turns).ravel()
+        spokes = points - np.average(points[:-1] + 0.5 * moves, axis=0, weights=weights)
+        angles = np.unwrap(np.arctan2(spokes[:, 1], spokes[:, 0]))
+        angles[-1] = angles[0] + 2.0 * math.pi
+        self._angles = np.maximum.accumulate(angles).reshape(-1)
+        self._places = places
+        self._steps = steps
+        self.starts = self._angles[:-1:steps]
+        self.spans = np.diff(self._angles[::steps])
 
-    def ordered_cuts(self) -> list[float]:
-        """The cuts in the order the engine takes them: clockwise around flats."""
-        return self.cuts[:] if self._curved else self.cuts[::-1]
-
-    def facing(self, other: _Walk, place: float) -> float:
-        """The place around ``other`` at the angle of ``place`` around this outline."""
-        angle = np.interp(place, self._places, self._angles)
-        return float(np.interp(angle, other._angles, other._places)) % len(other.edges)
-
-    def cut(self, place: float, taken: Collection[float]) -> float:
-        """Cut the outline at ``place``, or at the end within a tenth of its piece that is
-        not yet ``taken``. Returns where it was cut."""
-        count = len(self.edges)
-        index = bisect_right(self.cuts, place)
-        before = self.cuts[index - 1] - (count if index == 0 else 0)
-        after = self.cuts[index % len(self.cuts)] + (count if index == len(self.cuts) else 0)
-        near = 0.1 * (after - before)
-        for end in (before, after):
-            if abs(place - end) < near and end % count not in taken:
-                return end % count
-        self.cuts.insert(index, place)
-        return place
+    def along(self, edge: int, angle: float) -> float:
+        """How far along ``edge`` it is seen at ``angle``, 0 before it and 1 past it."""
+        part = slice(edge * self._steps, (edge + 1) * self._steps + 1)
+        turn = 2.0 * math.pi
+        angle += turn * round((self.starts[edge] + 0.5 * self.spans[edge] - angle) / turn)
+        return float(np.interp(angle, self._angles[part], self._places[part])) - edge
 
 
-def _cut_at_same_angles(
-    outlines: list[list[_Edge]], curved: list[bool]
-) -> list[NDArray[np.float64]]:
+def _facing_places(walks: list[_Walk]) -> list[list[float]]:
+    """Where each of ``walks`` is cut: at as many places as the others, facing theirs."""
+    turn = 2.0 * math.pi
+    # The angle an edge starts at, which one of which outline it is, and how far off the end
+    # of another it may face.
+    ends = sorted(
+        (
+            walk.starts[edge] % turn,
+            index,
+            edge,
+            max(0.1 * min(walk.spans[edge - 1], walk.spans[edge]), math.radians(1.0)),
+        )
+        for index, walk in enumerate(walks)
+        for edge in range(walk.count)
+    )
+    # From after the widest gap, so no ends that face each other are taken apart.
+    gaps = [end[0] - before[0] for before, end in pairwise([ends[-1], *ends])]
+    gaps[0] += turn
+    first = gaps.index(max(gaps))
+    ends = ends[first:] + [(angle + turn, *rest) for angle, *rest in ends[:first]]
+
+    # Each cut: its angle, how far off an end may be to share it, and whose ends do.
+    cuts: list[tuple[float, float, dict[int, int]]] = []
+    for angle, index, edge, near in ends:
+        if not cuts or index in cuts[-1][2] or angle - cuts[-1][0] > min(cuts[-1][1], near):
+            cuts.append((angle, near, {}))
+        cuts[-1][2][index] = edge
+
+    places = []
+    for index, walk in enumerate(walks):
+        own = [number for number, cut in enumerate(cuts) if index in cut[2]]
+        found = [0.0] * len(cuts)
+        for number, following in pairwise([*own, own[0] + len(cuts)]):
+            edge = cuts[number][2][index]
+            # The others' ends along this edge, apart from its own and each other.
+            between = following - number - 1
+            apart = min(0.01, 0.5 / (between + 1))
+            along = [0.0]
+            for step in range(1, between + 1):
+                angle = cuts[(number + step) % len(cuts)][0]
+                along.append(max(walk.along(edge, angle), along[-1] + apart))
+            limit = 1.0
+            for step in range(between, 0, -1):
+                along[step] = limit = min(along[step], limit - apart)
+            for step, part in enumerate(along):
+                found[(number + step) % len(cuts)] = edge + part
+        places.append(found)
+    return places
+
+
+def _cut_at_same_angles(outlines: list[list[_Edge]]) -> list[NDArray[np.float64]]:
     """``outlines`` cut at every angle where one of them has the end of an edge, seen from
     its own middle, with as many points in each piece of one as in that of the others."""
-    walks = [
-        _Walk(edges, curve) for edges, curve in zip(outlines, curved, strict=True) if len(edges) > 1
-    ]
-    # From the last outline to the first, and then what the first ones have of their own.
-    links: list[dict[float, float]] = []
-    for walk, following in reversed(list(pairwise(walks))):
-        link: dict[float, float] = {}
-        for place in following.ordered_cuts():
-            link[walk.cut(following.facing(walk, place), link)] = place
-        links.insert(0, link)
-    for (walk, following), link in zip(pairwise(walks), links, strict=True):
-        for place in walk.ordered_cuts():
-            if place not in link:
-                link[place] = following.cut(walk.facing(following, place), link.values())
-
-    # The cuts of every outline in the first one's order, from the piece on its +y side.
-    cuts = walks[0].cuts
-    first = bisect_right(cuts, 0.5) - 1
-    tracks = [cuts[first:] + cuts[:first]]
-    for link in links:
-        tracks.append([link[place] for place in tracks[-1]])
+    tracks = _facing_places([_Walk(edges) for edges in outlines if len(edges) > 1])
+    # From the piece on the first one's +y side.
+    first = max(range(len(tracks[0])), key=lambda cut: (tracks[0][cut] <= 0.5, tracks[0][cut]))
     remaining = iter(tracks)
     result = []
     for edges in outlines:
@@ -327,7 +340,7 @@ def _cut_at_same_angles(
             result.append(np.array(_edge_samples(edges)))
             continue
         track = next(remaining)
-        ends = np.unwrap(track, period=len(edges))
+        ends = np.unwrap(track[first:] + track[:first], period=len(edges))
         ends = np.append(ends, ends[0] + len(edges))
         result.append(np.array(_points_at(edges, _spread(ends))))
     return result
