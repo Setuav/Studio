@@ -70,8 +70,9 @@ These affect plugins; projects open as before.
   `setuav_studio.ui.viewport` to `setuav_studio.scene`.
 - `Problem` moved from the problems dialog to `setuav_studio.api`.
 - Background tasks run on plain threads. Their callbacks arrive on the UI
-  thread when Studio has a user interface, and on the worker thread
-  without one; `api.tasks.wait_for_done()` waits for them.
+  thread when Studio has a user interface. Without one they run on the thread
+  that calls `api.tasks.wait_for_done()`, as it waits, so an analysis result is
+  never put in the project while a script changes it.
 - Core objects notify through `setuav_studio.signal.Signal` instead of Qt
   signals, and the undo history is a plain-Python stack. An undo group
   without steps is no longer recorded.

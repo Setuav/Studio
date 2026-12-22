@@ -10,6 +10,7 @@ import threading
 import time
 import uuid
 import weakref
+from collections import deque
 from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
@@ -61,10 +62,6 @@ Dispatcher = Callable[[Callable[[], None]], None]
 _ENDED = (TaskStatus.SUCCESS, TaskStatus.CANCELLED, TaskStatus.ERROR, TaskStatus.SKIPPED)
 
 
-def _call_now(call: Callable[[], None]) -> None:
-    call()
-
-
 class _WorkerPool:
     """Daemon worker threads running queued jobs, the highest priority first.
 
@@ -95,10 +92,18 @@ class _WorkerPool:
                     target=self._work, name=f"setuav-task-{self._workers}", daemon=True
                 ).start()
 
-    def wait_for_done(self, timeout_s: float | None = None) -> bool:
-        """Wait until every started job has run; False when ``timeout_s`` passes first."""
+    def wait_for_done(
+        self, timeout_s: float | None = None, or_until: Callable[[], bool] = lambda: False
+    ) -> bool:
+        """Wait until every started job has run, or until ``or_until()``, asked again at
+        each :meth:`wake`; False when ``timeout_s`` passes first."""
         with self._lock:
-            return self._lock.wait_for(lambda: self._unfinished == 0, timeout_s)
+            return self._lock.wait_for(lambda: self._unfinished == 0 or or_until(), timeout_s)
+
+    def wake(self) -> None:
+        """Have those in :meth:`wait_for_done` look again."""
+        with self._lock:
+            self._lock.notify_all()
 
     def _work(self) -> None:
         while True:
@@ -203,15 +208,18 @@ class TaskHandleImpl(Generic[T]):
 class TaskManager:
     """Central manager for executing, monitoring, and cancelling background jobs.
 
-    Tasks run on worker threads. Their callbacks, events and signals reach the
-    caller through the dispatcher: without one they run on the worker thread as
-    the task ends; the Qt shell sets one that runs them on the UI thread.
+    Tasks run on worker threads; their callbacks, events and signals never do, so
+    they may change the project. The Qt shell sets a dispatcher that runs them on
+    the UI thread; without one they are kept for the thread that waits for the
+    tasks, which runs them in :meth:`wait_for_done`.
     """
 
     def __init__(self, api: StudioAPI | None = None) -> None:
         self._api_ref = weakref.ref(api) if api is not None else None
         self._pool = _WorkerPool(os.cpu_count() or 4, lambda call: self._dispatch(call))
-        self._dispatch: Dispatcher = _call_now
+        self._dispatcher: Dispatcher | None = None
+        # What came without a dispatcher, for wait_for_done to run.
+        self._deferred: deque[Callable[[], None]] = deque()
         self.task_started = Signal()  # (task_id, name)
         self.task_progress = Signal()  # (task_id, current, total, message)
         self.task_finished = Signal()  # (task_id, result)
@@ -231,8 +239,28 @@ class TaskManager:
         return self._api_ref() if self._api_ref is not None else None
 
     def set_dispatcher(self, dispatch: Dispatcher) -> None:
-        """Deliver task callbacks, events and signals through ``dispatch``."""
-        self._dispatch = dispatch
+        """Deliver task callbacks, events and signals through ``dispatch``, also those
+        still kept for :meth:`wait_for_done`."""
+        with self._lock:
+            self._dispatcher = dispatch
+            kept = list(self._deferred)
+            self._deferred.clear()
+        for call in kept:
+            dispatch(call)
+
+    def _dispatch(self, call: Callable[[], None]) -> None:
+        with self._lock:
+            dispatcher = self._dispatcher
+            if dispatcher is None:
+                self._deferred.append(call)
+        if dispatcher is None:
+            self._pool.wake()
+        else:
+            dispatcher(call)
+
+    def _next_deferred(self) -> Callable[[], None] | None:
+        with self._lock:
+            return self._deferred.popleft() if self._deferred else None
 
     @property
     def max_workers(self) -> int:
@@ -247,9 +275,22 @@ class TaskManager:
     def wait_for_done(self, timeout_s: float | None = None) -> bool:
         """Wait until every submitted task has run; False when ``timeout_s`` passes first.
 
-        Callbacks the dispatcher defers, as the Qt shell's does, may still be pending.
+        Without a dispatcher the tasks' callbacks run here, on the calling thread, all
+        of them before it returns True; the error of one is raised from here. Callbacks
+        a dispatcher defers, as the Qt shell's does, may still be pending.
         """
-        return self._pool.wait_for_done(timeout_s)
+        deadline = None if timeout_s is None else time.monotonic() + timeout_s
+        while True:
+            call = self._next_deferred()
+            if call is not None:
+                call()
+            left = None if deadline is None else max(0.0, deadline - time.monotonic())
+            if not self._pool.wait_for_done(left, or_until=lambda: bool(self._deferred)):
+                return False
+            if not self._deferred and self._pool.wait_for_done(0):
+                return True
+            if left == 0.0:
+                return False
 
     @property
     def active_tasks(self) -> tuple[TaskHandleImpl[Any], ...]:

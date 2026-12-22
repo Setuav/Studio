@@ -8,12 +8,11 @@ import unittest
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication, QDialog, QVBoxLayout
 
-from setuav_studio.api import StudioAPI
 from setuav_studio.ui.dialog.task_manager import TaskManagerDialog
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.theme import apply_theme
 from setuav_studio.ui.widget.progress import TRACK_HEIGHTS, ProgressBar
-from tests._common import get_qapp
+from tests._common import get_qapp, studio_api_with_ui
 
 
 class ProgressBarTests(unittest.TestCase):
@@ -107,10 +106,15 @@ class TaskProgressTests(unittest.TestCase):
         cls.app = get_qapp()
 
     def test_task_manager_shows_carbon_bars_and_body_text(self) -> None:
-        api = StudioAPI()
+        api = studio_api_with_ui()
         gate = threading.Event()
         handle = api.tasks.submit(name="Mesh Wing", target=lambda _t: gate.wait(5.0))
         self.addCleanup(gate.set)
+        for _ in range(200):
+            QCoreApplication.processEvents()
+            if handle.status == "running":
+                break
+            threading.Event().wait(0.01)
         dialog = TaskManagerDialog(api)
         self.addCleanup(dialog.deleteLater)
         dialog._refresh_all()

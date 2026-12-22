@@ -32,6 +32,7 @@ from plugins.geometry.ui.editors.fuselage.scale_dialog import ScaleFuselageDialo
 from setuav_studio.api import Problem, StudioAPI
 from setuav_studio.plugin import PluginManager
 from setuav_studio.task.manager import TaskStatus
+from setuav_studio.ui.api import StudioUI
 from setuav_studio.ui.dialog.about import AboutDialog
 from setuav_studio.ui.dialog.expression_dialog import AdvancedExpressionDialog
 from setuav_studio.ui.dialog.log import LogEntry, LogWindow, log_signal
@@ -278,6 +279,7 @@ class DialogFrameTests(unittest.TestCase):
         self._assert_headers_fit(table.horizontalHeader())
 
     def test_task_manager_headers_fit_their_labels(self) -> None:
+        StudioUI(self.api)
         gate = threading.Event()
         self.addCleanup(gate.set)
         done = self.api.tasks.submit(name="Finished Task", target=lambda _token: 1)

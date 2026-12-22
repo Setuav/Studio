@@ -6,6 +6,7 @@ import time
 import unittest
 from typing import Any
 
+import pytest
 from PySide6.QtCore import QCoreApplication
 
 from setuav_studio.api import StudioEvents
@@ -306,6 +307,59 @@ def test_without_a_dispatcher_a_task_has_ended_when_wait_for_done_returns() -> N
     assert tm.wait_for_done(5)
     assert started == [handle.id]
     assert handle.status == TaskStatus.SUCCESS
+    assert finished == [7]
+
+
+def test_without_a_dispatcher_callbacks_run_on_the_thread_that_waits() -> None:
+    """A callback may change the project, which the script's own thread works on."""
+    import threading
+
+    from setuav_studio.task import TaskManager
+
+    tm = TaskManager()
+    ran_on: list[tuple[str, int]] = []
+
+    def note(name: str) -> None:
+        ran_on.append((name, threading.get_ident()))
+
+    first = tm.submit("first", lambda _token: 1, on_finished=lambda _result: note("first"))
+    tm.submit("second", lambda _token: 2, on_finished=lambda _result: note("second"), after=first)
+    assert tm._pool.wait_for_done(5)
+    assert ran_on == []
+
+    # The second starts in a callback of the first; one wait sees both through.
+    assert tm.wait_for_done(5)
+    assert ran_on == [("first", threading.get_ident()), ("second", threading.get_ident())]
+
+
+def test_without_a_dispatcher_waiting_raises_a_callbacks_error_and_goes_on_after_it() -> None:
+    from setuav_studio.task import TaskManager
+
+    def fail(_result: object) -> None:
+        raise RuntimeError("callback boom")
+
+    tm = TaskManager()
+    tm.submit("bad", lambda _token: None, on_finished=fail)
+    with pytest.raises(RuntimeError, match="callback boom"):
+        tm.wait_for_done(5)
+    finished: list[int] = []
+    tm.submit("good", lambda _token: 3, on_finished=finished.append)
+    assert tm.wait_for_done(5)
+    assert finished == [3]
+
+
+def test_a_dispatcher_set_later_takes_the_callbacks_kept_until_then() -> None:
+    from setuav_studio.task import TaskManager
+
+    tm = TaskManager()
+    finished: list[int] = []
+    tm.submit("Early", lambda _token: 7, on_finished=finished.append)
+    assert tm._pool.wait_for_done(5)
+    calls: list[Any] = []
+    tm.set_dispatcher(calls.append)
+    assert finished == []
+    for call in calls:
+        call()
     assert finished == [7]
 
 
