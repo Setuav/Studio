@@ -31,7 +31,7 @@ __all__ = [
     "ProjectDeriver",
     "ProjectTreeNodeContribution",
     "ProjectTreeProvider",
-    "ProjectUpgrader",
+    "ProjectUpgradeStep",
     "RecordTypeContribution",
     "SceneContribution",
     "TableParameterField",
@@ -578,10 +578,9 @@ ComponentDeriver = Callable[[dict[str, Any], Mapping[str, dict[str, Any]]], None
 #: given the active ``ProjectDocument`` before parametric expressions evaluate.
 ProjectDeriver = Callable[[Any], None]
 
-#: Callback that rewrites project data saved in an older layout of a plugin's
-#: components into the current one, in place. It returns whether it changed anything,
-#: and changes nothing in data already in the current layout.
-ProjectUpgrader = Callable[[dict[str, Any]], bool]
+#: Callback that rewrites a plugin's data in a project from one version of its layout
+#: to the next, in place. It returns whether it changed anything.
+ProjectUpgradeStep = Callable[[dict[str, Any]], bool]
 AnchorResolver = Callable[
     [
         Mapping[str, Any],

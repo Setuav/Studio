@@ -24,3 +24,9 @@ version that saved it. Studio opens files of its own major format version.
 | Same major, same or older minor | Opens normally. |
 | Same major, newer minor | Opens with a warning: data this Studio does not know may be lost when you save. |
 | Other major, or no format version | Does not open; the message names the format and the Studio that saved it. |
+
+Studio and each plugin also keep the version of their own data in the file.
+Opening a project brings older data up to date step by step, and the file itself
+changes when you save. Data of a plugin that is not installed stays as it is until
+the plugin is there. A project saved with a newer Studio or plugin than yours opens
+read-only, with a message that names what to update.

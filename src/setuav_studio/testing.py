@@ -174,7 +174,7 @@ def _registrations(api: StudioAPI) -> dict[str, frozenset[Any]]:
         "component models": frozenset(api._component_models),
         "component derivers": frozenset(api._component_derivers),
         "project derivers": frozenset(api._project_derivers),
-        "project upgraders": frozenset(api._project_upgraders),
+        "project upgrades": frozenset(api._project_upgrades),
         "attachment anchors": frozenset(api._attachment_anchors),
         "component tree providers": frozenset(api._component_tree_providers),
         "component menu providers": frozenset(api._component_menu_providers),

@@ -136,7 +136,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             api.register_component_type(ct)
         from plugins.electrical_propulsion.upgrade import upgrade_propulsor_mirror_planes
 
-        api.register_project_upgrader(PROPULSOR_TYPE, upgrade_propulsor_mirror_planes)
+        api.register_project_upgrades(self.id, (upgrade_propulsor_mirror_planes,))
         from plugins.electrical_propulsion.operations import OPERATIONS
 
         for operation in OPERATIONS:

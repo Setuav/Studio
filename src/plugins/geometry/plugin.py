@@ -29,23 +29,13 @@ class AirframeDesignPlugin:
 
     def activate(self, api: StudioAPI) -> None:
         self._api = api
-        from .upgrade import (
-            upgrade_boom_lengths,
-            upgrade_mirror_planes,
-            upgrade_polygon_profiles,
-            upgrade_root_fairings,
-            upgrade_tip_caps,
-        )
+        from .upgrade import upgrade_to_1
 
-        api.register_project_upgrader(_TIP_CAP_TYPE, upgrade_tip_caps)
-        api.register_project_upgrader(_BOOM_TYPE, upgrade_boom_lengths)
-        api.register_project_upgrader(_ROOT_FAIRING_TYPE, upgrade_root_fairings)
+        api.register_project_upgrades(self.id, (upgrade_to_1,))
         from .operations import OPERATIONS
 
         for operation in OPERATIONS:
             api.register_operation(operation)
-        api.register_project_upgrader(_POLYGON_PROFILE_UPGRADE, upgrade_polygon_profiles)
-        api.register_project_upgrader(_MIRROR_PLANE_UPGRADE, upgrade_mirror_planes)
         self._creation_controller = AirframeCreationController(api)
         if api.has_ui:
             for contribution in self._creation_controller.contributions():
@@ -293,10 +283,6 @@ _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
 _TIP_CAP_TYPE = "org.setuav.core:tip-cap"
 _BOOM_TYPE = "org.setuav.core:boom"
 _POD_TYPE = "org.setuav.core:pod"
-# The project upgrader id of the polygon profiles given by their vertices.
-_POLYGON_PROFILE_UPGRADE = "org.setuav.core:polygon-profile"
-# The project upgrader id of the mirror planes of lifting surfaces, booms and pods.
-_MIRROR_PLANE_UPGRADE = "org.setuav.core:mirror-plane"
 
 
 def _derive_envelope(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:

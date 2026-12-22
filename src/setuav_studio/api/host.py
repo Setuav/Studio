@@ -104,7 +104,7 @@ class _StudioHost:
             api._project.close_output_files()
         api._project = project
         api._plugin_problems.clear()
-        upgraded = api._upgrade_project_data(project.data)
+        upgraded = api._upgrade_project(project, tuple(api._project_upgrades))
         upgraded = api._drop_output_solver_analyses() or upgraded
         dropped = project.drop_results_without_analysis()
         api._report_broken_record_references()

@@ -44,7 +44,8 @@ class ProjectDocument:
     read_only: bool = field(default=False, compare=False)
     untitled: bool = field(default=False, compare=False)
     expression_diagnostics: list[dict[str, str]] = field(default_factory=list, compare=False)
-    # Set when the file comes from a newer minor project format.
+    # Set when the file comes from a newer minor project format, or holds data of a
+    # later version than Studio or a plugin reads.
     format_warning: str | None = field(default=None, compare=False)
     # Deserialized solver results by id, kept in step with data["solver_results"].
     _solver_results_cache: dict[str, SolverResult] = field(
@@ -73,6 +74,21 @@ class ProjectDocument:
     @property
     def degraded(self) -> bool:
         return bool(self.plugin_issues)
+
+    def refuse_newer_data(self, owner_id: str) -> None:
+        """Make the project read-only: ``owner_id``, Studio or a plugin, reads no data
+        as new as the project's."""
+        built_in = owner_id.startswith("org.setuav.studio")
+        owner = "Setuav Studio" if built_in else f"plugin {owner_id}"
+        warning = (
+            f"{self.path.name} was saved with a newer {owner} and is open read-only. "
+            f"Update {owner} to edit it."
+        )
+        self.read_only = True
+        if self.format_warning is None:
+            self.format_warning = warning
+        elif warning not in self.format_warning:
+            self.format_warning += f" {warning}"
 
     def snapshot(self) -> ProjectDocument:
         """Return a detached read-only deep copy safe to read from background threads."""
@@ -279,6 +295,15 @@ def _check_format_version(data: dict[str, Any], path: Path) -> str | None:
     return None
 
 
+def _check_data_versions(data: dict[str, Any], path: Path) -> None:
+    """Raise for a file whose ``data_versions`` are not whole numbers by plugin."""
+    versions = data.get("data_versions", {})
+    if not isinstance(versions, dict) or not all(
+        type(version) is int and version >= 0 for version in versions.values()
+    ):
+        raise ProjectOpenError(f"{path.name} has no valid data versions ({versions!r}).")
+
+
 def create_project(path: str | Path) -> ProjectDocument:
     """Create a new, empty project document at ``path``.
 
@@ -294,6 +319,7 @@ def create_project(path: str | Path) -> ProjectDocument:
         data={
             "format_version": _format_text(PROJECT_FORMAT_VERSION),
             "studio_version": _studio_version(),
+            "data_versions": {},
             "plugins": [],
             "components": [],
             "parameters": {},
@@ -321,6 +347,7 @@ def open_project(
         )
     doc = ProjectDocument(selected_path, _read_suav(selected_path))
     doc.format_warning = _check_format_version(doc.data, selected_path)
+    _check_data_versions(doc.data, selected_path)
 
     if recompute:
         # Evaluate all parametric expressions to hydrate runtime numeric caches

@@ -26,6 +26,22 @@ def _number(value: Any, default: float) -> float:
     return default
 
 
+def upgrade_to_1(data: dict[str, Any]) -> bool:
+    """Bring data saved before versions were kept to version 1; return whether it
+    changed. Data already in that layout stays as it is."""
+    changed = [
+        upgrade(data)
+        for upgrade in (
+            upgrade_tip_caps,
+            upgrade_boom_lengths,
+            upgrade_root_fairings,
+            upgrade_polygon_profiles,
+            upgrade_mirror_planes,
+        )
+    ]
+    return any(changed)
+
+
 def upgrade_boom_lengths(data: dict[str, Any]) -> bool:
     """Turn a boom's aft ``length`` and its ``forward_length`` into its whole
     ``length`` and its ``forward_extension``, with their formulas. Returns whether

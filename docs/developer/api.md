@@ -135,7 +135,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `add_record`, `rename_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
 | Analyses | `register_solver`, `solver_ids`, `add_analysis`, `add_plot`, `set_plot`, `add_plot_series`, `set_plot_series`, `remove_plot_series`, `reset_plot`, `remove_plot`, `analysis_fields`, `rename_analysis`, `set_analysis_inputs`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Outputs | `run_output`, `running_outputs`, `outputs`, `output_results`, `output_folder`, `save_output_file`, `rename_output`, `remove_output` | `AbstractSolver` (`KIND = "output"`), `SolverResult.artifacts` |
-| Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo` | — |
+| Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo`, `register_project_upgrades` | `ProjectUpgradeStep` |
 | Parameters | `parameters`, `add_parameter`, `set_parameter`, `set_parameter_quantity`, `rename_parameter`, `remove_parameter` | — |
 | Operations | `register_operation`, `operations`, `get_operation` | `OperationContribution` |
 | Appearance | `component_color`, `set_component_color` | — |
@@ -184,6 +184,29 @@ that keeps a fresh copy of the result.
 `transaction(description)` groups the edits made inside it into one undo
 step, all or none: when the block raises, its edits are undone and the error
 goes on. Changes kept outside undo, such as analysis results, stay.
+
+`register_project_upgrades(self.id, steps)` keeps projects opening when a
+release changes how your plugin stores its data. Step 1 turns data of version 0
+into version 1, step 2 version 1 into 2, and so on; the number of steps is the
+version you write, and Studio runs those a project is behind by when it opens.
+
+```python
+def latch_to_table(data: dict[str, Any]) -> bool:
+    """Version 1: a cover's `latch_type` is its `latch` table's `type`."""
+    changed = False
+    for record in data.get("records", []):
+        parameters = record.get("parameters", {})
+        if record["type"] == "com.acme.tools:cover" and "latch_type" in parameters:
+            parameters["latch"] = {"type": parameters.pop("latch_type")}
+            changed = True
+    return changed
+
+api.register_project_upgrades(self.id, [latch_to_table])
+```
+
+Add a step when a field is renamed or removed, or its value comes to mean
+something else; a new field needs none. Never change a released step. A plugin
+without steps registers nothing, and its projects are at version 0.
 
 ### Operations
 

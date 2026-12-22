@@ -48,6 +48,10 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `unique` table column is a text column; another raises `TypeError`.
 These affect plugins; projects open as before.
 
+- `StudioAPI.register_project_upgrader` is `register_project_upgrades`: a plugin
+  gives its upgrades as steps, each from one version of its data to the next, and
+  `ProjectUpgrader` is `ProjectUpgradeStep`. A project keeps the version of each
+  plugin's data in `data_versions`, and only the steps it is behind by run.
 - The formula widgets take and give formulas with formula symbols, as the
   API does: `ExpressionPropertyCell`, `set_table_spinbox(expression=...)`,
   `evaluate_table_cell_input`, `AdvancedExpressionDialog` and
@@ -98,6 +102,8 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- A project saved with a newer version of a plugin's data than Studio has opens
+  read-only, and says what to update.
 - **Outputs**: what a solver makes, files included, rather than what it
   studies. A solver with `KIND = "output"` runs through
   `StudioAPI.run_output` into an output, shown under **Outputs** in the

@@ -128,7 +128,7 @@ class ProjectController:
         self.update_window_title()
         self._window.action_manager.update_actions()
 
-        if project.read_only:
+        if project.read_only and validation_issues:
             self._api.show_status(
                 f"Project opened read-only: {len(validation_issues)} validation issue(s)",
                 "warning",

@@ -29,7 +29,7 @@ def project_state(project: ProjectDocument) -> str:
     data = {
         key: value
         for key, value in project.data.items()
-        if key not in ("solver_configs", "solver_results", "outputs")
+        if key not in ("solver_configs", "solver_results", "outputs", "data_versions")
     }
     text = json.dumps(data, sort_keys=True, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

@@ -1,5 +1,5 @@
 """What Studio's core contributes itself: its component and record types and project
-upgraders."""
+upgrades."""
 
 from __future__ import annotations
 
@@ -15,13 +15,10 @@ if TYPE_CHECKING:
     from .api import StudioAPI
 
 POINT_MASS_TYPE = "org.setuav.core:point-mass"
+# Whose data the core's own is in a project's ``data_versions``.
+CORE_DATA = "org.setuav.studio"
 # Early development projects kept parameter relations and driver groups that nothing reads.
-_UNUSED_RELATIONS_UPGRADE = "org.setuav.core:drop-unused-relations"
 _UNUSED_RELATION_KEYS = ("parameter_relations", "driver_groups")
-
-
-# Constraints were a list of their own before they became records.
-_CONSTRAINT_RECORDS_UPGRADE = "org.setuav.core:constraints-as-records"
 
 CONSTRAINT_FIELDS = (
     ParameterField(
@@ -91,11 +88,17 @@ def constraints_as_records(data: dict[str, Any]) -> bool:
     return bool(constraints)
 
 
+def upgrade_to_1(data: dict[str, Any]) -> bool:
+    """Bring data saved before versions were kept to version 1; return whether it
+    changed. Data already in that layout stays as it is."""
+    dropped = drop_unused_relations(data)
+    return constraints_as_records(data) or dropped
+
+
 def register_native(api: StudioAPI) -> None:
-    """Register the component and record types and project upgraders the core itself
+    """Register the component and record types and project upgrades the core itself
     defines."""
-    api.register_project_upgrader(_UNUSED_RELATIONS_UPGRADE, drop_unused_relations)
-    api.register_project_upgrader(_CONSTRAINT_RECORDS_UPGRADE, constraints_as_records)
+    api.register_project_upgrades(CORE_DATA, (upgrade_to_1,))
     api.register_record_type(
         RecordTypeContribution(
             id=CONSTRAINT_TYPE,
