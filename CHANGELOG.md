@@ -335,6 +335,10 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- An edit is up to eight times faster: a shape is built again only when a value it
+  depends on changes. Renaming a component or changing its mass builds none.
+  Plugins can keep the shapes they build with `kept_shape` of
+  `setuav_studio.scene.kept`.
 - The neutral point and static margin of an Alpha Sweep and an Operating Point have
   the wing's downwash on the tail and the moment of the fuselages, whatever the
   solver method: the vortex lattice gives the first and AeroBuildup the second.

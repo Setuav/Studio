@@ -5,11 +5,13 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+import shiboken6
+
 from plugins.geometry.creation import AirframeCreationController
 from plugins.geometry.plugin import AirframeDesignPlugin
-from setuav_studio.api import StudioAPI, ToolbarContribution, ToolbarMenuItemContribution
+from setuav_studio.api import ToolbarContribution, ToolbarMenuItemContribution
 from setuav_studio.project import ProjectDocument
-from tests._common import get_qapp, table_item
+from tests._common import get_qapp, studio_api_with_ui, table_item
 
 
 def _enabled(contribution: ToolbarContribution | ToolbarMenuItemContribution) -> bool:
@@ -23,7 +25,7 @@ class GeometryCreationTests(unittest.TestCase):
         cls.app = get_qapp()
 
     def setUp(self) -> None:
-        self.api = StudioAPI()
+        self.api = studio_api_with_ui()
         plugin = AirframeDesignPlugin()
         plugin.activate(self.api)
         self.addCleanup(plugin.deactivate, self.api)
@@ -70,6 +72,7 @@ class GeometryCreationTests(unittest.TestCase):
         )
         self.assertNotIn("attach_to", fuse)
         editor = FuselageEditor(self.api, fuse)
+        self.addCleanup(shiboken6.delete, editor)
         self.assertEqual(editor.sections_table.rowCount(), 3)
         self.assertEqual(table_item(editor.segments_table, 0, 1).text(), "3")
 

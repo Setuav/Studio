@@ -27,6 +27,7 @@ from setuav_studio.scene import (
     TrianglesPrimitive,
     VisualPrimitive,
 )
+from setuav_studio.scene.kept import kept_shape
 from setuav_studio.utilities.transform import (
     Point3D,
     Rotation3D,
@@ -244,8 +245,16 @@ def _propulsor_primitives(
     component: dict[str, Any], by_id: dict[str, dict[str, Any]]
 ) -> list[VisualPrimitive]:
     """The propeller disk, 3D spin/thrust arrows, propeller and motor of each unit."""
+    position, rotation = resolve_world_transform(str(component["id"]), by_id)
+    return list(_placed_propulsor(component, position, rotation, mirror_plane(component, by_id)))
+
+
+@kept_shape("parameters", "color")
+def _placed_propulsor(
+    component: dict[str, Any], position: Point3D, rotation: Rotation3D, plane: str | None
+) -> tuple[VisualPrimitive, ...]:
     parameters = component["parameters"]
-    primary = _Placement(*resolve_world_transform(str(component["id"]), by_id))
+    primary = _Placement(position, rotation)
     pusher = (
         is_pusher(parameters)
         if parameters.get("propulsion_mode") is not None
@@ -255,7 +264,6 @@ def _propulsor_primitives(
     same_mirror_spin = mirror_rotation(parameters) == MIRROR_ROTATION_SAME
 
     units: list[tuple[_Placement, bool]] = [(primary, clockwise)]
-    plane = mirror_plane(component, by_id)
     if plane is not None:
         # Mirroring reverses spin handedness; invert before mirroring to co-rotate.
         mirrored_cw = (not clockwise) if same_mirror_spin else clockwise
@@ -295,18 +303,23 @@ def _propulsor_primitives(
                     for shape in _thrust_arrow_shapes(diameter, pusher=pusher)
                 )
             primitives.extend(_placed(shape, placement) for shape in shapes)
-    return primitives
+    return tuple(primitives)
 
 
 def _battery_primitives(
     component: dict[str, Any], by_id: dict[str, dict[str, Any]]
 ) -> list[VisualPrimitive]:
     """The 3D battery pack shapes in world coordinates."""
+    return list(_placed_battery(component, *resolve_world_transform(str(component["id"]), by_id)))
+
+
+@kept_shape("parameters", "color")
+def _placed_battery(
+    component: dict[str, Any], position: Point3D, rotation: Rotation3D
+) -> tuple[VisualPrimitive, ...]:
+    placement = _Placement(position, rotation)
     shapes = battery_shapes(component["parameters"], body_color=component.get("color"))
-    if not shapes:
-        return []
-    placement = _Placement(*resolve_world_transform(str(component["id"]), by_id))
-    return [_placed(shape, placement) for shape in shapes]
+    return tuple(_placed(shape, placement) for shape in shapes)
 
 
 def _placed(shape: Shape, placement: _Placement) -> Shape:

@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from typing import Any, Literal
 
+from setuav_studio.scene.kept import kept_shape
+
 from .airfoil import apply_airfoil_shaping, sample_airfoil_points
 from .data import LoftGeometry, Section
 from .lifting_surface_cuts import (
@@ -29,6 +31,7 @@ from .lifting_surface_tips import (
 from .transforms import Matrix4, section_transform, transform_point
 
 
+@kept_shape("id", "type", "attach_to", "transform", "parameters")
 def build_lifting_surface_geometry(
     component: dict[str, Any],
     control_surfaces: list[dict[str, Any]] | None = None,

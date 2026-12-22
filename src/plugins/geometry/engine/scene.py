@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 from dataclasses import replace
 
 from setuav_studio.model.mirror import mirror_plane
+from setuav_studio.scene.kept import RecentResults
 
 from .anchor import spans_both_sides
 from .data import (
@@ -49,7 +50,7 @@ _POD_TYPE = "org.setuav.core:pod"
 # Drawn with the lifting surface they belong to, mirrored with it.
 _SUBPART_TYPES = frozenset({_CONTROL_SURFACE_TYPE, _ROOT_FAIRING_TYPE, _TIP_CAP_TYPE})
 
-GeometryProvider = Callable[[dict[str, Any], list[dict[str, Any]]], tuple[LoftGeometry, ...]]
+GeometryProvider = Callable[[dict[str, Any], list[dict[str, Any]] | None], tuple[LoftGeometry, ...]]
 
 
 def _attach_target(item: dict[str, Any]) -> str | None:
@@ -214,8 +215,6 @@ def _child_control_surface(
     control = deepcopy(geometry) if isinstance(geometry, dict) else {}
     if "id" in child:
         control["id"] = child["id"]
-    if "name" in child:
-        control["name"] = child["name"]
     return control
 
 
@@ -261,7 +260,7 @@ def _invoke_geometry_provider(
             wing_world_matrix=wing_world_matrix,
             symmetric=symmetric,
         )
-    return provider(item, controls)
+    return provider(item, controls or None)
 
 
 def _append_component_geometry(
@@ -529,7 +528,19 @@ def _append_mirrored_geometry(
     )
 
 
+_placed_lofts = RecentResults[LoftGeometry]()
+
+
 def _transform_loft(
+    loft: LoftGeometry, matrix: Matrix4, component_id: str, source_id: str, item_id: str
+) -> LoftGeometry:
+    return _placed_lofts.get(
+        (loft, matrix, component_id, source_id, item_id),
+        lambda: _place_loft(loft, matrix, component_id, source_id, item_id),
+    )
+
+
+def _place_loft(
     loft: LoftGeometry, matrix: Matrix4, component_id: str, source_id: str, item_id: str
 ) -> LoftGeometry:
     # The source's own lofts draw the placed item; a control surface's loft keeps

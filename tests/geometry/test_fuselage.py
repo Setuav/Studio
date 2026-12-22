@@ -16,7 +16,13 @@ from plugins.geometry.engine.fuselage_geometry import (
 )
 from setuav_studio.project import ProjectDocument, open_project
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
-from tests._common import TEST_PROJECT_PATH, cell_widget, get_qapp, table_item
+from tests._common import (
+    TEST_PROJECT_PATH,
+    cell_widget,
+    get_qapp,
+    studio_api_with_ui,
+    table_item,
+)
 
 
 def _polygon(
@@ -45,10 +51,9 @@ def _open_editor(
 
     from plugins.geometry.plugin import AirframeDesignPlugin
     from plugins.geometry.ui.editors.fuselage import FuselageEditor
-    from setuav_studio.api import StudioAPI
     from setuav_studio.testing import activate
 
-    api = StudioAPI()
+    api = studio_api_with_ui()
     plugin = AirframeDesignPlugin()
     manager = activate(plugin, api)
     case.addCleanup(manager.deactivate, plugin.id)

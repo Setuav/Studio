@@ -272,7 +272,10 @@ When it works, [package and publish it](publishing.md).
   `register_scene_provider`: a function from the project to the scene objects
   of the plugin's layer, which Studio keeps up to date. The 3D Viewer colors
   them with the component's color, see
-  [Component colors](api.md#component-colors).
+  [Component colors](api.md#component-colors). Studio calls it after every
+  edit: mark a function that builds a shape from a component with
+  `@kept_shape("id", "parameters")` of `setuav_studio.scene.kept`, naming the
+  component's fields it reads, and it runs again only when one of them changes.
 - Keep data the plugin stores in a project as records (`register_record_type`
   with ids `<plugin id>:<name>`) or under its `id` in the project's or a
   component's `extensions`, so the project records that it needs the plugin;

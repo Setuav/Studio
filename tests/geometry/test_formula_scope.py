@@ -5,6 +5,8 @@ from __future__ import annotations
 import unittest
 from typing import ClassVar
 
+import shiboken6
+
 from plugins.geometry.engine.lifting_surface_layout import layout_planform
 from plugins.geometry.plugin import AirframeDesignPlugin
 from setuav_studio.api import StudioAPI
@@ -162,7 +164,7 @@ class EditorFormulaTests(unittest.TestCase):
 
         wing = self._component("main-wing")
         editor = LiftingSurfaceEditor(self.api, wing)
-        self.addCleanup(editor.deleteLater)
+        self.addCleanup(shiboken6.delete, editor)
         cell = editor._property_cell(editor.airfoil_shaping_table, "thickness_scale")
         assert cell is not None
         cell.line_edit.setText("=k/2")
@@ -181,7 +183,7 @@ class EditorFormulaTests(unittest.TestCase):
         section = fuselage["parameters"]["geometry"]["segments"][0]["sections"][0]
         section["profile"] = new_polygon_profile()
         editor = FuselageEditor(self.api, fuselage)
-        self.addCleanup(editor.deleteLater)
+        self.addCleanup(shiboken6.delete, editor)
         cell = editor._property_cell(editor.section_properties_table, "width")
         assert isinstance(cell, ExpressionPropertyCell)
         cell.line_edit.setText("=k*10")

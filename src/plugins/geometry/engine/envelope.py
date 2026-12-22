@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 
 from setuav_studio.model.expression import set_expression
+from setuav_studio.scene.kept import kept_shape
 from setuav_studio.scene.tessellation import tessellated_loops
 from setuav_studio.scene.types import LoftGeometry
 
@@ -54,6 +55,20 @@ def compute_geometry_envelope(
     """Compute local 3D physical envelope from CAD geometry.
 
     A ``symmetric`` lifting surface's envelope covers its left and right halves."""
+    return deepcopy(
+        _geometry_envelope(component, surface, root_fairing, tip_cap, parent_body, symmetric)
+    )
+
+
+@kept_shape("id", "type", "attach_to", "transform", "parameters")
+def _geometry_envelope(
+    component: dict[str, Any],
+    surface: dict[str, Any] | None,
+    root_fairing: dict[str, Any] | None,
+    tip_cap: dict[str, Any] | None,
+    parent_body: dict[str, Any] | None,
+    symmetric: bool,
+) -> dict[str, Any] | None:
     ctype = str(component.get("type") or "")
     if ctype == _LIFTING_SURFACE_TYPE:
         return _compute_lifting_surface_envelope(

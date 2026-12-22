@@ -10,6 +10,7 @@ from unittest import mock
 from PySide6.QtCore import Qt
 
 from plugins.geometry.engine.data import LoftGeometry
+from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
 from plugins.geometry.engine.lifting_surface_geometry import (
     build_lifting_surface_geometry,
 )
@@ -242,9 +243,9 @@ class GeometrySceneTests(unittest.TestCase):
         seen_calls: list[tuple[str, list[dict]]] = []
 
         def tracking_wing_provider(
-            component: dict, controls: list[dict]
+            component: dict, controls: list[dict] | None
         ) -> tuple[LoftGeometry, ...]:
-            seen_calls.append((str(component.get("id")), controls))
+            seen_calls.append((str(component.get("id")), controls or []))
             return build_lifting_surface_geometry(component, controls)
 
         scene_geom = build_project_geometry(
@@ -340,6 +341,34 @@ class NumberFieldTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_an_edit_builds_only_the_shapes_it_changes() -> None:
+    providers: dict[str, GeometryProvider] = {
+        "org.setuav.core:fuselage": build_fuselage_geometry,
+        "org.setuav.core:lifting-surface": build_lifting_surface_geometry,
+    }
+    project = open_project(TEST_PROJECT_PATH)
+    components = project.data["components"]
+    fuselage = next(c for c in components if c["type"] == "org.setuav.core:fuselage")
+    wing = next(c for c in components if c["type"] == "org.setuav.core:lifting-surface")
+
+    def lofts() -> dict[str, LoftGeometry]:
+        return {
+            loft.component_id: loft for loft in build_project_geometry(project, providers).lofts
+        }
+
+    before = lofts()
+    fuselage["mass"] = 987.0
+    wing["name"] = "Renamed"
+    renamed = lofts()
+    assert renamed.keys() == before.keys()
+    assert all(renamed[key] is loft for key, loft in before.items())
+
+    wing["parameters"]["geometry"]["profiles"][-1]["chord"] *= 0.9
+    changed = lofts()
+    assert changed[fuselage["id"]] is before[fuselage["id"]]
+    assert changed[wing["id"]] != before[wing["id"]]
 
 
 def test_mirrored_controls_follow_their_symmetry_mode() -> None:

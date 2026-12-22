@@ -7,6 +7,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from setuav_studio.scene.kept import kept_shape
+
 from .data import LoftGeometry, Section
 from .end_fillet import apply_rolling_end_fillets, sample_segment_rings
 from .polygon_profile import new_polygon_profile, sync_polygon_vertices
@@ -15,6 +17,7 @@ from .transforms import number_field, section_transform, transform_point
 SECTION_SAMPLES = 128
 
 
+@kept_shape("id", "parameters")
 def build_fuselage_geometry(
     component: dict[str, Any],
     _controls: list[dict[str, Any]] | None = None,
