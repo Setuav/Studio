@@ -564,7 +564,10 @@ def test_violated_constraints_are_marked_by_their_severity(tmp_path: Path) -> No
         assert group.data(0, DESCENDANT_PROBLEM_ROLE) == "error"
 
         # Editing the rule or its severity marks it anew.
-        record = api.project.get_record(violated["info"])
+        project = api.project
+        assert project is not None
+        record = project.get_record(violated["info"])
+        assert record is not None
         api.set_field(record, "severity", "error")
         assert marker(violated["info"]) == "error"
         api.set_field(record, "expression", "1 < 2")

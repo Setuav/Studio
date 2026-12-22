@@ -209,6 +209,7 @@ def test_an_untitled_projects_outputs_go_into_its_first_save(tmp_path: Path) -> 
 def test_an_output_is_renamed_with_undo(tmp_path: Path) -> None:
     api = _studio(tmp_path / "plane.suav")
     first = api.run_output(["test.parts"])
+    _wait(api)  # An output takes its name as its first step ends.
     second = api.run_output(["test.parts"])
     _wait(api)
 
