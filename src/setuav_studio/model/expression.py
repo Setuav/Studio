@@ -165,7 +165,7 @@ class ExpressionEvaluator:
         try:
             result = self._aeval(raw_expr)
             if self._aeval.error:
-                err_msgs = [str(err.get_error()) for err in self._aeval.error]
+                err_msgs = [str(err.msg) for err in self._aeval.error]
                 raise ExpressionEvaluationError("; ".join(err_msgs))
             return result
         except Exception as exc:

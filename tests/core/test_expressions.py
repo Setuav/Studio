@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -305,6 +306,29 @@ def test_evaluate_constraints() -> None:
     # c3: disabled -> passed=True, enabled=False
     assert results[2].passed
     assert not results[2].enabled
+
+
+def test_a_constraint_on_an_undefined_mtow_is_an_error() -> None:
+    """A weight limit nobody set does not hold: ``mtow`` is a constant like any other."""
+    rule = {"expression": "total_mass <= mtow"}
+    data: dict[str, Any] = {
+        "components": [{"id": "battery", "type": "x", "mass": 900.0}],
+        "records": [
+            {"id": "plain", "type": "org.setuav.core:constraint", "parameters": rule},
+            {
+                "id": "with-message",
+                "type": "org.setuav.core:constraint",
+                "parameters": {**rule, "message": "Too heavy"},
+            },
+        ],
+    }
+    error = "Evaluation error: name 'mtow' is not defined"
+    results = ConstraintChecker().check_all(data)
+    assert [r.problem_severity for r in results] == ["error", "error"]
+    assert [r.message for r in results] == [error, f"Too heavy ({error})"]
+
+    data["parameters"] = {"mtow": 1000.0}
+    assert all(r.passed for r in ConstraintChecker().check_all(data))
 
 
 def test_violated_constraint() -> None:
@@ -1158,7 +1182,6 @@ def test_recompute_converges_with_component_derivers_and_detects_deriver_cycles(
     tmp_path: Path,
 ) -> None:
     from collections.abc import Mapping
-    from typing import Any
 
     from setuav_studio.api import ComponentTypeContribution, StudioAPI
 

@@ -112,7 +112,6 @@ angle in degrees.
 | `lifting_surface.profile_0.chord` | A property of a lifting surface profile station, by index. |
 | `lifting_surface_mass` | The same property as `lifting_surface.mass`, written as one name. |
 | `total_mass` | The sum of the **Mass** of all components, in grams. |
-| `mtow` | The constant named `mtow` if there is one, otherwise `total_mass`. |
 
 Every component exposes `mass`, its position `x`, `y`, `z`, its rotation
 `roll`, `pitch`, `yaw`, its local center of gravity `cg_x`, `cg_y`, `cg_z`, and

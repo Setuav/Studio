@@ -87,7 +87,7 @@ def build_component_symbol_map(project_data: dict[str, Any] | Any) -> ComponentS
     raw_data = project_data.data if isinstance(project_data, ProjectDocument) else project_data
     p_dict: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
 
-    reserved: set[str] = set(STANDARD_SYMBOLS.keys()) | {"total_mass", "mtow"}
+    reserved: set[str] = set(STANDARD_SYMBOLS.keys()) | {"total_mass"}
     raw_params = p_dict.get("parameters", {})
     if isinstance(raw_params, dict):
         for k in raw_params:

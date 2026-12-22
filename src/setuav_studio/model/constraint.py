@@ -359,13 +359,14 @@ class ConstraintChecker:
             )
         except ExpressionEvaluationError as exc:
             err_detail = str(exc)
+            res_msg = f"Evaluation error: {err_detail}"
             return ConstraintResult(
                 id=cid,
                 name=name,
                 expression=expr,
                 passed=False,
                 severity=severity,
-                message=message or f"Evaluation error: {err_detail}",
+                message=f"{message} ({res_msg})" if message else res_msg,
                 detail=err_detail,
                 description=description,
                 enabled=True,

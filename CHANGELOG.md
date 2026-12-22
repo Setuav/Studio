@@ -25,6 +25,10 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `propulsor_mass` takes the unit count, `PowertrainMembers.propulsor_units`
   gives each propulsor's, the geometry envelope and lifting surface builders
   take `symmetric`, and `resolve_component_envelope` no longer takes lofts.
+- A formula or constraint reads `mtow` only from a constant of that name. With
+  no such constant it was the current total mass, so a rule such as
+  `total_mass <= mtow` always held; now it is an error. Use `total_mass` for
+  the current mass.
 - `AttachmentAnchorContribution.available_when` is given the target and the
   project's components by id.
 - `StudioAPI.component_menu_items` gives the commands grouped by the plugin
@@ -383,6 +387,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A formula or constraint that cannot be evaluated says why in one plain line,
+  such as `name 'mtow' is not defined`, and a constraint with a message of its
+  own gives the reason after it.
 - The outline of a root fillet rounds the wing's leading edge smoothly: its
   wing contact line no longer snaps onto the edge and zigzags beside it, and
   both contact lines take as many samples there as the wing's sections.

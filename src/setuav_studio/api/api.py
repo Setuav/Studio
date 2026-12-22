@@ -3306,7 +3306,7 @@ class StudioAPI:
         from setuav_studio.model.expression import STANDARD_SYMBOLS
         from setuav_studio.model.scope import extension_alias, extension_features
 
-        taken: set[str] = {s.replace("-", "_") for s in STANDARD_SYMBOLS} | {"total_mass", "mtow"}
+        taken: set[str] = {s.replace("-", "_") for s in STANDARD_SYMBOLS} | {"total_mass"}
         project = self._project
         if project is not None:
             components = project.data.get("components") or []

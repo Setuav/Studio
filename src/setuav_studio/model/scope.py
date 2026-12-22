@@ -206,9 +206,7 @@ def build_project_base_scope(
         scope[record_id] = record_dot
 
     # 5. Project level mass totals (single source of truth from mass_balance)
-    total_mass = resolve_aircraft_total_mass_g(p_dict)
-    scope["total_mass"] = total_mass
-    scope["mtow"] = total_mass
+    scope["total_mass"] = resolve_aircraft_total_mass_g(p_dict)
 
     return scope
 
