@@ -105,7 +105,7 @@ Dimensions must not be negative. Each corner radius is limited so that it fits
 on the edges next to it.
 
 For the first and last sections of a segment, **Edge Fillet** rounds the flat end
-edge with a rolling-ball fillet. When an end section uses the **Point** profile
+edge with a rolling-ball fillet, up to what fits in the section. When an end section uses the **Point** profile
 on a **Smooth** loft, **End Condition** switches between **Free (Sharp)** (conical
 tip) and **Point Tangent (Dome)** (G1 tangent to the transverse plane for a
 rounded nose or tail dome), with **Tangent Weight** controlling fullness.

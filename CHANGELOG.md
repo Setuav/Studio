@@ -441,6 +441,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- The **Edge Fillet** of a fuselage's or pod's flat end is drawn as a ball rolling along
+  its edge rounds it. Where the body widens behind the end, as at most noses, too much of
+  it was rounded off, by up to 1.3 mm on the aircraft tried.
 - Moving the mouse over the model no longer stutters: the part under it is found
   on the surfaces already drawn, in about a millisecond instead of a tenth of a
   second, and the view is drawn again only when that part changes. A shape drawn
