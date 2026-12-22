@@ -397,6 +397,7 @@ class SolverResult:
         artifacts: dict[str, str] | None = None,
         fingerprint: str = "",
         data_files: list[str] | None = None,
+        warnings: list[str] | None = None,
     ) -> None:
         self.solver_id = solver_id
         # What the result was computed from: the solver's version, the project, the
@@ -428,6 +429,9 @@ class SolverResult:
         # Files or folders the solvers that take this result read, kept with the
         # project as the artifacts are but not offered to the user.
         self.data_files: list[str] = list(data_files) if data_files else []
+        # What keeps the result from being what the user takes it for, as sentences:
+        # Studio lists those of an analysis's latest result in Problems.
+        self.warnings: list[str] = list(warnings) if warnings else []
 
     def __repr__(self) -> str:
         return (
@@ -524,6 +528,7 @@ class SolverResult:
             "artifacts": self.artifacts,
             "data_files": self.data_files,
             "fingerprint": self.fingerprint,
+            "warnings": self.warnings,
         }
 
     @classmethod
@@ -547,6 +552,7 @@ class SolverResult:
             artifacts={str(k): str(v) for k, v in data["artifacts"].items()},
             data_files=[str(f) for f in data.get("data_files", [])],
             fingerprint=str(data.get("fingerprint", "")),
+            warnings=[str(w) for w in data.get("warnings", [])],
         )
         res._initial_plots = _plots_from_dict(data["initial_plots"])
         return res

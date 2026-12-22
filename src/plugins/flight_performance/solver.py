@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
 
+from plugins.aerodynamics.engine.aerosandbox_analysis import MAX_ELEVATOR_DEG
 from plugins.electrical_propulsion.powertrain import (
     Powertrain,
     build_powertrain,
@@ -47,9 +48,10 @@ class FlightPerformanceSolver(AbstractSolver):
     """Steady level-flight envelope: speeds, climb, range and endurance."""
 
     LABEL = "Flight Performance"
+    VERSION = 2
 
     SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
-        "Aircraft": ("mass", "wing_area", "air_density", "cl_max", "ld_max", "cd0", "k_induced"),
+        "Aircraft": ("mass", "wing_area", "air_density", "cl_max", "ld_max"),
         "Speeds": (
             "stall_speed",
             "best_ld_speed",
@@ -277,9 +279,7 @@ class FlightPerformanceSolver(AbstractSolver):
             alpha_min=float(params["alpha_min"]),
             alpha_max=float(params["alpha_max"]),
             alpha_step=float(params["alpha_step"]),
-            progress_callback=lambda current, total, _message: self._report(
-                int(40 * current / max(total, 1)), "Aerodynamic polar"
-            ),
+            progress=lambda fraction: self._report(int(40 * fraction), "Aerodynamic polar"),
             check_cancelled=self._check_cancelled,
         )
         self._check_cancelled()
@@ -358,11 +358,6 @@ class FlightPerformanceSolver(AbstractSolver):
                 "velocity",
             ),
         ]
-        if aero.drag_polar is not None:
-            summary.append(SummaryItem("cd0", round(aero.drag_polar.cd0, 5), "Zero-Lift Drag CD0"))
-            summary.append(
-                SummaryItem("k_induced", round(aero.drag_polar.k_induced, 5), "Induced Drag k")
-            )
         if powertrain is not None and envelope.propulsion is not None:
             summary.extend(self._propulsion_summary(powertrain, envelope, envelope.propulsion))
         summary.extend(
@@ -376,9 +371,26 @@ class FlightPerformanceSolver(AbstractSolver):
             name=self.config.name,
             status=SolverStatus.COMPLETED,
             summary=self.grouped_summary(summary),
-            tables={_TABLE_ID: self._table(envelope)},
+            tables={_TABLE_ID: self._table(envelope, with_elevator=aero.trim_obstacle is None)},
             plots={plot.id: plot for plot in self._plots(envelope)},
+            warnings=self._trim_warnings(aero, envelope),
         )
+
+    @staticmethod
+    def _trim_warnings(aero: AerodynamicModel, envelope: PerformanceEnvelope) -> list[str]:
+        if aero.trim_obstacle is not None:
+            return [
+                f"{aero.trim_obstacle} The aircraft is not balanced: its drag, speeds and range "
+                "leave out what balancing it costs."
+            ]
+        at_stall = aero.polar_elevator[-1]
+        if np.any(np.abs([*envelope.elevator_deg, at_stall]) >= MAX_ELEVATOR_DEG):
+            return [
+                f"No elevator angle up to ±{MAX_ELEVATOR_DEG:g}° balances the aircraft at its "
+                "stall or at some of the speeds: there the elevator stays at that limit. Check "
+                "the center of gravity and the size of the tail."
+            ]
+        return []
 
     @staticmethod
     def _propulsion_summary(
@@ -482,7 +494,7 @@ class FlightPerformanceSolver(AbstractSolver):
         return items
 
     @staticmethod
-    def _table(envelope: PerformanceEnvelope) -> TableDefinition:
+    def _table(envelope: PerformanceEnvelope, *, with_elevator: bool) -> TableDefinition:
         columns = [
             TableColumn("velocity", "Airspeed", unit="m/s", quantity_id="velocity"),
             TableColumn("cl", "CL"),
@@ -495,6 +507,9 @@ class FlightPerformanceSolver(AbstractSolver):
             "drag": envelope.drag.round(4).tolist(),
             "power_required": envelope.power_required.round(2).tolist(),
         }
+        if with_elevator:
+            columns.insert(2, TableColumn("elevator", "Elevator", unit="°", quantity_id="angle"))
+            data["elevator"] = envelope.elevator_deg.round(2).tolist()
         propulsion = envelope.propulsion
         if propulsion is not None:
             columns.extend(

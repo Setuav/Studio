@@ -171,11 +171,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                 settings=settings,
             )
         self.assertEqual(result.raw["stability_error"], "captured")
-
-        airplane = AeroSandboxEngine()._build_airplane(_sample_components())
-        solver = captured["solver_factory"](airplane, asb_operating_point())
-        self.assertEqual(solver.spanwise_resolution, 7)
-        self.assertEqual(solver.chordwise_resolution, 3)
+        for solver in (captured["pitch"]._solvers[0], captured["lateral"]):
+            self.assertEqual(solver.spanwise_resolution, 7)
+            self.assertEqual(solver.chordwise_resolution, 3)
 
     def test_geometry_conversion_to_airplane(self) -> None:
         engine = AeroSandboxEngine()
@@ -1119,12 +1117,6 @@ class AeroSandboxEngineTests(unittest.TestCase):
         pt = result.polar_points[0]
         self.assertGreater(pt.cl, 0.0)
         self.assertGreater(pt.cd, 0.0)
-
-
-def asb_operating_point() -> Any:
-    import aerosandbox as asb
-
-    return asb.OperatingPoint(velocity=20.0, alpha=2.0)
 
 
 def _fixture_components() -> list[dict]:

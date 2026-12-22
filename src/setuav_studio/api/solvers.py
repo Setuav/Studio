@@ -124,27 +124,36 @@ class SolversAPI(BaseAPI):
         """The config ids of the analyses running or waiting to run in the background."""
         return self._solver_runner.running_configs()
 
-    def _report_stale_results(self) -> None:
-        """Report the analyses whose latest result no longer holds. One whose solver is
-        not there, as its plugin is missing, cannot tell."""
+    def _report_result_problems(self) -> None:
+        """Report the analyses whose latest result no longer holds, and what the others'
+        results warn of. An analysis whose solver is not there, as its plugin is missing,
+        cannot tell whether its result holds."""
         from setuav_studio.solver.chain import result_state
 
         project = self._project
         if project is None:
             return
-        problems = [
-            Problem(
-                id=f"analysis.{config_id}.stale",
-                title=config.name,
-                message="Its result is out of date: the design, the analysis or how it "
-                "computes changed since. Run it again.",
-                severity="warning",
-                source="Analysis",
-                target=config_id,
-            )
-            for config_id, config in project.solver_configs.items()
-            if self.get_solver_class(config.solver_id) is not None
-            and result_state(self, config_id) == "stale"
-        ]
+        problems = []
+        for config_id, config in project.solver_configs.items():
+            results = project.results_of_config(config_id)
+            if not results or self.get_solver_class(config.solver_id) is None:
+                continue
+            messages = {f"warning.{i}": text for i, text in enumerate(results[-1].warnings)}
+            if result_state(self, config_id) == "stale":
+                messages = {
+                    "stale": "Its result is out of date: the design, the analysis or how it "
+                    "computes changed since. Run it again."
+                }
+            problems += [
+                Problem(
+                    id=f"analysis.{config_id}.{key}",
+                    title=config.name,
+                    message=message,
+                    severity="warning",
+                    source="Analysis",
+                    target=config_id,
+                )
+                for key, message in messages.items()
+            ]
         if problems != self._plugin_problems.get(_RESULT_PROBLEMS, []):
             self.set_problems(_RESULT_PROBLEMS, problems)

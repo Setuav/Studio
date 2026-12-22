@@ -183,6 +183,9 @@ below 0 m are evaluated at 0 m.
   viscous effects from 2D section data.
 - AeroBuildup is a fast semi-empirical buildup. Treat results near and past
   stall as estimates.
+- AeroBuildup leaves out the wing's downwash on the tail, so the slope of its
+  \(C_m\) curve does not match the static margin, which has it. See
+  [Stability](#stability).
 - An operating point where the solver fails is left out of the tables. If all
   points fail, the analysis stops with an error.
 
@@ -441,13 +444,22 @@ Operating Point has no plots.
 ## Stability
 
 The Alpha Sweep, Beta Sweep, and Operating Point summaries include stability
-results. They come from AeroSandbox's stability derivative run of the chosen
-solver method at a single condition: the **Angle of Attack** and **Sideslip
-(β)** of an Operating Point, α = 0° and **Sideslip (β)** of an Alpha Sweep,
-or **Angle of Attack** and β = 0° of a Beta Sweep.
+results. They come from AeroSandbox's stability derivative run at a single
+condition: the **Angle of Attack** and **Sideslip (β)** of an Operating Point,
+α = 0° and **Sideslip (β)** of an Alpha Sweep, or **Angle of Attack** and
+β = 0° of a Beta Sweep.
 AeroSandbox finds the derivatives by finite differences. This run uses the
 analysis' own **Spanwise Panels**, **Chordwise Panels**, and spacing. If it
 fails, the stability rows are left out of the summary.
+
+The two directions use different models:
+
+- **Pitch**: the neutral point and the static margin come from the same model
+  whatever the **Solver Method**. The lifting surfaces are computed by vortex
+  lattice, which has the wing's downwash on the tail, and the lift and moment of
+  the fuselages, booms and pods come from AeroBuildup. AeroBuildup alone leaves
+  the downwash out and shows too large a static margin.
+- **Sideslip**: the sideslip derivatives come from the chosen **Solver Method**.
 
 AeroSandbox returns the angle derivatives per radian. Studio shows them per
 degree:
@@ -458,8 +470,8 @@ C_{Y_\beta}\,[1/°] = \frac{\pi}{180}\,\frac{\partial C_Y}{\partial \beta}\,[1/\
 \]
 
 **Neutral point.** The x position of the neutral point, in meters, in the
-vehicle frame. AeroSandbox computes it from the pitch and lift slopes about
-the moment reference point \(x_\text{ref}\):
+vehicle frame, from the pitch and lift slopes about the moment reference point
+\(x_\text{ref}\):
 
 \[
 x_{np} = x_\text{ref} - \frac{C_{m_\alpha}}{C_{L_\alpha}}\,\bar c
@@ -476,9 +488,7 @@ SM = \frac{x_{np} - x_{cg}}{\bar c} \times 100
 
 \(x_{cg}\) is the x position of the moment reference point. A positive static
 margin means the neutral point lies behind the CG, which is statically stable
-in pitch. When AeroSandbox returns no neutral point, Studio uses
-\(SM = -C_{m_\alpha} / C_{L_\alpha} \times 100\) and
-\(x_{np} = x_{cg} + (SM/100)\,\bar c\).
+in pitch.
 
 !!! warning "Define the masses first"
     When the aircraft has no mass, \(x_{cg}\) is the aerodynamic reference point

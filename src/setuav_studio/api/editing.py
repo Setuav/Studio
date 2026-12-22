@@ -307,7 +307,7 @@ class EditingAPI(FormulasAPI, SelectionAPI, TypesAPI, SolversAPI):
             (
                 self._report_broken_record_references,
                 self._settle_expressions,
-                self._report_stale_results,
+                self._report_result_problems,
                 lambda: self._dispatch(self._project_content_listeners, self._project),
                 lambda: self._ui._sync_scene() if self._ui is not None else None,
                 lambda: self.publish(StudioEvents.PROJECT_CONTENT_CHANGED, self._project),

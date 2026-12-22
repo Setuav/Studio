@@ -85,7 +85,9 @@ that waits for the one before; a result is stale when the project
 (`AbstractSolver.input_state(project)`, by default the project without its
 components' colors), the configuration, an input or the solver's `VERSION` changed
 since it was computed, as its `fingerprint` records. Raise `VERSION` when a release
-computes other results from the same inputs. Planning starts at the
+computes other results from the same inputs. What keeps a result from being what
+the user takes it for goes in its `warnings`, as sentences: Studio lists those of
+an analysis's latest result in **Problems**. Planning starts at the
 target and reuses a fresh input without inspecting that input's own inputs. A
 step that fails skips the steps after it (`outcome="skipped"`).
 

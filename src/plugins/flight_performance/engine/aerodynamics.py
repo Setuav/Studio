@@ -1,8 +1,10 @@
-"""Aircraft aerodynamic model for flight performance, from an AeroBuildup polar."""
+"""Aircraft aerodynamic model for flight performance, from AeroBuildup polars."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -14,7 +16,20 @@ from plugins.aerodynamics.engine.aerosandbox_engine import (
 )
 from plugins.aerodynamics.engine.base import AeroAnalysisError
 
-from .performance import AerodynamicModel, aerobuildup_cl_max, fit_drag_polar
+from .performance import AerodynamicModel, aerobuildup_cl_max
+
+# The largest step between the elevator angles the polars are computed at.
+_ELEVATOR_STEP_DEG = 4.0
+
+
+@dataclass(frozen=True)
+class _Polar:
+    """The converged polar up to stall at one elevator angle, sorted by CL."""
+
+    cl: np.ndarray
+    cd: np.ndarray
+    area_m2: float
+    notes: tuple[str, ...]
 
 
 def aerobuildup_model(
@@ -25,13 +40,14 @@ def aerobuildup_model(
     alpha_min: float,
     alpha_max: float,
     alpha_step: float,
-    progress_callback: Callable[[int, int, str], None] | None = None,
-    check_cancelled: Callable[[], None] | None = None,
+    progress: Callable[[float], None] = lambda _fraction: None,
+    check_cancelled: Callable[[], None] = lambda: None,
 ) -> AerodynamicModel:
-    """Return the aircraft's aerodynamic model from an AeroBuildup alpha sweep.
+    """Return the aerodynamic model of the aircraft its elevator holds in balance.
 
-    The sweep must reach stall: CLmax is taken from the polar peak, and only the
-    converged points up to that peak form the drag polar.
+    AeroBuildup sweeps give the lift and drag at elevator angles that span those the
+    balance needs, and the model takes each lift coefficient at its own angle. The sweeps
+    must reach stall. An aircraft that cannot be balanced keeps its elevator at 0.
     """
     if alpha_step <= 0.0:
         raise ValueError(f"Polar AoA step must be positive (got {alpha_step:g}°).")
@@ -39,45 +55,93 @@ def aerobuildup_model(
         raise ValueError(
             f"Polar AoA maximum ({alpha_max:g}°) must exceed its minimum ({alpha_min:g}°)."
         )
-    result = AeroSandboxEngine().analyze(
-        components=components,
-        condition=FlightCondition(
+    engine = AeroSandboxEngine()
+
+    def polar(elevator: float) -> _Polar:
+        result = engine.analyze(
+            components=components,
+            condition=FlightCondition(
+                velocity=velocity,
+                altitude=altitude,
+                control_deflections={"elevator": elevator},
+                sweep_variable="alpha",
+                sweep_min=alpha_min,
+                sweep_max=alpha_max,
+                sweep_steps=max(2, round((alpha_max - alpha_min) / alpha_step) + 1),
+            ),
+            method=AnalysisMethod.AERO_BUILDUP,
+            include_stability=False,
+            check_cancelled=check_cancelled,
+        )
+        _cl_max, alpha_at_cl_max, confirmed = aerobuildup_cl_max(result.polar_points)
+        if not confirmed:
+            raise AeroAnalysisError(
+                f"The AeroBuildup polar does not reach stall up to α = {alpha_max:g}°; "
+                "increase the polar AoA maximum."
+            )
+        points = sorted(
+            (p for p in result.polar_points if p.converged and p.alpha <= alpha_at_cl_max),
+            key=lambda point: point.cl,
+        )
+        return _Polar(
+            cl=np.array([point.cl for point in points], dtype=float),
+            cd=np.array([point.cd for point in points], dtype=float),
+            area_m2=result.reference.s_ref,
+            notes=tuple(result.notes),
+        )
+
+    neutral = polar(0.0)
+    if neutral.area_m2 <= 0.0:
+        raise AeroAnalysisError("Aircraft has no reference wing area.")
+    progress(0.1)
+
+    # Level flight needs no negative lift.
+    cl = np.unique(np.maximum(neutral.cl, 0.0))
+    obstacle = engine.trim_obstacle(components)
+    elevator = (
+        engine.elevator_to_trim(
+            components,
+            cl,
             velocity=velocity,
             altitude=altitude,
-            sweep_variable="alpha",
-            sweep_min=alpha_min,
-            sweep_max=alpha_max,
-            sweep_steps=max(2, round((alpha_max - alpha_min) / alpha_step) + 1),
-        ),
-        method=AnalysisMethod.AERO_BUILDUP,
-        progress_callback=progress_callback,
-        include_stability=False,
-        check_cancelled=check_cancelled,
-    )
-    area_m2 = result.reference.s_ref
-    if area_m2 <= 0.0:
-        raise AeroAnalysisError("Aircraft has no reference wing area.")
-
-    cl_max, alpha_at_cl_max, confirmed = aerobuildup_cl_max(result.polar_points)
-    if not confirmed:
-        raise AeroAnalysisError(
-            f"The AeroBuildup polar does not reach stall up to α = {alpha_max:g}°; "
-            "increase the polar AoA maximum."
+            check_cancelled=check_cancelled,
         )
-    pre_stall = sorted(
-        (point for point in result.polar_points if point.converged),
-        key=lambda point: point.cl,
+        if obstacle is None
+        else np.zeros_like(cl)
     )
-    pre_stall = [point for point in pre_stall if point.alpha <= alpha_at_cl_max]
-    polar_cl = np.array([point.cl for point in pre_stall], dtype=float)
-    polar_cd = np.array([point.cd for point in pre_stall], dtype=float)
+    progress(0.6)
+
+    low, high = float(elevator.min()), float(elevator.max())
+    angles = np.linspace(low, high, math.ceil((high - low) / _ELEVATOR_STEP_DEG) + 1)
+    polars = []
+    for index, angle in enumerate(angles, start=1):
+        polars.append(neutral if angle == 0.0 else polar(float(angle)))
+        progress(0.6 + 0.4 * index / len(angles))
+
+    drag_by_angle = np.array([np.interp(cl, p.cl, p.cd) for p in polars])
+    cd = np.array(
+        [
+            np.interp(angle, angles, drag)
+            for angle, drag in zip(elevator, drag_by_angle.T, strict=True)
+        ]
+    )
+    # The aircraft stalls where the lift reaches the most its own elevator angle allows.
+    reserve = np.interp(elevator, angles, [p.cl[-1] for p in polars]) - cl
+    cl_max = float(cl[-1])
+    beyond = np.flatnonzero(reserve < 0.0)
+    if len(beyond):
+        last = int(beyond[0])
+        if last == 0:
+            raise AeroAnalysisError("The aircraft stalls at every lift coefficient.")
+        cl_max = float(np.interp(0.0, -reserve[last - 1 : last + 1], cl[last - 1 : last + 1]))
+    polar_cl = np.append(cl[cl < cl_max], cl_max)
     return AerodynamicModel(
-        area_m2=area_m2,
-        cl_max=cl_max,
+        area_m2=neutral.area_m2,
         polar_cl=polar_cl,
-        polar_cd=polar_cd,
-        drag_polar=fit_drag_polar(polar_cl, polar_cd),
-        notes=tuple(result.notes),
+        polar_cd=np.interp(polar_cl, cl, cd),
+        polar_elevator=np.interp(polar_cl, cl, elevator),
+        trim_obstacle=obstacle,
+        notes=neutral.notes,
     )
 
 

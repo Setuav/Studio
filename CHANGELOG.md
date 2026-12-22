@@ -102,6 +102,10 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- `SolverResult.warnings`: what keeps a result from being what the user takes it
+  for. Those of an analysis's latest result are listed in **Problems**.
+- The Flight Performance table has the **Elevator** angle that balances the aircraft
+  at each airspeed.
 - `AbstractSolver.VERSION`: raise it when a solver computes other results from the
   same inputs, and its earlier results are stale.
 - A formula or constraint whose units do not agree is a warning in **Problems**,
@@ -331,6 +335,17 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- The neutral point and static margin of an Alpha Sweep and an Operating Point have
+  the wing's downwash on the tail and the moment of the fuselages, whatever the
+  solver method: the vortex lattice gives the first and AeroBuildup the second.
+  AeroBuildup alone left the downwash out, and showed a margin 6 to 10 points of
+  the chord larger on the aircraft with a tail tried.
+- Flight Performance balances the aircraft: drag, stall speed, endurance and range
+  are at the elevator angle each airspeed needs. An aircraft without elevator, or
+  that needs more than 25°, gives a warning in **Problems**.
+- Flight Performance reads the drag from the computed polar instead of a parabola
+  fitted to it. **Zero-Lift Drag CD0** and **Induced Drag k** are gone from its
+  summary.
 - An analysis's result stays current when a component's color changes or another
   Studio saves the project. Results computed before are stale once.
 - The project format is 1.1. A Studio that reads 1.0 opens such a file with a

@@ -351,6 +351,31 @@ def test_a_result_of_an_older_version_of_its_solver_is_stale() -> None:
     assert RUNS == ["split"], "computed by the new version, it is current"
 
 
+def test_what_a_result_warns_of_is_a_problem_until_it_is_out_of_date() -> None:
+    api, build, _split = _studio()
+
+    class _Doubtful(_Build):
+        def run(self) -> SolverResult:
+            result = super().run()
+            result.warnings.append("Not balanced.")
+            return SolverResult.from_dict(result.to_dict())
+
+    api._solver_runner.unregister_solver("test.build")
+    api.register_solver("test.build", _Doubtful)
+    _run(api, build)
+    api.notify_project_content_changed()
+    (problem,) = api.plugin_problems()
+    assert (problem.message, problem.severity, problem.target) == (
+        "Not balanced.",
+        "warning",
+        build.config_id,
+    )
+
+    api.add_component("org.setuav.core:point-mass", name="Ballast")
+    (problem,) = api.plugin_problems()
+    assert "out of date" in problem.message
+
+
 def test_a_color_and_what_the_project_was_saved_with_keep_results() -> None:
     api, _build_id, split = _studio()
     project = api.project

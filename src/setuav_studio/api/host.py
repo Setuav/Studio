@@ -111,7 +111,7 @@ class _StudioHost:
         # Opening evaluated the formulas without the plugins' component models;
         # run the convergent evaluate + derive pipeline with plugins active.
         api.recompute_project_expressions()
-        api._report_stale_results()
+        api._report_result_problems()
         api._dirty_outside_undo = upgraded or bool(dropped)
         api._undo_stack.clear()
         api._undo_stack.set_clean()
