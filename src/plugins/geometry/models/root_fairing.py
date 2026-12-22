@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, ClassVar
 
 from setuav_studio.model import Component
 
@@ -15,6 +16,10 @@ from ..engine.lifting_surface_root_fairing import (
 
 class RootFairingModel(Component):
     """Domain model for ``org.setuav.core:root-fairing`` attached to a lifting surface."""
+
+    QUANTITIES: ClassVar[Mapping[str, str]] = {
+        "z_offset": "length",
+    }
 
     @property
     def geometry(self) -> dict[str, Any]:

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 if TYPE_CHECKING:
     from setuav_studio.api.contributions import ParameterField
@@ -13,6 +14,17 @@ class Component:
     """Core domain entity model for a UAV component."""
 
     COMPONENT_TYPE: str = ""
+
+    # The quantities of the values formulas read that are no fields of the component,
+    # by name; a subclass declares its own beside these.
+    QUANTITIES: ClassVar[Mapping[str, str]] = {
+        "x": "length",
+        "y": "length",
+        "z": "length",
+        "roll": "angle",
+        "pitch": "angle",
+        "yaw": "angle",
+    }
 
     def __init__(
         self,

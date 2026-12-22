@@ -187,6 +187,21 @@ flowchart LR
   `Circular dependency: expression value does not converge`, and they keep
   their values from before the change.
 
+A formula works on values in the units they are stored in: lengths in mm, areas
+in dm², masses in g, angles in °. Studio warns of a formula whose units do not
+agree, and keeps the value it gives:
+
+- `=main_wing.mass + main_wing.span` adds g and mm.
+- `=main_wing.planform_area / main_wing.span` gives dm²/mm. In a length field,
+  multiply it by 10000 to get mm.
+- `=sin(main_wing.sweep_angle)` needs radians: use
+  `sin(radians(main_wing.sweep_angle))`.
+
+A plain number goes with any unit, as in `=fuselage.length - 210`. A value
+multiplied by a number is taken as converted, so only its kind is checked. A
+constant without a **Quantity** is not checked: give an empirical coefficient a
+constant of its own.
+
 After each evaluation, the status bar shows the first error as
 `Expression error at <location>: <message>`, followed by `(+N more)` when
 there are further errors. The problems badge in the status bar counts errors and

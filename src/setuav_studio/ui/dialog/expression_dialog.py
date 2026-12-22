@@ -329,7 +329,7 @@ class AdvancedExpressionDialog(QDialog):
         placeholder = (
             "e.g. main_wing.planform_area >= 0.25 and main_wing.aspect_ratio <= 10.0"
             if self._is_constraint
-            else "e.g. =2 * main_wing.planform_area + root_chord / 2"
+            else "e.g. =2 * main_wing.root_chord + main_wing.tip_chord / 2"
         )
         self.expr_edit.setPlaceholderText(placeholder)
         self.expr_edit.textChanged.connect(self._on_expression_changed)

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, ClassVar
 
 from setuav_studio.model import Component
 
@@ -11,6 +12,12 @@ from ..engine.pod_geometry import pod_extent_mm, pod_segment
 
 class PodModel(Component):
     """Domain model for ``org.setuav.core:pod``."""
+
+    QUANTITIES: ClassVar[Mapping[str, str]] = {
+        "length": "length",
+        "max_width": "length",
+        "max_height": "length",
+    }
 
     @property
     def geometry(self) -> dict[str, Any]:

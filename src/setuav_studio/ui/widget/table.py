@@ -696,6 +696,16 @@ class ExpressionPropertyCell(QWidget):
                 return qty.units[qty.base_unit_id].symbol
         return self._suffix or ""
 
+    def _unit_problem(self, formula: str) -> str | None:
+        """What is wrong with the units of ``formula``, which Problems reports too."""
+        from setuav_studio.model.formula_units import FormulaUnits
+
+        project = self._api.project if self._api is not None else None
+        if self._api is None or project is None:
+            return None
+        units = FormulaUnits(self._api.formula_scope(), project.data, self._api)
+        return units.problem(formula, self._quantity)
+
     def _paint_unit_badge(self, *, formula: bool) -> None:
         """The unit suffix as the theme writes it, drawn by the application
         style (a style sheet would take it out of the theme)."""
@@ -762,6 +772,8 @@ class ExpressionPropertyCell(QWidget):
                 tip = f"Bound to: {disp_formula}\nCalculated value: {disp_val}"
                 if sym:
                     tip += f" {sym}"
+                if (problem := self._unit_problem(self._formula)) is not None:
+                    tip += f"\n{problem}"
                 self.line_edit.setToolTip(tip)
             else:
                 tip = f"Formula Error in '{disp_formula}':\n{err_msg or 'Failed to evaluate'}"

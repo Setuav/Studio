@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from plugins.electrical_propulsion.chemistry import (
     CHEMISTRIES,
@@ -279,6 +279,7 @@ class BatteryModel(Component):
     """
 
     COMPONENT_TYPE = "org.setuav.core:battery"
+    QUANTITIES: ClassVar[Mapping[str, str]] = {"energy_wh": "energy"}
 
     chemistry = ParameterField(
         key="chemistry",

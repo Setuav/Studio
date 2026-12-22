@@ -18,6 +18,7 @@ from setuav_studio.model.expression import (
     ExpressionEvaluator,
     get_expression,
 )
+from setuav_studio.model.formula_units import FormulaUnits
 from setuav_studio.model.scope import build_universal_scope_with_diagnostics
 
 if TYPE_CHECKING:
@@ -111,11 +112,13 @@ def _sweep(
         scope=scope,
         diagnostics=list(parameter_diagnostics),
         originals=originals,
+        units=FormulaUnits(scope, data, api),
     )
     components = {str(c.get("id")): c for c in data.get("components") or () if isinstance(c, dict)}
     for owner in _owners(data, api):
         sweep.put_in_fields(owner, components)
     sweep.visit_project(data)
+    sweep.check_units_of_rules(data)
     return sweep
 
 
@@ -297,6 +300,7 @@ class _Pass:
     scope: dict[str, Any]
     diagnostics: list[dict[str, str]]
     originals: _Originals
+    units: FormulaUnits
     evaluated: int = 0
     changed: list[_Field] = field(default_factory=list)
     # The formulas a field put in, by node and key, not visited again.
@@ -328,6 +332,7 @@ class _Pass:
             except (ExpressionEvaluationError, ValueError) as exc:
                 self.diagnostics.append(entry.diagnostic(str(exc)))
                 continue
+            self.check_units(entry, spec.quantity)
             if spec.apply is None and leaf in node and _same(node[leaf], value):
                 # Put in at its path, the value it holds changes nothing.
                 continue
@@ -351,6 +356,38 @@ class _Pass:
             else:
                 self.originals.items.setdefault(id(owner.item), before)
                 self.changed.append(entry)
+
+    def check_units(self, entry: _Field, quantity: str | None = None) -> None:
+        """Warn when the units of a formula do not agree, or its value, one of
+        ``quantity``, is kept in another."""
+        message = self.units.problem(entry.expression, quantity)
+        if message is not None:
+            self.diagnostics.append({**entry.diagnostic(message), "severity": "warning"})
+
+    def check_units_of_rules(self, data: dict[str, Any]) -> None:
+        """Check the units of the parameters' formulas and of the constraints."""
+        from setuav_studio.model.constraint import constraint_records
+
+        parameters = data.get("parameters")
+        failed = {diagnostic["path"] for diagnostic in self.diagnostics}
+        for name, entry in parameters.items() if isinstance(parameters, dict) else ():
+            formula = entry.get("value") if isinstance(entry, dict) else entry
+            path = f"parameters.{name}"
+            if (
+                isinstance(formula, str)
+                and ExpressionEvaluator.is_expression(formula)
+                and path not in failed
+            ):
+                quantity = entry.get("quantity") if isinstance(entry, dict) else None
+                self.check_units(_Field(data, name, "", path, formula), quantity)
+        for record in constraint_records(data):
+            rule = record.get("parameters")
+            if isinstance(rule, dict) and rule.get("enabled", True):
+                expression = str(rule.get("expression") or "")
+                record_id = str(record.get("id") or "")
+                self.check_units(
+                    _Field(rule, "expression", record_id, "parameters.expression", expression)
+                )
 
     def visit_project(self, data: dict[str, Any]) -> None:
         components = data.get("components", [])
@@ -453,6 +490,7 @@ class _Pass:
             except ExpressionEvaluationError as exc:
                 self.diagnostics.append(entry.diagnostic(str(exc)))
                 continue
+            self.check_units(entry)
             if node.get(key) != value:
                 self.originals.values.setdefault((id(node), key), node.get(key, _MISSING))
                 node[key] = value

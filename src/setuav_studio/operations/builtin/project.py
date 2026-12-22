@@ -85,7 +85,7 @@ def _validate(session: Session, _inputs: dict[str, Any]) -> dict[str, Any]:
     ]
     problems += [
         {
-            "severity": "error",
+            "severity": str(d.get("severity", "error")),
             "source": "Formula",
             "title": str(d.get("path", "")),
             "message": str(d.get("message", "")),

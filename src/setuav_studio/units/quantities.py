@@ -40,6 +40,8 @@ class QuantityDefinition:
     units: dict[str, UnitDefinition]
     default_decimals: int = 2
     dimension: Dimension = DIMENSIONLESS
+    # One base unit in SI units.
+    base_in_si: float = 1.0
 
     def resolve_unit(self, unit_str: str) -> UnitDefinition | None:
         """Resolve a unit ID or display symbol (exact first, then case-insensitive)."""
@@ -82,6 +84,7 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         base_unit_id="mm",
         default_decimals=2,
         dimension=LENGTH,
+        base_in_si=0.001,
         units={
             "mm": UnitDefinition(
                 "mm", "mm", "Millimeter (mm)", 1.0, 1.0, decimals=2, dimension=LENGTH
@@ -117,6 +120,7 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         base_unit_id="dm2",
         default_decimals=3,
         dimension=AREA,
+        base_in_si=0.01,
         units={
             "dm2": UnitDefinition(
                 "dm2", "dm²", "Square Decimeter (dm²)", 1.0, 1.0, decimals=3, dimension=AREA
@@ -156,6 +160,7 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         base_unit_id="dm3",
         default_decimals=3,
         dimension=VOLUME,
+        base_in_si=0.001,
         units={
             "dm3": UnitDefinition(
                 "dm3", "dm³", "Liter / dm³", 1.0, 1.0, decimals=3, dimension=VOLUME
@@ -196,6 +201,7 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         base_unit_id="g",
         default_decimals=2,
         dimension=MASS,
+        base_in_si=0.001,
         units={
             "g": UnitDefinition("g", "g", "Gram (g)", 1.0, 1.0, decimals=2, dimension=MASS),
             "kg": UnitDefinition(
@@ -221,6 +227,7 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         base_unit_id="deg",
         default_decimals=2,
         dimension=ANGLE,
+        base_in_si=math.pi / 180.0,
         units={
             "deg": UnitDefinition("deg", "°", "Degree (°)", 1.0, 1.0, decimals=2, dimension=ANGLE),
             "rad": UnitDefinition(
@@ -463,6 +470,7 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         base_unit_id="mAh",
         default_decimals=0,
         dimension=CURRENT * TIME,
+        base_in_si=3.6,
         units={
             "mAh": UnitDefinition(
                 "mAh",
@@ -484,6 +492,7 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         base_unit_id="Wh",
         default_decimals=1,
         dimension=ENERGY,
+        base_in_si=3600.0,
         units={
             "Wh": UnitDefinition(
                 "Wh", "Wh", "Watt-hour (Wh)", 1.0, 1.0, decimals=1, dimension=ENERGY
@@ -523,6 +532,7 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         base_unit_id="Wh/kg",
         default_decimals=1,
         dimension=SPECIFIC_ENERGY,
+        base_in_si=3600.0,
         units={
             "Wh/kg": UnitDefinition(
                 "Wh/kg",
@@ -628,6 +638,7 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         base_unit_id="g/dm2",
         default_decimals=2,
         dimension=WING_LOADING,
+        base_in_si=0.1,
         units={
             "g/dm2": UnitDefinition(
                 "g/dm2",
@@ -673,6 +684,7 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         base_unit_id="rpm",
         default_decimals=0,
         dimension=FREQUENCY,
+        base_in_si=1.0 / 60.0,
         units={
             "rpm": UnitDefinition(
                 "rpm",

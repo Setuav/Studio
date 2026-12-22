@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, ClassVar
 
 from setuav_studio.model import Component
 
@@ -13,6 +14,14 @@ from ..engine.lifting_surface_layout import layout_planform
 
 class LiftingSurfaceProfileModel:
     """Domain model for one profile station of a lifting surface."""
+
+    QUANTITIES: ClassVar[Mapping[str, str]] = {
+        "chord": "length",
+        "x": "length",
+        "y": "length",
+        "z": "length",
+        "twist": "angle",
+    }
 
     def __init__(self, data: dict[str, Any], index: int = 0) -> None:
         self._data = data
@@ -66,6 +75,15 @@ class LiftingSurfaceProfileModel:
 class LiftingSurfaceSectionModel:
     """Domain model for one section of a lifting surface, between its root and tip profile."""
 
+    QUANTITIES: ClassVar[Mapping[str, str]] = {
+        "span": "length",
+        "root_chord": "length",
+        "tip_chord": "length",
+        "sweep": "angle",
+        "dihedral": "angle",
+        "twist": "angle",
+    }
+
     def __init__(self, data: dict[str, Any], root: dict[str, Any], index: int = 0) -> None:
         self._data = data
         self._root = root
@@ -118,6 +136,16 @@ class LiftingSurfaceSectionModel:
 
 class LiftingSurfaceModel(Component):
     """Domain model for LiftingSurface (Wing / Tail / Fin) with live geometric properties and station sections."""
+
+    QUANTITIES: ClassVar[Mapping[str, str]] = {
+        "planform_area": "area",
+        "wingspan": "length",
+        "average_chord": "length",
+        "root_fillet_upper_radius": "length",
+        "root_fillet_lower_radius": "length",
+        "sweep_angle": "angle",
+        "dihedral_angle": "angle",
+    }
 
     @property
     def geometry(self) -> dict[str, Any]:

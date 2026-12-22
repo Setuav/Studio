@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, ClassVar
 
 from setuav_studio.model import Component
 
@@ -11,6 +12,14 @@ from ..engine.fuselage_geometry import compute_section_metrics, fuselage_size, s
 
 class FuselageSectionModel:
     """Domain model for a single Fuselage cross-section."""
+
+    QUANTITIES: ClassVar[Mapping[str, str]] = {
+        "x": "length",
+        "y": "length",
+        "z": "length",
+        "width": "length",
+        "height": "length",
+    }
 
     def __init__(self, data: dict[str, Any], index: int = 0) -> None:
         self._data = data
@@ -69,6 +78,11 @@ class FuselageSectionModel:
 
 class FuselageModel(Component):
     """Domain model for Fuselage with live length, dimensions, and shape metrics."""
+
+    QUANTITIES: ClassVar[Mapping[str, str]] = {
+        "max_width": "length",
+        "max_height": "length",
+    }
 
     @property
     def geometry(self) -> dict[str, Any]:

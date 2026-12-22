@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, ClassVar
 
 from setuav_studio.model import Component
 
@@ -11,6 +12,11 @@ from ..engine.boom_geometry import boom_parameters
 
 class BoomModel(Component):
     """Domain model for ``org.setuav.core:boom`` (constant-section tube or lofted boom)."""
+
+    QUANTITIES: ClassVar[Mapping[str, str]] = {
+        "root_diameter": "length",
+        "tip_diameter": "length",
+    }
 
     @property
     def geometry(self) -> dict[str, Any]:

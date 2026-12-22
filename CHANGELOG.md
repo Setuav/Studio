@@ -104,6 +104,10 @@ These affect plugins; projects open as before.
 
 - `AbstractSolver.VERSION`: raise it when a solver computes other results from the
   same inputs, and its earlier results are stale.
+- A formula or constraint whose units do not agree is a warning in **Problems**,
+  such as one that adds a mass and a length or puts dm²/mm in a length. Its value
+  stays as the formula gives it. A component model names the quantities of values
+  that are no fields of it in `Component.QUANTITIES`.
 - An analysis whose result is out of date, as the design or the analysis changed
   since, is a warning in **Problems** and marked in the Project Explorer.
 - Studio keeps the unsaved changes of the open project in a recovery file every 2
