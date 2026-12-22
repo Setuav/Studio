@@ -425,20 +425,7 @@ class ProjectTreeBuilder:
         self._tree._element_map[item] = payload
         self._tree._item_map[node_id] = item
         output_item.addChild(item)
-        if not result.tables:
-            return
-        tables = QTreeWidgetItem(["Tables"])
-        tables.setIcon(0, get_icon("table"))
-        tables_payload = {
-            "kind": "analysis_tables_group",
-            "id": f"{node_id}:tables",
-            "result_id": result.id,
-            "output_id": output_id,
-            "name": "Tables",
-        }
-        self._tree._element_map[tables] = tables_payload
-        self._tree._item_map[tables_payload["id"]] = tables
-        item.addChild(tables)
+        # Its tables sit right under it: an output's tables take no plots.
         for table_id, table in result.tables.items():
             title = table.title or table_id
             table_item = QTreeWidgetItem([title])
@@ -453,7 +440,7 @@ class ProjectTreeBuilder:
             }
             self._tree._element_map[table_item] = table_payload
             self._tree._item_map[table_payload["id"]] = table_item
-            tables.addChild(table_item)
+            item.addChild(table_item)
 
     def create_component_items(
         self,

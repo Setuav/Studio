@@ -79,6 +79,7 @@ class ProjectExplorerContextMenu:
             return
 
         if element and element.get("kind") == "output_result":
+            self.open_output_result_menu(item, element, position)
             return
 
         if element and element.get("kind") == "analysis_table":
@@ -327,17 +328,31 @@ class ProjectExplorerContextMenu:
         elem = element or self._tree._element_map.get(item)
         menu = QMenu(self._tree)
         open_all_act = menu.addAction(get_icon("table"), "Open All Tables")
-        add_plot_act = None
-        # An output's results stay as their solver made them.
-        if not (elem and elem.get("output_id")):
-            menu.addSeparator()
-            add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
+        menu.addSeparator()
+        add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_all_act:
             if elem:
                 self._api.set_selection(elem)
         elif chosen is add_plot_act:
             self._ops.add_plot_action(elem)
+
+    def open_output_result_menu(
+        self, item: QTreeWidgetItem, element: dict[str, Any], position: QPoint
+    ) -> None:
+        """Open all of an output step's tables, which sit right under it."""
+        if item.childCount() == 0:
+            return
+        menu = QMenu(self._tree)
+        open_all_act = menu.addAction(get_icon("table"), "Open All Tables")
+        if menu.exec(self._tree.viewport().mapToGlobal(position)) is open_all_act:
+            self._api.set_selection(
+                {
+                    "kind": "analysis_tables_group",
+                    "result_id": element["result_id"],
+                    "output_id": element["output_id"],
+                }
+            )
 
     def open_output_menu(self, item: QTreeWidgetItem, position: QPoint, can_edit: bool) -> None:
         menu = QMenu(self._tree)

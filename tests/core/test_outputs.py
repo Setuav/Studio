@@ -12,6 +12,7 @@ from setuav_studio.api import NameTakenError, StudioAPI
 from setuav_studio.project import create_project, open_project, save_project
 from setuav_studio.solver import SolverConfig, SolverResult, SolverStatus
 from setuav_studio.solver.base import AbstractSolver
+from setuav_studio.solver.results import TableDefinition
 
 
 class _Parts(AbstractSolver):
@@ -29,6 +30,7 @@ class _Parts(AbstractSolver):
             status=SolverStatus.COMPLETED,
             artifacts={"STEP Assembly": "assembly.step"},
             data_files=["design.json"],
+            tables={"bom": TableDefinition(id="bom", title="Printed Parts", data={"n": [1]})},
         )
 
 
@@ -264,6 +266,9 @@ def test_the_tree_shows_each_output_with_its_steps_and_their_editors(tmp_path: P
         assert output_item is not None and output_item.text(0) == "3D Print"
         steps = [output_item.child(i) for i in range(output_item.childCount())]
         assert [s.text(0) for s in steps if s is not None] == ["3D Print", "Split Parts"]
+        parts_item = steps[0]
+        table_item = parts_item.child(0) if parts_item is not None else None
+        assert table_item is not None and table_item.text(0) == "Printed Parts"
 
         output_editor = OutputPropertyEditor(api, {"output_id": output_id})
         assert output_editor.steps_table.rowCount() == 2
