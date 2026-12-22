@@ -409,6 +409,7 @@ class MainWindow(QMainWindow):
         if project is not None:
             self._api.publish(StudioEvents.PROJECT_CLOSED, project)
             self.project_controller.project = None
+        self.project_controller.update_recovery()
 
         self._api.tasks.cancel_all()
         self._detach_api_listeners()

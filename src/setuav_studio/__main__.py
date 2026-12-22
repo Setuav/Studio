@@ -197,6 +197,8 @@ def main() -> int:
         window.layout_manager.restore_dock_layout()
         if arguments.smoke_test:
             QTimer.singleShot(100, app.quit)
+        elif window.project_controller.offer_recovery():
+            pass
         elif arguments.project:
             window.project_controller.open_project(arguments.project)
         elif settings.reopen_last_project:

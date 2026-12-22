@@ -102,6 +102,8 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- Studio keeps the unsaved changes of the open project in a recovery file every 2
+  minutes, and offers to recover them when it starts after a crash.
 - A project saved with a newer version of a plugin's data than Studio has opens
   read-only, and says what to update.
 - **Outputs**: what a solver makes, files included, rather than what it

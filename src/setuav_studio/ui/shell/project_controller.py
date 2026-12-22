@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import shiboken6
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog
 
 from setuav_studio.api.events import StudioEvents
@@ -21,6 +23,7 @@ from setuav_studio.settings import load_settings, remove_settings, save_settings
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.settings.settings_pages import StudioSettings
 
+from .recovery import RecoveryFile, left_over, read_recovery
 from .validation import (
     _append_entity_changes,
     _items_by_id,
@@ -34,6 +37,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_RECOVERY_INTERVAL_MS = 2 * 60 * 1000
+
 
 class ProjectController:
     """Manages project file operations, document lifecycle, and unsaved changes."""
@@ -46,6 +51,10 @@ class ProjectController:
         # Whether the status bar shows that the open project lacks plugins.
         self._showing_degraded = False
         api.subscribe(StudioEvents.PLUGINS_CHANGED, self._on_plugins_changed)
+        self._recovery = RecoveryFile()
+        self._recovery_timer = QTimer(window)
+        self._recovery_timer.timeout.connect(self.update_recovery)
+        self._recovery_timer.start(_RECOVERY_INTERVAL_MS)
 
     def new_project(self) -> bool:
         path, _ = QFileDialog.getSaveFileName(
@@ -97,6 +106,49 @@ class ProjectController:
             return bool(self.open_project(recent[0]))
         return False
 
+    def update_recovery(self) -> None:
+        """Keep the project's unsaved changes for after a crash; drop what was kept
+        when it has none."""
+        project = self.project
+        if project is not None and project.modified and not project.read_only:
+            self._recovery.keep(project)
+        else:
+            self._recovery.clear()
+
+    def offer_recovery(self) -> bool:
+        """Offer to go on with the unsaved project of a Studio that crashed; return
+        whether one was opened."""
+        recover = MessageDialog.StandardButton.Yes
+        delete = MessageDialog.StandardButton.Discard
+        later = MessageDialog.StandardButton.Cancel
+        for path in left_over():
+            kept_at = datetime.fromtimestamp(path.stat().st_mtime)
+            try:
+                project = read_recovery(path)
+            except ProjectOpenError as exc:
+                unread = path.replace(path.with_suffix(".bad"))
+                MessageDialog.critical(
+                    self._window, "Cannot Recover Project", f"{exc}\n\nIt is kept as {unread}."
+                )
+                continue
+            answer = MessageDialog.question(
+                self._window,
+                "Recover Project",
+                f"Studio did not close normally. Recover the unsaved changes of "
+                f"'{project.name}' from {kept_at:%Y-%m-%d %H:%M}?",
+                buttons=recover | delete | later,
+                default_button=recover,
+                button_labels={recover: "Recover", delete: "Delete", later: "Later"},
+            )
+            if answer == delete:
+                path.unlink()
+            elif answer == recover and self.activate_project(project, confirm_close=False):
+                self._host.mark_project_changed()
+                self.update_recovery()
+                path.unlink()
+                return True
+        return False
+
     def activate_project(self, project: ProjectDocument, *, confirm_close: bool = True) -> bool:
         if project.untitled:
             project.read_only = False
@@ -126,6 +178,7 @@ class ProjectController:
         if not project.untitled:
             self.add_recent_project(project.path)
         self.update_window_title()
+        self.update_recovery()
         self._window.action_manager.update_actions()
 
         if project.read_only and validation_issues:
@@ -194,6 +247,7 @@ class ProjectController:
             MessageDialog.critical(self._window, "Cannot Save Project", str(exc))
             return False
         self._host.mark_project_saved()
+        self.update_recovery()
         self.add_recent_project(self.project.path)
         self.update_window_title()
         self._api.show_status("Project saved", "success", 3000)
@@ -220,6 +274,7 @@ class ProjectController:
             return False
         self.project.untitled = False
         self._host.mark_project_saved()
+        self.update_recovery()
         self.add_recent_project(self.project.path)
         self.update_window_title()
         return True

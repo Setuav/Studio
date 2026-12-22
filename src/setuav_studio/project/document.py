@@ -457,6 +457,14 @@ def _read_suav(path: Path) -> dict[str, Any]:
     return _require_object(data)
 
 
+def write_project_json(archive: ZipFile, data: dict[str, Any]) -> None:
+    """Write project ``data`` into ``archive``, a ``.suav`` file, as its project.json."""
+    archive.writestr(
+        "project.json",
+        json.dumps(data, ensure_ascii=False, indent=2, default=_json_default) + "\n",
+    )
+
+
 def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | None = None) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     payload = data if data is not None else project.data
@@ -472,10 +480,7 @@ def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | N
 
         with ZipFile(temporary_path, "w", compression=ZIP_DEFLATED) as destination:
             _copy_project_files_to_archive(project, destination)
-            destination.writestr(
-                "project.json",
-                json.dumps(payload, ensure_ascii=False, indent=2, default=_json_default) + "\n",
-            )
+            write_project_json(destination, payload)
         os.replace(temporary_path, target)
         project.output_files.saved()
     finally:

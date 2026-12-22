@@ -14,6 +14,15 @@ passing its path on the command line.
 Studio opens no project folder or bare `project.json`. To open one saved by
 an older Studio, zip its `project.json` into a file named `<project>.suav`.
 
+## After a crash
+
+While a project has unsaved changes, Studio writes them every 2 minutes to a
+recovery file among its own data; your project file is not touched. The recovery
+file goes when you save or close the project. When Studio starts after a crash, it
+offers to **Recover** the changes, to **Delete** them, or to ask again **Later**.
+A recovered project is unsaved until you save it. The files of an output made in a
+project that was never saved are not recovered; make the output again.
+
 ## Project format version
 
 Every project file records its format version, such as `1.0`, and the Studio

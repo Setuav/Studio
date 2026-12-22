@@ -132,6 +132,11 @@ class _StudioHost:
         self._api._undo_stack.set_clean()
         self._api._sync_modified_state(force_notify=True)
 
+    def mark_project_changed(self) -> None:
+        """Count the open project as unsaved, whatever can be undone."""
+        self._api._dirty_outside_undo = True
+        self._api._sync_modified_state(force_notify=True)
+
     def refresh_after_plugin_change(self) -> None:
         """Refresh project requirements, derived state, and editors after plugins change."""
         api = self._api
