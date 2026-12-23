@@ -11,10 +11,12 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLineEdit,
     QScrollArea,
     QSpinBox,
     QStackedWidget,
@@ -25,12 +27,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.script.folder import scripts_folder, set_scripts_folder
 from setuav_studio.settings import load_settings, save_settings
 from setuav_studio.ui.api import SettingsPageContribution
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.theme import set_text_style
-from setuav_studio.ui.widget.button import set_button_role
+from setuav_studio.ui.widget.button import action_button, set_button_role
 from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin
 from setuav_studio.ui.widget.window_frame import (
@@ -308,10 +311,45 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         t2.setCellWidget(0, 1, self.validation_strictness_combo)
         self._fit_table_height(t2, 1)
         s2_layout.addWidget(t2)
-        fit_property_columns(t1, t2)
+
+        # 3. Scripts
+        s3_layout = add_section(layout, "Scripts", spacing=4)
+        t3 = self._create_settings_table([("scripts_folder", "My Scripts Folder")])
+        self.scripts_folder_edit = QLineEdit(str(scripts_folder()))
+        self.scripts_folder_edit.setReadOnly(True)
+        folder_row = QWidget()
+        folder_layout = QHBoxLayout(folder_row)
+        folder_layout.setContentsMargins(0, 0, 0, 0)
+        folder_layout.setSpacing(0)
+        folder_layout.addWidget(self.scripts_folder_edit)
+        folder_layout.addWidget(
+            action_button(
+                "folder_open", "Choose the folder of My Scripts", self._choose_scripts_folder
+            )
+        )
+        t3.setCellWidget(0, 1, folder_row)
+        self._fit_table_height(t3, 1)
+        s3_layout.addWidget(t3)
+        fit_property_columns(t1, t2, t3)
 
         layout.addStretch(1)
         self._add_page("general", "General", page, "settings_general", group="Application")
+
+    def _choose_scripts_folder(self) -> None:
+        folder = QFileDialog.getExistingDirectory(
+            self, "Folder of My Scripts", self.scripts_folder_edit.text()
+        )
+        if folder:
+            self.scripts_folder_edit.setText(folder)
+
+    def apply_scripts_folder(self) -> bool:
+        """Keep the folder of My Scripts; whether it is another one than before. The
+        scripts in the old one stay there."""
+        folder = Path(self.scripts_folder_edit.text())
+        if folder == scripts_folder():
+            return False
+        set_scripts_folder(folder)
+        return True
 
     def _build_appearance_page(self, values: StudioSettings) -> None:
         page, layout = self._page_container("Appearance Settings")

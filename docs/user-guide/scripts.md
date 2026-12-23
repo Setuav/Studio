@@ -1,8 +1,8 @@
 # Scripts
 
-A Python script opens projects, changes them, analyses them and saves them,
-without Studio's window. It runs on the Python Studio is installed in, with the
-plugins Studio has.
+A Python script changes projects, analyses them and saves what it finds, in Studio or
+without its window. It runs on the Python Studio is installed in, with the plugins
+Studio has.
 
 ```python
 from setuav_studio import Angle, Formula, Length, Project, run_all
@@ -27,7 +27,29 @@ for variant, result in zip(variants, results):
 variants[-1].save("talon-1650.suav")
 ```
 
-## Running a script
+## Scripts in Studio
+
+**Scripts** in the Project Explorer lists the scripts of the project, which are kept in
+its file, and **My Scripts**, files of a folder every project has. **Edit → Settings →
+General** sets that folder. **New Script** adds one; right-click a script to run, rename,
+duplicate or delete it, or to move it between the two. Deleting one is not undone.
+
+Select a script to open it in a tab. What you type is kept at once: in the project, which
+you save, or in the script's file.
+
+**Run** (F5) runs it on the open project, `Project.active()` in the script. What it
+prints is shown under its code. The project takes no edits until the script ends, and
+then has all its changes as one step, which **Undo** takes back. A script that fails or is
+stopped changes nothing; the line it failed at is marked. Nothing needs `save()` in
+Studio: a script that calls it has Studio save the project.
+
+A script that came with a project is asked about before it runs here for the first time:
+a script can do all you can on this computer.
+
+The tables and charts a script keeps with `save` are listed under it. They are replaced
+when it runs again, and Studio marks the script when the design has changed since.
+
+## Running a script from a terminal
 
 ```text
 setuav-studio script spans.py talon.suav

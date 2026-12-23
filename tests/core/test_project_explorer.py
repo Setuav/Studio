@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import QApplication, QMenu, QTreeWidgetItem
 
@@ -20,6 +20,9 @@ from tests._common import (
     register_fixture_component_types,
     studio_api_with_ui,
 )
+
+if TYPE_CHECKING:
+    from setuav_studio.ui.shell.view_area import ViewArea
 
 
 def _child_texts(item: QTreeWidgetItem) -> list[str]:
@@ -751,18 +754,16 @@ def test_scripts_are_listed_with_what_they_saved(qapp: QApplication, tmp_path: P
     assert not project.script_results and "mine/spans.py" not in api.scripts()
 
 
-def test_an_open_table_shows_what_the_script_saved_last(qapp: QApplication) -> None:
+def test_an_open_table_shows_what_the_script_saved_last(view_area: ViewArea) -> None:
     from setuav_studio.project.scripts import script_result
     from setuav_studio.solver.results import TableDefinition
     from setuav_studio.ui.panels.results.result_views import ResultViews
     from setuav_studio.ui.panels.results.table_panel import AnalysisTablePanel
-    from setuav_studio.ui.shell.view_area import ViewArea
 
     api = studio_api_with_ui()
     project = open_project(TEST_PROJECT_PATH)
     api._host.set_project(project)
-    area = ViewArea()
-    ResultViews(api, area)
+    ResultViews(api, view_area)
     for spans in ([1.0], [1.0, 2.0]):
         table = TableDefinition("Spans", data={"span": spans})
         project.add_solver_result(script_result("project/a.py", {"Spans": table}, {}))
@@ -775,5 +776,5 @@ def test_an_open_table_shows_what_the_script_saved_last(qapp: QApplication) -> N
                 "id": "t",
             }
         )
-        panel = area.view("table:script:project/a.py:Spans")
+        panel = view_area.view("table:script:project/a.py:Spans")
         assert isinstance(panel, AnalysisTablePanel) and panel._current_table == table

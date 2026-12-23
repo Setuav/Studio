@@ -168,6 +168,10 @@ These affect plugins; projects open as before.
 - **Scripts** in the project tree has the project's scripts, kept in its file, and My
   Scripts, those in a folder of the user's that every project has. The tables and charts a
   script saved are under it, and it is marked when they are out of date.
+- A script opens in a tab with its code in color, **Run** (F5) and **Stop**, and what it
+  prints under it; the line it fails at is marked. What is typed is kept at once, and a
+  script that came with a project is asked about before its first run. Settings has the
+  folder of My Scripts.
 - A `ParameterField` takes a measure of `setuav_studio.units`, such as
   `Length(1.4, "m")`, puts it in its own unit, and refuses one of another quantity.
 - `analysis.add` takes a solver by the last words of its ID, such as `level_flight`.

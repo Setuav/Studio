@@ -7,10 +7,15 @@ import os
 import shutil
 import tempfile
 from collections.abc import Generator
+from typing import TYPE_CHECKING
 
 import pytest
+import shiboken6
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
+
+if TYPE_CHECKING:
+    from setuav_studio.ui.shell.view_area import ViewArea
 
 # Ensure headless environment variables are set before any Qt or Matplotlib imports
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -56,3 +61,14 @@ def qapp() -> Generator[QApplication, None, None]:
         app = QApplication([])
     assert isinstance(app, QApplication)
     yield app
+
+
+@pytest.fixture
+def view_area(qapp: QApplication) -> Generator[ViewArea, None, None]:
+    """A view area without a window. Qt deletes it, with its tabs: left to the garbage
+    collector, a tab bar is told of its tabs after its buttons are gone, and crashes."""
+    from setuav_studio.ui.shell.view_area import ViewArea
+
+    area = ViewArea()
+    yield area
+    shiboken6.delete(area)

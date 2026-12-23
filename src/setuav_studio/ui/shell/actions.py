@@ -245,11 +245,12 @@ class ActionManager:
     def sync_undo_actions(self) -> None:
         """Enable and name Undo and Redo after the steps they take."""
         stack = self._host.undo_stack
+        idle = self._api.running_script is None
         if shiboken6.isValid(self.undo_action):
-            self.undo_action.setEnabled(stack.can_undo)
+            self.undo_action.setEnabled(stack.can_undo and idle)
             self.undo_action.setText(f"Undo {stack.undo_text}" if stack.undo_text else "Undo")
         if shiboken6.isValid(self.redo_action):
-            self.redo_action.setEnabled(stack.can_redo)
+            self.redo_action.setEnabled(stack.can_redo and idle)
             self.redo_action.setText(f"Redo {stack.redo_text}" if stack.redo_text else "Redo")
 
     def update_recent_menu(self) -> None:
@@ -285,6 +286,8 @@ class ActionManager:
             self.switch_theme(values.theme)
         dialog.apply_plugin_pages()
         dialog.apply_units()
+        if dialog.apply_scripts_folder():
+            self._api.notify_project_content_changed()
         self._window.project_controller.trim_recent_projects(values.recent_project_limit)
         self.update_recent_menu()
 

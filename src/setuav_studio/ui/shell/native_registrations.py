@@ -185,6 +185,7 @@ def register_native_editors(api: StudioAPI) -> None:
         OutputPropertyEditor,
         OutputResultPropertyEditor,
         ParameterPropertyEditor,
+        ScriptPropertyEditor,
         SolverConfigPropertyEditor,
         VehicleSummaryEditor,
     )
@@ -196,6 +197,7 @@ def register_native_editors(api: StudioAPI) -> None:
         "analysis_config": lambda selection: SolverConfigPropertyEditor(api, selection),
         "analysis_plot": lambda selection: AnalysisPlotPropertyEditor(api, selection),
         "analysis_table": lambda selection: AnalysisTablePropertyEditor(api, selection),
+        "script": lambda selection: ScriptPropertyEditor(api, selection),
         "output": lambda selection: OutputPropertyEditor(api, selection),
         "output_result": lambda selection: OutputResultPropertyEditor(api, selection),
     }

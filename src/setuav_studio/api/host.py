@@ -102,6 +102,8 @@ class _StudioHost:
         api = self._api
         if api._project is not None and api._project is not project:
             api._project.close_output_files()
+            api.stop_script()
+            api._locked_by = None
         api._project = project
         api._plugin_problems.clear()
         upgraded = api._upgrade_project(project, tuple(api._project_upgrades))

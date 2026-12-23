@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from setuav_studio.api import StudioEvents
 from setuav_studio.ui.api import PanelContribution, StudioUI
 from setuav_studio.ui.panels.results import ResultViews
+from setuav_studio.ui.panels.scripts import ScriptViews
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.carbon import TextRole, text_font
 
@@ -86,7 +87,7 @@ class MainWindow(QMainWindow):
         self._dock_title_sync = QTimer(self)
         self._dock_title_sync.setSingleShot(True)
         self._dock_title_sync.timeout.connect(self.sync_dock_title_bars)
-        # The center holds the 3D Viewer and the open tables and plots as tabs;
+        # The center holds the 3D Viewer and the open tables, plots and scripts as tabs;
         # the other panels dock around it.
         self.view_area = ViewArea(self)
         self.view_area.view_closed.connect(self._on_view_closed)
@@ -95,6 +96,7 @@ class MainWindow(QMainWindow):
 
         # Initialize sub-managers
         self.project_controller = ProjectController(self, api)
+        self.script_views = ScriptViews(api, self.view_area, self.project_controller.save_project)
         self.toolbar_manager = ToolbarManager(self, api)
         self.layout_manager = LayoutManager(self, api)
         self.status_manager = StatusBarManager(self, api)
@@ -126,6 +128,7 @@ class MainWindow(QMainWindow):
         self._api.on_modified_changed(self._on_modified_changed)
         self._api.on_project_content_changed(self._on_project_content_changed)
         self._api.on_selection_changed(self._on_toolbar_context_changed)
+        self._api.subscribe(StudioEvents.SCRIPT_RUN_CHANGED, self._on_script_run_changed)
         from setuav_studio.ui.widget.table import ExpressionFocusTracker
 
         ExpressionFocusTracker.add_listener(self.toolbar_manager.update_toolbar_states)
@@ -269,6 +272,10 @@ class MainWindow(QMainWindow):
         self.project_controller.update_window_title()
         self.toolbar_manager.update_toolbar_states()
         self.status_manager.evaluate_problems(project)
+
+    def _on_script_run_changed(self, _script: object) -> None:
+        self.toolbar_manager.update_toolbar_states()
+        self.action_manager.sync_undo_actions()
 
     def _on_toolbar_context_changed(self, _selection: object | None) -> None:
         self.toolbar_manager.update_toolbar_states()

@@ -6,6 +6,7 @@ from PySide6.QtCore import QPoint
 from PySide6.QtGui import QColor, QCursor, QIcon
 from PySide6.QtWidgets import QMenu, QTreeWidgetItem
 
+from setuav_studio.api.events import StudioEvents
 from setuav_studio.project.scripts import is_mine
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.color_popup import pick_color
@@ -321,6 +322,8 @@ class ProjectExplorerContextMenu:
         script = str(element["id"])
         there = not element["missing"]
         menu = QMenu(self._tree)
+        run_act = menu.addAction(get_icon("play"), "Run")
+        menu.addSeparator()
         rename_act = menu.addAction(get_icon("edit"), "Rename")
         duplicate_act = menu.addAction(get_icon("copy"), "Duplicate")
         move_act = menu.addAction(
@@ -330,10 +333,12 @@ class ProjectExplorerContextMenu:
         menu.addSeparator()
         delete_act = menu.addAction(get_icon("remove"), "Delete")
         delete_act.setEnabled(can_edit)
-        for action in (rename_act, duplicate_act, move_act):
+        for action in (run_act, rename_act, duplicate_act, move_act):
             action.setEnabled(can_edit and there)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
-        if chosen is rename_act:
+        if chosen is run_act:
+            self._api.publish(StudioEvents.SCRIPT_RUN_ASKED, script)
+        elif chosen is rename_act:
             self._tree.editItem(item, 0)
         elif chosen is duplicate_act:
             self._ops.duplicate_script(script)

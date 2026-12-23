@@ -29,6 +29,8 @@ class StudioEvents(StrEnum):
 
     # Scripts: the id of the one that started, None once it ended
     SCRIPT_RUN_CHANGED = "script.run_changed"
+    # The id of the script the user asks to run
+    SCRIPT_RUN_ASKED = "script.run_asked"
 
     # Tasks / Background Jobs
     TASK_STARTED = "task.started"
