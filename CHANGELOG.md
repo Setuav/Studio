@@ -150,7 +150,8 @@ These affect plugins; projects open as before.
   once, copies, changes, analyses and saves them. `talon.name = Type(...)` adds a
   constant (`Length.mm(700)`), a component, a plugin's record, a constraint or an
   analysis, by the types of `setuav_studio.components`, `.records` and `.analyses`;
-  `talon.name` is it and `del talon.name` removes it. `Formula(2 * talon.half_span)`
+  `talon.name` is it and `del talon.name` removes it. Studio shows it by that name as it
+  is written, or by its `name=`. `Formula(2 * talon.half_span)`
   keeps how a value was reckoned, choices are names such as
   `Spar.sweep_mode.follow_chord`, `talon.cruise.run()` gives results as measures with
   their tables, which `save` writes as CSV and `setuav_studio.plotting.plot` draws with

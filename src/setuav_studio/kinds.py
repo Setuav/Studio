@@ -111,11 +111,13 @@ def _add_choices(place: Any, fields: Iterable[ParameterField]) -> None:
 
 class Kind:
     """Something to add to a project, with its fields set to ``fields`` and the others
-    as Studio's own editors start them."""
+    as Studio's own editors start them. Studio shows it by ``name``, or by the name it is
+    added as when it has none."""
 
     type_id: ClassVar[str]
 
-    def __init__(self, **fields: Any) -> None:
+    def __init__(self, *, name: str | None = None, **fields: Any) -> None:
+        self.name = name
         self.fields = fields
 
     def __repr__(self) -> str:
@@ -127,8 +129,8 @@ class Component(Kind):
     """A component to add to a project. It is made as Studio's toolbar makes one of its
     type, attached to ``attach_to`` or where its type puts it."""
 
-    def __init__(self, *, attach_to: Any = None, **fields: Any) -> None:
-        super().__init__(**fields)
+    def __init__(self, *, attach_to: Any = None, name: str | None = None, **fields: Any) -> None:
+        super().__init__(name=name, **fields)
         self.attach_to = attach_to
 
 
@@ -136,8 +138,8 @@ class Record(Kind):
     """Data of a plugin to add to a project, about the component ``attach_to``; one
     about the project as a whole has none."""
 
-    def __init__(self, *, attach_to: Any = None, **fields: Any) -> None:
-        super().__init__(**fields)
+    def __init__(self, *, attach_to: Any = None, name: str | None = None, **fields: Any) -> None:
+        super().__init__(name=name, **fields)
         self.attach_to = attach_to
 
 
@@ -150,14 +152,14 @@ class Analysis(Kind):
 
     field_keys: ClassVar[tuple[str, ...]]
 
-    def __init__(self, **fields: Any) -> None:
+    def __init__(self, *, name: str | None = None, **fields: Any) -> None:
         for key in fields:
             if key not in self.field_keys:
                 closest = difflib.get_close_matches(key, self.field_keys)
                 hint = f"did you mean {' or '.join(closest)}?" if closest else ""
                 hint = hint or f"it has {', '.join(self.field_keys)}"
                 raise AttributeError(f"{type(self).__name__} has no field {key!r}; {hint}")
-        super().__init__(**fields)
+        super().__init__(name=name, **fields)
 
 
 def class_name(words: str) -> str:

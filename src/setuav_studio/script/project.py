@@ -207,8 +207,15 @@ class Project:
         self.session.run("parameter.set", name=name, **inputs)
 
     def _add(self, name: str, new: Kind) -> None:
-        """Add ``new`` as ``name`` with its fields set, or nothing when one is refused."""
-        label = name.replace("_", " ").title()
+        """Add ``new`` as ``name`` with its fields set, or nothing when one is refused.
+        The name it is shown by, when it has one, must be ``name`` in formulas."""
+        from setuav_studio.model.symbol import slugify_identifier
+
+        label = name if new.name is None else new.name
+        if new.name is not None and (symbol := slugify_identifier(new.name)) != name:
+            raise ValueError(
+                f"{new.name!r} is {symbol} in scripts and formulas, not {name}; add it as {symbol}"
+            )
         about = getattr(new, "attach_to", None)
         if about is not None and not isinstance(about, Item):
             raise TypeError(f"{name} attaches to a component, not {about!r}")

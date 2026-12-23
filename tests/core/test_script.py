@@ -147,10 +147,10 @@ def test_a_component_is_added_and_deleted_by_its_name(project: Project) -> None:
         span=Length.mm(300), root_chord=150, attach_to=project.fuselage
     )
     fin = project.top_fin
-    assert (fin.span, fin.root_chord, fin.name) == (300, 150, "Top Fin")
+    assert (fin.span, fin.root_chord, fin.name) == (300, 150, "top_fin")
     component = project.document.get_component("top-fin")
     assert component is not None and component["attach_to"] == "fuselage"
-    assert [wing.name for wing in project.find(LiftingSurface)][-1] == "Top Fin"
+    assert [wing.name for wing in project.find(LiftingSurface)][-1] == "top_fin"
     assert fin in project.find(LiftingSurface)
     project.session.run("project.undo")
     assert project.document.data == before, "adding it is one step"
@@ -218,7 +218,7 @@ def test_a_constraint_is_a_rule_studio_reports_while_it_does_not_hold(project: P
     assert not rule.passed and "exceeds by 100" in rule.message
     (problem,) = project.problems()
     assert (problem.title, problem.source, problem.severity) == (
-        "Weight Limit",
+        "weight_limit",
         "Constraint",
         "error",
     )
@@ -237,12 +237,31 @@ def test_a_constraint_is_a_rule_studio_reports_while_it_does_not_hold(project: P
     assert project.document.data == before
 
 
+def test_what_a_script_adds_is_shown_as_it_is_written(project: Project) -> None:
+    project.on_kanat = LiftingSurface(name="Ön Kanat", attach_to=project.fuselage)
+    project.kutle_olcutu = Constraint(project.mass < Mass.kg(9), name="Kütle Ölçütü")
+    project.dusuk_seyir = AlphaSweep(name="Düşük Seyir")
+    project.arka_kanat = LiftingSurface(attach_to=project.fuselage)
+    names = [project.on_kanat, project.kutle_olcutu, project.dusuk_seyir, project.arka_kanat]
+    assert [item.name for item in names] == [
+        "Ön Kanat",
+        "Kütle Ölçütü",
+        "Düşük Seyir",
+        "arka_kanat",
+    ]
+    before = project.document.snapshot().data
+    for made in (LiftingSurface(name="Kuyruk"), AlphaSweep(name="Kuyruk")):
+        with pytest.raises(ValueError, match="'Kuyruk' is kuyruk in scripts and formulas, not fin"):
+            project.fin = made
+    assert project.document.data == before
+
+
 def test_an_analysis_belongs_to_the_project_and_keeps_its_result(project: Project) -> None:
     project.cruise = AerodynamicsOperatingPoint(alpha=Angle.deg(2), velocity=Velocity.km_h(54))
     cruise = project.cruise
-    assert (cruise.name, cruise.alpha.deg, cruise.velocity.m_s) == ("Cruise", 2.0, 15.0)
+    assert (cruise.name, cruise.alpha.deg, cruise.velocity.m_s) == ("cruise", 2.0, 15.0)
     assert cruise.method == AerodynamicsOperatingPoint.method.aero_buildup
-    with pytest.raises(OperationError, match="Cruise has no result; run it"):
+    with pytest.raises(OperationError, match="cruise has no result; run it"):
         _ = cruise.result
     result = cruise.run()
     assert result.cl == project.cruise.result.cl
@@ -254,7 +273,7 @@ def test_an_analysis_belongs_to_the_project_and_keeps_its_result(project: Projec
     assert project.find(AerodynamicsOperatingPoint) == [cruise]
 
     before = project.document.snapshot().data
-    with pytest.raises(AttributeError, match="Cruise has no field 'alfa'; did you mean alpha"):
+    with pytest.raises(AttributeError, match="cruise has no field 'alfa'; did you mean alpha"):
         cruise.alfa = 3
     with pytest.raises(OperationError, match="takes Angle, not Length"):
         cruise.alpha = Length(3)
@@ -407,7 +426,7 @@ def test_runs_at_the_same_time_give_what_one_run_does_and_say_why_they_fail(
     wider.main_wing.span = project.main_wing.span + 200
     first, second = run_all([project.point, wider.point])
     assert (project.point.result.cl, wider.point.result.cl) == (first.cl, second.cl)
-    assert project.session.run("analysis.get", analysis="Point")["result"] == "current"
+    assert project.session.run("analysis.get", analysis="point")["result"] == "current"
     (late,) = run_all([project.point], timeout=1e-6)
     assert first.cl == pytest.approx(project.point.run().cl)
     assert second.cl_over_cd > first.cl_over_cd

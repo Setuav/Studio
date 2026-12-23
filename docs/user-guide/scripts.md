@@ -52,6 +52,14 @@ Components, plugins' data and constants have the names
 the same form: **Level Flight** is `talon.level_flight`. `print(talon)` lists the
 names, and `print(talon.main_wing)` the fields of one with their units and formulas.
 
+What a script adds is shown in Studio by the name it is given in the script, as it is
+written. `name=` shows it by another, which must be that name in formulas:
+
+```python
+talon.rear_tube = Spar(attach_to=talon.v_tail)                    # rear_tube
+talon.rear_tube = Spar(attach_to=talon.v_tail, name="Rear Tube")  # Rear Tube
+```
+
 A name that names nothing is an error, also when it is set: `talon.main_wing.spn =
 1200` and `talon.half_spn = 750` change nothing.
 
