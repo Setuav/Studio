@@ -51,6 +51,9 @@ STANDARD_SYMBOLS: dict[str, Any] = {
 def _get_dotted_name(node: ast.AST) -> str | None:
     if isinstance(node, ast.Name):
         return node.id
+    if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+        val = _get_dotted_name(node.value)
+        return f"{val}[{node.slice.value}]" if val else None
     if isinstance(node, ast.Attribute):
         val = _get_dotted_name(node.value)
         if val:
@@ -95,7 +98,8 @@ class ExpressionEvaluator:
         return trimmed
 
     def extract_symbols(self, expression: str) -> set[str]:
-        """Extract all variable identifier names and dotted attribute chains used in the expression.
+        """Extract all variable identifier names and dotted attribute chains used in the
+        expression, such as ``wing.span`` and ``wing.sections[0].span``.
 
         Standard functions and constants (such as 'sin', 'pi') are excluded.
         """

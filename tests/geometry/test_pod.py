@@ -317,24 +317,24 @@ class PodTests(unittest.TestCase):
             api._host.set_project(project)
             profile = lambda: pod["parameters"]["geometry"]["segments"][0]["sections"][1]["profile"]  # noqa: E731
 
-            api.set_cell(pod, "sections", 1, "type", "polygon")
+            api.set_field(pod, "sections[1].type", "polygon")
             self.assertEqual(profile()["sides"], 6)
-            api.set_cell(pod, "sections", 1, "sides", 8)
+            api.set_field(pod, "sections[1].sides", 8)
             self.assertEqual(profile()["sides"], 8)
             self.assertEqual(len(profile()["vertices"]), 8)
-            api.set_cell(pod, "sections", 1, "diameter", 60.0)
-            self.assertAlmostEqual(api.get_cell(pod, "sections", 1, "diameter"), 60.0)
+            api.set_field(pod, "sections[1].diameter", 60.0)
+            self.assertAlmostEqual(api.get_field(pod, "sections[1].diameter"), 60.0)
             self.assertAlmostEqual(polygon_diameter(profile()), 60.0)
             with self.assertRaisesRegex(ValueError, "formula"):
-                api.set_cell(pod, "sections", 1, "diameter", formula="= 50")
+                api.set_field(pod, "sections[1].diameter", formula="= 50")
             # A polygon that cannot be built is refused, from a formula too; it stays.
             width = profile()["width"]
             with self.assertRaisesRegex(ValueError, "must be positive"):
-                api.set_cell(pod, "sections", 1, "width", formula="= 0 - 5")
+                api.set_field(pod, "sections[1].width", formula="= 0 - 5")
             self.assertEqual(profile()["width"], width)
             with self.assertRaisesRegex(KeyError, "no column 'diameter'"):
-                api.set_cell(pod, "sections", 0, "type", "point")
-                api.set_cell(pod, "sections", 0, "diameter", 10.0)
+                api.set_field(pod, "sections[0].type", "point")
+                api.set_field(pod, "sections[0].diameter", 10.0)
             with self.assertRaisesRegex(ValueError, "at least 2"):
                 api.remove_row(pod, "sections", 0)
                 api.remove_row(pod, "sections", 0)

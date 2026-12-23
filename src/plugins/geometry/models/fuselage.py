@@ -90,15 +90,11 @@ class FuselageModel(Component):
         return self.parameters.get("geometry", {})
 
     @property
-    def segments(self) -> list[dict[str, Any]]:
-        return self.geometry.get("segments") or []
-
-    @property
     def sections(self) -> list[FuselageSectionModel]:
         """List of typed domain models for each fuselage section across all segments."""
         all_sections: list[FuselageSectionModel] = []
         idx = 0
-        for seg in self.segments:
+        for seg in self.geometry.get("segments") or []:
             if isinstance(seg, dict):
                 secs = seg.get("sections", [])
                 if isinstance(secs, list):

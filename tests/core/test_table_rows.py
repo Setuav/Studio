@@ -157,8 +157,8 @@ def test_a_records_table_takes_rows() -> None:
 def test_a_cell_is_checked_by_its_column_and_takes_a_formula() -> None:
     api, body = _studio()
 
-    api.set_cell(body, "stations", 0, "chord", 90.0)
-    api.set_cell(body, "stations", 0, "x", formula="body.stations[0].chord / 3")
+    api.set_field(body, "stations[0].chord", 90.0)
+    api.set_field(body, "stations[0].x", formula="body.stations[0].chord / 3")
     row = _stations(body)[0]
     assert (row["chord"], row["x"], row["_expressions"]) == (
         90.0,
@@ -166,11 +166,11 @@ def test_a_cell_is_checked_by_its_column_and_takes_a_formula() -> None:
         {"x": "=body.stations[0].chord / 3"},
     )
     with pytest.raises(ValueError, match="at least 1"):
-        api.set_cell(body, "stations", 0, "chord", 0.0)
+        api.set_field(body, "stations[0].chord", 0.0)
     with pytest.raises(ValueError, match="no row 2"):
-        api.set_cell(body, "stations", 1, "chord", 5.0)
+        api.set_field(body, "stations[1].chord", 5.0)
     with pytest.raises(KeyError, match="no column 'twist'"):
-        api.set_cell(body, "stations", 0, "twist", 5.0)
+        api.set_field(body, "stations[0].twist", 5.0)
     api.undo()
     assert "_expressions" not in _stations(body)[0], "one step each"
 
@@ -178,7 +178,7 @@ def test_a_cell_is_checked_by_its_column_and_takes_a_formula() -> None:
 def test_a_cell_formula_outside_its_limits_is_kept_and_reported() -> None:
     api, body = _studio()
 
-    api.set_cell(body, "stations", 0, "chord", formula="= -4")
+    api.set_field(body, "stations[0].chord", formula="= -4")
 
     assert _stations(body)[0]["chord"] == -4.0
     (warning,) = api.expression_diagnostics
@@ -186,7 +186,7 @@ def test_a_cell_formula_outside_its_limits_is_kept_and_reported() -> None:
         "parameters.geometry.stations[0].chord",
         "warning",
     )
-    api.set_cell(body, "stations", 0, "x", 5.0)
+    api.set_field(body, "stations[0].x", 5.0)
     assert _stations(body)[0]["chord"] == -4.0, "another edit keeps it"
 
 
@@ -217,14 +217,14 @@ def test_a_table_in_a_list_has_columns_by_row_and_a_column_may_apply_or_measure(
     def stations() -> list[dict[str, Any]]:
         return body["parameters"]["geometry"]["parts"][1]["stations"]
 
-    assert api.get_cell(body, "stations", 1, "width") == 10.0
-    api.set_cell(body, "stations", 1, "width", 30.0)
+    assert api.get_field(body, "stations[1].width") == 10.0
+    api.set_field(body, "stations[1].width", 30.0)
     assert stations()[1]["half"] == 15.0
-    api.set_cell(body, "stations", 0, "x", formula="= 2 + 3")
+    api.set_field(body, "stations[0].x", formula="= 2 + 3")
     assert stations()[0]["x"] == 5.0
-    assert api.cell_formula(body, "stations", 0, "x") == "= 2 + 3"
+    assert api.field_formula(body, "stations[0].x") == "= 2 + 3"
     with pytest.raises(KeyError, match="no column 'width'"):
-        api.set_cell(body, "stations", 0, "width", 1.0)
+        api.set_field(body, "stations[0].width", 1.0)
     api.undo()
     assert stations()[0]["x"] == 1.0
 
@@ -245,15 +245,15 @@ def test_a_table_in_a_row_of_another_is_named_by_the_row_and_its_column() -> Non
     def rows(segment: int) -> list[dict[str, Any]]:
         return body["parameters"]["geometry"]["segments"][segment]["sections"]
 
-    assert api.add_row(body, "segments.0.sections") == 1
-    api.set_cell(body, "segments.0.sections", 1, "x", 5.0)
+    assert api.add_row(body, "segments[0].sections") == 1
+    api.set_field(body, "segments[0].sections[1].x", 5.0)
     assert rows(0) == [{"x": 0.0}, {"x": 5.0}]
-    assert api.add_row(body, "segments.1.sections") == 0
+    assert api.add_row(body, "segments[1].sections") == 0
     assert rows(1) == [{"x": 0.0}]
     with pytest.raises(ValueError, match="at least 1"):
-        api.remove_row(body, "segments.1.sections", 0)
-    with pytest.raises(KeyError, match="names no table"):
-        api.add_row(body, "segments.0")
+        api.remove_row(body, "segments[1].sections", 0)
+    with pytest.raises(KeyError, match="names no cell"):
+        api.add_row(body, "segments[0]")
     api.undo()
     assert "sections" not in body["parameters"]["geometry"]["segments"][1]
 
@@ -274,9 +274,9 @@ def test_a_unique_column_names_each_row_once() -> None:
     parts = body["parameters"]["geometry"]["parts"]
     assert [p["tag"] for p in parts] == ["main", "main-copy-2", "main-copy"]
     with pytest.raises(ValueError, match="another row with the Tag 'main'"):
-        api.set_cell(body, "parts", 1, "tag", "main")
+        api.set_field(body, "parts[1].tag", "main")
     with pytest.raises(ValueError, match="row 3: Tag cannot be empty"):
-        api.set_cell(body, "parts", 2, "tag", "")
+        api.set_field(body, "parts[2].tag", "")
     assert [p["tag"] for p in parts] == ["main", "main-copy-2", "main-copy"]
 
 
@@ -294,6 +294,6 @@ def test_rows_that_name_themselves_the_same_are_set_right_a_row_at_a_time() -> N
 
     with pytest.raises(ValueError, match="rows 1 and 3 have the same Tag 'a'"):
         api.duplicate_row(body, "parts", 0)
-    api.set_cell(body, "parts", 1, "tag", "c")
-    api.set_cell(body, "parts", 3, "tag", "d")
+    api.set_field(body, "parts[1].tag", "c")
+    api.set_field(body, "parts[3].tag", "d")
     api.duplicate_row(body, "parts", 0)

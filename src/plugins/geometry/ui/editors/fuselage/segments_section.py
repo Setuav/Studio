@@ -80,7 +80,7 @@ class SegmentsSectionMixin(FuselageEditorHost):
         self.segments_table.setRowCount(len(segments))
         for row, segment in enumerate(segments):
             values = (
-                str(self._api.get_cell(self._component, SEGMENTS, row, "tag")),
+                str(self._api.get_field(self._component, f"{SEGMENTS}[{row}].tag")),
                 str(len(segment.get("sections") or [])),
             )
             for column, value in enumerate(values):
@@ -92,7 +92,7 @@ class SegmentsSectionMixin(FuselageEditorHost):
                 self.segments_table,
                 row,
                 2,
-                str(self._api.get_cell(self._component, SEGMENTS, row, "method")),
+                str(self._api.get_field(self._component, f"{SEGMENTS}[{row}].method")),
                 _METHODS,
                 lambda value, index=row: self._set_segment(index, "method", value),
             )
@@ -132,7 +132,7 @@ class SegmentsSectionMixin(FuselageEditorHost):
         if self._loading:
             return
         try:
-            self._api.set_cell(self._component, SEGMENTS, index, column, value)
+            self._api.set_field(self._component, f"{SEGMENTS}[{index}].{column}", value)
         except (KeyError, ValueError) as exc:
             self._api.show_status(str(exc.args[0] if exc.args else exc), "error")
             self._show_segments(self._segment_index, self._section_index)

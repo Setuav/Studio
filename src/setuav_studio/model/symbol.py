@@ -11,7 +11,6 @@ import re
 import unicodedata
 from copy import deepcopy
 from dataclasses import dataclass
-from functools import partial
 from typing import Any
 
 from setuav_studio.model.component import Component, GenericComponent
@@ -161,7 +160,7 @@ def build_component_models(components: Any, api: Any | None = None) -> list[Comp
     if api is not None:
         data_by_id = {component_id: model.raw_data for component_id, model in model_by_id.items()}
         for model in models:
-            model.read_fields_with(partial(api.get_field, model.raw_data, components=data_by_id))
+            model.read_fields_with(api.fields, data_by_id)
     for model in models:
         target_model = model_by_id.get(model.attach_to or "")
         if target_model is not None:
@@ -232,7 +231,7 @@ def get_available_symbols_metadata(  # noqa: C901
             if built_model.id:
                 models_by_id[built_model.id.replace("-", "_")] = built_model
 
-    _indexed_kinds = frozenset({"profile", "section", "station", "segment"})
+    _indexed_kinds = frozenset({"profile", "section"})
 
     def _property_expression(sym: str, prop_key: str) -> str:
         kind, index, subprop = [*prop_key.split("_", 2), "", ""][:3]
@@ -286,13 +285,19 @@ def get_available_symbols_metadata(  # noqa: C901
                         )
                         seen_props.add(pkey)
 
-            # C) The other fields of its type, such as a wing section's root chord
+            # C) The other fields of its type and the cells of its tables, such as a wing
+            # section's root chord
             for field in (
-                api.component_fields(comp) if api is not None and model is not None else ()
+                place
+                for listed in (api.component_fields(comp) if api is not None else ())
+                for place in listed.with_cells(comp)
             ):
-                if field.key in seen_props or not field.takes_formula:
+                if model is None or field.key in seen_props or not field.takes_formula:
                     continue
-                value = getattr(model, field.key, None)
+                try:
+                    value = model.value_of(field)
+                except AttributeError:
+                    continue
                 if isinstance(value, (int, float)):
                     props.append(
                         {

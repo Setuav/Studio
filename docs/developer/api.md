@@ -52,9 +52,8 @@ A value refused leaves the item as it was and is reported. Formulas are
 evaluated again within each edit, so what they change is part of its undo
 step. Only a number field takes a formula (`field.takes_formula`); a whole
 number's is rounded. Formulas are read and written with formula symbols, as the
-editors show them (`field_formula`, `cell_formula`, `anchor_field_formula`,
-`parameters`, and the `formula` of `set_field`, `set_cell`,
-`set_anchor_field` and `set_parameter`), and kept with component ids, so they
+editors show them (`field_formula`, `anchor_field_formula`, `parameters`, and
+the `formula` of `set_field`, `set_anchor_field` and `set_parameter`), and kept with component ids, so they
 hold when a component is renamed. A text field that names components as
 formulas do, such as a constraint's rule, sets `names_components`, and is read
 and set the same way. The rows of a table field are edited with `add_row`,
@@ -62,14 +61,19 @@ and set the same way. The rows of a table field are edited with `add_row`,
 `max_rows`; its `new_row(rows, index)` makes the row it adds. A text column
 that names its row, such as a fuselage segment's tag, sets `unique`: its value is
 set and differs from every other row's, and a duplicated row's is marked as a
-copy. `set_cell(item,
-key, index, column, value, formula=None)` sets one cell, checked by its column
-as `set_field` checks a field, and a column's `apply(row, value, components)`
-puts in a value that changes the row's other data too; `get_cell` and
-`cell_formula` read one. A table's `row_columns(row)` gives the columns of
-one row as it is now, such as a section's profile values by its profile type.
-A table that is a column of another is named by the row and the column:
-`add_row(fuselage, "segments.2.sections")` adds a section to segment 3. `ParameterField` also supports
+copy. A cell is a field of the item too, named by its row, counted from 0, and
+its column, the same in `get_field`, `set_field`, `field_formula` and formulas:
+`set_field(fuselage, "segments[2].sections[0].width", 80.0)`. A column's
+`measure(row, components)` and `apply(row, value, components)` take the row;
+`row_fields(item, key, index)` lists the cells of one row, and
+`field.with_cells(item)` gives a table followed by all of its cells. A table's
+`row_columns(row)` gives the columns of one row as it is now, such as a
+section's profile values by its profile type. Where a row's cells follow from
+more than the row, as a wing section's root chord is the tip chord of the
+section before it, the table gives `item_cells(item, index)` instead: the
+cells as fields of the item. A table that is a column of another is named the
+same way: `add_row(fuselage, "segments[2].sections")` adds a section to
+segment 3. `ParameterField` also supports
 `exclusive_min`, `exclusive_max` and `range_error(value)`. `set_field` refuses
 a read-only field, non-finite numbers, empty formulas, and a value outside the
 field's type, limits or options. A formula whose value falls outside a

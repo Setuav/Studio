@@ -2,12 +2,33 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 if TYPE_CHECKING:
-    from setuav_studio.api.contributions import ParameterField
+    from setuav_studio.api.contributions import ParameterField, TableParameterField
+
+
+class Row:
+    """A row of a component's table as formulas read it: its cells by the names of
+    their columns, such as ``main_wing.sections[0].tip_chord``."""
+
+    def __init__(self, component: Component, table: TableParameterField, index: int) -> None:
+        start = len(f"{table.key}[{index}].")
+        self._component = component
+        self._label = f"{table.label} row {index + 1}"
+        self._cells = {cell.key[start:]: cell for cell in table.cells(component.raw_data, index)}
+
+    def find_field(self, name: str) -> ParameterField | None:
+        """The row's cell ``name``; None when it has none."""
+        return self._cells.get(name)
+
+    def __getattr__(self, name: str) -> Any:
+        cell = self.__dict__.get("_cells", {}).get(name)
+        if cell is None:
+            raise AttributeError(f"{self.__dict__.get('_label', 'The row')} has no {name!r}")
+        return self._component.value_of(cell)
 
 
 class Component:
@@ -45,7 +66,9 @@ class Component:
         )
         self._children: dict[str, Any] = {}
         self._attach_target_model: Component | None = None
-        self._read_field: Callable[[str], Any] | None = None
+        self._read_fields: Callable[[Mapping[str, Any]], Iterable[ParameterField]] | None = None
+        self._fields: dict[str, ParameterField] | None = None
+        self._among: Mapping[str, Mapping[str, Any]] = {}
         if not wraps:
             self._fill_defaults()
 
@@ -79,6 +102,8 @@ class Component:
         }
         params = self._raw_data["parameters"]
         for field in self.get_fields():
+            if field.measure is not None:
+                continue
             node = field.container(params)
             if isinstance(node, dict) and field.location[-1] in node:
                 continue
@@ -366,31 +391,48 @@ class Component:
         """Link the model of the component this one attaches to."""
         self._attach_target_model = target_model
 
-    def read_fields_with(self, read: Callable[[str], Any]) -> None:
-        """Give formulas the component's fields by their keys, as ``read(key)`` gives
-        them; it raises ``KeyError`` for a key that names none."""
-        self._read_field = read
+    def read_fields_with(
+        self,
+        fields: Callable[[Mapping[str, Any]], Iterable[ParameterField]],
+        components: Mapping[str, Mapping[str, Any]],
+    ) -> None:
+        """Give formulas the component's fields by their names, those ``fields`` lists
+        for its data, measured among ``components``, by id."""
+        self._read_fields = fields
+        self._fields = None
+        self._among = components
 
-    def field_value(self, key: str) -> Any:
-        """The value of the field ``key`` as its editor shows it, measured or kept.
+    def find_field(self, name: str) -> ParameterField | None:
+        """The component's field ``name``; None when it has none."""
+        if self._fields is None:
+            listed = (
+                self.get_fields()
+                if self._read_fields is None
+                else self._read_fields(self._raw_data)
+            )
+            self._fields = {field.key: field for field in listed}
+        return self._fields.get(name)
 
-        @throws AttributeError The component has no such field, or it cannot be
-            measured now.
+    def value_of(self, field: ParameterField) -> Any:
+        """The value of ``field`` as its editor shows it, measured or kept; of a table
+        its rows.
+
+        @throws AttributeError It cannot be read now.
         """
-        if self._read_field is not None:
-            try:
-                return self._read_field(key)
-            except KeyError:
-                pass
-            except ValueError as error:
-                raise AttributeError(f"{self.name or self.id}.{key}: {error}") from error
-        raise AttributeError(
-            f"'{self.__class__.__name__}' object has no attribute or parameter '{key}'"
-        )
+        from setuav_studio.api.contributions import TableParameterField
+
+        try:
+            value = field.value(self._raw_data, self._among or {self.id: self._raw_data})
+        except ValueError as error:
+            raise AttributeError(f"{self.name or self.id}.{field.key}: {error}") from error
+        if isinstance(field, TableParameterField):
+            return [Row(self, field, index) for index in range(len(value or ()))]
+        return value
 
     def measured_value(self, key: str) -> Any:
         """What the field ``key``, kept empty, is measured as; None when it is not."""
-        return None if self._read_field is None else self._read_field(key)
+        field = self.find_field(key)
+        return None if field is None or field.measure is None else self.value_of(field)
 
     def add_child_model(self, child: Component) -> None:
         """Register the model of a component attached to this one."""
@@ -440,8 +482,14 @@ class Component:
         return [to_dot_dict(x) for x in profs] if isinstance(profs, list) else []
 
     def __getattr__(self, name: str) -> Any:
+        from setuav_studio.api.contributions import TableParameterField
         from setuav_studio.model.scope import to_dot_dict
 
+        if name.startswith("_"):
+            raise AttributeError(name)
+        field = self.find_field(name)
+        if isinstance(field, TableParameterField):
+            return self.value_of(field)
         params = self._stored("parameters")
         hyphen = name.replace("_", "-")
         geom = params.get("geometry")
@@ -461,10 +509,11 @@ class Component:
                     continue
                 if ext_ns == name or extension_alias(str(ext_ns)).lower() == name_lower:
                     return to_dot_dict(ext_val)
-        prefix, _, index = name.partition("_")
-        if prefix == "profile" and index.isdigit() and int(index) < len(self.profiles):
-            return self.profiles[int(index)]
-        return to_dot_dict(self.field_value(name))
+        if field is None:
+            raise AttributeError(
+                f"'{self.__class__.__name__}' object has no attribute or parameter '{name}'"
+            )
+        return to_dot_dict(self.value_of(field))
 
     def __repr__(self) -> str:
         return f"<Component id='{self.id}' name='{self.name}' type='{self.type}'>"
@@ -479,4 +528,5 @@ class GenericComponent(Component):
 __all__ = [
     "Component",
     "GenericComponent",
+    "Row",
 ]

@@ -443,7 +443,9 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
                     val = row_data.get(col_field.key, col_field.default)
                     display_text = _format_table_cell_value(val, col_field)
                     formula = (
-                        self._api.cell_formula(self._component, tf.key, r_idx, col_field.key)
+                        self._api.field_formula(
+                            self._component, f"{tf.key}[{r_idx}].{col_field.key}"
+                        )
                         if get_expression(row_data, col_field.key) is not None
                         else None
                     )
@@ -541,8 +543,8 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         if formula is None and stored_formula is None and row_data.get(col_field.key) == value:
             return
         try:
-            self._api.set_cell(
-                self._component, key, data_row, col_field.key, value, formula=formula
+            self._api.set_field(
+                self._component, f"{key}[{data_row}].{col_field.key}", value, formula=formula
             )
         except (KeyError, ValueError) as exc:
             self._api.show_status(str(exc.args[0] if exc.args else exc), "error")

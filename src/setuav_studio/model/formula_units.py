@@ -16,7 +16,7 @@ from dataclasses import astuple, dataclass
 from itertools import pairwise
 from typing import Any
 
-from setuav_studio.model.component import Component
+from setuav_studio.model.component import Component, Row
 from setuav_studio.model.expression import ExpressionEvaluator
 from setuav_studio.units import QUANTITIES
 from setuav_studio.units.dimension import ACCELERATION, ANGLE, DIMENSIONLESS, Dimension
@@ -87,18 +87,16 @@ def _power_unit(unit: str, power: float) -> str:
 
 
 class FormulaUnits:
-    """The units of the formulas of a project: ``scope`` has the names they use, and
-    ``project_data`` and ``api`` the quantities declared for them."""
+    """The units of the formulas of a project: ``scope`` has the names they use, with
+    the quantities of their fields, and ``project_data`` those of its constants."""
 
-    def __init__(self, scope: Mapping[str, Any], project_data: Mapping[str, Any], api: Any) -> None:
+    def __init__(self, scope: Mapping[str, Any], project_data: Mapping[str, Any]) -> None:
         self._scope = scope
-        self._api = api if callable(getattr(api, "fields", None)) else None
         parameters = project_data.get("parameters")
         self._parameters: dict[str, str | None] = {
             str(name).replace("-", "_"): entry.get("quantity") if isinstance(entry, dict) else None
             for name, entry in (parameters if isinstance(parameters, dict) else {}).items()
         }
-        self._field_quantities: dict[int, dict[str, str | None]] = {}
         self._found: list[str] = []
 
     def problem(self, expression: str, quantity: str | None = None) -> str | None:
@@ -266,6 +264,14 @@ class FormulaUnits:
             return self._scope.get(node.id)
         if isinstance(node, ast.Attribute):
             return getattr(self._object(node.value), node.attr, None)
+        if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+            rows, index = self._object(node.value), node.slice.value
+            if (
+                isinstance(rows, list)
+                and isinstance(index, int)
+                and -len(rows) <= index < len(rows)
+            ):
+                return rows[index]
         return None
 
     def _declared(self, owner: Any, name: str) -> str | None:
@@ -273,13 +279,8 @@ class FormulaUnits:
         for cls in type(owner).__mro__:
             if (quantity := vars(cls).get("QUANTITIES", {}).get(name)) is not None:
                 return quantity
-        if self._api is None or not isinstance(owner, Component):
-            return None
-        if id(owner) not in self._field_quantities:
-            self._field_quantities[id(owner)] = {
-                field.key: field.quantity for field in self._api.fields(owner.raw_data)
-            }
-        return self._field_quantities[id(owner)].get(name)
+        field = owner.find_field(name) if isinstance(owner, (Component, Row)) else None
+        return None if field is None else field.quantity
 
 
 def _number(node: ast.AST) -> float | None:

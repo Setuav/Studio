@@ -42,7 +42,7 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `edit_component` given a copy of a component changes the project's
   component by what `change` changes in the copy, not by everything the copy
   holds otherwise, and undo and redo change the project's component only.
-  `set_field`, `set_cell` and the row edits change the project's own component
+  `set_field` and the row edits change the project's own component
   or record, the one the item given names by its id; the copy is left as it
   is. `_ComponentEditCommand` is gone: every edit is a project edit.
 - A `unique` table column is a text column; another raises `TypeError`.
@@ -55,11 +55,11 @@ These affect plugins; projects open as before.
 - The formula widgets take and give formulas with formula symbols, as the
   API does: `ExpressionPropertyCell`, `set_table_spinbox(expression=...)`,
   `evaluate_table_cell_input`, `AdvancedExpressionDialog` and
-  `set_field_from_cell`. Read a formula for them with `field_formula` or
-  `cell_formula`, not from `_expressions`. `set_anchor_field` takes
+  `set_field_from_cell`. Read a formula for them with `field_formula`, not from
+  `_expressions`. `set_anchor_field` takes
   `formula=`, so written, instead of `expression=`. `bind_parametric_properties`
   and the `target_data` of the numeric cell helpers are removed; bind fields
-  with `bind_item_fields` or `bind_row_fields`.
+  with `bind_item_fields`.
 - A project-wide record type no longer has at most one record by itself; set
   `single=True` for that.
 - `StudioAPI` no longer depends on Qt, and the user interface moved to
@@ -200,14 +200,17 @@ These affect plugins; projects open as before.
 - A fuselage's length, width and height are fields: its loft's size; set, the
   fuselage scales to it along that axis. The Scale Fuselage dialog sets them as
   one undo step.
-- The row API names a table in a row of another, as `"segments.2.sections"`.
+- A table's cell is a field, `"sections[0].width"`, and in a table in a row of
+  another `"segments[2].sections[0].width"`: `get_field`, `set_field`,
+  `field_formula`, the `field` operations and formulas all name it so, and the
+  row API names an inner table `"segments[2].sections"`. A value outside a
+  column's limits is refused. `api.row_fields` lists the cells of a row.
   Fuselage segments are a table field (tag, loft method, sections, end
   conditions); the fuselage and pod editors share one section editor and set
   everything through the row API. A duplicated segment keeps its tag.
 - Table rows by row: a `TableParameterField`'s `row_columns(row)` gives one
-  row's columns, a column's `apply` puts in a value that changes the row too,
-  and `api.get_cell` and `api.cell_formula` read a cell. A field's `path` steps
-  into lists by number.
+  row's columns, and a column's `apply` puts in a value that changes the row
+  too. A field's `path` steps into lists by number.
 - Pod parameters are fields: symmetry, loft, the sections as a table (position,
   rotation, profile type and the profile's values by type, edge fillet) and the
   end conditions. The pod editor sets them through the API; a section edit
@@ -227,9 +230,6 @@ These affect plugins; projects open as before.
   edited through `set_field`, renamed with `api.rename_record` and listed by
   the record operations. A project's list of constraints becomes these records
   when it opens.
-- `api.set_cell` sets one cell of a table field, checked by its column, with
-  formulas. The component editor's tables use it: a value outside a column's
-  limits is refused instead of clamped.
 - An envelope given by hand is a set of fields: `envelope_shape`,
   `envelope_axis`, `envelope_size_x`/`_y`/`_z` and `envelope_offset_x`/`_y`/`_z`,
   read-only when the envelope comes from the geometry. The envelope editor sets

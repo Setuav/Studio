@@ -7,7 +7,7 @@ from copy import deepcopy
 from typing import TYPE_CHECKING, Any, cast
 
 from .common_fields import CommonFieldsAPI
-from .contributions import ParameterField
+from .contributions import ParameterField, TableParameterField
 from .placement import PlacementAPI
 
 if TYPE_CHECKING:
@@ -15,7 +15,12 @@ if TYPE_CHECKING:
 
 
 class FieldsAPI(PlacementAPI, CommonFieldsAPI):
-    """The fields of an item, their values and formulas."""
+    """The fields of an item, their values and formulas.
+
+    A cell of a table is a field too, named by its row, counted from 0, and its
+    column: ``stations[0].chord``, and ``segments[2].sections[0].width`` in a table
+    that is a column of another. Formulas name it the same.
+    """
 
     def fields(self, item: Mapping[str, Any] | SolverConfig) -> tuple[ParameterField, ...]:
         """Every field of a component (its type's, then where it sits), of a record or
@@ -34,24 +39,50 @@ class FieldsAPI(PlacementAPI, CommonFieldsAPI):
             *self.envelope_fields(item),
         )
 
-    def get_field(
-        self,
-        component: Mapping[str, Any] | SolverConfig,
-        key: str,
-        components: Mapping[str, Any] | None = None,
-    ) -> Any:
+    def field(self, item: Mapping[str, Any] | SolverConfig, key: str) -> ParameterField:
+        """The field ``key`` of a component, a record or an analysis as it is now.
+
+        @throws KeyError It has no such field, or the table no such column.
+        @throws ValueError The table has no such row.
+        """
+        data = self._item_data(item)
+        name, bracket, rest = key.partition("[")
+        found = next((field for field in self.fields(item) if field.key == name), None)
+        if found is None:
+            raise KeyError(f"{data.get('name') or data.get('id')} has no field {name!r}")
+        while bracket:
+            row, dot, rest = rest.partition("].")
+            if not isinstance(found, TableParameterField) or not row.isdigit() or not dot:
+                raise KeyError(f"{key!r} names no cell of a table")
+            column, bracket, rest = rest.partition("[")
+            table, place = found, f"{found.key}[{row}].{column}"
+            found = next((cell for cell in table.cells(data, int(row)) if cell.key == place), None)
+            if found is None:
+                raise KeyError(f"{table.label} row {int(row) + 1} has no column {column!r}")
+        return found
+
+    def row_fields(
+        self, item: Mapping[str, Any] | SolverConfig, key: str, index: int
+    ) -> tuple[ParameterField, ...]:
+        """The cells of row ``index`` of the table field ``key``, as they are now.
+
+        @throws KeyError The item has no such field, or it is no table.
+        @throws ValueError The table has no such row.
+        """
+        table = self.field(item, key)
+        if not isinstance(table, TableParameterField):
+            raise KeyError(f"{table.label} is no table")
+        return table.cells(self._item_data(item), index)
+
+    def get_field(self, component: Mapping[str, Any] | SolverConfig, key: str) -> Any:
         """The value of the parameter field ``key`` of ``component``, or of a record or
         an analysis: measured when the field measures it, else as it is kept.
 
-        It is measured among ``components``, by id, else among the project's.
-
         @throws KeyError The component has no such field.
+        @throws ValueError The value cannot be read, or the table has no such row.
         """
-        field = self._field(component, key)
-        if field.measure is not None:
-            among = self._components_by_id() if components is None else components
-            return field.measure(self._item_data(component), among)
-        value = field.read(self._field_base(component, field))
+        field = self.field(component, key)
+        value = field.value(self._shown(component, field, key), self._components_by_id())
         if field.names_components and isinstance(value, str) and self._project is not None:
             from setuav_studio.model.symbol import build_component_symbol_map
 
@@ -81,12 +112,12 @@ class FieldsAPI(PlacementAPI, CommonFieldsAPI):
         @throws KeyError The project has no such component or record, or it no such
             field.
         @throws ValueError The field is read-only now, what it is kept in cannot be
-            read, the value is not one it takes, or the formula does not evaluate
-            to a number.
+            read, the table has no such row, the value is not one it takes, or the
+            formula does not evaluate to a number.
         """
         if isinstance(component, dict):
             component = self._live_item(component)
-        field = self._field(component, key)
+        field = self.field(component, key)
         field.read(self._field_base(component, field))
         measured_only = field.measure is not None and field.apply is None
         if field.readonly or (formula is None and measured_only):
@@ -97,12 +128,15 @@ class FieldsAPI(PlacementAPI, CommonFieldsAPI):
                 from setuav_studio.model.symbol import build_component_symbol_map
 
                 value = build_component_symbol_map(self._project.data).to_storage(value)
+            if field.unique:
+                self._check_name(component, key, value)
         else:
             # A formula result outside the limits is kept; the expression diagnostics
             # report it, as they do when its inputs change.
             formula, value = self._field_formula_value(field, formula)
 
         def apply_to(target: dict[str, Any]) -> None:
+            self._keep_rows(target, key)
             base = self._field_base(target, field, create=True)
             field.put(target, base, value, formula, self._components_by_id())
 
@@ -118,7 +152,7 @@ class FieldsAPI(PlacementAPI, CommonFieldsAPI):
         from setuav_studio.model.expression import get_expression
         from setuav_studio.model.symbol import build_component_symbol_map
 
-        field = self._field(component, key)
+        field = self.field(component, key)
         node = field.container(self._field_base(component, field))
         formula = get_expression(node, field.location[-1]) if isinstance(node, dict) else None
         if formula is None or self._project is None:
@@ -136,12 +170,43 @@ class FieldsAPI(PlacementAPI, CommonFieldsAPI):
                 return str(error)
         return None
 
-    def _field(self, item: Mapping[str, Any] | SolverConfig, key: str) -> ParameterField:
-        for field in self.fields(item):
-            if field.key == key:
-                return field
+    def _shown(
+        self, item: Mapping[str, Any] | SolverConfig, field: ParameterField, key: str
+    ) -> Mapping[str, Any]:
+        """The data to read ``field``, named ``key``, from: the item's, or a copy with
+        the default rows a table shows while it keeps none."""
         data = self._item_data(item)
-        raise KeyError(f"{data.get('name') or data.get('id')} has no field {key!r}")
+        if "[" not in key or field.container(self._field_base(item, field)) is not None:
+            return data
+        shown = deepcopy(data)
+        self._keep_rows(shown, key)
+        return shown
+
+    def _keep_rows(self, item: dict[str, Any], key: str) -> None:
+        """Keep in ``item`` the default rows of each table the cell ``key`` is in, which
+        shows them while it keeps none."""
+        end = key.find("[")
+        while end >= 0:
+            table = self.field(item, key[:end])
+            base = self._field_base(item, table, create=True)
+            node = table.container(base)
+            if node is None or table.location[-1] not in node:
+                table.write(base, deepcopy(list(table.default or ())))
+            end = key.find("[", end + 1)
+
+    def _check_name(self, item: Mapping[str, Any] | SolverConfig, key: str, value: Any) -> None:
+        """Refuse ``value`` as the name of its row, the cell ``key``, when it is empty or
+        another row has it. Only that row must differ: rows named the same before are
+        set right one at a time."""
+        place, _, column = key.rpartition("].")
+        name, _, index = place.rpartition("[")
+        table = self.field(item, name)
+        label = self.field(item, key).label
+        if value in (None, ""):
+            raise ValueError(f"{table.label} row {int(index) + 1}: {label} cannot be empty")
+        others = set(range(len(self.get_field(item, name)))) - {int(index)}
+        if any(self.get_field(item, f"{name}[{row}].{column}") == value for row in others):
+            raise ValueError(f"{table.label} has another row with the {label} {value!r}")
 
     def _field_base(
         self, item: Mapping[str, Any] | SolverConfig, field: ParameterField, *, create: bool = False

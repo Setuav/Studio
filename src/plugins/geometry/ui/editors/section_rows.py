@@ -1,6 +1,6 @@
 """The sections of a pod or a fuselage segment in an editor: a list of sections with
 row actions, the selected one's transform and its properties. Every edit goes
-through the row API and ``set_cell``; the rule is the sections table's
+through the row API and ``set_field``; the rule is the sections table's
 (``fields/sections.py``)."""
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table
 from setuav_studio.ui.widget.table import (
     ExpressionPropertyCell,
     PropertyTableMixin,
-    set_cell_from_cell,
+    set_field_from_cell,
 )
 
 from ...fields.sections import FILLET, POSITION, ROTATION, profile_columns
@@ -132,11 +132,7 @@ class SectionRowsMixin(_Base):
         key = self._sections_key()
         if key is None:
             return []
-        name, *steps = key.split(".")
-        rows: Any = self._api.get_field(self._component, name)
-        for at, column in zip(steps[::2], steps[1::2], strict=True):
-            rows = rows[int(at)].get(column, [])
-        return list(rows)
+        return list(self._api.get_field(self._component, key))
 
     def _populate_sections(self) -> None:
         sections = self._sections()
@@ -182,8 +178,9 @@ class SectionRowsMixin(_Base):
     def _load_section_transform(self, key: str, index: int) -> None:
         for row, columns in enumerate((POSITION, ROTATION)):
             for col, column in enumerate(columns):
-                formula = self._api.cell_formula(self._component, key, index, column.key)
-                value = self._api.get_cell(self._component, key, index, column.key)
+                cell = f"{key}[{index}].{column.key}"
+                formula = self._api.field_formula(self._component, cell)
+                value = self._api.get_field(self._component, cell)
                 set_table_spinbox(
                     self.transform_table,
                     row,
@@ -212,8 +209,12 @@ class SectionRowsMixin(_Base):
         self._configure_property_table(
             self.section_properties_table, [(f.key, f.label) for f in (*row_fields, *end_fields)]
         )
-        self.bind_row_fields(
-            self.section_properties_table, self._component, key, index, row_fields, self._api
+        self.bind_item_fields(
+            self.section_properties_table,
+            self._component,
+            row_fields,
+            self._api,
+            prefix=f"{key}[{index}].",
         )
         if end_fields:
             self._bind_end_conditions(end_fields)
@@ -303,6 +304,11 @@ class SectionRowsMixin(_Base):
         if parsed is None:
             return
         value, formula = parsed
-        set_cell_from_cell(
-            self._api, self._component, key, self._section_index, column.key, value, formula, cell
+        set_field_from_cell(
+            self._api,
+            self._component,
+            f"{key}[{self._section_index}].{column.key}",
+            value,
+            formula,
+            cell,
         )

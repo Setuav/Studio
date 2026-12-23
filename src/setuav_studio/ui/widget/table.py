@@ -447,7 +447,7 @@ class FocusAwareLineEdit(QLineEdit):
         text = self.text()
         cursor_pos = self.cursorPosition()
         left_text = text[:cursor_pos]
-        match = re.search(r"([A-Za-z_][A-Za-z_0-9\.\-]*)$", left_text)
+        match = re.search(r"([A-Za-z_][A-Za-z_0-9\.\-\[\]]*)$", left_text)
         if not match:
             return "", cursor_pos, cursor_pos
         token = match.group(1)
@@ -703,7 +703,7 @@ class ExpressionPropertyCell(QWidget):
         project = self._api.project if self._api is not None else None
         if self._api is None or project is None:
             return None
-        units = FormulaUnits(self._api.formula_scope(), project.data, self._api)
+        units = FormulaUnits(self._api.formula_scope(), project.data)
         return units.problem(formula, self._quantity)
 
     def _paint_unit_badge(self, *, formula: bool) -> None:
@@ -1001,55 +1001,12 @@ def set_field_from_cell(
     """Set the field ``key`` of a component, record or analysis from a property cell's
     value and formula; show why when the API refuses it and return False, ``cell``
     back on what the field keeps and marked."""
-    return _set_from_cell(
-        api,
-        lambda v, f: api.set_field(item, key, v, formula=f),
-        lambda: api.get_field(item, key),
-        lambda: api.field_formula(item, key),
-        value,
-        formula,
-        cell,
-    )
-
-
-def set_cell_from_cell(
-    api: Any,
-    item: Any,
-    key: str,
-    index: int,
-    column: str,
-    value: Any,
-    formula: str | None,
-    cell: ExpressionPropertyCell | None = None,
-) -> bool:
-    """Set ``column`` of row ``index`` of the table field ``key`` as
-    ``set_field_from_cell`` sets a field."""
-    return _set_from_cell(
-        api,
-        lambda v, f: api.set_cell(item, key, index, column, v, formula=f),
-        lambda: api.get_cell(item, key, index, column),
-        lambda: api.cell_formula(item, key, index, column),
-        value,
-        formula,
-        cell,
-    )
-
-
-def _set_from_cell(
-    api: Any,
-    write: Callable[[Any, str | None], None],
-    kept_value: Callable[[], Any],
-    kept_formula: Callable[[], str | None],
-    value: Any,
-    formula: str | None,
-    cell: ExpressionPropertyCell | None,
-) -> bool:
     try:
-        write(value, formula)
+        api.set_field(item, key, value, formula=formula)
     except ValueError as exc:
         if cell is not None:
-            kept = kept_formula()
-            cell.setText(kept if kept is not None else kept_value())
+            kept = api.field_formula(item, key)
+            cell.setText(kept if kept is not None else api.get_field(item, key))
             cell.set_error(str(exc))
         api.show_status(str(exc), "error")
         return False
@@ -1438,51 +1395,14 @@ class PropertyTableMixin:
         item: Any,
         fields: Sequence[ParameterField],
         api: Any,
+        prefix: str = "",
     ) -> None:
         """Show the fields of a component, record or analysis, in the rows of ``table``
         named by their keys, as ``api`` reads them, with their formulas, and set an
         edited one through ``api.set_field``; a cell whose value the API refuses goes
-        back and is marked. A table without a row for one of them is laid out for
+        back and is marked. ``prefix`` leads to columns of a table's row, as
+        ``"sections[0]."``. A table without a row for one of them is laid out for
         just these fields."""
-        self._bind_fields(
-            table,
-            fields,
-            api,
-            lambda k: api.get_field(item, k),
-            lambda k: api.field_formula(item, k),
-            lambda k, v, f, c: set_field_from_cell(api, item, k, v, f, cell=c),
-        )
-
-    def bind_row_fields(
-        self,
-        table: QTableWidget,
-        item: Any,
-        key: str,
-        index: int,
-        columns: Sequence[ParameterField],
-        api: Any,
-    ) -> None:
-        """Show ``columns`` of row ``index`` of the table field ``key`` as
-        ``bind_item_fields`` shows fields, and set an edited one through
-        ``api.set_cell``."""
-        self._bind_fields(
-            table,
-            columns,
-            api,
-            lambda c: api.get_cell(item, key, index, c),
-            lambda c: api.cell_formula(item, key, index, c),
-            lambda c, v, f, cell: set_cell_from_cell(api, item, key, index, c, v, f, cell=cell),
-        )
-
-    def _bind_fields(
-        self,
-        table: QTableWidget,
-        fields: Sequence[ParameterField],
-        api: Any,
-        read: Callable[[str], Any],
-        formula_of: Callable[[str], str | None],
-        commit: Callable[[str, Any, str | None, ExpressionPropertyCell | None], bool],
-    ) -> None:
         from dataclasses import replace
 
         shown = [
@@ -1491,19 +1411,21 @@ class PropertyTableMixin:
         ]
 
         def changed(key: str, value: Any, formula: str | None) -> None:
-            commit(key, value, formula, self._property_cell(table, key))
+            cell = self._property_cell(table, key)
+            set_field_from_cell(api, item, prefix + key, value, formula, cell=cell)
 
         keys = [self._property_key(table, row) for row in range(table.rowCount())]
         if not {f.key for f in fields} <= set(keys):
             self._configure_property_table(table, [(f.key, f.label) for f in fields])
         for f in shown:
             try:
-                value = read(f.key)
+                value = api.get_field(item, prefix + f.key)
             except ValueError as error:
                 # Measured from data its type cannot read; the cell says why.
                 self._set_property_unreadable(table, f.key, str(error))
                 continue
-            self._bind_single_parametric_field(table, f, value, formula_of(f.key), changed, api)
+            formula = api.field_formula(item, prefix + f.key)
+            self._bind_single_parametric_field(table, f, value, formula, changed, api)
 
     @classmethod
     def _set_property_unreadable(cls, table: QTableWidget, key: str, reason: str) -> None:

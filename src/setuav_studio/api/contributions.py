@@ -5,9 +5,9 @@
 """
 
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -227,6 +227,22 @@ class ParameterField:
         into a list, as ``"geometry.segments.0.sections"``."""
         return tuple(self.path.split(".")) if self.path else (self.key,)
 
+    def base(self, item: Mapping[str, Any]) -> Any:
+        """Where the field's path starts in ``item``: its parameters, or itself."""
+        return (item.get("parameters") or {}) if self.in_parameters else item
+
+    def value(self, item: Mapping[str, Any], components: Mapping[str, Mapping[str, Any]]) -> Any:
+        """The field's value in ``item``: measured among ``components``, by id, when
+        the field measures it, else as it is kept."""
+        if self.measure is not None:
+            return self.measure(item, components)
+        return self.read(self.base(item))
+
+    def with_cells(self, item: Mapping[str, Any]) -> Iterator["ParameterField"]:
+        """The field and, of a table in ``item``, the cells of its rows, row by row,
+        each as it is when it is reached."""
+        yield self
+
     def range_error(self, value: float) -> str | None:
         """Why the number ``value`` is outside the field's range; None when it is in."""
         low, high = self.min_value, self.max_value
@@ -368,8 +384,9 @@ class ParameterField:
     def __get__(self, instance: Any, owner: type | None = None) -> Any:
         if instance is None:
             return self
-        params = instance.raw_data.get("parameters")
-        value = self.read(params if isinstance(params, dict) else {})
+        if self.measure is not None:
+            return instance.value_of(self)
+        value = self.read(self.base(instance.raw_data))
         # Kept empty, it follows what it is measured from.
         return instance.measured_value(self.key) if value is None else value
 
@@ -402,10 +419,69 @@ class TableParameterField(ParameterField):
     # The columns of one row as it is now, such as a section's profile values that
     # depend on its profile type; without it every row has ``columns``.
     row_columns: Callable[[Mapping[str, Any]], tuple[ParameterField, ...]] | None = None
+    # The cells of row ``index`` of ``item``'s table as fields of the item, keyed as
+    # columns, for rows whose cells follow from more than the row, such as a wing
+    # section's root chord, the tip chord of the section before it:
+    # ``item_cells(item, index)``. Without it they are the row's columns.
+    item_cells: Callable[[Mapping[str, Any], int], tuple[ParameterField, ...]] | None = None
+
+    @property
+    def takes_formula(self) -> bool:
+        """A table takes none; its cells do."""
+        return False
 
     def columns_of(self, row: Mapping[str, Any]) -> tuple[ParameterField, ...]:
         """The columns of ``row`` as it is now."""
         return self.row_columns(row) if self.row_columns is not None else self.columns
+
+    def cells(self, item: Mapping[str, Any], index: int) -> tuple[ParameterField, ...]:
+        """The cells of row ``index`` of ``item``'s table as fields of the item, each
+        keyed ``<table>[<index>].<column>``.
+
+        @throws ValueError The table has no such row.
+        """
+        rows = self.read(self.base(item)) or ()
+        if not 0 <= index < len(rows):
+            raise ValueError(f"{self.label or self.key} has no row {index + 1}")
+        if self.item_cells is not None:
+            return tuple(
+                replace(cell, key=f"{self.key}[{index}].{cell.key}")
+                for cell in self.item_cells(item, index)
+            )
+        return tuple(self._cell(column, index) for column in self.columns_of(rows[index]))
+
+    def with_cells(self, item: Mapping[str, Any]) -> Iterator[ParameterField]:
+        yield self
+        rows = self.read(self.base(item))
+        for index, row in enumerate(rows if isinstance(rows, (list, tuple)) else ()):
+            if isinstance(row, Mapping):
+                for cell in self.cells(item, index):
+                    yield from cell.with_cells(item)
+
+    def _cell(self, column: ParameterField, index: int) -> ParameterField:
+        """``column`` of row ``index`` as a field of the item the table is in."""
+        place = (*self.location, str(index))
+        measure, apply = column.measure, column.apply
+
+        def row(item: Mapping[str, Any]) -> Any:
+            node = self.base(item)
+            for step in place:
+                node = _step(node, step)
+            return node
+
+        return replace(
+            column,
+            key=f"{self.key}[{index}].{column.key}",
+            path=".".join((*place, *column.location)),
+            in_parameters=self.in_parameters,
+            readonly=self.readonly or column.readonly,
+            measure=None
+            if measure is None
+            else lambda item, components: measure(row(item), components),
+            apply=None
+            if apply is None
+            else lambda item, value, components: apply(row(item), value, components),
+        )
 
     def make_row(self, rows: Sequence[Mapping[str, Any]], index: int) -> dict[str, Any]:
         """The row to add at ``index`` of ``rows``."""
@@ -417,13 +493,7 @@ class TableParameterField(ParameterField):
         return row
 
     def __get__(self, instance: Any, owner: type | None = None) -> Any:
-        if instance is None:
-            return self
-        params = instance.raw_data.get("parameters")
-        rows = self.read(params if isinstance(params, dict) else {})
-        if rows is self.default:
-            return [dict(r) if isinstance(r, dict) else r for r in rows or ()]
-        return rows
+        return self if instance is None else instance.value_of(self)
 
     def check(self, value: Any, *, limits: bool = True) -> Any:
         """``value`` as the table stores it: a list of rows, each a mapping whose

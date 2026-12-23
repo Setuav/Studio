@@ -74,7 +74,7 @@ def api() -> Iterator[StudioAPI]:
 
 def _problem(api: StudioAPI, expression: str, quantity: str | None) -> str | None:
     assert api.project is not None
-    units = FormulaUnits(api.formula_scope(), api.project.data, api)
+    units = FormulaUnits(api.formula_scope(), api.project.data)
     return units.problem(f"={expression}", quantity)
 
 

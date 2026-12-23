@@ -30,7 +30,9 @@ def _list(session: Session, inputs: dict[str, Any]) -> list[dict[str, Any]]:
     names = session.names
     item = names.item(inputs["item"])
     return [
-        _state(session, names.field(f"#{item.id}.{f.key}")) for f in session.api.fields(item.data)
+        _state(session, names.field(f"#{item.id}.{place.key}"))
+        for field in session.api.fields(item.data)
+        for place in field.with_cells(item.data)
     ]
 
 
@@ -54,8 +56,8 @@ OPERATIONS = (
     OperationContribution(
         "field.list",
         "List Fields",
-        f"The fields of `item` ({_ITEM_HELP}) as they are now, each with its value in "
-        "its unit and its formula, if any.",
+        f"The fields of `item` ({_ITEM_HELP}) as they are now, a table followed by its "
+        "cells, each with its value in its unit and its formula, if any.",
         _list,
         inputs=(
             ParameterField(
@@ -66,8 +68,9 @@ OPERATIONS = (
     OperationContribution(
         "field.get",
         "Get Field",
-        "One field, `<item>.<key>` (main_wing.span): its value in its unit, its formula "
-        "and what it takes.",
+        "One field, `<item>.<key>` (main_wing.span), or a table's cell, rows from 0 "
+        "(main_wing.sections[0].span): its value in its unit, its formula and what it "
+        "takes.",
         _get,
         inputs=(
             ParameterField(

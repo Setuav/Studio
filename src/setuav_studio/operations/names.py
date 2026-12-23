@@ -41,7 +41,8 @@ class Names:
 
     A component is named by its formula symbol (``main_wing``) or its id with
     hyphens as underscores (``wing_1``); a record by its id so written. ``#<id>``
-    names either by its stored id. A field is ``<name>.<field key>``.
+    names either by its stored id. A field is ``<name>.<field key>``, a table's cell
+    ``<name>.<table>[<row>].<column>``, rows from 0.
     """
 
     def __init__(self, api: StudioAPI) -> None:
@@ -181,17 +182,29 @@ class Names:
         if not dot or not key:
             raise OperationError(INVALID_VALUE, f"{name!r} names no field; write <name>.<field>")
         item = self.item(head)
-        fields = self._api.fields(item.data)
-        for field in fields:
-            if field.key == key:
-                return FieldRef(item, field)
-        keys = [field.key for field in fields]
-        raise OperationError(
-            NOT_FOUND,
-            f"{item.name} has no field {key!r}",
-            closest=difflib.get_close_matches(key, keys),
-            fields=keys,
-        )
+        try:
+            return FieldRef(item, self._api.field(item.data, key))
+        except KeyError as error:
+            raise OperationError(
+                NOT_FOUND,
+                f"{item.name} has no field {key!r}",
+                closest=difflib.get_close_matches(key, keys := self._keys_beside(item, key)),
+                fields=keys,
+            ) from error
+        except ValueError as error:
+            raise OperationError(NOT_FOUND, f"{item.name}: {error}") from error
+
+    def _keys_beside(self, item: Item, key: str) -> list[str]:
+        """The keys ``key`` could have meant: the cells of the table row it is in, else
+        the item's fields."""
+        place, _, _ = key.rpartition("].")
+        table, _, row = place.rpartition("[")
+        if table and row.isdigit():
+            try:
+                return [cell.key for cell in self._api.row_fields(item.data, table, int(row))]
+            except (KeyError, ValueError):
+                pass
+        return [field.key for field in self._api.fields(item.data)]
 
 
 __all__ = ["FieldRef", "Item", "Names"]

@@ -8,6 +8,7 @@ configuration parameters whenever global parameters or configurations change.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Iterator
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -22,6 +23,7 @@ from setuav_studio.model.formula_units import FormulaUnits
 from setuav_studio.model.scope import build_universal_scope_with_diagnostics
 
 if TYPE_CHECKING:
+    from setuav_studio.api.contributions import ParameterField
     from setuav_studio.project.document import ProjectDocument
 
 CIRCULAR_DEPENDENCY_MESSAGE = "Circular dependency: expression value does not converge"
@@ -112,7 +114,7 @@ def _sweep(
         scope=scope,
         diagnostics=list(parameter_diagnostics),
         originals=originals,
-        units=FormulaUnits(scope, data, api),
+        units=FormulaUnits(scope, data),
     )
     components = {str(c.get("id")): c for c in data.get("components") or () if isinstance(c, dict)}
     for owner in _owners(data, api):
@@ -132,17 +134,6 @@ class _Owner:
     prefix: str
     fields: tuple[Any, ...]
     refusal: Callable[[Any, Any, Any], str | None] | None = None
-
-
-@dataclass
-class _Place:
-    """Where a field puts its value: ``owner`` is what its ``apply`` changes (the
-    item, or a row of a table) and ``base`` where its path starts."""
-
-    field: Any
-    owner: dict[str, Any]
-    base: dict[str, Any]
-    path: str
 
 
 def _owners(data: dict[str, Any], api: Any) -> list[_Owner]:
@@ -180,39 +171,28 @@ def _owners(data: dict[str, Any], api: Any) -> list[_Owner]:
     return owners
 
 
-def _places(owner: _Owner) -> Iterator[_Place]:
-    """Each field of ``owner`` and the cells of its tables, row by row, each where
-    it is as it is reached."""
-    from setuav_studio.api.contributions import TableParameterField
-
-    def with_cells(spec: Any, row: dict[str, Any], base: dict[str, Any], path: str):
-        yield _Place(spec, row, base, path)
-        if not isinstance(spec, TableParameterField) or spec.container(base) is None:
-            return
-        rows = spec.read(base)
-        for index, cell_row in enumerate(rows if isinstance(rows, list) else ()):
-            if isinstance(cell_row, dict):
-                for column in spec.columns_of(cell_row):
-                    cell_path = f"{path}[{index}].{'.'.join(column.location)}"
-                    yield from with_cells(column, cell_row, cell_row, cell_path)
-
-    item = owner.item
+def _places(owner: _Owner) -> Iterator[ParameterField]:
+    """The fields of ``owner`` and the cells of its tables, but those of rows it does
+    not keep, which hold no formula."""
     for spec in owner.fields:
-        if not spec.in_parameters:
-            yield from with_cells(spec, item, item, ".".join(spec.location))
-        elif isinstance(parameters := item.get("parameters"), dict):
-            yield from with_cells(spec, item, parameters, f"parameters.{'.'.join(spec.location)}")
+        if spec.container(spec.base(owner.item)) is not None:
+            yield from spec.with_cells(owner.item)
+
+
+def _shown_path(owner: _Owner, field: ParameterField) -> str:
+    """Where ``field`` keeps its value, as diagnostics name it, rows in brackets."""
+    path = re.sub(r"\.(\d+)(?=\.|$)", r"[\1]", ".".join(field.location))
+    return owner.prefix + (f"parameters.{path}" if field.in_parameters else path)
 
 
 def _range_diagnostics(data: dict[str, Any], api: Any) -> list[dict[str, str]]:
     """Warn when a formula's evaluated result falls outside its field's declared bounds."""
     diagnostics: list[dict[str, str]] = []
     for owner in _owners(data, api):
-        for place in _places(owner):
-            spec = place.field
+        for spec in _places(owner):
             if spec.min_value is None and spec.max_value is None:
                 continue
-            node = spec.container(place.base)
+            node = spec.container(spec.base(owner.item))
             if not isinstance(node, dict):
                 continue
             leaf = spec.location[-1]
@@ -225,7 +205,7 @@ def _range_diagnostics(data: dict[str, Any], api: Any) -> list[dict[str, str]]:
                 diagnostics.append(
                     {
                         "component_id": owner.item_id,
-                        "path": owner.prefix + place.path,
+                        "path": _shown_path(owner, spec),
                         "expression": expr,
                         "message": error,
                         "severity": "warning",
@@ -311,16 +291,15 @@ class _Pass:
         typed one; a value it or the item's type refuses leaves the item as it was."""
         from setuav_studio.api.undo import restore
 
-        for place in _places(owner):
-            spec = place.field
-            node = spec.container(place.base)
+        for spec in _places(owner):
+            node = spec.container(spec.base(owner.item))
             leaf = spec.location[-1]
             expr = get_expression(node, leaf) if isinstance(node, dict) else None
             if node is None or expr is None:
                 continue
             self.handled.add((id(node), leaf))
             self.evaluated += 1
-            entry = _Field(node, leaf, owner.item_id, owner.prefix + place.path, expr, owner.item)
+            entry = _Field(node, leaf, owner.item_id, _shown_path(owner, spec), expr, owner.item)
             if spec.readonly or not spec.takes_formula:
                 self.diagnostics.append(entry.diagnostic(f"{spec.label} does not take a formula"))
                 continue
@@ -338,7 +317,7 @@ class _Pass:
                 continue
             before = deepcopy(owner.item)
             try:
-                spec.put(place.owner, place.base, value, expr, components)
+                spec.put(owner.item, spec.base(owner.item), value, expr, components)
                 if _same(owner.item, before):
                     # A value put in again changes nothing but rounding.
                     restore(owner.item, before)

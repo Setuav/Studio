@@ -110,6 +110,10 @@ def test_a_field_takes_a_value_in_its_unit_or_a_formula() -> None:
         "value"
     ]
     assert rows == [{"chord": 120.0}, {"chord": 80.5}]
+    chord = session.run("field.set", field="tail.stations[1].chord", formula="main_wing.span / 10")
+    assert (chord["name"], chord["value"]) == ("tail.stations[1].chord", 95.0)
+    listed = [f["name"] for f in session.run("field.list", item="tail")]
+    assert listed[2:5] == ["tail.stations", "tail.stations[0].chord", "tail.stations[1].chord"]
     assert session.run("field.set", field="main_wing.span", value=900)["formula"] is None
 
 
@@ -124,6 +128,7 @@ def test_a_field_takes_a_value_in_its_unit_or_a_formula() -> None:
         ({"field": "main_wing.span"}, "invalid_value"),
         ({"field": "main_wing.span", "value": 1, "formula": "2"}, "invalid_value"),
         ({"field": "main_wing.spam", "value": 1}, "not_found"),
+        ({"field": "main_wing.stations[7].chord", "value": 1}, "not_found"),
     ],
 )
 def test_a_value_the_field_does_not_take_is_refused(inputs: dict[str, object], code: str) -> None:

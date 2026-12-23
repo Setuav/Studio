@@ -261,9 +261,7 @@ def test_component_profiles_routing() -> None:
     assert math.isclose(comp.profiles[0].chord, 300.0)
     assert comp.profiles[0].airfoil == "NACA0012"
 
-    # Index shortcut routing: comp.profile_0, comp.profile_1
-    assert comp.profile_0.airfoil == "NACA0012"
-    assert math.isclose(comp.profile_1.chord, 150.0)
+    assert math.isclose(comp.profiles[1].chord, 150.0)
 
 
 # ==============================================================================

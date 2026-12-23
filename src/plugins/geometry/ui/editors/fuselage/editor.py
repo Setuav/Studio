@@ -102,7 +102,7 @@ class FuselageEditor(
 
     def _sections_key(self) -> str | None:
         if 0 <= self._segment_index < len(self._segments()):
-            return f"{SEGMENTS}.{self._segment_index}.sections"
+            return f"{SEGMENTS}[{self._segment_index}].sections"
         return None
 
     def _segment_number(self) -> int:
@@ -112,15 +112,15 @@ class FuselageEditor(
         if count < 2 or index not in (0, count - 1):
             return ()
         condition, weight = END_CONDITIONS[0:2] if index == 0 else END_CONDITIONS[2:4]
-        kept = self._api.get_cell(self._component, SEGMENTS, self._segment_index, condition.key)
+        segment = f"{SEGMENTS}[{self._segment_index}]"
+        kept = self._api.get_field(self._component, f"{segment}.{condition.key}")
         return (condition, weight) if kept == "point_tangent" else (condition,)
 
     def _bind_end_conditions(self, fields: tuple[ParameterField, ...]) -> None:
-        self.bind_row_fields(
+        self.bind_item_fields(
             self.section_properties_table,
             self._component,
-            SEGMENTS,
-            self._segment_index,
             fields,
             self._api,
+            prefix=f"{SEGMENTS}[{self._segment_index}].",
         )
