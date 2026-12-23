@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
@@ -422,11 +423,18 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
     def _insert_section(self) -> None:
         # The section added at the tip is selected once the editor reloads.
         self._section_index = len(self._get_sections())
-        self._run_operation("lifting_surface.append_section")
+        self._edit_rows(lambda: self._api.add_row(self._component, "sections"))
 
     def _delete_section(self) -> None:
-        if self._section_index >= 0:
-            self._run_operation("lifting_surface.delete_section", index=self._section_index)
+        index = self._section_index
+        if index >= 0:
+            self._edit_rows(lambda: self._api.remove_row(self._component, "sections", index))
+
+    def _edit_rows(self, edit: Callable[[], object]) -> None:
+        try:
+            edit()
+        except ValueError as error:
+            self._api.show_status(str(error), "error", 6000)
 
     def _on_airfoil_code_entered(self, row: int, text: str) -> None:
         """Set a NACA code or database airfoil typed into an airfoil cell."""

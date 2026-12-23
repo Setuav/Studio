@@ -315,6 +315,8 @@ def test_a_script_is_completed_with_the_project(view_area: ViewArea) -> None:
     assert {"mm", "m"} <= set(names("plane.main_wing.span."))
     assert "span" in names("copied = plane.copy()\ncopied.main_wing.sp")
     assert "root_chord" in names("plane.main_wing.sections[0].")
+    assert names("plane.main_wing.sections.app") == ["append"]
+    assert "tip_chord" in names("plane.main_wing.sections.append().")
     # What the script adds is known in the lines below, and a type by its fields.
     assert names("plane.new_one = Length.mm(3)\nplane.new_") == ["new_one"]
     assert names("from setuav_studio.records import Constraint\nConstraint.severity.war") == [

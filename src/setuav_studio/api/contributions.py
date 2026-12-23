@@ -916,7 +916,7 @@ class OperationContribution:
     @ingroup contributions
     @param id ``<group>.<verb>``, lowercase with underscores, e.g. ``field.set``.
         Studio's groups (``project``, ``types``, ``component``, ``field``,
-        ``record``, ``analysis``, ``parameter``) are its own.
+        ``row``, ``record``, ``analysis``, ``parameter``) are its own.
     @param title Short name, also the undo step's text, e.g. ``Set Field``.
     @param description What it does and returns, for help texts and tools.
     @param run The function that does it.

@@ -41,6 +41,9 @@ _T = TypeVar("_T")
 class _Field(Generic[_T]):
     def __get__(self, item: Any, kind: Any) -> _T: ...
     def __set__(self, item: Any, value: Any) -> None: ...
+class _Rows(Sequence[_T]):
+    def append(self) -> _T: ...
+    def __delitem__(self, index: int) -> None: ...
 """
 _BASE = """
 class Choice:
@@ -69,7 +72,8 @@ class Measure:
     def __ge__(self, other: Any) -> Any: ...
 class Number(float): ...
 """
-# jedi does not find a private name in another stub, so each has its own ``_Field``.
+# jedi does not find a private name in another stub, so each has its own ``_Field`` and
+# ``_Rows``.
 _FROM_STUDIO = f"""{_HEAD}
 from setuav_studio import *
 from setuav_studio import Choice
@@ -171,7 +175,7 @@ def _fields(name: str, fields: Iterable[ParameterField]) -> tuple[list[str], lis
         own = f"_{name.lstrip('_')}_{field.key}"
         if isinstance(field, TableParameterField):
             classes += _plain_class(own, field.columns)
-            kind = f"Sequence[{own}]"
+            kind = f"_Rows[{own}]"
         elif (choices := choices_of(field)) is not None:
             classes.append(_choices_class(own, choices))
             kind = own

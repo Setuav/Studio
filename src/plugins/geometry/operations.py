@@ -1,6 +1,5 @@
-"""Operations on a lifting surface's sections: splitting one, adding one at the tip,
-deleting one, and loading an airfoil from a file. They are no field edits: the first
-three change how many sections there are, and the last reads a file."""
+"""Operations on a lifting surface's sections: splitting one, and loading an airfoil
+from a file. They are neither field nor row edits."""
 
 from __future__ import annotations
 
@@ -75,21 +74,6 @@ def _split(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     return {"sections": len(_sections(wing))}
 
 
-def _append(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
-    wing = _wing(session, inputs["component"])
-    with api_errors():
-        session.api.add_row(wing, "sections")
-    return {"sections": len(_sections(wing))}
-
-
-def _delete(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
-    wing = _wing(session, inputs["component"])
-    index = _section_index(wing, inputs["index"])
-    with api_errors():
-        session.api.remove_row(wing, "sections", index)
-    return {"sections": len(_sections(wing))}
-
-
 def _load_airfoil(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     wing = _wing(session, inputs["component"])
     index = _section_index(wing, inputs["index"])
@@ -117,24 +101,6 @@ OPERATIONS = (
         "Split section `index` (0 at the root) of the lifting surface `component` into two "
         "halves meeting at its mean chord; returns how many sections it has.",
         _split,
-        inputs=(_WING, _INDEX),
-        mutates=True,
-    ),
-    OperationContribution(
-        "lifting_surface.append_section",
-        "Add Section",
-        "Add a section at the tip of the lifting surface `component`, continuing its tip "
-        "section's angles and airfoil; returns how many sections it has.",
-        _append,
-        inputs=(_WING,),
-        mutates=True,
-    ),
-    OperationContribution(
-        "lifting_surface.delete_section",
-        "Delete Section",
-        "Delete section `index` (0 at the root) of the lifting surface `component`; the "
-        "sections after it move inboard. Returns how many sections it has.",
-        _delete,
         inputs=(_WING, _INDEX),
         mutates=True,
     ),

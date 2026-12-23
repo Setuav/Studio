@@ -141,3 +141,24 @@ def test_a_value_the_field_does_not_take_is_refused(inputs: dict[str, object], c
         session.run("field.set", **inputs)
     assert caught.value.code == code
     assert project.data == before
+
+
+def test_rows_are_added_and_removed() -> None:
+    session = _session()
+    session.run("field.set", field="tail.stations", value=[{"chord": 120}])
+    assert session.run("row.add", table="tail.stations") == {"table": "tail.stations", "index": 1}
+    session.run("field.set", field="tail.stations[1].chord", value=70)
+    assert session.run("row.remove", table="tail.stations", index=0) == {
+        "table": "tail.stations",
+        "rows": 1,
+    }
+    assert session.run("field.get", field="tail.stations[0].chord")["value"] == 70
+    for table, index, code in (
+        ("tail.stations", 0, "invalid_value"),  # It keeps one.
+        ("tail.stations", 4, "invalid_value"),
+        ("tail.span", 0, "invalid_value"),
+        ("tail.ribs", 0, "not_found"),
+    ):
+        with pytest.raises(OperationError) as caught:
+            session.run("row.remove", table=table, index=index)
+        assert caught.value.code == code

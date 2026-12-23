@@ -95,6 +95,30 @@ def test_fields_constants_and_formulas_are_set_and_read_by_their_names(project: 
     assert project.fuel.g == pytest.approx(project.mass.g / 10)
 
 
+def test_rows_are_added_and_removed_as_the_editor_does(project: Project) -> None:
+    sections = project.main_wing.sections
+    span = project.main_wing.span
+    tip = sections.append()
+    # The new one goes on from the tip there was.
+    assert len(sections) == 2 and tip == sections[1]
+    assert tip.root_chord == sections[0].tip_chord
+    tip.span = Length.mm(200)
+    project.session.run("project.undo")
+    project.session.run("project.undo")
+    assert (len(sections), project.main_wing.span) == (1, span)
+
+    sections.append().span = Length.mm(150)
+    sections.append()
+    del sections[-1]
+    assert (len(sections), sections[-1].span) == (2, 150)
+    with pytest.raises(IndexError, match="has 2 rows"):
+        del sections[2]
+    del sections[0]
+    with pytest.raises(OperationError):
+        del sections[0]  # A wing has one at least.
+    assert len(sections) == 1
+
+
 def test_a_value_is_set_in_the_unit_of_its_field_and_nothing_else(project: Project) -> None:
     project.main_wing.span = Length.m(1.4)
     assert project.main_wing.span == 1400

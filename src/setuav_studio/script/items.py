@@ -172,13 +172,27 @@ class Item:
 
 
 class Rows(Sequence[Item]):
-    """The rows of a table of a component or record, from 0, as they are now."""
+    """The rows of a table of a component or record, from 0, as they are now. ``append``
+    adds one and ``del`` removes it, as the table's editor does."""
 
     def __init__(self, project: Project, name: str, key: str) -> None:
         self._project, self._name, self._key = project, name, key
 
+    @property
+    def _table(self) -> str:
+        return f"{self._name}.{self._key}"
+
+    def append(self) -> Item:
+        """Add a row at the end, with the values its editor gives a new one, and return
+        it: ``project.main_wing.sections.append().span = Length.mm(200)``."""
+        added = self._project.session.run("row.add", table=self._table)
+        return self[added["index"]]
+
+    def __delitem__(self, index: int) -> None:
+        self._project.session.run("row.remove", table=self._table, index=self._row(index))
+
     def __len__(self) -> int:
-        place = self._project.session.names.field(f"{self._name}.{self._key}")
+        place = self._project.session.names.field(self._table)
         return len(self._project.session.api.get_field(place.item.data, self._key))
 
     @overload
@@ -186,12 +200,16 @@ class Rows(Sequence[Item]):
     @overload
     def __getitem__(self, index: slice) -> list[Item]: ...
     def __getitem__(self, index: int | slice) -> Item | list[Item]:
-        count = len(self)
         if isinstance(index, slice):
-            return [self[row] for row in range(*index.indices(count))]
+            return [self[row] for row in range(*index.indices(len(self)))]
+        return Item(self._project, self._name, f"{self._key}[{self._row(index)}].")
+
+    def _row(self, index: int) -> int:
+        """The row ``index``, which counts from the end when negative."""
+        count = len(self)
         if not -count <= index < count:
             raise IndexError(f"{self._key} has {count} rows, from 0; not {index}")
-        return Item(self._project, self._name, f"{self._key}[{index % count}].")
+        return index % count
 
     def __repr__(self) -> str:
         return "\n".join(map(repr, self))

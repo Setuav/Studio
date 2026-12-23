@@ -221,7 +221,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         api.set_field(wing, "sections[0].span", 500.0)
 
         self.assertEqual(
-            session.run("lifting_surface.append_section", component="#main-wing"), {"sections": 2}
+            session.run("row.add", table="#main-wing.sections"),
+            {"table": "main_wing.sections", "index": 1},
         )
         self.assertEqual(editor.sections_table.rowCount(), 3)
         self.assertEqual(editor._section_index, -1)
@@ -231,8 +232,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             api.get_field(wing, "sections[2].root_chord"), geometry["sections"][1]["tip"]["chord"]
         )
         with self.assertRaisesRegex(OperationError, "no section 3"):
-            session.run("lifting_surface.delete_section", component="#main-wing", index=3)
-        session.run("lifting_surface.delete_section", component="#main-wing", index=2)
+            session.run("lifting_surface.split_section", component="#main-wing", index=3)
+        session.run("row.remove", table="#main-wing.sections", index=2)
         api.undo()
         self.assertEqual(len(geometry["sections"]), 3)
 
