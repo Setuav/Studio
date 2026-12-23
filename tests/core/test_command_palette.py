@@ -10,6 +10,7 @@ from PySide6.QtGui import QKeyEvent, QKeySequence
 from setuav_studio.api.api import StudioAPI
 from setuav_studio.ui.shell.command_palette import CommandItem, CommandPaletteDialog
 from setuav_studio.ui.shell.window import MainWindow
+from setuav_studio.ui.style.theme import apply_theme
 from tests._common import get_qapp
 
 
@@ -17,6 +18,8 @@ class TestCommandPalette(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.app = get_qapp()
+        # The rows are measured in the fonts of the application's theme.
+        apply_theme(cls.app)
 
     def setUp(self) -> None:
         self.api = StudioAPI()

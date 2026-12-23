@@ -10,7 +10,6 @@ from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QImage,
     QMatrix4x4,
-    QPainter,
     QPalette,
     QSurfaceFormat,
     QVector3D,
@@ -26,6 +25,7 @@ from PySide6.QtOpenGL import (
     QOpenGLVertexArrayObject,
 )
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
+from PySide6.QtWidgets import QLabel, QVBoxLayout
 
 from setuav_studio.model.appearance import DEFAULT_COMPONENT_COLOR, hex_to_rgb
 from setuav_studio.scene.primitives import Point3D, VisualPrimitive
@@ -426,6 +426,19 @@ class OpenGLViewer(QOpenGLWidget):
         self.setFormat(surface_format)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._initialization_error: str | None = None
+        # Says why there is no 3D view. A widget of its own, as what cannot draw the
+        # scene with OpenGL cannot be relied on to draw a text with it.
+        self._error_label = QLabel(self)
+        self._error_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._error_label.setWordWrap(True)
+        self._error_label.setMargin(24)
+        self._error_label.setAutoFillBackground(True)
+        self._error_label.setBackgroundRole(QPalette.ColorRole.Base)
+        self._error_label.setForegroundRole(QPalette.ColorRole.Text)
+        self._error_label.hide()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._error_label)
         self._mesh_dirty = True
 
         self._gl: _GLResources | None = None
@@ -556,7 +569,7 @@ class OpenGLViewer(QOpenGLWidget):
             self._gl = None
             self._initialization_error = str(exc)
             logger.exception("Geometry OpenGL viewer initialization failed")
-            QTimer.singleShot(0, self.update)
+        QTimer.singleShot(0, self._show_initialization_error)
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -566,22 +579,15 @@ class OpenGLViewer(QOpenGLWidget):
         if self.isVisible() and not self.isValid() and self._initialization_error is None:
             self._initialization_error = "OpenGL context could not be created"
             logger.error("Geometry OpenGL viewer context is invalid")
-            self.update()
+            self._show_initialization_error()
 
-    def paintEvent(self, event) -> None:
-        if self._initialization_error is None:
-            super().paintEvent(event)
-            return
-        painter = QPainter(self)
-        painter.fillRect(self.rect(), self.palette().color(QPalette.ColorRole.Base))
-        painter.setPen(self.palette().color(QPalette.ColorRole.Text))
-        painter.drawText(
-            self.rect().adjusted(24, 24, -24, -24),
-            Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+    def _show_initialization_error(self) -> None:
+        self._error_label.setText(
             "3D viewer could not be initialized.\n"
             f"{self._initialization_error}\n\n"
-            "OpenGL 3.3 or newer is required.",
+            "OpenGL 3.3 or newer is required."
         )
+        self._error_label.setVisible(self._initialization_error is not None)
 
     def resizeGL(self, width: int, height: int) -> None:
         if self._gl is not None:

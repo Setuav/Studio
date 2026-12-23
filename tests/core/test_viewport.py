@@ -522,6 +522,23 @@ class TestStudioViewport(unittest.TestCase):
         self.assertGreater(distance[1], distance[0])
         viewer.deleteLater()
 
+    def test_a_viewer_without_opengl_says_so_in_a_label(self) -> None:
+        """The message does not need the OpenGL it says is missing."""
+        from unittest.mock import patch
+
+        from setuav_studio.ui.viewport import widget
+
+        viewer = widget.OpenGLViewer()
+        self.addCleanup(viewer.deleteLater)
+        with (
+            patch.object(widget, "QOpenGLFunctions_3_3_Core", side_effect=RuntimeError("no 3.3")),
+            self.assertLogs(widget.logger, "ERROR"),
+        ):
+            viewer.initializeGL()
+        QApplication.processEvents()
+        self.assertFalse(viewer._error_label.isHidden())
+        self.assertIn("no 3.3", viewer._error_label.text())
+
     def test_equal_primitives_reuse_their_vertices(self) -> None:
         """Rebuilt scene objects with the same primitives are not tessellated again."""
         from setuav_studio.ui.viewport.widget import OpenGLViewer

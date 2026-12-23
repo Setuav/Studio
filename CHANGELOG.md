@@ -518,6 +518,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- The 3D view says that OpenGL 3.3 is missing without drawing the message with OpenGL,
+  which could crash Studio when it closed.
 - `project.save` without a path refuses a project that has no file yet.
 - A formula reads a control surface's `chord` and a battery's `charge_voltage` and
   `cell_resistance` as their editors show them. It got the chord last typed, though the
