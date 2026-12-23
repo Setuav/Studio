@@ -7,8 +7,10 @@ from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QDialog, QMenu
 
 from setuav_studio.api import ActionContribution
+from setuav_studio.project.scripts import name_of
 from setuav_studio.ui.dialog.about import AboutDialog
 from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
+from setuav_studio.ui.dialog.scripts import ManageScriptsDialog, RunScriptDialog
 from setuav_studio.ui.settings.settings_pages import SettingsDialog, StudioSettings
 from setuav_studio.ui.shell.command_palette import CommandPaletteDialog
 from setuav_studio.ui.style import carbon
@@ -136,6 +138,15 @@ class ActionManager:
         self.plugin_manager_action.setShortcut("Ctrl+P")
         self.plugin_manager_action.setEnabled(False)
         self.command_actions["core.plugins.manage"] = self.plugin_manager_action
+        self.tools_menu.addSeparator()
+        self.run_script_action = self.tools_menu.addAction(
+            get_icon("play"), "Run Script…", self.open_run_script
+        )
+        self.command_actions["core.scripts.run"] = self.run_script_action
+        self.manage_scripts_action = self.tools_menu.addAction(
+            get_icon("script"), "Manage Scripts…", self.open_manage_scripts
+        )
+        self.command_actions["core.scripts.manage"] = self.manage_scripts_action
 
         # Help Menu
         self.help_menu = menu_bar.addMenu("&Help")
@@ -162,6 +173,8 @@ class ActionManager:
         self.command_palette_action.setIcon(get_icon("command_palette"))
         self.task_manager_action.setIcon(get_icon("task_manager"))
         self.plugin_manager_action.setIcon(get_icon("plugin_manager"))
+        self.run_script_action.setIcon(get_icon("play"))
+        self.manage_scripts_action.setIcon(get_icon("script"))
         self.about_action.setIcon(get_icon("information"))
         self._window.status_manager.log_button.setIcon(get_icon("log"))
         self._window.status_manager.tasks_button.setIcon(get_icon("task_manager"))
@@ -286,8 +299,6 @@ class ActionManager:
             self.switch_theme(values.theme)
         dialog.apply_plugin_pages()
         dialog.apply_units()
-        if dialog.apply_scripts_folder():
-            self._api.notify_project_content_changed()
         self._window.project_controller.trim_recent_projects(values.recent_project_limit)
         self.update_recent_menu()
 
@@ -301,6 +312,22 @@ class ActionManager:
 
     def open_task_manager(self) -> None:
         self._window.status_manager.open_task_manager_window()
+
+    def open_run_script(self) -> None:
+        """Run one of the registered scripts, chosen from their table."""
+        dialog = RunScriptDialog(self._api, self._window)
+        script = dialog.script() if dialog.exec() == QDialog.DialogCode.Accepted else None
+        dialog.deleteLater()
+        if script is not None:
+            self._window.script_views.run(script)
+
+    def open_manage_scripts(self) -> None:
+        """Show the registered scripts, and open the one to edit."""
+        dialog = ManageScriptsDialog(self._api, self._window)
+        script = dialog.script() if dialog.exec() == QDialog.DialogCode.Accepted else None
+        dialog.deleteLater()
+        if script is not None:
+            self._api.set_selection({"kind": "script", "id": script, "name": name_of(script)})
 
     def bind_plugin_manager(self, manager: PluginManager) -> None:
         self.plugin_manager = manager

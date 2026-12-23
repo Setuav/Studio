@@ -1,4 +1,5 @@
-"""Scripts: the project's own and the user's, and running one on the open project."""
+"""Scripts: the project's own and those registered with Studio, and running one on the
+open project."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.project.scripts import (
-    is_mine,
+    is_registered,
     name_of,
     result_id,
     script_id,
@@ -31,7 +32,8 @@ logger = logging.getLogger(__name__)
 
 class ScriptsAPI(EditingAPI):
     """The scripts, by their ids: ``project/spans.py`` is the project's own, kept in its
-    file, and ``mine/report.py`` a file of the user's My Scripts folder.
+    file, and ``registered/report.py`` a file of the user's that is registered with Studio,
+    to run on any project.
 
     Like a file, a script is changed outside undo. One runs at a time.
     """
@@ -43,18 +45,67 @@ class ScriptsAPI(EditingAPI):
         self._written: tuple[Any, set[str]] = (None, set())
 
     def scripts(self) -> list[str]:
-        """The ids of the scripts: the project's, then the user's by name."""
-        from setuav_studio.script.folder import scripts_folder
-
+        """The ids of the project's scripts, in the order they were added."""
         own = scripts_of(self._project.data) if self._project is not None else {}
-        mine = sorted(path.name for path in scripts_folder().glob("*.py") if path.is_file())
-        return [*map(script_id, own), *(script_id(name, mine=True) for name in mine)]
+        return [script_id(name) for name in own]
+
+    def registered_scripts(self) -> list[str]:
+        """The ids of the scripts registered with Studio, by name; the file of one may be
+        gone."""
+        from setuav_studio.script.registry import registered_files
+
+        names = sorted((file.name for file in registered_files()), key=str.casefold)
+        return [script_id(name, registered=True) for name in names]
+
+    def register_script(self, file: Path) -> str:
+        """Register the script ``file``, which stays where it is; return its id.
+
+        @throws ValueError It is no Python file.
+        @throws NameTakenError Another of its name is registered.
+        """
+        from setuav_studio.script.registry import registered_files, set_registered_files
+
+        file = file.expanduser().resolve()
+        if file.suffix != ".py" or not file.is_file():
+            raise ValueError(f"{file.name} is no Python script")
+        files = registered_files()
+        script = script_id(file.name, registered=True)
+        if file not in files:
+            if script.casefold() in {each.casefold() for each in self.registered_scripts()}:
+                raise NameTakenError(f"Another {file.name} is registered already")
+            set_registered_files([*files, file])
+            self.notify_project_content_changed()
+        return script
+
+    def unregister_script(self, script: str) -> None:
+        """Forget the registered ``script``; its file, and what it saved, stay."""
+        from setuav_studio.script.registry import registered_files, set_registered_files
+
+        set_registered_files(f for f in registered_files() if f.name != name_of(script))
+        self.notify_project_content_changed()
 
     def script_file(self, script: str) -> Path | None:
-        """The file of ``script``, one of My Scripts; None of the project's."""
-        from setuav_studio.script.folder import scripts_folder
+        """The file of ``script``, a registered one; None of the project's.
 
-        return scripts_folder() / name_of(script) if is_mine(script) else None
+        @throws KeyError It is not registered.
+        """
+        from setuav_studio.script.registry import registered_files
+
+        if not is_registered(script):
+            return None
+        file = next((f for f in registered_files() if f.name == name_of(script)), None)
+        if file is None:
+            raise KeyError(f"{name_of(script)} is not registered")
+        return file
+
+    def has_script(self, script: str) -> bool:
+        """Whether ``script`` is there: in the project, or registered with its file."""
+        if not is_registered(script):
+            return script in self.scripts()
+        if script not in self.registered_scripts():
+            return False
+        file = self.script_file(script)
+        return file is not None and file.is_file()
 
     def script_text(self, script: str) -> str:
         """The code of ``script``.
@@ -80,14 +131,13 @@ class ScriptsAPI(EditingAPI):
         if self.script_text(script) == text:
             return
         self._write_script(script, text)
-        if not is_mine(script):
+        if not is_registered(script):
             self._dirty_outside_undo = True
             self._sync_modified_state()
 
     def _write_script(self, script: str, text: str) -> None:
         file = self.script_file(script)
         if file is not None:
-            file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(text, encoding="utf-8", newline="\n")
             return
         project = self._require_project()
@@ -97,86 +147,71 @@ class ScriptsAPI(EditingAPI):
         self._written[1].add(script)
 
     def is_known_script(self, script: str) -> bool:
-        """Whether ``script`` is the user's: one of My Scripts, written in this Studio
-        since the project was opened, or run on this computer as it is."""
-        from setuav_studio.script.folder import is_known
+        """Whether ``script`` is the user's: a registered one, written in this Studio since
+        the project was opened, or run on this computer as it is."""
+        from setuav_studio.script.registry import is_known
 
         written = self._written[0] is self._project and script in self._written[1]
-        return is_mine(script) or written or is_known(self.script_text(script))
+        return is_registered(script) or written or is_known(self.script_text(script))
 
-    def add_script(self, name: str, text: str = "", *, mine: bool = False) -> str:
-        """Add the script ``name``, to the project or to My Scripts; return its id.
+    def add_script(self, name: str, text: str = "") -> str:
+        """Add the script ``name`` to the project; return its id.
 
         @throws ValueError The name is no file's.
         @throws NameTakenError There is a script of that name.
         """
-        script = self._free_script(name, mine)
+        script = self._free_script(name)
         self._write_script(script, text)
         self._scripts_changed()
         return script
 
-    def free_script_name(self, name: str, *, mine: bool = False) -> str:
-        """``name``, or ``name_2.py``, ``name_3.py``... when there is a script of that name."""
+    def free_script_name(self, name: str) -> str:
+        """``name``, or ``name_2.py``, ``name_3.py``... when the project has one of that name."""
         there = {each.casefold() for each in self.scripts()}
         stem = name.removesuffix(".py")
         number, found = 1, f"{stem}.py"
-        while script_id(found, mine=mine).casefold() in there:
+        while script_id(found).casefold() in there:
             number += 1
             found = f"{stem}_{number}.py"
         return found
 
-    def _free_script(self, name: str, mine: bool) -> str:
+    def _free_script(self, name: str) -> str:
         stem = name.strip().removesuffix(".py").rstrip()
         if not stem or stem.startswith(".") or any(each in stem for each in '/\\:*?"<>|'):
             raise ValueError(f"{name!r} is no name of a script")
-        script = script_id(f"{stem}.py", mine=mine)
+        script = script_id(f"{stem}.py")
         if script.casefold() in {each.casefold() for each in self.scripts()}:
             raise NameTakenError(f"There is a script {stem}.py already")
         return script
 
     def rename_script(self, script: str, name: str) -> str:
-        """Rename ``script``, with what it saved in the project; return its new id.
+        """Rename the project's ``script``, with what it saved; return its new id.
 
         @throws KeyError There is no such script.
         @throws ValueError The name is no file's.
         @throws NameTakenError There is a script of that name.
         """
-        return self._move_script(script, self._free_script(name, is_mine(script)))
-
-    def move_script(self, script: str) -> str:
-        """Move ``script`` from the project to My Scripts, or from there to the project,
-        with what it saved; return its new id.
-
-        @throws KeyError There is no such script.
-        @throws NameTakenError There is a script of its name.
-        """
-        return self._move_script(script, self._free_script(name_of(script), not is_mine(script)))
-
-    def _move_script(self, script: str, to: str) -> str:
+        if script not in self.scripts():
+            raise KeyError(f"The project has no {name_of(script)}")
+        to = self._free_script(name)
         self._write_script(to, self.script_text(script))
-        result = self._require_project().get_solver_result(result_id(script))
+        project = self._require_project()
+        result = project.get_solver_result(result_id(script))
         if result is not None:
             moved = script_result(to, result.tables, result.plots)
             moved.fingerprint = result.fingerprint
-            self._require_project().add_solver_result(moved)
-        self._drop_script(script)
-        self._scripts_changed()
+            project.add_solver_result(moved)
+        self.remove_script(script)
         return to
 
     def remove_script(self, script: str) -> None:
-        """Remove ``script`` and what it saved in the project, of which there may be some
-        when the script is not there."""
-        self._drop_script(script)
-        self._scripts_changed()
-
-    def _drop_script(self, script: str) -> None:
-        file = self.script_file(script)
+        """Remove ``script`` from the project, with what it saved there; of a registered
+        one that is all the project has."""
         data = self._require_project().data
-        if file is not None:
-            file.unlink(missing_ok=True)
-        else:
+        if not is_registered(script):
             scripts_of(data).pop(name_of(script), None)
         data.get("script_results", {}).pop(result_id(script), None)
+        self._scripts_changed()
 
     def _scripts_changed(self) -> None:
         self._results_changed_outside_undo()
@@ -205,8 +240,8 @@ class ScriptsAPI(EditingAPI):
         @throws ValueError A script runs already.
         """
         from setuav_studio.script.execution import Failure
-        from setuav_studio.script.folder import make_known
         from setuav_studio.script.launch import Ended, asked_of, run_apart
+        from setuav_studio.script.registry import make_known
 
         project = self._require_project()
         if self._script_run is not None:

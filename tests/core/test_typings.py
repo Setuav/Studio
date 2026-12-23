@@ -84,6 +84,6 @@ def test_the_stubs_have_the_projects_names_and_what_a_script_adds(project: Proje
     assert _names(stub, "_cruise_result") == {"tables": "_cruise_tables", "stall_speed": "Velocity"}
     assert _names(stub, "_cruise_level_flight") == {"speed": "_VelocityColumn"}
 
-    # A script of My Scripts is for any project.
+    # A registered script is for any project.
     own = _names(typings.files(text, project=False)["__init__.pyi"], "Project")
     assert "main_wing" not in own and "fin" in own

@@ -39,10 +39,8 @@ QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, _SETTIN
 def isolated_app_data(
     monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
-    """Give every test its own empty settings file, plugins directory and My Scripts."""
-    folder = tmp_path_factory.mktemp("app-data")
-    monkeypatch.setenv("SETUAV_STUDIO_DATA_DIR", str(folder))
-    monkeypatch.setattr("setuav_studio.script.folder._DEFAULT_FOLDER", folder / "scripts")
+    """Give every test its own empty settings file and plugins directory."""
+    monkeypatch.setenv("SETUAV_STUDIO_DATA_DIR", str(tmp_path_factory.mktemp("app-data")))
 
 
 @pytest.fixture(autouse=True)

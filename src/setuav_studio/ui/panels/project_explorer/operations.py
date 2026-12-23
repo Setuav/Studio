@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QTreeWidgetItem, QWidget
 
-from setuav_studio.project.scripts import is_mine, name_of
+from setuav_studio.project.scripts import is_registered, name_of
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.panels.project_explorer.style import (
     format_component_name,
@@ -301,34 +301,35 @@ class ProjectExplorerOperations:
             return
         self._api.show_status(f'Renamed output to "{new_name}"', "success", 3000)
 
-    def new_script(self, *, mine: bool = False) -> None:
+    def new_script(self) -> None:
         from setuav_studio.ui.panels.project_explorer.dialog_actions import new_script_action
 
-        new_script_action(self._api, mine=mine)
+        new_script_action(self._api)
+
+    def save_script_as(self, script: str) -> None:
+        from setuav_studio.ui.panels.project_explorer.dialog_actions import save_script_as_action
+
+        save_script_as_action(self._api, script, self._tree)
 
     def duplicate_script(self, script: str) -> None:
-        name = self._api.free_script_name(name_of(script), mine=is_mine(script))
-        self._select_script(
-            self._api.add_script(name, self._api.script_text(script), mine=is_mine(script))
-        )
-
-    def move_script(self, script: str) -> None:
-        try:
-            self._select_script(self._api.move_script(script))
-        except ValueError as exc:
-            self._api.show_status(str(exc), "warning", 3000)
+        name = self._api.free_script_name(name_of(script))
+        self._select_script(self._api.add_script(name, self._api.script_text(script)))
 
     def _select_script(self, script: str) -> None:
         self._api.set_selection({"kind": "script", "id": script, "name": name_of(script)})
 
     def delete_script_item(self, element: dict[str, Any]) -> None:
         script, name = str(element["id"]), str(element["name"])
-        details = ["What it saved in the project goes with it. This is not undone."]
-        if not self.confirm_delete(f"Script '{name}'", details, undoable=False):
+        registered = is_registered(script)
+        title = f"What {name} saved" if registered else f"Script '{name}'"
+        details = ["This is not undone."]
+        if not registered:
+            details.insert(0, "What it saved in the project goes with it.")
+        if not self.confirm_delete(title, details, undoable=False):
             return
         self._api.set_selection(None)
         self._api.remove_script(script)
-        self._api.show_status(f"Deleted script '{name}'", "info", 3000)
+        self._api.show_status(f"Deleted {title[0].lower()}{title[1:]}", "info", 3000)
 
     def rename_script_item(self, item: QTreeWidgetItem, element: dict[str, Any]) -> None:
         old_name, new_name = str(element["name"]), item.text(0).strip()

@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.model.constraint import ConstraintChecker
-from setuav_studio.project.scripts import is_mine, name_of, scripts_of
+from setuav_studio.project.scripts import is_registered, name_of, scripts_of
 from setuav_studio.ui.panels.project_explorer.context_menu import (
     ProjectExplorerContextMenu,
 )
@@ -72,7 +72,6 @@ class ProjectExplorer(QTreeWidget):
         self._constraints_group_item: QTreeWidgetItem | None = None
         self._analysis_group_item: QTreeWidgetItem | None = None
         self._scripts_group_item: QTreeWidgetItem | None = None
-        self._my_scripts_item: QTreeWidgetItem | None = None
         self._virtual_items: set[QTreeWidgetItem] = set()
         self._project_contributions: dict[
             QTreeWidgetItem,
@@ -286,7 +285,7 @@ class ProjectExplorer(QTreeWidget):
     def _is_script_modified(self, script: str) -> bool:
         """Whether ``script`` of the project differs from the saved one."""
         project = self._api.project
-        if project is None or not project.modified or is_mine(script):
+        if project is None or not project.modified or is_registered(script):
             return False
         name = name_of(script)
         return scripts_of(project.data).get(name) != self._saved_scripts.get(name)
@@ -387,7 +386,6 @@ class ProjectExplorer(QTreeWidget):
             self._constraints_group_item,
             self._analysis_group_item,
             self._scripts_group_item,
-            self._my_scripts_item,
         )
 
     def _publish_selection(

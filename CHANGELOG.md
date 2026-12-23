@@ -165,13 +165,14 @@ These affect plugins; projects open as before.
   `Project.active()` in it. `StudioAPI.run_script` runs one on the open project, in a
   process of its own: what it changes is one undoable step, and nothing when it fails or
   is stopped.
-- **Scripts** in the project tree has the project's scripts, kept in its file, and My
-  Scripts, those in a folder of the user's that every project has. The tables and charts a
-  script saved are under it, and it is marked when they are out of date.
+- **Scripts** in the project tree has the project's scripts, kept in its file. The tables
+  and charts a script saved are under it, and it is marked when they are out of date.
+  **Save Script As…** saves one in a file.
+- **Tools → Manage Scripts…** registers Python files with Studio, wherever they are, and
+  **Tools → Run Script…** runs one of them on the open project.
 - A script opens in a tab with its code in color, **Run** (F5) and **Stop**, and what it
   prints under it; the line it fails at is marked. What is typed is kept at once, and a
-  script that came with a project is asked about before its first run. Settings has the
-  folder of My Scripts.
+  script that came with a project is asked about before its first run.
 - The script editor proposes names, with Jedi, now a dependency: the open project's parts,
   their fields, units and choices, plugins' types and operations, and what the script adds.
   **Open in VS Code** gives VS Code the same, and what is saved there is taken into Studio.

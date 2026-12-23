@@ -15,7 +15,6 @@ from PySide6.QtWidgets import QApplication
 from setuav_studio.api import StudioAPI, StudioEvents
 from setuav_studio.operations import Session
 from setuav_studio.project import open_project
-from setuav_studio.script.folder import scripts_folder
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.panels.properties import PropertiesPanel
 from setuav_studio.ui.panels.scripts import ScriptPanel, ScriptViews
@@ -111,26 +110,51 @@ def test_a_script_that_came_with_the_project_is_run_once_the_user_says_so(
     assert (panel.status.text(), answers) == ("Stopped", [])
 
 
-def test_a_tab_follows_its_script(api: StudioAPI, views: ScriptViews) -> None:
-    script = api.add_script("mine", "a = 1\n", mine=True)
-    file = scripts_folder() / "mine.py"
+def _registered(api: StudioAPI, file: Path, text: str) -> str:
+    file.write_text(text, encoding="utf-8")
+    return api.register_script(file)
+
+
+def test_a_tab_follows_the_file_of_a_registered_script(
+    api: StudioAPI, views: ScriptViews, tmp_path: Path
+) -> None:
+    file = tmp_path / "mine.py"
+    script = _registered(api, file, "a = 1\n")
     panel = _open(api, views, script)
     panel.editor.insertPlainText("# mine\n")
     assert file.read_text(encoding="utf-8") == "a = 1\n"
     _until(api, lambda: file.read_text(encoding="utf-8") == "# mine\na = 1\n")
 
-    # Another editor writes the file, and one more comes to the folder.
+    # Another editor writes the file.
     file.write_text("a = 2\n", encoding="utf-8")
     _until(api, lambda: panel.editor.toPlainText() == "a = 2\n")
     panel.editor.undo()
     assert panel.editor.toPlainText() == "# mine\na = 1\n"
     # Closing the tab keeps what was just typed.
-    views._area.close_view("script:mine/mine.py")
+    views._area.close_view(f"script:{script}")
     assert file.read_text(encoding="utf-8") == "# mine\na = 1\n"
 
     _open(api, views, script)
-    api.remove_script(script)
-    assert views._area.view_keys() == [] and not file.exists()
+    api.unregister_script(script)
+    assert views._area.view_keys() == [] and file.exists()
+
+
+def test_a_registered_script_runs_as_a_tool(
+    api: StudioAPI, views: ScriptViews, tmp_path: Path
+) -> None:
+    script = _registered(api, tmp_path / "tool.py", "print('hello')\n")
+    views.run(script)
+    _until(api, lambda: api.running_script is None)
+    panel = views._panels[script]
+    # What it prints, without its code; that is shown to edit it, or where it fails.
+    assert (panel.output.toPlainText(), panel.editor.isHidden()) == ("hello\n", True)
+    assert not _open(api, views, script).editor.isHidden()
+    views._area.close_view(f"script:{script}")
+    (tmp_path / "tool.py").write_text("nothing\n", encoding="utf-8")
+    views.run(script)
+    _until(api, lambda: api.running_script is None)
+    panel = views._panels[script]
+    assert (panel.editor._failed_line, panel.editor.isHidden()) == (1, False)
 
 
 def test_a_script_goes_on_when_its_tab_is_closed(
@@ -239,8 +263,9 @@ def test_a_script_is_completed_with_the_project(view_area: ViewArea) -> None:
     assert names("from setuav_studio.records import Constraint\nConstraint.severity.war") == [
         "warning"
     ]
-    # My Scripts are for any project.
-    assert names("plane.main_w", "mine/a.py") == [] and "find" in names("plane.f", "mine/a.py")
+    # A registered script is for any project.
+    registered = "registered/a.py"
+    assert names("plane.main_w", registered) == [] and "find" in names("plane.f", registered)
 
 
 def test_a_script_is_edited_in_vs_code_too(
@@ -275,10 +300,6 @@ def test_a_script_is_edited_in_vs_code_too(
     )
     views.open_in_vscode(script)
     assert api.script_text(script) == "a = 3\n"
-
-    mine = api.add_script("report", "b = 1\n", mine=True)
-    views.open_in_vscode(mine)
-    assert opened[-1] == (scripts_folder(), scripts_folder() / "report.py")
 
 
 def test_code_is_colored(qapp: QApplication) -> None:
@@ -318,8 +339,16 @@ def test_the_window_takes_no_edits_while_a_script_runs(qapp: QApplication) -> No
         api._host.set_project(open_project(TEST_PROJECT_PATH))
         api.add_parameter("const")
         script = api.add_script("wait", "import time\ntime.sleep(30)\n")
+        # The toolbar's commands are for the selected script.
+        actions = window.toolbar_manager.toolbar_actions
+        named = [
+            actions[f"org.setuav.studio.toolbar.{n}"] for n in ("run_script", "save_script_as")
+        ]
+        assert [action.isEnabled() for action in named] == [False, False]
+        api.set_selection({"kind": "script", "id": script, "name": "wait.py"})
+        assert [action.isEnabled() for action in named] == [True, True]
         properties = window._panels["studio:properties"][1].findChild(PropertiesPanel)
-        new_script = window.toolbar_manager.toolbar_actions["org.setuav.studio.toolbar.new_script"]
+        new_script = actions["org.setuav.studio.toolbar.new_script"]
         assert properties is not None
 
         def takes_edits() -> set[bool]:
@@ -327,8 +356,8 @@ def test_the_window_takes_no_edits_while_a_script_runs(qapp: QApplication) -> No
             return {undo.isEnabled(), properties.isEnabled(), new_script.isEnabled()}
 
         assert takes_edits() == {True}
-        api.publish(StudioEvents.SCRIPT_RUN_ASKED, script)
-        assert takes_edits() == {False}
+        named[0].trigger()
+        assert api.running_script == script and takes_edits() == {False}
         # Another project does not wait for it.
         api._host.set_project(open_project(TEST_PROJECT_PATH))
         assert api.can_edit_project

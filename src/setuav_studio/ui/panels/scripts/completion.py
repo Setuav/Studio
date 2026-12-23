@@ -13,7 +13,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 
 import setuav_studio
 from setuav_studio.api.events import StudioEvents
-from setuav_studio.project.scripts import is_mine
+from setuav_studio.project.scripts import is_registered
 from setuav_studio.script.typings import Typings
 from setuav_studio.settings import app_data_dir
 
@@ -67,7 +67,7 @@ class ScriptCompletion(QObject):
         ``column`` of its ``line``, counted from 1, unless another question comes first."""
         if self._typings is None:
             self._typings = Typings(self._api)
-        own = not is_mine(script)
+        own = not is_registered(script)
         asked = (own, self._typings.added(text))
         stubs = self._typings.files(text, project=own) if asked != self._written else {}
         self._written = asked

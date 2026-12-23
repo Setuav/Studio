@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api.events import StudioEvents
-from setuav_studio.project.scripts import is_mine, name_of
+from setuav_studio.project.scripts import is_registered, name_of
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.carbon import TextRole, text_font
 from setuav_studio.ui.style.icons import get_icon
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 # As many lines of what a script prints are kept.
 _OUTPUT_LINES = 10_000
-# A file of My Scripts is written so long after the last key, or once the editor is left.
+# A registered script's file is written so long after the last key, or once the editor is left.
 _WRITE_AFTER_MS = 400
 
 
@@ -65,11 +65,6 @@ class ScriptPanel(QWidget):
         self.stop_button = QPushButton(get_icon("stop"), "Stop")
         self.stop_button.setToolTip("Stop the script; the project stays as it was")
         self.stop_button.clicked.connect(api.stop_script)
-        self.vscode_button = QPushButton(get_icon("launch"), "Open in VS Code")
-        self.vscode_button.setToolTip("Edit the script in VS Code; what you save there is here too")
-        self.vscode_button.clicked.connect(
-            lambda: api.publish(StudioEvents.SCRIPT_VSCODE_ASKED, script)
-        )
         self.status = QLabel()
         set_text_style(self.status, color="text-secondary")
         bar = QHBoxLayout()
@@ -79,7 +74,6 @@ class ScriptPanel(QWidget):
         bar.addWidget(self.stop_button)
         bar.addWidget(self.status)
         bar.addStretch()
-        bar.addWidget(self.vscode_button)
 
         self.editor = CodeEditor()
         self.editor.setPlainText(api.script_text(script))
@@ -119,7 +113,7 @@ class ScriptPanel(QWidget):
         if self.editor.toPlainText() == self._api.script_text(self._script):
             return
         self.editor.mark_failed(None)
-        if is_mine(self._script):
+        if is_registered(self._script):
             self._write_later.start()
         else:
             self.keep()
@@ -137,9 +131,13 @@ class ScriptPanel(QWidget):
 
     def close_script(self) -> None:
         """Keep the code; the tab is closed."""
-        if self._write_later.isActive() and self._script in self._api.scripts():
+        if self._write_later.isActive() and self._api.has_script(self._script):
             self.keep()
         self._write_later.stop()
+
+    def show_code(self, shown: bool) -> None:
+        """Show the code over what the script prints, or that alone."""
+        self.editor.setVisible(shown)
 
     def reload(self) -> None:
         """Show the code as it is kept, if it was changed elsewhere."""
@@ -201,6 +199,7 @@ class ScriptPanel(QWidget):
             line = ended.failure.line
             self.status.setText("Failed" if line is None else f"Failed at line {line}")
             self._print(f"{ended.failure}\n")
+            self.show_code(True)
             self.editor.mark_failed(line)
         if not self.isVisible():
             failed = ended is not None and ended.failure is not None

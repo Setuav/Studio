@@ -3,12 +3,19 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
 
+from setuav_studio.api.events import StudioEvents
 from setuav_studio.api.native import POINT_MASS_TYPE
 from setuav_studio.solver.launch import run_analysis
 from setuav_studio.ui.api import PanelContribution
 from setuav_studio.ui.editor.component import BaseComponentEditor
 from setuav_studio.ui.panels.project_explorer import ProjectExplorerPanel
+from setuav_studio.ui.panels.project_explorer.dialog_actions import (
+    new_script_action,
+    save_script_as_action,
+    selected_script,
+)
 from setuav_studio.ui.panels.properties import PropertiesPanel
 
 if TYPE_CHECKING:
@@ -31,10 +38,10 @@ def _on_add_constraint_triggered(api: StudioAPI) -> None:
     add_constraint_action(api)
 
 
-def _on_new_script_triggered(api: StudioAPI) -> None:
-    from setuav_studio.ui.panels.project_explorer.dialog_actions import new_script_action
-
-    new_script_action(api)
+def _on_save_script_as_triggered(api: StudioAPI) -> None:
+    script = selected_script(api)
+    if script is not None:
+        save_script_as_action(api, script, QApplication.activeWindow())
 
 
 def _can_open_expression_assistant(api: StudioAPI) -> bool:
@@ -166,11 +173,33 @@ def register_native_contributions(api: StudioAPI) -> None:
         ToolbarContribution(
             id="org.setuav.studio.toolbar.new_script",
             title="New Script",
-            callback=lambda: _on_new_script_triggered(api),
+            callback=lambda: new_script_action(api),
             icon="script",
             enabled_when=lambda: api.can_edit_project,
-            group="analysis",
+            group="scripts",
             order=300,
+        )
+    )
+    api.ui.register_toolbar_item(
+        ToolbarContribution(
+            id="org.setuav.studio.toolbar.run_script",
+            title="Run Script",
+            callback=lambda: api.publish(StudioEvents.SCRIPT_RUN_ASKED, selected_script(api)),
+            icon="play",
+            enabled_when=lambda: api.can_edit_project and selected_script(api) is not None,
+            group="scripts",
+            order=301,
+        )
+    )
+    api.ui.register_toolbar_item(
+        ToolbarContribution(
+            id="org.setuav.studio.toolbar.save_script_as",
+            title="Save Script As…",
+            callback=lambda: _on_save_script_as_triggered(api),
+            icon="save_as",
+            enabled_when=lambda: selected_script(api) is not None,
+            group="scripts",
+            order=302,
         )
     )
 

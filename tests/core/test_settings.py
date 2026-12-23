@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Any, cast
 from unittest.mock import patch
 
@@ -20,7 +19,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.script.folder import scripts_folder
 from setuav_studio.settings import load_settings, save_settings
 from setuav_studio.ui.api import SettingsPageContribution
 from setuav_studio.ui.settings.settings_pages import SettingsDialog, StudioSettings, _as_bool
@@ -92,12 +90,6 @@ class CoreSettingsTests(unittest.TestCase):
             [dialog.font_size_combo.itemText(i) for i in range(dialog.font_size_combo.count())],
             ["Small", "Default", "Large"],
         )
-
-        with TemporaryDirectory() as folder:
-            self.assertFalse(dialog.apply_scripts_folder())
-            dialog.scripts_folder_edit.setText(folder)
-            self.assertTrue(dialog.apply_scripts_folder())
-            self.assertEqual(scripts_folder(), Path(folder))
 
         invalid_values = StudioSettings(validation_strictness="invalid")
         invalid_dialog = SettingsDialog(invalid_values)

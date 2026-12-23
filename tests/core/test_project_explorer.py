@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import pytest
 from PySide6.QtWidgets import QApplication, QMenu, QTreeWidgetItem
 
 from setuav_studio.api import ComponentMenuItemContribution, StudioAPI
@@ -720,18 +721,16 @@ def test_scripts_are_listed_with_what_they_saved(qapp: QApplication, tmp_path: P
 
     explorer._ops.new_script()
     explorer._ops.new_script()
-    explorer._ops.new_script(mine=True)
     table, plot = TableDefinition("Spans"), PlotDefinition("Stall", table_id="Spans")
-    for script in ("project/script.py", "mine/other.py"):
+    for script in ("project/script.py", "registered/other.py"):
         saved = script_result(script, {"Spans": table}, {"Stall": plot})
         project.add_solver_result(saved)
     api.notify_project_content_changed()
 
-    group, mine = explorer._scripts_group_item, explorer._my_scripts_item
-    assert group is not None and mine is not None
-    # What a script that is not here saved is listed all the same.
-    assert _child_texts(group) == ["script.py", "script_2.py", "other.py", "My Scripts"]
-    assert _child_texts(mine) == ["script.py"]
+    group = explorer._scripts_group_item
+    assert group is not None
+    # What a script that is not the project's saved is listed all the same.
+    assert _child_texts(group) == ["script.py", "script_2.py", "other.py"]
     script = explorer._item_map["project/script.py"]
     tables, plots = script.child(0), script.child(1)
     assert tables is not None and _child_texts(tables) == ["Spans"]
@@ -740,18 +739,43 @@ def test_scripts_are_listed_with_what_they_saved(qapp: QApplication, tmp_path: P
     script.setText(0, "spans")
     assert "project/spans.py" in explorer._item_map
     assert api.current_selection == explorer._element_map[explorer._item_map["project/spans.py"]]
-    explorer._ops.move_script("project/spans.py")
-    explorer._ops.duplicate_script("mine/spans.py")
-    assert api.scripts() == [
-        "project/script_2.py",
-        "mine/script.py",
-        "mine/spans.py",
-        "mine/spans_2.py",
-    ]
+    explorer._ops.duplicate_script("project/spans.py")
+    assert api.scripts() == ["project/script_2.py", "project/spans.py", "project/spans_2.py"]
     explorer._ops.confirm_delete = lambda *_args, **_kwargs: True  # type: ignore[method-assign]
-    explorer._ops.delete_item(explorer._item_map["mine/other.py"])
-    explorer._ops.delete_item(explorer._item_map["mine/spans.py"])
-    assert not project.script_results and "mine/spans.py" not in api.scripts()
+    explorer._ops.delete_item(explorer._item_map["registered/other.py"])
+    explorer._ops.delete_item(explorer._item_map["project/spans.py"])
+    assert not project.script_results and "project/spans.py" not in api.scripts()
+
+
+def test_the_selected_script_is_saved_in_a_file(
+    qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from setuav_studio.ui.dialog.message import MessageDialog
+    from setuav_studio.ui.panels.project_explorer import dialog_actions
+
+    api = studio_api_with_ui()
+    api._host.set_project(open_project(TEST_PROJECT_PATH))
+    assert dialog_actions.selected_script(api) is None
+    dialog_actions.new_script_action(api)
+    script = dialog_actions.selected_script(api)
+    assert script == "project/script.py"
+
+    warned: list[str] = []
+    monkeypatch.setattr(MessageDialog, "warning", lambda _p, _t, text: warned.append(text))
+    typed = tmp_path / "spans"
+    monkeypatch.setattr(
+        dialog_actions.QFileDialog, "getSaveFileName", lambda *_args: (str(typed), "")
+    )
+    dialog_actions.save_script_as_action(api, script)
+    file = tmp_path / "spans.py"
+    assert file.read_text(encoding="utf-8") == api.script_text(script)
+    # The name was typed without its end, so the user was not asked about this file.
+    file.write_text("mine\n", encoding="utf-8")
+    dialog_actions.save_script_as_action(api, script)
+    assert (file.read_text(encoding="utf-8"), warned) == (
+        "mine\n",
+        ["There is a spans.py already."],
+    )
 
 
 def test_an_open_table_shows_what_the_script_saved_last(view_area: ViewArea) -> None:

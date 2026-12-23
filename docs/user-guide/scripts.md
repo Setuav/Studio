@@ -30,12 +30,13 @@ variants[-1].save("talon-1650.suav")
 ## Scripts in Studio
 
 **Scripts** in the Project Explorer lists the scripts of the project, which are kept in
-its file, and **My Scripts**, files of a folder every project has. **Edit → Settings →
-General** sets that folder. **New Script** adds one; right-click a script to run, rename,
-duplicate or delete it, or to move it between the two. Deleting one is not undone.
+its file. The toolbar, and a right-click on **Scripts**, have **New Script**, and **Run
+Script** and **Save Script As…** for the selected one; the last saves its code in a file of
+your computer. Right-click a script to open it in VS Code, rename, duplicate or delete it
+too. Deleting one is not undone.
 
-Select a script to open it in a tab. What you type is kept at once: in the project, which
-you save, or in the script's file.
+Select a script to open it in a tab. What you type is kept at once, in the project, which
+you save.
 
 **Run** (F5) runs it on the open project, `Project.active()` in the script. What it
 prints is shown under its code. The project takes no edits until the script ends, and
@@ -52,10 +53,25 @@ adds. Enter or Tab takes the one chosen.
 
 **Open in VS Code** opens the script there, with the same names to complete from. Studio and
 VS Code have one text: what is saved in VS Code is in Studio at once, and the other way
-round. The project's scripts are files of Studio's meanwhile, until the project is closed.
+round, until the project is closed.
 
 The tables and charts a script keeps with `save` are listed under it. They are replaced
 when it runs again, and Studio marks the script when the design has changed since.
+
+## Scripts for every project
+
+A script that is of use on any project is registered with Studio, and is then a tool of
+yours: **Tools → Manage Scripts…** has their table. **Add…** registers a Python file, which
+stays where it is; **Edit** opens it in a tab, and **Remove** takes it off the table and
+leaves the file. The description is the first line of the script's docstring:
+
+```python
+"""Where the battery goes for a static margin of 8 %."""
+```
+
+**Tools → Run Script…** runs one on the open project. Its tab has what it prints, and its
+code when it fails. The tables and charts it saves are in the project, under its name in
+**Scripts**.
 
 ## Running a script from a terminal
 

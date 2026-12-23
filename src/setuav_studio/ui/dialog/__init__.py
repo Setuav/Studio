@@ -16,6 +16,7 @@ from setuav_studio.ui.dialog.log import (
 from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
 from setuav_studio.ui.dialog.problems import ProblemsDialog
 from setuav_studio.ui.dialog.screenshot import ScreenshotDialog
+from setuav_studio.ui.dialog.scripts import ManageScriptsDialog, RunScriptDialog
 from setuav_studio.ui.dialog.task_manager import TaskManagerDialog
 
 __all__ = [
@@ -24,8 +25,10 @@ __all__ = [
     "LogBridge",
     "LogEntry",
     "LogWindow",
+    "ManageScriptsDialog",
     "PluginManagerDialog",
     "ProblemsDialog",
+    "RunScriptDialog",
     "ScreenshotDialog",
     "TaskManagerDialog",
     "clear_log_buffer",

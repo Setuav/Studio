@@ -7,7 +7,7 @@ from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import QTreeWidgetItem
 
 from setuav_studio.model.expression import ExpressionEvaluator
-from setuav_studio.project.scripts import is_mine, name_of
+from setuav_studio.project.scripts import is_registered, name_of
 from setuav_studio.ui.panels.project_explorer.style import (
     format_component_name,
     format_component_type,
@@ -133,7 +133,6 @@ class ProjectTreeBuilder:
         self._tree._constraints_group_item = None
         self._tree._analysis_group_item = None
         self._tree._scripts_group_item = None
-        self._tree._my_scripts_item = None
         self._tree._virtual_items.clear()
         self._tree._project_contributions.clear()
         self._tree._component_contributions.clear()
@@ -384,8 +383,8 @@ class ProjectTreeBuilder:
                 plots_group.addChild(p_item)
 
     def create_scripts_group(self, top_level: QTreeWidgetItem, project: ProjectDocument) -> None:
-        """The Scripts group: the project's scripts, those whose results alone are here,
-        and My Scripts; under each what it saved in the project."""
+        """The Scripts group: the project's scripts, then those whose results alone are
+        here, as of registered ones; under each what it saved in the project."""
         group = QTreeWidgetItem(["Scripts"])
         group.setIcon(0, get_icon("scripts"))
         group.setToolTip(0, "Python scripts that run on the project")
@@ -394,30 +393,22 @@ class ProjectTreeBuilder:
         top_level.addChild(group)
         results = {result.config.config_id: result for result in project.script_results.values()}
         scripts = self._api.scripts()
-        gone = [script for script in results if script not in scripts]
-        for script in [each for each in scripts if not is_mine(each)] + gone:
-            self._add_script(group, script, results.get(script), missing=script in gone)
-        mine = [each for each in scripts if is_mine(each)]
-        if mine:
-            folder = QTreeWidgetItem(["My Scripts"])
-            folder.setIcon(0, get_icon("folder_open"))
-            folder.setToolTip(0, "Your own scripts, for every project")
-            folder.setData(0, Qt.ItemDataRole.UserRole, "group:my-scripts")
-            self._tree._my_scripts_item = folder
-            group.addChild(folder)
-            for script in mine:
-                self._add_script(folder, script, results.get(script), missing=False)
+        for script in [*scripts, *(each for each in results if each not in scripts)]:
+            self._add_script(group, script, results.get(script))
 
     def _add_script(
-        self, parent: QTreeWidgetItem, script: str, result: SolverResult | None, *, missing: bool
+        self, parent: QTreeWidgetItem, script: str, result: SolverResult | None
     ) -> None:
-        name = name_of(script)
+        name, missing = name_of(script), not self._api.has_script(script)
         item = QTreeWidgetItem([name])
         item.setIcon(0, get_icon("scripts"))
-        item.setToolTip(
-            0, f"What {name} saved; the script is not here" if missing else f"Script: {name}"
-        )
-        if self._api.can_edit_project and not missing:
+        if missing:
+            item.setToolTip(0, f"What {name} saved; the script is not here")
+        elif is_registered(script):
+            item.setToolTip(0, f"What the registered script {name} saved")
+        else:
+            item.setToolTip(0, f"Script: {name}")
+        if self._api.can_edit_project and script in self._api.scripts():
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
         else:
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)

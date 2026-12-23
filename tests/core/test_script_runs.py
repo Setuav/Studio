@@ -14,8 +14,8 @@ import pytest
 from setuav_studio import Project
 from setuav_studio.api.errors import NameTakenError, ProjectLockedError
 from setuav_studio.project.scripts import script_result
-from setuav_studio.script.folder import make_known, set_scripts_folder
 from setuav_studio.script.launch import Ended
+from setuav_studio.script.registry import description_of, make_known
 from setuav_studio.solver.results import TableDefinition
 from tests._common import TEST_PROJECT_PATH
 
@@ -209,9 +209,8 @@ def test_a_script_is_run_from_the_terminal(project: Project) -> None:
     assert Project.open(project.document.path).main_wing.span == 2000
 
 
-def test_scripts_are_kept_in_the_project_or_in_my_scripts(project: Project, tmp_path: Path) -> None:
+def test_scripts_are_kept_in_the_project(project: Project) -> None:
     api = project.session.api
-    set_scripts_folder(tmp_path / "scripts")
     spans = api.add_script("spans", "print(1)\n")
     assert (spans, api.is_known_script(spans)) == ("project/spans.py", True)
     with pytest.raises(NameTakenError, match=r"a script Spans\.py already"):
@@ -225,11 +224,9 @@ def test_scripts_are_kept_in_the_project_or_in_my_scripts(project: Project, tmp_
     assert api.can_undo is False
 
     # What it saved goes along with it.
-    mine = api.move_script(api.rename_script(spans, "wings"))
-    assert (mine, api.scripts()) == ("mine/wings.py", ["mine/wings.py"])
-    assert (tmp_path / "scripts" / "wings.py").read_text() == "print(1)\n"
-    assert list(project.document.script_results) == ["script:mine/wings.py"]
-    own = api.move_script(mine)
+    own = api.rename_script(spans, "wings")
+    assert (own, api.scripts()) == ("project/wings.py", ["project/wings.py"])
+    assert list(project.document.script_results) == ["script:project/wings.py"]
     api.set_script_text(own, "print(2)\n")
     project.save()
 
@@ -242,3 +239,35 @@ def test_scripts_are_kept_in_the_project_or_in_my_scripts(project: Project, tmp_
     assert again.is_known_script(own)
     again.remove_script(own)
     assert (again.scripts(), opened.document.script_results) == ([], {})
+
+
+def test_a_registered_script_stays_where_the_user_keeps_it(
+    project: Project, tmp_path: Path
+) -> None:
+    api = project.session.api
+    file = tmp_path / "balance.py"
+    file.write_text('"""Where the battery goes.\n\nMore."""\n', encoding="utf-8")
+    assert description_of(file) == "Where the battery goes."
+    script = api.register_script(file)
+    assert (script, api.register_script(file)) == ("registered/balance.py", script)
+    assert (api.registered_scripts(), api.scripts()) == ([script], [])
+    assert (api.script_file(script), api.is_known_script(script)) == (file, True)
+
+    (tmp_path / "other").mkdir()
+    another = tmp_path / "other" / "balance.py"
+    another.write_text("", encoding="utf-8")
+    with pytest.raises(NameTakenError, match=r"Another balance\.py is registered already"):
+        api.register_script(another)
+    with pytest.raises(ValueError, match="is no Python script"):
+        api.register_script(project.document.path)
+
+    # Of a registered one the project has only what it saved.
+    saved = script_result(script, {"T": TableDefinition("T")}, {})
+    project.document.add_solver_result(saved)
+    api.remove_script(script)
+    assert project.document.script_results == {} and api.has_script(script)
+    file.unlink()
+    assert (api.registered_scripts(), api.has_script(script)) == ([script], False)
+    another.replace(file)
+    api.unregister_script(script)
+    assert (api.registered_scripts(), file.exists()) == ([], True)

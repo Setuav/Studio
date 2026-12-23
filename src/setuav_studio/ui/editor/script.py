@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from setuav_studio.project.scripts import name_of
+from setuav_studio.project.scripts import is_registered, name_of
 from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
@@ -26,10 +26,14 @@ class ScriptPropertyEditor(PropertyTableMixin, QWidget):
         self.general_table = self._property_table([("name", "Name"), ("kept_in", "Kept In")])
         add_section(layout, "General").addWidget(self.general_table)
         layout.addStretch()
-        file = api.script_file(self._script)
-        there = self._script in api.scripts()
-        self._set_property_value(self.general_table, "name", name_of(self._script), editable=there)
-        kept_in = "The project" if file is None else str(file.parent)
+        own = self._script in api.scripts()
+        self._set_property_value(self.general_table, "name", name_of(self._script), editable=own)
+        if not is_registered(self._script):
+            kept_in = "The project"
+        elif api.has_script(self._script):
+            kept_in = str(api.script_file(self._script))
+        else:
+            kept_in = "Not registered here"
         self._set_property_value(self.general_table, "kept_in", kept_in, editable=False)
         self.general_table.cellChanged.connect(self._on_cell_changed)
 

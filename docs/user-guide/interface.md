@@ -29,9 +29,8 @@ The tree holds these groups:
 - **Constants** — named values that fields and formulas can reference.
   Constraints, when the project has any, are listed in their own group.
 - **Analyses** — each analysis with its **Tables** and **Plots** after it runs.
-- **Scripts** — the scripts of the project, and **My Scripts**, which every
-  project has; under each are the tables and plots it saved. See
-  [Scripts](scripts.md).
+- **Scripts** — the scripts of the project; under each are the tables and plots
+  it saved. See [Scripts](scripts.md).
 - **Outputs** — what a run made, such as a 3D print's parts and print project,
   once it has run: each output with its steps, and their **Tables**. Select a
   step to see its summary and save its files with **Save … As**. Outputs are
@@ -131,7 +130,6 @@ pages that plugins add. **Appearance** sets the **Color Theme** (**Light**,
 **Light Gray**, **Dark Gray**, or **Dark**) and the **Font Size** (**Small**,
 **Default**, or **Large**). The theme can also be changed from **View → Theme**
 and takes effect at once; a new font size takes effect when Studio restarts.
-**General** also sets the folder **My Scripts** is kept in.
 
 | Shortcut | Action |
 |---|---|

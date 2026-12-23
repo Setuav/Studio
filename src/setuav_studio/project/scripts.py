@@ -4,8 +4,8 @@ The scripts are in ``data["scripts"]``, by their names, ``{"spans.py": {"text": 
 The tables and charts of a script are a solver result of its own in
 ``data["script_results"]``, so Studio shows and edits them as it does an analysis's.
 
-A script's id is where it is kept and its name: ``project/spans.py`` is the project's
-own, and ``mine/report.py`` a file of the user's My Scripts, which run on any project.
+A script's id is whose it is and its name: ``project/spans.py`` is the project's own, and
+``registered/report.py`` a file registered with Studio, which runs on any project.
 """
 
 from __future__ import annotations
@@ -19,9 +19,9 @@ if TYPE_CHECKING:
 SCRIPT = "script"
 
 
-def script_id(name: str, *, mine: bool = False) -> str:
+def script_id(name: str, *, registered: bool = False) -> str:
     """The id of the script ``name``."""
-    return f"{'mine' if mine else 'project'}/{name}"
+    return f"{'registered' if registered else 'project'}/{name}"
 
 
 def name_of(script: str) -> str:
@@ -29,9 +29,9 @@ def name_of(script: str) -> str:
     return script.partition("/")[2]
 
 
-def is_mine(script: str) -> bool:
-    """Whether ``script``, an id, is one of My Scripts."""
-    return script.startswith("mine/")
+def is_registered(script: str) -> bool:
+    """Whether ``script``, an id, is one registered with Studio."""
+    return script.startswith("registered/")
 
 
 def scripts_of(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -59,7 +59,7 @@ def script_result(
 
 __all__ = [
     "SCRIPT",
-    "is_mine",
+    "is_registered",
     "name_of",
     "result_id",
     "script_id",

@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from setuav_studio.operations import OperationError
+from setuav_studio.project.scripts import script_id
 
 
 def main(argv: Sequence[str]) -> int:
@@ -38,8 +39,7 @@ def main(argv: Sequence[str]) -> int:
     except (OSError, UnicodeError, OperationError) as error:
         print(error, file=sys.stderr)
         return 1
-    # A script that is not the project's own is one of the user's.
-    run = None if given is None else Run(given, f"mine/{file.name}")
+    run = None if given is None else Run(given, script_id(file.name, registered=True))
     failure = execute(text, file, run)
     if failure is not None:
         sys.stdout.flush()

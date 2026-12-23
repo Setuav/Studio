@@ -7,7 +7,7 @@ from PySide6.QtGui import QColor, QCursor, QIcon
 from PySide6.QtWidgets import QMenu, QTreeWidgetItem
 
 from setuav_studio.api.events import StudioEvents
-from setuav_studio.project.scripts import is_mine
+from setuav_studio.ui.panels.project_explorer.dialog_actions import selected_script
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.color_popup import pick_color
 
@@ -64,7 +64,7 @@ class ProjectExplorerContextMenu:
             self.open_constraint_element_menu(item, element, position, can_edit)
             return
 
-        if item in (self._tree._scripts_group_item, self._tree._my_scripts_item):
+        if item is self._tree._scripts_group_item:
             self.open_scripts_group_menu(position, can_edit)
             return
 
@@ -306,14 +306,22 @@ class ProjectExplorerContextMenu:
             self._ops.delete_item(item)
 
     def open_scripts_group_menu(self, position: QPoint, can_edit: bool) -> None:
+        """The toolbar's script commands, for the selected script."""
+        script = selected_script(self._api)
         menu = QMenu(self._tree)
         new_act = menu.addAction(get_icon("script"), "New Script")
-        new_mine_act = menu.addAction(get_icon("script"), "New Script in My Scripts")
-        for action in (new_act, new_mine_act):
-            action.setEnabled(can_edit)
+        new_act.setEnabled(can_edit)
+        run_act = menu.addAction(get_icon("play"), "Run Script")
+        run_act.setEnabled(can_edit and script is not None)
+        save_act = menu.addAction(get_icon("save_as"), "Save Script As…")
+        save_act.setEnabled(script is not None)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
-        if chosen in (new_act, new_mine_act):
-            self._ops.new_script(mine=chosen is new_mine_act)
+        if chosen is new_act:
+            self._ops.new_script()
+        elif chosen is run_act:
+            self._api.publish(StudioEvents.SCRIPT_RUN_ASKED, script)
+        elif chosen is save_act and script is not None:
+            self._ops.save_script_as(script)
 
     def open_script_menu(
         self,
@@ -323,33 +331,32 @@ class ProjectExplorerContextMenu:
         can_edit: bool,
     ) -> None:
         script = str(element["id"])
-        there = not element["missing"]
+        there, own = not element["missing"], script in self._api.scripts()
         menu = QMenu(self._tree)
-        run_act = menu.addAction(get_icon("play"), "Run")
-        vscode_act = menu.addAction(get_icon("launch"), "Open in VS Code")
+        run_act = menu.addAction(get_icon("play"), "Run Script")
+        run_act.setEnabled(can_edit and there)
+        save_act = menu.addAction(get_icon("save_as"), "Save Script As…")
+        save_act.setEnabled(there)
         menu.addSeparator()
+        vscode_act = menu.addAction(get_icon("launch"), "Open in VS Code")
         rename_act = menu.addAction(get_icon("edit"), "Rename")
         duplicate_act = menu.addAction(get_icon("copy"), "Duplicate")
-        move_act = menu.addAction(
-            get_icon("project_folder"),
-            "Move to the Project" if is_mine(script) else "Move to My Scripts",
-        )
+        for action in (vscode_act, rename_act, duplicate_act):
+            action.setEnabled(can_edit and own)
         menu.addSeparator()
         delete_act = menu.addAction(get_icon("remove"), "Delete")
         delete_act.setEnabled(can_edit)
-        for action in (run_act, vscode_act, rename_act, duplicate_act, move_act):
-            action.setEnabled(can_edit and there)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is run_act:
             self._api.publish(StudioEvents.SCRIPT_RUN_ASKED, script)
+        elif chosen is save_act:
+            self._ops.save_script_as(script)
         elif chosen is vscode_act:
             self._api.publish(StudioEvents.SCRIPT_VSCODE_ASKED, script)
         elif chosen is rename_act:
             self._tree.editItem(item, 0)
         elif chosen is duplicate_act:
             self._ops.duplicate_script(script)
-        elif chosen is move_act:
-            self._ops.move_script(script)
         elif chosen is delete_act:
             self._ops.delete_item(item)
 
