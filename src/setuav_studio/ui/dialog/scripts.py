@@ -167,7 +167,7 @@ class ManageScriptsDialog(_ScriptsDialog):
     def _sync(self) -> None:
         script = self.script()
         there = script is not None and self._api.has_script(script)
-        self.edit_button.setEnabled(there and self._api.project is not None)
+        self.edit_button.setEnabled(there)
         self.remove_button.setEnabled(script is not None)
 
     def _new(self) -> None:

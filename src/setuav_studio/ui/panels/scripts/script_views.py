@@ -1,9 +1,10 @@
-"""The open scripts, each in a tab of the view area, and those open in VS Code."""
+"""The open scripts, in tabs and windows, and those open in VS Code."""
 
 from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,7 @@ from setuav_studio.ui.dialog.message import MessageDialog
 
 from .completion import ScriptCompletion
 from .script_panel import ScriptPanel
+from .script_window import ScriptWindow
 from .vscode import find_vscode, start_vscode
 
 if TYPE_CHECKING:
@@ -28,8 +30,9 @@ _READ_AFTER_MS = 100
 
 
 class ScriptViews(QObject):
-    """Opens the selected script in a tab, or brings its tab forward, and follows what
-    other programs change in the registered ones.
+    """Shows a script of the project in a tab, opened as it is selected, and a registered
+    one, which is of no project, in a window of its own. Follows what other programs
+    change in the latter's file.
 
     A script of the project that is open in VS Code is a file of Studio's own meanwhile;
     the file and the project have the same text, whichever is changed.
@@ -41,6 +44,8 @@ class ScriptViews(QObject):
         self._area = area
         self._save_project = save_project
         self._panels: dict[str, ScriptPanel] = {}
+        # The windows the panels of registered scripts are in.
+        self._windows: dict[str, ScriptWindow] = {}
         self._completion = ScriptCompletion(api, self)
         # The files of the project's scripts that are open in VS Code.
         self._shared: dict[str, Path] = {}
@@ -53,29 +58,45 @@ class ScriptViews(QObject):
         area.view_closed.connect(self._on_view_closed)
         api.on_selection_changed(self._on_selection_changed)
         api.on_project_changed(lambda _project: self._close_own())
-        api.on_project_content_changed(lambda _project: self._sync())
+        api.on_project_content_changed(lambda _project: self.sync())
         api.subscribe(StudioEvents.SCRIPT_RUN_ASKED, self.run)
         api.subscribe(StudioEvents.SCRIPT_VSCODE_ASKED, self.open_in_vscode)
         api.subscribe(StudioEvents.SCRIPT_RUN_CHANGED, self._drop_closed)
 
     def open(self, script: str) -> ScriptPanel:
-        """The tab of ``script``, brought forward."""
+        """The panel of ``script``, its tab or window brought forward."""
         panel = self._panels.get(script)
         if panel is None:
             panel = ScriptPanel(self._api, script, self._save_project, self._completion)
             panel.kept.connect(self._write_shared)
             self._panels[script] = panel
+            if is_registered(script):
+                window = ScriptWindow(name_of(script), panel, self._area.window())
+                window.closed.connect(partial(self._on_closed, panel))
+                self._windows[script] = window
             self._completion.prepare(script)
             self._watch()
-        if not self._area.show_view(_key(script)):
+        if not self._is_open(script):
             panel.reload()
+        if is_registered(script):
+            window = self._windows[script]
+            window.show()
+            window.raise_()
+            window.activateWindow()
+        elif not self._area.show_view(_key(script)):
             self._area.add_view(_key(script), name_of(script), panel)
         return panel
+
+    def edit(self, script: str) -> None:
+        """Open ``script`` with its code."""
+        panel = self.open(script)
+        panel.show_code(True)
+        panel.setFocus()
 
     def run(self, script: str) -> None:
         """Open ``script`` and run it. Of a registered one, a tool, only what it prints is
         shown, unless its code is open."""
-        opened = self._area.has_view(_key(script))
+        opened = self._is_open(script)
         panel = self.open(script)
         if is_registered(script) and not opened:
             panel.show_code(False)
@@ -151,21 +172,28 @@ class ScriptViews(QObject):
     def _on_selection_changed(self, selection: Any | None) -> None:
         if isinstance(selection, dict) and selection.get("kind") == "script":
             script = str(selection["id"])
-            if self._api.has_script(script):
-                self.open(script).show_code(True)
+            if script in self._api.scripts():
+                self.open(script)
 
     def _on_view_closed(self, _key: str, widget: QObject) -> None:
         if isinstance(widget, ScriptPanel):
-            widget.close_script()
-            self._drop_closed()
+            self._on_closed(widget)
+
+    def _on_closed(self, panel: ScriptPanel) -> None:
+        panel.close_script()
+        self._drop_closed()
+
+    def _is_open(self, script: str) -> bool:
+        window = self._windows.get(script)
+        return self._area.has_view(_key(script)) if window is None else not window.isHidden()
 
     def _drop_closed(self, _script: object = None) -> None:
-        """Delete the panels without a tab. That of a script that runs waits for its end,
+        """Delete the panels that are closed. That of a script that runs waits for its end,
         so that opening it again shows what it printed."""
         for script, panel in list(self._panels.items()):
-            if not self._area.has_view(_key(script)) and script != self._api.running_script:
+            if not self._is_open(script) and script != self._api.running_script:
                 del self._panels[script]
-                panel.deleteLater()
+                self._windows.pop(script, panel).deleteLater()
 
     def _close_own(self) -> None:
         """Close the scripts of the project that was open."""
@@ -173,11 +201,13 @@ class ScriptViews(QObject):
         for script in [each for each in self._panels if not is_registered(each)]:
             self._area.close_view(_key(script))
 
-    def _sync(self) -> None:
-        """Close the tabs of scripts that are gone, and show the others as they are kept."""
+    def sync(self) -> None:
+        """Close the scripts that are gone, and show the others as they are kept."""
         for script, panel in list(self._panels.items()):
             if self._api.has_script(script):
                 panel.reload()
+            elif script in self._windows:
+                self._windows[script].close()
             else:
                 self._area.close_view(_key(script))
         for script in [each for each in self._shared if not self._api.has_script(each)]:
@@ -197,7 +227,7 @@ class ScriptViews(QObject):
 
     def _read_changes(self) -> None:
         self._read_shared()
-        self._sync()
+        self.sync()
 
 
 def _key(script: str) -> str:

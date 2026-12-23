@@ -63,14 +63,17 @@ when it runs again, and Studio marks the script when the design has changed sinc
 A script that is of use on any project is registered with Studio, and is then a tool of
 yours: **Tools → Manage Scripts…** has their table. **New…** writes one, in the `scripts`
 folder of Studio's data unless you choose another, and opens it. **Add…** registers a Python
-file you have, which stays where it is; **Edit** opens one in a tab, and **Remove** takes it
-off the table and leaves the file. The description is the first line of the script's docstring:
+file you have, which stays where it is; **Edit** opens one, and **Remove** takes it off the
+table and leaves the file. The description is the first line of the script's docstring:
 
 ```python
 """Where the battery goes for a static margin of 8 %."""
 ```
 
-**Tools → Run Script…** runs one on the open project. Its tab has what it prints, and its
+Such a script opens in a window of its own, beside the main window. It is written without a
+project too; what you type is kept in its file.
+
+**Tools → Run Script…** runs one on the open project. Its window has what it prints, and its
 code when it fails. The tables and charts it saves are in the project, under its name in
 **Scripts**.
 

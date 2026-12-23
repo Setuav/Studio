@@ -169,8 +169,9 @@ These affect plugins; projects open as before.
   and charts a script saved are under it, and it is marked when they are out of date.
   **Save Script As…** saves one in a file.
 - **Tools → Manage Scripts…** registers Python files with Studio, new ones or those the user
-  has, and **Tools → Run Script…** runs one of them on the open project.
-- A script opens in a tab with its code in color, **Run** (F5) and **Stop**, and what it
+  has, and **Tools → Run Script…** runs one of them on the open project. Each opens in a
+  window of its own.
+- A script of the project opens in a tab with its code in color, **Run** (F5) and **Stop**, and what it
   prints under it; the line it fails at is marked. What is typed is kept at once, and a
   script that came with a project is asked about before its first run.
 - The script editor proposes names, with Jedi, now a dependency: the open project's parts,

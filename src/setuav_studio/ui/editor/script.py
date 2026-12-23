@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 class ScriptPropertyEditor(PropertyTableMixin, QWidget):
-    """A script's name and where it is kept; its code is in its tab."""
+    """A script's name and where it is kept; its code is in its panel."""
 
     def __init__(self, api: StudioAPI, selection: dict[str, Any]) -> None:
         super().__init__()

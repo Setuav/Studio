@@ -7,7 +7,6 @@ from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QDialog, QMenu
 
 from setuav_studio.api import ActionContribution
-from setuav_studio.project.scripts import name_of
 from setuav_studio.ui.dialog.about import AboutDialog
 from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
 from setuav_studio.ui.dialog.scripts import ManageScriptsDialog, RunScriptDialog
@@ -326,8 +325,10 @@ class ActionManager:
         dialog = ManageScriptsDialog(self._api, self._window)
         script = dialog.script() if dialog.exec() == QDialog.DialogCode.Accepted else None
         dialog.deleteLater()
+        # Without a project nothing else tells of one that was removed.
+        self._window.script_views.sync()
         if script is not None:
-            self._api.set_selection({"kind": "script", "id": script, "name": name_of(script)})
+            self._window.script_views.edit(script)
 
     def bind_plugin_manager(self, manager: PluginManager) -> None:
         self.plugin_manager = manager

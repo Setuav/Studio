@@ -1,4 +1,4 @@
-"""A script's tab: its code, running it, and what it prints."""
+"""A script's panel: its code, running it, and what it prints."""
 
 from __future__ import annotations
 
@@ -60,7 +60,6 @@ class ScriptPanel(QWidget):
         self._started = 0.0
 
         self.run_button = QPushButton(get_icon("play"), "Run")
-        self.run_button.setToolTip("Run the script on the project (F5)")
         self.run_button.clicked.connect(self.run)
         self.stop_button = QPushButton(get_icon("stop"), "Stop")
         self.stop_button.setToolTip("Stop the script; the project stays as it was")
@@ -106,6 +105,7 @@ class ScriptPanel(QWidget):
         shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         shortcut.activated.connect(self.run)
         api.subscribe(StudioEvents.SCRIPT_RUN_CHANGED, self._sync_buttons)
+        api.on_project_changed(self._sync_buttons)
         self._sync_buttons()
 
     # The code
@@ -130,7 +130,7 @@ class ScriptPanel(QWidget):
         self.kept.emit(self._script)
 
     def close_script(self) -> None:
-        """Keep the code; the tab is closed."""
+        """Keep the code; the panel is closed."""
         if self._write_later.isActive() and self._api.has_script(self._script):
             self.keep()
         self._write_later.stop()
@@ -146,14 +146,17 @@ class ScriptPanel(QWidget):
             self.editor.replace_text(text)
 
     # The run
-    def _sync_buttons(self, _script: object = None) -> None:
-        running = self._api.running_script
-        self.run_button.setEnabled(running is None)
-        self.stop_button.setEnabled(running == self._script)
+    def _can_run(self) -> bool:
+        return self._api.can_edit_project and self._api.running_script is None
+
+    def _sync_buttons(self, _changed: object = None) -> None:
+        self.run_button.setEnabled(self._can_run())
+        self.run_button.setToolTip(self._api.edit_refusal or "Run the script on the project (F5)")
+        self.stop_button.setEnabled(self._api.running_script == self._script)
 
     def run(self) -> None:
         """Run the script, once the user said so for one that came with the project."""
-        if self._api.running_script is not None:
+        if not self._can_run():
             return
         self.keep()
         if not self._api.is_known_script(self._script) and not self._confirm_unknown():

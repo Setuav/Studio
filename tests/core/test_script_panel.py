@@ -115,12 +115,15 @@ def _registered(api: StudioAPI, file: Path, text: str) -> str:
     return api.register_script(file)
 
 
-def test_a_tab_follows_the_file_of_a_registered_script(
+def test_a_window_follows_the_file_of_a_registered_script(
     api: StudioAPI, views: ScriptViews, tmp_path: Path
 ) -> None:
     file = tmp_path / "mine.py"
     script = _registered(api, file, "a = 1\n")
-    panel = _open(api, views, script)
+    views.edit(script)
+    panel, window = views._panels[script], views._windows[script]
+    assert window.isVisible() and not window.isModal() and window.windowTitle() == "mine.py"
+    assert views._area.view_keys() == [] and panel.window() is window
     panel.editor.insertPlainText("# mine\n")
     assert file.read_text(encoding="utf-8") == "a = 1\n"
     _until(api, lambda: file.read_text(encoding="utf-8") == "# mine\na = 1\n")
@@ -130,13 +133,36 @@ def test_a_tab_follows_the_file_of_a_registered_script(
     _until(api, lambda: panel.editor.toPlainText() == "a = 2\n")
     panel.editor.undo()
     assert panel.editor.toPlainText() == "# mine\na = 1\n"
-    # Closing the tab keeps what was just typed.
-    views._area.close_view(f"script:{script}")
-    assert file.read_text(encoding="utf-8") == "# mine\na = 1\n"
+    # Closing the window keeps what was just typed.
+    window.close()
+    assert file.read_text(encoding="utf-8") == "# mine\na = 1\n" and views._windows == {}
 
-    _open(api, views, script)
+    views.edit(script)
     api.unregister_script(script)
-    assert views._area.view_keys() == [] and file.exists()
+    assert (views._panels, views._windows, file.exists()) == ({}, {}, True)
+
+
+def test_a_registered_script_is_written_without_a_project(
+    qapp: QApplication, view_area: ViewArea, tmp_path: Path
+) -> None:
+    api = studio_api_with_ui()
+    views = ScriptViews(api, view_area, lambda: None)
+    script = _registered(api, tmp_path / "tool.py", "")
+    views.edit(script)
+    panel = views._panels[script]
+    panel.editor.insertPlainText("print('hello')\n")
+    panel.run()
+    assert (panel.run_button.isEnabled(), panel.run_button.toolTip()) == (
+        False,
+        "No project is open",
+    )
+    # It stays open as projects come, and runs on the one that is open.
+    api._host.set_project(open_project(TEST_PROJECT_PATH))
+    panel.run_button.click()
+    _until(api, lambda: api.running_script is None)
+    assert (panel.output.toPlainText(), panel.editor.isHidden()) == ("hello\n", False)
+    api._host.set_project(open_project(TEST_PROJECT_PATH))
+    assert views._panels == {script: panel}
 
 
 def test_a_registered_script_runs_as_a_tool(
@@ -148,8 +174,11 @@ def test_a_registered_script_runs_as_a_tool(
     panel = views._panels[script]
     # What it prints, without its code; that is shown to edit it, or where it fails.
     assert (panel.output.toPlainText(), panel.editor.isHidden()) == ("hello\n", True)
-    assert not _open(api, views, script).editor.isHidden()
-    views._area.close_view(f"script:{script}")
+    api.set_selection({"kind": "script", "id": script, "name": "tool.py"})
+    assert panel.editor.isHidden() and views._area.view_keys() == []
+    views.edit(script)
+    assert views._panels[script] is panel and not panel.editor.isHidden()
+    views._windows[script].close()
     (tmp_path / "tool.py").write_text("nothing\n", encoding="utf-8")
     views.run(script)
     _until(api, lambda: api.running_script is None)
