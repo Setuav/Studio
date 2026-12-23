@@ -450,6 +450,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- `set_analysis_inputs` can take an input away, and set the inputs of an analysis one at
+  a time. It refused any that left one missing.
 - The **Edge Fillet** of a fuselage's or pod's flat end is drawn as a ball rolling along
   its edge rounds it. Where the body widens behind the end, as at most noses, too much of
   it was rounded off, by up to 1.3 mm on the aircraft tried.

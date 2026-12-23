@@ -115,7 +115,8 @@ class AnalysesAPI(EditingAPI):
             self.edit_project(
                 f"Set inputs of {config.name}", lambda: project.add_solver_config(updated)
             )
-            Chain(self, config_id)  # Refuses inputs of the wrong solver, or a loop.
+            if declared.keys() <= taken.keys():
+                Chain(self, config_id)  # Refuses inputs of the wrong solver, or a loop.
 
     def remove_solver_config(self, config_id: str, description: str = "Remove analysis") -> bool:
         """Remove a SolverConfig by ID, and its results, from the current project
