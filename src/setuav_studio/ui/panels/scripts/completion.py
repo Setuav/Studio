@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 _STUDIO = Path(setuav_studio.__file__).parent
 _FIRST = "from setuav_studio import Project\nProject.active()."
+# All of jedi's work is on one thread: two at once break its caches.
+_WORKER = ThreadPoolExecutor(1, thread_name_prefix="setuav-completion")
 
 
 class ScriptCompletion(QObject):
@@ -39,7 +41,6 @@ class ScriptCompletion(QObject):
         self._written: tuple[bool, dict[str, str]] | None = None
         self._latest = 0
         self._answer: Callable[[list[str]], None] | None = None
-        self._worker = ThreadPoolExecutor(1, thread_name_prefix="setuav-completion")
         self._found.connect(self._on_found, Qt.ConnectionType.QueuedConnection)
         api.on_project_content_changed(self._on_project_changed)
         api.on_project_changed(self._on_project_changed)
@@ -73,7 +74,7 @@ class ScriptCompletion(QObject):
         self._written = asked
         self._latest += 1
         self._answer = answer
-        self._worker.submit(self._find, self._latest, stubs, text, line, column)
+        _WORKER.submit(self._find, self._latest, stubs, text, line, column)
 
     def _find(self, number: int, stubs: dict[str, str], text: str, line: int, column: int) -> None:
         folder = app_data_dir() / "script-editor" / "completion"
