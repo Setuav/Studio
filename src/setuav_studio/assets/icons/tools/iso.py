@@ -1249,6 +1249,29 @@ def icon_scripts():
     return sc
 
 
+def icon_script_new():
+    sc = icon_scripts()
+    sc.badge = "+"
+    return sc
+
+
+def icon_script_run():
+    """The script with the play triangle of the other runs in front of it."""
+    sc = icon_scripts()
+    glyph_slab(sc, [(0.0, -1.2), (1.2, -0.45), (0.0, 0.3)], 0.65, 0.95, "e", 4, 5)
+    return sc
+
+
+def icon_script_save():
+    """The script with a disk in front of it."""
+    sc = icon_scripts()
+    disk = [(-0.05, -1.2), (1.2, -1.2), (1.2, -0.15), (0.95, 0.1), (-0.05, 0.1)]
+    glyph_slab(sc, disk, 0.65, 0.9, "b50", 4, 5)
+    glyph_slab(sc, rect(0.2, -1.2, 0.95, -0.6), 0.9, 0.94, "x", 6, 7)
+    glyph_slab(sc, rect(0.25, -0.25, 0.75, 0.1), 0.9, 0.94, "m", 6, 7)
+    return sc
+
+
 def icon_manufacturing_add_feature():
     sc = icon_manufacturing()
     sc.badge = "+"
