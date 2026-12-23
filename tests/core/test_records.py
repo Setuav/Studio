@@ -13,6 +13,7 @@ from setuav_studio.api import (
     RecordTypeContribution,
     StudioAPI,
 )
+from setuav_studio.model import Component
 from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument
 
@@ -246,7 +247,7 @@ def test_record_id_avoids_scope_collisions_and_invalid_identifiers() -> None:
     assert not keyword.iskeyword(r_kw["id"].replace("-", "_"))
     assert api.project is not None
     # The component model must still own "main_wing" in the formula scope.
-    assert hasattr(api.project.get_scope(api=api)["main_wing"], "get_exposed_properties")
+    assert isinstance(api.project.get_scope(api=api)["main_wing"], Component)
 
 
 def test_record_field_defaults_appear_in_formula_scope_and_symbol_metadata() -> None:

@@ -102,7 +102,7 @@ def test_a_component_is_attached_placed_and_updated(session: Session) -> None:
 
     session.run("component.attach", component="boom", to="fuselage")
     anchor = session.run("component.get", component="boom")["anchors"][0]
-    anchored = session.run("component.place", component="boom", anchor=anchor, position={"z": 7})
+    anchored = session.run("component.place", component="boom", anchor=anchor, offset={"z": 7})
     assert anchored["anchor"]["type"] == anchor
     project = session.project
     assert project is not None

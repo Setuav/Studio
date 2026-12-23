@@ -138,56 +138,6 @@ def test_component_attach_to_property() -> None:
     assert "attach_to" not in comp.raw_data
 
 
-def test_component_spatial_transform_and_coordinates() -> None:
-    comp = Component(
-        {
-            "id": "comp-1",
-            "transform": {
-                "position": {"x": 100.0, "y": 200.0, "z": -50.0},
-                "rotation": {"roll": 5.0, "pitch": -2.0, "yaw": 10.0},
-            },
-        }
-    )
-    assert math.isclose(comp.x, 100.0)
-    assert math.isclose(comp.y, 200.0)
-    assert math.isclose(comp.z, -50.0)
-    assert math.isclose(comp.roll, 5.0)
-    assert math.isclose(comp.pitch, -2.0)
-    assert math.isclose(comp.yaw, 10.0)
-
-    # Coordinate setters
-    comp.x = 150.0
-    comp.y = 250.0
-    comp.z = 0.0
-    assert math.isclose(comp.position["x"], 150.0)
-    assert math.isclose(comp.position["y"], 250.0)
-    assert math.isclose(comp.position["z"], 0.0)
-
-
-def test_component_mass_and_inertia_properties() -> None:
-    comp = Component(
-        {
-            "id": "battery",
-            "mass": 350.0,
-            "local_cg_mm": {"x": 20.0, "y": 0.0, "z": -5.0},
-            "inertia_kg_m2": {"ixx": 0.005, "iyy": 0.01, "izz": 0.012},
-        }
-    )
-    assert math.isclose(comp.mass, 350.0)
-    assert math.isclose(comp.local_cg["x"], 20.0)
-    assert math.isclose(comp.local_cg["z"], -5.0)
-    assert math.isclose(comp.inertia["iyy"], 0.01)
-
-    # Inertia tensor conversion
-    assert isinstance(comp.inertia_tensor, InertiaTensor)
-    assert math.isclose(comp.inertia_tensor.izz, 0.012)
-
-    # Modifying local CG updates raw_data
-    comp.local_cg = {"x": 25.0, "y": 2.0, "z": -5.0}
-    assert math.isclose(comp.raw_data["local_cg_mm"]["x"], 25.0)
-    assert math.isclose(comp.raw_data["local_cg_mm"]["y"], 2.0)
-
-
 def test_component_rejects_subscript_indexing() -> None:
     comp = Component(id="test_comp")
     with pytest.raises(TypeError):
@@ -228,7 +178,7 @@ def test_wrapping_and_reading_a_component_leaves_its_data_as_it_is() -> None:
     before = deepcopy(data)
     comp = Component(data)
 
-    assert (comp.x, comp.transform, comp.local_cg["x"], comp.envelope) == (0.0, {}, 0.0, {})
+    assert (comp.mass, comp.anchor, comp.children) == (0.0, None, {})
     assert cast(Any, comp.parameters).geometry.a.b == 1, "readable by attribute"
     assert comp.geometry.a.b == 1
     comp.parameters["geometry"]["a"]["b"] = 2
@@ -334,4 +284,4 @@ def test_component_attach_keeps_its_place() -> None:
     # Attach to the vehicle, keeping the vehicle-frame position 100 + 50 = 150
     model_b.attach(None, project_data, preserve_world_transform=True)
     assert model_b.attach_to is None
-    assert math.isclose(model_b.x, 150.0, rel_tol=1e-5)
+    assert math.isclose(comp_b["transform"]["position"]["x"], 150.0, rel_tol=1e-5)

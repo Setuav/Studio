@@ -9,14 +9,14 @@ import pytest
 import shiboken6
 from PySide6.QtCore import Qt
 
-from plugins.electrical_propulsion.creation import new_battery
-from plugins.electrical_propulsion.models.battery import (
+from plugins.electrical_propulsion.battery import (
     PACK_FORMAT_CYLINDRICAL,
     PACK_FORMAT_NONE,
     PACK_FORMAT_POUCH,
-    BatteryModel,
     battery_geometry,
 )
+from plugins.electrical_propulsion.components import Battery
+from plugins.electrical_propulsion.creation import new_battery
 from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin, _derive_battery_mass
 from plugins.electrical_propulsion.scene_objects import _battery_primitives
 from plugins.electrical_propulsion.shapes import (
@@ -57,7 +57,7 @@ def _points(shapes: list[Any] | tuple[Shape, ...]) -> list[Point]:
 
 
 def _params(**changes: Any) -> dict[str, Any]:
-    return {**BatteryModel.default_parameters(), **changes}
+    return {**Battery.default_parameters(), **changes}
 
 
 def test_pouch_and_cylindrical_defaults_scale_from_cells() -> None:
@@ -228,7 +228,12 @@ def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> N
                 "cell_diameter",
                 "cell_height",
                 "cell_spacing",
+                "pack_length",
+                "pack_width",
+                "pack_height",
             ]
+            length = editor._property_cell(editor.geometry_table, "pack_length")
+            assert length is not None and length.isReadOnly(), "the cells make it"
 
             # Picking a standard cell size (18650 / 21700 / 26650) updates dimensions immediately.
             api.set_field(battery, "cell_size", "26650")
@@ -252,6 +257,9 @@ def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> N
                 "cell_diameter",
                 "cell_height",
                 "cell_spacing",
+                "pack_length",
+                "pack_width",
+                "pack_height",
             ]
         finally:
             shiboken6.delete(editor)

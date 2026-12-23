@@ -7,7 +7,8 @@ import math
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from plugins.electrical_propulsion.models.propulsor import (
+from plugins.electrical_propulsion.battery import BATTERY_TYPE
+from plugins.electrical_propulsion.propulsor import (
     MIRROR_ROTATION_SAME,
     PROPULSOR_TYPE,
     has_propeller,
@@ -16,7 +17,6 @@ from plugins.electrical_propulsion.models.propulsor import (
     mirror_rotation,
     show_arrows,
 )
-from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 from plugins.electrical_propulsion.shapes import Shape, battery_shapes, propulsor_shapes
 from setuav_studio.model.appearance import hex_to_rgb, is_hex_color
 from setuav_studio.model.mirror import mirror_plane, reflect_point

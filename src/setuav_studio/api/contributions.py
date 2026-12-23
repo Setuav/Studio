@@ -389,11 +389,11 @@ class ParameterField:
     def __get__(self, instance: Any, owner: type | None = None) -> Any:
         if instance is None:
             return self
-        if self.measure is not None:
-            return instance.value_of(self)
-        value = self.read(self.base(instance.raw_data))
-        # Kept empty, it follows what it is measured from.
-        return instance.measured_value(self.key) if value is None else value
+        field = instance.find_field(self.key)
+        if field is None:
+            # Not one of its fields as it is now; ``Component.__getattr__`` says so.
+            raise AttributeError(self.key)
+        return instance.value_of(field)
 
     def __set__(self, instance: Any, value: Any) -> None:
         self.write(instance.raw_data.setdefault("parameters", {}), value)
@@ -496,9 +496,6 @@ class TableParameterField(ParameterField):
         for column in self.columns:
             column.write(row, deepcopy(column.default))
         return row
-
-    def __get__(self, instance: Any, owner: type | None = None) -> Any:
-        return self if instance is None else instance.value_of(self)
 
     def check(self, value: Any, *, limits: bool = True) -> Any:
         """``value`` as the table stores it: a list of rows, each a mapping whose

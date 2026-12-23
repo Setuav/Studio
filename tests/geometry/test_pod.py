@@ -9,6 +9,7 @@ from typing import Any
 import shiboken6
 from PySide6.QtWidgets import QComboBox
 
+from plugins.geometry.components import Pod
 from plugins.geometry.engine import (
     build_boom_geometry,
     build_pod_geometry,
@@ -22,7 +23,6 @@ from plugins.geometry.engine import (
     pod_half_height_z,
     pod_segment,
 )
-from plugins.geometry.models import PodModel
 from plugins.geometry.plugin import AirframeDesignPlugin
 from plugins.geometry.ui.editors.fuselage import FuselageEditor
 from plugins.geometry.ui.editors.pod import PodEditor
@@ -156,13 +156,11 @@ class PodTests(unittest.TestCase):
 
     def test_pod_model_exposes_section_extents(self) -> None:
         comp = self._pod_component(loft_method="ruled")
-        model = PodModel(comp)
-        self.assertEqual(model.loft_method, "ruled")
-        self.assertEqual(len(model.sections), 4)
-        self.assertAlmostEqual(model.length, 280.0, delta=0.5)
-        props = model.get_exposed_properties()
-        self.assertEqual(props["section_count"], 4)
-        self.assertAlmostEqual(props["max_width"], 56.0, delta=0.5)
+        pod: Any = Pod(comp)
+        self.assertEqual(pod.loft, "ruled")
+        self.assertEqual(len(pod.sections), 4)
+        self.assertAlmostEqual(pod.length, 280.0, delta=0.5)
+        self.assertAlmostEqual(pod.width, 56.0, delta=0.5)
 
     def test_standalone_pod_editor_sections_profiles_expressions_and_undo(self) -> None:
         # PodEditor must be standalone (not inheriting FuselageEditor) and single-segment.
@@ -297,7 +295,7 @@ class PodTests(unittest.TestCase):
             tf_editor._on_attach_to_changed("boom")
             tf_editor._on_anchor_mode_changed("boom_station")
             self.assertAlmostEqual(pod["transform"]["position"]["x"], 500.0, delta=0.5)
-            tf_editor._on_transform_changed("position", "z", "-15")
+            tf_editor._on_transform_changed("offset", "z", "-15")
             self.assertAlmostEqual(pod["transform"]["position"]["z"], -15.0, delta=0.5)
 
             api.undo()

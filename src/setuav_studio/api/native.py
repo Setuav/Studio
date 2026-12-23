@@ -3,6 +3,7 @@ upgrades."""
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.model.constraint import CONSTRAINT_TYPE
@@ -95,10 +96,36 @@ def upgrade_to_1(data: dict[str, Any]) -> bool:
     return constraints_as_records(data) or dropped
 
 
+# What formulas called the values of any component, and the field each is.
+_VALUE_NAMES = (
+    (r"(?:transform\.(?:position\.)?|position\.)?([xyz])", r"position_\1"),
+    (r"(?:transform\.)?(?:rotation\.)?(roll|pitch|yaw)", r"rotation_\1"),
+    (r"local_cg\.([xyz])", r"cg_\1"),
+    (r"inertia\.(i[xyz]{2})", r"inertia_\1"),
+    (r"envelope\.(size|offset)_mm\.([xyz])", r"envelope_\1_\2"),
+)
+
+
+def _value_name(_component: dict[str, Any], owner: str, value: str) -> str | None:
+    for old, new in _VALUE_NAMES:
+        if match := re.fullmatch(old, value):
+            return f"{owner}.{match.expand(new)}"
+    return None
+
+
+def upgrade_to_2(data: dict[str, Any]) -> bool:
+    """Name the values of components in formulas by their fields, the only names they
+    have now: ``main_wing.x`` as ``main_wing.position_x``, and ``main_wing_mass`` as
+    ``main_wing.mass``; return whether a formula changed."""
+    from setuav_studio.model.symbol import rewrite_component_values
+
+    return rewrite_component_values(data, _value_name, split_flat_names=True)
+
+
 def register_native(api: StudioAPI) -> None:
     """Register the component and record types and project upgrades the core itself
     defines."""
-    api.register_project_upgrades(CORE_DATA, (upgrade_to_1,))
+    api.register_project_upgrades(CORE_DATA, (upgrade_to_1, upgrade_to_2))
     api.register_record_type(
         RecordTypeContribution(
             id=CONSTRAINT_TYPE,

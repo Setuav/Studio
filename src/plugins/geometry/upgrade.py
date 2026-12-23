@@ -6,20 +6,22 @@ import re
 from dataclasses import asdict
 from typing import Any
 
-from setuav_studio.model.expression import rewrite_project_formulas
-from setuav_studio.model.symbol import build_component_symbol_map, slugify_identifier
+from setuav_studio.model.symbol import rewrite_component_values
 
+from .components.common import geometry_of
 from .engine.boom_geometry import BOOM_DEFAULTS
 from .engine.lifting_surface_tips import WINGLET_DEFAULTS
 
+_FUSELAGE_TYPE = "org.setuav.core:fuselage"
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
+_CONTROL_SURFACE_TYPE = "org.setuav.core:control-surface"
 _TIP_CAP_TYPE = "org.setuav.core:tip-cap"
 _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
 _ROOT_FAIRING_TYPE_NAMES = {"blend": "fairing", "carry_through": "straight"}
 _WINGLET_TYPE = "org.setuav.core:winglet"
 _BOOM_TYPE = "org.setuav.core:boom"
 _POD_TYPE = "org.setuav.core:pod"
-_PROFILED_TYPES = ("org.setuav.core:fuselage", "org.setuav.core:pod")
+_PROFILED_TYPES = (_FUSELAGE_TYPE, _POD_TYPE)
 
 
 def _number(value: Any, default: float) -> float:
@@ -47,9 +49,17 @@ def upgrade_to_1(data: dict[str, Any]) -> bool:
 
 
 def upgrade_to_2(data: dict[str, Any]) -> bool:
-    """Name a lifting surface's values in formulas by its fields' names, the only ones
-    it has now; return whether a formula changed."""
-    return upgrade_wing_names(data)
+    """Name a lifting surface's values in formulas by its fields, the only names they
+    have now: ``main_wing.planform_area`` as ``main_wing.area``; return whether a
+    formula changed."""
+    return rewrite_component_values(data, _wing_value)
+
+
+def upgrade_to_3(data: dict[str, Any]) -> bool:
+    """Name the values of the other geometry types in formulas by their fields too:
+    ``fuselage.section_2.width`` as ``fuselage.segments[0].sections[2].width``; return
+    whether a formula changed."""
+    return rewrite_component_values(data, _part_value)
 
 
 # What formulas called a lifting surface's values that its fields name now.
@@ -65,14 +75,9 @@ _WING_NAMES = {
     "root_fillet_upper_radius": "root_fillet.upper_radius",
     "root_fillet_lower_radius": "root_fillet.lower_radius",
 }
-# Those that could be written in one name with the surface's, as main_wing_span.
-_WING_FLAT_NAMES = {
-    **{name: name for name in ("span", "aspect_ratio", "taper_ratio", "mac", "twist")},
-    **{name: name for name in ("root_chord", "tip_chord")},
-    **_WING_NAMES,
-}
-# What a profile station kept its values under, and its columns now.
+# What its sections and profile stations kept their values under, and their columns now.
 _STATION_NAMES = {
+    "tip.chord": "tip_chord",
     "position.x": "x",
     "position.y": "y",
     "position.z": "z",
@@ -81,63 +86,96 @@ _STATION_NAMES = {
 }
 
 
-def _any_of(names: Any) -> str:
-    """A pattern for one of ``names``, the longest that fits."""
-    return "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+def _wing_value(component: dict[str, Any], owner: str, value: str) -> str | None:
+    """What stands now for ``owner.value`` of a lifting surface; None when it stays."""
+    if component.get("type") != _LIFTING_SURFACE_TYPE:
+        return None
+    if value in _WING_NAMES:
+        return f"{owner}.{_WING_NAMES[value]}"
+    # A section or a station was one name with its number, ``section_0``, and once with
+    # its value too, ``section_0_span``.
+    match = re.fullmatch(r"(section|profile)(?:_|s\[)(\d+)\]?(?:[_.](.+))?", value)
+    if match is None:
+        return None
+    row = f"{owner}.{match[1]}s[{match[2]}]"
+    return row if match[3] is None else f"{row}.{_STATION_NAMES.get(match[3], match[3])}"
 
 
-def upgrade_wing_names(data: dict[str, Any]) -> bool:
-    """Write the values of lifting surfaces in formulas and constraints by their fields'
-    names: ``main_wing.planform_area`` and ``main_wing_planform_area`` as
-    ``main_wing.area``, ``main_wing.section_0.span`` as ``main_wing.sections[0].span``
-    and ``main_wing.profile_1.chord`` as ``main_wing.profiles[1].chord``. Returns
-    whether ``data`` changed."""
-    components = [c for c in data.get("components") or () if isinstance(c, dict) and c.get("id")]
-    wings = [c for c in components if c.get("type") == _LIFTING_SURFACE_TYPE]
-    if not wings:
-        return False
-    symbols = build_component_symbol_map(data).id_to_symbol
-    ids = {str(c["id"]): str(c["id"]).replace("-", "_") for c in components}
-    others = {n for c in components if c not in wings for n in _names_of(c, ids, symbols)[:2]}
-    names = {n for w in wings for n in _names_of(w, ids, symbols) if n.isidentifier()} - others
-    constants = data.get("parameters")
-    taken = {str(name).replace("-", "_") for name in constants or ()} | set(ids.values())
-    flat = {f"{ids[str(w['id'])]}_{name}" for w in wings for name in _WING_FLAT_NAMES} - taken
+# What formulas called the values of the other types that a field names now.
+_PART_NAMES = {
+    _FUSELAGE_TYPE: {"max_width": "width", "max_height": "height"},
+    _POD_TYPE: {"max_width": "width", "max_height": "height", "loft_method": "loft"},
+    _TIP_CAP_TYPE: {"tip_type": "shape"},
+}
 
-    wing = rf"\b({_any_of(names)})"
-    in_one = rf"(?<![\w.])({_any_of(ids[str(w['id'])] for w in wings)})"
 
-    def rewrite(formula: str, own_names: frozenset[str]) -> str:
-        def split(match: re.Match[str]) -> str:
-            if match[0] not in flat or match[0] in own_names:
-                return match[0]
-            return f"{match[1]}.{_WING_FLAT_NAMES[match[2]]}"
+def _part_value(component: dict[str, Any], owner: str, value: str) -> str | None:
+    """What stands now for ``owner.value`` of a geometry type that is no lifting surface;
+    None when it stays."""
+    kind = str(component.get("type") or "")
+    if value in _PART_NAMES.get(kind, {}):
+        return f"{owner}.{_PART_NAMES[kind][value]}"
+    if kind == _ROOT_FAIRING_TYPE and value == "z_offset":
+        # Only a fairing has the two it was the mean of; it was 0 for the others.
+        fairing = geometry_of(component).get("type") == "fairing"
+        return f"(({owner}.le_z_offset + {owner}.te_z_offset) / 2)" if fairing else "0.0"
+    if kind == _CONTROL_SURFACE_TYPE and value == "eta_length":
+        return f"({owner}.eta_end - {owner}.eta_start)"
+    if kind in _PROFILED_TYPES:
+        return _section_value(component, owner, value)
+    return None
 
-        formula = re.sub(rf"{in_one}_({_any_of(_WING_FLAT_NAMES)})\b", split, formula)
-        formula = re.sub(rf"{in_one}_(profile|section)_(\d+)_(?=[a-z])", r"\1.\2s[\3].", formula)
-        formula = re.sub(rf"{wing}\.(profile|section)_(\d+)\b", r"\1.\2s[\3]", formula)
-        formula = re.sub(
-            rf"({wing}\.profiles\[\d+\])\.({_any_of(_STATION_NAMES)})\b",
-            lambda match: f"{match[1]}.{_STATION_NAMES[match[3]]}",
-            formula,
+
+def _section_value(component: dict[str, Any], owner: str, value: str) -> str | None:
+    """What stands now for ``owner.value``, a value of a section of a fuselage or pod."""
+    segments = geometry_of(component).get("segments") or []
+    places = [
+        (
+            f"segments[{i}].sections[{j}]"
+            if component["type"] == _FUSELAGE_TYPE
+            else f"sections[{j}]",
+            s,
         )
-        return re.sub(
-            rf"{wing}\.({_any_of(_WING_NAMES)})\b",
-            lambda match: f"{match[1]}.{_WING_NAMES[match[2]]}",
-            formula,
+        for i, segment in enumerate(segments)
+        for j, s in enumerate(segment.get("sections") or ())
+    ]
+    if value == "section_count":
+        return str(len(places))
+    # A fuselage's sections were numbered across its segments.
+    match = re.fullmatch(r"(?:section_|sections\[)(\d+)\]?(?:[_.](.+))?", value)
+    if match is not None and int(match[1]) < len(places):
+        place, section = places[int(match[1])]
+        rest = match[2]
+    else:
+        place, section, rest = next(
+            ((p, s, value[len(p) + 1 :]) for p, s in places if value.startswith(f"{p}.")),
+            ("", {}, None),
         )
+        if rest is None:
+            return None
+    row = f"{owner}.{place}"
+    if rest is None:
+        return row
+    axis = re.fullmatch(r"(?:(position|rotation)\.)?([xyz])", rest)
+    if axis is not None:
+        return f"{row}.{axis[1] or 'position'}_{axis[2]}"
+    if rest in ("width", "height"):
+        return _profile_size(row, str(section["profile"].get("type") or "circle"), rest)
+    return f"{row}.{'type' if rest == 'shape' else rest.removeprefix('profile.')}"
 
-    return rewrite_project_formulas(data, rewrite) > 0
 
-
-def _names_of(
-    component: dict[str, Any], ids: dict[str, str], symbols: dict[str, str]
-) -> tuple[str, ...]:
-    """What formulas can call ``component``: its id and its symbol, and as a part of
-    what it attaches to its name and the end of its id."""
-    clean = ids[str(component["id"])]
-    name = slugify_identifier(str(component.get("name") or ""), fallback=clean)
-    return clean, symbols.get(clean, clean), name, str(component["id"]).rsplit("-", 1)[-1]
+def _profile_size(row: str, profile: str, side: str) -> str:
+    """The ``width`` or ``height`` of the section ``row``, which every profile had: by
+    the values its type has."""
+    if profile == "point":
+        return "0.0"
+    if profile == "circle":
+        return f"{row}.diameter"
+    if profile == "trapezoid" and side == "width":
+        return f"max({row}.top_width, {row}.bottom_width)"
+    if profile == "triangle" and side == "width":
+        return f"{row}.base_width"
+    return f"{row}.{side}"
 
 
 def upgrade_boom_lengths(data: dict[str, Any]) -> bool:

@@ -6,20 +6,21 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
+from plugins.electrical_propulsion.battery import (
+    BATTERY_TYPE,
+    PACK_FORMAT_NONE,
+    battery_geometry,
+    battery_pack,
+)
+from plugins.electrical_propulsion.components import Battery, Propulsor
+from plugins.electrical_propulsion.components.battery import check_battery
+from plugins.electrical_propulsion.components.propulsor import check_propulsor
 from plugins.electrical_propulsion.creation import (
     PropulsionCreationController,
     new_battery,
     new_propulsor,
 )
-from plugins.electrical_propulsion.fields.battery import battery_fields, check_battery
-from plugins.electrical_propulsion.fields.propulsor import check_propulsor, propulsor_fields
-from plugins.electrical_propulsion.models import BatteryModel, PropulsorModel
-from plugins.electrical_propulsion.models.battery import (
-    PACK_FORMAT_NONE,
-    battery_geometry,
-    battery_pack,
-)
-from plugins.electrical_propulsion.models.propulsor import (
+from plugins.electrical_propulsion.propulsor import (
     MOTOR_SELECTION_KIND,
     MOTOR_TYPE_NONE,
     MOTOR_TYPE_OPEN_BELL,
@@ -33,7 +34,6 @@ from plugins.electrical_propulsion.models.propulsor import (
     propulsor_part_nodes,
     propulsor_unit_count,
 )
-from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 from plugins.electrical_propulsion.shapes import propulsor_mounting_offset
 from plugins.electrical_propulsion.solver import (
     SOLVER_ID_AIRSPEED_SWEEP,
@@ -105,7 +105,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 name="Propulsor",
                 create=new_propulsor,
                 icon="propulsion_propulsor",
-                model=PropulsorModel,
+                model=Propulsor,
                 # A propulsor's fuselage-end and boom mount alignment and mass
                 # follow from its parameters, including parameters given by formulas.
                 derive=lambda comp, comps: _derive_propulsor(api, comp, comps),
@@ -115,7 +115,6 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 mirrors=True,
                 on_anchor_changed=_on_propulsor_anchor_changed,
                 anchor_fields=_propulsor_anchor_fields,
-                fields=propulsor_fields,
                 check=check_propulsor,
             ),
             ComponentTypeContribution(
@@ -123,10 +122,9 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 name="Battery",
                 create=new_battery,
                 icon="propulsion_battery",
-                model=BatteryModel,
+                model=Battery,
                 derive=_derive_battery_mass,
                 category="Electrical",
-                fields=battery_fields,
                 check=check_battery,
                 derived_mass=True,
                 can_be_attach_target=False,
@@ -134,9 +132,14 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         )
         for ct in component_types:
             api.register_component_type(ct)
-        from plugins.electrical_propulsion.upgrade import upgrade_propulsor_mirror_planes
+        from plugins.electrical_propulsion.upgrade import (
+            upgrade_battery_energy,
+            upgrade_propulsor_mirror_planes,
+        )
 
-        api.register_project_upgrades(self.id, (upgrade_propulsor_mirror_planes,))
+        api.register_project_upgrades(
+            self.id, (upgrade_propulsor_mirror_planes, upgrade_battery_energy)
+        )
         from plugins.electrical_propulsion.operations import OPERATIONS
 
         for operation in OPERATIONS:

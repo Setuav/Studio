@@ -320,87 +320,82 @@ class PlacementAPI(EditingAPI):
             pos.pop("_expressions", None)
 
     def transform_fields(self, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
-        """Where ``component`` sits: its position in mm, or its offset from the anchor
-        it is placed at when it has one, and its rotation in degrees."""
+        """Where ``component`` sits in the frame of what it is attached to: its position
+        in mm and its rotation in degrees. One placed by an anchor is set by its offset
+        from the anchor, in mm, and its position follows."""
         _, anchor = self.component_anchor(component)
-        place, name = (
-            ("anchor.offset", "Offset")
-            if anchor is not None
-            else ("transform.position", "Position")
+
+        def distances(key: str, label: str, place: str, **extra: Any) -> list[ParameterField]:
+            return [
+                ParameterField(
+                    key=f"{key}_{axis}",
+                    label=f"{label} {axis.upper()}",
+                    unit="mm",
+                    quantity="length",
+                    min_value=-_MAX_POSITION_MM,
+                    max_value=_MAX_POSITION_MM,
+                    decimals=3,
+                    path=f"{place}.{axis}",
+                    in_parameters=False,
+                    **extra,
+                )
+                for axis in ("x", "y", "z")
+            ]
+
+        anchored = anchor is not None
+        return (
+            *(distances("offset", "Offset", "anchor.offset") if anchored else ()),
+            *distances("position", "Position", "transform.position", readonly=anchored),
+            *(
+                ParameterField(
+                    key=f"rotation_{axis}",
+                    label=f"Rotation {axis.title()}",
+                    unit="°",
+                    quantity="angle",
+                    min_value=-360.0,
+                    max_value=360.0,
+                    decimals=3,
+                    path=f"transform.rotation.{axis}",
+                    in_parameters=False,
+                )
+                for axis in ("roll", "pitch", "yaw")
+            ),
         )
-        position = tuple(
-            ParameterField(
-                key=f"position_{axis}",
-                label=f"{name} {axis.upper()}",
-                unit="mm",
-                quantity="length",
-                min_value=-_MAX_POSITION_MM,
-                max_value=_MAX_POSITION_MM,
-                decimals=3,
-                path=f"{place}.{axis}",
-                in_parameters=False,
-            )
-            for axis in ("x", "y", "z")
-        )
-        rotation = tuple(
-            ParameterField(
-                key=f"rotation_{axis}",
-                label=f"Rotation {axis.title()}",
-                unit="°",
-                quantity="angle",
-                min_value=-360.0,
-                max_value=360.0,
-                decimals=3,
-                path=f"transform.rotation.{axis}",
-                in_parameters=False,
-            )
-            for axis in ("roll", "pitch", "yaw")
-        )
-        return position + rotation
 
     def place_component(
         self,
         component: dict[str, Any],
         position: Mapping[str, float] | None = None,
         rotation: Mapping[str, float] | None = None,
+        offset: Mapping[str, float] | None = None,
     ) -> None:
-        """Set ``component``'s position (mm, its anchor's offset when it has one) and
-        rotation (degrees) by axis, as one undoable edit; a value clears the formula
-        of its axis.
+        """Set ``component``'s position (mm), or its ``offset`` (mm) from the anchor it is
+        placed by, and its rotation (degrees) by axis, as one undoable edit; a value
+        clears the formula of its axis.
 
-        @throws ValueError An axis is unknown, its value not a number, or a position
-            outside its field's range.
+        @throws ValueError An axis is unknown, its value not one its field takes, or
+            the component is placed by an anchor and has no position to set, or by none
+            and has no offset.
         """
         from setuav_studio.model.expression import set_expression
 
+        name = str(component.get("name") or component.get("id") or "component")
         fields = {field.key: field for field in self.transform_fields(component)}
-        checked: dict[str, dict[str, float]] = {}
-        for kind, values, axes in (
-            ("position", position, ("x", "y", "z")),
-            ("rotation", rotation, ("roll", "pitch", "yaw")),
-        ):
+        if offset and "offset_x" not in fields:
+            raise ValueError(f"{name} is placed by no anchor to be offset from: set its position")
+        if position and fields["position_x"].readonly:
+            raise ValueError(f"{name} is placed by its anchor: set its offset from it")
+        checked: list[tuple[ParameterField, float]] = []
+        for kind, values in (("position", position), ("offset", offset), ("rotation", rotation)):
             for axis, value in (values or {}).items():
-                if axis not in axes:
-                    raise ValueError(f"Unknown {kind} axis {axis!r}: expected {', '.join(axes)}")
-                if isinstance(value, bool) or not isinstance(value, (int, float)):
-                    raise ValueError(f"{kind.title()} {axis} must be a number, got {value!r}")
-                if kind == "position" and (
-                    error := fields[f"position_{axis}"].range_error(float(value))
-                ):
-                    raise ValueError(error)
-                checked.setdefault(kind, {})[axis] = float(value)
-        _contribution, anchor = self.component_anchor(component)
+                field = fields.get(f"{kind}_{axis}")
+                if field is None:
+                    axes = "roll, pitch, yaw" if kind == "rotation" else "x, y, z"
+                    raise ValueError(f"Unknown {kind} axis {axis!r}: expected {axes}")
+                checked.append((field, field.check(value)))
 
         def change() -> None:
-            transform = component.setdefault("transform", {})
-            for kind, values in checked.items():
-                if kind == "position" and anchor is not None:
-                    target = anchor.setdefault("offset", {"x": 0.0, "y": 0.0, "z": 0.0})
-                else:
-                    target = transform.setdefault(kind, {})
-                for axis, value in values.items():
-                    target[axis] = value
-                    set_expression(target, axis, None)
+            for field, value in checked:
+                set_expression(field.write(component, value), field.location[-1], None)
 
-        name = str(component.get("name") or component.get("id") or "component")
         self.edit_component(component, f"Edit transform of {name}", change)

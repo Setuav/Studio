@@ -358,7 +358,8 @@ class TransformEditor(PropertyTableMixin, QWidget):
         )
         rot = self._stored("rotation")
 
-        row0_label = "Offset" if using_offset else "Position"
+        place = "offset" if using_offset else "position"
+        row0_label = place.title()
         self.transform_table.setVerticalHeaderLabels([row0_label, "Rotation"])
 
         for col, axis in enumerate(("x", "y", "z")):
@@ -371,7 +372,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
                 decimals=3,
                 quantity="length",
                 suffix="mm",
-                transform_kind="position",
+                transform_kind=place,
                 axis=axis,
                 value=_number(pos_data.get(axis)),
                 label=f"{row0_label} {axis.upper()}",
@@ -401,7 +402,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
     def _on_transform_changed(self, kind: str, axis: str, value: Any) -> None:
         if self._loading or self._component is None:
             return
-        spins = self.position_spins if kind == "position" else self.rotation_spins
+        spins = self.rotation_spins if kind == "rotation" else self.position_spins
         spin = spins.get(axis)
         parsed = evaluate_table_cell_input(
             value, self._api, cell=spin, label=f"{kind.title()} {axis.upper()}"

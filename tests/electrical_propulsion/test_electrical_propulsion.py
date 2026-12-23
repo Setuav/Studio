@@ -13,7 +13,7 @@ from unittest.mock import patch
 import shiboken6
 from PySide6.QtWidgets import QComboBox, QDialog
 
-from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE, propulsor_mass
+from plugins.electrical_propulsion.propulsor import PROPULSOR_TYPE, propulsor_mass
 from plugins.electrical_propulsion.ui.editors import BatteryEditor, PropulsorEditor
 from plugins.electrical_propulsion.ui.editors.propulsor import (
     PropulsorMotorEditor,
@@ -63,14 +63,15 @@ class _RecordingToken:
 def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
     """An API with a user interface, the fixture project and the mass derivers the
     plugin registers."""
-    from plugins.electrical_propulsion.fields.battery import battery_fields, check_battery
-    from plugins.electrical_propulsion.fields.propulsor import check_propulsor, propulsor_fields
+    from plugins.electrical_propulsion.battery import BATTERY_TYPE
+    from plugins.electrical_propulsion.components import Battery, Propulsor
+    from plugins.electrical_propulsion.components.battery import check_battery
+    from plugins.electrical_propulsion.components.propulsor import check_propulsor
     from plugins.electrical_propulsion.operations import OPERATIONS
     from plugins.electrical_propulsion.plugin import (
         _derive_battery_mass,
         _derive_propulsor_mass,
     )
-    from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
     from setuav_studio.api import ComponentTypeContribution
 
     api = studio_api_with_ui()
@@ -79,7 +80,7 @@ def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
             PROPULSOR_TYPE,
             PROPULSOR_TYPE,
             derive=_derive_propulsor_mass,
-            fields=propulsor_fields,
+            model=Propulsor,
             check=check_propulsor,
         )
     )
@@ -88,7 +89,7 @@ def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
             BATTERY_TYPE,
             BATTERY_TYPE,
             derive=_derive_battery_mass,
-            fields=battery_fields,
+            model=Battery,
             check=check_battery,
         )
     )
@@ -313,7 +314,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(propulsor["mass"], 136.0)
 
     def test_battery_counts_outside_the_model_range_are_reported(self) -> None:
-        from plugins.electrical_propulsion.models.battery import battery_pack
+        from plugins.electrical_propulsion.battery import battery_pack
 
         api, _doc = _api_with_fixture()
         assert api.project is not None
@@ -427,8 +428,8 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(propulsor["mass"], 108.0 + 45.0)
 
     def test_propulsor_and_battery_masses_are_marked_derived(self) -> None:
+        from plugins.electrical_propulsion.battery import BATTERY_TYPE
         from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
-        from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 
         api = StudioAPI()
         plugin = ElectricalPropulsionPlugin()
@@ -496,7 +497,7 @@ class TestElectricalPropulsion(unittest.TestCase):
     def test_battery_editor(self) -> None:
         from PySide6.QtCore import Qt
 
-        from plugins.electrical_propulsion.models.battery import BATTERY_OVERRIDES, battery_pack
+        from plugins.electrical_propulsion.battery import battery_pack
 
         api, battery_comp, editor = self._battery_editor()
         opened = deepcopy(battery_comp)
@@ -506,7 +507,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(battery_comp, opened)
         self.assertFalse(api.can_undo)
         self.assertEqual(editor._property_value(editor.general_table, "chemistry"), "LiPo")
-        for key in BATTERY_OVERRIDES:
+        for key in ("charge_voltage", "cell_resistance", "c_rate", "pack_mass"):
             label = editor._label_item(editor.cell_table, key)
             self.assertEqual(label.checkState(), Qt.CheckState.Unchecked)
             cell = editor._property_cell(editor.cell_table, key)
@@ -647,18 +648,19 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertIsNone(params["pack_mass"])
 
     def test_battery_model_derives_the_pack_from_its_chemistry(self) -> None:
-        from plugins.electrical_propulsion.models import BatteryModel
+        from plugins.electrical_propulsion.battery import battery_pack
+        from plugins.electrical_propulsion.components import Battery
 
         doc = open_project(TEST_PROJECT_PATH)
         battery_comp = next(
             c for c in doc.data["components"] if c.get("type") == "org.setuav.core:battery"
         )
         self.assertTrue(
-            set(battery_comp["parameters"]).issubset({f.key for f in BatteryModel.get_fields()})
+            set(battery_comp["parameters"]).issubset({f.key for f in Battery.get_fields()})
         )
 
-        model = BatteryModel(deepcopy(battery_comp))
-        pack = model.pack
+        battery: Any = Battery(deepcopy(battery_comp))
+        pack = battery_pack(battery_comp["parameters"])
         profile = pack.profile
         self.assertEqual(profile.chemistry, "LiPo")
         self.assertAlmostEqual(pack.capacity_mah, 6000.0)
@@ -671,10 +673,10 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertAlmostEqual(pack.energy_wh, pack.curves.mean_ocv_v * 6.0 * 3)
         self.assertAlmostEqual(pack.mass_g, 3 * profile.pack_mass_per_cell_g(6.0))
         self.assertEqual(pack.mass_g, battery_comp["mass"])
-        props = model.get_exposed_properties()
-        self.assertEqual(props["chemistry"], "LiPo")
-        self.assertAlmostEqual(props["capacity"], pack.capacity_mah)
-        self.assertAlmostEqual(props["pack_mass"], pack.mass_g)
+        self.assertEqual(battery.chemistry, "LiPo")
+        self.assertAlmostEqual(battery.capacity, pack.capacity_mah)
+        self.assertAlmostEqual(battery.energy, pack.energy_wh)
+        self.assertAlmostEqual(battery.pack_mass, pack.mass_g)
 
         rate_map = pack.rate_map()
         self.assertEqual((rate_map.series, rate_map.parallel), (3, 1))
@@ -1298,7 +1300,7 @@ class TestElectricalPropulsion(unittest.TestCase):
     def test_propulsor_motor_editor_follows_live_component_after_project_list_replacement(
         self,
     ) -> None:
-        from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE
+        from plugins.electrical_propulsion.propulsor import PROPULSOR_TYPE
         from plugins.electrical_propulsion.ui.editors.propulsor import PropulsorMotorEditor
 
         api, doc = _api_with_fixture()

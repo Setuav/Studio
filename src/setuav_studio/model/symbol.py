@@ -6,15 +6,21 @@ for equations, expressions, and constraints evaluation.
 
 from __future__ import annotations
 
+import ast
 import keyword
 import re
 import unicodedata
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
 
 from setuav_studio.model.component import Component, GenericComponent
-from setuav_studio.model.expression import STANDARD_SYMBOLS, rewrite_root_identifiers
+from setuav_studio.model.expression import (
+    STANDARD_SYMBOLS,
+    rewrite_project_formulas,
+    rewrite_root_identifiers,
+)
 from setuav_studio.model.scope import (
     extension_alias,
     extension_features,
@@ -80,13 +86,9 @@ def _item_ids(project_data: dict[str, Any]) -> set[str]:
     return {*ids, *(item_id.replace("-", "_") for item_id in ids)}
 
 
-def build_component_symbol_map(project_data: dict[str, Any] | Any) -> ComponentSymbolMap:
-    """Build deterministic canonical-id <-> display-symbol map from a project's components."""
-    from setuav_studio.project.document import ProjectDocument
-
-    raw_data = project_data.data if isinstance(project_data, ProjectDocument) else project_data
-    p_dict: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
-
+def _reserved_names(p_dict: dict[str, Any]) -> set[str]:
+    """What no component is called in formulas: functions, constants, plugins' data,
+    features and records."""
     reserved: set[str] = set(STANDARD_SYMBOLS.keys()) | {"total_mass"}
     raw_params = p_dict.get("parameters", {})
     if isinstance(raw_params, dict):
@@ -101,8 +103,16 @@ def build_component_symbol_map(project_data: dict[str, Any] | Any) -> ComponentS
             alias = extension_alias(str(k))
             if alias:
                 reserved.add(alias)
+    return reserved | _item_ids(p_dict)
+
+
+def build_component_symbol_map(project_data: dict[str, Any] | Any) -> ComponentSymbolMap:
+    """Build deterministic canonical-id <-> display-symbol map from a project's components."""
+    from setuav_studio.project.document import ProjectDocument
+
+    raw_data = project_data.data if isinstance(project_data, ProjectDocument) else project_data
+    p_dict: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
     components = p_dict.get("components", [])
-    reserved |= _item_ids(p_dict)
 
     all_clean_ids: set[str] = set()
     if isinstance(components, list):
@@ -112,7 +122,7 @@ def build_component_symbol_map(project_data: dict[str, Any] | Any) -> ComponentS
 
     id_to_symbol: dict[str, str] = {}
     symbol_to_id: dict[str, str] = {}
-    used: set[str] = set(reserved)
+    used = _reserved_names(p_dict)
 
     if isinstance(components, list):
         for comp in components:
@@ -164,9 +174,128 @@ def build_component_models(components: Any, api: Any | None = None) -> list[Comp
     for model in models:
         target_model = model_by_id.get(model.attach_to or "")
         if target_model is not None:
-            model.set_attach_target_model(target_model)
             target_model.add_child_model(model)
     return models
+
+
+def component_names(models: list[Component], symbols: ComponentSymbolMap) -> dict[str, Component]:
+    """What formulas call each of ``models``: its id, its symbol, and a part of another
+    also by its own name and the end of its id; the first that has a name keeps it."""
+    names: dict[str, Component] = {}
+    for model in models:
+        if model.id:
+            names[model.id.replace("-", "_")] = model
+            names[model.id] = model
+    for model in models:
+        symbol = symbols.id_to_symbol.get(model.id.replace("-", "_"))
+        if symbol:
+            names.setdefault(symbol, model)
+    for model in models:
+        for name, child in model.children.items():
+            if name.isidentifier():
+                names.setdefault(name, child)
+    return names
+
+
+def rewrite_component_values(
+    project_data: dict[str, Any],
+    rewritten: Callable[[dict[str, Any], str, str], str | None],
+    *,
+    split_flat_names: bool = False,
+) -> bool:
+    """Write the values formulas and constraints read of components as they are written
+    now, for an upgrade that renames some; return whether a formula changed.
+
+    ``rewritten(component, owner, value)`` gives what stands now for ``owner.value``,
+    where ``owner`` names ``component``, such as ``wing.sections[0].span`` for the value
+    ``section_0.span`` of ``wing``; None for one that stays, or is no value.
+    ``split_flat_names`` also writes ``wing_span``, once a name of its own, as
+    ``wing.span``.
+    """
+    models = build_component_models(project_data.get("components"))
+    names = component_names(models, build_component_symbol_map(project_data))
+    reserved = _reserved_names(project_data)
+    ids = sorted((model.id.replace("-", "_") for model in models), key=len, reverse=True)
+
+    def value(chain: _Chain, own_names: frozenset[str]) -> tuple[int, str] | None:
+        """How many of the steps of ``chain`` have another text now, and it."""
+        root, steps = chain
+        if root in own_names or root in reserved:
+            return None
+        owner, component, flat = root, names.get(root), ""
+        if component is None and split_flat_names:
+            owner = next((clean for clean in ids if root.startswith(f"{clean}_")), "")
+            component, flat = names.get(owner), root[len(owner) + 1 :]
+        if component is None:
+            return None
+        done = 0
+        while not flat and done < len(steps):
+            child = component.children.get(steps[done].removeprefix("."))
+            if child is None:
+                break
+            component, owner, done = child, owner + steps[done], done + 1
+        for end in range(len(steps), done - (1 if flat else 0), -1):
+            text = f".{flat}" if flat else ""
+            text += "".join(steps[done:end])
+            found = rewritten(component.raw_data, owner, text.removeprefix("."))
+            if found is not None:
+                return end, found
+        return (0, f"{owner}.{flat}") if flat else None
+
+    changed = rewrite_project_formulas(
+        project_data,
+        lambda formula, own_names: _rewrite_chains(formula, lambda c: value(c, own_names)),
+    )
+    return changed > 0
+
+
+# A name in a formula and the steps that follow it, as they are written: ``wing``, and
+# ``.sections``, ``[0]`` and ``.span``.
+_Chain = tuple[str, list[str]]
+
+
+def _rewrite_chains(formula: str, rewrite: Callable[[_Chain], tuple[int, str] | None]) -> str:
+    """``formula`` with the names in it that ``rewrite`` gives another text: of how many
+    of their steps, and what. One that cannot be read stays."""
+    start = len(formula) - len(formula.lstrip().removeprefix("=").lstrip())
+    source = formula[start:].encode()
+    try:
+        tree = ast.parse(source, mode="eval")
+    except SyntaxError:
+        return formula
+    lines = [0]
+    for line in source.splitlines(keepends=True):
+        lines.append(lines[-1] + len(line))
+    edits: list[tuple[int, int, str]] = []
+
+    def visit(node: ast.AST) -> None:
+        steps: list[tuple[str, ast.expr]] = []
+        inner = node
+        while isinstance(inner, ast.Attribute | ast.Subscript):
+            if isinstance(inner, ast.Attribute):
+                steps.append((f".{inner.attr}", inner))
+            elif isinstance(inner.slice, ast.Constant):
+                steps.append((f"[{inner.slice.value}]", inner))
+            else:
+                break
+            inner = inner.value
+        if not isinstance(inner, ast.Name):
+            for child in ast.iter_child_nodes(node):
+                visit(child)
+            return
+        steps.reverse()
+        found = rewrite((inner.id, [step for step, _ in steps]))
+        if found is not None:
+            count, text = found
+            last = steps[count - 1][1] if count else inner
+            begin = lines[inner.lineno - 1] + inner.col_offset
+            assert last.end_lineno is not None and last.end_col_offset is not None
+            edits.append((begin, lines[last.end_lineno - 1] + last.end_col_offset, text))
+
+    visit(tree.body)
+    for begin, end, text in sorted(edits, reverse=True):
+        source = source[:begin] + text.encode() + source[end:]
+    return formula[:start] + source.decode()
 
 
 def build_evaluation_context(
@@ -231,14 +360,6 @@ def get_available_symbols_metadata(  # noqa: C901
             if built_model.id:
                 models_by_id[built_model.id.replace("-", "_")] = built_model
 
-    _indexed_kinds = frozenset({"section"})
-
-    def _property_expression(sym: str, prop_key: str) -> str:
-        kind, index, subprop = [*prop_key.split("_", 2), "", ""][:3]
-        if kind in _indexed_kinds and index.isdigit() and subprop:
-            return f"{sym}.{kind}_{index}.{subprop}"
-        return f"{sym}.{prop_key}"
-
     if isinstance(components, list):
         for comp in components:
             if not isinstance(comp, dict):
@@ -255,103 +376,29 @@ def get_available_symbols_metadata(  # noqa: C901
             if model is None:
                 model = context.get(cid)
 
-            props: list[dict[str, Any]] = []
-            seen_props: set[str] = set()
-
-            # A) Exposed properties
-            if model is not None and hasattr(model, "get_exposed_properties"):
-                for pkey, pval in model.get_exposed_properties().items():
-                    if isinstance(pval, (int, float, str, bool)):
-                        props.append(
-                            {
-                                "key": pkey,
-                                "value": pval,
-                                "expression": _property_expression(symbol, pkey),
-                            }
-                        )
-                        seen_props.add(pkey)
-
-            # B) Parameters dictionary properties (e.g. motor KV, battery cell count)
-            comp_params = comp.get("parameters", {})
-            if isinstance(comp_params, dict):
-                for pkey, pval in comp_params.items():
-                    if pkey not in seen_props and isinstance(pval, (int, float, str, bool)):
-                        props.append(
-                            {
-                                "key": pkey,
-                                "value": pval,
-                                "expression": f"{symbol}.{pkey}",
-                            }
-                        )
-                        seen_props.add(pkey)
-
-            # C) The other fields of its type and the cells of its tables, such as a wing
-            # section's root chord
-            for field in (
-                place
-                for listed in (api.component_fields(comp) if api is not None else ())
-                for place in listed.with_cells(comp)
-            ):
-                if model is None or field.key in seen_props or not field.takes_formula:
-                    continue
-                try:
-                    value = model.value_of(field)
-                except AttributeError:
-                    continue
-                if isinstance(value, (int, float)):
-                    props.append(
-                        {
-                            "key": field.key,
-                            "value": value,
-                            "expression": f"{symbol}.{field.key}",
-                        }
-                    )
-                    seen_props.add(field.key)
-
-            # D) Transform position and rotation
-            tf = comp.get("transform", {})
-            if isinstance(tf, dict):
-                pos = tf.get("position", {})
-                if isinstance(pos, dict):
-                    for axis in ("x", "y", "z"):
-                        if axis not in seen_props and axis in pos:
-                            props.append(
-                                {
-                                    "key": axis,
-                                    "value": pos[axis],
-                                    "expression": f"{symbol}.{axis}",
-                                }
-                            )
-                            seen_props.add(axis)
-
-            # E) Attachment anchor numeric parameters & offsets
-            anchor = comp.get("anchor")
-            if isinstance(anchor, dict):
-                for akey, aval in anchor.items():
-                    if akey in ("_expressions", "offset"):
+            # Its fields and the cells of their tables, such as a wing section's root
+            # chord; of a type no active plugin declares, what its parameters hold.
+            values: dict[str, Any] = {}
+            if api is not None and model is not None:
+                for field in (f for listed in api.fields(comp) for f in listed.with_cells(comp)):
+                    try:
+                        values[field.key] = model.value_of(field)
+                    except AttributeError:
                         continue
-                    if isinstance(aval, (int, float)) and not isinstance(aval, bool):
-                        props.append(
-                            {
-                                "key": f"anchor.{akey}",
-                                "value": aval,
-                                "expression": f"{symbol}.anchor.{akey}",
-                            }
-                        )
-                offset = anchor.get("offset")
-                if isinstance(offset, dict):
-                    for axis in ("x", "y", "z"):
-                        oval = offset.get(axis)
-                        if isinstance(oval, (int, float)) and not isinstance(oval, bool):
-                            props.append(
-                                {
-                                    "key": f"anchor.offset.{axis}",
-                                    "value": oval,
-                                    "expression": f"{symbol}.anchor.offset.{axis}",
-                                }
-                            )
+            if api is None or api.get_component_type(str(comp.get("type"))) is None:
+                for key, value in (comp.get("parameters") or {}).items():
+                    values.setdefault(key, value)
+            # Where on its target its anchor is
+            for key, value in (comp.get("anchor") or {}).items():
+                values[f"anchor.{key}"] = value
+            props: list[dict[str, Any]] = [
+                {"key": key, "value": value, "expression": f"{symbol}.{key}"}
+                for key, value in values.items()
+                if isinstance(value, (int, float))
+            ]
+            seen_props = set(values)
 
-            # F) Plugin extension scalar metrics/properties (e.g. main_wing.print3d.total_mass)
+            # Plugin extension scalar metrics/properties (e.g. main_wing.print3d.total_mass)
             comp_exts = comp.get("extensions")
             if isinstance(comp_exts, dict):
                 _append_extension_properties(

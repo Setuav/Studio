@@ -32,7 +32,7 @@ from ..engine.lifting_surface_layout import (
     set_section_value,
 )
 from ..engine.lifting_surface_planform_engine import SWEEP_LOCATIONS, TWIST_LOCATIONS
-from ..fields.common import geometry_of
+from .common import geometry_of
 
 _MAX_DRIVERS = 3
 # The kind of each planform value; an area is in dm².

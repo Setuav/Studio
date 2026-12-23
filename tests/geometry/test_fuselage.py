@@ -687,15 +687,16 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertEqual([round(f, 3) for f in dlg.scale_factors()], [0.5, 0.5, 0.8])
 
     def test_fuselage_size_is_its_loft_s_and_setting_it_scales_the_fuselage(self) -> None:
+        from plugins.geometry.components import Fuselage
         from plugins.geometry.engine.fuselage_geometry import fuselage_extents
-        from plugins.geometry.models import FuselageModel
 
         comp = _build_fuselage_component()
         api, editor = _open_editor(self, comp)
         length, width, height, _min_x = fuselage_extents(comp)
         self.assertAlmostEqual(api.get_field(comp, "width"), width)
-        self.assertAlmostEqual(FuselageModel(comp).length, length)
-        self.assertAlmostEqual(FuselageModel(comp).get_exposed_properties()["height"], height)
+        self.assertAlmostEqual(api.get_field(comp, "length"), length)
+        fuselage: Any = Fuselage(comp)
+        self.assertAlmostEqual(fuselage.height, height)
 
         def radius() -> float:
             return comp["parameters"]["geometry"]["segments"][1]["sections"][0]["profile"][

@@ -15,8 +15,8 @@ from pythrust.battery import BatteryNetwork
 from plugins.aerodynamics.engine.aerosandbox_analysis import MAX_ELEVATOR_DEG
 from plugins.aerodynamics.engine.aerosandbox_engine import AeroSandboxEngine
 from plugins.aerodynamics.engine.base import AeroAnalysisError
+from plugins.electrical_propulsion.battery import battery_pack
 from plugins.electrical_propulsion.chemistry import chemistry_profile
-from plugins.electrical_propulsion.models.battery import battery_pack
 from plugins.electrical_propulsion.powertrain import Powertrain, propulsion_unit
 from plugins.flight_performance.engine.performance import (
     AerodynamicModel,

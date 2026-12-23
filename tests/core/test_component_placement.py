@@ -129,13 +129,17 @@ def test_a_component_is_placed_by_its_position_or_its_anchors_offset() -> None:
     api.place_component(pod, position={"x": 100, "z": -5.5}, rotation={"yaw": 90})
     assert pod["transform"] == {"position": {"x": 100.0, "z": -5.5}, "rotation": {"yaw": 90.0}}
     api.set_component_anchor(wing, "org.test:station")
-    api.place_component(wing, position={"y": 20.0})
-    assert wing["anchor"]["offset"] == {"x": 0.0, "y": 20.0, "z": 0.0}
+    with pytest.raises(ValueError, match="placed by no anchor"):
+        api.place_component(pod, offset={"x": 1.0})
+    with pytest.raises(ValueError, match="placed by its anchor"):
+        api.place_component(wing, position={"y": 20.0})
+    api.place_component(wing, offset={"y": 20.0})
+    assert wing["anchor"]["offset"] == {"y": 20.0}
     with pytest.raises(ValueError, match="Unknown position axis"):
         api.place_component(pod, position={"w": 1.0})
     with pytest.raises(ValueError, match="Position X is at most 100000"):
         api.place_component(pod, position={"x": 1e9})
-    with pytest.raises(ValueError, match="must be a number"):
+    with pytest.raises(ValueError, match="takes a number"):
         api.place_component(pod, rotation={"roll": "90"})  # type: ignore[dict-item]
     api.undo()
     assert wing["anchor"].get("offset", {}).get("y", 0.0) == 0.0, "one undo step"
@@ -168,12 +172,14 @@ def test_a_component_placed_at_an_anchor_sets_its_offset_from_it() -> None:
     wing = _get(project, "wing")
     api.set_component_anchor(wing, "org.test:station")
 
-    position_x = next(f for f in api.transform_fields(wing) if f.key == "position_x")
-    api.set_field(wing, "position_x", 15.0)
+    api.set_field(wing, "offset_x", 15.0)
 
-    assert position_x.label == "Offset X"
     assert wing["anchor"]["offset"]["x"] == 15.0
-    assert api.get_field(wing, "position_x") == 15.0
+    assert api.get_field(wing, "offset_x") == 15.0
+    with pytest.raises(ValueError, match="read-only"):
+        api.set_field(wing, "position_x", 15.0)
+    api.set_component_anchor(wing, None)
+    assert "offset_x" not in [f.key for f in api.fields(wing)]
 
 
 def test_a_component_s_mass_properties_are_fields() -> None:

@@ -19,9 +19,9 @@ from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
-from ...fields.boom import CONSTRUCTION, DIMENSIONS, ROUND_TUBE, cross_section_fields
+from ...components import Boom
 
-_BOOM_TYPE = "org.setuav.core:boom"
+_DIMENSIONS = (Boom.length, Boom.forward_extension, Boom.aft_length)
 
 
 class BoomEditor(PropertyTableMixin, QWidget):
@@ -95,7 +95,7 @@ class BoomEditor(PropertyTableMixin, QWidget):
             [
                 ("name", "Name"),
                 ("type", "Type"),
-                (CONSTRUCTION.key, CONSTRUCTION.label),
+                (Boom.construction.key, Boom.construction.label),
             ]
         )
         self.general_table.cellChanged.connect(self._on_general_edited)
@@ -103,18 +103,18 @@ class BoomEditor(PropertyTableMixin, QWidget):
 
     def _create_geometry_sections(self) -> None:
         dim_layout = add_section(self._content_layout, "Dimensions")
-        self.geometry_table = self._property_table([(f.key, f.label) for f in DIMENSIONS])
+        self.geometry_table = self._property_table([(f.key, f.label) for f in _DIMENSIONS])
         dim_layout.addWidget(self.geometry_table)
 
         xs_layout = add_section(self._content_layout, "Cross-Section")
-        self.cross_section_table = self._property_table([(f.key, f.label) for f in ROUND_TUBE])
+        self.cross_section_table = self._property_table([])
         xs_layout.addWidget(self.cross_section_table)
 
     def _load_general(self) -> None:
         if not isValid(self.general_table):
             return
         name = str(self._component.get("name") or self._component.get("id") or "")
-        ctype = str(self._component.get("type") or _BOOM_TYPE)
+        ctype = str(self._component.get("type") or Boom.COMPONENT_TYPE)
         self._set_property_value(self.general_table, "name", name, editable=True)
         self._set_property_value(self.general_table, "type", ctype, editable=False)
 
@@ -124,18 +124,13 @@ class BoomEditor(PropertyTableMixin, QWidget):
         was_loading = self._loading
         self._loading = True
         try:
-            self.bind_item_fields(self.general_table, self._component, (CONSTRUCTION,), self._api)
-            self.bind_item_fields(self.geometry_table, self._component, DIMENSIONS, self._api)
-            fields = cross_section_fields(self._component)
-            keys = [
-                self._property_key(self.cross_section_table, r)
-                for r in range(self.cross_section_table.rowCount())
-            ]
-            if keys != [f.key for f in fields]:
-                self._configure_property_table(
-                    self.cross_section_table, [(f.key, f.label) for f in fields]
-                )
-            self.bind_item_fields(self.cross_section_table, self._component, fields, self._api)
+            self.bind_item_fields(
+                self.general_table, self._component, (Boom.construction,), self._api
+            )
+            self.bind_item_fields(self.geometry_table, self._component, _DIMENSIONS, self._api)
+            others = (Boom.construction, *_DIMENSIONS)
+            across = [f for f in self._api.component_fields(self._component) if f not in others]
+            self.show_item_fields(self.cross_section_table, self._component, across, self._api)
         finally:
             self._loading = was_loading
 

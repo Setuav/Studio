@@ -281,21 +281,11 @@ class _Item:
             fields = error.details.get("fields", ())
             if any(field.startswith(f"{self._group}{key}.") for field in fields):
                 return _Item(self._project, self._name, f"{self._group}{key}.")
-            value = None if self._group else self._formula_value(key)
-            if value is None:
-                raise AttributeError(str(error)) from None
-            return value
+            raise AttributeError(str(error)) from None
         if isinstance(place.field, TableParameterField):
             return _Table(self._project, self._name, place.field.key)
         value = self._project.session.api.get_field(place.item.data, place.field.key)
         return _measured(value, place.field.quantity)
-
-    def _formula_value(self, key: str) -> Any:
-        """What formulas read as ``key`` that is no field, such as a wing's ``mac``."""
-        session = self._project.session
-        scope = session.require_project().get_scope(api=session.api)
-        value = getattr(scope.get(session.names.item(self._name).name), key, None)
-        return value if isinstance(value, (int, float, str)) else None
 
     def __setattr__(self, key: str, value: Any) -> None:
         from setuav_studio.operations import NOT_FOUND, OperationError

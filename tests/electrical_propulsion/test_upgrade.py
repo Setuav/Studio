@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import unittest
 
-from plugins.electrical_propulsion.upgrade import upgrade_propulsor_mirror_planes
+from plugins.electrical_propulsion.upgrade import (
+    upgrade_battery_energy,
+    upgrade_propulsor_mirror_planes,
+)
 
 _PROPULSOR = "org.setuav.core:propulsor"
 
@@ -31,6 +34,18 @@ class PropulsorMirrorPlaneUpgradeTests(unittest.TestCase):
         )
         self.assertEqual(data["components"][0]["parameters"], {"motor_kv": 900.0})
         self.assertFalse(upgrade_propulsor_mirror_planes(data))
+
+    def test_formulas_name_a_batterys_energy_by_its_field(self) -> None:
+        data = {
+            "parameters": {"k": "= pack.energy_wh / tank.energy_wh"},
+            "components": [
+                {"id": "pack", "type": "org.setuav.core:battery", "parameters": {}},
+                {"id": "tank", "type": "org.example:tank", "parameters": {}},
+            ],
+        }
+        self.assertTrue(upgrade_battery_energy(data))
+        self.assertEqual(data["parameters"]["k"], "= pack.energy / tank.energy_wh")
+        self.assertFalse(upgrade_battery_energy(data))
 
 
 if __name__ == "__main__":

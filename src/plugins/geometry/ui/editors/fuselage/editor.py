@@ -14,7 +14,7 @@ from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
-from ....fields.fuselage import END_CONDITIONS
+from ....components.fuselage import END_CONDITIONS
 from ..section_rows import SectionRowsMixin
 from .general_section import GeneralSectionMixin
 from .segments_section import SEGMENTS, SegmentsSectionMixin

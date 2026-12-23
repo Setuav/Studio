@@ -4,22 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from plugins.electrical_propulsion.models.battery import (
-    BatteryModel,
-    battery_geometry,
-    battery_pack,
-)
-from plugins.electrical_propulsion.models.propulsor import (
-    PROPULSOR_TYPE,
-    PropulsorModel,
-    propulsor_mass,
-)
+from plugins.electrical_propulsion.battery import BATTERY_TYPE, battery_geometry, battery_pack
+from plugins.electrical_propulsion.components import Battery, Propulsor
+from plugins.electrical_propulsion.propulsor import PROPULSOR_TYPE, propulsor_mass
 from setuav_studio.api import StudioAPI, ToolbarContribution
 
 if TYPE_CHECKING:
     from setuav_studio.project import ProjectDocument
-
-_BATTERY_TYPE = "org.setuav.core:battery"
 
 
 class PropulsionCreationController:
@@ -58,7 +49,7 @@ class PropulsionCreationController:
 
     def add_battery(self) -> None:
         """Add a battery pack with the default chemistry and cell."""
-        self._add(_BATTERY_TYPE)
+        self._add(BATTERY_TYPE)
 
     def _add(self, type_id: str) -> None:
         if not self._require_editable_project():
@@ -86,7 +77,7 @@ def new_propulsor(
     _project: ProjectDocument | None, _target: dict[str, Any] | None
 ) -> dict[str, Any]:
     """A propulsor with no motor or propeller picked yet: the ``create`` of its type."""
-    params = PropulsorModel.default_parameters()
+    params = Propulsor.default_parameters()
     return {
         "mass": propulsor_mass(params, 1),
         "transform": _origin_transform(),
@@ -96,7 +87,7 @@ def new_propulsor(
 
 def new_battery(_project: ProjectDocument | None, _target: dict[str, Any] | None) -> dict[str, Any]:
     """A battery pack with the default chemistry and cell: the ``create`` of its type."""
-    params = BatteryModel.default_parameters()
+    params = Battery.default_parameters()
     geom = battery_geometry(params)
     return {
         "mass": battery_pack(params).mass_g,

@@ -11,8 +11,8 @@ import shiboken6
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox
 
-from plugins.electrical_propulsion.models.battery import BatteryModel
-from plugins.electrical_propulsion.models.propulsor import PropulsorModel
+from plugins.electrical_propulsion.components import Battery, Propulsor
+from plugins.geometry.components import Boom
 from plugins.geometry.engine import (
     BOOM_DEFAULTS,
     boom_parameters,
@@ -25,7 +25,6 @@ from plugins.geometry.engine import (
     new_fuselage_tail_anchor,
     new_wing_surface_anchor,
 )
-from plugins.geometry.models import BoomModel
 from plugins.geometry.plugin import AirframeDesignPlugin
 from plugins.geometry.ui.editors.boom import BoomEditor
 from setuav_studio.api import StudioAPI
@@ -186,18 +185,15 @@ class BoomTests(unittest.TestCase):
             forward_extension=150.0,
             diameter=18.0,
         )
-        model = BoomModel(comp)
+        model: Any = Boom(comp)
         self.assertEqual(model.construction, "tube")
         self.assertEqual(model.cross_section, "square")
         self.assertEqual(model.length, 700.0)
         self.assertEqual(model.forward_extension, 150.0)
         self.assertEqual(model.aft_length, 550.0)
         self.assertEqual(model.diameter, 18.0)
-        props = model.get_exposed_properties()
-        self.assertEqual(props["diameter"], 18.0)
-        self.assertEqual(props["aft_length"], 550.0)
-        self.assertNotIn("wall_thickness", props)
-        self.assertEqual(props["inner_diameter"], 16.0)
+        self.assertNotIn("wall_thickness", {f.key for f in Boom.fields_of(comp)})
+        self.assertEqual(model.inner_diameter, 16.0)
 
     def test_boom_editor_tube_lofted_expressions_and_undo(self) -> None:
         api = StudioAPI()
@@ -360,8 +356,8 @@ class BoomTests(unittest.TestCase):
 
             # Editing Offset X/Z shifts transform.position relative to anchor base!
             pos_before_offset = dict(boom["transform"]["position"])
-            tf_editor._on_transform_changed("position", "x", "= -25")
-            tf_editor._on_transform_changed("position", "z", "-4")
+            tf_editor._on_transform_changed("offset", "x", "= -25")
+            tf_editor._on_transform_changed("offset", "z", "-4")
             self.assertAlmostEqual(boom["anchor"]["offset"]["x"], -25.0)
             self.assertEqual(get_expression(boom["anchor"]["offset"], "x"), "= -25")
             self.assertAlmostEqual(
@@ -554,7 +550,7 @@ class BoomTests(unittest.TestCase):
                         "type": "org.setuav.core:propulsor",
                         "mass": 120.0,
                         "transform": {"position": {"x": 0, "y": 0, "z": 0}, "rotation": {}},
-                        "parameters": PropulsorModel.default_parameters(),
+                        "parameters": Propulsor.default_parameters(),
                     },
                     {
                         "kind": "component",
@@ -563,7 +559,7 @@ class BoomTests(unittest.TestCase):
                         "type": "org.setuav.core:battery",
                         "mass": 400.0,
                         "transform": {"position": {"x": 0, "y": 0, "z": 0}, "rotation": {}},
-                        "parameters": BatteryModel.default_parameters(),
+                        "parameters": Battery.default_parameters(),
                     },
                     {
                         "kind": "component",
@@ -627,7 +623,7 @@ class BoomTests(unittest.TestCase):
             self.assertIn("boom.anchor.eta", exprs)
             self.assertIn("boom.anchor.chord_fraction", exprs)
             self.assertIn("boom.anchor.span_position", exprs)
-            self.assertIn("boom.anchor.offset.x", exprs)
+            self.assertIn("boom.offset_x", exprs)
 
             # Bind pod's Span Fraction to =boom.anchor.eta via TransformEditor and change boom's eta.
             pod_tf = TransformEditor(api, pod)

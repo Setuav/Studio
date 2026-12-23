@@ -275,10 +275,7 @@ class FormulaUnits:
         return None
 
     def _declared(self, owner: Any, name: str) -> str | None:
-        """The quantity of ``owner``'s value ``name``: its model's or its field's."""
-        for cls in type(owner).__mro__:
-            if (quantity := vars(cls).get("QUANTITIES", {}).get(name)) is not None:
-                return quantity
+        """The quantity of ``owner``'s field ``name``."""
         field = owner.find_field(name) if isinstance(owner, (Component, Row)) else None
         return None if field is None else field.quantity
 

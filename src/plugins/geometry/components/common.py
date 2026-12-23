@@ -1,4 +1,4 @@
-"""Fields shared by several geometry component types."""
+"""What the geometry component types share."""
 
 from __future__ import annotations
 

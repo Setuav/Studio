@@ -1427,6 +1427,19 @@ class PropertyTableMixin:
             formula = api.field_formula(item, prefix + f.key)
             self._bind_single_parametric_field(table, f, value, formula, changed, api)
 
+    def show_item_fields(
+        self, table: QTableWidget, item: Any, fields: Sequence[ParameterField], api: Any
+    ) -> bool:
+        """Make the rows of ``table`` just ``fields``, bound as ``bind_item_fields`` binds
+        them; return whether they were laid out anew."""
+        rows = [(f.key, f.label) for f in fields]
+        labels = [table.item(row, 0) for row in range(table.rowCount())]
+        anew = rows != [(i.data(Qt.ItemDataRole.UserRole), i.text()) for i in labels if i]
+        if anew:
+            self._configure_property_table(table, rows)
+        self.bind_item_fields(table, item, fields, api)
+        return anew
+
     @classmethod
     def _set_property_unreadable(cls, table: QTableWidget, key: str, reason: str) -> None:
         """Show that the value of ``key`` cannot be read, and why."""

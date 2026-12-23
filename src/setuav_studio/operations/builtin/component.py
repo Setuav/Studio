@@ -62,7 +62,7 @@ def _list(session: Session, inputs: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _get(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
-    from setuav_studio.utilities.transform import get_local_transform
+    from setuav_studio.utilities.transform import anchor_offset, get_local_transform
 
     api = session.api
     component = session.names.component(inputs["component"]).data
@@ -87,6 +87,7 @@ def _get(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
                 "type": anchor_contribution.id,
                 "name": anchor_contribution.name,
                 "values": {f.key: anchor.get(f.key) for f in api.anchor_fields(component)},
+                "offset": anchor_offset(anchor),
             }
         ),
         "anchors": [a.id for a in api.component_anchors(component)],
@@ -132,9 +133,9 @@ def _place(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     for key, value in (inputs["anchor_values"] or {}).items():
         with api_errors():
             api.set_anchor_field(item.data, str(key), value)
-    if inputs["position"] or inputs["rotation"]:
+    if inputs["position"] or inputs["rotation"] or inputs["offset"]:
         with api_errors():
-            api.place_component(item.data, inputs["position"], inputs["rotation"])
+            api.place_component(item.data, inputs["position"], inputs["rotation"], inputs["offset"])
     return _get(session, {"component": "#" + item.id})
 
 
@@ -218,8 +219,8 @@ OPERATIONS = (
         "component.place",
         "Place Component",
         "Place a component: `anchor` picks one of its anchors by id ('' for none), "
-        "`anchor_values` sets the anchor's fields, `position` (mm; the anchor's offset "
-        "when anchored) and `rotation` (degrees) set the axes given.",
+        "`anchor_values` sets the anchor's fields, `position` (mm), or `offset` (mm) from "
+        "its anchor when it has one, and `rotation` (degrees) set the axes given.",
         _place,
         inputs=(
             _COMPONENT,
@@ -232,21 +233,16 @@ OPERATIONS = (
                 optional=True,
                 allow_formula=False,
             ),
-            ParameterField(
-                key="position",
-                label="Position",
-                field_type=dict,
-                default=None,
-                optional=True,
-                allow_formula=False,
-            ),
-            ParameterField(
-                key="rotation",
-                label="Rotation",
-                field_type=dict,
-                default=None,
-                optional=True,
-                allow_formula=False,
+            *(
+                ParameterField(
+                    key=key,
+                    label=key.title(),
+                    field_type=dict,
+                    default=None,
+                    optional=True,
+                    allow_formula=False,
+                )
+                for key in ("position", "offset", "rotation")
             ),
         ),
         mutates=True,

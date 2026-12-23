@@ -5,9 +5,11 @@ from plugins.geometry.upgrade import (
     upgrade_boom_lengths,
     upgrade_root_fairings,
     upgrade_tip_caps,
-    upgrade_wing_names,
+    upgrade_to_2,
+    upgrade_to_3,
 )
 from setuav_studio.api import StudioAPI
+from setuav_studio.api.native import upgrade_to_2 as upgrade_core_to_2
 from setuav_studio.project import ProjectDocument
 from setuav_studio.testing import activate
 
@@ -51,7 +53,7 @@ class WingNameUpgradeTests(unittest.TestCase):
         data = {
             "parameters": {"wing_1_mac": 1.0, **{f"k{i}": f"={f}" for i, f in enumerate(formulas)}},
             "components": [
-                {**_wing("wing-1", None), "name": "Main Wing"},
+                {**_wing("wing-1", None), "name": "Main Wing", "attach_to": "body"},
                 {"id": "body", "type": "org.setuav.core:fuselage", "parameters": {}},
             ],
             "records": [
@@ -63,12 +65,93 @@ class WingNameUpgradeTests(unittest.TestCase):
             ],
         }
 
-        self.assertTrue(upgrade_wing_names(data))
+        self.assertTrue(upgrade_core_to_2(data))
+        self.assertTrue(upgrade_to_2(data))
         for number, expected in enumerate(formulas.values()):
             self.assertEqual(data["parameters"][f"k{number}"], f"={expected}")
         rule = data["records"][0]["parameters"]["expression"]
         self.assertEqual(rule, "total_mass / wing_1.area < 90")
-        self.assertFalse(upgrade_wing_names(data), "a second time changes nothing")
+        self.assertFalse(upgrade_to_2(data), "a second time changes nothing")
+
+
+class PartNameUpgradeTests(unittest.TestCase):
+    def _section(self, x: float, kind: str, **profile: float) -> dict:
+        return {
+            "position": {"x": x, "y": 0.0, "z": 0.0},
+            "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+            "profile": {"type": kind, **profile},
+        }
+
+    def test_formulas_name_the_values_of_every_part_by_its_fields(self) -> None:
+        sections = [
+            self._section(0.0, "point"),
+            self._section(90.0, "circle", diameter=40.0),
+            self._section(200.0, "ellipse", width=60.0, height=50.0),
+            self._section(300.0, "trapezoid", top_width=20.0, bottom_width=30.0, height=25.0),
+        ]
+        formulas = {
+            "body.max_width + body_max_height": "body.width + body.height",
+            "body.section_1.width + body.section_1.x": (
+                "body.segments[0].sections[1].diameter + body.segments[0].sections[1].position_x"
+            ),
+            "body_section_2_height": "body.segments[1].sections[0].height",
+            "body.section_3.width * body.section_0.height": (
+                "max(body.segments[1].sections[1].top_width, "
+                "body.segments[1].sections[1].bottom_width) * 0.0"
+            ),
+            "body.segments[1].sections[0].position.x": "body.segments[1].sections[0].position_x",
+            "body.section_count / 2": "4 / 2",
+            "nacelle.sections[2].profile.height": "nacelle.sections[2].height",
+            "body.nacelle.max_width": "body.nacelle.width",
+            "fairing.z_offset": "((fairing.le_z_offset + fairing.te_z_offset) / 2)",
+            "carry.z_offset + 1": "0.0 + 1",
+            "2 * flap.eta_length": "2 * (flap.eta_end - flap.eta_start)",
+            # Where any of them sits, by the names all of them had.
+            "body.x + nacelle.position.y": "body.position_x + nacelle.position_y",
+            "body.transform.rotation.pitch - body.yaw": "body.rotation_pitch - body.rotation_yaw",
+            "body.local_cg.x + body.inertia.ixx": "body.cg_x + body.inertia_ixx",
+            "body.envelope.size_mm.x": "body.envelope_size_x",
+            # Text beside the names stays as it was written.
+            "max( body.x,3 )  # ölçü": "max( body.position_x,3 )  # ölçü",
+        }
+        kind = "org.setuav.core:"
+        data = {
+            "parameters": {f"k{i}": f"= {f}" for i, f in enumerate(formulas)},
+            "components": [
+                {
+                    "id": "body",
+                    "type": f"{kind}fuselage",
+                    "parameters": {
+                        "geometry": {
+                            "segments": [{"sections": sections[:2]}, {"sections": sections[2:]}]
+                        }
+                    },
+                },
+                {
+                    "id": "nacelle",
+                    "type": f"{kind}pod",
+                    "attach_to": "body",
+                    "parameters": {"geometry": {"segments": [{"sections": sections}]}},
+                },
+                {
+                    "id": "fairing",
+                    "type": f"{kind}root-fairing",
+                    "parameters": {"geometry": {"type": "fairing"}},
+                },
+                {
+                    "id": "carry",
+                    "type": f"{kind}root-fairing",
+                    "parameters": {"geometry": {"type": "straight"}},
+                },
+                {"id": "flap", "type": f"{kind}control-surface", "parameters": {}},
+            ],
+        }
+
+        self.assertTrue(upgrade_core_to_2(data))
+        self.assertTrue(upgrade_to_3(data))
+        for number, expected in enumerate(formulas.values()):
+            self.assertEqual(data["parameters"][f"k{number}"], f"= {expected}")
+        self.assertFalse(upgrade_core_to_2(data) or upgrade_to_3(data), "once is enough")
 
 
 class TipCapUpgradeTests(unittest.TestCase):
@@ -95,7 +178,7 @@ class TipCapUpgradeTests(unittest.TestCase):
         self.assertEqual(set(caps), {"wing", "tail"})
         self.assertEqual(caps["wing"]["id"], "wing-winglet")
         self.assertEqual(caps["wing"]["parameters"]["geometry"]["type"], "winglet")
-        from plugins.geometry.fields.tip_cap import check_tip_cap
+        from plugins.geometry.components.tip_cap import check_tip_cap
 
         geometry = caps["wing"]["parameters"]["geometry"]
         self.assertEqual(geometry["winglet_height"], 90.0, "what it held stays")

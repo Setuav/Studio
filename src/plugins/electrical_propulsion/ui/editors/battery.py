@@ -15,13 +15,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from plugins.electrical_propulsion.fields.battery import (
-    CHEMISTRY,
-    CONFIGURATION,
-    PACK_VALUES,
-    cell_fields,
-    geometry_fields,
-)
+from plugins.electrical_propulsion.components import Battery
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
@@ -29,6 +23,23 @@ from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 _OVERRIDE_TOOLTIP = "Check to override the value derived from the chemistry."
 _GEOMETRY_OVERRIDE_TOOLTIP = "Check to override the dimension derived from the cells."
 _TEXT_KEYS = ("manufacturer", "model")
+_CONFIGURATION = (
+    Battery.manufacturer,
+    Battery.model,
+    Battery.cell_count,
+    Battery.parallel_count,
+    Battery.cell_capacity,
+)
+_CELL = ("charge_voltage", "cell_resistance", "c_rate", "pack_mass")
+_PACK = (
+    Battery.capacity,
+    Battery.nominal_voltage,
+    Battery.full_voltage,
+    Battery.cutoff_voltage,
+    Battery.internal_resistance,
+    Battery.max_current,
+    Battery.energy,
+)
 
 
 class BatteryEditor(PropertyTableMixin, QWidget):
@@ -85,7 +96,7 @@ class BatteryEditor(PropertyTableMixin, QWidget):
     def _create_general_section(self) -> None:
         layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table(
-            [("name", "Name"), ("type", "Type"), (CHEMISTRY.key, CHEMISTRY.label)]
+            [("name", "Name"), ("type", "Type"), (Battery.chemistry.key, Battery.chemistry.label)]
         )
         self.general_table.cellChanged.connect(
             lambda row, column: self._update_text(self.general_table, row, column)
@@ -94,7 +105,7 @@ class BatteryEditor(PropertyTableMixin, QWidget):
 
     def _create_configuration_section(self) -> None:
         layout = add_section(self._content_layout, "Pack Configuration")
-        self.config_table = self._property_table([(f.key, f.label) for f in CONFIGURATION])
+        self.config_table = self._property_table([(f.key, f.label) for f in _CONFIGURATION])
         self.config_table.cellChanged.connect(
             lambda row, column: self._update_text(self.config_table, row, column)
         )
@@ -108,7 +119,7 @@ class BatteryEditor(PropertyTableMixin, QWidget):
 
     def _create_pack_section(self) -> None:
         layout = add_section(self._content_layout, "Pack Performance")
-        self.pack_table = self._property_table([(f.key, f.label) for f in PACK_VALUES])
+        self.pack_table = self._property_table([(f.key, f.label) for f in _PACK])
         layout.addWidget(self.pack_table)
 
     def _create_geometry_section(self) -> None:
@@ -125,34 +136,24 @@ class BatteryEditor(PropertyTableMixin, QWidget):
                 return item
         raise KeyError(key)
 
-    def _bind(
-        self,
-        table: QTableWidget,
-        fields: Sequence[ParameterField],
-        overrides: Sequence[ParameterField] = (),
-        tooltip: str = "",
-    ) -> None:
-        """Show ``fields``; those in ``overrides`` behind a check box that sets them by
-        hand, read-only while they follow the chemistry and the cells."""
-        keys = [self._property_key(table, row) for row in range(table.rowCount())]
-        if keys != [f.key for f in fields]:
-            self._configure_property_table(table, [(f.key, f.label) for f in fields])
+    def _bind(self, table: QTableWidget, fields: Sequence[ParameterField], tooltip: str) -> None:
+        """Show ``fields``; one that follows the chemistry and the cells while it is empty
+        behind a check box that sets it by hand, read-only while it follows them."""
+        overrides = [f for f in fields if f.optional]
+        if self.show_item_fields(table, self._component, fields, self._api):
             for f in overrides:
                 item = self._label_item(table, f.key)
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 item.setToolTip(tooltip)
         parameters = self._component["parameters"]
         for f in overrides:
+            by_hand = parameters.get(f.key) is not None
             self._label_item(table, f.key).setCheckState(
-                Qt.CheckState.Checked
-                if parameters.get(f.key) is not None
-                else Qt.CheckState.Unchecked
+                Qt.CheckState.Checked if by_hand else Qt.CheckState.Unchecked
             )
-        self.bind_item_fields(table, self._component, fields, self._api)
-        for f in overrides:
             cell = self._property_cell(table, f.key)
             if cell is not None:
-                cell.setReadOnly(parameters.get(f.key) is None)
+                cell.setReadOnly(not by_hand)
 
     def _load_battery(self) -> None:
         self._loading = True
@@ -162,17 +163,16 @@ class BatteryEditor(PropertyTableMixin, QWidget):
             self._set_property_value(
                 self.general_table, "type", str(component.get("type") or ""), editable=False
             )
-            self.bind_item_fields(self.general_table, component, (CHEMISTRY,), self._api)
-            self.bind_item_fields(self.config_table, component, CONFIGURATION, self._api)
+            self.bind_item_fields(self.general_table, component, (Battery.chemistry,), self._api)
+            self.bind_item_fields(self.config_table, component, _CONFIGURATION, self._api)
             # A value the battery's data cannot give shows why in its cell.
-            cells = cell_fields(component)
-            self._bind(self.cell_table, cells, cells, _OVERRIDE_TOOLTIP)
-            self.bind_item_fields(self.pack_table, component, PACK_VALUES, self._api)
-            dimensions = geometry_fields(component)
+            fields = self._api.component_fields(component)
+            self._bind(self.cell_table, [f for f in fields if f.key in _CELL], _OVERRIDE_TOOLTIP)
+            self.bind_item_fields(self.pack_table, component, _PACK, self._api)
+            others = {f.key for f in (Battery.chemistry, *_CONFIGURATION, *_PACK)}.union(_CELL)
             self._bind(
                 self.geometry_table,
-                dimensions,
-                [f for f in dimensions if f.measure is not None],
+                [f for f in fields if f.key not in others],
                 _GEOMETRY_OVERRIDE_TOOLTIP,
             )
         finally:

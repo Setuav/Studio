@@ -933,12 +933,12 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         )
         api, _editor = self._open([wing, control], control)
 
-        unreadable = [d for d in api.expression_diagnostics if d["component_id"] == "aileron"]
-        self.assertIn("hinge mode 'curved'", unreadable[0]["message"])
+        (problem,) = [p for p in api.plugin_problems() if p.target == "aileron"]
+        self.assertIn("hinge mode 'curved'", problem.message)
         self.assertNotIn("hinge_sweep", [f.key for f in api.component_fields(control)])
         api.set_field(control, "hinge_mode", "constant_chord")
         self.assertEqual(control["parameters"]["geometry"]["hinge_mode"], "constant_chord")
-        self.assertEqual(api.expression_diagnostics, [])
+        self.assertEqual([p for p in api.plugin_problems() if p.target == "aileron"], [])
 
 
 if __name__ == "__main__":

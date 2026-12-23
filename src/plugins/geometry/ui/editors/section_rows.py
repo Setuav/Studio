@@ -1,7 +1,7 @@
 """The sections of a pod or a fuselage segment in an editor: a list of sections with
 row actions, the selected one's transform and its properties. Every edit goes
 through the row API and ``set_field``; the rule is the sections table's
-(``fields/sections.py``)."""
+(``components/sections.py``)."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from setuav_studio.ui.widget.table import (
     set_field_from_cell,
 )
 
-from ...fields.sections import FILLET, POSITION, ROTATION, profile_columns
+from ...components.sections import FILLET, POSITION, ROTATION, profile_columns
 from .fuselage.profile_editor import section_list_headers, section_list_item, section_list_row
 
 if TYPE_CHECKING:

@@ -18,7 +18,7 @@ from .catalog import (
     search_propellers,
 )
 from .database import get_motor_database, get_propeller_entry
-from .models.propulsor import PROPULSOR_TYPE
+from .propulsor import PROPULSOR_TYPE
 
 if TYPE_CHECKING:
     from setuav_studio.operations import Session

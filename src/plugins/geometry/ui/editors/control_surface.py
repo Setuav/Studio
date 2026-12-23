@@ -18,7 +18,7 @@ from setuav_studio.ui.style.theme import tokens
 from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
-from ...fields.control_surface import FUNCTION, sizing_fields
+from ...components import ControlSurface
 
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
 
@@ -86,7 +86,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
                 ("name", "Name"),
                 ("type", "Type"),
                 ("attach_to", "Lifting Surface"),
-                (FUNCTION.key, FUNCTION.label),
+                (ControlSurface.function.key, ControlSurface.function.label),
             ]
         )
         self.general_table.cellChanged.connect(self._update_general)
@@ -95,22 +95,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
     def _create_properties_section(self) -> None:
         layout = add_section(self._content_layout, "Control Surface")
         self.properties_table = self._property_table(
-            [
-                ("sizing_mode", "Sizing Driver Mode"),
-                ("area", "Area"),
-                ("area_ratio", "Area Ratio"),
-                ("span_start", "Span Start"),
-                ("span_end", "Span End"),
-                ("span_length", "Span Length"),
-                ("eta_start", "Eta Start"),
-                ("eta_end", "Eta End"),
-                ("chord_fraction", "Chord Fraction"),
-                ("chord", "Control Chord"),
-                ("hinge_mode", "Hinge Mode"),
-                ("hinge_sweep", "Hinge Sweep"),
-                ("deflection", "Deflection Angle"),
-                ("symmetry_mode", "Symmetry Mode"),
-            ]
+            [(f.key, f.label) for f in ControlSurface.get_fields() if f != ControlSurface.function]
         )
         layout.addWidget(self.properties_table)
 
@@ -125,7 +110,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
 
     def _load_general(self) -> None:
         name = str(self._component.get("name") or self._component.get("id") or "")
-        comp_type = str(self._component.get("type") or "org.setuav.core:control-surface")
+        comp_type = str(self._component.get("type") or ControlSurface.COMPONENT_TYPE)
         surface = self._surface()
         surface_name = str(surface.get("name") or surface["id"]) if surface else "-- None --"
 
@@ -139,12 +124,13 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         was_loading = self._loading
         self._loading = True
         try:
-            self.bind_item_fields(self.general_table, self._component, (FUNCTION,), self._api)
+            function = ControlSurface.function
+            self.bind_item_fields(self.general_table, self._component, (function,), self._api)
             if self._surface() is None:
                 self.properties_table.setEnabled(False)
                 return
             self.properties_table.setEnabled(True)
-            fields = sizing_fields(self._component)
+            fields = [f for f in self._api.component_fields(self._component) if f != function]
             self.bind_item_fields(self.properties_table, self._component, fields, self._api)
             # The values set are headed; the measured ones are dimmed.
             set_keys = {f.key for f in fields if f.measure is None or f.apply is not None}

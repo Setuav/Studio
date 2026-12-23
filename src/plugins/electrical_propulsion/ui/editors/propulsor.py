@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection
 from typing import Any
 
 from PySide6.QtGui import QColor
@@ -18,14 +18,9 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from plugins.electrical_propulsion.fields.propulsor import (
-    ASSEMBLY,
-    motor_fields,
-    motor_geometry_fields,
-    propeller_fields,
-)
-from plugins.electrical_propulsion.models.propulsor import (
-    PropulsorModel,
+from plugins.electrical_propulsion.components import Propulsor
+from plugins.electrical_propulsion.propulsor import (
+    MOTOR_TYPE_DIMENSIONS,
     has_motor,
     has_propeller,
     motor_type,
@@ -46,7 +41,32 @@ from setuav_studio.ui.widget.color_popup import pick_color
 from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
-_FIELDS = {field.key: field for field in PropulsorModel.get_scalar_fields()}
+_ASSEMBLY = (
+    Propulsor.thrust_direction,
+    Propulsor.propulsion_mode,
+    Propulsor.rotation_direction,
+    Propulsor.mirror_rotation,
+)
+_MOTOR = (
+    Propulsor.motor_manufacturer,
+    Propulsor.motor_model,
+    Propulsor.motor_kv,
+    Propulsor.motor_resistance,
+    Propulsor.motor_no_load_current,
+    Propulsor.motor_max_current,
+    Propulsor.motor_mass,
+)
+_MOTOR_GEOMETRY = {
+    "motor_type",
+    *(key for dimensions in MOTOR_TYPE_DIMENSIONS.values() for key in dimensions),
+}
+_PROPELLER = (
+    Propulsor.propeller_catalog_id,
+    Propulsor.propeller_diameter,
+    Propulsor.propeller_pitch,
+    Propulsor.propeller_blade_count,
+    Propulsor.propeller_mass,
+)
 _NOT_SELECTED = "Not selected: pick one from the catalog"
 
 
@@ -111,11 +131,9 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
             layout.addWidget(button_bar(button))
         return table
 
-    def _bind(self, table: QTableWidget, fields: Sequence[ParameterField]) -> None:
-        keys = [self._property_key(table, row) for row in range(table.rowCount())]
-        if keys != [f.key for f in fields]:
-            self._configure_property_table(table, [(f.key, f.label) for f in fields])
-        self.bind_item_fields(table, self._component, fields, self._api)
+    def _fields(self, keys: Collection[str]) -> list[ParameterField]:
+        """The propulsor's fields out of ``keys`` as they are now."""
+        return [f for f in self._api.component_fields(self._component) if f.key in keys]
 
     def _run_operation(self, operation_id: str, **inputs: Any) -> None:
         """Run the operation ``operation_id`` on the propulsor; the status bar says why
@@ -207,11 +225,7 @@ class PropulsorEditor(_PropulsorPage):
         self.assembly_table = self._create_section(
             "Assembly",
             [
-                ("thrust_direction", "Thrust Direction"),
-                ("propulsion_mode", "Configuration"),
-                ("rotation_direction", "Rotation"),
-                ("mirror_rotation", "Mirror Spin"),
-                ("show_arrows", "Show Arrows"),
+                *((f.key, f.label) for f in (*_ASSEMBLY, Propulsor.show_arrows)),
                 ("mass", "Mass [Motor + Propeller]"),
                 ("motor", "Motor"),
                 ("propeller", "Propeller"),
@@ -244,12 +258,7 @@ class PropulsorEditor(_PropulsorPage):
             self._set_property_value(
                 self.general_table, "type", str(component["type"]), editable=False
             )
-            self.bind_item_fields(
-                self.assembly_table,
-                component,
-                [f for f in ASSEMBLY if f.key != "show_arrows"],
-                self._api,
-            )
+            self.bind_item_fields(self.assembly_table, component, _ASSEMBLY, self._api)
             mirror_widget = self._property_cell_widget("mirror_rotation")
             if mirror_widget is not None:
                 mirror_widget.setEnabled(self._api.mirror_plane(component) is not None)
@@ -300,21 +309,11 @@ class PropulsorMotorEditor(_PropulsorPage):
     """The propulsor's motor: picked from the catalog, with an editable mass, and its
     geometry, which the catalog does not have."""
 
-    _KEYS = (
-        "motor_manufacturer",
-        "motor_model",
-        "motor_kv",
-        "motor_resistance",
-        "motor_no_load_current",
-        "motor_max_current",
-        "motor_mass",
-    )
-
     def __init__(self, api: StudioAPI, component: dict[str, Any]) -> None:
         super().__init__(api, component)
         self.motor_table = self._create_section(
             "Motor",
-            [(key, _FIELDS[key].label) for key in self._KEYS],
+            [(f.key, f.label) for f in _MOTOR],
             self._open_catalog,
         )
         self.geometry_table = self._create_section("Geometry", [])
@@ -345,7 +344,8 @@ class PropulsorMotorEditor(_PropulsorPage):
         self._loading = True
         try:
             params = self._component["parameters"]
-            self._bind(self.geometry_table, motor_geometry_fields(self._component))
+            geometry = self._fields(_MOTOR_GEOMETRY)
+            self.show_item_fields(self.geometry_table, self._component, geometry, self._api)
             body_default, top_default = default_motor_colors(motor_type(params))
             self._refresh_color_row(
                 self.body_color_button,
@@ -372,9 +372,8 @@ class PropulsorMotorEditor(_PropulsorPage):
                 str(params["motor_model"]) if picked else _NOT_SELECTED,
                 editable=False,
             )
-            self.bind_item_fields(
-                self.motor_table, self._component, motor_fields(self._component)[2:], self._api
-            )
+            values = self._fields({f.key for f in _MOTOR[2:]})
+            self.bind_item_fields(self.motor_table, self._component, values, self._api)
         finally:
             self._loading = False
 
@@ -388,19 +387,11 @@ class PropulsorMotorEditor(_PropulsorPage):
 class PropulsorPropellerEditor(_PropulsorPage):
     """The propulsor's propeller: picked from the catalog, with a mass entered by hand."""
 
-    _KEYS = (
-        "propeller_catalog_id",
-        "propeller_diameter",
-        "propeller_pitch",
-        "propeller_blade_count",
-        "propeller_mass",
-    )
-
     def __init__(self, api: StudioAPI, component: dict[str, Any]) -> None:
         super().__init__(api, component)
         self.propeller_table = self._create_section(
             "Propeller",
-            [(key, _FIELDS[key].label) for key in self._KEYS],
+            [(f.key, f.label) for f in _PROPELLER],
             self._open_catalog,
         )
         self.appearance_table = self._create_section(
@@ -427,12 +418,8 @@ class PropulsorPropellerEditor(_PropulsorPage):
                 str(params["propeller_catalog_id"]) if picked else _NOT_SELECTED,
                 editable=False,
             )
-            self.bind_item_fields(
-                self.propeller_table,
-                self._component,
-                propeller_fields(self._component)[1:],
-                self._api,
-            )
+            values = self._fields({f.key for f in _PROPELLER[1:]})
+            self.bind_item_fields(self.propeller_table, self._component, values, self._api)
             self._refresh_color_row(
                 self.color_button,
                 self.default_color_button,

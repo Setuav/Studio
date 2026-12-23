@@ -6,9 +6,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from plugins.electrical_propulsion.battery import BATTERY_TYPE, battery_pack
 from plugins.electrical_propulsion.database import get_propeller_entry
-from plugins.electrical_propulsion.models.battery import battery_pack
-from plugins.electrical_propulsion.models.propulsor import (
+from plugins.electrical_propulsion.propulsor import (
     PROPULSOR_TYPE,
     has_motor,
     has_propeller,
@@ -21,8 +21,6 @@ if TYPE_CHECKING:
     from pythrust.battery import BatteryNetwork, NetworkState
     from pythrust.propulsion import PropulsionUnit
     from pythrust.propulsion.models import OperatingPoint
-
-BATTERY_TYPE = "org.setuav.core:battery"
 
 
 class PowertrainError(RuntimeError):
@@ -219,7 +217,6 @@ def _unit(propulsor: dict[str, Any]) -> PropulsionUnit:
 
 
 __all__ = [
-    "BATTERY_TYPE",
     "Powertrain",
     "PowertrainError",
     "PowertrainMembers",

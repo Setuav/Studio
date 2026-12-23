@@ -14,13 +14,13 @@ from typing import Any
 
 import numpy as np
 
-from plugins.electrical_propulsion.models.battery import (
+from plugins.electrical_propulsion.battery import (
     PACK_FORMAT_CYLINDRICAL,
     PACK_FORMAT_NONE,
     PACK_FORMAT_POUCH,
     battery_geometry,
 )
-from plugins.electrical_propulsion.models.propulsor import (
+from plugins.electrical_propulsion.propulsor import (
     MOTOR_TYPE_CLOSED_CAN,
     MOTOR_TYPE_NONE,
     MOTOR_TYPE_OPEN_BELL,

@@ -157,8 +157,9 @@ operations and scripts all add components this way, so what a new component
 holds lives with its type and not in a toolbar callback.
 `fields(item)` lists every field of a component, record or analysis: for a
 component its type's, then `transform_fields(component)`, where it sits. Those
-are Studio's own: `position_x`/`_y`/`_z` in mm, the offset from its anchor
-when it has one, and `rotation_roll`/`_pitch`/`_yaw` in degrees; then
+are Studio's own: `position_x`/`_y`/`_z` in mm, read-only when an anchor places
+it, whose `offset_x`/`_y`/`_z` in mm set it then, and
+`rotation_roll`/`_pitch`/`_yaw` in degrees; then
 `mirror_fields(component)`: `mirror`, `""` for single or the vehicle plane
 `"XZ"`, `"XY"` or `"YZ"` it mirrors across, offered when its type sets
 `ComponentTypeContribution.mirrors` and read-only when it mirrors with what it
@@ -168,7 +169,9 @@ its own or inherited, or None. Then `mass_fields(component)`:
 `inertia_ixx` … `inertia_iyz` in kg·m², which follow from the envelope until
 set. Last come `envelope_fields(component)`: `envelope_shape`,
 `envelope_axis`, `envelope_size_x` … and `envelope_offset_x` … in mm, numbers
-only, read-only when the envelope comes from the geometry. A field whose
+only, read-only when the envelope comes from the geometry. A part whose type is
+`parameters_only`, such as a tip cap, has its type's fields and `mirror` only: it
+sits and weighs with the component it is on. A field whose
 value is kept on the component itself rather than in its parameters sets
 `in_parameters=False`; its `path` then leads from the component.
 

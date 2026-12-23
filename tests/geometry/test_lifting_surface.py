@@ -1698,13 +1698,15 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             return cap["parameters"]["geometry"]
 
         self.assertIn("shape", self._table_rows(editor, editor.general_table))
-        self.assertEqual(set(self._table_rows(editor, editor.cap_table)), {"length", "offset_x"})
+        self.assertEqual(
+            set(self._table_rows(editor, editor._tables["Cap"])), {"length", "offset_x"}
+        )
         self.assertEqual(
             geometry(), {"anchor": "wing_tip", "type": "round", **asdict(TIP_CAP_DEFAULTS)}
         )
 
-        length_row = self._table_rows(editor, editor.cap_table)["length"]
-        cell_widget(editor.cap_table, length_row, 1, ExpressionPropertyCell).setValue(35.0)
+        length_row = self._table_rows(editor, editor._tables["Cap"])["length"]
+        cell_widget(editor._tables["Cap"], length_row, 1, ExpressionPropertyCell).setValue(35.0)
         self.assertAlmostEqual(geometry()["length"], 35.0)
 
         # Round and sharp share their parameters, so switching keeps the edited length
@@ -1716,7 +1718,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # A raked cap shows its own parameters
         self._choose(editor, editor.general_table, "shape", "raked")
         self.assertEqual(
-            set(self._table_rows(editor, editor.cap_table)),
+            set(self._table_rows(editor, editor._tables["Cap"])),
             {"length", "tip_chord_ratio", "le_curvature"},
         )
         with self.assertRaisesRegex(ValueError, "Chord Ratio"):
@@ -1998,8 +2000,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
     def test_root_fairing_and_winglet_creation_cardinality_and_editors(self) -> None:
         """Context menu creation requires body attachment for root fairing, enforces max 1, and editors undo cleanly."""
         from plugins.geometry import AirframeDesignPlugin
+        from plugins.geometry.components import RootFairing, TipCap
         from plugins.geometry.creation import AirframeCreationController
-        from plugins.geometry.models import RootFairingModel, TipCapModel
         from plugins.geometry.ui.editors.root_fairing import RootFairingEditor
 
         fuselage = {
@@ -2087,14 +2089,12 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         panel.set_selection(wl_comp)
         self.assertIsInstance(panel._current_widget, TipCapEditor)
 
-        rf_model = RootFairingModel(rf_comp)
-        self.assertEqual(rf_model.fairing_type, "fairing")
-        self.assertIn("le_extension", rf_model.get_exposed_properties())
-        self.assertNotIn("mass", rf_model.get_exposed_properties())
-        wl_model = TipCapModel(wl_comp)
-        self.assertEqual(wl_model.tip_type, "round")
-        self.assertIn("length", wl_model.get_exposed_properties())
-        self.assertNotIn("mass", wl_model.get_exposed_properties())
+        fairing: Any = RootFairing(rf_comp)
+        self.assertEqual(fairing.fairing_type, "fairing")
+        self.assertIn("le_extension", {f.key for f in RootFairing.fields_of(rf_comp)})
+        cap: Any = TipCap(wl_comp)
+        self.assertEqual(cap.shape, "round")
+        self.assertIn("length", {f.key for f in TipCap.fields_of(wl_comp)})
 
         # RootFairingEditor switches between fairing, straight, and continue_wing with undo/redo.
         editor = RootFairingEditor(api, rf_comp)
@@ -2196,22 +2196,22 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         wing_comp = self._winglet_wing()
         wl_comp = self._winglet_component(winglet)
         _api, editor = self._tip_cap_editor([wing_comp, wl_comp], wl_comp)
-        self.assertNotIn("le_sweep_root", self._table_rows(editor, editor.le_table))
-        self.assertNotIn("te_sweep_root", self._table_rows(editor, editor.te_table))
+        self.assertNotIn("le_sweep_root", self._table_rows(editor, editor._tables["Leading Edge"]))
+        self.assertNotIn("te_sweep_root", self._table_rows(editor, editor._tables["Trailing Edge"]))
 
-        self._choose(editor, editor.geometry_table, "match_wing_tangent", "False")
+        self._choose(editor, editor._tables["Geometry"], "match_wing_tangent", "False")
         self.assertFalse(wl_comp["parameters"]["geometry"]["match_wing_tangent"])
-        le_rows = self._table_rows(editor, editor.le_table)
-        te_rows = self._table_rows(editor, editor.te_table)
+        le_rows = self._table_rows(editor, editor._tables["Leading Edge"])
+        te_rows = self._table_rows(editor, editor._tables["Trailing Edge"])
         self.assertEqual(
             cell_widget(
-                editor.le_table, le_rows["le_sweep_root"], 1, ExpressionPropertyCell
+                editor._tables["Leading Edge"], le_rows["le_sweep_root"], 1, ExpressionPropertyCell
             ).value(),
             30.0,
         )
         self.assertEqual(
             cell_widget(
-                editor.te_table, te_rows["te_sweep_root"], 1, ExpressionPropertyCell
+                editor._tables["Trailing Edge"], te_rows["te_sweep_root"], 1, ExpressionPropertyCell
             ).value(),
             -10.0,
         )
@@ -2312,8 +2312,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         def geometry() -> dict[str, Any]:
             return cap["parameters"]["geometry"]
 
-        length_row = self._table_rows(editor, editor.cap_table)["length"]
-        length_cell = cell_widget(editor.cap_table, length_row, 1, ExpressionPropertyCell)
+        length_row = self._table_rows(editor, editor._tables["Cap"])["length"]
+        length_cell = cell_widget(editor._tables["Cap"], length_row, 1, ExpressionPropertyCell)
         self.assertAlmostEqual(length_cell.value(), 30.0)
 
         length_cell.setValue(45.0)
@@ -2321,7 +2321,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         api.undo()
         self.assertAlmostEqual(
-            cell_widget(editor.cap_table, length_row, 1, ExpressionPropertyCell).value(),
+            cell_widget(editor._tables["Cap"], length_row, 1, ExpressionPropertyCell).value(),
             30.0,
         )
 
@@ -2337,11 +2337,11 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                 "le_curvature": 0.75,
             },
         )
-        raked_rows = self._table_rows(editor, editor.cap_table)
+        raked_rows = self._table_rows(editor, editor._tables["Cap"])
         self.assertIn("tip_chord_ratio", raked_rows)
         self.assertIn("le_curvature", raked_rows)
         ratio = cell_widget(
-            editor.cap_table, raked_rows["tip_chord_ratio"], 1, ExpressionPropertyCell
+            editor._tables["Cap"], raked_rows["tip_chord_ratio"], 1, ExpressionPropertyCell
         )
         ratio.line_edit.setText("= 0.25 + 0.15")
         ratio._commit_line_edit(force=True)

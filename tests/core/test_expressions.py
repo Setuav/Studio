@@ -773,24 +773,19 @@ def test_recompute_settles_long_chain_within_one_component(tmp_path: Path) -> No
                     "id": "a",
                     "type": "x",
                     "mass": 0.0,
-                    "transform": {
-                        "position": {
-                            "x": 0.0,
-                            "y": 0.0,
-                            "z": 1.0,
-                            "_expressions": {
-                                "x": "= a.transform.position.y + 1",
-                                "y": "= a.transform.position.z + 1",
-                            },
-                        }
+                    "parameters": {
+                        "u": 0.0,
+                        "v": 0.0,
+                        "w": 1.0,
+                        "_expressions": {"u": "= a.v + 1", "v": "= a.w + 1"},
                     },
                 }
             ],
         },
     )
     assert recompute_project_expressions(proj) == []
-    position = proj.data["components"][0]["transform"]["position"]
-    assert (position["x"], position["y"]) == (3.0, 2.0)
+    values = proj.data["components"][0]["parameters"]
+    assert (values["u"], values["v"]) == (3.0, 2.0)
 
 
 def test_recompute_rejects_non_finite_expression_without_false_cycle(tmp_path: Path) -> None:
@@ -1492,7 +1487,7 @@ def test_find_symbol_usages_avoids_false_positives_and_checks_constraints() -> N
                 "name": "Tail",
                 "parameters": {
                     "area": 0.0,
-                    "_expressions": {"area": "= main_wing_planform_area * 0.2"},
+                    "_expressions": {"area": "= main_wing.area * 0.2"},
                 },
             },
         ],
@@ -1525,12 +1520,11 @@ def test_find_symbol_usages_avoids_false_positives_and_checks_constraints() -> N
     # and must NOT match constraint 'c-shadow' where 'wing' is a local variable.
     assert find_symbol_usages_in_project(project_data, "wing") == []
 
-    # Deleting component 'main-wing' must match both dotted 'main_wing.span'
-    # and flat alias 'main_wing_planform_area'.
+    # Deleting component 'main-wing' must match the formulas that read it.
     wing_comp_usages = find_symbol_usages_in_project(project_data, "main-wing")
     assert {expr for _, expr in wing_comp_usages} == {
         "= main_wing.span / 5",
-        "= main_wing_planform_area * 0.2",
+        "= main_wing.area * 0.2",
     }
 
 
@@ -1578,7 +1572,7 @@ def test_subpart_symbols_and_indexed_paths_in_fx_metadata(tmp_path: Path) -> Non
         assert "le_extension" in rf_keys
         assert "te_extension" in rf_keys
         assert "mass" not in rf_keys
-        assert "x" not in rf_keys
+        assert "position_x" not in rf_keys
         assert "root_extension" in rf_meta["child_aliases"]
         assert "extension" not in rf_meta["child_aliases"]
 

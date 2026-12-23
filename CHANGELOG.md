@@ -37,11 +37,38 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `main_wing.sections[0].span` instead of `main_wing.section_0.span`, a profile
   station `main_wing.profiles[1].chord` instead of `main_wing.profile_1.chord`.
   Formulas and constraints of saved projects are rewritten when they open.
-- `plugins.geometry.components.LiftingSurface` is the lifting surface's one
-  class, its fields declared on it; `LiftingSurfaceModel`,
-  `LiftingSurfaceSectionModel` and `LiftingSurfaceProfileModel` are gone. A
-  component class whose fields follow from the component's choices gives them
-  with `fields_of(component)`.
+- Every other component's values have one name each in formulas too, that of
+  its field. Where a component sits is `position_x`/`_y`/`_z` and
+  `rotation_roll`/`_pitch`/`_yaw`; `x`, `y`, `z`, `roll`, `pitch`, `yaw`,
+  `position.x`, `transform.position.x`, `local_cg.x`, `inertia.ixx` and
+  `envelope.size_mm.x` are gone, as are the names in one word, such as
+  `fuselage_length`. A fuselage's section is
+  `fuselage.segments[0].sections[1].width` instead of `fuselage.section_1.width`,
+  with the values its profile type has: a circle's `diameter`, not its `width`.
+  A fuselage's and pod's `max_width` and `max_height` are `width` and `height`, a
+  pod's `loft_method` is `loft`, a tip cap's `tip_type` is `shape`, and a
+  battery's `energy_wh` is `energy`. A control surface's `eta_length`, a root
+  extension's `z_offset` and `section_count` are gone. Formulas and constraints
+  of saved projects are rewritten when they open.
+- A component placed by an anchor is set by `offset_x`/`_y`/`_z`, its offset from
+  the anchor, and its position is read-only: `place_component` and
+  `component.place` take `offset` beside `position`, and refuse the one the
+  component does not have.
+- Each component type is one class with its fields declared on it, in
+  `plugins.geometry.components` (`LiftingSurface`, `Fuselage`, `Pod`, `Boom`,
+  `ControlSurface`, `RootFairing`, `TipCap`) and
+  `plugins.electrical_propulsion.components` (`Battery`, `Propulsor`). The
+  `models` and `fields` packages of both plugins and their `…Model` classes are
+  gone; battery and propulsor calculations are in
+  `plugins.electrical_propulsion.battery` and `.propulsor`. A component class
+  whose fields follow from the component's choices gives them with
+  `fields_of(component)`.
+- `Component` has no `x`, `position`, `transform`, `local_cg`, `inertia`,
+  `inertia_tensor`, `envelope`, `extensions`, `QUANTITIES`, `get_scalar_fields`,
+  `get_exposed_properties` or `measured_value`: read its fields. The parameters
+  of a new one are `default_parameters()` of its class.
+- `StudioAPI.fields` of a part that only shapes the one it is on
+  (`parameters_only`), such as a tip cap, has no position, mass or envelope.
 - `AttachmentAnchorContribution.available_when` is given the target and the
   project's components by id.
 - `StudioAPI.component_menu_items` gives the commands grouped by the plugin
@@ -130,7 +157,8 @@ These affect plugins; projects open as before.
 - `analysis.add` takes a solver by the last words of its ID, such as `level_flight`.
 - A formula reads every number of a component's editor by the name operations use, such
   as `main_wing.sections[0].root_chord` or `main_wing.position_x`, and the Formula
-  Assistant lists those of a wing's sections.
+  Assistant lists them all, those of a table by its rows. A pod has a `length`,
+  `width` and `height`, and a pack of cylindrical cells the size they make it.
 - An analysis run reports its progress (`run_analysis(on_progress=)`,
   `Session.on_progress`) and can be cancelled with the analyses run for it
   (`StudioAPI.cancel_analysis`).
@@ -257,8 +285,9 @@ These affect plugins; projects open as before.
   derives it), `cg_x`/`_y`/`_z` and `inertia_ixx` … `inertia_iyz`, which follow
   from the envelope until set. `api.mass_fields` lists them; the mass editor,
   the component editor and `component.update` set them through `set_field`.
-- Where a component sits is a set of fields: `position_x`/`_y`/`_z` (the
-  offset from its anchor when it has one) and `rotation_roll`/`_pitch`/`_yaw`,
+- Where a component sits is a set of fields: `position_x`/`_y`/`_z`,
+  `offset_x`/`_y`/`_z` from its anchor when it has one, and
+  `rotation_roll`/`_pitch`/`_yaw`,
   set with `api.set_field`, listed by `api.transform_fields` and, with the
   type's fields, by `api.fields` and `field.list`. `ParameterField.in_parameters`
   marks a field kept on the component itself. The transform editor sets them

@@ -45,10 +45,6 @@ from setuav_studio.units import get_unit_manager
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
 
-# Indexed sub-elements a component exposes as ``<kind>_<index>_<property>``, with the
-# folder they are listed under.
-_INDEXED_ELEMENTS = {"section": "Sections"}
-
 MATH_FUNCTIONS: list[tuple[str, str, str]] = [
     ("sqrt(x)", "sqrt(", "Square root: sqrt(16) -> 4"),
     ("sin(x)", "sin(", "Sine of angle in radians"),
@@ -565,8 +561,7 @@ class AdvancedExpressionDialog(QDialog):
 
 def _component_tree_item(comp: dict[str, Any]) -> QTreeWidgetItem:
     """The tree item of a component and its properties: the cells of a table
-    (``sections[0].span``) in a folder per table with an item per row, and indexed
-    sub-elements (``section_1_width``) in one per kind and an item per index."""
+    (``sections[0].span``) in a folder per table with an item per row."""
     symbol = comp.get("symbol") or comp["id"]
     top = QTreeWidgetItem([f"{comp['name']} ({symbol})", "", ""])
     held: dict[tuple[int, str], QTreeWidgetItem] = {}
@@ -580,16 +575,10 @@ def _component_tree_item(comp: dict[str, Any]) -> QTreeWidgetItem:
 
     for prop in comp.get("properties", []):
         holder, name, expression = top, prop["key"], prop["expression"]
-        kind, index, subprop = [*name.split("_", 2), "", ""][:3]
-        if kind in _INDEXED_ELEMENTS and index.isdigit() and subprop:
-            folder = "Cross Sections" if "fuselage" in comp["type"] else _INDEXED_ELEMENTS[kind]
-            holder = child(child(top, folder), f"{kind.title()} {index}")
-            name = subprop
-        else:
-            *rows, name = re.split(r"(?<=\])\.", name)
-            for row in rows:
-                table = row.partition("[")[0].replace("_", " ").title()
-                holder = child(child(holder, table), row)
+        *rows, name = re.split(r"(?<=\])\.", name)
+        for row in rows:
+            table = row.partition("[")[0].replace("_", " ").title()
+            holder = child(child(holder, table), row)
         item = QTreeWidgetItem([name, get_unit_manager().format_result(prop["value"]), expression])
         item.setData(0, Qt.ItemDataRole.UserRole, expression)
         holder.addChild(item)

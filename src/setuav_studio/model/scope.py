@@ -140,7 +140,11 @@ def build_project_base_scope(
     A component or record whose values its type cannot read gives none; why goes
     in ``diagnostics`` when given.
     """
-    from setuav_studio.model.symbol import build_component_models, build_component_symbol_map
+    from setuav_studio.model.symbol import (
+        build_component_models,
+        build_component_symbol_map,
+        component_names,
+    )
     from setuav_studio.project.document import ProjectDocument
     from setuav_studio.utilities.mass_balance import resolve_aircraft_total_mass_g
 
@@ -149,40 +153,11 @@ def build_project_base_scope(
 
     scope: dict[str, Any] = {}
 
-    # 1. Materialized Components (canonical IDs first, then display symbols and short child aliases)
+    # 1. Components, by the names formulas call them
     components = p_dict.get("components", [])
-    symbol_map = build_component_symbol_map(p_dict)
-    models_list = build_component_models(components, api)
+    models = build_component_models(components, api)
     _report_unreadable_components(diagnostics, components, api)
-    for model in models_list:
-        raw_cid = model.id
-        if not raw_cid:
-            continue
-        clean_cid = raw_cid.replace("-", "_")
-        scope[clean_cid] = model
-        if raw_cid != clean_cid:
-            scope[raw_cid] = model
-
-        # Flat property names (e.g. fuselage_length)
-        try:
-            exposed = model.get_exposed_properties()
-        except ValueError as error:
-            _report_unreadable(diagnostics, raw_cid, error)
-            continue
-        for prop_name, prop_val in exposed.items():
-            if isinstance(prop_val, (int, float, bool, str)):
-                scope[f"{clean_cid}_{prop_name}"] = prop_val
-
-    for model in models_list:
-        clean_cid = model.id.replace("-", "_") if model.id else ""
-        display_sym = symbol_map.id_to_symbol.get(clean_cid)
-        if display_sym and display_sym not in scope:
-            scope[display_sym] = model
-
-    for model in models_list:
-        for child_name, child_model in model.children.items():
-            if child_name.isidentifier() and child_name not in scope:
-                scope[child_name] = child_model
+    scope.update(component_names(models, build_component_symbol_map(p_dict)))
 
     # 2. Generic Plugin Extensions (e.g. Propulsion, Structures, etc.)
     _populate_extension_scope(scope, p_dict.get("extensions", {}))

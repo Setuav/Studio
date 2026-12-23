@@ -1,4 +1,4 @@
-"""The fields of a fuselage: its segments, each a loft through its sections."""
+"""The fuselage: segments in a row, each a loft through its sections."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from setuav_studio.api import ParameterField, TableParameterField
+from setuav_studio.model import Component
 
 from ..engine.fuselage_geometry import (
     create_default_section,
@@ -33,40 +34,7 @@ def _new_segment(segments: Sequence[Mapping[str, Any]], _index: int) -> dict[str
     return create_default_segment(tag=tag, x_start=0.0, x_end=100.0)
 
 
-SECTIONS = section_table("sections", "sections", _new_section)
-END_CONDITIONS = end_condition_fields("loft", in_parameters=False)
-SEGMENTS = TableParameterField(
-    key="segments",
-    label="Segments",
-    path="geometry.segments",
-    min_rows=1,
-    new_row=_new_segment,
-    columns=(
-        ParameterField(
-            key="tag",
-            label="Tag",
-            field_type=str,
-            default="",
-            allow_formula=False,
-            path="tag",
-            unique=True,
-        ),
-        ParameterField(
-            key="method",
-            label="Method",
-            field_type=str,
-            default="smooth",
-            options=(("smooth", "Smooth"), ("ruled", "Ruled")),
-            allow_formula=False,
-            path="loft.method",
-        ),
-        SECTIONS,
-        *END_CONDITIONS,
-    ),
-)
-
-
-def _size_field(key: str, label: str, axis: int) -> ParameterField:
+def _size(label: str, axis: int) -> ParameterField:
     """The fuselage's size along ``axis``, its loft's; set, the fuselage scales to it
     along that axis, its radii with the cross-section: by the square root of a
     width or height factor, so that scaling both scales them as much; its end
@@ -85,7 +53,6 @@ def _size_field(key: str, label: str, axis: int) -> ParameterField:
         scale_fuselage_geometry(component, scale_radius=radius, **scales)
 
     return ParameterField(
-        key=key,
         label=label,
         quantity="length",
         min_value=0.0,
@@ -97,13 +64,41 @@ def _size_field(key: str, label: str, axis: int) -> ParameterField:
     )
 
 
-SIZE = (
-    _size_field("length", "Length", 0),
-    _size_field("width", "Width", 1),
-    _size_field("height", "Height", 2),
-)
+END_CONDITIONS = end_condition_fields("loft", in_parameters=False)
 
 
-def fuselage_fields(_component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
-    """Every field of a fuselage."""
-    return (*SIZE, SEGMENTS)
+class Fuselage(Component):
+    """A fuselage: its size, which scales it whole, and its segments."""
+
+    COMPONENT_TYPE = "org.setuav.core:fuselage"
+
+    length = _size("Length", 0)
+    width = _size("Width", 1)
+    height = _size("Height", 2)
+    segments = TableParameterField(
+        path="geometry.segments",
+        label="Segments",
+        min_rows=1,
+        new_row=_new_segment,
+        columns=(
+            ParameterField(
+                key="tag",
+                label="Tag",
+                field_type=str,
+                default="",
+                allow_formula=False,
+                unique=True,
+            ),
+            ParameterField(
+                key="method",
+                path="loft.method",
+                label="Method",
+                field_type=str,
+                default="smooth",
+                options=(("smooth", "Smooth"), ("ruled", "Ruled")),
+                allow_formula=False,
+            ),
+            section_table("sections", "sections", _new_section),
+            *END_CONDITIONS,
+        ),
+    )

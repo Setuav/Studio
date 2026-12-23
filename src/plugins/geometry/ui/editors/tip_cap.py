@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Any
 
 from PySide6.QtWidgets import (
@@ -14,25 +13,28 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
+from setuav_studio.api import StudioAPI, StudioEvents
 from setuav_studio.ui.widget.section import add_section, section_of
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
-from ...fields.common import geometry_of
-from ...fields.tip_cap import (
-    CAP,
-    ORIENTATION,
-    RAKED,
-    SCALING,
-    SHAPE,
-    WINGLET,
-    leading_edge,
-    trailing_edge,
-)
+from ...components import TipCap
 
-_TIP_CAP_TYPE = "org.setuav.core:tip-cap"
-_WINGLET_SECTIONS = ("Geometry", "Leading Edge", "Trailing Edge", "Orientation", "Scaling")
+_CAP_SECTION = "Cap"  # of the shapes that are no winglet, with all their fields
+# The sections of a winglet, with the fields each shows.
+_WINGLET_SECTIONS = {
+    "Geometry": (
+        "match_wing_tangent",
+        "winglet_height",
+        "projected_height",
+        "projected_span",
+        "blend_radius",
+    ),
+    "Leading Edge": ("le_sweep_root", "le_sweep_tip", "le_curvature"),
+    "Trailing Edge": ("te_sweep_root", "te_sweep_tip", "te_curvature"),
+    "Orientation": ("cant_root", "cant_tip", "toe_root", "toe_tip"),
+    "Scaling": ("root_chord_scale", "tip_chord_scale", "tip_thickness_scale"),
+}
 
 
 class TipCapEditor(PropertyTableMixin, QWidget):
@@ -52,6 +54,9 @@ class TipCapEditor(PropertyTableMixin, QWidget):
         self._api = api
         self._component = component
         self._loading = False
+        # The sections by title, and the table in each.
+        self._sections: dict[str, QWidget] = {}
+        self._tables: dict[str, QTableWidget] = {}
 
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
@@ -85,15 +90,12 @@ class TipCapEditor(PropertyTableMixin, QWidget):
     @property
     def property_tables(self) -> tuple[QTableWidget, ...]:
         """The parameter tables of the tip cap's shape, in display order."""
-        if geometry_of(self._component).get("type") != "winglet":
-            return (self.cap_table,)
-        return (
-            self.geometry_table,
-            self.le_table,
-            self.te_table,
-            self.cant_toe_table,
-            self.chord_table,
-        )
+        return tuple(self._tables[title] for title in self._shown_sections())
+
+    def _shown_sections(self) -> tuple[str, ...]:
+        """The titles of the sections the cap's shape has."""
+        winglet = self._api.get_field(self._component, "shape") == "winglet"
+        return tuple(_WINGLET_SECTIONS) if winglet else (_CAP_SECTION,)
 
     def _on_project_content_changed(self, _project: object = None) -> None:
         if self._loading:
@@ -119,52 +121,24 @@ class TipCapEditor(PropertyTableMixin, QWidget):
                 ("name", "Name"),
                 ("type", "Type"),
                 ("attach_to", "Lifting Surface"),
-                (SHAPE.key, SHAPE.label),
+                (TipCap.shape.key, TipCap.shape.label),
             ]
         )
         self.general_table.cellChanged.connect(self._update_general)
         layout.addWidget(self.general_table)
 
     def _create_properties_sections(self) -> None:
-        cap_layout = add_section(self._content_layout, "Cap")
-        self.cap_table = self._property_table([(f.key, f.label) for f in RAKED])
-        cap_layout.addWidget(self.cap_table)
-
-        geom_layout = add_section(self._content_layout, "Geometry")
-        self.geometry_table = self._property_table([(f.key, f.label) for f in WINGLET])
-        geom_layout.addWidget(self.geometry_table)
-
-        le_layout = add_section(self._content_layout, "Leading Edge")
-        self.le_table = self._property_table([])
-        le_layout.addWidget(self.le_table)
-
-        te_layout = add_section(self._content_layout, "Trailing Edge")
-        self.te_table = self._property_table([])
-        te_layout.addWidget(self.te_table)
-
-        cant_layout = add_section(self._content_layout, "Orientation")
-        self.cant_toe_table = self._property_table([(f.key, f.label) for f in ORIENTATION])
-        cant_layout.addWidget(self.cant_toe_table)
-
-        chord_layout = add_section(self._content_layout, "Scaling")
-        self.chord_table = self._property_table([(f.key, f.label) for f in SCALING])
-        chord_layout.addWidget(self.chord_table)
-
-        # The sections the cap's shape shows or hides, by title.
-        self._sections = {
-            "Cap": section_of(cap_layout),
-            "Geometry": section_of(geom_layout),
-            "Leading Edge": section_of(le_layout),
-            "Trailing Edge": section_of(te_layout),
-            "Orientation": section_of(cant_layout),
-            "Scaling": section_of(chord_layout),
-        }
+        for title in (_CAP_SECTION, *_WINGLET_SECTIONS):
+            layout = add_section(self._content_layout, title)
+            self._sections[title] = section_of(layout)
+            self._tables[title] = self._property_table([])
+            layout.addWidget(self._tables[title])
 
     def _load_general(self) -> None:
         if not isValid(self.general_table):
             return
         name = str(self._component.get("name") or self._component.get("id") or "")
-        comp_type = str(self._component.get("type") or _TIP_CAP_TYPE)
+        comp_type = str(self._component.get("type") or TipCap.COMPONENT_TYPE)
         project = self._api.project
         wing_id = str(self._component.get("attach_to") or "")
         wing = project.get_component(wing_id) if project is not None and wing_id else None
@@ -173,33 +147,23 @@ class TipCapEditor(PropertyTableMixin, QWidget):
         self._set_property_value(self.general_table, "name", name)
         self._set_property_value(self.general_table, "type", comp_type, editable=False)
         self._set_property_value(self.general_table, "attach_to", wing_name, editable=False)
-        self.bind_item_fields(self.general_table, self._component, (SHAPE,), self._api)
-
-    def _bind(self, table: QTableWidget, fields: Sequence[ParameterField]) -> None:
-        keys = [self._property_key(table, row) for row in range(table.rowCount())]
-        if keys != [f.key for f in fields]:
-            self._configure_property_table(table, [(f.key, f.label) for f in fields])
-        self.bind_item_fields(table, self._component, fields, self._api)
+        self.bind_item_fields(self.general_table, self._component, (TipCap.shape,), self._api)
 
     def _load_properties(self) -> None:
-        if not isValid(self.geometry_table):
+        if not all(isValid(table) for table in self._tables.values()):
             return
-        shape = geometry_of(self._component).get("type")
-        is_winglet = shape == "winglet"
-        self._sections["Cap"].setVisible(not is_winglet)
-        for title in _WINGLET_SECTIONS:
-            self._sections[title].setVisible(is_winglet)
+        fields = {f.key: f for f in self._api.component_fields(self._component)}
+        del fields[TipCap.shape.key]
+        shown = self._shown_sections()
         was_loading = self._loading
         self._loading = True
         try:
-            if not is_winglet:
-                self._bind(self.cap_table, RAKED if shape == "raked" else CAP)
-                return
-            self._bind(self.geometry_table, WINGLET)
-            self._bind(self.le_table, leading_edge(self._component))
-            self._bind(self.te_table, trailing_edge(self._component))
-            self._bind(self.cant_toe_table, ORIENTATION)
-            self._bind(self.chord_table, SCALING)
+            for title, section in self._sections.items():
+                section.setVisible(title in shown)
+            for title in shown:
+                keys = _WINGLET_SECTIONS.get(title, tuple(fields))
+                group = [fields[key] for key in keys if key in fields]
+                self.show_item_fields(self._tables[title], self._component, group, self._api)
         finally:
             self._loading = was_loading
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Any
 
 from PySide6.QtWidgets import (
@@ -15,23 +14,29 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
+from setuav_studio.api import StudioAPI, StudioEvents
 from setuav_studio.ui.widget.section import add_section, section_of
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
+from ...components import RootFairing
 from ...engine.lifting_surface_root_fairing import resolve_parent_body
-from ...fields.common import geometry_of
-from ...fields.root_fairing import (
-    BLEND_SPAN,
-    DIRECTION,
-    LEADING_EDGE,
-    SHAPE,
-    THICKNESS_SCALE,
-    TRAILING_EDGE,
-)
 
-_ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
+_SHAPE = RootFairing.fairing_type
+_TRANSITION = (RootFairing.direction, RootFairing.blend_span)
+_LEADING_EDGE = (
+    RootFairing.le_extension,
+    RootFairing.le_angle_deg,
+    RootFairing.le_fullness,
+    RootFairing.le_z_offset,
+)
+_TRAILING_EDGE = (
+    RootFairing.te_extension,
+    RootFairing.te_angle_deg,
+    RootFairing.te_fullness,
+    RootFairing.te_z_offset,
+)
+_ROOT_PROFILE = (RootFairing.thickness_scale,)
 
 
 class RootFairingEditor(PropertyTableMixin, QWidget):
@@ -111,7 +116,7 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
                 ("name", "Name"),
                 ("type", "Type"),
                 ("attach_to", "Lifting Surface"),
-                (SHAPE.key, SHAPE.label),
+                (_SHAPE.key, _SHAPE.label),
             ]
         )
         self.general_table.cellChanged.connect(self._update_general)
@@ -131,17 +136,17 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
 
         le_layout = add_section(self._content_layout, "Leading Edge")
         self._le_section = section_of(le_layout)
-        self.le_table = self._property_table([(f.key, f.label) for f in LEADING_EDGE])
+        self.le_table = self._property_table([(f.key, f.label) for f in _LEADING_EDGE])
         le_layout.addWidget(self.le_table)
 
         te_layout = add_section(self._content_layout, "Trailing Edge")
         self._te_section = section_of(te_layout)
-        self.te_table = self._property_table([(f.key, f.label) for f in TRAILING_EDGE])
+        self.te_table = self._property_table([(f.key, f.label) for f in _TRAILING_EDGE])
         te_layout.addWidget(self.te_table)
 
         root_layout = add_section(self._content_layout, "Root Profile")
         self._root_section = section_of(root_layout)
-        self.root_table = self._property_table([(THICKNESS_SCALE.key, THICKNESS_SCALE.label)])
+        self.root_table = self._property_table([(f.key, f.label) for f in _ROOT_PROFILE])
         root_layout.addWidget(self.root_table)
 
     def _has_body(self) -> bool | None:
@@ -158,7 +163,7 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         if not isValid(self.general_table):
             return
         name = str(self._component.get("name") or self._component.get("id") or "")
-        comp_type = str(self._component.get("type") or _ROOT_FAIRING_TYPE)
+        comp_type = str(self._component.get("type") or RootFairing.COMPONENT_TYPE)
         project = self._api.project
         wing_id = str(self._component.get("attach_to") or "")
         wing = project.get_component(wing_id) if project is not None and wing_id else None
@@ -168,22 +173,10 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         self._set_property_value(self.general_table, "type", comp_type, editable=False)
         self._set_property_value(self.general_table, "attach_to", wing_name, editable=False)
 
-    def _bind(self, table: QTableWidget, fields: Sequence[ParameterField]) -> None:
-        keys = [self._property_key(table, row) for row in range(table.rowCount())]
-        if keys != [f.key for f in fields]:
-            self._configure_property_table(table, [(f.key, f.label) for f in fields])
-        self.bind_item_fields(table, self._component, fields, self._api)
-
     def _load_properties(self) -> None:
         if not isValid(self.properties_table):
             return
-        shape = geometry_of(self._component).get("type")
-        transition_fields = {"straight": (DIRECTION,), "fairing": (BLEND_SPAN,)}.get(str(shape), ())
-        is_fairing = shape == "fairing"
-        self._transition_section.setVisible(bool(transition_fields))
-        self._le_section.setVisible(is_fairing)
-        self._te_section.setVisible(is_fairing)
-        self._root_section.setVisible(is_fairing)
+        fields = self._api.component_fields(self._component)
 
         notice = ""
         if self._has_body() is False:
@@ -194,12 +187,17 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         was_loading = self._loading
         self._loading = True
         try:
-            self.bind_item_fields(self.general_table, self._component, (SHAPE,), self._api)
-            self._bind(self.properties_table, transition_fields)
-            if is_fairing:
-                self._bind(self.le_table, LEADING_EDGE)
-                self._bind(self.te_table, TRAILING_EDGE)
-                self._bind(self.root_table, (THICKNESS_SCALE,))
+            self.bind_item_fields(self.general_table, self._component, (_SHAPE,), self._api)
+            for section, table, group in (
+                (self._transition_section, self.properties_table, _TRANSITION),
+                (self._le_section, self.le_table, _LEADING_EDGE),
+                (self._te_section, self.te_table, _TRAILING_EDGE),
+                (self._root_section, self.root_table, _ROOT_PROFILE),
+            ):
+                shown = [f for f in group if f in fields]
+                section.setVisible(bool(shown))
+                if shown:
+                    self.show_item_fields(table, self._component, shown, self._api)
         finally:
             self._loading = was_loading
 

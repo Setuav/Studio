@@ -24,13 +24,17 @@ class FieldsAPI(PlacementAPI, CommonFieldsAPI):
 
     def fields(self, item: Mapping[str, Any] | SolverConfig) -> tuple[ParameterField, ...]:
         """Every field of a component (its type's, then where it sits), of a record or
-        of an analysis, as it is now."""
+        of an analysis, as it is now. A part that only shapes the one it is on, such as
+        a tip cap, sits and weighs with that one."""
         from setuav_studio.solver.base import SolverConfig
 
         if isinstance(item, SolverConfig):
             return self.analysis_fields(item)
         if self._is_record(item):
             return self.record_fields(item)
+        contribution = self.get_component_type(str(item.get("type") or ""))
+        if contribution is not None and contribution.parameters_only:
+            return (*self.component_fields(item), *self.mirror_fields(item))
         return (
             *self.component_fields(item),
             *self.transform_fields(item),

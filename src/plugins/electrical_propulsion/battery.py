@@ -1,26 +1,30 @@
-"""Battery domain entity model."""
+"""A battery as its cells make it: the pack's performance and its 3D pack."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 from plugins.electrical_propulsion.chemistry import (
-    CHEMISTRIES,
     ChemistryProfile,
     UsableCurves,
     chemistry_profile,
 )
-from setuav_studio.api import ParameterField
-from setuav_studio.model import Component
 
 if TYPE_CHECKING:
     from pythrust.battery import RateMapBattery
 
-# Cell properties derived from the chemistry profile; a value overrides the default.
-BATTERY_OVERRIDES = ("charge_voltage", "cell_resistance", "c_rate", "pack_mass")
+BATTERY_TYPE = "org.setuav.core:battery"
+
+# How many cells a pack has and how large they are: the label and the range of each, a
+# whole number when its range is.
+CELL_LIMITS: dict[str, tuple[str, float, float]] = {
+    "cell_count": ("Series Count (S)", 1, 32),
+    "parallel_count": ("Parallel Count (P)", 1, 64),
+    "cell_capacity": ("Cell Capacity", 100.0, 200000.0),
+}
 
 PACK_FORMAT_AUTO = "auto"
 PACK_FORMAT_POUCH = "pouch"
@@ -32,8 +36,6 @@ PACK_FORMAT_OPTIONS = (
     (PACK_FORMAT_CYLINDRICAL, "Cylindrical (Li-Ion)"),
     (PACK_FORMAT_NONE, "None"),
 )
-BATTERY_POUCH_OVERRIDES = ("pack_length", "pack_width", "pack_height", "pack_corner_radius")
-BATTERY_CYLINDRICAL_OVERRIDES = ("cell_diameter", "cell_height", "cell_spacing")
 
 CELL_SIZE_AUTO = "auto"
 CYLINDRICAL_CELL_SIZES: dict[str, tuple[float, float]] = {
@@ -147,20 +149,16 @@ class BatteryPack:
 def battery_pack(parameters: Mapping[str, Any]) -> BatteryPack:
     """Return the pack described by a battery component's parameters.
 
-    Raises ``ValueError`` when a count or the capacity lies outside its field's range,
+    Raises ``ValueError`` when a count or the capacity lies outside its range,
     for example after a formula changed it.
     """
     profile = chemistry_profile(str(parameters["chemistry"]))
-    for field in (BatteryModel.cell_count, BatteryModel.parallel_count, BatteryModel.cell_capacity):
-        number = float(parameters[field.key])
-        low, high = field.min_value, field.max_value
-        assert low is not None and high is not None
-        whole = field.field_type is not int or number == round(number)
-        if not (whole and low <= number <= high):
-            kind = "a whole number" if field.field_type is int else "a value"
-            raise ValueError(
-                f"{field.label} must be {kind} from {low:g} to {high:g}, got {number:g}."
-            )
+    for key, (label, low, high) in CELL_LIMITS.items():
+        number = float(parameters[key])
+        whole = isinstance(low, int)
+        if not low <= number <= high or (whole and number != round(number)):
+            kind = "a whole number" if whole else "a value"
+            raise ValueError(f"{label} must be {kind} from {low:g} to {high:g}, got {number:g}.")
     series = int(parameters["cell_count"])
     parallel = int(parameters["parallel_count"])
     capacity_ah = float(parameters["cell_capacity"]) / 1000.0
@@ -267,235 +265,3 @@ def battery_geometry(parameters: Mapping[str, Any]) -> BatteryGeometry:
         series=pack.series,
         parallel=pack.parallel,
     )
-
-
-class BatteryModel(Component):
-    """Domain model for Battery (org.setuav.core:battery).
-
-    A battery is ``cell_count`` x ``parallel_count`` cells of one chemistry and
-    capacity. The chemistry profile derives the charge voltage, cell resistance,
-    C-rate and pack mass; a value in any of these parameters overrides the derived
-    one. The component mass is stored and kept equal to the pack mass.
-    """
-
-    COMPONENT_TYPE = "org.setuav.core:battery"
-    QUANTITIES: ClassVar[Mapping[str, str]] = {"energy_wh": "energy"}
-
-    chemistry = ParameterField(
-        key="chemistry",
-        label="Chemistry",
-        field_type=str,
-        default=CHEMISTRIES[0],
-        options=CHEMISTRIES,
-        tooltip="Cell chemistry; selects the discharge curves and scaling rules.",
-    )
-    cell_count = ParameterField(
-        key="cell_count",
-        label="Series Count (S)",
-        unit="S",
-        field_type=int,
-        default=6,
-        min_value=1,
-        max_value=32,
-        tooltip="Number of cells connected in series determining voltage.",
-    )
-    parallel_count = ParameterField(
-        key="parallel_count",
-        label="Parallel Count (P)",
-        unit="P",
-        field_type=int,
-        default=1,
-        min_value=1,
-        max_value=64,
-        tooltip="Number of cells connected in parallel determining capacity.",
-    )
-    cell_capacity = ParameterField(
-        key="cell_capacity",
-        label="Cell Capacity",
-        unit="mAh",
-        quantity="capacity",
-        field_type=float,
-        default=5000.0,
-        min_value=100.0,
-        max_value=200000.0,
-        decimals=0,
-        tooltip="Rated capacity of one cell.",
-    )
-    charge_voltage = ParameterField(
-        key="charge_voltage",
-        label="Charge Voltage",
-        unit="V",
-        quantity="voltage",
-        field_type=float,
-        default=None,
-        decimals=2,
-        tooltip="Cell charge voltage; empty uses the chemistry default.",
-    )
-    cell_resistance = ParameterField(
-        key="cell_resistance",
-        label="Cell Resistance (50% DoD)",
-        unit="Ω",
-        quantity="resistance",
-        field_type=float,
-        default=None,
-        decimals=4,
-        tooltip="Cell DC resistance at half depth of discharge; empty scales the "
-        "chemistry's specific resistance with the capacity.",
-    )
-    c_rate = ParameterField(
-        key="c_rate",
-        label="Continuous C-Rate",
-        unit="C",
-        field_type=float,
-        default=None,
-        decimals=1,
-        tooltip="Continuous discharge rate; empty uses the chemistry default.",
-    )
-    pack_mass = ParameterField(
-        key="pack_mass",
-        label="Pack Mass",
-        unit="g",
-        quantity="mass",
-        field_type=float,
-        default=None,
-        decimals=1,
-        tooltip="Pack mass with wiring and packaging; empty scales the chemistry's "
-        "mass rule with the capacity.",
-    )
-    pack_format = ParameterField(
-        key="pack_format",
-        label="Pack Format",
-        field_type=str,
-        default=PACK_FORMAT_AUTO,
-        options=PACK_FORMAT_OPTIONS,
-        tooltip="3D pack style; Auto picks Pouch for LiPo and Cylindrical for Li-Ion.",
-    )
-    pack_length = ParameterField(
-        key="pack_length",
-        label="Length (X)",
-        unit="mm",
-        quantity="length",
-        field_type=float,
-        default=None,
-        min_value=5.0,
-        max_value=2000.0,
-        decimals=1,
-        tooltip="Pouch pack length along X; empty scales automatically from the cells.",
-    )
-    pack_width = ParameterField(
-        key="pack_width",
-        label="Width (Y)",
-        unit="mm",
-        quantity="length",
-        field_type=float,
-        default=None,
-        min_value=5.0,
-        max_value=2000.0,
-        decimals=1,
-        tooltip="Pouch pack width along Y; empty scales automatically from the cells.",
-    )
-    pack_height = ParameterField(
-        key="pack_height",
-        label="Height (Z)",
-        unit="mm",
-        quantity="length",
-        field_type=float,
-        default=None,
-        min_value=2.0,
-        max_value=2000.0,
-        decimals=1,
-        tooltip="Pouch pack height along Z; empty scales automatically from the cells.",
-    )
-    pack_corner_radius = ParameterField(
-        key="pack_corner_radius",
-        label="Corner Radius",
-        unit="mm",
-        quantity="length",
-        field_type=float,
-        default=None,
-        min_value=0.0,
-        max_value=100.0,
-        decimals=1,
-        tooltip="Fillet radius on the pouch pack's vertical corners; empty uses 4.0 mm.",
-    )
-    cell_size = ParameterField(
-        key="cell_size",
-        label="Cell Size",
-        field_type=str,
-        default=CELL_SIZE_AUTO,
-        options=CELL_SIZE_OPTIONS,
-        tooltip="Standard cylindrical cell format (18650 / 21700 / 26650); Auto picks by capacity.",
-    )
-    cell_diameter = ParameterField(
-        key="cell_diameter",
-        label="Cell Diameter",
-        unit="mm",
-        quantity="length",
-        field_type=float,
-        default=None,
-        min_value=5.0,
-        max_value=200.0,
-        decimals=1,
-        tooltip="Diameter of one cylindrical cell; empty selects 18650/21700/26650 by capacity.",
-    )
-    cell_height = ParameterField(
-        key="cell_height",
-        label="Cell Height",
-        unit="mm",
-        quantity="length",
-        field_type=float,
-        default=None,
-        min_value=10.0,
-        max_value=500.0,
-        decimals=1,
-        tooltip="Height of one cylindrical cell along Z; empty selects 18650/21700/26650 by capacity.",
-    )
-    cell_spacing = ParameterField(
-        key="cell_spacing",
-        label="Cell Spacing",
-        unit="mm",
-        quantity="length",
-        field_type=float,
-        default=None,
-        min_value=0.0,
-        max_value=50.0,
-        decimals=1,
-        tooltip="Gap between neighboring cylindrical cells; empty uses 1.0 mm.",
-    )
-
-    @classmethod
-    def default_parameters(cls) -> dict[str, Any]:
-        """Parameter set of a new battery pack."""
-        return {field.key: field.default for field in cls.get_scalar_fields()}
-
-    @property
-    def pack(self) -> BatteryPack:
-        return battery_pack(self.parameters)
-
-    def get_exposed_properties(self) -> dict[str, Any]:
-        props = super().get_exposed_properties()
-        pack = self.pack
-        geom = battery_geometry(self.parameters)
-        props.update(
-            {
-                "chemistry": pack.profile.chemistry,
-                "cell_count": pack.series,
-                "parallel_count": pack.parallel,
-                "cell_capacity": pack.cell_capacity_ah * 1000.0,
-                "charge_voltage": pack.charge_voltage_v,
-                "cell_resistance": pack.cell_resistance_ohm,
-                "c_rate": pack.c_rate,
-                "pack_mass": pack.mass_g,
-                "pack_length": geom.length_mm,
-                "pack_width": geom.width_mm,
-                "pack_height": geom.height_mm,
-                "capacity": pack.capacity_mah,
-                "nominal_voltage": pack.nominal_voltage_v,
-                "full_voltage": pack.full_voltage_v,
-                "cutoff_voltage": pack.cutoff_voltage_v,
-                "internal_resistance": pack.internal_resistance_ohm,
-                "max_current": pack.max_current_a,
-                "energy_wh": pack.energy_wh,
-            }
-        )
-        return props

@@ -58,8 +58,8 @@ def test_fields_constants_and_formulas_are_set_and_read_by_their_names(project: 
     with pytest.raises(AttributeError, match="has no 'taper'"):
         _ = project.taper
 
-    # What formulas read that is no field, and a component by its id.
-    assert project["#main-wing"].x == wing.position_x
+    # A component by its id, and what the project itself has.
+    assert project["#main-wing"].position_x == wing.position_x
     scope = project.document.get_scope(project.session.api)
     assert project.mass == pytest.approx(scope["total_mass"])
 

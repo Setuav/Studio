@@ -7,7 +7,9 @@ from typing import Any
 
 import pytest
 
-from plugins.electrical_propulsion.models.propulsor import (
+from plugins.electrical_propulsion.components import Propulsor
+from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
+from plugins.electrical_propulsion.propulsor import (
     MIRROR_ROTATION_COUNTER,
     MIRROR_ROTATION_SAME,
     PROPULSION_MODE_PULLER,
@@ -16,11 +18,9 @@ from plugins.electrical_propulsion.models.propulsor import (
     ROTATION_CCW,
     ROTATION_CW,
     THRUST_DIRECTIONS,
-    PropulsorModel,
     motor_type_parameters,
     orientation_for_thrust,
 )
-from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
 from plugins.electrical_propulsion.scene_objects import (
     _THRUST_ARROW_COLOR,
     _propulsor_primitives,
@@ -64,7 +64,7 @@ def _points(shapes: list[Any] | tuple[Shape, ...]) -> list[Point]:
 
 def _motor(motor_type: str, **changes: Any) -> dict[str, Any]:
     return {
-        **PropulsorModel.default_parameters(),
+        **Propulsor.default_parameters(),
         **motor_type_parameters(motor_type),
         **changes,
     }
@@ -82,13 +82,13 @@ def _with_propeller(parameters: dict[str, Any]) -> dict[str, Any]:
 
 def _propulsor() -> tuple[StudioAPI, dict[str, Any]]:
     get_qapp()
-    from plugins.electrical_propulsion.fields.propulsor import check_propulsor, propulsor_fields
+    from plugins.electrical_propulsion.components.propulsor import check_propulsor
     from setuav_studio.api import ComponentTypeContribution
 
     api = StudioAPI()
     api.register_component_type(
         ComponentTypeContribution(
-            PROPULSOR_TYPE, PROPULSOR_TYPE, fields=propulsor_fields, check=check_propulsor
+            PROPULSOR_TYPE, PROPULSOR_TYPE, model=Propulsor, check=check_propulsor
         )
     )
     project = open_project(TEST_PROJECT_PATH)

@@ -363,7 +363,7 @@ def rewrite_project_expression_identifiers(
     )
 
 
-def find_symbol_usages_in_project(  # noqa: C901
+def find_symbol_usages_in_project(
     project_data: dict[str, Any],
     symbol: str,
 ) -> list[tuple[str, str]]:
@@ -379,34 +379,9 @@ def find_symbol_usages_in_project(  # noqa: C901
     raw_sym = symbol.strip()
     clean_sym = raw_sym.replace("-", "_")
 
-    component_ids: set[str] = set()
-    known_roots: set[str] = set()
-    raw_params = project_data.get("parameters")
-    if isinstance(raw_params, dict):
-        for key in raw_params:
-            k = str(key)
-            known_roots.add(k)
-            known_roots.add(k.replace("-", "_"))
-    raw_components = project_data.get("components")
-    if isinstance(raw_components, list):
-        for comp in raw_components:
-            if isinstance(comp, dict) and comp.get("id"):
-                cid = str(comp["id"])
-                clean_cid = cid.replace("-", "_")
-                component_ids.add(cid)
-                component_ids.add(clean_cid)
-                known_roots.add(cid)
-                known_roots.add(clean_cid)
-    is_component = raw_sym in component_ids or clean_sym in component_ids
-
     def _references_symbol(expr: str) -> bool:
-        for s in evaluator.extract_symbols(expr):
-            root = s.split(".", 1)[0]
-            if root in (clean_sym, raw_sym):
-                return True
-            if is_component and root.startswith(f"{clean_sym}_") and root not in known_roots:
-                return True
-        return False
+        roots = {name.split(".", 1)[0] for name in evaluator.extract_symbols(expr)}
+        return not roots.isdisjoint((clean_sym, raw_sym))
 
     usages: list[tuple[str, str]] = []
 

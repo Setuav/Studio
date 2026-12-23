@@ -23,10 +23,8 @@ from setuav_studio.ui.widget.table import (
     rename_from_cell,
 )
 
-from ...fields.pod import END_CONDITIONS, LOFT_METHOD
+from ...components import Pod
 from .section_rows import SectionRowsMixin
-
-_POD_TYPE = "org.setuav.core:pod"
 
 _SECTIONS = "sections"
 
@@ -105,7 +103,7 @@ class PodEditor(SectionRowsMixin, PropertyTableMixin, QWidget):
 
     def _create_body_section(self) -> None:
         layout = add_section(self._content_layout, "Body")
-        self.body_table = self._property_table([("loft", "Loft")])
+        self.body_table = self._property_table([(Pod.loft.key, Pod.loft.label)])
         layout.addWidget(self.body_table)
 
     # ------------------------------------------------------------------
@@ -121,7 +119,11 @@ class PodEditor(SectionRowsMixin, PropertyTableMixin, QWidget):
     def _end_conditions(self, index: int, count: int) -> tuple[ParameterField, ...]:
         if count < 2 or index not in (0, count - 1):
             return ()
-        condition, weight = END_CONDITIONS[0:2] if index == 0 else END_CONDITIONS[2:4]
+        condition, weight = (
+            (Pod.start_condition, Pod.start_condition_weight)
+            if index == 0
+            else (Pod.end_condition, Pod.end_condition_weight)
+        )
         if self._api.get_field(self._component, condition.key) == "point_tangent":
             return (condition, weight)
         return (condition,)
@@ -151,10 +153,10 @@ class PodEditor(SectionRowsMixin, PropertyTableMixin, QWidget):
         if not isValid(self.general_table):
             return
         name = str(self._component.get("name") or self._component.get("id") or "")
-        ctype = str(self._component.get("type") or _POD_TYPE)
+        ctype = str(self._component.get("type") or Pod.COMPONENT_TYPE)
         self._set_property_value(self.general_table, "name", name, editable=True)
         self._set_property_value(self.general_table, "type", ctype, editable=False)
-        self.bind_item_fields(self.body_table, self._component, (LOFT_METHOD,), self._api)
+        self.bind_item_fields(self.body_table, self._component, (Pod.loft,), self._api)
 
     def _on_general_edited(self, row: int, column: int) -> None:
         if self._loading or column != 1:

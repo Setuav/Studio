@@ -7,8 +7,8 @@ from typing import Any
 import pytest
 from pythrust.battery import BatteryState
 
+from plugins.electrical_propulsion.battery import battery_pack
 from plugins.electrical_propulsion.chemistry import CHEMISTRIES, chemistry_profile
-from plugins.electrical_propulsion.models.battery import battery_pack
 
 
 def _params(chemistry: str = "LiPo", **values: Any) -> dict[str, Any]:

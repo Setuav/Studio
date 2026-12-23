@@ -110,20 +110,24 @@ angle in degrees.
 | `lifting_surface` | A component, by its ID with `-` replaced by `_`. |
 | `lifting_surface.span` | A property of a component. |
 | `lifting_surface.sections[0].tip_chord` | A value of one section of a lifting surface. Sections are counted from 0, so `sections[0]` is Section 1. |
-| `lifting_surface_mass` | The same property as `lifting_surface.mass`, written as one name. |
+| `fuselage.segments[0].sections[1].width` | A value of one section of a fuselage, counted from 0 within its segment. |
 | `total_mass` | The sum of the **Mass** of all components, in grams. |
 
-Every component exposes `mass`, its position `x`, `y`, `z`, its rotation
-`roll`, `pitch`, `yaw`, its local center of gravity `cg_x`, `cg_y`, `cg_z`, and
-its parameters. Every number in its editor is also there by the name scripts and
-operations use, such as `lifting_surface.position_x`, with the value the editor
-shows. A lifting surface's **Planform** and **Angles** are `area`, `span`,
+A formula reads every number of a component's editor by the one name scripts and
+operations use too, with the value the editor shows. Every component has a `mass`,
+a position `position_x`, `position_y`, `position_z`, a rotation `rotation_roll`,
+`rotation_pitch`, `rotation_yaw` and a local center of gravity `cg_x`, `cg_y`,
+`cg_z`; one placed by an anchor also has its offset from it, `offset_x`,
+`offset_y`, `offset_z`. A part that only shapes the one it is on, such as a tip
+cap, has none of these. A lifting surface's **Planform** and **Angles** are `area`, `span`,
 `aspect_ratio`, `taper_ratio`, `root_chord`, `tip_chord`, `ave_chord`, `mac`,
 `sweep`, `dihedral` and `twist`; each of its `sections` has its own `span`,
 `root_chord`, `tip_chord`, `area`, `taper_ratio`, `aspect_ratio`, `sweep`,
 `dihedral` and `twist`; and its `profiles`, the stations the sections run
-between, have a `chord`, `x`, `y`, `z`, `roll` and `twist`. A fuselage exposes `length`, `width`, and `height` and the
-`width` and `height` of each section outline. Features that plugins add to a
+between, have a `chord`, `x`, `y`, `z`, `roll` and `twist`. A fuselage and a pod have a
+`length`, `width` and `height`; a pod its `sections`, and a fuselage `segments` with
+the `sections` of each, which have the sizes of their profile, such as the
+`diameter` of a circle or the `width` and `height` of an ellipse. Features that plugins add to a
 component, such as structural skins and ribs, are reached by their ID,
 for example `main_wing_skin.thickness`. The
 [Formula Assistant](#formula-assistant) lists every name with its current

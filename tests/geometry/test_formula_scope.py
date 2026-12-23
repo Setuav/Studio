@@ -44,16 +44,15 @@ class AirframeFormulaScopeTests(unittest.TestCase):
         self.assertAlmostEqual(model.mac, table["mac"])
         self.assertAlmostEqual(model.area, 32.0)
 
-    def test_fuselage_section_size_comes_from_its_outline(self) -> None:
+    def test_formulas_read_a_fuselage_section_by_its_segment(self) -> None:
         fuselage = self.project.get_component("fuselage")
         assert fuselage is not None
         sections = fuselage["parameters"]["geometry"]["segments"][0]["sections"]
         sections[0]["profile"] = {"type": "circle", "diameter": 30.0}
 
-        scope = self.project.get_scope(api=self.api)
-        self.assertAlmostEqual(scope["fuselage_section_0_width"], 30.0, places=6)
-        self.assertAlmostEqual(scope["fuselage_section_0_height"], 30.0, places=6)
-        self.assertAlmostEqual(scope["fuselage_section_1_width"], 40.0, places=6)
+        sections = self.project.get_scope(api=self.api)["fuselage"].segments[0].sections
+        self.assertAlmostEqual(sections[0].diameter, 30.0, places=6)
+        self.assertAlmostEqual(sections[1].width, 40.0, places=6)
 
     def test_control_surface_area_ratio_is_its_share_of_one_side(self) -> None:
         from plugins.geometry.engine.control_surface_geometry import (

@@ -7,15 +7,22 @@ from setuav_studio.api import (
     StudioAPI,
 )
 
-from .components.lifting_surface import LiftingSurface, check_lifting_surface
+from .components import (
+    Boom,
+    ControlSurface,
+    Fuselage,
+    LiftingSurface,
+    Pod,
+    RootFairing,
+    TipCap,
+)
+from .components.boom import check_boom
+from .components.control_surface import check_control_surface
+from .components.lifting_surface import check_lifting_surface
+from .components.root_fairing import check_root_fairing
+from .components.sections import check_section_profiles
+from .components.tip_cap import check_tip_cap
 from .creation import AirframeCreationController
-from .fields.boom import boom_fields, check_boom
-from .fields.control_surface import check_control_surface, control_surface_fields
-from .fields.fuselage import fuselage_fields
-from .fields.pod import pod_fields
-from .fields.root_fairing import check_root_fairing, root_fairing_fields
-from .fields.sections import check_section_profiles
-from .fields.tip_cap import check_tip_cap, tip_cap_fields
 
 
 class AirframeDesignPlugin:
@@ -29,9 +36,9 @@ class AirframeDesignPlugin:
 
     def activate(self, api: StudioAPI) -> None:
         self._api = api
-        from .upgrade import upgrade_to_1, upgrade_to_2
+        from .upgrade import upgrade_to_1, upgrade_to_2, upgrade_to_3
 
-        api.register_project_upgrades(self.id, (upgrade_to_1, upgrade_to_2))
+        api.register_project_upgrades(self.id, (upgrade_to_1, upgrade_to_2, upgrade_to_3))
         from .operations import OPERATIONS
 
         for operation in OPERATIONS:
@@ -47,14 +54,6 @@ class AirframeDesignPlugin:
 
         # Component Types (models, icons)
         from . import creators
-        from .models import (
-            BoomModel,
-            ControlSurfaceModel,
-            FuselageModel,
-            PodModel,
-            RootFairingModel,
-            TipCapModel,
-        )
 
         structural_targets = (
             _FUSELAGE_TYPE,
@@ -69,10 +68,9 @@ class AirframeDesignPlugin:
                 derive=_derive_fuselage,
                 name="Fuselage",
                 icon="geometry_add_fuselage",
-                model=FuselageModel,
+                model=Fuselage,
                 category="Airframe Design",
                 attachable_targets=(),
-                fields=fuselage_fields,
                 check=check_section_profiles,
             ),
             ComponentTypeContribution(
@@ -94,11 +92,10 @@ class AirframeDesignPlugin:
                 derive=_derive_control_surface,
                 name="Control Surface",
                 icon="geometry_add_control_surface",
-                model=ControlSurfaceModel,
+                model=ControlSurface,
                 category="Airframe Design",
                 subpart=True,
                 describe=_describe_control_surface,
-                fields=control_surface_fields,
                 check=check_control_surface,
             ),
             ComponentTypeContribution(
@@ -107,12 +104,11 @@ class AirframeDesignPlugin:
                 derive=_derive_wing_geometry_subpart,
                 name="Root Extension",
                 icon="geometry_add_root_fairing",
-                model=RootFairingModel,
+                model=RootFairing,
                 category="Airframe Design",
                 subpart=True,
                 parameters_only=True,
                 describe=_describe_root_fairing,
-                fields=root_fairing_fields,
                 check=check_root_fairing,
             ),
             ComponentTypeContribution(
@@ -121,12 +117,11 @@ class AirframeDesignPlugin:
                 derive=_derive_wing_geometry_subpart,
                 name="Tip Cap",
                 icon="geometry_add_winglet",
-                model=TipCapModel,
+                model=TipCap,
                 category="Airframe Design",
                 subpart=True,
                 parameters_only=True,
                 describe=_describe_tip_cap,
-                fields=tip_cap_fields,
                 check=check_tip_cap,
             ),
             ComponentTypeContribution(
@@ -135,12 +130,11 @@ class AirframeDesignPlugin:
                 derive=_derive_envelope,
                 name="Boom",
                 icon="geometry_add_boom",
-                model=BoomModel,
+                model=Boom,
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_boom,
                 mirrors=True,
-                fields=boom_fields,
                 check=check_boom,
             ),
             ComponentTypeContribution(
@@ -149,12 +143,11 @@ class AirframeDesignPlugin:
                 derive=_derive_pod,
                 name="Pod",
                 icon="geometry_add_pod",
-                model=PodModel,
+                model=Pod,
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_pod,
                 mirrors=True,
-                fields=pod_fields,
                 check=check_section_profiles,
             ),
         )
