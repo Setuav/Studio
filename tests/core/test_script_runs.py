@@ -7,11 +7,16 @@ import sys
 import time
 from pathlib import Path
 from textwrap import dedent
+from typing import Any
 
 import pytest
 
 from setuav_studio import Project
+from setuav_studio.api.errors import NameTakenError, ProjectLockedError
+from setuav_studio.project.scripts import script_result
+from setuav_studio.script.folder import make_known, set_scripts_folder
 from setuav_studio.script.launch import Ended
+from setuav_studio.solver.results import TableDefinition
 from tests._common import TEST_PROJECT_PATH
 
 
@@ -23,12 +28,10 @@ def project(tmp_path: Path) -> Project:
     return Project.open(path)
 
 
-def _run(
-    project: Project, text: str, stop_at: str | None = None, name: str = "try.py"
-) -> tuple[Ended | None, str]:
+def _run(project: Project, text: str, stop_at: str | None = None) -> tuple[Ended | None, str]:
     """How the script ``text`` ended in Studio, and what it printed; stopped once it
     prints ``stop_at``."""
-    api = project.session.api
+    api, script = project.session.api, "project/try.py"
     printed: list[str] = []
     ends: list[Ended | None] = []
 
@@ -37,15 +40,24 @@ def _run(
         if stop_at is not None and stop_at in "".join(printed):
             api.stop_script()
 
-    folder = project.document.path.parent
-    api.run_script(f"project/{name}", dedent(text), folder, on_output=output, on_end=ends.append)
-    assert api.running_script == f"project/{name}"
+    if script not in api.scripts():
+        api.add_script("try")
+    api.set_script_text(script, dedent(text))
+    api.run_script(script, on_output=output, on_end=ends.append)
+    assert (api.running_script, api.can_edit_project) == (script, False)
+    with pytest.raises(ProjectLockedError, match=r"not edited while try\.py runs"):
+        api.add_parameter("const")
     deadline = time.monotonic() + 60
     while not ends:
         assert time.monotonic() < deadline
         api.tasks.wait_for_done(0.05)
-    assert api.running_script is None
+    assert (api.running_script, api.can_edit_project) == (None, True)
     return ends[0], "".join(printed)
+
+
+def _design(project: Project) -> dict[str, Any]:
+    """The project's data without its scripts."""
+    return {key: value for key, value in project.design().items() if key != "scripts"}
 
 
 def test_what_a_script_changes_is_one_step_of_the_project(project: Project) -> None:
@@ -81,7 +93,13 @@ def test_what_a_script_changes_is_one_step_of_the_project(project: Project) -> N
     project.session.api.undo()
     assert (project.main_wing.span, project.document.script_results) == (before, {})
     project.session.api.redo()
-    # What it saved before goes as it runs again.
+    # What it saved is out of date once the design is another.
+    problems = [problem.target for problem in project.session.api.plugin_problems()]
+    assert "project/try.py" not in problems
+    project.main_wing.span = 1500
+    (problem,) = [p for p in project.session.api.plugin_problems() if p.source == "Script"]
+    assert (problem.target, problem.title) == ("project/try.py", "try.py")
+    # It goes as the script runs again.
     ended, _ = _run(project, "print('nothing saved')")
     assert ended is not None and not project.document.script_results
 
@@ -104,14 +122,14 @@ def test_what_a_script_changes_is_one_step_of_the_project(project: Project) -> N
 def test_a_script_that_fails_changes_nothing_and_says_where(
     project: Project, text: str, said: str
 ) -> None:
-    before = project.document.snapshot().data
+    before = project.design()
     ended, _ = _run(project, text)
     assert ended is not None and str(ended.failure).startswith(said)
-    assert project.document.data == before
+    assert _design(project) == before
 
 
 def test_a_stopped_script_ends_with_what_it_started(project: Project) -> None:
-    before = project.document.snapshot().data
+    before = project.design()
     ended, printed = _run(
         project,
         """
@@ -125,7 +143,7 @@ def test_a_stopped_script_ends_with_what_it_started(project: Project) -> None:
         stop_at="running",
     )
     assert (ended, printed) == (None, "running\n")
-    assert project.document.data == before
+    assert _design(project) == before
 
     # The processes of its ``run_all`` end when it does, which closes their input.
     code = (
@@ -189,3 +207,38 @@ def test_a_script_is_run_from_the_terminal(project: Project) -> None:
     assert (ran.returncode, ran.stdout) == (1, "2000.0 mm\n")
     assert ran.stderr.startswith("wider.py, line 6: AttributeError: The project has no 'fin'")
     assert Project.open(project.document.path).main_wing.span == 2000
+
+
+def test_scripts_are_kept_in_the_project_or_in_my_scripts(project: Project, tmp_path: Path) -> None:
+    api = project.session.api
+    set_scripts_folder(tmp_path / "scripts")
+    spans = api.add_script("spans", "print(1)\n")
+    assert (spans, api.is_known_script(spans)) == ("project/spans.py", True)
+    with pytest.raises(NameTakenError, match=r"a script Spans\.py already"):
+        api.add_script("Spans.py")
+    with pytest.raises(ValueError, match="is no name of a script"):
+        api.add_script("../spans")
+    assert api.free_script_name("spans.py") == "spans_2.py"
+    api.project.data["script_results"] = {
+        "script:project/spans.py": script_result(spans, {"T": TableDefinition("T")}, {}).to_dict()
+    }
+    assert api.can_undo is False
+
+    # What it saved goes along with it.
+    mine = api.move_script(api.rename_script(spans, "wings"))
+    assert (mine, api.scripts()) == ("mine/wings.py", ["mine/wings.py"])
+    assert (tmp_path / "scripts" / "wings.py").read_text() == "print(1)\n"
+    assert list(project.document.script_results) == ["script:mine/wings.py"]
+    own = api.move_script(mine)
+    api.set_script_text(own, "print(2)\n")
+    project.save()
+
+    opened = Project.open(project.document.path)
+    again = opened.session.api
+    assert (again.scripts(), again.script_text(own)) == ([own], "print(2)\n")
+    # Written before the project was opened, and not run here: it may be another's.
+    assert not again.is_known_script(own)
+    make_known("print(2)\n")
+    assert again.is_known_script(own)
+    again.remove_script(own)
+    assert (again.scripts(), opened.document.script_results) == ([], {})

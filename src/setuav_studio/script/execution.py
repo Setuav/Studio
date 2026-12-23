@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from .active import Run, begin
+from .active import Run, begin, settle
 
 
 @dataclass(frozen=True)
@@ -104,6 +104,7 @@ def run_for_studio(file: Path, mark: str) -> None:
     run = Run(project, asked["script"], in_studio=True)
     failure = execute(asked["text"], Path(asked["file"]), run)
     if failure is None:
+        settle(run)
         changes = changes_as_json(before, project.document.data)
         given = {"changes": changes, "saves": run.saves}
     else:

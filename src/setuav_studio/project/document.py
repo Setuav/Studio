@@ -284,6 +284,7 @@ _PROJECT_KEYS = frozenset(
         "solver_configs",
         "solver_results",
         "outputs",
+        "scripts",
         "script_results",
         "extensions",
     }

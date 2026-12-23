@@ -165,6 +165,9 @@ These affect plugins; projects open as before.
   `Project.active()` in it. `StudioAPI.run_script` runs one on the open project, in a
   process of its own: what it changes is one undoable step, and nothing when it fails or
   is stopped.
+- **Scripts** in the project tree has the project's scripts, kept in its file, and My
+  Scripts, those in a folder of the user's that every project has. The tables and charts a
+  script saved are under it, and it is marked when they are out of date.
 - A `ParameterField` takes a measure of `setuav_studio.units`, such as
   `Length(1.4, "m")`, puts it in its own unit, and refuses one of another quantity.
 - `analysis.add` takes a solver by the last words of its ID, such as `level_flight`.

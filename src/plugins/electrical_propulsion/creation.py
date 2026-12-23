@@ -59,16 +59,15 @@ class PropulsionCreationController:
         self._api.show_status(f"Added {created['name']}", "success", 3000)
 
     def _can_edit_project(self) -> bool:
-        project = self._api.project
-        return project is not None and not project.read_only
+        return self._api.can_edit_project
 
     def _require_editable_project(self) -> bool:
         project = self._api.project
         if project is None:
             self._api.show_status("Open a project before adding propulsion components", "warning")
             return False
-        if project.read_only:
-            self._api.show_status("The project is read-only", "warning")
+        if not self._api.can_edit_project:
+            self._api.show_status(self._api.edit_refusal, "warning")
             return False
         return True
 

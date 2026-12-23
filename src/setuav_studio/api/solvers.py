@@ -134,9 +134,10 @@ class SolversAPI(BaseAPI):
 
     def _report_result_problems(self) -> None:
         """Report the analyses whose latest result no longer holds, and what the others'
-        results warn of. An analysis whose solver is not there, as its plugin is missing,
+        results warn of, and the scripts whose tables and charts no longer do. An
+        analysis whose solver is not there, as its plugin is missing,
         cannot tell whether its result holds."""
-        from setuav_studio.solver.chain import result_state
+        from setuav_studio.solver.chain import project_state, result_state
 
         project = self._project
         if project is None:
@@ -163,5 +164,19 @@ class SolversAPI(BaseAPI):
                 )
                 for key, message in messages.items()
             ]
+        saved = project.script_results
+        state = project_state(project) if saved else ""
+        problems += [
+            Problem(
+                id=f"script.{result.config.config_id}.stale",
+                title=result.name,
+                message="What it saved is out of date: the design changed since. Run it again.",
+                severity="warning",
+                source="Script",
+                target=result.config.config_id,
+            )
+            for result in saved.values()
+            if result.fingerprint not in ("", state)
+        ]
         if problems != self._plugin_problems.get(_RESULT_PROBLEMS, []):
             self.set_problems(_RESULT_PROBLEMS, problems)

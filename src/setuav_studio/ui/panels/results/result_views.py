@@ -157,6 +157,7 @@ class ResultViews(QObject):
             existing = group.pane_widget(table_id)
             if isinstance(existing, AnalysisTablePanel):
                 group.set_pane_title(table_id, table.title or table.id)
+                self._reload_table(existing, table, res)
             else:
                 table_panel = AnalysisTablePanel(
                     self._api,
@@ -165,6 +166,14 @@ class ResultViews(QObject):
                 )
                 table_panel.load_table(table, res)
                 group.add_pane(table_id, table.title or table.id, table_panel)
+
+    @staticmethod
+    def _reload_table(
+        panel: AnalysisTablePanel, table: TableDefinition, result: SolverResult
+    ) -> None:
+        """Show ``table`` in ``panel`` when a script that ran again saved another."""
+        if panel._current_table != table:
+            panel.load_table(table, result)
 
     def _on_project_content_changed(self, _project: Any = None) -> None:
         """Close views of removed results, plots or tables and redraw the open plots."""
@@ -179,8 +188,11 @@ class ResultViews(QObject):
             if kind == "table":
                 result_id, _, table_id = ids.partition(":")
                 res = self._api.get_solver_result(result_id)
+                panel = self._area.view(key)
                 if res is None or table_id not in res.tables:
                     self.close_view(key)
+                elif isinstance(panel, AnalysisTablePanel):
+                    self._reload_table(panel, res.tables[table_id], res)
                 continue
             if kind != "plot":
                 continue

@@ -33,8 +33,8 @@ class Ended:
     saves: bool = False
 
 
-def asked_of(project: ProjectDocument, script: str, text: str, folder: Path) -> str:
-    """What :func:`run_apart` runs: ``text``, the script ``script`` of ``folder``, on
+def asked_of(project: ProjectDocument, script: str, text: str, file: Path) -> str:
+    """What :func:`run_apart` runs: ``text``, the code of ``script``, as of ``file``, on
     ``project`` as it is now."""
     from setuav_studio.project.document import project_json
 
@@ -42,7 +42,7 @@ def asked_of(project: ProjectDocument, script: str, text: str, folder: Path) -> 
         {
             "script": script,
             "text": text,
-            "file": str(folder / script.partition("/")[2]),
+            "file": str(file),
             "path": str(project.path),
             "untitled": project.untitled,
             "data": project.data,

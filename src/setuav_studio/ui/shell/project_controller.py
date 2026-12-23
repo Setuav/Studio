@@ -300,6 +300,7 @@ class ProjectController:
             ("solver_configs", "Analysis"),
             ("solver_results", "Analysis Result"),
             ("outputs", "Output"),
+            ("scripts", "Script"),
             ("script_results", "Script Result"),
         ):
             _append_entity_changes(

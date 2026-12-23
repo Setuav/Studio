@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from setuav_studio.utilities.listeners import run_all
 
 from .base import UnsubscribeCallable
+from .errors import ProjectLockedError
 from .events import StudioEvents
 from .formulas import FormulasAPI
 from .selection import SelectionAPI
@@ -32,6 +33,8 @@ class EditingAPI(FormulasAPI, SelectionAPI, TypesAPI, SolversAPI):
         self._modified_listeners: list[Callable[[bool], None]] = []
         self._dirty_outside_undo: bool = False
         self._last_notified_modified: bool | None = None
+        # The name of the script that runs on the project, which is not edited meanwhile.
+        self._locked_by: str | None = None
         api_ref = weakref.ref(self)
         self._undo_stack = UndoStack()
 
@@ -113,6 +116,26 @@ class EditingAPI(FormulasAPI, SelectionAPI, TypesAPI, SolversAPI):
             self._modified_listeners.remove(listener)
         self._unbind_destroyed("modified", listener)
 
+    @property
+    def edit_refusal(self) -> str:
+        """Why the project takes no edits from the user, "" when it does."""
+        if self._project is None:
+            return "No project is open"
+        if self._project.read_only:
+            return "The project is read-only"
+        if self._locked_by is not None:
+            return f"The project is not edited while {self._locked_by} runs"
+        return ""
+
+    @property
+    def can_edit_project(self) -> bool:
+        """Whether the project takes edits from the user."""
+        return not self.edit_refusal
+
+    def _refuse_locked(self) -> None:
+        if self._locked_by is not None:
+            raise ProjectLockedError(self.edit_refusal)
+
     def edit_project(
         self,
         description: str,
@@ -124,6 +147,7 @@ class EditingAPI(FormulasAPI, SelectionAPI, TypesAPI, SolversAPI):
         if self._project is None:
             change()
             return
+        self._refuse_locked()
         before = deepcopy(self._project.data)
         try:
             change()
@@ -256,12 +280,14 @@ class EditingAPI(FormulasAPI, SelectionAPI, TypesAPI, SolversAPI):
 
     def undo(self) -> None:
         """Undo the most recent project or component edit when available."""
+        self._refuse_locked()
         if self._undo_stack.can_undo:
             self._undo_stack.undo()
             self.set_selection(self._resolve_live_selection(self.current_selection))
 
     def redo(self) -> None:
         """Redo the most recently undone edit when available."""
+        self._refuse_locked()
         if self._undo_stack.can_redo:
             self._undo_stack.redo()
             self.set_selection(self._resolve_live_selection(self.current_selection))

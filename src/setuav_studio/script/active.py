@@ -43,12 +43,23 @@ def begin(run: Run) -> None:
         )
 
 
+def settle(run: Run) -> None:
+    """Mark what the script saved as of the design as it is now; it is out of date once
+    that changes."""
+    from setuav_studio.solver.chain import project_state
+
+    kept = run.project.document.data.get("script_results", {}).get(result_id(run.script))
+    if kept is not None:
+        kept["fingerprint"] = project_state(run.project.document)
+
+
 def saved_by_studio(project: Project) -> bool:
     """Note that the script saves ``project``; False when it is not Studio's to save."""
-    if _run is None or not _run.in_studio or _run.project is not project:
+    if _run is None or _run.project is not project:
         return False
+    settle(_run)
     _run.saves = True
-    return True
+    return _run.in_studio
 
 
 def active() -> Run:

@@ -27,6 +27,9 @@ class StudioEvents(StrEnum):
     # Analysis & Results
     ANALYSIS_PLOT_ACTION = "analysis.plot_action"
 
+    # Scripts: the id of the one that started, None once it ended
+    SCRIPT_RUN_CHANGED = "script.run_changed"
+
     # Tasks / Background Jobs
     TASK_STARTED = "task.started"
     TASK_PROGRESS = "task.progress"

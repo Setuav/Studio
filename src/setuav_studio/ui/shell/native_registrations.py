@@ -15,11 +15,6 @@ if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
 
 
-def _can_edit_project(api: StudioAPI) -> bool:
-    project = api.project
-    return project is not None and not project.read_only
-
-
 def _on_add_constant_triggered(api: StudioAPI) -> None:
     from setuav_studio.ui.panels.project_explorer.dialog_actions import (
         add_parameter_action,
@@ -36,8 +31,14 @@ def _on_add_constraint_triggered(api: StudioAPI) -> None:
     add_constraint_action(api)
 
 
+def _on_new_script_triggered(api: StudioAPI) -> None:
+    from setuav_studio.ui.panels.project_explorer.dialog_actions import new_script_action
+
+    new_script_action(api)
+
+
 def _can_open_expression_assistant(api: StudioAPI) -> bool:
-    if not _can_edit_project(api):
+    if not api.can_edit_project:
         return False
     from setuav_studio.ui.widget.table import ExpressionFocusTracker
 
@@ -67,10 +68,8 @@ def _on_open_expression_assistant(api: StudioAPI) -> None:
 
 def _on_add_point_mass_triggered(api: StudioAPI) -> None:
     """Add a point mass at the vehicle origin and select it."""
-    project = api.project
-    if project is None or project.read_only:
-        return
-    api.set_selection(api.add_component(POINT_MASS_TYPE))
+    if api.can_edit_project:
+        api.set_selection(api.add_component(POINT_MASS_TYPE))
 
 
 def register_native_contributions(api: StudioAPI) -> None:
@@ -114,7 +113,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             title="Add Constant",
             callback=lambda: _on_add_constant_triggered(api),
             icon="constant",
-            enabled_when=lambda: _can_edit_project(api),
+            enabled_when=lambda: api.can_edit_project,
             group="parameters",
             order=10,
         )
@@ -136,7 +135,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             title="Add Constraint",
             callback=lambda: _on_add_constraint_triggered(api),
             icon="constraint",
-            enabled_when=lambda: _can_edit_project(api),
+            enabled_when=lambda: api.can_edit_project,
             group="parameters",
             order=20,
         )
@@ -147,7 +146,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             title="Add Point Mass",
             callback=lambda: _on_add_point_mass_triggered(api),
             icon="point_mass",
-            enabled_when=lambda: _can_edit_project(api),
+            enabled_when=lambda: api.can_edit_project,
             group="model",
             order=170,
         )
@@ -160,6 +159,18 @@ def register_native_contributions(api: StudioAPI) -> None:
             icon="run_analysis",
             group="analysis",
             order=290,
+        )
+    )
+
+    api.ui.register_toolbar_item(
+        ToolbarContribution(
+            id="org.setuav.studio.toolbar.new_script",
+            title="New Script",
+            callback=lambda: _on_new_script_triggered(api),
+            icon="script",
+            enabled_when=lambda: api.can_edit_project,
+            group="analysis",
+            order=300,
         )
     )
 

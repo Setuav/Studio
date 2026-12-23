@@ -216,8 +216,7 @@ class AirframeCreationController:
         )
 
     def _can_edit_project(self) -> bool:
-        project = self._api.project
-        return project is not None and not project.read_only
+        return self._api.can_edit_project
 
     def _can_add_control_surface(self) -> bool:
         return self._can_edit_project() and self._selected_lifting_surface() is not None
@@ -227,8 +226,8 @@ class AirframeCreationController:
         if project is None:
             self._api.show_status("Open a project before adding geometry", "warning")
             return False
-        if project.read_only:
-            self._api.show_status("The project is read-only", "warning")
+        if not self._api.can_edit_project:
+            self._api.show_status(self._api.edit_refusal, "warning")
             return False
         components = project.data.get("components")
         if not isinstance(components, list):

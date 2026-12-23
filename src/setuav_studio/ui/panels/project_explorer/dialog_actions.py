@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import QWidget
 
+from setuav_studio.project.scripts import name_of
+
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
 
@@ -41,6 +43,19 @@ def add_constraint_action(
         },
     )
     api.set_selection({"kind": "constraint", "id": record["id"], "name": record["name"]})
+
+
+#: What a new script starts with.
+NEW_SCRIPT = """from setuav_studio import Project
+
+project = Project.active()
+"""
+
+
+def new_script_action(api: StudioAPI, *, mine: bool = False) -> None:
+    """Add a script to the project, or to My Scripts, and open it."""
+    script = api.add_script(api.free_script_name("script", mine=mine), NEW_SCRIPT, mine=mine)
+    api.set_selection({"kind": "script", "id": script, "name": name_of(script)})
 
 
 def toggle_constraint(

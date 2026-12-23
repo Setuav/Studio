@@ -44,7 +44,7 @@ class ProjectExplorerLayoutTests(unittest.TestCase):
             self.explorer.topLevelItem(index) for index in range(self.explorer.topLevelItemCount())
         ]
         top_level = [item.text(0) for item in items if item is not None]
-        self.assertEqual(top_level, ["Vehicle", "Constants"])
+        self.assertEqual(top_level, ["Vehicle", "Constants", "Scripts"])
 
     def test_vehicle_lists_components_flat_with_subparts_nested(self) -> None:
         vehicle = self.explorer._item_map[VEHICLE_SELECTION["id"]]
@@ -702,3 +702,78 @@ def test_deriver_and_expression_diagnostics_populate_problem_target(tmp_path: Pa
     problems = bar.evaluate_problems(project)
     expr_probs = [p for p in problems if p.source == "Expression"]
     assert expr_probs and expr_probs[0].target == "w1"
+
+
+def test_scripts_are_listed_with_what_they_saved(qapp: QApplication, tmp_path: Path) -> None:
+    from setuav_studio.project.scripts import script_result
+    from setuav_studio.solver.results import PlotDefinition, TableDefinition
+
+    api = studio_api_with_ui()
+    project = open_project(TEST_PROJECT_PATH)
+    api._host.set_project(project)
+    explorer = ProjectExplorer(api)
+    group = explorer._scripts_group_item
+    assert group is not None and _child_texts(group) == []
+
+    explorer._ops.new_script()
+    explorer._ops.new_script()
+    explorer._ops.new_script(mine=True)
+    table, plot = TableDefinition("Spans"), PlotDefinition("Stall", table_id="Spans")
+    for script in ("project/script.py", "mine/other.py"):
+        saved = script_result(script, {"Spans": table}, {"Stall": plot})
+        project.add_solver_result(saved)
+    api.notify_project_content_changed()
+
+    group, mine = explorer._scripts_group_item, explorer._my_scripts_item
+    assert group is not None and mine is not None
+    # What a script that is not here saved is listed all the same.
+    assert _child_texts(group) == ["script.py", "script_2.py", "other.py", "My Scripts"]
+    assert _child_texts(mine) == ["script.py"]
+    script = explorer._item_map["project/script.py"]
+    tables, plots = script.child(0), script.child(1)
+    assert tables is not None and _child_texts(tables) == ["Spans"]
+    assert plots is not None and _child_texts(plots) == ["Stall"]
+
+    script.setText(0, "spans")
+    assert "project/spans.py" in explorer._item_map
+    assert api.current_selection == explorer._element_map[explorer._item_map["project/spans.py"]]
+    explorer._ops.move_script("project/spans.py")
+    explorer._ops.duplicate_script("mine/spans.py")
+    assert api.scripts() == [
+        "project/script_2.py",
+        "mine/script.py",
+        "mine/spans.py",
+        "mine/spans_2.py",
+    ]
+    explorer._ops.confirm_delete = lambda *_args, **_kwargs: True  # type: ignore[method-assign]
+    explorer._ops.delete_item(explorer._item_map["mine/other.py"])
+    explorer._ops.delete_item(explorer._item_map["mine/spans.py"])
+    assert not project.script_results and "mine/spans.py" not in api.scripts()
+
+
+def test_an_open_table_shows_what_the_script_saved_last(qapp: QApplication) -> None:
+    from setuav_studio.project.scripts import script_result
+    from setuav_studio.solver.results import TableDefinition
+    from setuav_studio.ui.panels.results.result_views import ResultViews
+    from setuav_studio.ui.panels.results.table_panel import AnalysisTablePanel
+    from setuav_studio.ui.shell.view_area import ViewArea
+
+    api = studio_api_with_ui()
+    project = open_project(TEST_PROJECT_PATH)
+    api._host.set_project(project)
+    area = ViewArea()
+    ResultViews(api, area)
+    for spans in ([1.0], [1.0, 2.0]):
+        table = TableDefinition("Spans", data={"span": spans})
+        project.add_solver_result(script_result("project/a.py", {"Spans": table}, {}))
+        api.notify_project_content_changed()
+        api.set_selection(
+            {
+                "kind": "analysis_table",
+                "result_id": "script:project/a.py",
+                "table_id": "Spans",
+                "id": "t",
+            }
+        )
+        panel = area.view("table:script:project/a.py:Spans")
+        assert isinstance(panel, AnalysisTablePanel) and panel._current_table == table

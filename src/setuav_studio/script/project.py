@@ -103,7 +103,7 @@ class Project:
         from .active import saved_by_studio
 
         own = path is None or Path(path).expanduser().resolve() == self.document.path
-        if own and saved_by_studio(self):
+        if saved_by_studio(self) and own:
             return
         self.session.run("project.save", path=None if path is None else str(path))
 

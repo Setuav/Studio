@@ -7,6 +7,7 @@ from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import QTreeWidgetItem
 
 from setuav_studio.model.expression import ExpressionEvaluator
+from setuav_studio.project.scripts import is_mine, name_of
 from setuav_studio.ui.panels.project_explorer.style import (
     format_component_name,
     format_component_type,
@@ -49,12 +50,13 @@ class ProjectTreeBuilder:
             top_level = self._tree.invisibleRootItem()
             vehicle_item = self.create_vehicle_item(top_level)
             components = self.project_elements(project)
-            self.create_component_items(components, project.read_only)
+            self.create_component_items(components, not self._api.can_edit_project)
             self.attach_component_items(vehicle_item, components)
             self.create_parameters_group(top_level, project)
             self.create_constraints_group(top_level, project)
             self.create_analysis_configs_group(top_level, project)
             self.create_outputs_group(top_level)
+            self.create_scripts_group(top_level, project)
             for contribution in self._api.project_tree_nodes(project):
                 self.append_project_contribution(top_level, contribution)
             self._apply_expansion_state(expanded_state)
@@ -130,6 +132,8 @@ class ProjectTreeBuilder:
         self._tree._parameters_group_item = None
         self._tree._constraints_group_item = None
         self._tree._analysis_group_item = None
+        self._tree._scripts_group_item = None
+        self._tree._my_scripts_item = None
         self._tree._virtual_items.clear()
         self._tree._project_contributions.clear()
         self._tree._component_contributions.clear()
@@ -288,7 +292,7 @@ class ProjectTreeBuilder:
             item = QTreeWidgetItem([name])
             item.setIcon(0, get_icon(self._api.solver_icon(config.solver_id)))
             item.setToolTip(0, f"Analysis: {name}\nSolver: {config.solver_id}")
-            if not project.read_only:
+            if self._api.can_edit_project:
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
             else:
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -312,68 +316,123 @@ class ProjectTreeBuilder:
             analysis_group.addChild(item)
 
             if res is not None:
-                # Tables Group directly under Analysis Config
-                if res.tables:
-                    tables_group = QTreeWidgetItem(["Tables"])
-                    tables_group.setIcon(0, get_icon("table"))
-                    tables_group.setToolTip(0, "Tables (Right-click to add plot)")
-                    tables_payload = {
-                        "kind": "analysis_tables_group",
-                        "id": f"{res.id}:tables",
-                        "result_id": res.id,
-                        "config_id": cid,
-                        "name": "Tables",
-                    }
-                    self._tree._element_map[tables_group] = tables_payload
-                    self._tree._item_map[tables_payload["id"]] = tables_group
-                    item.addChild(tables_group)
-                    for t_id, tbl in res.tables.items():
-                        t_name = tbl.title or t_id
-                        t_item = QTreeWidgetItem([t_name])
-                        t_item.setIcon(0, get_icon("data-table"))
-                        t_payload = {
-                            "kind": "analysis_table",
-                            "id": f"{res.id}:table:{t_id}",
-                            "result_id": res.id,
-                            "table_id": t_id,
-                            "config_id": cid,
-                            "name": t_name,
-                        }
-                        self._tree._element_map[t_item] = t_payload
-                        self._tree._item_map[t_payload["id"]] = t_item
-                        tables_group.addChild(t_item)
+                self._add_result(item, res, cid)
 
-                # Plots Group directly under Analysis Config (always available if results exist)
-                plots_group = QTreeWidgetItem(["Plots"])
-                plots_group.setIcon(0, get_icon("chart--line"))
-                plots_group.setToolTip(0, "Plots (Right-click to add plot)")
-                plots_payload = {
-                    "kind": "analysis_plots_group",
-                    "id": f"{res.id}:plots",
+    def _add_result(self, item: QTreeWidgetItem, res: SolverResult, config_id: str) -> None:
+        """The tables and plots of ``res`` under ``item``, the analysis or the script
+        they are of."""
+        if res.tables:
+            tables_group = QTreeWidgetItem(["Tables"])
+            tables_group.setIcon(0, get_icon("table"))
+            tables_group.setToolTip(0, "Tables (Right-click to add plot)")
+            tables_payload = {
+                "kind": "analysis_tables_group",
+                "id": f"{res.id}:tables",
+                "result_id": res.id,
+                "config_id": config_id,
+                "name": "Tables",
+            }
+            self._tree._element_map[tables_group] = tables_payload
+            self._tree._item_map[tables_payload["id"]] = tables_group
+            item.addChild(tables_group)
+            for t_id, tbl in res.tables.items():
+                t_name = tbl.title or t_id
+                t_item = QTreeWidgetItem([t_name])
+                t_item.setIcon(0, get_icon("data-table"))
+                t_payload = {
+                    "kind": "analysis_table",
+                    "id": f"{res.id}:table:{t_id}",
                     "result_id": res.id,
-                    "config_id": cid,
-                    "name": "Plots",
+                    "table_id": t_id,
+                    "config_id": config_id,
+                    "name": t_name,
                 }
-                self._tree._element_map[plots_group] = plots_payload
-                self._tree._item_map[plots_payload["id"]] = plots_group
-                item.addChild(plots_group)
+                self._tree._element_map[t_item] = t_payload
+                self._tree._item_map[t_payload["id"]] = t_item
+                tables_group.addChild(t_item)
 
-                if res.plots:
-                    for p_id, plt in res.plots.items():
-                        p_name = plt.title or p_id
-                        p_item = QTreeWidgetItem([p_name])
-                        p_item.setIcon(0, get_icon("chart--column"))
-                        p_payload = {
-                            "kind": "analysis_plot",
-                            "id": f"{res.id}:plot:{p_id}",
-                            "result_id": res.id,
-                            "plot_id": p_id,
-                            "config_id": cid,
-                            "name": p_name,
-                        }
-                        self._tree._element_map[p_item] = p_payload
-                        self._tree._item_map[p_payload["id"]] = p_item
-                        plots_group.addChild(p_item)
+        # The Plots group is there without plots too, to add one.
+        plots_group = QTreeWidgetItem(["Plots"])
+        plots_group.setIcon(0, get_icon("chart--line"))
+        plots_group.setToolTip(0, "Plots (Right-click to add plot)")
+        plots_payload = {
+            "kind": "analysis_plots_group",
+            "id": f"{res.id}:plots",
+            "result_id": res.id,
+            "config_id": config_id,
+            "name": "Plots",
+        }
+        self._tree._element_map[plots_group] = plots_payload
+        self._tree._item_map[plots_payload["id"]] = plots_group
+        item.addChild(plots_group)
+
+        if res.plots:
+            for p_id, plt in res.plots.items():
+                p_name = plt.title or p_id
+                p_item = QTreeWidgetItem([p_name])
+                p_item.setIcon(0, get_icon("chart--column"))
+                p_payload = {
+                    "kind": "analysis_plot",
+                    "id": f"{res.id}:plot:{p_id}",
+                    "result_id": res.id,
+                    "plot_id": p_id,
+                    "config_id": config_id,
+                    "name": p_name,
+                }
+                self._tree._element_map[p_item] = p_payload
+                self._tree._item_map[p_payload["id"]] = p_item
+                plots_group.addChild(p_item)
+
+    def create_scripts_group(self, top_level: QTreeWidgetItem, project: ProjectDocument) -> None:
+        """The Scripts group: the project's scripts, those whose results alone are here,
+        and My Scripts; under each what it saved in the project."""
+        group = QTreeWidgetItem(["Scripts"])
+        group.setIcon(0, get_icon("script"))
+        group.setToolTip(0, "Python scripts that run on the project")
+        group.setData(0, Qt.ItemDataRole.UserRole, "group:scripts")
+        self._tree._scripts_group_item = group
+        top_level.addChild(group)
+        results = {result.config.config_id: result for result in project.script_results.values()}
+        scripts = self._api.scripts()
+        gone = [script for script in results if script not in scripts]
+        for script in [each for each in scripts if not is_mine(each)] + gone:
+            self._add_script(group, script, results.get(script), missing=script in gone)
+        mine = [each for each in scripts if is_mine(each)]
+        if mine:
+            folder = QTreeWidgetItem(["My Scripts"])
+            folder.setIcon(0, get_icon("folder_open"))
+            folder.setToolTip(0, "Your own scripts, for every project")
+            folder.setData(0, Qt.ItemDataRole.UserRole, "group:my-scripts")
+            self._tree._my_scripts_item = folder
+            group.addChild(folder)
+            for script in mine:
+                self._add_script(folder, script, results.get(script), missing=False)
+
+    def _add_script(
+        self, parent: QTreeWidgetItem, script: str, result: SolverResult | None, *, missing: bool
+    ) -> None:
+        name = name_of(script)
+        item = QTreeWidgetItem([name])
+        item.setIcon(0, get_icon("script"))
+        item.setToolTip(
+            0, f"What {name} saved; the script is not here" if missing else f"Script: {name}"
+        )
+        if self._api.can_edit_project and not missing:
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+        else:
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        self._tree._element_map[item] = {
+            "kind": "script",
+            "id": script,
+            "name": name,
+            "missing": missing,
+        }
+        self._tree._item_map[script] = item
+        if self._tree._is_script_modified(script):
+            item.setForeground(0, QBrush(QColor(status_color("warning"))))
+        parent.addChild(item)
+        if result is not None:
+            self._add_result(item, result, script)
 
     def create_outputs_group(self, top_level: QTreeWidgetItem) -> None:
         """The Outputs group: each output, its results in the order they were made,

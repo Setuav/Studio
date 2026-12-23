@@ -6,6 +6,7 @@ from PySide6.QtCore import QPoint
 from PySide6.QtGui import QColor, QCursor, QIcon
 from PySide6.QtWidgets import QMenu, QTreeWidgetItem
 
+from setuav_studio.project.scripts import is_mine
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.color_popup import pick_color
 
@@ -62,12 +63,12 @@ class ProjectExplorerContextMenu:
             self.open_constraint_element_menu(item, element, position, can_edit)
             return
 
-        if element and element.get("kind") == "analysis_plots_group":
-            self.open_analysis_plots_group_menu(item, element, position)
+        if item in (self._tree._scripts_group_item, self._tree._my_scripts_item):
+            self.open_scripts_group_menu(position, can_edit)
             return
 
-        if element and element.get("kind") == "analysis_tables_group":
-            self.open_analysis_tables_group_menu(item, element, position)
+        if element and element.get("kind") == "script":
+            self.open_script_menu(item, element, position, can_edit)
             return
 
         if element and element.get("kind") == "analysis_config":
@@ -78,16 +79,15 @@ class ProjectExplorerContextMenu:
             self.open_output_menu(item, position, can_edit)
             return
 
-        if element and element.get("kind") == "output_result":
-            self.open_output_result_menu(item, element, position)
-            return
-
-        if element and element.get("kind") == "analysis_table":
-            self.open_analysis_table_menu(item, element, position)
-            return
-
-        if element and element.get("kind") == "analysis_plot":
-            self.open_analysis_plot_menu(item, element, position)
+        results = {
+            "analysis_plots_group": self.open_analysis_plots_group_menu,
+            "analysis_tables_group": self.open_analysis_tables_group_menu,
+            "analysis_table": self.open_analysis_table_menu,
+            "analysis_plot": self.open_analysis_plot_menu,
+            "output_result": self.open_output_result_menu,
+        }
+        if element and element.get("kind") in results:
+            results[element["kind"]](item, element, position)
             return
 
         if element is None or element.get("kind") == "vehicle":
@@ -299,6 +299,47 @@ class ProjectExplorerContextMenu:
         elif chosen is rename_act:
             self._tree.editItem(item, 0)
         elif chosen is del_act:
+            self._ops.delete_item(item)
+
+    def open_scripts_group_menu(self, position: QPoint, can_edit: bool) -> None:
+        menu = QMenu(self._tree)
+        new_act = menu.addAction(get_icon("script"), "New Script")
+        new_mine_act = menu.addAction(get_icon("script"), "New Script in My Scripts")
+        for action in (new_act, new_mine_act):
+            action.setEnabled(can_edit)
+        chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
+        if chosen in (new_act, new_mine_act):
+            self._ops.new_script(mine=chosen is new_mine_act)
+
+    def open_script_menu(
+        self,
+        item: QTreeWidgetItem,
+        element: dict[str, Any],
+        position: QPoint,
+        can_edit: bool,
+    ) -> None:
+        script = str(element["id"])
+        there = not element["missing"]
+        menu = QMenu(self._tree)
+        rename_act = menu.addAction(get_icon("edit"), "Rename")
+        duplicate_act = menu.addAction(get_icon("copy"), "Duplicate")
+        move_act = menu.addAction(
+            get_icon("project_folder"),
+            "Move to the Project" if is_mine(script) else "Move to My Scripts",
+        )
+        menu.addSeparator()
+        delete_act = menu.addAction(get_icon("remove"), "Delete")
+        delete_act.setEnabled(can_edit)
+        for action in (rename_act, duplicate_act, move_act):
+            action.setEnabled(can_edit and there)
+        chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
+        if chosen is rename_act:
+            self._tree.editItem(item, 0)
+        elif chosen is duplicate_act:
+            self._ops.duplicate_script(script)
+        elif chosen is move_act:
+            self._ops.move_script(script)
+        elif chosen is delete_act:
             self._ops.delete_item(item)
 
     def open_analysis_plots_group_menu(

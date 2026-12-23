@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.model.constraint import ConstraintChecker
+from setuav_studio.project.scripts import is_mine, name_of, scripts_of
 from setuav_studio.ui.panels.project_explorer.context_menu import (
     ProjectExplorerContextMenu,
 )
@@ -70,6 +71,8 @@ class ProjectExplorer(QTreeWidget):
         self._parameters_group_item: QTreeWidgetItem | None = None
         self._constraints_group_item: QTreeWidgetItem | None = None
         self._analysis_group_item: QTreeWidgetItem | None = None
+        self._scripts_group_item: QTreeWidgetItem | None = None
+        self._my_scripts_item: QTreeWidgetItem | None = None
         self._virtual_items: set[QTreeWidgetItem] = set()
         self._project_contributions: dict[
             QTreeWidgetItem,
@@ -83,6 +86,7 @@ class ProjectExplorer(QTreeWidget):
         self._saved_parameters: dict[str, Any] = {}
         self._saved_records: dict[str, dict[str, Any]] = {}
         self._saved_solver_configs: dict[str, dict[str, Any]] = {}
+        self._saved_scripts: dict[str, dict[str, Any]] = {}
 
         self._ops = ProjectExplorerOperations(self, api)
         self._builder = ProjectTreeBuilder(self, api)
@@ -99,6 +103,7 @@ class ProjectExplorer(QTreeWidget):
         api.on_modified_changed(self._on_modified_changed)
         api.subscribe(StudioEvents.UNITS_CHANGED, self._on_units_changed)
         api.subscribe(StudioEvents.PROBLEMS_CHANGED, self._on_problems_changed)
+        api.subscribe(StudioEvents.SCRIPT_RUN_CHANGED, lambda _script: self.refresh_project())
 
     def _on_problems_changed(self, _payload: object = None) -> None:
         self._refresh_problem_markers()
@@ -236,6 +241,7 @@ class ProjectExplorer(QTreeWidget):
         self._saved_solver_configs = {
             cid: deepcopy(cfg.to_dict()) for cid, cfg in project.solver_configs.items()
         }
+        self._saved_scripts = deepcopy(scripts_of(project.data))
 
     @staticmethod
     def _snapshot_collection(
@@ -277,6 +283,14 @@ class ProjectExplorer(QTreeWidget):
             self._capture_saved_state(project)
         self._refresh_modified_colors()
 
+    def _is_script_modified(self, script: str) -> bool:
+        """Whether ``script`` of the project differs from the saved one."""
+        project = self._api.project
+        if project is None or not project.modified or is_mine(script):
+            return False
+        name = name_of(script)
+        return scripts_of(project.data).get(name) != self._saved_scripts.get(name)
+
     def _is_element_modified(
         self,
         element: dict[str, Any],
@@ -295,6 +309,8 @@ class ProjectExplorer(QTreeWidget):
             current_cfg = project.get_solver_config(cid) if project else None
             current_dict = current_cfg.to_dict() if current_cfg else None
             return self._saved_solver_configs.get(cid) != current_dict
+        if kind == "script":
+            return self._is_script_modified(str(element["id"]))
         if kind in ("analysis_table", "analysis_plot", "output", "output_result"):
             return False
 
@@ -364,16 +380,22 @@ class ProjectExplorer(QTreeWidget):
     def _on_item_clicked(self, item: QTreeWidgetItem, _column: int) -> None:
         self._publish_selection(item, None)
 
+    def _group_items(self) -> tuple[QTreeWidgetItem | None, ...]:
+        """The groups with menus of their own, which are no selection."""
+        return (
+            self._parameters_group_item,
+            self._constraints_group_item,
+            self._analysis_group_item,
+            self._scripts_group_item,
+            self._my_scripts_item,
+        )
+
     def _publish_selection(
         self,
         current: QTreeWidgetItem | None,
         _previous: QTreeWidgetItem | None,
     ) -> None:
-        if current in (
-            self._parameters_group_item,
-            self._constraints_group_item,
-            self._analysis_group_item,
-        ):
+        if current in self._group_items():
             self._api.set_selection(None)
             return
         element = self._element_map.get(current) if current else None
@@ -385,11 +407,7 @@ class ProjectExplorer(QTreeWidget):
 
     def _sync_selection(self, selection: object | None) -> None:
         if selection is None:
-            if self.currentItem() in (
-                self._parameters_group_item,
-                self._constraints_group_item,
-                self._analysis_group_item,
-            ):
+            if self.currentItem() in self._group_items():
                 return
             self.clearSelection()
             self.setCurrentIndex(QModelIndex())

@@ -224,8 +224,7 @@ def open_scale_fuselage_dialog(
 ) -> bool:
     """Open the Scale Fuselage dialog and set the fuselage's length, width and height
     it gives, as one undoable edit."""
-    project = api.project
-    if project is None or project.read_only:
+    if not api.can_edit_project:
         api.show_status("Open a project you can change to scale its fuselage", "warning")
         return False
     sizes = {key: float(api.get_field(component, key)) for key in _SIZE_KEYS}
