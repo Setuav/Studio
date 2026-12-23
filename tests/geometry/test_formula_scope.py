@@ -70,6 +70,25 @@ class AirframeFormulaScopeTests(unittest.TestCase):
         self.assertAlmostEqual(model.area_ratio, metrics["area_ratio"])
         self.assertAlmostEqual(model.area, metrics["area_dm2"])
 
+    def test_every_field_reads_the_same_in_a_formula(self) -> None:
+        for component in self.project.data["components"]:
+            model = self.project.get_scope(api=self.api)[component["id"].replace("-", "_")]
+            for field in self.api.fields(component):
+                value = self.api.get_field(component, field.key)
+                if not field.takes_formula or value is None:
+                    continue
+                with self.subTest(component=component["id"], field=field.key):
+                    self.assertAlmostEqual(getattr(model, field.key), value, places=9)
+
+    def test_formula_assistant_lists_the_fields_of_a_wing_section(self) -> None:
+        from setuav_studio.model.symbol import get_available_symbols_metadata
+
+        listed = get_available_symbols_metadata(self.project, self.api)["components"]
+        wing = next(c for c in listed if c["symbol"] == "main_wing")
+        keys = [prop["key"] for prop in wing["properties"]]
+        self.assertIn("section_0_root_chord", keys)
+        self.assertEqual(len(keys), len(set(keys)))
+
     def test_constraint_status_reads_measured_geometry(self) -> None:
         from setuav_studio.ui.editor.constraint import ConstraintPropertyEditor
 

@@ -433,9 +433,8 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
             return control["parameters"]["geometry"]
 
         # In constant_ratio mode the hinge sweep is measured: shown, not set.
-        expected = round(
-            effective_hinge_sweep(dict(geometry()), wing["parameters"]["geometry"]["profiles"]),
-            2,
+        expected = effective_hinge_sweep(
+            dict(geometry()), wing["parameters"]["geometry"]["profiles"]
         )
         self.assertNotAlmostEqual(expected, 0.0)
         self.assertAlmostEqual(api.get_field(control, "hinge_sweep"), expected)
@@ -445,7 +444,7 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         # A fixed sweep starts at the sweep the hinge has, and is set from then on.
         self._choose(editor, editor.properties_table, "hinge_mode", "fixed_sweep")
         self.assertEqual(geometry()["hinge_mode"], "fixed_sweep")
-        self.assertAlmostEqual(geometry()["hinge_sweep"], expected)
+        self.assertEqual(geometry()["hinge_sweep"], round(expected, 2))
         self._type_into(editor, "hinge_sweep", "3")
         self.assertEqual(geometry()["hinge_sweep"], 3.0)
 

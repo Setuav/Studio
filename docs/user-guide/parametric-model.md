@@ -115,7 +115,9 @@ angle in degrees.
 
 Every component exposes `mass`, its position `x`, `y`, `z`, its rotation
 `roll`, `pitch`, `yaw`, its local center of gravity `cg_x`, `cg_y`, `cg_z`, and
-its parameters. A lifting surface also exposes measured planform values such
+its parameters. Every number in its editor is also there by the name scripts and
+operations use, such as `lifting_surface.section_0_root_chord` or
+`lifting_surface.position_x`, with the value the editor shows. A lifting surface also exposes measured planform values such
 as `planform_area`, `span`, `aspect_ratio`, `taper_ratio`, `root_chord`,
 `tip_chord`, `average_chord`, and `mac`, with the same values as its
 **Planform** table. A fuselage exposes `length`, `width`, and `height` and the

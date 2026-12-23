@@ -11,6 +11,7 @@ import re
 import unicodedata
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from setuav_studio.model.component import Component, GenericComponent
@@ -157,6 +158,10 @@ def build_component_models(components: Any, api: Any | None = None) -> list[Comp
         if isinstance(comp, dict) and (api is None or api.unreadable(comp) is None)
     ]
     model_by_id = {model.id: model for model in models if model.id}
+    if api is not None:
+        data_by_id = {component_id: model.raw_data for component_id, model in model_by_id.items()}
+        for model in models:
+            model.read_fields_with(partial(api.get_field, model.raw_data, components=data_by_id))
     for model in models:
         target_model = model_by_id.get(model.attach_to or "")
         if target_model is not None:
@@ -281,7 +286,24 @@ def get_available_symbols_metadata(  # noqa: C901
                         )
                         seen_props.add(pkey)
 
-            # C) Transform position and rotation
+            # C) The other fields of its type, such as a wing section's root chord
+            for field in (
+                api.component_fields(comp) if api is not None and model is not None else ()
+            ):
+                if field.key in seen_props or not field.takes_formula:
+                    continue
+                value = getattr(model, field.key, None)
+                if isinstance(value, (int, float)):
+                    props.append(
+                        {
+                            "key": field.key,
+                            "value": value,
+                            "expression": f"{symbol}.{field.key}",
+                        }
+                    )
+                    seen_props.add(field.key)
+
+            # D) Transform position and rotation
             tf = comp.get("transform", {})
             if isinstance(tf, dict):
                 pos = tf.get("position", {})
@@ -297,7 +319,7 @@ def get_available_symbols_metadata(  # noqa: C901
                             )
                             seen_props.add(axis)
 
-            # D) Attachment anchor numeric parameters & offsets
+            # E) Attachment anchor numeric parameters & offsets
             anchor = comp.get("anchor")
             if isinstance(anchor, dict):
                 for akey, aval in anchor.items():
@@ -324,7 +346,7 @@ def get_available_symbols_metadata(  # noqa: C901
                                 }
                             )
 
-            # E) Plugin extension scalar metrics/properties (e.g. main_wing.print3d.total_mass)
+            # F) Plugin extension scalar metrics/properties (e.g. main_wing.print3d.total_mass)
             comp_exts = comp.get("extensions")
             if isinstance(comp_exts, dict):
                 _append_extension_properties(

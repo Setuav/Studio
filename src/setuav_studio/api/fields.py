@@ -34,15 +34,23 @@ class FieldsAPI(PlacementAPI, CommonFieldsAPI):
             *self.envelope_fields(item),
         )
 
-    def get_field(self, component: Mapping[str, Any] | SolverConfig, key: str) -> Any:
+    def get_field(
+        self,
+        component: Mapping[str, Any] | SolverConfig,
+        key: str,
+        components: Mapping[str, Any] | None = None,
+    ) -> Any:
         """The value of the parameter field ``key`` of ``component``, or of a record or
         an analysis: measured when the field measures it, else as it is kept.
+
+        It is measured among ``components``, by id, else among the project's.
 
         @throws KeyError The component has no such field.
         """
         field = self._field(component, key)
         if field.measure is not None:
-            return field.measure(self._item_data(component), self._components_by_id())
+            among = self._components_by_id() if components is None else components
+            return field.measure(self._item_data(component), among)
         value = field.read(self._field_base(component, field))
         if field.names_components and isinstance(value, str) and self._project is not None:
             from setuav_studio.model.symbol import build_component_symbol_map

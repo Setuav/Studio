@@ -369,7 +369,9 @@ class ParameterField:
         if instance is None:
             return self
         params = instance.raw_data.get("parameters")
-        return self.read(params if isinstance(params, dict) else {})
+        value = self.read(params if isinstance(params, dict) else {})
+        # Kept empty, it follows what it is measured from.
+        return instance.measured_value(self.key) if value is None else value
 
     def __set__(self, instance: Any, value: Any) -> None:
         self.write(instance.raw_data.setdefault("parameters", {}), value)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
@@ -45,6 +45,7 @@ class Component:
         )
         self._children: dict[str, Any] = {}
         self._attach_target_model: Component | None = None
+        self._read_field: Callable[[str], Any] | None = None
         if not wraps:
             self._fill_defaults()
 
@@ -365,6 +366,32 @@ class Component:
         """Link the model of the component this one attaches to."""
         self._attach_target_model = target_model
 
+    def read_fields_with(self, read: Callable[[str], Any]) -> None:
+        """Give formulas the component's fields by their keys, as ``read(key)`` gives
+        them; it raises ``KeyError`` for a key that names none."""
+        self._read_field = read
+
+    def field_value(self, key: str) -> Any:
+        """The value of the field ``key`` as its editor shows it, measured or kept.
+
+        @throws AttributeError The component has no such field, or it cannot be
+            measured now.
+        """
+        if self._read_field is not None:
+            try:
+                return self._read_field(key)
+            except KeyError:
+                pass
+            except ValueError as error:
+                raise AttributeError(f"{self.name or self.id}.{key}: {error}") from error
+        raise AttributeError(
+            f"'{self.__class__.__name__}' object has no attribute or parameter '{key}'"
+        )
+
+    def measured_value(self, key: str) -> Any:
+        """What the field ``key``, kept empty, is measured as; None when it is not."""
+        return None if self._read_field is None else self._read_field(key)
+
     def add_child_model(self, child: Component) -> None:
         """Register the model of a component attached to this one."""
         from setuav_studio.model.symbol import slugify_identifier
@@ -437,9 +464,7 @@ class Component:
         prefix, _, index = name.partition("_")
         if prefix == "profile" and index.isdigit() and int(index) < len(self.profiles):
             return self.profiles[int(index)]
-        raise AttributeError(
-            f"'{self.__class__.__name__}' object has no attribute or parameter '{name}'"
-        )
+        return to_dot_dict(self.field_value(name))
 
     def __repr__(self) -> str:
         return f"<Component id='{self.id}' name='{self.name}' type='{self.type}'>"

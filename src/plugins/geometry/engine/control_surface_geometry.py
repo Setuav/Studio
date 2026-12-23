@@ -222,24 +222,20 @@ def compute_control_surface_metrics(
     area_mm2 = control_area_mm2(geometry, profiles)
     area_dm2 = area_mm2 / 10000.0
     span_len = max(abs(span_end - span_start), 0.0)
-    display_chord = (
-        round(area_mm2 / span_len, 2)
-        if chord_follows_ratio(geometry) and span_len > 1e-6
-        else chord
-    )
+    if chord_follows_ratio(geometry) and span_len > 1e-6:
+        chord = area_mm2 / span_len
     return {
         "span_start": span_start,
         "span_end": span_end,
-        "span_length": round(max(span_end - span_start, 0.0), 1),
+        "span_length": max(span_end - span_start, 0.0),
         "eta_start": eta_start,
         "eta_end": eta_end,
-        "eta_length": round(max(eta_end - eta_start, 0.0), 4),
-        "chord": display_chord,
+        "eta_length": max(eta_end - eta_start, 0.0),
+        "chord": chord,
         "chord_fraction": chord_fraction,
-        "hinge_sweep": round(effective_hinge_sweep(geometry, profiles), 2),
-        "area_mm2": round(area_mm2, 2),
-        "area_dm2": round(area_dm2, 4),
-        "area_ratio": round(area_dm2 / max(panel_area_dm2, 1e-9) * 100.0, 2),
+        "hinge_sweep": effective_hinge_sweep(geometry, profiles),
+        "area_dm2": area_dm2,
+        "area_ratio": area_dm2 / max(panel_area_dm2, 1e-9) * 100.0,
     }
 
 

@@ -106,6 +106,9 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- A formula reads every number of a component's editor by the name operations use, such
+  as `main_wing.section_0_root_chord` or `main_wing.position_x`, and the Formula
+  Assistant lists those of a wing's sections.
 - An analysis run reports its progress (`run_analysis(on_progress=)`,
   `Session.on_progress`) and can be cancelled with the analyses run for it
   (`StudioAPI.cancel_analysis`).
@@ -453,6 +456,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A formula reads a control surface's `chord` and a battery's `charge_voltage` and
+  `cell_resistance` as their editors show them. It got the chord last typed, though the
+  surface follows its wing's, and nothing for a battery value not set by hand.
 - `set_analysis_inputs` can take an input away, and set the inputs of an analysis one at
   a time. It refused any that left one missing.
 - The **Edge Fillet** of a fuselage's or pod's flat end is drawn as a ball rolling along

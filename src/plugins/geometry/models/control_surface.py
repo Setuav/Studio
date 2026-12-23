@@ -30,6 +30,9 @@ class ControlSurfaceModel(Component):
 
     @property
     def chord(self) -> float:
+        """The control chord; the mean one where it follows the surface's chord."""
+        if self._surface_profiles() is not None:
+            return float(self._metrics()["chord"])
         return float(self.geometry.get("chord", 0.0))
 
     @property
