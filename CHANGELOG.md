@@ -168,8 +168,8 @@ These affect plugins; projects open as before.
 - **Scripts** in the project tree has the project's scripts, kept in its file. The tables
   and charts a script saved are under it, and it is marked when they are out of date.
   **Save Script As…** saves one in a file.
-- **Tools → Manage Scripts…** registers Python files with Studio, wherever they are, and
-  **Tools → Run Script…** runs one of them on the open project.
+- **Tools → Manage Scripts…** registers Python files with Studio, new ones or those the user
+  has, and **Tools → Run Script…** runs one of them on the open project.
 - A script opens in a tab with its code in color, **Run** (F5) and **Stop**, and what it
   prints under it; the line it fails at is marked. What is typed is kept at once, and a
   script that came with a project is asked about before its first run.

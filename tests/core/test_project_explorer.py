@@ -751,6 +751,7 @@ def test_the_selected_script_is_saved_in_a_file(
     qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from setuav_studio.ui.dialog.message import MessageDialog
+    from setuav_studio.ui.dialog.scripts import QFileDialog
     from setuav_studio.ui.panels.project_explorer import dialog_actions
 
     api = studio_api_with_ui()
@@ -763,9 +764,7 @@ def test_the_selected_script_is_saved_in_a_file(
     warned: list[str] = []
     monkeypatch.setattr(MessageDialog, "warning", lambda _p, _t, text: warned.append(text))
     typed = tmp_path / "spans"
-    monkeypatch.setattr(
-        dialog_actions.QFileDialog, "getSaveFileName", lambda *_args: (str(typed), "")
-    )
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(typed), ""))
     dialog_actions.save_script_as_action(api, script)
     file = tmp_path / "spans.py"
     assert file.read_text(encoding="utf-8") == api.script_text(script)

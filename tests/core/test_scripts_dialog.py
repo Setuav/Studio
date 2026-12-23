@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QFileDialog
 
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import open_project
+from setuav_studio.script.registry import scripts_folder
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.dialog.scripts import ManageScriptsDialog, RunScriptDialog
 from tests._common import TEST_PROJECT_PATH, studio_api_with_ui
@@ -51,6 +52,36 @@ def test_scripts_are_added_edited_and_removed(
         QDialog.DialogCode.Accepted,
         "registered/spans.py",
     )
+    dialog.deleteLater()
+
+
+def test_a_new_script_is_kept_in_studios_folder_and_opened(
+    api: StudioAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    offered: list[Path] = []
+
+    def save_name(_parent: object, _title: str, path: str, _filter: str) -> tuple[str, str]:
+        offered.append(Path(path))
+        return path, ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", save_name)
+    dialog = ManageScriptsDialog(api)
+    dialog.new_button.click()
+    script = "registered/script.py"
+    assert (dialog.result(), dialog.script()) == (QDialog.DialogCode.Accepted, script)
+    assert offered == [scripts_folder() / "script.py"] == [api.script_file(script)]
+    assert _rows(dialog) == [("script", "What the script does.")]
+    assert "Project.active()" in api.script_text(script)
+    dialog.deleteLater()
+
+    # Another folder is as good, but not another script of the name.
+    warned: list[str] = []
+    monkeypatch.setattr(MessageDialog, "warning", lambda _p, _t, text: warned.append(text))
+    elsewhere = tmp_path / "script.py"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(elsewhere), ""))
+    dialog = ManageScriptsDialog(api)
+    dialog.new_button.click()
+    assert warned == ["Another script.py is registered already"] and not elsewhere.exists()
     dialog.deleteLater()
 
 

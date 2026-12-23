@@ -76,7 +76,7 @@ class ScriptCompletion(QObject):
         self._worker.submit(self._find, self._latest, stubs, text, line, column)
 
     def _find(self, number: int, stubs: dict[str, str], text: str, line: int, column: int) -> None:
-        folder = app_data_dir() / "scripts" / "completion"
+        folder = app_data_dir() / "script-editor" / "completion"
         names: list[str] = []
         try:
             Typings.write(stubs, folder / "setuav_studio-stubs")

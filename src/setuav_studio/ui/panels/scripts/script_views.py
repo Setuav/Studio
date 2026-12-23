@@ -103,7 +103,7 @@ class ScriptViews(QObject):
         project = self._api.project
         assert project is not None
         place = hashlib.sha256(str(project.path).encode("utf-8")).hexdigest()[:16]
-        file = app_data_dir() / "scripts" / place / name_of(script)
+        file = app_data_dir() / "script-editor" / place / name_of(script)
         file.parent.mkdir(parents=True, exist_ok=True)
         self._shared[script] = file
         # One left there was saved after the project was closed here.

@@ -57,22 +57,27 @@ class ScriptsAPI(EditingAPI):
         names = sorted((file.name for file in registered_files()), key=str.casefold)
         return [script_id(name, registered=True) for name in names]
 
-    def register_script(self, file: Path) -> str:
-        """Register the script ``file``, which stays where it is; return its id.
+    def register_script(self, file: Path, text: str | None = None) -> str:
+        """Register the script ``file``, which stays where it is, or with ``text`` is
+        written there; return its id.
 
         @throws ValueError It is no Python file.
         @throws NameTakenError Another of its name is registered.
+        @throws OSError It cannot be written.
         """
         from setuav_studio.script.registry import registered_files, set_registered_files
 
         file = file.expanduser().resolve()
-        if file.suffix != ".py" or not file.is_file():
+        if file.suffix != ".py" or (text is None and not file.is_file()):
             raise ValueError(f"{file.name} is no Python script")
         files = registered_files()
         script = script_id(file.name, registered=True)
+        taken = {each.casefold() for each in self.registered_scripts()}
+        if file not in files and script.casefold() in taken:
+            raise NameTakenError(f"Another {file.name} is registered already")
+        if text is not None:
+            file.write_text(text, encoding="utf-8", newline="\n")
         if file not in files:
-            if script.casefold() in {each.casefold() for each in self.registered_scripts()}:
-                raise NameTakenError(f"Another {file.name} is registered already")
             set_registered_files([*files, file])
             self.notify_project_content_changed()
         return script

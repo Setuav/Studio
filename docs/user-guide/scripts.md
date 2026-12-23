@@ -61,9 +61,10 @@ when it runs again, and Studio marks the script when the design has changed sinc
 ## Scripts for every project
 
 A script that is of use on any project is registered with Studio, and is then a tool of
-yours: **Tools → Manage Scripts…** has their table. **Add…** registers a Python file, which
-stays where it is; **Edit** opens it in a tab, and **Remove** takes it off the table and
-leaves the file. The description is the first line of the script's docstring:
+yours: **Tools → Manage Scripts…** has their table. **New…** writes one, in the `scripts`
+folder of Studio's data unless you choose another, and opens it. **Add…** registers a Python
+file you have, which stays where it is; **Edit** opens one in a tab, and **Remove** takes it
+off the table and leaves the file. The description is the first line of the script's docstring:
 
 ```python
 """Where the battery goes for a static margin of 8 %."""

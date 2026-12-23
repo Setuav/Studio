@@ -8,12 +8,19 @@ import hashlib
 from collections.abc import Iterable
 from pathlib import Path
 
-from setuav_studio.settings import load_settings, save_settings
+from setuav_studio.settings import app_data_dir, load_settings, save_settings
 
 _REGISTERED_KEY = "scripts/registered"
 _KNOWN_KEY = "scripts/known"
 # As many texts are remembered; one that was forgotten is asked about again.
 _KNOWN_LIMIT = 300
+
+
+def scripts_folder() -> Path:
+    """Where the user's scripts are saved unless they choose another folder; it is there."""
+    folder = app_data_dir() / "scripts"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 def registered_files() -> list[Path]:
@@ -55,5 +62,6 @@ __all__ = [
     "is_known",
     "make_known",
     "registered_files",
+    "scripts_folder",
     "set_registered_files",
 ]

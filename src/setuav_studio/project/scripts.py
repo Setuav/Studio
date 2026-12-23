@@ -18,6 +18,12 @@ if TYPE_CHECKING:
 #: The ``solver_id`` of what a script saved.
 SCRIPT = "script"
 
+#: What a new script starts with.
+NEW_SCRIPT = """from setuav_studio import Project
+
+project = Project.active()
+"""
+
 
 def script_id(name: str, *, registered: bool = False) -> str:
     """The id of the script ``name``."""
@@ -58,6 +64,7 @@ def script_result(
 
 
 __all__ = [
+    "NEW_SCRIPT",
     "SCRIPT",
     "is_registered",
     "name_of",

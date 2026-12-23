@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QFileDialog, QWidget
+from PySide6.QtWidgets import QWidget
 
-from setuav_studio.project.scripts import name_of
+from setuav_studio.project.scripts import NEW_SCRIPT, name_of
 from setuav_studio.ui.dialog.message import MessageDialog
+from setuav_studio.ui.dialog.scripts import ask_script_file
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -47,13 +47,6 @@ def add_constraint_action(
     api.set_selection({"kind": "constraint", "id": record["id"], "name": record["name"]})
 
 
-#: What a new script starts with.
-NEW_SCRIPT = """from setuav_studio import Project
-
-project = Project.active()
-"""
-
-
 def new_script_action(api: StudioAPI) -> None:
     """Add a script to the project, and open it."""
     script = api.add_script(api.free_script_name("script"), NEW_SCRIPT)
@@ -70,19 +63,10 @@ def selected_script(api: StudioAPI) -> str | None:
 
 def save_script_as_action(api: StudioAPI, script: str, parent: QWidget | None = None) -> None:
     """Save the code of ``script`` in a file the user chooses."""
-    project = api.project
-    beside = Path.home() if project is None or project.untitled else project.path.parent
-    path, _ = QFileDialog.getSaveFileName(
-        parent, "Save Script As", str(beside / name_of(script)), "Python Scripts (*.py)"
-    )
-    if not path:
+    file = ask_script_file(parent, "Save Script As", name_of(script))
+    if file is None:
         return
-    file = Path(path)
     try:
-        if not file.suffix:
-            file = file.with_suffix(".py")
-            if file.exists():  # The user was asked about the name as typed.
-                raise FileExistsError(f"There is a {file.name} already.")
         file.write_text(api.script_text(script), encoding="utf-8", newline="\n")
     except OSError as error:
         MessageDialog.warning(parent, "Save Script As", str(error))
