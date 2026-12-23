@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from .outputs import ARCHIVE_FOLDER, OutputFiles, kept_result_ids
+from .scripts import SCRIPT
 
 if TYPE_CHECKING:
     from setuav_studio.solver.base import SolverConfig
@@ -130,6 +131,10 @@ class ProjectDocument:
 
     def add_solver_result(self, result: SolverResult) -> None:
         """Add or update a SolverResult in the project data."""
+        if result.solver_id == SCRIPT:
+            self.data.setdefault("script_results", {})[result.id] = result.to_dict()
+            self.modified = True
+            return
         self._solver_results_cache[result.id] = result
         if "solver_results" not in self.data or not isinstance(self.data["solver_results"], dict):
             self.data["solver_results"] = {}
@@ -157,8 +162,20 @@ class ProjectDocument:
         return [r for r in self.solver_results.values() if r.config.config_id == config_id]
 
     def get_solver_result(self, result_id: str) -> SolverResult | None:
-        """Retrieve a specific SolverResult by ID."""
-        return self.solver_results.get(result_id)
+        """Retrieve a specific SolverResult by ID, of an analysis or of a script."""
+        return self.solver_results.get(result_id) or self.script_results.get(result_id)
+
+    @property
+    def script_results(self) -> dict[str, SolverResult]:
+        """What scripts saved, by result id; see :mod:`setuav_studio.project.scripts`."""
+        from setuav_studio.solver.results import SolverResult
+
+        kept = self.data.get("script_results")
+        return (
+            {str(key): SolverResult.from_dict(result) for key, result in kept.items()}
+            if isinstance(kept, dict)
+            else {}
+        )
 
     def remove_solver_result(self, result_id: str) -> bool:
         """Remove a SolverResult by ID if present."""
@@ -267,6 +284,7 @@ _PROJECT_KEYS = frozenset(
         "solver_configs",
         "solver_results",
         "outputs",
+        "script_results",
         "extensions",
     }
 )

@@ -18,11 +18,30 @@
     results = run_all([variant.cruise for variant in variants])
 
 What a script does goes through the operations, as what the user interface, the
-command line and MCP do.
+command line and MCP do. Its tables and charts are data the project keeps when they
+are saved, not parts of the design::
+
+    table = Table("Spans", span=spans, stall=stalls)
+    chart = Chart("Stall", x=table.span, curves=[table.stall])
+    plot(chart)
+    save(chart)
 """
 
+from .active import save
+from .charts import Chart, Curve, plot
 from .project import Project
 from .results import Result
 from .runs import run_all
+from .tables import Column, Table
 
-__all__ = ["Project", "Result", "run_all"]
+__all__ = [
+    "Chart",
+    "Column",
+    "Curve",
+    "Project",
+    "Result",
+    "Table",
+    "plot",
+    "run_all",
+    "save",
+]

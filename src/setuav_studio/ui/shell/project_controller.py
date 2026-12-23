@@ -300,6 +300,7 @@ class ProjectController:
             ("solver_configs", "Analysis"),
             ("solver_results", "Analysis Result"),
             ("outputs", "Output"),
+            ("script_results", "Script Result"),
         ):
             _append_entity_changes(
                 changes, _items_by_id(disk_data, key), _items_by_id(curr_data, key), entity_name

@@ -5,21 +5,30 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
+# Before a test draws text with Qt, as in a script's process: the FreeType Matplotlib has
+# of its own fails when it is loaded after the system's, which Qt takes.
+import matplotlib.ft2font  # noqa: F401
 import pytest
 
 from setuav_studio import (
     Angle,
+    Chart,
+    Column,
+    Curve,
     Formula,
     Length,
     Mass,
     Number,
     Pressure,
     Project,
+    Table,
     Velocity,
     analyses,
     components,
+    plot,
     records,
     run_all,
+    save,
 )
 from setuav_studio.analyses import AerodynamicsOperatingPoint, AlphaSweep, ControlDeflection
 from setuav_studio.components import ControlSurface, LiftingSurface, Propulsor
@@ -379,15 +388,15 @@ def test_a_result_gives_its_quantities_as_measures(tmp_path: Path) -> None:
     assert [(row.speed.m_s, row.cl) for row in polar] == [(10, 0.4), (20, 0.123456789)]
     assert (polar.speed.m_s, polar.speed.numbers, polar.cl[0]) == ([10, 20], [36, 72], 0.4)
     assert (dir(polar), polar[-1].cl, max(polar.speed)) == (
-        ["cl", "save", "speed"],
+        ["cl", "speed", "to_csv"],
         polar.cl[1],
         20,
     )
-    with pytest.raises(AttributeError, match="has no 'cd'; it has cl, save, speed"):
+    with pytest.raises(AttributeError, match="has no 'cd'; it has cl, speed, to_csv"):
         _ = polar.cd
     with pytest.raises(AttributeError, match="has no 'mm'; its units are m_s, km_h"):
         _ = polar.speed.mm
-    polar.save(tmp_path / "polar.csv")
+    polar.to_csv(tmp_path / "polar.csv")
     with (tmp_path / "polar.csv").open(encoding="utf-8", newline="") as file:
         assert list(csv.reader(file)) == [
             ["Airspeed [km/h]", "CL"],
@@ -396,25 +405,98 @@ def test_a_result_gives_its_quantities_as_measures(tmp_path: Path) -> None:
         ]
 
 
-def test_a_plot_is_titled_with_the_columns_and_their_units(tmp_path: Path) -> None:
+def _spans() -> Table:
+    return Table(
+        "Spans",
+        span=Column("Wing span", [Length.m(1.2), Length.m(1.4), Length.m(1.6)]),
+        stall=[Velocity.m_s(9), None, Velocity.km_h(29)],
+        mass=Column("Mass", [Mass.kg(1.7), Mass.kg(1.8), Mass.kg(1.9)]),
+        flies=[True, True, False],
+    )
+
+
+def test_a_script_makes_tables_of_its_own(tmp_path: Path) -> None:
+    table = _spans()
+    assert (table.span.numbers, table.span.label) == ([1200, 1400, 1600], "Wing span [mm]")
+    assert table[2].stall.km_h == pytest.approx(29)
+    assert (table.stall[1], table.stall.label) == (None, "stall [m/s]")
+    assert Table("Copy", span=table.span).span.numbers == table.span.numbers
+    table.to_csv(tmp_path / "spans.csv")
+    assert (tmp_path / "spans.csv").read_text(encoding="utf-8").splitlines()[:2] == [
+        "Wing span [mm],stall [m/s],Mass [g],flies",
+        "1200.0,9.0,1700.0,True",
+    ]
+    with pytest.raises(ValueError, match="differ in length: a 1, b 2"):
+        Table("T", a=[1], b=[1, 2])
+    with pytest.raises(ValueError, match="mixed takes Length, not Mass"):
+        Table("T", mixed=[Length.m(1), Mass.kg(1)])
+
+
+def test_a_chart_has_what_studio_draws(tmp_path: Path) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
-    from setuav_studio.plotting import plot
+    from matplotlib import colors, pyplot
 
-    columns = [TableColumn("v", "Airspeed", "m/s"), TableColumn("p", "Power", "W")]
-    table = TableDefinition("t", "T", columns, {"v": [10.0, 20.0], "p": [30.0, 40.0]})
-    drawn = Result(SolverResult("x", SolverConfig("x"), tables={"t": table})).tables.t
-    axes = plot(drawn.v, drawn.p)
-    assert (axes.get_xlabel(), axes.get_ylabel()) == ("Airspeed [m/s]", "Power [W]")
-    assert axes.lines[0].get_xydata().tolist() == [[10.0, 30.0], [20.0, 40.0]]
-    both = plot(drawn.v, drawn.p, drawn.v)
-    assert [text.get_text() for text in both.get_legend().get_texts()] == [
-        "Power [W]",
-        "Airspeed [m/s]",
-    ]
-    axes.figure.savefig(tmp_path / "power.png")
-    matplotlib.pyplot.close("all")
+    table = _spans()
+    chart = Chart(
+        "Effect of the span",
+        x=table.span,
+        curves=[
+            Curve(table.stall, label="Stall", color="#ef4444"),
+            Curve(table.mass, style=Curve.style.dashed, axis=Curve.axis.right),
+        ],
+        x_label="Span",
+        valid=table.flies,
+    )
+    plot(chart)
+    left, right = pyplot.gcf().axes
+    assert (left.get_title(), left.get_xlabel()) == ("Effect of the span", "Span")
+    assert (left.get_ylabel(), right.get_ylabel()) == ("stall [m/s]", "Mass [g]")
+    legend = left.get_legend()
+    assert legend is not None and [t.get_text() for t in legend.get_texts()] == ["Stall", "Mass"]
+    assert colors.to_hex(left.lines[0].get_color()) == "#ef4444"
+    assert (right.lines[0].get_linestyle(), len(left.patches)) == ("--", 1)
+    pyplot.close("all")
+    chart.to_png(tmp_path / "span.png")
+    assert (tmp_path / "span.png").read_bytes().startswith(b"\x89PNG")
+
+    with pytest.raises(ValueError, match="are not of one table"):
+        Chart("Two", x=table.span, curves=[Table("Other", v=[1, 2, 3]).v])
+    with pytest.raises(ValueError, match="color is as '#ef4444'"):
+        Curve(table.mass, color="red")
+
+
+def test_what_a_script_saves_is_edited_and_kept_as_an_analysis_result(
+    project: Project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from setuav_studio.script import active
+
+    table = _spans()
+    with pytest.raises(RuntimeError, match="No project is active"):
+        save(table)
+    monkeypatch.setattr(active, "_run", active.Run(project, "project/spans.py"))
+    assert Project.active() is project
+    chart = Chart("Stall", x=table.span, curves=[table.stall])
+    save(chart)
+    save(table)
+    save(chart)
+    save(Table("Spans", other=[1]))
+    api = project.session.api
+    kept = api.get_solver_result("script:project/spans.py")
+    assert kept is not None
+    assert (list(kept.tables), list(kept.plots)) == (["Spans", "Spans 2"], ["Stall", "Stall 2"])
+    assert {each.table_id for each in kept.plots.values()} == {"Spans"}
+
+    api.set_plot_series(kept.id, "Stall", 0, color="#00ff00")
+    project.save(tmp_path / "kept.suav")
+    opened = Project.open(tmp_path / "kept.suav").document.get_solver_result(kept.id)
+    assert opened is not None and opened.plots["Stall"].series[0].color == "#00ff00"
+    assert opened.tables == kept.tables
+    for _ in range(5):
+        api.undo()
+    assert not project.document.script_results
+    assert "script_results" not in project.copy().document.data
 
 
 def test_runs_at_the_same_time_give_what_one_run_does_and_say_why_they_fail(

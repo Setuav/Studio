@@ -154,9 +154,13 @@ These affect plugins; projects open as before.
   is written, or by its `name=`. `Formula(2 * talon.half_span)`
   keeps how a value was reckoned, choices are names such as
   `Spar.sweep_mode.follow_chord`, `talon.cruise.run()` gives results as measures with
-  their tables, which `save` writes as CSV and `setuav_studio.plotting.plot` draws with
-  Matplotlib, now a dependency, and `run_all` runs analyses of several projects at the
+  their tables, and `run_all` runs analyses of several projects at the
   same time. See **Scripts** in the user guide.
+- Scripts make tables and charts, `Table("Spans", span=spans, stall=stalls)` and
+  `Chart("Stall", x=table.span, curves=[table.stall])`, with all Studio's charts have:
+  labels, colors, line styles, a right axis, axis titles and shaded ranges. `plot` shows a
+  chart in a window with Matplotlib, now a dependency, and `save` keeps a chart or a table
+  in the project as data, shown and edited as an analysis's.
 - A `ParameterField` takes a measure of `setuav_studio.units`, such as
   `Length(1.4, "m")`, puts it in its own unit, and refuses one of another quantity.
 - `analysis.add` takes a solver by the last words of its ID, such as `level_flight`.
@@ -519,6 +523,7 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A plot's `x_label` titles its X axis. It was not shown.
 - The 3D view says that OpenGL 3.3 is missing without drawing the message with OpenGL,
   which could crash Studio when it closed.
 - `project.save` without a path refuses a project that has no file yet.

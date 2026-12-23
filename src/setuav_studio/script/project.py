@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from setuav_studio.project import ProjectDocument
 
 #: What a copy of a project leaves behind: results are of the design they ran on.
-_RESULTS = ("solver_results", "outputs")
+_RESULTS = ("solver_results", "outputs", "script_results")
 
 
 class Project:
@@ -48,6 +48,17 @@ class Project:
 
     def __init__(self, session: Session) -> None:
         object.__setattr__(self, "session", session)
+
+    @classmethod
+    def active(cls) -> Project:
+        """The project the script is run on: the one open in Studio, or the one given to
+        ``setuav-studio script``.
+
+        @throws RuntimeError The script was not run on a project.
+        """
+        from .active import active
+
+        return active().project
 
     @classmethod
     def open(cls, path: str | Path) -> Project:
@@ -246,7 +257,7 @@ class Project:
         return f"The project has no {name!r}{hint}"
 
     def __dir__(self) -> list[str]:
-        own = ["copy", "find", "mass", "open", "problems", "save"]
+        own = ["active", "copy", "find", "mass", "open", "problems", "save"]
         return [*own, *self._names()]
 
     def __repr__(self) -> str:

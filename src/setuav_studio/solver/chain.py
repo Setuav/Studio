@@ -32,6 +32,7 @@ _BESIDE_THE_DESIGN = (
     "solver_configs",
     "solver_results",
     "outputs",
+    "script_results",
     "format_version",
     "studio_version",
     "data_versions",

@@ -176,23 +176,56 @@ print(result.max_endurance)        # minutes
 table = result.tables.level_flight
 for row in table:
     print(row.velocity.m_s, row.power_required.W)
-table.save("cruise.csv")
 ```
 
 A value of a quantity Studio has units for is a measure. Others are plain numbers in
 the unit `print(result)` shows, such as an endurance in minutes. `result.warnings` has
 what keeps the result from being what it seems.
 
-`plot` draws columns of a table over another, with their names and units, and gives the
-[Matplotlib](https://matplotlib.org) axes to change or save:
+`table.to_csv("cruise.csv")` writes a table to a file.
+
+### Tables and charts
+
+A `Table` has the values a script collects, by the names of its columns. A `Column`
+gives one the title it is shown by:
 
 ```python
-from setuav_studio.plotting import plot
+from setuav_studio import Chart, Column, Curve, Table, plot, save
 
-axes = plot(table.velocity, table.power_required, table.power_available)
-axes.set_title("Cruise")
-axes.figure.savefig("power.png")
+table = Table(
+    "Effect of the span",
+    span=Column("Wing span", spans),
+    stall=Column("Stall speed", stalls),
+    mass=masses,
+)
+chart = Chart(
+    "Stall and mass",
+    x=table.span,
+    curves=[
+        Curve(table.stall, color="#ef4444"),
+        Curve(table.mass, label="Mass", style=Curve.style.dashed, axis=Curve.axis.right),
+    ],
+)
+
+plot(chart)   # shows it in a window of its own
+save(chart)   # keeps it in the project
+save(table)
 ```
+
+`curves` takes a column as it is too, `curves=[table.stall]`, and the columns of an
+analysis's table: `Chart("Power", x=cruise.velocity, curves=[cruise.power_required])`. All
+the columns of a chart are of one table; put what is to be compared in a `Table`. The axes
+are titled with the columns and their units, or with `x_label`, `y_label` and, for the
+right one, `y2_label`. `valid` is a column of true and false, and the chart is shaded where
+it is false.
+
+`plot` shows the chart with [Matplotlib](https://matplotlib.org), in Studio and outside,
+and the window stays until it is closed. `chart.to_png("stall.png")` writes the same to a
+file.
+
+`save` opens nothing. It keeps the data in the active project, where Studio lists it under
+the script and shows and edits it as it does an analysis's. A chart is kept with its table.
+A second one of the same title is numbered.
 
 ## Constraints
 

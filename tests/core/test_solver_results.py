@@ -562,6 +562,7 @@ def test_chart_draws_right_axis_series_and_shades_invalid_ranges() -> None:
             PlotSeriesDef(y_column="current", axis="right"),
         ],
         valid_column="ok",
+        x_label="Airspeed",
     )
     restored = PlotDefinition.from_dict(plot.to_dict())
     assert restored == plot
@@ -574,6 +575,7 @@ def test_chart_draws_right_axis_series_and_shades_invalid_ranges() -> None:
 
     vertical_axes = chart.axes(Qt.Orientation.Vertical)
     assert {axis.titleText() for axis in vertical_axes} == {"Power [W]", "Current [A]"}
+    assert [axis.titleText() for axis in chart.axes(Qt.Orientation.Horizontal)] == ["Airspeed"]
     lines = {s.name(): s for s in chart.series() if isinstance(s, QLineSeries)}
     sides = {
         name: {

@@ -1,7 +1,7 @@
 """Setuav Studio application package."""
 
 from .formula import Formula
-from .script import Project, run_all
+from .script import Chart, Column, Curve, Project, Table, plot, run_all, save
 from .units.measures import (
     Altitude,
     Angle,
@@ -32,7 +32,10 @@ __all__ = [
     "Angle",
     "Area",
     "Capacity",
+    "Chart",
+    "Column",
     "Current",
+    "Curve",
     "Density",
     "Energy",
     "Force",
@@ -47,10 +50,13 @@ __all__ = [
     "Project",
     "Resistance",
     "SpecificEnergy",
+    "Table",
     "Torque",
     "Velocity",
     "Voltage",
     "Volume",
     "WingLoading",
+    "plot",
     "run_all",
+    "save",
 ]

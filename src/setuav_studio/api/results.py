@@ -24,8 +24,8 @@ class ResultsAPI(EditingAPI):
         return self._project.solver_results
 
     def get_solver_result(self, result_id: str) -> SolverResult | None:
-        """Retrieve a solver result by ID: one of the project's analyses, else of
-        its outputs, else one a registered result provider gives."""
+        """Retrieve a solver result by ID: one of the project's analyses or scripts,
+        else of its outputs."""
         if self._project is None:
             return None
         result = self._project.get_solver_result(result_id)
