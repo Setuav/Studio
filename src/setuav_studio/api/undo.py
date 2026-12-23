@@ -85,6 +85,21 @@ def apply_diff(target: dict[str, Any], path: Path, value: Any) -> None:
         node[last] = new
 
 
+def changes_as_json(before: dict[str, Any], after: dict[str, Any]) -> list[list[Any]]:
+    """The changes from ``before`` to ``after`` for :func:`apply_json_changes`, also in
+    another process: each a path and the new value, none for what is removed."""
+    return [
+        [list(path)] if new is _ABSENT else [list(path), new]
+        for path, _, new in compute_dict_diff(before, after)
+    ]
+
+
+def apply_json_changes(target: dict[str, Any], changes: list[list[Any]]) -> None:
+    """Make in ``target`` the changes :func:`changes_as_json` gave."""
+    for path, *new in changes:
+        apply_diff(target, tuple(path), new[0] if new else _ABSENT)
+
+
 def restore(target: dict[str, Any], before: dict[str, Any]) -> None:
     """Put ``target`` back as ``before``, a copy taken earlier, in place and in its
     order: the dicts and lists in it stay the same objects, so what holds them sees
@@ -329,5 +344,7 @@ __all__ = [
     "UndoStack",
     "_ProjectEditCommand",
     "apply_diff",
+    "apply_json_changes",
+    "changes_as_json",
     "compute_dict_diff",
 ]

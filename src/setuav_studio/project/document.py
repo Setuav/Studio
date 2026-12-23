@@ -477,10 +477,12 @@ def _read_suav(path: Path) -> dict[str, Any]:
 
 def write_project_json(archive: ZipFile, data: dict[str, Any]) -> None:
     """Write project ``data`` into ``archive``, a ``.suav`` file, as its project.json."""
-    archive.writestr(
-        "project.json",
-        json.dumps(data, ensure_ascii=False, indent=2, default=_json_default) + "\n",
-    )
+    archive.writestr("project.json", project_json(data, indent=2) + "\n")
+
+
+def project_json(data: dict[str, Any], indent: int | None = None) -> str:
+    """``data``, of a project, as JSON."""
+    return json.dumps(data, ensure_ascii=False, indent=indent, default=_json_default)
 
 
 def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | None = None) -> None:

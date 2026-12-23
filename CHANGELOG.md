@@ -161,6 +161,10 @@ These affect plugins; projects open as before.
   labels, colors, line styles, a right axis, axis titles and shaded ranges. `plot` shows a
   chart in a window with Matplotlib, now a dependency, and `save` keeps a chart or a table
   in the project as data, shown and edited as an analysis's.
+- `setuav-studio script SCRIPT.py PROJECT.suav` runs a script on a project, which is
+  `Project.active()` in it. `StudioAPI.run_script` runs one on the open project, in a
+  process of its own: what it changes is one undoable step, and nothing when it fails or
+  is stopped.
 - A `ParameterField` takes a measure of `setuav_studio.units`, such as
   `Length(1.4, "m")`, puts it in its own unit, and refuses one of another quantity.
 - `analysis.add` takes a solver by the last words of its ID, such as `level_flight`.

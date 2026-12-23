@@ -27,6 +27,26 @@ for variant, result in zip(variants, results):
 variants[-1].save("talon-1650.suav")
 ```
 
+## Running a script
+
+```text
+setuav-studio script spans.py talon.suav
+```
+
+runs `spans.py` on `talon.suav`, which is `Project.active()` in it:
+
+```python
+from setuav_studio import Length, Project
+
+talon = Project.active()
+talon.main_wing.span = Length.m(1.4)
+talon.save()
+```
+
+The file changes only when the script saves it. A script that opens its projects itself
+is run without one, `setuav-studio script spans.py`. One that fails says at which line,
+and the command's exit code is 1.
+
 ## The design
 
 One rule holds for all a project has: `talon.name = Type(...)` adds it, `talon.name`

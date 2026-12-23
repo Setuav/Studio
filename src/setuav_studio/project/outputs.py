@@ -77,6 +77,17 @@ class OutputFiles:
         # Results whose files are not in the project's file yet: it is untitled,
         # or was not on disk when they were made.
         self._pending: dict[str, list[str]] = {}
+        self._shared: Path | None = None
+
+    def share(self, root: Path) -> None:
+        """Use the local folders in ``root``, those of the same project open in another
+        process, which keeps in the project's file what is made here."""
+        self._shared = root
+
+    @property
+    def root(self) -> Path:
+        """The folder of the local folders."""
+        return self._shared or Path(self._root.name)
 
     def _archive(self) -> Path | None:
         """The project's ``.suav`` file, or None while it has none: it is untitled,
@@ -89,14 +100,14 @@ class OutputFiles:
         from uuid import uuid4
 
         result_id = str(uuid4())
-        folder = Path(self._root.name) / result_id
+        folder = self.root / result_id
         folder.mkdir()
         return result_id, folder
 
     def folder(self, result_id: str) -> Path:
         """The local folder of result ``result_id``'s files, taken out of the
         project's file the first time; empty when it holds none."""
-        folder = Path(self._root.name) / result_id
+        folder = self.root / result_id
         with self._lock:
             if folder.is_dir():
                 return folder
@@ -121,13 +132,13 @@ class OutputFiles:
         artifacts = [*result.artifacts.values(), *result.data_files]
         with self._lock:
             path = self._archive()
-            if path is None:
+            if path is None or self._shared is not None:
                 self._pending[result.id] = artifacts
                 return
             self._append(path, result.id, artifacts)
 
     def _append(self, path: Path, result_id: str, artifacts: list[str]) -> None:
-        folder = Path(self._root.name) / result_id
+        folder = self.root / result_id
         prefix = _member_prefix(result_id)
         with ZipFile(path, "a", compression=ZIP_DEFLATED) as archive:
             present = set(archive.namelist())
@@ -152,7 +163,7 @@ class OutputFiles:
             for result_id, artifacts in self._pending.items():
                 if result_id not in kept:
                     continue
-                folder = Path(self._root.name) / result_id
+                folder = self.root / result_id
                 prefix = _member_prefix(result_id)
                 for file in _artifact_files(folder, artifacts):
                     member = prefix + file.relative_to(folder).as_posix()

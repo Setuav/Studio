@@ -19,6 +19,7 @@ from .parameters import ParametersAPI
 from .plots import PlotsAPI
 from .records import RecordsAPI
 from .results import ResultsAPI
+from .scripts import ScriptsAPI
 from .tables import TablesAPI
 from .upgrades import UpgradesAPI
 from .views import ViewsAPI
@@ -33,6 +34,7 @@ class StudioAPI(
     AnalysesAPI,
     ResultsAPI,
     PlotsAPI,
+    ScriptsAPI,
     ViewsAPI,
     UpgradesAPI,
     OperationsAPI,

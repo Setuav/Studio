@@ -1,12 +1,18 @@
-"""``python -m setuav_studio.cli.job FILE``: runs the analysis asked for in ``FILE``.
-What a process of ``setuav_studio.run_all`` does."""
+"""``python -m setuav_studio.cli.job analysis FILE`` runs the analysis ``FILE`` asks for, in a
+process of ``setuav_studio.run_all``; ``script FILE MARK`` a script, in one of Studio's."""
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
+from setuav_studio.script.execution import end_with_parent, run_for_studio
 from setuav_studio.script.runs import run_file
 
 if __name__ == "__main__":
-    run_file(Path(sys.argv[1]))
+    kind, file, *mark = sys.argv[1:]
+    if kind == "script":
+        run_for_studio(Path(file), *mark)
+    else:
+        end_with_parent()
+        run_file(Path(file))

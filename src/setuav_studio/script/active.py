@@ -16,21 +16,39 @@ if TYPE_CHECKING:
     from .project import Project
 
 
-@dataclass(frozen=True)
+@dataclass
 class Run:
     """The script ``script``, an id such as ``project/spans.py``, run on ``project``."""
 
     project: Project
     script: str
+    #: Whether Studio runs it: the project is then a copy of the one open there, which
+    #: takes what the script changed once it ended.
+    in_studio: bool = False
+    #: Whether the script asked for that project to be saved.
+    saves: bool = False
 
 
 _run: Run | None = None
 
 
 def begin(run: Run) -> None:
-    """Make ``run`` the one of this process."""
+    """Make ``run`` the one of this process, without what the script saved before."""
     global _run
     _run = run
+    document = run.project.document
+    if document.get_solver_result(result_id(run.script)) is not None:
+        run.project.session.api.edit_project(
+            f"Run {run.script}", lambda: document.data["script_results"].pop(result_id(run.script))
+        )
+
+
+def saved_by_studio(project: Project) -> bool:
+    """Note that the script saves ``project``; False when it is not Studio's to save."""
+    if _run is None or not _run.in_studio or _run.project is not project:
+        return False
+    _run.saves = True
+    return True
 
 
 def active() -> Run:

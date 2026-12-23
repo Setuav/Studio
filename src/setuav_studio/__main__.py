@@ -84,7 +84,8 @@ def _report_uncaught_errors(show: Callable[[str], None]) -> None:
 def _parse_arguments(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="setuav-studio",
-        epilog="Run 'setuav-studio plugin --help' to install and manage plugins.",
+        epilog="Run 'setuav-studio plugin --help' to install and manage plugins, and "
+        "'setuav-studio script --help' to run a script.",
     )
     parser.add_argument(
         "project",
@@ -130,6 +131,10 @@ def main() -> int:
         from setuav_studio.cli.plugin import main as plugin_main
 
         return plugin_main(sys.argv[2:])
+    if sys.argv[1:2] == ["script"]:
+        from setuav_studio.cli.script import main as script_main
+
+        return script_main(sys.argv[2:])
     if sys.argv[1:2] == ["--run-module"]:
         from setuav_studio.plugin.process import run_module
 

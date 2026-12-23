@@ -72,13 +72,14 @@ class Project:
         return project
 
     @classmethod
-    def of(cls, path: Path, data: dict[str, Any]) -> Project:
-        """A project of ``data`` with no file of its own yet, named as ``path``."""
+    def of(cls, path: Path, data: dict[str, Any], *, untitled: bool = True) -> Project:
+        """A project of ``data``, named as ``path``, which is not its file yet when it is
+        ``untitled``."""
         from setuav_studio.operations import Session
         from setuav_studio.project import ProjectDocument
 
         project = cls(Session.headless())
-        document = ProjectDocument(path=path, data=data, modified=True, untitled=True)
+        document = ProjectDocument(path=path, data=data, modified=True, untitled=untitled)
         project.session.api._host.set_project(document)
         return project
 
@@ -97,7 +98,13 @@ class Project:
         return {key: value for key, value in data.items() if key not in _RESULTS}
 
     def save(self, path: str | Path | None = None) -> None:
-        """Save the project to its file, or to ``path``, which becomes its file."""
+        """Save the project to its file, or to ``path``, which becomes its file. The one
+        open in Studio is saved once the script has ended."""
+        from .active import saved_by_studio
+
+        own = path is None or Path(path).expanduser().resolve() == self.document.path
+        if own and saved_by_studio(self):
+            return
         self.session.run("project.save", path=None if path is None else str(path))
 
     @property

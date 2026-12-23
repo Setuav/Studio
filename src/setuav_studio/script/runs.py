@@ -73,17 +73,21 @@ def _run_apart(asked: str, file: Path, running: set[subprocess.Popen[bytes]]) ->
 
     file.write_text(asked, encoding="utf-8")
     process = subprocess.Popen(
-        module_command("setuav_studio.cli.job", str(file)),
+        module_command("setuav_studio.cli.job", "analysis", str(file)),
         env={**os.environ, **_ONE_THREAD},
-        stdin=subprocess.DEVNULL,
+        # It ends when this process does, which closes the pipe.
+        stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     )
     running.add(process)
-    try:
-        _, errors = process.communicate()
-    finally:
-        running.discard(process)
+    assert process.stdin is not None and process.stderr is not None
+    with process.stdin, process.stderr:
+        try:
+            errors = process.stderr.read()
+            process.wait()
+        finally:
+            running.discard(process)
     if process.returncode != 0:
         said = errors.decode(errors="replace").strip().splitlines()
         reason = said[-1] if said else f"it ended with code {process.returncode}"
