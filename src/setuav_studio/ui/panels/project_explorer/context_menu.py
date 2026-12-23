@@ -80,12 +80,15 @@ class ProjectExplorerContextMenu:
             self.open_output_menu(item, position, can_edit)
             return
 
+        if element and element.get("kind") == "output_result":
+            self.open_output_result_menu(item, element, position, can_edit)
+            return
+
         results = {
             "analysis_plots_group": self.open_analysis_plots_group_menu,
             "analysis_tables_group": self.open_analysis_tables_group_menu,
             "analysis_table": self.open_analysis_table_menu,
             "analysis_plot": self.open_analysis_plot_menu,
-            "output_result": self.open_output_result_menu,
         }
         if element and element.get("kind") in results:
             results[element["kind"]](item, element, position)
@@ -387,14 +390,20 @@ class ProjectExplorerContextMenu:
             self._ops.add_plot_action(elem)
 
     def open_output_result_menu(
-        self, item: QTreeWidgetItem, element: dict[str, Any], position: QPoint
+        self, item: QTreeWidgetItem, element: dict[str, Any], position: QPoint, can_edit: bool
     ) -> None:
-        """Open all of an output step's tables, which sit right under it."""
-        if item.childCount() == 0:
-            return
+        """Open all of an output step's tables, which sit right under it, or delete it."""
         menu = QMenu(self._tree)
-        open_all_act = menu.addAction(get_icon("table"), "Open All Tables")
-        if menu.exec(self._tree.viewport().mapToGlobal(position)) is open_all_act:
+        open_all_act = None
+        if item.childCount():
+            open_all_act = menu.addAction(get_icon("table"), "Open All Tables")
+            menu.addSeparator()
+        delete_act = menu.addAction(get_icon("remove"), "Delete")
+        delete_act.setEnabled(can_edit)
+        chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
+        if chosen is delete_act:
+            self._ops.delete_item(item)
+        elif chosen is not None and chosen is open_all_act:
             self._api.set_selection(
                 {
                     "kind": "analysis_tables_group",

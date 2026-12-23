@@ -20,6 +20,8 @@ if TYPE_CHECKING:
     )
     from setuav_studio.ui.panels.project_explorer.tree import ProjectExplorer
 
+_FILES_LEAVE = "Its files leave the project file when it is saved; this is not undone."
+
 
 def delete_component_with_confirmation(
     api: StudioAPI,
@@ -158,7 +160,9 @@ class ProjectExplorerOperations:
             self.delete_output_item(element)
         elif kind == "script":
             self.delete_script_item(element)
-        elif kind in ("analysis_table", "analysis_plot", "output_result"):
+        elif kind == "output_result":
+            self.delete_output_result_item(element)
+        elif kind in ("analysis_table", "analysis_plot"):
             return
         else:
             self.delete_component_item(element)
@@ -260,12 +264,28 @@ class ProjectExplorerOperations:
     def delete_output_item(self, element: dict[str, Any]) -> None:
         output_id = str(element["output_id"])
         name = str(element.get("name") or "Output")
-        details = ["Its files leave the project file when it is saved; this is not undone."]
-        if not self.confirm_delete(f"Output '{name}'", details, undoable=False):
+        if not self.confirm_delete(f"Output '{name}'", [_FILES_LEAVE], undoable=False):
             return
         self._api.remove_output(output_id)
         self._api.set_selection(None)
         self._api.show_status(f"Deleted output '{name}'", "info", 3000)
+
+    def delete_output_result_item(self, element: dict[str, Any]) -> None:
+        output_id, result_id = str(element["output_id"]), str(element["result_id"])
+        name = str(element["name"])
+        if output_id in self._api.running_outputs():
+            self._api.show_status("The output is being made", "warning", 3000)
+            return
+        others = []
+        for result in self._api.output_results_from(output_id, result_id)[1:]:
+            solver = self._api.get_solver_class(result.solver_id)
+            others.append((solver.LABEL if solver is not None else "") or result.solver_id)
+        details = [f"Made from it, and deleted too: {', '.join(others)}."] if others else []
+        if not self.confirm_delete(name, [*details, _FILES_LEAVE], undoable=False):
+            return
+        self._api.remove_output_result(output_id, result_id)
+        self._api.set_selection(None)
+        self._api.show_status(f"Deleted '{name}'", "info", 3000)
 
     def rename_output_item(self, item: QTreeWidgetItem, element: dict[str, Any]) -> None:
         old_name = str(element.get("name") or "Output").strip()

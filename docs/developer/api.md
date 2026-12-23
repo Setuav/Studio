@@ -111,7 +111,9 @@ its inputs' files in `self.input_directories`. `outputs()` lists the outputs,
 `output_results(output_id)` their results, `output_folder(result_id)` is where
 a result's files are read and `save_output_file(result_id, artifact,
 destination)` saves one as its solver's `save_artifact` does: a copy, unless the solver overrides it. `rename_output` is undone; `remove_output` is not,
-and saving drops the removed output's files. An output solver makes no
+and saving drops the removed output's files. `remove_output_result(output_id,
+result_id)` removes one result and those made from it, which
+`output_results_from` lists, and the output with the last of them. An output solver makes no
 analysis: `add_analysis` refuses it, and an analysis of one in an older project
 is removed when the project opens.
 
@@ -146,7 +148,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
 | Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `cannot_add_record`, `add_record`, `rename_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
 | Analyses | `register_solver`, `solver_ids`, `add_analysis`, `add_plot`, `set_plot`, `add_plot_series`, `set_plot_series`, `remove_plot_series`, `reset_plot`, `remove_plot`, `analysis_fields`, `rename_analysis`, `set_analysis_inputs`, `add_solver_config`, `run_analysis`, `cancel_analysis`, `running_analyses`, `run_solver`, `get_solver_results` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
-| Outputs | `run_output`, `running_outputs`, `outputs`, `output_results`, `output_folder`, `save_output_file`, `rename_output`, `remove_output` | `AbstractSolver` (`KIND = "output"`), `SolverResult.artifacts` |
+| Outputs | `run_output`, `running_outputs`, `outputs`, `output_results`, `output_folder`, `save_output_file`, `rename_output`, `remove_output`, `output_results_from`, `remove_output_result` | `AbstractSolver` (`KIND = "output"`), `SolverResult.artifacts` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo`, `register_project_upgrades` | `ProjectUpgradeStep` |
 | Parameters | `parameters`, `add_parameter`, `set_parameter`, `set_parameter_quantity`, `rename_parameter`, `remove_parameter` | — |
 | Operations | `register_operation`, `operations`, `get_operation`, `register_catalog`, `catalogs` | `OperationContribution`, `CatalogContribution` |

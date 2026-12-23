@@ -187,6 +187,58 @@ def test_saving_drops_the_files_of_removed_outputs(tmp_path: Path) -> None:
     }
 
 
+def test_a_step_is_deleted_with_what_was_made_from_it(tmp_path: Path) -> None:
+    from setuav_studio.ui.panels.project_explorer import ProjectExplorer
+
+    path = tmp_path / "plane.suav"
+    api = _studio(path)
+    first = api.run_output(["test.parts", "test.split"])
+    second = api.run_output(["test.parts", "test.split"])
+    with pytest.raises(KeyError):
+        api.remove_output_result(first, "none")
+    _wait(api)
+    explorer = ProjectExplorer(api)
+    asked: list[tuple[str, list[str]]] = []
+
+    def confirm(title: str, details: list[str], **_kwargs: object) -> bool:
+        asked.append((title, details[:-1]))
+        return True
+
+    explorer._ops.confirm_delete = confirm  # type: ignore[method-assign]
+    parts, split = api.output_results(first)
+    explorer._ops.delete_item(explorer._item_map[f"{first}:{split.id}"])
+    assert [r.id for r in api.output_results(first)] == [parts.id]
+    assert f"{first}:{split.id}" not in explorer._item_map
+
+    # The last of an output's results takes the output with it.
+    others = api.output_results(second)
+    explorer._ops.delete_item(explorer._item_map[f"{second}:{others[0].id}"])
+    assert list(api.outputs()) == [first]
+    made = "Made from it, and deleted too: Split Parts."
+    assert asked == [("Split Parts", []), ("3D Print", [made])]
+    explorer.deleteLater()
+
+    assert api.project is not None
+    save_project(api.project)
+    assert _members(path) == {
+        f"outputs/{parts.id}/assembly.step",
+        f"outputs/{parts.id}/design.json",
+    }
+
+
+def test_an_output_being_made_keeps_its_steps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = _studio(tmp_path / "plane.suav")
+    output_id = api.run_output(["test.parts"])
+    _wait(api)
+    (parts,) = api.output_results(output_id)
+    monkeypatch.setattr(api, "running_outputs", lambda: frozenset({output_id}))
+    with pytest.raises(ValueError, match="being made"):
+        api.remove_output_result(output_id, parts.id)
+    assert [r.id for r in api.output_results(output_id)] == [parts.id]
+
+
 def test_an_untitled_projects_outputs_go_into_its_first_save(tmp_path: Path) -> None:
     api = StudioAPI()
     api.register_solver("test.parts", _Parts)

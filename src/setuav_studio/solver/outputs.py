@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from setuav_studio.api.editing import EditingAPI
+    from setuav_studio.api.solvers import SolversAPI
     from setuav_studio.project.document import ProjectDocument
 
 
@@ -34,6 +35,24 @@ def unique_output_name(project: ProjectDocument, name: str) -> str:
         candidate = f"{name} {number}"
         number += 1
     return candidate
+
+
+def solvers_taking(
+    api: SolversAPI, results: list[dict[str, Any]], solver_ids: set[str]
+) -> set[str]:
+    """``solver_ids`` and the solvers of ``results`` that take theirs, directly or not."""
+    found = set(solver_ids)
+    changed = True
+    while changed:
+        changed = False
+        for result in results:
+            solver_id = str(result.get("solver_id"))
+            cls = api.get_solver_class(solver_id)
+            takes = set(cls.INPUTS.values()) if cls is not None else set()
+            if solver_id not in found and takes & found:
+                found.add(solver_id)
+                changed = True
+    return found
 
 
 class _OutputRun:
@@ -61,7 +80,7 @@ class _OutputRun:
             raise ValueError(f"No output {output_id!r}")
         held = result_dicts(existing) if existing is not None else []
         # The results the run keeps of the output: those before the steps.
-        dropped = self._taking(held, set(steps))
+        dropped = solvers_taking(api, held, set(steps))
         needed = self._upstream(steps) if branch else None
         self.kept = [
             r
@@ -99,21 +118,6 @@ class _OutputRun:
                 found.add(solver_id)
                 cls = self._api.get_solver_class(solver_id)
                 pending.extend(cls.INPUTS.values() if cls is not None else ())
-        return found
-
-    def _taking(self, results: list[dict[str, Any]], solver_ids: set[str]) -> set[str]:
-        """``solver_ids`` and the solvers of ``results`` that take theirs, directly or not."""
-        found = set(solver_ids)
-        changed = True
-        while changed:
-            changed = False
-            for result in results:
-                solver_id = str(result.get("solver_id"))
-                cls = self._api.get_solver_class(solver_id)
-                takes = set(cls.INPUTS.values()) if cls is not None else set()
-                if solver_id not in found and takes & found:
-                    found.add(solver_id)
-                    changed = True
         return found
 
     def _check_inputs(self) -> None:

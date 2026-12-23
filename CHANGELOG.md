@@ -209,7 +209,8 @@ These affect plugins; projects open as before.
   `StudioAPI.run_output` into an output, shown under **Outputs** in the
   Project Explorer with its steps and their tables; a step's files go into
   the project's `.suav` file as soon as it ends, and its editor saves each
-  with **Save … As**. Outputs are renamed with undo and deleted without; see
+  with **Save … As**. Outputs are renamed with undo and deleted without, whole
+  or a step with the steps made from it; see
   the [API](docs/developer/api.md). An analysis of an output solver in an older
   project is removed when it opens.
 - **Pod Nose** and **Pod Tail** anchors attach a component to a pod's ends;

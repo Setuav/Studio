@@ -161,6 +161,38 @@ class ResultsAPI(EditingAPI):
         self._results_changed_outside_undo()
         return True
 
+    def output_results_from(self, output_id: str, result_id: str) -> list[SolverResult]:
+        """The result ``result_id`` of the output ``output_id``, then its results made
+        from it, directly or not.
+
+        @throws KeyError The project has no such output, or it no such result.
+        """
+        from setuav_studio.solver.outputs import solvers_taking
+
+        results = self.output_results(output_id)
+        first = next((r for r in results if r.id == result_id), None)
+        if first is None:
+            raise KeyError(f"No result {result_id!r} in the output")
+        made = solvers_taking(self, [r.to_dict() for r in results], {first.solver_id})
+        return [first, *(r for r in results if r.solver_id in made and r is not first)]
+
+    def remove_output_result(self, output_id: str, result_id: str) -> None:
+        """Remove the result ``result_id`` from the output ``output_id``, with those made
+        from it; the output too when none is left. Not undone, as :meth:`remove_output`.
+
+        @throws KeyError The project has no such output, or it no such result.
+        @throws ValueError The output is being made.
+        """
+        removed = {result.id for result in self.output_results_from(output_id, result_id)}
+        if output_id in self.running_outputs():
+            raise ValueError("The output is being made")
+        output = self._require_project().data["outputs"][output_id]
+        output["results"] = [r for r in output["results"] if r.get("id") not in removed]
+        if output["results"]:
+            self._results_changed_outside_undo()
+        else:
+            self.remove_output(output_id)
+
     def output_folder(self, result_id: str) -> Path:
         """The local folder of the files of the output result ``result_id``, at the
         paths its ``artifacts`` give; read them there, change none.
