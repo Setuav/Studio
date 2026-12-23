@@ -121,7 +121,12 @@ These affect plugins; projects open as before.
 
 - `from setuav_studio import Project, run_all`: a script opens projects, several at
   once, copies them, changes them by the names formulas use, analyses and saves them;
-  `run_all` runs analyses at the same time. See **Scripts** in the user guide.
+  `run_all` runs analyses at the same time. A constant is set to a `Length` or
+  another measure, a field to a number, a measure or a `Formula`, a new name to a
+  component type of `setuav_studio.components`, and `del` removes what has a name.
+  See **Scripts** in the user guide.
+- A `ParameterField` takes a measure of `setuav_studio.units`, such as
+  `Length(1.4, "m")`, puts it in its own unit, and refuses one of another quantity.
 - `analysis.add` takes a solver by the last words of its ID, such as `level_flight`.
 - A formula reads every number of a component's editor by the name operations use, such
   as `main_wing.sections[0].root_chord` or `main_wing.position_x`, and the Formula

@@ -37,6 +37,7 @@ from setuav_studio.units.manager import (
     convert_value,
     get_unit_manager,
 )
+from setuav_studio.units.measures import MEASURES, Measure
 from setuav_studio.units.presets import PRESETS
 from setuav_studio.units.quantities import (
     QUANTITIES,
@@ -60,6 +61,7 @@ __all__ = [
     "FREQUENCY",
     "LENGTH",
     "MASS",
+    "MEASURES",
     "MOMENT",
     "POWER",
     "PRESETS",
@@ -75,6 +77,7 @@ __all__ = [
     "VOLUME",
     "WING_LOADING",
     "Dimension",
+    "Measure",
     "QuantityDefinition",
     "UnitDefinition",
     "UnitManager",

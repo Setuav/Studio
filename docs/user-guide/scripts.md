@@ -5,14 +5,16 @@ without Studio's window. It runs on the Python Studio is installed in, with the
 plugins Studio has.
 
 ```python
-from setuav_studio import Project, run_all
+from setuav_studio import Formula, Length, Project, run_all
 
 talon = Project.open("talon.suav")
+talon.half_span = Length(700, "mm")
+talon.main_wing.span = Formula("2 * half_span")
 
 variants = []
-for span in (1200, 1350, 1500, 1650):
+for half_span in (600, 675, 750, 825):
     variant = talon.copy()
-    variant.main_wing.span = span
+    variant.half_span = half_span
     variants.append(variant)
 
 results = run_all([v.job("level_flight", alpha_step=2.0) for v in variants])
@@ -26,28 +28,69 @@ variants[-1].save("talon-1650.suav")
 ## The design
 
 Components, records and constants have the names
-[formulas use](parametric-model.md#names-a-formula-can-use), and the values the
-editors show, in the unit of their field. `print(talon)` lists the components,
-and `print(talon.main_wing)` the fields of one.
+[formulas use](parametric-model.md#names-a-formula-can-use). `print(talon)` lists
+the components, and `print(talon.main_wing)` the fields of one with their units and
+formulas.
 
 | Script | Meaning |
 |---|---|
-| `talon.main_wing.span` | A field, or a measured value formulas read, such as `mac`. |
-| `talon.main_wing.span = 1200` | Set a field, as its editor does. |
-| `talon.main_wing.span = "= 2 * half_span"` | Give a number a formula. |
-| `talon.half_span = 650` | Set a constant the project has. |
-| `talon["main_wing"]`, `talon["#wing-1"]` | A component by its name or its ID. |
-| `talon.mass` | The aircraft's mass in grams. |
-| `talon.link_masses()` | Run an operation, by the last word of its ID. |
-| `talon.do("component.add", type=…)` | Run an operation by its ID; `talon.session.api.operations()` lists them. |
+| `talon.main_wing.span` | Read a field. |
+| `talon.main_wing.span = 1200` | Set it, as its editor does. |
+| `talon.main_wing.span = Formula("2 * half_span")` | Give it a formula. |
+| `talon.main_wing.sections[0].tip_chord = 160` | Set a value in a table. Rows are counted from 0, and `sections[-1]` is the last. |
+| `talon.half_span = Length(700, "mm")` | Add a constant, or set it. |
+| `talon.taper = Number(0.6)` | Add a constant without a unit. |
+| `talon.half_span = 750` | Set a constant the project has. |
+| `talon.fin = LiftingSurface(span=300, attach_to=talon.fuselage)` | Add a component. |
+| `del talon.fin` | Delete a component, a record or a constant. |
+| `talon["#wing-1"]` | A component or record by its ID. |
+| `talon.mass` | The aircraft's mass. |
 
-A name that names nothing, such as `talon.main_wing.spn`, is an error, also when
-it is set.
+A name that names nothing is an error, also when it is set: `talon.main_wing.spn =
+1200` and `talon.half_spn = 750` change nothing.
 
 `copy()` gives a project with the same design and analyses, which changes on its
 own. It leaves the results and outputs behind, and has no file until
-`save("name.suav")` gives it one. A value of a table, such as a fuselage's
-segments, is a copy: set the whole table to change it.
+`save("name.suav")` gives it one.
+
+### Units
+
+A bare number is in the unit of its field, the one `print(talon.main_wing)` shows:
+lengths are in mm, masses in g, areas in dm². A number with a unit is put in it,
+and one that measures something else is refused:
+
+```python
+talon.main_wing.span = Length(1.4, "m")   # 1400 mm
+talon.main_wing.span = Mass(1.4, "kg")    # an error
+```
+
+A value read is a number like any other, and also knows its unit:
+
+```python
+talon.main_wing.span           # 1400.0
+talon.main_wing.span.unit      # "mm"
+talon.main_wing.span.to("in")  # 55.1
+```
+
+`Length`, `Area`, `Volume`, `Mass`, `Density`, `Inertia`, `Angle`, `Velocity`,
+`Altitude`, `Frequency`, `Force`, `Torque`, `Pressure`, `Power`, `Energy`,
+`SpecificEnergy`, `Voltage`, `Current`, `Capacity`, `Resistance` and
+`WingLoading` come from `setuav_studio`.
+
+### Components
+
+`setuav_studio.components` has the component types, those of the plugins with them:
+`LiftingSurface`, `Fuselage`, `Boom`, `Pod`, `ControlSurface`, `TipCap`,
+`RootFairing`, `Propulsor`, `Battery` and `PointMass`.
+
+```python
+from setuav_studio.components import LiftingSurface
+
+talon.fin = LiftingSurface(span=300, root_chord=150, attach_to=talon.fuselage)
+```
+
+The component is made as the toolbar makes one, with the values given; the others
+keep their defaults. When one of them is refused, nothing is added.
 
 ## Analyses
 

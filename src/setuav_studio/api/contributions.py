@@ -11,6 +11,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from setuav_studio.units.measures import Measure
+
 if TYPE_CHECKING:
     from setuav_studio.operations.session import Session
     from setuav_studio.project.document import ProjectDocument
@@ -259,10 +261,11 @@ class ParameterField:
 
     def check(self, value: Any, *, limits: bool = True) -> Any:
         """``value`` as the field stores it; outside its limits too when ``limits`` is
-        False, as a formula's value is kept and reported.
+        False, as a formula's value is kept and reported. A bare number is in the
+        field's unit, and a measure, such as a ``Length``, is put in it.
 
-        @throws ValueError It is not of the field's type, outside its limits, or not
-            one of its options.
+        @throws ValueError It is not of the field's type or quantity, outside its
+            limits, or not one of its options.
         """
         if self.optional and value is None:
             return None
@@ -270,6 +273,8 @@ class ParameterField:
         if self.field_type in (float, int) and not isinstance(self, TableParameterField):
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError(f"{name} takes a number, not {value!r}")
+            if isinstance(value, Measure):
+                value = value.within(self.quantity, name)
             if self.field_type is int and isinstance(value, float) and not value.is_integer():
                 raise ValueError(f"{name} takes a whole number, not {value!r}")
             number = self.field_type(value)

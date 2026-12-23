@@ -1,12 +1,17 @@
 """Projects as values, for scripts: opened, copied, changed, analysed and saved.
 
-    from setuav_studio import Project, run_all
+    from setuav_studio import Formula, Length, Project, run_all
+    from setuav_studio.components import LiftingSurface
 
     talon = Project.open("talon.suav")
+    talon.half_span = Length(700, "mm")
+    talon.main_wing.span = Formula("2 * half_span")
+    talon.fin = LiftingSurface(span=300, root_chord=150, attach_to=talon.fuselage)
+
     variants = []
-    for span in (1200, 1350, 1500):
+    for half_span in (600, 675, 750):
         variant = talon.copy()
-        variant.main_wing.span = span
+        variant.half_span = half_span
         variants.append(variant)
     results = run_all([v.job("level_flight") for v in variants])
 
@@ -21,16 +26,19 @@ import os
 import subprocess
 import tempfile
 import warnings
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, overload
+
+from setuav_studio.components import NewComponent
+from setuav_studio.units.measures import MEASURES, Mass, Measure
 
 if TYPE_CHECKING:
     from setuav_studio.operations import OperationError, Session
+    from setuav_studio.operations.names import FieldRef
     from setuav_studio.project import ProjectDocument
     from setuav_studio.solver.results import SolverResult, SummaryItem, TableDefinition
 
@@ -43,14 +51,30 @@ _ONE_THREAD = dict.fromkeys(
 )
 
 
+@dataclass(frozen=True)
+class Formula:
+    """What a field or constant is set to so that it follows other values:
+    ``Formula("2 * half_span")``, written as the editors show formulas."""
+
+    text: str
+
+
+class Number(float):
+    """A new constant without a unit: ``project.taper = Number(0.6)``."""
+
+
 class Project:
     """A project a script works on; as many are open at once as it needs.
 
-    Its components, records and parameters are its attributes, by the names formulas
+    Its components, records and constants are its attributes, by the names formulas
     use, and the fields of a component or record that one's:
-    ``project.main_wing.span = 1200``. An operation is a method by the last word of
-    its id, ``project.link_masses()``, or :meth:`do` runs it by its id. A name that
-    names nothing is an error, also when it is set.
+    ``project.main_wing.span = 1200``. A bare number is in the unit of its field, and a
+    measure, such as ``Length(1.2, "m")``, is put in it.
+
+    A name the project has not is added by what it is set to: a measure, a
+    :class:`Number` or a :class:`Formula` makes a constant, a type of
+    ``setuav_studio.components`` a component. Set to a bare number it is an error, as
+    a name that is mistyped is. ``del project.fin`` removes what has the name.
     """
 
     session: Session
@@ -64,7 +88,7 @@ class Project:
         from setuav_studio.operations import Session
 
         project = cls(Session.headless())
-        info = project.do("project.open", path=str(path))
+        info = project.session.run("project.open", path=str(path))
         for issue in filter(None, (*info["plugin_issues"], info["format_warning"])):
             warnings.warn(issue, stacklevel=2)
         return project
@@ -95,19 +119,12 @@ class Project:
 
     def save(self, path: str | Path | None = None) -> None:
         """Save the project to its file, or to ``path``, which becomes its file."""
-        self.do("project.save", path=None if path is None else str(path))
+        self.session.run("project.save", path=None if path is None else str(path))
 
     @property
-    def mass(self) -> float:
-        """The aircraft's mass in grams."""
-        return self.session.api.get_aircraft_mass_properties().mass_kg * 1000.0
-
-    def do(self, operation: str, **inputs: Any) -> Any:
-        """Run ``operation``, by its id, with ``inputs`` and return its result.
-
-        @throws OperationError It does not do it; the message says why.
-        """
-        return self.session.run(operation, **inputs)
+    def mass(self) -> Mass:
+        """The aircraft's mass."""
+        return Mass(self.session.api.get_aircraft_mass_properties().mass_kg, "kg")
 
     def run(self, analysis: str, *, timeout: float | None = None, **values: Any) -> Result:
         """Analyse the design as it is now and return the result; the project keeps
@@ -136,13 +153,13 @@ class Project:
         if analysis.startswith("#") or analysis in named:
             analysis_id = trial.session.names.analysis(analysis).config_id
         else:
-            analysis_id = trial.do("analysis.add", solver=analysis)["id"]
+            analysis_id = trial.session.run("analysis.add", solver=analysis)["id"]
         if values:
-            trial.do("analysis.set", analysis=f"#{analysis_id}", values=values)
+            trial.session.run("analysis.set", analysis=f"#{analysis_id}", values=values)
         return trial, analysis_id
 
     def _solve(self, analysis_id: str, timeout: float | None) -> SolverResult:
-        self.do("analysis.run", analysis=f"#{analysis_id}", timeout=timeout)
+        self.session.run("analysis.run", analysis=f"#{analysis_id}", timeout=timeout)
         return self.document.results_of_config(analysis_id)[-1]
 
     def __getitem__(self, name: str) -> _Item:
@@ -154,24 +171,81 @@ class Project:
             raise AttributeError(name)
         if name in self.session.names:
             return self[name]
-        parameters = {p["name"]: p["value"] for p in self.session.api.parameters()}
-        if name in parameters:
-            return parameters[name]
-        operations = [o.id for o in self.session.api.operations() if o.id.split(".")[-1] == name]
-        if len(operations) == 1:
-            return partial(self.do, operations[0])
-        if operations:
-            known = " or ".join(operations)
-            raise AttributeError(f"More than one operation is a {name!r}; do() runs {known}")
-        raise AttributeError(str(_not_named(self.session, name)))
+        constant = self._constant(name)
+        if constant is None:
+            raise AttributeError(self._not_named(name))
+        return _measured(constant["value"], constant["quantity"])
 
     def __setattr__(self, name: str, value: Any) -> None:
-        if hasattr(type(self), name) or name in self.session.names:
-            raise AttributeError(f"{name} is not set; set a field of a component or a parameter")
-        if name not in {p["name"] for p in self.session.api.parameters()}:
-            raise AttributeError(str(_not_named(self.session, name)))
-        formula = isinstance(value, str)
-        self.do("parameter.set", name=name, **{"formula" if formula else "value": value})
+        if hasattr(type(self), name):
+            raise AttributeError(f"{name} is not set")
+        constant = self._constant(name)
+        there = constant is not None or name in self.session.names
+        if isinstance(value, NewComponent):
+            if there:
+                raise AttributeError(f"The project already has {name}; delete it first")
+            self._add_component(name, value)
+        elif there and constant is None:
+            raise AttributeError(f"{name} is not set; set one of its fields")
+        elif there or isinstance(value, Measure | Number | Formula):
+            self._set_constant(name, value, constant["quantity"] if constant else None)
+        else:
+            raise AttributeError(
+                f"{self._not_named(name)} A new constant is set to a Length or another "
+                "measure, a Number or a Formula."
+            )
+
+    def __delattr__(self, name: str) -> None:
+        if name in self.session.names:
+            item = self.session.names.item(name)
+            self.session.run(f"{item.kind}.remove", **{item.kind: f"#{item.id}"})
+        elif self._constant(name) is not None:
+            self.session.run("parameter.remove", name=name)
+        else:
+            raise AttributeError(self._not_named(name))
+
+    def _constant(self, name: str) -> dict[str, Any] | None:
+        return next((p for p in self.session.api.parameters() if p["name"] == name), None)
+
+    def _set_constant(self, name: str, value: Any, quantity: str | None) -> None:
+        """Set the constant ``name``, of ``quantity``, or add it."""
+        from setuav_studio.operations.errors import api_errors
+
+        inputs: dict[str, Any] = {"value": value}
+        if isinstance(value, Formula):
+            inputs = {"formula": value.text}
+        elif isinstance(value, Measure):
+            quantity = quantity or value.quantity
+            with api_errors():
+                inputs = {"value": value.within(quantity, name), "quantity": quantity}
+        self.session.run("parameter.set", name=name, **inputs)
+
+    def _add_component(self, name: str, new: NewComponent) -> None:
+        """Add ``new`` as ``name`` with its fields set, or nothing when one is refused."""
+        label = name.replace("_", " ").title()
+        target = new.attach_to
+        with self.session.transaction(f"Add {label}"):
+            added = self.session.run(
+                "component.add",
+                type=new.type_id,
+                name=label,
+                attach_to=None if target is None else target._name,
+            )
+            if added["name"] != name:
+                raise AttributeError(f"A component cannot have the name {name!r}")
+            component = self[name]
+            for key, value in new.fields.items():
+                setattr(component, key, value)
+
+    def _not_named(self, name: str) -> str:
+        """Why ``name`` names nothing in the project."""
+        import difflib
+
+        known = [item.name for item in self.session.names.items()]
+        known += [p["name"] for p in self.session.api.parameters()]
+        closest = difflib.get_close_matches(name, known)
+        hint = f"; did you mean {' or '.join(closest)}?" if closest else "."
+        return f"The project has no {name!r}{hint}"
 
     def __repr__(self) -> str:
         items = "".join(f"\n  {item.name}" for item in self.session.names.items())
@@ -182,23 +256,25 @@ class _Item:
     """A component or record of a :class:`Project`, with its fields as attributes.
 
     ``name`` is its ``#<id>``, which holds when the component is renamed. A field of
-    a group, such as ``front_latch.width``, is reached through the group's name.
+    a group, such as ``front_latch.width``, or of a table's row,
+    ``sections[0].tip_chord``, is reached through the group or the row.
     """
 
     def __init__(self, project: Project, name: str, group: str = "") -> None:
         for key, value in (("_project", project), ("_name", name), ("_group", group)):
             object.__setattr__(self, key, value)
 
-    def _field(self, key: str) -> str:
-        return f"{self._name}.{self._group}{key}"
+    def _field(self, key: str) -> FieldRef:
+        return self._project.session.names.field(f"{self._name}.{self._group}{key}")
 
     def __getattr__(self, key: str) -> Any:
         if key.startswith("_"):
             raise AttributeError(key)
+        from setuav_studio.api import TableParameterField
         from setuav_studio.operations import NOT_FOUND, OperationError
 
         try:
-            return self._project.do("field.get", field=self._field(key))["value"]
+            place = self._field(key)
         except OperationError as error:
             if error.code != NOT_FOUND:
                 raise
@@ -209,6 +285,10 @@ class _Item:
             if value is None:
                 raise AttributeError(str(error)) from None
             return value
+        if isinstance(place.field, TableParameterField):
+            return _Table(self._project, self._name, place.field.key)
+        value = self._project.session.api.get_field(place.item.data, place.field.key)
+        return _measured(value, place.field.quantity)
 
     def _formula_value(self, key: str) -> Any:
         """What formulas read as ``key`` that is no field, such as a wing's ``mac``."""
@@ -220,21 +300,20 @@ class _Item:
     def __setattr__(self, key: str, value: Any) -> None:
         from setuav_studio.operations import NOT_FOUND, OperationError
 
-        session = self._project.session
-        name = self._field(key)
         try:
-            takes_formula = session.names.field(name).field.takes_formula
+            place = self._field(key)
         except OperationError as error:
             if error.code != NOT_FOUND:
                 raise
             raise AttributeError(str(error)) from None
-        formula = takes_formula and isinstance(value, str)
-        self._project.do("field.set", field=name, **{"formula" if formula else "value": value})
+        given = {"formula": value.text} if isinstance(value, Formula) else {"value": value}
+        name = f"#{place.item.id}.{place.field.key}"
+        self._project.session.run("field.set", field=name, **given)
 
     def __repr__(self) -> str:
         fields = [
             field
-            for field in self._project.do("field.list", item=self._name)
+            for field in self._project.session.run("field.list", item=self._name)
             if field["key"].startswith(self._group)
         ]
         lines = [self._project.session.names.item(self._name).name]
@@ -242,9 +321,46 @@ class _Item:
             unit = f" {field['unit']}" if field["unit"] else ""
             formula = f"  {field['formula']}" if field["formula"] else ""
             value = field["value"]
-            text = f"{len(value)} rows" if isinstance(value, list) else repr(value)
+            text = f"{len(value)} rows" if field["kind"] == "table" else repr(value)
             lines.append(f"  {field['key']} = {text}{unit}{formula}")
         return "\n".join(lines)
+
+
+class _Table(Sequence[_Item]):
+    """The rows of a table of a component or record, from 0, as they are now."""
+
+    def __init__(self, project: Project, name: str, key: str) -> None:
+        self._project, self._name, self._key = project, name, key
+
+    def _rows(self) -> list[Any]:
+        place = self._project.session.names.field(f"{self._name}.{self._key}")
+        return self._project.session.api.get_field(place.item.data, self._key)
+
+    def __len__(self) -> int:
+        return len(self._rows())
+
+    @overload
+    def __getitem__(self, index: int) -> _Item: ...
+    @overload
+    def __getitem__(self, index: slice) -> list[_Item]: ...
+    def __getitem__(self, index: int | slice) -> _Item | list[_Item]:
+        count = len(self)
+        if isinstance(index, slice):
+            return [self[row] for row in range(*index.indices(count))]
+        if not -count <= index < count:
+            raise IndexError(f"{self._key} has {count} rows, from 0; not {index}")
+        return _Item(self._project, self._name, f"{self._key}[{index % count}].")
+
+    def __repr__(self) -> str:
+        return "\n".join(map(repr, self))
+
+
+def _measured(value: Any, quantity: str | None) -> Any:
+    """``value`` as a script reads it: a number of a quantity as a measure, a list or
+    mapping as a copy."""
+    if quantity is None or isinstance(value, bool) or not isinstance(value, (int, float)):
+        return deepcopy(value)
+    return MEASURES[quantity].of(value)
 
 
 class Result:
@@ -364,17 +480,4 @@ def _run_apart(job: Job, file: Path, running: set[subprocess.Popen[bytes]]) -> R
     return Result(SolverResult.from_dict(given["result"]))
 
 
-def _not_named(session: Session, name: str) -> OperationError:
-    """The error of a name that names nothing in the project."""
-    import difflib
-
-    from setuav_studio.operations import NOT_FOUND, OperationError
-
-    known = [item.name for item in session.names.items()]
-    known += [p["name"] for p in session.api.parameters()]
-    known += [operation.id.split(".")[-1] for operation in session.api.operations()]
-    closest = difflib.get_close_matches(name, known)
-    return OperationError(NOT_FOUND, f"The project has no {name!r}", closest=closest)
-
-
-__all__ = ["Job", "Project", "Result", "run_all"]
+__all__ = ["Formula", "Job", "Number", "Project", "Result", "run_all"]
