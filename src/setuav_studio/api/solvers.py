@@ -12,6 +12,7 @@ from .problem import Problem
 if TYPE_CHECKING:
     from setuav_studio.solver.base import AbstractSolver, SolverConfig
     from setuav_studio.solver.runner import SolverRunner
+    from setuav_studio.task import TaskProgress
 
 
 # The problems source for analyses whose result no longer holds.
@@ -106,19 +107,26 @@ class SolversAPI(BaseAPI):
         config_id: str,
         *,
         on_step: Callable[[SolverConfig, str, Any], None] | None = None,
+        on_progress: Callable[[SolverConfig, TaskProgress], None] | None = None,
     ) -> Any:
         """Run the analysis ``config_id`` in the background, after the analyses it
         takes results from whose latest result is missing or stale.
 
         ``on_step(config, outcome, detail)`` reports each step as it ends, with
         outcome ``"completed"`` (detail: the result), ``"failed"`` (the error),
-        ``"cancelled"`` or ``"skipped"``. Returns the task of the last step.
+        ``"cancelled"`` or ``"skipped"``; ``on_progress(config, progress)`` how far
+        the running one is. Returns the task of the last step.
 
         @throws ValueError Its inputs name no suitable analysis, or loop.
         """
         from setuav_studio.solver.chain import run_chain
 
-        return run_chain(self, config_id, on_step=on_step)
+        return run_chain(self, config_id, on_step=on_step, on_progress=on_progress)
+
+    def cancel_analysis(self, config_id: str) -> bool:
+        """Cancel the run of the analysis ``config_id``, with the analyses run for it;
+        False when it does not run. What it was computing is dropped."""
+        return self._solver_runner.cancel_run(config_id) > 0
 
     def running_analyses(self) -> frozenset[str]:
         """The config ids of the analyses running or waiting to run in the background."""

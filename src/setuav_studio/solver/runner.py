@@ -7,11 +7,16 @@ import time
 import weakref
 from collections.abc import Callable
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.project.document import ProjectDocument
-from setuav_studio.task.types import CancellationToken, TaskCancelledError, TaskPriority
+from setuav_studio.task.types import (
+    CancellationToken,
+    TaskCancelledError,
+    TaskPriority,
+    TaskProgress,
+)
 
 from .base import AbstractSolver, SolverConfig, SolverStatus
 from .results import SolverResult
@@ -65,17 +70,25 @@ def execute_solver(solver: AbstractSolver, token: CancellationToken) -> SolverRe
     return result
 
 
+class _ActiveTask(NamedTuple):
+    """A running or waiting solver task."""
+
+    project: weakref.ref[ProjectDocument] | None
+    handle: Any
+    config_id: str
+    # The output it is for, or the analysis whose run it is part of.
+    output_id: str | None
+    run_id: str | None
+
+
 class SolverRunner:
     """Manages asynchronous solver execution, progress callbacks, and project document updates."""
 
     def __init__(self, api: StudioAPI) -> None:
         self._api_ref = weakref.ref(api)
         self._registry: dict[str, type[AbstractSolver]] = {}
-        # Each running or waiting solver task: its project, its task, its config id
-        # and the output it is for, if any.
-        self._active_tasks: dict[
-            str, tuple[weakref.ref[ProjectDocument] | None, Any, str, str | None]
-        ] = {}
+        # By task id.
+        self._active_tasks: dict[str, _ActiveTask] = {}
         self._active_tasks_lock = threading.Lock()
         runner_ref = weakref.ref(self)
 
@@ -117,31 +130,27 @@ class SolverRunner:
 
     def cancel_project_solvers(self, project: ProjectDocument) -> int:
         """Cancel all active solver tasks bound to ``project``."""
-        to_cancel: list[Any] = []
-        with self._active_tasks_lock:
-            for task_id, (project_ref, handle, _config_id, _output) in list(
-                self._active_tasks.items()
-            ):
-                owner = project_ref() if project_ref is not None else None
-                if owner is project:
-                    to_cancel.append(handle)
-                    self._active_tasks.pop(task_id, None)
-        return sum(1 for handle in to_cancel if handle.cancel())
+        return self._cancel(lambda task: task.project is not None and task.project() is project)
+
+    def cancel_run(self, config_id: str) -> int:
+        """Cancel the run of the analysis ``config_id``, with the analyses run for it."""
+        return self._cancel(lambda task: task.run_id == config_id)
 
     def _cancel_other_project_solvers(self, active_project: Any) -> int:
         """Cancel active project-bound solver tasks whose owner is no longer ``active_project``."""
-        to_cancel: list[Any] = []
+        return self._cancel(
+            lambda task: (
+                task.project is not None
+                and (task.project() is None or task.project() is not active_project)
+            )
+        )
+
+    def _cancel(self, chosen: Callable[[_ActiveTask], bool]) -> int:
+        """Cancel the active tasks that are ``chosen``; how many were."""
         with self._active_tasks_lock:
-            for task_id, (project_ref, handle, _config_id, _output) in list(
-                self._active_tasks.items()
-            ):
-                if project_ref is None:
-                    continue
-                owner = project_ref()
-                if owner is None or owner is not active_project:
-                    to_cancel.append(handle)
-                    self._active_tasks.pop(task_id, None)
-        return sum(1 for handle in to_cancel if handle.cancel())
+            ids = [task_id for task_id, task in self._active_tasks.items() if chosen(task)]
+            tasks = [self._active_tasks.pop(task_id) for task_id in ids]
+        return sum(1 for task in tasks if task.handle.cancel())
 
     def run_solver(
         self,
@@ -152,11 +161,13 @@ class SolverRunner:
         priority: TaskPriority = TaskPriority.NORMAL,
         *,
         on_skipped: Callable[[], None] | None = None,
+        on_progress: Callable[[TaskProgress], None] | None = None,
         after: Any = None,
         inputs: Callable[[], dict[str, SolverResult]] | None = None,
         fingerprint: str = "",
         keep: Callable[[SolverResult], None] | None = None,
         output_id: str | None = None,
+        run_id: str | None = None,
     ) -> Any:
         """Submit a solver instance to run asynchronously on an isolated snapshot.
 
@@ -164,7 +175,8 @@ class SolverRunner:
         results when it starts, and ``fingerprint`` is stamped on its result.
         Its result goes to the project's analysis results, or to ``keep`` while
         the project it ran for is open: an output solver's, for the output
-        ``output_id``.
+        ``output_id``. ``run_id`` names the analysis it runs for, itself or one that
+        takes its result; see :meth:`cancel_run`.
         """
         api = self._api
         target_project = api.project
@@ -214,16 +226,14 @@ class SolverRunner:
             on_error=partial(_end, on_error),
             on_cancelled=partial(_end, on_cancelled),
             on_skipped=partial(_end, on_skipped or on_cancelled),
+            on_progress=on_progress,
             after=after,
         )
         with self._active_tasks_lock:
             task_id_box.append(handle.id)
             if not finished:
-                self._active_tasks[handle.id] = (
-                    target_project_ref,
-                    handle,
-                    solver.config.config_id,
-                    output_id,
+                self._active_tasks[handle.id] = _ActiveTask(
+                    target_project_ref, handle, solver.config.config_id, output_id, run_id
                 )
         return handle
 
@@ -231,14 +241,12 @@ class SolverRunner:
         """The config ids of the analyses running or waiting to run."""
         with self._active_tasks_lock:
             return frozenset(
-                config_id
-                for _ref, _handle, config_id, output in self._active_tasks.values()
-                if output is None
+                task.config_id for task in self._active_tasks.values() if task.output_id is None
             )
 
     def running_outputs(self) -> frozenset[str]:
         """The ids of the outputs a solver runs or waits to run for."""
         with self._active_tasks_lock:
             return frozenset(
-                output for *_rest, output in self._active_tasks.values() if output is not None
+                task.output_id for task in self._active_tasks.values() if task.output_id is not None
             )

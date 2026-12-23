@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from .results import SolverResult
@@ -20,6 +21,7 @@ from .results import SolverResult
 if TYPE_CHECKING:
     from setuav_studio.api.solvers import SolversAPI
     from setuav_studio.project import ProjectDocument
+    from setuav_studio.task import TaskProgress
 
     from .base import SolverConfig
 
@@ -158,12 +160,14 @@ def run_chain(
     config_id: str,
     *,
     on_step: Callable[[SolverConfig, str, Any], None] | None = None,
+    on_progress: Callable[[SolverConfig, TaskProgress], None] | None = None,
 ) -> Any:
     """Run ``config_id`` after the analyses it needs that have no current result.
 
     ``on_step(config, outcome, detail)`` reports each step as it ends: outcome is
     ``"completed"`` with the result, ``"failed"`` with the error, ``"cancelled"``,
-    or ``"skipped"`` when a step before it failed. Returns the task of the last step.
+    or ``"skipped"`` when a step before it failed; ``on_progress(config, progress)``
+    how far the running one is. Returns the task of the last step.
 
     @throws ValueError The analysis cannot be planned; see :class:`Chain`.
     """
@@ -218,9 +222,11 @@ def run_chain(
             on_error=report("failed"),
             on_cancelled=report("cancelled"),
             on_skipped=report("skipped"),
+            on_progress=partial(on_progress, config) if on_progress is not None else None,
             after=previous,
             inputs=inputs if declared else None,
             fingerprint=chain.fingerprint(config.config_id),
+            run_id=config_id,
         )
         handles[config.config_id] = previous
     return previous

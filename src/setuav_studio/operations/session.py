@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from setuav_studio.api import OperationContribution, StudioAPI
     from setuav_studio.plugin import PluginLoadIssue, PluginManager
     from setuav_studio.project import ProjectDocument
+    from setuav_studio.task import TaskProgress
 
 
 class Session:
@@ -41,6 +42,8 @@ class Session:
         self.api = api
         self.manager = manager
         self.plugin_issues: list[PluginLoadIssue] = []
+        #: Called with the name of what runs, an analysis for example, and how far it is.
+        self.on_progress: Callable[[str, TaskProgress], None] | None = None
 
     @classmethod
     def headless(cls, plugins: Collection[str] | None = None) -> Session:

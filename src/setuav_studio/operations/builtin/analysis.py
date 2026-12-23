@@ -21,6 +21,7 @@ from .describe import field_info
 if TYPE_CHECKING:
     from setuav_studio.solver import SolverConfig
     from setuav_studio.solver.results import SolverResult
+    from setuav_studio.task import TaskProgress
 
     from ..session import Session
 
@@ -114,6 +115,7 @@ def _result_info(result: SolverResult) -> dict[str, Any]:
             }
             for table in result.tables.values()
         ],
+        "warnings": list(result.warnings),
     }
 
 
@@ -131,17 +133,34 @@ def _run(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
         if step.config_id == config.config_id:
             ended.update(outcome=outcome, detail=detail)
 
+    def on_progress(step: SolverConfig, progress: TaskProgress) -> None:
+        if session.on_progress is not None:
+            session.on_progress(step.name, progress)
+
     with api_errors():
-        api.run_analysis(config.config_id, on_step=on_step)
-    if not session.wait_until(lambda: bool(ended), inputs["timeout"]):
+        api.run_analysis(config.config_id, on_step=on_step, on_progress=on_progress)
+    try:
+        in_time = session.wait_until(lambda: bool(ended), inputs["timeout"])
+    except BaseException:
+        # Interrupted, or its progress callback failed: nobody waits for it any more.
+        api.cancel_analysis(config.config_id)
+        raise
+    if not in_time:
+        api.cancel_analysis(config.config_id)
         raise OperationError(
-            FAILED, f"{config.name} did not end within {inputs['timeout']} s", steps=steps
+            FAILED,
+            f"{config.name} was stopped: it did not end within {inputs['timeout']:g} s",
+            steps=steps,
         )
     outcome = ended["outcome"]
     if outcome == "cancelled":
         raise OperationError(CANCELLED, f"{config.name} was cancelled", steps=steps)
     if outcome != "completed":
-        raise OperationError(FAILED, f"{config.name} did not complete", steps=steps)
+        failed = next(step for step in steps if step["outcome"] == "failed")
+        message = f"{failed['analysis']} failed: {failed['error']}"
+        if outcome == "skipped":
+            message = f"{config.name} did not run, as {message}"
+        raise OperationError(FAILED, message, steps=steps)
     return {"analysis": config.name, "steps": steps, "result": _result_info(ended["detail"])}
 
 
@@ -228,8 +247,8 @@ OPERATIONS = (
         "analysis.run",
         "Run Analysis",
         "Run an analysis, after those it takes results from whose results are missing or "
-        "stale, and wait for it; `timeout` in seconds. Gives each step's outcome and the "
-        "result's summary and tables.",
+        "stale, and wait for it; it is stopped when `timeout` seconds pass first. Gives "
+        "each step's outcome and the result's summary, tables and warnings.",
         _run,
         inputs=(
             _ANALYSIS,
@@ -250,8 +269,8 @@ OPERATIONS = (
     OperationContribution(
         "analysis.results",
         "Analysis Results",
-        "The latest result of an analysis: its summary and tables, values in their "
-        "units; with `table`, that table's rows, the first `limit` of them.",
+        "The latest result of an analysis: its summary, tables and warnings, values in "
+        "their units; with `table`, that table's rows, the first `limit` of them.",
         _results,
         inputs=(
             _ANALYSIS,

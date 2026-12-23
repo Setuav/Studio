@@ -106,6 +106,9 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- An analysis run reports its progress (`run_analysis(on_progress=)`,
+  `Session.on_progress`) and can be cancelled with the analyses run for it
+  (`StudioAPI.cancel_analysis`).
 - **Results** under **Edit → Settings → Units → Precision** sets how many significant
   digits results show, 5 unless changed (`UnitManager.result_digits`,
   `UnitManager.format_result`).

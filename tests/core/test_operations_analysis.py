@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import ClassVar
 
@@ -13,6 +14,8 @@ from setuav_studio.project import ProjectDocument
 from setuav_studio.solver import SolverResult, SolverStatus
 from setuav_studio.solver.base import AbstractSolver
 from setuav_studio.solver.results import SummaryItem, TableColumn, TableDefinition
+from setuav_studio.task import TaskProgress
+from setuav_studio.task.types import TaskCancelledError
 
 
 class _Build(AbstractSolver):
@@ -59,12 +62,37 @@ class _Split(AbstractSolver):
         )
 
 
+class _Slow(AbstractSolver):
+    LABEL = "Slow"
+    PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
+        ParameterField(key="steps", label="Steps", field_type=int, default=2),
+    ]
+    stopped = False
+
+    def run(self) -> SolverResult:
+        steps = int(self.config.parameters["steps"])
+        for step in range(steps):
+            if self.is_cancel_requested:
+                _Slow.stopped = True
+                raise TaskCancelledError
+            assert self.token is not None
+            self.token.report_progress(step, steps, "Working")
+            time.sleep(0.005)
+        return SolverResult(
+            solver_id="test.slow",
+            config=self.config,
+            status=SolverStatus.COMPLETED,
+            warnings=["Only a guess."],
+        )
+
+
 @pytest.fixture
 def session() -> Session:
     _Build.fail = False
     api = StudioAPI()
     api.register_solver("test.build", _Build)
     api.register_solver("test.split", _Split)
+    api.register_solver("test.slow", _Slow)
     data = {"components": [], "parameters": {"span": 1200.0}}
     api._host.set_project(ProjectDocument(Path("plane.suav"), data))
     return Session(api)
@@ -73,6 +101,7 @@ def session() -> Session:
 def test_an_analysis_chain_is_added_set_run_and_read(session: Session) -> None:
     assert [a["solver"] for a in session.run("types.list")["analyses"]] == [
         "test.build",
+        "test.slow",
         "test.split",
     ]
     session.run("analysis.add", solver="test.build")
@@ -117,6 +146,12 @@ def test_an_analysis_that_fails_or_is_set_wrong_is_reported(session: Session) ->
     assert caught.value.details["steps"] == [
         {"analysis": "Build", "outcome": "failed", "error": "no engine"}
     ]
+    assert str(caught.value) == "Build failed: no engine"
+    session.run("analysis.set", analysis="Split", inputs={"parts": "Build"})
+    with pytest.raises(OperationError, match="Split did not run, as Build failed: no engine"):
+        session.run("analysis.run", analysis="Split", timeout=30)
+    cleared = session.run("analysis.set", analysis="Split", inputs={"parts": ""})
+    assert cleared["inputs"] == {}
 
     for inputs, code in [
         ({"analysis": "Build", "values": {"scale": 0}}, "invalid_value"),
@@ -133,3 +168,35 @@ def test_an_analysis_that_fails_or_is_set_wrong_is_reported(session: Session) ->
     with pytest.raises(OperationError) as caught:
         session.run("analysis.add", solver="test.nothing")
     assert caught.value.code == "invalid_value"
+
+
+def test_a_run_reports_its_progress_and_what_it_warns_of(session: Session) -> None:
+    seen: list[tuple[str, TaskProgress]] = []
+    session.on_progress = lambda name, progress: seen.append((name, progress))
+    session.run("analysis.add", solver="test.slow")
+
+    ran = session.run("analysis.run", analysis="Slow", timeout=30)
+
+    assert ("Slow", TaskProgress(1, 2, "Working")) in seen
+    assert ran["result"]["warnings"] == ["Only a guess."]
+
+
+def test_a_run_nobody_waits_for_any_more_is_stopped(session: Session) -> None:
+    session.run("analysis.add", solver="test.slow")
+    session.run("analysis.set", analysis="Slow", values={"steps": 5000})
+
+    def interrupt(_name: str, _progress: TaskProgress) -> None:
+        raise KeyboardInterrupt
+
+    for on_progress, timeout, error in (
+        (None, 0.05, OperationError),
+        (interrupt, None, KeyboardInterrupt),
+    ):
+        _Slow.stopped = False
+        session.on_progress = on_progress
+        with pytest.raises(error):
+            session.run("analysis.run", analysis="Slow", timeout=timeout)
+        assert not session.api.running_analyses()
+        session.on_progress = None
+        assert session.wait_until(lambda: _Slow.stopped, 5)
+    assert session.run("analysis.list")[0]["result"] == "none"

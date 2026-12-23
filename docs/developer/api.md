@@ -137,7 +137,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
 | Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `add_record`, `rename_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
-| Analyses | `register_solver`, `solver_ids`, `add_analysis`, `add_plot`, `set_plot`, `add_plot_series`, `set_plot_series`, `remove_plot_series`, `reset_plot`, `remove_plot`, `analysis_fields`, `rename_analysis`, `set_analysis_inputs`, `add_solver_config`, `run_analysis`, `running_analyses`, `run_solver`, `get_solver_results` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
+| Analyses | `register_solver`, `solver_ids`, `add_analysis`, `add_plot`, `set_plot`, `add_plot_series`, `set_plot_series`, `remove_plot_series`, `reset_plot`, `remove_plot`, `analysis_fields`, `rename_analysis`, `set_analysis_inputs`, `add_solver_config`, `run_analysis`, `cancel_analysis`, `running_analyses`, `run_solver`, `get_solver_results` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Outputs | `run_output`, `running_outputs`, `outputs`, `output_results`, `output_folder`, `save_output_file`, `rename_output`, `remove_output` | `AbstractSolver` (`KIND = "output"`), `SolverResult.artifacts` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo`, `register_project_upgrades` | `ProjectUpgradeStep` |
 | Parameters | `parameters`, `add_parameter`, `set_parameter`, `set_parameter_quantity`, `rename_parameter`, `remove_parameter` | — |
@@ -229,7 +229,9 @@ Studio of its own with the plugins Studio would load, or only those
 `plugins=[...]` names; `Session(api)` works on a running Studio. `run(id,
 **inputs)` checks the inputs, refuses a change without an open, writable
 project, and runs a change as one undo step, undone as a whole when it fails;
-`transaction(title)` groups operations the same way. `session.names` names
+`transaction(title)` groups operations the same way. `session.on_progress`,
+when set, is called with the name of what runs and its `TaskProgress`.
+`session.names` names
 things as formulas do: a component by its formula symbol (`main_wing`), a
 record by its id with hyphens as underscores, anything by its stored id as
 `#<id>`, and a field as `<name>.<field>`.
@@ -260,7 +262,7 @@ field's unit, and formulas are written as the editors show them:
 | `field` | `list`, `get`, `set` |
 | `record` | `list`, `add`, `remove` |
 | `parameter` | `list`, `set`, `remove` |
-| `analysis` | `list`, `get`, `add`, `set`, `run` (waits for the chain), `results` |
+| `analysis` | `list`, `get`, `add`, `set`, `run` (waits for the chain, and stops it at its `timeout`), `results` |
 
 ```python
 from setuav_studio.operations import Session
