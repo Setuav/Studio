@@ -119,9 +119,13 @@ A record is a plugin's data about a component, its `target`, or about the
 project: a hinge on a wing, a project's print tolerances. Record type ids must
 be named `<plugin id>:<name>` with a non-empty name containing no `:`. It is no
 component: it has no place, mass or attachments, only its parameters, read and
-written through its fields like a component's, and named in formulas by its id
-(suggested with `add_record(..., id=...)` and normalized to avoid collisions in
-the formula scope). Studio deletes a record with its target, reports one
+written through its fields like a component's, and named in formulas by its id,
+the component's and the end of its type's (`main_wing_hinge`) or the one
+`add_record(..., id=...)` suggests, normalized to avoid collisions in
+the formula scope. `add_record` is the one way to add it, for menus, scripts and
+the command line: its type gives the parameters it starts with
+(`new_parameters`) and why it cannot be on a component now (`cannot_add`), which
+`cannot_add_record` tells a menu. Studio deletes a record with its target, reports one
 whose component references (fields with `component_type`) are broken, and
 records the plugin as needed by the project. The plugin shows its records in
 the tree and draws them. A project-wide type has any number of records unless
@@ -140,12 +144,12 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 | Placement | `attach_targets`, `attach_component`, `component_anchors`, `component_anchor`, `anchor_fields`, `set_component_anchor`, `set_anchor_field`, `anchor_field_formula`, `place_component` | `AttachmentAnchorContribution` (its `available_when(target, components)` included) |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
-| Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `add_record`, `rename_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
+| Records | `register_record_type`, `get_record_type`, `record_types`, `records`, `cannot_add_record`, `add_record`, `rename_record`, `remove_record`, `record_fields` | `RecordTypeContribution` |
 | Analyses | `register_solver`, `solver_ids`, `add_analysis`, `add_plot`, `set_plot`, `add_plot_series`, `set_plot_series`, `remove_plot_series`, `reset_plot`, `remove_plot`, `analysis_fields`, `rename_analysis`, `set_analysis_inputs`, `add_solver_config`, `run_analysis`, `cancel_analysis`, `running_analyses`, `run_solver`, `get_solver_results` | `AbstractSolver`, `SolverConfig`, `SolverResult` |
 | Outputs | `run_output`, `running_outputs`, `outputs`, `output_results`, `output_folder`, `save_output_file`, `rename_output`, `remove_output` | `AbstractSolver` (`KIND = "output"`), `SolverResult.artifacts` |
 | Project data | `project`, `edit_component`, `edit_project`, `transaction`, `undo`, `redo`, `register_project_upgrades` | `ProjectUpgradeStep` |
 | Parameters | `parameters`, `add_parameter`, `set_parameter`, `set_parameter_quantity`, `rename_parameter`, `remove_parameter` | — |
-| Operations | `register_operation`, `operations`, `get_operation` | `OperationContribution` |
+| Operations | `register_operation`, `operations`, `get_operation`, `register_catalog`, `catalogs` | `OperationContribution`, `CatalogContribution` |
 | Appearance | `component_color`, `set_component_color` | — |
 | Events | `subscribe`, `publish`, `on_project_changed`, `on_selection_changed`, `set_selection` | `StudioEvents` (incl. `PROBLEMS_CHANGED`) |
 | Feedback | `show_status`, `report_progress`, `set_problems`, `clear_problems`, `tasks.submit` (`after`, `on_skipped`, `TaskStatus.SKIPPED`) | `Problem` (optional `target`) |
@@ -229,7 +233,13 @@ its default), whether it `mutates` the project,
 and the function `run(session, inputs)` that does it and returns JSON-ready
 data. Studio's groups (`project`, `types`, `component`, `field`, `record`,
 `analysis`, `parameter`) are its own; a plugin names its operations in a group
-of its own.
+of its own. A script has them as functions:
+`from setuav_studio.operations import acme`, `acme.fit_covers(project)`.
+
+A `CatalogContribution` gives scripts things to pick by name, such as screws:
+`from setuav_studio.catalog import screws`, and
+`project.wing_joint.lugs[0].fastener = screws.iso7046_m3` runs its `pick`
+operation.
 
 `setuav_studio.operations.Session` runs operations: `Session.headless()` has a
 Studio of its own with the plugins Studio would load, or only those

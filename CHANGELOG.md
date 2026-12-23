@@ -380,7 +380,14 @@ These affect plugins; projects open as before.
   formula names (including defaults), undo and references to components;
   `register_record_type` (requiring `<plugin id>:<name>` with a single-segment
   name), `get_record_type`, `add_record(..., id=...)`, `remove_record` and
-  `records`.
+  `records`. A type says what a new record starts with (`new_parameters`) and why
+  one cannot be on a component now (`cannot_add`, told by
+  `api.cannot_add_record`), so menus, scripts and `record.add` add it alike.
+- Scripts have the operations of plugins as functions,
+  `from setuav_studio.operations import print3d`, `print3d.link_masses(talon)`,
+  and pick from the catalogs plugins register with `api.register_catalog`:
+  `from setuav_studio.catalog import screws`,
+  `talon.wing_joint.lugs[0].fastener = screws.iso7046_m3`.
 - `Problem.target` links problems (deriver errors, broken record references,
   expression diagnostics, plugin issues) to components or records; the Project
   Explorer highlights targeted rows with a fading status gradient and marks

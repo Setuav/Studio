@@ -26,6 +26,30 @@ class RecordsAPI(FieldsAPI):
             and (type_id is None or record.get("type") == type_id)
         ]
 
+    def cannot_add_record(self, type_id: str, target: str | None = None) -> str:
+        """Why a record of ``type_id`` cannot be added about the component ``target``, or
+        about the project, now: a sentence, empty when it can."""
+        project = self._require_project()
+        contribution = self._record_types.get(type_id)
+        if contribution is None:
+            return f"Unknown record type: {type_id}"
+        if contribution.project_wide:
+            if target is not None:
+                return f"A {contribution.name} is about the project, not a component"
+            if contribution.single and self.records(type_id=type_id):
+                return f"The project already has a {contribution.name}"
+            return ""
+        component = project.get_component(target) if target is not None else None
+        if component is None or target is None:
+            return f"A {contribution.name} needs a component of the project"
+        component_type = str(component.get("type", ""))
+        if contribution.targets and component_type not in contribution.targets:
+            label = self.get_component_type_label(component_type)
+            return f"A {contribution.name} cannot be on a {label}"
+        if contribution.single and self.records(target=target, type_id=type_id):
+            return f"{component.get('name') or target} already has a {contribution.name}"
+        return contribution.cannot_add(project, target) if contribution.cannot_add else ""
+
     def add_record(
         self,
         type_id: str,
@@ -38,35 +62,23 @@ class RecordsAPI(FieldsAPI):
         """Add a record of ``type_id`` about the component ``target``, or about the
         project for a project-wide type, as one undoable edit; return it.
 
-        Its id comes from ``id``, else from the type's name, made unique among the
-        project's components and records; formulas name the record by it.
+        It has ``parameters``, by default those its type starts one with. Its id comes
+        from ``id``, else from the component's and the end of the type's, as
+        ``main-wing-spar``, made unique among the project's components and records;
+        formulas name the record by it.
 
-        @throws ValueError The type is not registered, or does not allow this target.
+        @throws ValueError It cannot be added; :meth:`cannot_add_record` says why.
         """
-        project = self._project
-        if project is None:
-            raise RuntimeError("No project is open.")
-        contribution = self._record_types.get(type_id)
-        if contribution is None:
-            raise ValueError(f"Unknown record type: {type_id}")
-        if contribution.project_wide:
-            if target is not None:
-                raise ValueError(f"A {contribution.name} is about the project, not a component")
-            if contribution.single and self.records(type_id=type_id):
-                raise ValueError(f"The project already has a {contribution.name}")
-        else:
-            component = project.get_component(target) if target is not None else None
-            if component is None:
-                raise ValueError(f"A {contribution.name} needs a component of the project")
-            component_type = str(component.get("type", ""))
-            if contribution.targets and component_type not in contribution.targets:
-                label = self.get_component_type_label(component_type)
-                raise ValueError(f"A {contribution.name} cannot be on a {label}")
-            if contribution.single and self.records(target=target, type_id=type_id):
-                raise ValueError(
-                    f"{component.get('name') or target} already has a {contribution.name}"
-                )
-        record: dict[str, Any] = {"id": self._new_item_id(id or contribution.name), "type": type_id}
+        project = self._require_project()
+        problem = self.cannot_add_record(type_id, target)
+        if problem:
+            raise ValueError(problem)
+        contribution = self._record_types[type_id]
+        if parameters is None and contribution.new_parameters is not None:
+            parameters = contribution.new_parameters(project, target or "")
+        own = type_id.rpartition(":")[2]
+        base = id or (f"{target}-{own}" if target is not None else own)
+        record: dict[str, Any] = {"id": self._new_item_id(base), "type": type_id}
         if target is not None:
             record["target"] = target
         if name:

@@ -170,10 +170,11 @@ def build_project_base_scope(
         scope[feature_id] = feature_dot
 
     # 4. Records, named by their id like features
+    components_by_id = {str(c.get("id") or ""): c for c in components if isinstance(c, dict)}
     for record in project_records(p_dict):
         record_id = str(record["id"])
         try:
-            record_dot = to_dot_dict(record_parameters_with_defaults(record, api))
+            record_dot = to_dot_dict(record_values(record, api, components_by_id))
         except ValueError as error:
             _report_unreadable(diagnostics, record_id, error)
             continue
@@ -229,25 +230,35 @@ def build_universal_scope(
     return scope
 
 
-def record_parameters_with_defaults(
-    record: Mapping[str, Any], api: Any | None = None
+def record_values(
+    record: Mapping[str, Any], api: Any | None, components: Mapping[str, Mapping[str, Any]]
 ) -> dict[str, Any]:
-    """Copy of ``record['parameters']`` overlaid with declared field defaults when ``api`` is given.
+    """The values of ``record`` by the names formulas use: what it keeps and, with
+    ``api``, those of its fields and of its tables' cells, a default where it keeps none,
+    measured among ``components``, by id, where the field measures it.
 
     @throws ValueError The record holds data its type cannot read.
     """
+    from setuav_studio.api.contributions import TableParameterField
+
     raw = record.get("parameters")
-    params = deepcopy(raw) if isinstance(raw, dict) else {}
-    record_fields: Any = getattr(api, "record_fields", None) if api is not None else None
-    if callable(record_fields):
-        fields: Any = record_fields(record)
-        for field in fields:
-            field.read(params)
-            node = field.container(params)
-            missing = node is None or field.location[-1] not in node
-            if missing and field.default is not None:
-                field.write(params, deepcopy(field.default))
-    return params
+    values = deepcopy(raw) if isinstance(raw, dict) else {}
+    item = {**record, "parameters": values}
+    for field in api.record_fields(record) if api is not None else ():
+        for cell in field.with_cells(item):
+            if isinstance(cell, TableParameterField):
+                value = deepcopy(list(cell.read(cell.base(item)) or ()))
+            else:
+                value = cell.value(item, components)
+            if value is None:
+                continue
+            *steps, name = cell.key.replace("[", ".").replace("]", "").split(".")
+            node: Any = values
+            for step in steps:
+                node = node[int(step)] if isinstance(node, list) else node.setdefault(step, {})
+            if isinstance(node, dict):
+                node[name] = value
+    return values
 
 
 def project_records(project_data: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -294,6 +305,6 @@ __all__ = [
     "extension_alias",
     "extension_features",
     "project_records",
-    "record_parameters_with_defaults",
+    "record_values",
     "to_dot_dict",
 ]

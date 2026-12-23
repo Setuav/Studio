@@ -270,6 +270,56 @@ def test_an_analysis_belongs_to_the_project_and_keeps_its_result(project: Projec
     assert project.document.data["solver_results"] == {}
 
 
+def test_a_plugins_operations_and_catalogs_are_used_by_name(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from setuav_studio import catalog, operations
+    from setuav_studio.api import CatalogContribution, OperationContribution, ParameterField
+    from setuav_studio.script import commands
+
+    def text(key: str) -> ParameterField:
+        return ParameterField(key=key, field_type=str, default="", allow_formula=False)
+
+    done: list[dict[str, str]] = []
+    for api in (project.session.api, (offered := operations.Session.headless()).api):
+        for verb, inputs in (("pick", ("record", "path", "entry")), ("weigh", ("part",))):
+            api.register_operation(
+                OperationContribution(
+                    f"tools.{verb}",
+                    verb,
+                    f"Does {verb}.",
+                    lambda _session, given: done.append(given) or len(done),
+                    inputs=tuple(map(text, inputs)),
+                )
+            )
+        api.register_catalog(CatalogContribution("bolts", lambda: {"m3": "M3 x 8"}, "tools.pick"))
+    monkeypatch.setattr(operations.Session, "headless", lambda: offered)
+    commands._groups.cache_clear()
+    catalog._catalogs.cache_clear()
+    try:
+        from setuav_studio.catalog import bolts
+        from setuav_studio.operations import tools
+
+        assert (dir(tools), dir(bolts), str(bolts.m3)) == (["pick", "weigh"], ["m3"], "m3 (M3 x 8)")
+        assert tools.weigh(project, part=project.main_wing) == 1
+        project.main_wing.sections[0].bolt = bolts.m3
+        wing = project.main_wing._name
+        assert done == [{"part": wing}, {"record": wing, "path": "sections[0].bolt", "entry": "m3"}]
+        assert "Does weigh." in (tools.weigh.__doc__ or "")
+        with pytest.raises(TypeError, match="takes a project first"):
+            tools.weigh(project.main_wing)
+        with pytest.raises(AttributeError, match="tools has no 'wiegh'; it has pick, weigh"):
+            _ = tools.wiegh
+        with pytest.raises(AttributeError, match="'m4' is not one of bolts: m3"):
+            _ = bolts.m4
+        # What Studio's own do, a script does by the project itself.
+        with pytest.raises(ImportError):
+            from setuav_studio.operations import component  # noqa: F401
+    finally:
+        commands._groups.cache_clear()
+        catalog._catalogs.cache_clear()
+
+
 def test_an_analysis_of_a_component_takes_it_and_no_name(project: Project) -> None:
     project.roll = ControlDeflection(control_surface=project.aileron)
     assert project.roll.control_surface == project.find(ControlSurface)[0]

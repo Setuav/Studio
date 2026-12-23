@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,7 @@ from setuav_studio.api import (
     ParameterField,
     RecordTypeContribution,
     StudioAPI,
+    TableParameterField,
 )
 from setuav_studio.model import Component
 from setuav_studio.plugin import PluginManager
@@ -73,13 +75,13 @@ def test_a_record_is_added_about_a_component_and_written_through_its_fields() ->
     api.set_field(hinge, "pin_diameter", 4.0)
 
     assert hinge == {
-        "id": "hinge",
+        "id": "wing-hinge",
         "type": "org.test.tools:hinge",
         "target": "wing",
         "parameters": {"pin_diameter": 4.0},
     }
     assert api.records(target="wing") == [hinge]
-    assert api.add_record("org.test.tools:hinge", "tail")["id"] == "hinge-2"
+    assert api.add_record("org.test.tools:hinge", "wing")["id"] == "wing-hinge-2"
     with pytest.raises(ValueError, match=r"at least 0\.5"):
         api.set_field(hinge, "pin_diameter", 0.1)
     api.undo()
@@ -176,6 +178,64 @@ def test_a_plugins_record_types_are_named_after_it_and_show_it_needed_while_off(
 
     assert api.project is not None
     assert "org.test.tools" in _extension_ids(api.project.data)
+
+
+def test_a_new_record_starts_as_its_type_says_and_where_it_allows() -> None:
+    """The one way to add a record, for menus, scripts and the command line."""
+    api, _manager = _studio()
+    api.register_record_type(
+        RecordTypeContribution(
+            id="org.test.tools:tube",
+            name="Carbon Tube",
+            fields=(ParameterField(key="length", default=1.0),),
+            targets=("org.test:wing",),
+            new_parameters=lambda project, target: {
+                "length": float(len(project.get_component(target)["name"]))
+            },
+            cannot_add=lambda _project, target: "Tail is too thin." if target == "tail" else "",
+        )
+    )
+    tube = api.add_record("org.test.tools:tube", "wing")
+    assert (tube["id"], tube["parameters"]) == ("wing-tube", {"length": 9.0})
+    assert api.add_record("org.test.tools:tube", "wing", parameters={})["parameters"] == {}
+    assert api.cannot_add_record("org.test.tools:tube", "wing") == ""
+    assert api.cannot_add_record("org.test.tools:tube", "tail") == "Tail is too thin."
+    assert "cannot be on a body" in api.cannot_add_record("org.test.tools:tube", "body")
+    with pytest.raises(ValueError, match="Tail is too thin"):
+        api.add_record("org.test.tools:tube", "tail")
+
+
+def test_formulas_read_every_value_of_a_record() -> None:
+    """Defaults in table rows, what a field measures, and a field kept elsewhere."""
+    api, _manager = _studio()
+    lugs = TableParameterField(
+        key="lugs",
+        field_type=list,
+        columns=(ParameterField(key="ratio"), ParameterField(key="offset", default=1.5)),
+    )
+    api.register_record_type(
+        RecordTypeContribution(
+            id="org.test.tools:joint",
+            name="Joint",
+            fields=(
+                lugs,
+                ParameterField(key="reach", measure=lambda _r, parts: float(len(parts))),
+                ParameterField(key="screw.length", path="screw.length", default=8.0),
+                ParameterField(key="on", field_type=bool, default=True, in_parameters=False),
+                ParameterField(key="gap", default=None),
+            ),
+        )
+    )
+    joint = api.add_record("org.test.tools:joint", "wing", parameters={"lugs": [{"ratio": 0.2}]})
+    joint["on"] = False
+    before = deepcopy(joint)
+    api.set_parameter("a", formula="wing_joint.lugs[0].offset + wing_joint.lugs[0].ratio")
+    api.set_parameter("b", formula="wing_joint.reach + wing_joint.screw.length")
+    assert [p["value"] for p in api.parameters()] == [1.7, 11.0]
+    assert api.formula_scope()["wing_joint"]["on"] is False
+    with pytest.raises(ValueError, match="gap"):
+        api.set_parameter("c", formula="wing_joint.gap + 1")
+    assert joint == before
 
 
 def test_set_field_on_a_stale_copy_of_a_record_sets_the_live_record() -> None:

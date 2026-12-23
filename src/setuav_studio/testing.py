@@ -182,6 +182,7 @@ def _registrations(api: StudioAPI) -> dict[str, frozenset[Any]]:
         "solvers": frozenset(api._solver_runner._registry),
         "record types": frozenset(api._record_types),
         "operations": frozenset(api._operations),
+        "catalogs": frozenset(api._catalogs),
         "scene providers": frozenset(api._scene_providers),
         "project listeners": ids(api._project_listeners),
         "project content listeners": ids(api._project_content_listeners),

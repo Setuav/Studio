@@ -119,6 +119,21 @@ their defaults. When one of them is refused, nothing is added. A field with choi
 takes one of its type's, such as `Spar.sweep_mode.follow_chord`, and
 `print(Spar.sweep_mode)` lists them.
 
+### What plugins do
+
+A plugin's operations are functions of the project, and what it has to pick from is
+in `setuav_studio.catalog`, as with 3D Print:
+
+```python
+from setuav_studio.catalog import screws
+from setuav_studio.operations import print3d
+
+talon.main_wing_wing_joint.lugs[0].fastener = screws.iso7046_m3
+print3d.link_masses(talon)
+```
+
+`print(print3d)` lists them with what they take, and `print(screws)` the screws.
+
 ## Analyses
 
 An analysis belongs to the project, as one added under **Analyses** does:

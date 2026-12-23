@@ -25,7 +25,7 @@ from setuav_studio.model.scope import (
     extension_alias,
     extension_features,
     project_records,
-    record_parameters_with_defaults,
+    record_values,
 )
 
 _TURKISH_ASCII = str.maketrans(
@@ -429,6 +429,7 @@ def get_available_symbols_metadata(  # noqa: C901
             )
 
     # 3. Records, listed under the component they are about
+    components_by_id = {str(c.get("id") or ""): c for c in components if isinstance(c, dict)}
     for record in project_records(p_dict):
         record_id = str(record["id"]).replace("-", "_")
         components_list.append(
@@ -442,7 +443,7 @@ def get_available_symbols_metadata(  # noqa: C901
                 else None,
                 "properties": [
                     {"key": key, "value": value, "expression": f"{record_id}.{key}"}
-                    for key, value in record_parameters_with_defaults(record, api).items()
+                    for key, value in record_values(record, api, components_by_id).items()
                     if isinstance(value, (int, float, str, bool)) and not key.startswith("_")
                 ],
             }

@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any, overload
 
+from setuav_studio.catalog import Entry
 from setuav_studio.formula import Formula
 from setuav_studio.kinds import Choice, choices_of
 from setuav_studio.units.measures import MEASURES, Condition, Source, read
@@ -125,6 +126,10 @@ class Item:
         from setuav_studio.operations import NOT_FOUND, OperationError
         from setuav_studio.operations.errors import api_errors
 
+        if isinstance(value, Entry):
+            path = f"{self._group}{key}"
+            self._project.session.run(value.pick, record=self._name, path=path, entry=value.id)
+            return
         try:
             place = self._place(key)
         except OperationError as error:

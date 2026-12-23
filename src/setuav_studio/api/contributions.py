@@ -854,8 +854,9 @@ class RecordTypeContribution:
 
     @ingroup contributions
     @param id ``<plugin id>:<name>``, e.g. ``com.acme.tools:hinge``: a project's
-        records tell which plugin they need by it.
-    @param name Human-readable name, also the base of new records' ids.
+        records tell which plugin they need by it, and are named by its end, as
+        ``main-wing-hinge``.
+    @param name Human-readable name.
     @param fields The parameter fields of its records, or a function giving those
         of one record as it is now.
     @param targets Component types a record of this type can be about; empty for
@@ -864,6 +865,12 @@ class RecordTypeContribution:
         no target.
     @param single Whether there is at most one record of this type on a component,
         or in the project for a project-wide type.
+    @param new_parameters The parameters a new record starts with, where its fields'
+        defaults do not do: ``new_parameters(project, target)``, ``target`` the id of
+        the component it is about.
+    @param cannot_add Why a record cannot be about a component now, for a reason
+        ``targets`` and ``single`` do not cover: ``cannot_add(project, target)`` gives a
+        sentence, empty when it can.
     @param icon Optional icon name or file path.
     """
 
@@ -873,7 +880,27 @@ class RecordTypeContribution:
     targets: tuple[str, ...] = ()
     project_wide: bool = False
     single: bool = False
+    new_parameters: "Callable[[ProjectDocument, str], Mapping[str, Any]] | None" = None
+    cannot_add: "Callable[[ProjectDocument, str], str] | None" = None
     icon: IconSource = None
+
+
+@dataclass(frozen=True)
+class CatalogContribution:
+    """Things a script picks by name for a record, such as the screws of a joint:
+    ``from setuav_studio.catalog import screws``.
+
+    @ingroup contributions
+    @param name What scripts call it, e.g. ``screws``.
+    @param entries Gives what there is now: the title of each by its id, a name such as
+        ``iso7046_m3``.
+    @param pick The id of the operation that puts one in: its inputs are the ``record``,
+        the ``path`` within it, such as ``lugs[0].fastener``, and the ``entry``'s id.
+    """
+
+    name: str
+    entries: Callable[[], Mapping[str, str]]
+    pick: str
 
 
 @dataclass(frozen=True)

@@ -78,8 +78,9 @@ OPERATIONS = (
         "record.add",
         "Add Record",
         "Add a record of `type` about the component `target` (none for a project-wide "
-        "type), with `values` for its fields as field.set takes them. Formulas name it by "
-        "`id`, by default its type's name, numbered when taken.",
+        "type), with `values` for its fields as field.set takes them; the others start as "
+        "Studio's own menus start them. Formulas name it by `id`, by default the "
+        "component's and its type's, as main_wing_spar.",
         _add,
         inputs=(
             _text("type", "Type"),

@@ -76,16 +76,22 @@ def test_records_are_added_with_checked_values_and_removed() -> None:
         values={"pin": 3, "style": "film"},
     )
     printer = session.run("record.add", type="org.test.tools:printer")
-    assert (hinge["name"], hinge["target"], hinge["label"]) == ("hinge", "main_wing", "Hinge")
-    assert session.run("field.get", field="hinge.pin")["value"] == 3.0
+    assert (hinge["name"], hinge["target"], hinge["label"]) == (
+        "main_wing_hinge",
+        "main_wing",
+        "Hinge",
+    )
+    assert session.run("field.get", field="main_wing_hinge.pin")["value"] == 3.0
     assert printer["target"] is None
-    assert [r["name"] for r in session.run("record.list")] == ["hinge", "printer"]
-    assert [r["name"] for r in session.run("record.list", target="main_wing")] == ["hinge"]
+    assert [r["name"] for r in session.run("record.list")] == ["main_wing_hinge", "printer"]
+    assert [r["name"] for r in session.run("record.list", target="main_wing")] == [
+        "main_wing_hinge"
+    ]
     assert [r["name"] for r in session.run("record.list", type="org.test.tools:printer")] == [
         "printer"
     ]
 
-    assert session.run("record.remove", record="hinge") == {"removed": "hinge"}
+    assert session.run("record.remove", record="main_wing_hinge") == {"removed": "main_wing_hinge"}
     assert [r["name"] for r in session.run("record.list")] == ["printer"]
     with pytest.raises(OperationError) as caught:
         session.run("record.remove", record="main_wing")
