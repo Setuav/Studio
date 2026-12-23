@@ -1237,6 +1237,18 @@ def icon_outputs():
     return sc
 
 
+def icon_scripts():
+    """A sheet with the angle brackets of code in front of it, in Python's colors."""
+    sc = Scene(fit=22.0)
+    sheet = [(-0.85, -1.25), (0.85, -1.25), (0.85, 0.7), (0.3, 1.25), (-0.85, 1.25)]
+    glyph_slab(sc, sheet, -0.12, 0.12, "x")
+    glyph_slab(sc, [(0.3, 1.25), (0.3, 0.7), (0.85, 0.7)], 0.12, 0.16, "m", 1, 2)
+    for side, color in ((-1, "f"), (1, "w")):
+        bracket = [(0.2, 0.42), (0.66, 0.42), (1.2, -0.3), (0.66, -1.02), (0.2, -1.02), (0.74, -0.3)]
+        glyph_slab(sc, [(side * u, v) for u, v in bracket], 0.3, 0.6, color, 2, 3)
+    return sc
+
+
 def icon_manufacturing_add_feature():
     sc = icon_manufacturing()
     sc.badge = "+"

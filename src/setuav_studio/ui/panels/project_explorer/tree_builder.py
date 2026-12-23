@@ -387,7 +387,7 @@ class ProjectTreeBuilder:
         """The Scripts group: the project's scripts, those whose results alone are here,
         and My Scripts; under each what it saved in the project."""
         group = QTreeWidgetItem(["Scripts"])
-        group.setIcon(0, get_icon("script"))
+        group.setIcon(0, get_icon("scripts"))
         group.setToolTip(0, "Python scripts that run on the project")
         group.setData(0, Qt.ItemDataRole.UserRole, "group:scripts")
         self._tree._scripts_group_item = group
@@ -413,7 +413,7 @@ class ProjectTreeBuilder:
     ) -> None:
         name = name_of(script)
         item = QTreeWidgetItem([name])
-        item.setIcon(0, get_icon("script"))
+        item.setIcon(0, get_icon("scripts"))
         item.setToolTip(
             0, f"What {name} saved; the script is not here" if missing else f"Script: {name}"
         )
