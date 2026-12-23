@@ -384,15 +384,18 @@ class ProjectTreeBuilder:
 
     def create_scripts_group(self, top_level: QTreeWidgetItem, project: ProjectDocument) -> None:
         """The Scripts group: the project's scripts, then those whose results alone are
-        here, as of registered ones; under each what it saved in the project."""
+        here, as of registered ones; under each what it saved in the project. Without
+        any there is no group."""
+        results = {result.config.config_id: result for result in project.script_results.values()}
+        scripts = self._api.scripts()
+        if not scripts and not results:
+            return
         group = QTreeWidgetItem(["Scripts"])
         group.setIcon(0, get_icon("scripts"))
         group.setToolTip(0, "Python scripts that run on the project")
         group.setData(0, Qt.ItemDataRole.UserRole, "group:scripts")
         self._tree._scripts_group_item = group
         top_level.addChild(group)
-        results = {result.config.config_id: result for result in project.script_results.values()}
-        scripts = self._api.scripts()
         for script in [*scripts, *(each for each in results if each not in scripts)]:
             self._add_script(group, script, results.get(script))
 

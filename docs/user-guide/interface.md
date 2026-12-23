@@ -29,8 +29,8 @@ The tree holds these groups:
 - **Constants** — named values that fields and formulas can reference.
   Constraints, when the project has any, are listed in their own group.
 - **Analyses** — each analysis with its **Tables** and **Plots** after it runs.
-- **Scripts** — the scripts of the project; under each are the tables and plots
-  it saved. See [Scripts](scripts.md).
+- **Scripts** — the scripts of the project, when it has any; under each are the
+  tables and plots it saved. See [Scripts](scripts.md).
 - **Outputs** — what a run made, such as a 3D print's parts and print project,
   once it has run: each output with its steps, and their **Tables**. Select a
   step to see its summary and save its files with **Save … As**. Outputs are

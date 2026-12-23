@@ -48,7 +48,7 @@ class ProjectExplorerLayoutTests(unittest.TestCase):
             self.explorer.topLevelItem(index) for index in range(self.explorer.topLevelItemCount())
         ]
         top_level = [item.text(0) for item in items if item is not None]
-        self.assertEqual(top_level, ["Vehicle", "Constants", "Scripts"])
+        self.assertEqual(top_level, ["Vehicle", "Constants"])
 
     def test_vehicle_lists_components_flat_with_subparts_nested(self) -> None:
         vehicle = self.explorer._item_map[VEHICLE_SELECTION["id"]]
@@ -716,8 +716,7 @@ def test_scripts_are_listed_with_what_they_saved(qapp: QApplication, tmp_path: P
     project = open_project(TEST_PROJECT_PATH)
     api._host.set_project(project)
     explorer = ProjectExplorer(api)
-    group = explorer._scripts_group_item
-    assert group is not None and _child_texts(group) == []
+    assert explorer._scripts_group_item is None  # Not without a script.
 
     explorer._ops.new_script()
     explorer._ops.new_script()
@@ -745,6 +744,9 @@ def test_scripts_are_listed_with_what_they_saved(qapp: QApplication, tmp_path: P
     explorer._ops.delete_item(explorer._item_map["registered/other.py"])
     explorer._ops.delete_item(explorer._item_map["project/spans.py"])
     assert not project.script_results and "project/spans.py" not in api.scripts()
+    for script_id in api.scripts():
+        explorer._ops.delete_item(explorer._item_map[script_id])
+    assert explorer._scripts_group_item is None
 
 
 def test_the_selected_script_is_saved_in_a_file(
