@@ -797,10 +797,12 @@ def test_solver_icons_follow_their_registration() -> None:
     assert not hasattr(studio_api, "solvers")
     studio_api.register_solver("demo", object, icon="demo_icon")
     assert studio_api.get_solver_class("demo") is object
-    assert studio_api.solver_icon("demo") == "demo_icon"
+    assert studio_api.solver_icon("demo") == studio_api.output_icon("demo") == "demo_icon"
+    studio_api.register_solver("demo", object, icon="demo_icon", output_icon="made")
+    assert (studio_api.solver_icon("demo"), studio_api.output_icon("demo")) == ("demo_icon", "made")
     studio_api._remove_solver("demo")
     assert studio_api.get_solver_class("demo") is None
-    assert studio_api.solver_icon("demo") == "chart--line"
+    assert studio_api.solver_icon("demo") == studio_api.output_icon("demo") == "chart--line"
 
 
 def test_studio_api_not_retained_by_unit_manager_after_deletion() -> None:

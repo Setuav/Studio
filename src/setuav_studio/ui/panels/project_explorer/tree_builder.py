@@ -451,7 +451,7 @@ class ProjectTreeBuilder:
             results = self._api.output_results(output_id)
             item = QTreeWidgetItem([name])
             first = results[0].solver_id if results else ""
-            item.setIcon(0, get_icon(self._api.solver_icon(first)))
+            item.setIcon(0, get_icon(self._api.output_icon(first)))
             item.setToolTip(0, f"Output: {name}")
             if editable:
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)

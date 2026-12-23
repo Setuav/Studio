@@ -349,7 +349,9 @@ class HoverSolver(AbstractSolver):
 See [Writing a Plugin](writing-a-plugin.md) for a complete solver. Register it
 in `activate` with
 `api.register_solver("com.example.hover", HoverSolver, icon="...")`. The icon
-is shown next to the solver's analyses in the Project Explorer. Add a toolbar
+is shown next to the solver's analyses in the Project Explorer. An output takes
+the icon of its first step, or the `output_icon` that step was registered with.
+Add a toolbar
 item in the `"analysis"` group whose callback calls `api.add_solver_config`
 with a `SolverConfig` for the solver.
 

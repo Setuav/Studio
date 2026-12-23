@@ -28,15 +28,26 @@ class SolversAPI(BaseAPI):
     def __init__(self) -> None:
         super().__init__()
         self._solver_icons: dict[str, str] = {}
+        self._output_icons: dict[str, str] = {}
 
-    def register_solver(self, solver_id: str, solver_cls: Any, icon: str | None = None) -> None:
+    def register_solver(
+        self,
+        solver_id: str,
+        solver_cls: Any,
+        icon: str | None = None,
+        output_icon: str | None = None,
+    ) -> None:
         """Register a solver class by solver ID.
 
         @param icon Optional icon name shown for the solver's analyses in the project tree.
+        @param output_icon Optional icon name of the outputs the solver is the first step
+            of; ``icon`` unless given.
         """
         self._solver_runner.register_solver(solver_id, solver_cls)
         if icon is not None:
             self._solver_icons[solver_id] = icon
+        if output_icon is not None:
+            self._output_icons[solver_id] = output_icon
         self._own("solver", solver_id)
         self._tracked(
             lambda: (
@@ -50,6 +61,7 @@ class SolversAPI(BaseAPI):
         """Unregister a solver class by solver ID."""
         self._solver_runner.unregister_solver(solver_id)
         self._solver_icons.pop(solver_id, None)
+        self._output_icons.pop(solver_id, None)
         self._owners.pop(("solver", solver_id), None)
 
     def get_solver_class(self, solver_id: str) -> type[AbstractSolver] | None:
@@ -63,6 +75,10 @@ class SolversAPI(BaseAPI):
     def solver_icon(self, solver_id: str) -> str:
         """The icon name of the solver's analyses; a generic chart unless one was registered."""
         return self._solver_icons.get(solver_id, "chart--line")
+
+    def output_icon(self, solver_id: str) -> str:
+        """The icon name of the outputs whose first step is the solver ``solver_id``."""
+        return self._output_icons.get(solver_id) or self.solver_icon(solver_id)
 
     def get_solver_configs(self) -> dict[str, SolverConfig]:
         """Return all SolverConfig objects stored in the current project."""
