@@ -887,20 +887,40 @@ class RecordTypeContribution:
 
 @dataclass(frozen=True)
 class CatalogContribution:
-    """Things a script picks by name for a record, such as the screws of a joint:
+    """Things a script picks for a component or record, such as the screws of a joint:
     ``from setuav_studio.catalog import screws``.
 
     @ingroup contributions
     @param name What scripts call it, e.g. ``screws``.
-    @param entries Gives what there is now: the title of each by its id, a name such as
-        ``iso7046_m3``.
+    @param entries Gives what there is now: the title of each by its id.
     @param pick The id of the operation that puts one in: its inputs are the ``record``,
-        the ``path`` within it, such as ``lugs[0].fastener``, and the ``entry``'s id.
+        a component or record, the ``path`` within it, such as ``lugs[0].fastener``, and
+        the ``entry``'s id.
+    @param named Whether scripts pick one by its id, a name such as ``iso7046_m3``. Those
+        of a large catalog are only searched for.
+    @param fields What is read of an entry, such as a motor's ``kv``.
+    @param values Gives the values of ``fields``, by key, of the entry with an id.
+    @param sets The component or record type, and what a script sets of one to an entry,
+        where that is no field of it: ``motor`` of a propulsor.
     """
 
     name: str
     entries: Callable[[], Mapping[str, str]]
     pick: str
+    named: bool = True
+    fields: tuple[ParameterField, ...] = ()
+    values: Callable[[str], Mapping[str, Any]] | None = None
+    sets: tuple[str, str] | None = None
+
+    def search(self, text: str) -> dict[str, str]:
+        """The titles, by id, of the entries whose id and title hold every word of
+        ``text``, case ignored."""
+        words = text.lower().split()
+        return {
+            entry: title
+            for entry, title in self.entries().items()
+            if all(word in f"{title} {entry}".lower() for word in words)
+        }
 
 
 @dataclass(frozen=True)
@@ -916,7 +936,7 @@ class OperationContribution:
     @ingroup contributions
     @param id ``<group>.<verb>``, lowercase with underscores, e.g. ``field.set``.
         Studio's groups (``project``, ``types``, ``component``, ``field``,
-        ``row``, ``record``, ``analysis``, ``parameter``) are its own.
+        ``row``, ``record``, ``analysis``, ``parameter``, ``catalog``) are its own.
     @param title Short name, also the undo step's text, e.g. ``Set Field``.
     @param description What it does and returns, for help texts and tools.
     @param run The function that does it.

@@ -15,6 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from setuav_studio.catalog import Catalog
 from setuav_studio.formula import Formula
 from setuav_studio.kinds import Analysis, Choices, Kind, choices_of
 from setuav_studio.units.measures import MEASURES
@@ -196,9 +197,12 @@ def _plain_class(name: str, fields: Iterable[ParameterField]) -> list[str]:
     return [*classes, "\n".join([f"class {name}:", *(lines or ["    ..."])])]
 
 
-def _kind_class(name: str, kind: type[Kind]) -> list[str]:
-    """The stub of a type a script adds; what it reads of one in the project is that too."""
+def _kind_class(name: str, kind: type[Kind], picked: Iterable[str]) -> list[str]:
+    """The stub of a type a script adds; what it reads of one in the project is that too.
+    ``picked`` are set to entries of catalogs."""
     classes, lines, given = _fields(name, kind.known_fields)
+    lines += [f"    {part}: Entry" for part in picked]
+    given += [f"{part}: Entry = ..." for part in picked]
     own: list[str] = []
     before = ["self", "*", "name: str | None = ..."]
     if issubclass(kind, Analysis):
@@ -213,17 +217,32 @@ def _kind_class(name: str, kind: type[Kind]) -> list[str]:
     return [*classes, "\n".join(text)]
 
 
-def _kinds_file(kinds: Mapping[str, type[Kind]]) -> str:
-    made = (part for name, kind in sorted(kinds.items()) for part in _kind_class(name, kind))
-    return "\n".join([_FROM_STUDIO, "from setuav_studio import Result", *made, ""])
+def _kinds_file(kinds: Mapping[str, type[Kind]], api: StudioAPI) -> str:
+    picks = [each.sets for each in api.catalogs() if each.sets]
+    made = [_FROM_STUDIO, "from setuav_studio import Result"]
+    made.append("from setuav_studio.catalog import Entry")
+    for name, kind in sorted(kinds.items()):
+        picked = [part for type_id, part in picks if type_id == kind.type_id]
+        made += _kind_class(name, kind, picked)
+    return "\n".join([*made, ""])
 
 
 def _catalog_file(api: StudioAPI) -> str:
     lines = [_FROM_STUDIO, "class Entry:", "    id: str", "    title: str"]
     for catalog in api.catalogs():
-        lines += [f"class _{catalog.name}:", "    def __iter__(self) -> Iterator[Entry]: ..."]
-        for entry, title in catalog.entries().items():
-            lines += [f"    {entry}: Entry", *_doc(title)]
+        entry = f"_{catalog.name}_entry"
+        lines += [f"class {entry}(Entry):"]
+        for field in catalog.fields:
+            lines += [f"    {field.key}: {_type_of(field)}", *_doc(field.label)]
+        lines += [
+            "    ...",
+            f"class _{catalog.name}:",
+            f"    def search(self, text: str) -> list[{entry}]:",
+            *_doc(Catalog.search.__doc__, " " * 8),
+            f"    def __iter__(self) -> Iterator[{entry}]: ...",
+        ]
+        for name, title in catalog.entries().items() if catalog.named else ():
+            lines += [f"    {name}: {entry}", *_doc(title)]
         lines.append(f"{catalog.name}: _{catalog.name}")
     return "\n".join([*lines, ""])
 
@@ -318,7 +337,7 @@ class Typings:
         }
         self._studio = _studio_classes()
         self._files = {
-            **{f"{name}.pyi": _kinds_file(kinds) for name, kinds in self._modules.items()},
+            **{f"{name}.pyi": _kinds_file(kinds, api) for name, kinds in self._modules.items()},
             "catalog.pyi": _catalog_file(api),
             "operations/__init__.pyi": _operations_file(api),
         }

@@ -1,22 +1,22 @@
-"""Operations on propulsors: searching the motor and propeller catalogs, and picking a
-propulsor's motor or propeller from them. A pick sets the catalog's values, which are
-not set field by field."""
+"""Picking a propulsor's motor or propeller from the catalogs. A pick sets the catalog's
+values, which are not set field by field."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from setuav_studio.api import OperationContribution, ParameterField
+from setuav_studio.api import CatalogContribution, OperationContribution, ParameterField
 from setuav_studio.model.expression import set_expression
 from setuav_studio.operations import INVALID_VALUE, NOT_FOUND, OperationError
 
 from .catalog import (
-    MOTOR_SEARCH_LIMIT,
     motor_parameters,
+    motor_titles,
     propeller_parameters,
-    search_motors,
-    search_propellers,
+    propeller_titles,
 )
+from .components import Propulsor
 from .database import get_motor_database, get_propeller_entry
 from .propulsor import PROPULSOR_TYPE
 
@@ -24,33 +24,32 @@ if TYPE_CHECKING:
     from setuav_studio.operations import Session
 
 
-def _text(key: str, label: str, *, optional: bool = False) -> ParameterField:
-    return ParameterField(
-        key=key,
-        label=label,
-        field_type=str,
-        default="",
-        optional=optional,
-        allow_formula=False,
-    )
+def _motor_values(motor_id: str) -> dict[str, Any]:
+    """The propulsor parameters a pick of the motor ``motor_id`` sets."""
+    motor = get_motor_database().get(motor_id)
+    if motor is None:
+        raise OperationError(NOT_FOUND, f"No motor {motor_id!r} in the catalog")
+    return motor_parameters(motor)
 
 
-_PROPULSOR = _text("component", "Propulsor")
-_QUERY = _text("query", "Search", optional=True)
+def _propeller_values(propeller_id: str) -> dict[str, Any]:
+    """The propulsor parameters a pick of the propeller ``propeller_id`` sets."""
+    propeller = get_propeller_entry(propeller_id)
+    if propeller is None:
+        raise OperationError(NOT_FOUND, f"No propeller {propeller_id!r} in the catalog")
+    return propeller_parameters(propeller)
 
 
-def _propulsor(session: Session, name: str) -> dict[str, Any]:
-    item = session.names.component(name)
+_VALUES = {"motor": _motor_values, "propeller": _propeller_values}
+
+
+def _pick(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
+    item = session.names.component(inputs["record"])
     component = session.require_project().get_component(item.id)
     if component is None or component.get("type") != PROPULSOR_TYPE:
         raise OperationError(INVALID_VALUE, f"{item.name} is not a propulsor")
-    return component
-
-
-def _pick(
-    session: Session, component: dict[str, Any], description: str, parameters: dict[str, Any]
-) -> None:
-    """Set the propulsor's ``parameters`` as one edit; their formulas go."""
+    part, entry = inputs["path"], inputs["entry"]
+    parameters = _VALUES[part](entry)
 
     def change() -> None:
         stored = component["parameters"]
@@ -58,79 +57,56 @@ def _pick(
             set_expression(stored, key, None)
         stored.update(parameters)
 
-    session.api.edit_component(component, description, change)
-
-
-def _find_motors(_session: Session, inputs: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        {"id": motor.id, **motor_parameters(motor)}
-        for motor in search_motors(inputs["query"], inputs["manufacturer"])
-    ]
-
-
-def _find_propellers(_session: Session, inputs: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        {"id": propeller.metadata.id, **propeller_parameters(propeller)}
-        for propeller in search_propellers(inputs["query"])
-    ]
-
-
-def _pick_motor(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
-    component = _propulsor(session, inputs["component"])
-    motor = get_motor_database().get(inputs["motor"])
-    if motor is None:
-        raise OperationError(NOT_FOUND, f"No motor {inputs['motor']!r} in the catalog")
-    parameters = motor_parameters(motor)
-    _pick(session, component, f"Pick motor '{motor.name}'", parameters)
+    session.api.edit_component(component, f"Pick {part} '{entry}'", change)
     return parameters
 
 
-def _pick_propeller(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
-    component = _propulsor(session, inputs["component"])
-    propeller = get_propeller_entry(inputs["propeller"])
-    if propeller is None:
-        raise OperationError(NOT_FOUND, f"No propeller {inputs['propeller']!r} in the catalog")
-    parameters = propeller_parameters(propeller)
-    _pick(session, component, f"Pick propeller '{propeller.metadata.id}'", parameters)
-    return parameters
+def _text(key: str, label: str, **kind: Any) -> ParameterField:
+    return ParameterField(
+        key=key, label=label, field_type=str, default="", allow_formula=False, **kind
+    )
 
 
-OPERATIONS = (
-    OperationContribution(
-        "propulsor.find_motors",
-        "Find Motors",
-        f"The first {MOTOR_SEARCH_LIMIT} catalog motors of `manufacturer` (any when empty) "
-        "whose manufacturer, name or id hold every word of `query`, with their id and the "
-        "values a pick sets.",
-        _find_motors,
-        inputs=(_QUERY, _text("manufacturer", "Manufacturer", optional=True)),
-        mutates=False,
+PICK = OperationContribution(
+    "propulsor.pick",
+    "Pick Motor or Propeller",
+    "Make the catalog entry with id `entry` the motor or the propeller, as `path` says, of the "
+    "propulsor `record`: a motor's manufacturer, model, KV, resistance, currents and mass, or a "
+    "propeller's diameter, pitch and blades; its mass stays. Returns them.",
+    _pick,
+    inputs=(
+        _text("record", "Propulsor"),
+        replace(_text("path", "Part", options=tuple(_VALUES)), default="motor"),
+        _text("entry", "Catalog Entry"),
     ),
-    OperationContribution(
-        "propulsor.find_propellers",
-        "Find Propellers",
-        "The catalog propellers whose manufacturer, model or id hold every word of `query`, "
-        "with their id and the values a pick sets.",
-        _find_propellers,
-        inputs=(_QUERY,),
-        mutates=False,
+    mutates=True,
+)
+
+OPERATIONS = (PICK,)
+
+
+def _catalog(name: str, part: str, titles: Any, *keys: str) -> CatalogContribution:
+    """The catalog of the propulsor's ``part``, whose entries have the values a pick sets."""
+    return CatalogContribution(
+        name,
+        titles,
+        PICK.id,
+        named=False,
+        fields=tuple(replace(getattr(Propulsor, f"{part}_{key}"), key=key) for key in keys),
+        values=lambda entry: {
+            key.removeprefix(f"{part}_"): value for key, value in _VALUES[part](entry).items()
+        },
+        sets=(PROPULSOR_TYPE, part),
+    )
+
+
+# What scripts pick from: ``setuav_studio.catalog.motors``.
+CATALOGS = (
+    _catalog(
+        "motors",
+        "motor",
+        motor_titles,
+        *("manufacturer", "model", "kv", "resistance", "no_load_current", "max_current", "mass"),
     ),
-    OperationContribution(
-        "propulsor.pick_motor",
-        "Pick Motor",
-        "Make the catalog motor with id `motor` the motor of the propulsor `component`: its "
-        "manufacturer, model, KV, resistance, currents and mass. Returns them.",
-        _pick_motor,
-        inputs=(_PROPULSOR, _text("motor", "Motor")),
-        mutates=True,
-    ),
-    OperationContribution(
-        "propulsor.pick_propeller",
-        "Pick Propeller",
-        "Make the catalog propeller with id `propeller` the propeller of the propulsor "
-        "`component`: its diameter, pitch and blades; its mass stays. Returns them.",
-        _pick_propeller,
-        inputs=(_PROPULSOR, _text("propeller", "Propeller")),
-        mutates=True,
-    ),
+    _catalog("propellers", "propeller", propeller_titles, "diameter", "pitch", "blade_count"),
 )

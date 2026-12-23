@@ -67,7 +67,7 @@ def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
     from plugins.electrical_propulsion.components import Battery, Propulsor
     from plugins.electrical_propulsion.components.battery import check_battery
     from plugins.electrical_propulsion.components.propulsor import check_propulsor
-    from plugins.electrical_propulsion.operations import OPERATIONS
+    from plugins.electrical_propulsion.operations import CATALOGS, OPERATIONS
     from plugins.electrical_propulsion.plugin import (
         _derive_battery_mass,
         _derive_propulsor_mass,
@@ -95,6 +95,8 @@ def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
     )
     for operation in OPERATIONS:
         api.register_operation(operation)
+    for catalog in CATALOGS:
+        api.register_catalog(catalog)
     doc = open_project(TEST_PROJECT_PATH)
     api._host.set_project(doc)
     return api, doc
@@ -285,21 +287,23 @@ class TestElectricalPropulsion(unittest.TestCase):
 
         api, propulsor = self._propulsor()
         session = Session(api)
-        found = session.run("propulsor.find_motors", query="sunnysky x2814")
+        found = session.run("catalog.search", catalog="motors", query="sunnysky x2814")
         self.assertTrue(found)
-        self.assertTrue(all("sunnysky" in m["motor_manufacturer"].lower() for m in found))
-        propellers = session.run("propulsor.find_propellers", query="APC 13x6.5E")
+        self.assertTrue(all("sunnysky" in m["manufacturer"].lower() for m in found))
+        propellers = session.run("catalog.search", catalog="propellers", query="APC 13x6.5E")
         self.assertIn("APC_13x6.5E", [p["id"] for p in propellers])
-        self.assertTrue(session.run("propulsor.find_motors", query=None, manufacturer=None))
-        self.assertTrue(session.run("propulsor.find_propellers", query=None), "None is not given")
+        self.assertEqual(len(session.run("catalog.search", catalog="motors")), 500, "the most")
+        with self.assertRaisesRegex(OperationError, "No catalog 'wheels'"):
+            session.run("catalog.search", catalog="wheels")
 
         target = f"#{propulsor['id']}"
-        picked = session.run("propulsor.pick_motor", component=target, motor=found[-1]["id"])
+        motor = found[-1]["id"]
+        picked = session.run("propulsor.pick", record=target, path="motor", entry=motor)
         self.assertEqual(propulsor["parameters"]["motor_model"], picked["motor_model"])
         with self.assertRaisesRegex(OperationError, "No motor"):
-            session.run("propulsor.pick_motor", component=target, motor="no-such-motor")
+            session.run("propulsor.pick", record=target, path="motor", entry="no-such-motor")
         with self.assertRaisesRegex(OperationError, "No propeller"):
-            session.run("propulsor.pick_propeller", component=target, propeller="nope")
+            session.run("propulsor.pick", record=target, path="propeller", entry=motor)
 
     def test_propeller_mass_sums_into_the_component_mass(self) -> None:
         api, propulsor = self._propulsor()

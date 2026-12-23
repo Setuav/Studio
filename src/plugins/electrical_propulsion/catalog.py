@@ -39,6 +39,19 @@ def _propeller_index() -> tuple[tuple[PropellerEntry, str], ...]:
     )
 
 
+def motor_titles() -> dict[str, str]:
+    """The manufacturer and name of every motor, by its id."""
+    return {m.id: f"{m.manufacturer or ''} {m.name or ''}".strip() for m, _, _ in _motor_index()}
+
+
+def propeller_titles() -> dict[str, str]:
+    """The manufacturer and model of every propeller, by its id."""
+    return {
+        p.metadata.id: f"{p.metadata.manufacturer or ''} {p.metadata.model or ''}".strip()
+        for p, _ in _propeller_index()
+    }
+
+
 def motor_count() -> int:
     return len(_motor_index())
 

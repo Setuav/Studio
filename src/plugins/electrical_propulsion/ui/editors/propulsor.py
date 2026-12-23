@@ -135,11 +135,12 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
         """The propulsor's fields out of ``keys`` as they are now."""
         return [f for f in self._api.component_fields(self._component) if f.key in keys]
 
-    def _run_operation(self, operation_id: str, **inputs: Any) -> None:
-        """Run the operation ``operation_id`` on the propulsor; the status bar says why
-        when it fails."""
+    def _pick(self, part: str, entry: str) -> None:
+        """Make the catalog's ``entry`` the propulsor's motor or propeller; the status bar
+        says why when it fails."""
+        record = f"#{self._component['id']}"
         try:
-            Session(self._api).run(operation_id, component=f"#{self._component['id']}", **inputs)
+            Session(self._api).run("propulsor.pick", record=record, path=part, entry=entry)
         except OperationError as error:
             self._api.show_status(str(error), "error", 6000)
 
@@ -381,7 +382,7 @@ class PropulsorMotorEditor(_PropulsorPage):
         dialog = ComponentCatalogDialog(component_type="motor", parent=self.window())
         if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selected_motor:
             return
-        self._run_operation("propulsor.pick_motor", motor=dialog.selected_motor.id)
+        self._pick("motor", dialog.selected_motor.id)
 
 
 class PropulsorPropellerEditor(_PropulsorPage):
@@ -433,9 +434,7 @@ class PropulsorPropellerEditor(_PropulsorPage):
         dialog = ComponentCatalogDialog(component_type="propeller", parent=self.window())
         if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selected_propeller:
             return
-        self._run_operation(
-            "propulsor.pick_propeller", propeller=dialog.selected_propeller.metadata.id
-        )
+        self._pick("propeller", dialog.selected_propeller.metadata.id)
 
 
 __all__ = [

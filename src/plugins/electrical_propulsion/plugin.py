@@ -140,10 +140,12 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         api.register_project_upgrades(
             self.id, (upgrade_propulsor_mirror_planes, upgrade_battery_energy)
         )
-        from plugins.electrical_propulsion.operations import OPERATIONS
+        from plugins.electrical_propulsion.operations import CATALOGS, OPERATIONS
 
         for operation in OPERATIONS:
             api.register_operation(operation)
+        for catalog in CATALOGS:
+            api.register_catalog(catalog)
         api.derive_components()
 
         # A propulsor's motor and propeller are nodes beneath it with pages of their own.

@@ -322,6 +322,25 @@ def test_an_analysis_belongs_to_the_project_and_keeps_its_result(project: Projec
     assert project.document.data["solver_results"] == {}
 
 
+def test_a_motor_is_searched_for_and_picked(project: Project) -> None:
+    from setuav_studio.catalog import motors, propellers
+
+    found = motors.search("sunnysky x2216")
+    assert found and all("X2216" in str(motor) for motor in found)
+    light = min(found, key=lambda motor: motor.mass)
+    project.puller = Propulsor(motor=light, propeller=propellers.search("apc 10x4.7")[0])
+    puller = project.puller
+    assert (puller.motor_kv, puller.motor_mass) == (light.kv, light.mass)
+    assert puller.propeller_diameter == Length.inch(10)
+    assert {"motor", "propeller"} <= set(dir(puller))
+    with pytest.raises(OperationError, match="No propeller"):
+        puller.propeller = light
+    with pytest.raises(AttributeError, match=r"found with motors\.search"):
+        _ = motors.x2216
+    with pytest.raises(AttributeError, match=r"has no 'weight'; it has .*mass"):
+        _ = light.weight
+
+
 def test_a_plugins_operations_and_catalogs_are_used_by_name(
     project: Project, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -352,12 +371,17 @@ def test_a_plugins_operations_and_catalogs_are_used_by_name(
         from setuav_studio.catalog import bolts
         from setuav_studio.operations import tools
 
-        assert (dir(tools), dir(bolts), str(bolts.m3)) == (["pick", "weigh"], ["m3"], "m3 (M3 x 8)")
+        assert (dir(tools), dir(bolts), str(bolts.m3)) == (
+            ["pick", "weigh"],
+            ["m3", "search"],
+            "m3 (M3 x 8)",
+        )
         assert tools.weigh(project, part=project.main_wing) == 1
         project.main_wing.sections[0].bolt = bolts.m3
         wing = project.main_wing._name
         assert done == [{"part": wing}, {"record": wing, "path": "sections[0].bolt", "entry": "m3"}]
         assert "Does weigh." in (tools.weigh.__doc__ or "")
+        assert [each.id for each in bolts.search("x M3")] == ["m3"] and not bolts.search("m4")
         with pytest.raises(TypeError, match="takes a project first"):
             tools.weigh(project.main_wing)
         with pytest.raises(AttributeError, match="tools has no 'wiegh'; it has pick, weigh"):

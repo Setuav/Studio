@@ -48,6 +48,10 @@ def test_the_stubs_have_every_type_with_its_fields(project: Project, tmp_path: P
     assert _names(files["components.pyi"], "LiftingSurface")["span"] == "_Field[Length]"
     assert _names(files["analyses.pyi"], "LevelFlight").keys() >= {"run", "result", "alpha_step"}
     assert _names(files["__init__.pyi"], "Length").keys() >= {"mm", "m", "inch"}
+    # A motor is searched for, with its values, and set to a propulsor.
+    assert _names(files["components.pyi"], "Propulsor")["motor"] == "Entry"
+    assert _names(files["catalog.pyi"], "_motors").keys() == {"search", "__iter__"}
+    assert _names(files["catalog.pyi"], "_motors_entry")["mass"] == "Mass"
     # They are written once, and again only where they change.
     typings.write(files, tmp_path)
     times = {path: path.stat().st_mtime_ns for path in tmp_path.rglob("*.pyi")}

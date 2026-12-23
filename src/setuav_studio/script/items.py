@@ -154,8 +154,15 @@ class Item:
     def _where(self) -> tuple[int, str, str]:
         return id(self._project), self._name, self._group
 
+    def _picked(self) -> list[str]:
+        """What is set to an entry of a catalog and is no field, such as ``motor``."""
+        session = self._project.session
+        kind = session.names.item(self._name).data.get("type")
+        places = [each.sets for each in session.api.catalogs() if each.sets and not self._group]
+        return [name for type_id, name in places if type_id == kind]
+
     def __dir__(self) -> list[str]:
-        return ["name", *_names_beside(self._keys(), self._group)]
+        return ["name", *_names_beside(self._keys(), self._group), *self._picked()]
 
     def __repr__(self) -> str:
         session = self._project.session
