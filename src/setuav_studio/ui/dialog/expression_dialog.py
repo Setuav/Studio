@@ -47,7 +47,7 @@ if TYPE_CHECKING:
 
 # Indexed sub-elements a component exposes as ``<kind>_<index>_<property>``, with the
 # folder they are listed under.
-_INDEXED_ELEMENTS = {"profile": "Profiles", "section": "Sections"}
+_INDEXED_ELEMENTS = {"section": "Sections"}
 
 MATH_FUNCTIONS: list[tuple[str, str, str]] = [
     ("sqrt(x)", "sqrt(", "Square root: sqrt(16) -> 4"),
@@ -303,7 +303,7 @@ class AdvancedExpressionDialog(QDialog):
         self.expr_edit = ExpressionLineEdit(self)
         self.expr_edit.setText(initial_expression)
         placeholder = (
-            "e.g. main_wing.planform_area >= 0.25 and main_wing.aspect_ratio <= 10.0"
+            "e.g. main_wing.area >= 25 and main_wing.aspect_ratio <= 10.0"
             if self._is_constraint
             else "e.g. =2 * main_wing.root_chord + main_wing.tip_chord / 2"
         )
@@ -332,7 +332,7 @@ class AdvancedExpressionDialog(QDialog):
 
         self.tabs = QTabWidget(self)
 
-        # Tab 1: Component Properties Tree (e.g. main_wing.planform_area)
+        # Tab 1: Component Properties Tree (e.g. main_wing.area)
         self.comp_tree = QTreeWidget(self)
         self.comp_tree.setHeaderLabels(["Component / Property", "Value (Base)", "Expression Tag"])
         self.comp_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)

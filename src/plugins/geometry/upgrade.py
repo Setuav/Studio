@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict
 from typing import Any
+
+from setuav_studio.model.expression import rewrite_project_formulas
+from setuav_studio.model.symbol import build_component_symbol_map, slugify_identifier
 
 from .engine.boom_geometry import BOOM_DEFAULTS
 from .engine.lifting_surface_tips import WINGLET_DEFAULTS
@@ -40,6 +44,100 @@ def upgrade_to_1(data: dict[str, Any]) -> bool:
         )
     ]
     return any(changed)
+
+
+def upgrade_to_2(data: dict[str, Any]) -> bool:
+    """Name a lifting surface's values in formulas by its fields' names, the only ones
+    it has now; return whether a formula changed."""
+    return upgrade_wing_names(data)
+
+
+# What formulas called a lifting surface's values that its fields name now.
+_WING_NAMES = {
+    "planform_area": "area",
+    "wingspan": "span",
+    "ar": "aspect_ratio",
+    "taper": "taper_ratio",
+    "average_chord": "ave_chord",
+    "sweep_angle": "sweep",
+    "dihedral_angle": "dihedral",
+    "washout": "twist",
+    "root_fillet_upper_radius": "root_fillet.upper_radius",
+    "root_fillet_lower_radius": "root_fillet.lower_radius",
+}
+# Those that could be written in one name with the surface's, as main_wing_span.
+_WING_FLAT_NAMES = {
+    **{name: name for name in ("span", "aspect_ratio", "taper_ratio", "mac", "twist")},
+    **{name: name for name in ("root_chord", "tip_chord")},
+    **_WING_NAMES,
+}
+# What a profile station kept its values under, and its columns now.
+_STATION_NAMES = {
+    "position.x": "x",
+    "position.y": "y",
+    "position.z": "z",
+    "rotation.x": "roll",
+    "rotation.y": "twist",
+}
+
+
+def _any_of(names: Any) -> str:
+    """A pattern for one of ``names``, the longest that fits."""
+    return "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+
+
+def upgrade_wing_names(data: dict[str, Any]) -> bool:
+    """Write the values of lifting surfaces in formulas and constraints by their fields'
+    names: ``main_wing.planform_area`` and ``main_wing_planform_area`` as
+    ``main_wing.area``, ``main_wing.section_0.span`` as ``main_wing.sections[0].span``
+    and ``main_wing.profile_1.chord`` as ``main_wing.profiles[1].chord``. Returns
+    whether ``data`` changed."""
+    components = [c for c in data.get("components") or () if isinstance(c, dict) and c.get("id")]
+    wings = [c for c in components if c.get("type") == _LIFTING_SURFACE_TYPE]
+    if not wings:
+        return False
+    symbols = build_component_symbol_map(data).id_to_symbol
+    ids = {str(c["id"]): str(c["id"]).replace("-", "_") for c in components}
+    others = {n for c in components if c not in wings for n in _names_of(c, ids, symbols)[:2]}
+    names = {n for w in wings for n in _names_of(w, ids, symbols) if n.isidentifier()} - others
+    constants = data.get("parameters")
+    taken = {str(name).replace("-", "_") for name in constants or ()} | set(ids.values())
+    flat = {f"{ids[str(w['id'])]}_{name}" for w in wings for name in _WING_FLAT_NAMES} - taken
+
+    wing = rf"\b({_any_of(names)})"
+    in_one = rf"(?<![\w.])({_any_of(ids[str(w['id'])] for w in wings)})"
+
+    def rewrite(formula: str, own_names: frozenset[str]) -> str:
+        def split(match: re.Match[str]) -> str:
+            if match[0] not in flat or match[0] in own_names:
+                return match[0]
+            return f"{match[1]}.{_WING_FLAT_NAMES[match[2]]}"
+
+        formula = re.sub(rf"{in_one}_({_any_of(_WING_FLAT_NAMES)})\b", split, formula)
+        formula = re.sub(rf"{in_one}_(profile|section)_(\d+)_(?=[a-z])", r"\1.\2s[\3].", formula)
+        formula = re.sub(rf"{wing}\.(profile|section)_(\d+)\b", r"\1.\2s[\3]", formula)
+        formula = re.sub(
+            rf"({wing}\.profiles\[\d+\])\.({_any_of(_STATION_NAMES)})\b",
+            lambda match: f"{match[1]}.{_STATION_NAMES[match[3]]}",
+            formula,
+        )
+        return re.sub(
+            rf"{wing}\.({_any_of(_WING_NAMES)})\b",
+            lambda match: f"{match[1]}.{_WING_NAMES[match[2]]}",
+            formula,
+        )
+
+    return rewrite_project_formulas(data, rewrite) > 0
+
+
+def _names_of(
+    component: dict[str, Any], ids: dict[str, str], symbols: dict[str, str]
+) -> tuple[str, ...]:
+    """What formulas can call ``component``: its id and its symbol, and as a part of
+    what it attaches to its name and the end of its id."""
+    clean = ids[str(component["id"])]
+    name = slugify_identifier(str(component.get("name") or ""), fallback=clean)
+    return clean, symbols.get(clean, clean), name, str(component["id"]).rsplit("-", 1)[-1]
 
 
 def upgrade_boom_lengths(data: dict[str, Any]) -> bool:

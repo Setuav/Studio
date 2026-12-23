@@ -1567,10 +1567,10 @@ def test_subpart_symbols_and_indexed_paths_in_fx_metadata(tmp_path: Path) -> Non
         wing_cid = wing_id.replace("-", "_")
         wing_sym = by_id[wing_cid]["symbol"]
 
-        # Indexed wing profiles emit dotted expression paths (never invalid profile_0_chord).
+        # The cells of a wing's sections are listed as formulas write them.
         wing_exprs = {p["expression"] for p in by_id[wing_cid]["properties"]}
-        assert f"{wing_sym}.profile_0.chord" in wing_exprs
-        assert f"{wing_sym}.profile_0_chord" not in wing_exprs
+        assert f"{wing_sym}.sections[0].tip_chord" in wing_exprs
+        assert f"{wing_sym}.profiles[0].chord" in wing_exprs
 
         # Root Fairing & Winglet expose real geometry properties without bogus zero mass/transform fields.
         rf_meta = next(c for c in meta["components"] if c["type"] == "org.setuav.core:root-fairing")
@@ -1595,7 +1595,7 @@ def test_subpart_symbols_and_indexed_paths_in_fx_metadata(tmp_path: Path) -> Non
         expected_chord = float(wing["parameters"]["geometry"]["profiles"][0]["chord"])
         assert math.isclose(
             evaluator.evaluate(
-                f"= root_extension.le_extension * {wing_sym}.profile_0.chord", scope
+                f"= root_extension.le_extension * {wing_sym}.profiles[0].chord", scope
             ),
             0.30 * expected_chord,
         )

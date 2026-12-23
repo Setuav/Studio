@@ -178,7 +178,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # A section span with a formula of its own holds: the wing span that would
         # change it is refused, and the whole wing is left as it was.
         span = geometry["sections"][0]["span"]
-        api.set_field(wing, "section_0_span", formula=f"= {span}")
+        api.set_field(wing, "sections[0].span", formula=f"= {span}")
         sections = deepcopy(geometry["sections"])
         api.edit_project("Widen", lambda: project.data["parameters"].update(b=1600.0))
 
@@ -203,14 +203,14 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not set directly"):
             api.set_field(wing, "area", 30.0)
         with self.assertRaisesRegex(ValueError, "Unknown airfoil"):
-            api.set_field(wing, "section_0_tip_airfoil", "nonsense")
-        api.set_field(wing, "section_0_tip_airfoil", "2412")
+            api.set_field(wing, "sections[0].tip_airfoil", "nonsense")
+        api.set_field(wing, "sections[0].tip_airfoil", "2412")
         self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], "2412")
 
         # A section's value formula is kept where its value is.
-        api.set_field(wing, "section_0_span", formula="=500")
+        api.set_field(wing, "sections[0].span", formula="=500")
         self.assertEqual(get_expression(geometry["sections"][0], "span"), "=500")
-        self.assertAlmostEqual(api.get_field(wing, "section_0_span"), 500.0)
+        self.assertAlmostEqual(api.get_field(wing, "sections[0].span"), 500.0)
 
         # Splitting a section with a formula is refused, and changes nothing.
         session = Session(api)
@@ -218,7 +218,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         with self.assertRaisesRegex(OperationError, "formula"):
             session.run("lifting_surface.split_section", component="#main-wing", index=0)
         self.assertEqual(geometry, before)
-        api.set_field(wing, "section_0_span", 500.0)
+        api.set_field(wing, "sections[0].span", 500.0)
 
         self.assertEqual(
             session.run("lifting_surface.append_section", component="#main-wing"), {"sections": 2}
@@ -228,7 +228,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         session.run("lifting_surface.split_section", component="#main-wing", index=1)
         self.assertEqual(len(geometry["sections"]), 3)
         self.assertAlmostEqual(
-            api.get_field(wing, "section_2_root_chord"), geometry["sections"][1]["tip"]["chord"]
+            api.get_field(wing, "sections[2].root_chord"), geometry["sections"][1]["tip"]["chord"]
         )
         with self.assertRaisesRegex(OperationError, "no section 3"):
             session.run("lifting_surface.delete_section", component="#main-wing", index=3)

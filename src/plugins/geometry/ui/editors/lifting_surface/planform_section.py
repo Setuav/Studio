@@ -7,18 +7,19 @@ from PySide6.QtWidgets import QVBoxLayout
 from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import ExpressionPropertyCell, set_field_from_cell
 
-from ....fields.lifting_surface import (
-    ANGLES,
-    PLANFORM_DRIVERS,
-    SWEEP_LOCATION,
-    TWIST_LOCATION,
-    planform_fields,
-)
+from ....components import LiftingSurface
+from ....engine.lifting_surface_driver_solver import PLANFORM_PARAM_KEYS
 from .host import LiftingSurfaceEditorHost
 from .planform_driver_table import DriverPlanformTable
 
 # The angle rows: each angle, the sweep and twist followed by the chord they are taken at.
-_ANGLE_FIELDS = (ANGLES[0], SWEEP_LOCATION, ANGLES[1], ANGLES[2], TWIST_LOCATION)
+_ANGLE_FIELDS = (
+    LiftingSurface.sweep,
+    LiftingSurface.sweep_location,
+    LiftingSurface.dihedral,
+    LiftingSurface.twist,
+    LiftingSurface.twist_location,
+)
 
 
 class PlanformSectionMixin(LiftingSurfaceEditorHost):
@@ -35,7 +36,7 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
         self.planform_table = DriverPlanformTable(
             active_drivers=[],
             on_driver_changed=self._on_planform_driver_changed,
-            on_drivers_changed=lambda drivers: self._set_field(PLANFORM_DRIVERS.key, drivers),
+            on_drivers_changed=lambda drivers: self._set_field("planform_drivers", drivers),
             api=self._api,
         )
         layout.addWidget(self.planform_table)
@@ -56,7 +57,11 @@ class PlanformSectionMixin(LiftingSurfaceEditorHost):
         """Show the planform drivers and overall angles measured from the sections."""
         self._show_driver_table(
             self.planform_table,
-            planform_fields(self._component),
-            self._api.get_field(self._component, PLANFORM_DRIVERS.key),
+            [
+                field
+                for field in self._api.component_fields(self._component)
+                if field.key in PLANFORM_PARAM_KEYS
+            ],
+            self._api.get_field(self._component, "planform_drivers"),
         )
         self.bind_item_fields(self.angles_table, self._component, _ANGLE_FIELDS, self._api)

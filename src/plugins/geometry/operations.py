@@ -4,7 +4,6 @@ three change how many sections there are, and the last reads a file."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -12,9 +11,9 @@ from typing import TYPE_CHECKING, Any
 from setuav_studio.api import OperationContribution, ParameterField
 from setuav_studio.operations import INVALID_VALUE, NOT_FOUND, OperationError, api_errors
 
+from .components.lifting_surface import check_lifting_surface
 from .engine.airfoil import parse_airfoil_dat
-from .engine.lifting_surface_layout import append_section, delete_section, split_section
-from .fields.lifting_surface import check_lifting_surface
+from .engine.lifting_surface_layout import split_section
 
 if TYPE_CHECKING:
     from setuav_studio.operations import Session
@@ -58,51 +57,37 @@ def _section_index(wing: dict[str, Any], index: int) -> int:
     return index
 
 
-def _edit(
-    session: Session,
-    wing: dict[str, Any],
-    description: str,
-    change: Callable[[dict[str, Any]], None],
-) -> dict[str, Any]:
-    """Change the wing's geometry as one edit, refused when the wing cannot be laid out
-    from it; return how many sections the wing has now."""
-    api = session.api
+def _split(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
+    """Split the section as one edit, refused when the wing cannot be laid out from it."""
+    wing = _wing(session, inputs["component"])
+    index = _section_index(wing, inputs["index"])
+
+    def split(component: dict[str, Any]) -> None:
+        geometry = component["parameters"]["geometry"]
+        split_section(geometry["root"], geometry["sections"], index)
+
     trial = deepcopy(wing)
     components = {str(c["id"]): c for c in session.require_project().data["components"]}
     with api_errors():
-        change(trial["parameters"]["geometry"])
+        split(trial)
         check_lifting_surface(trial, components)
-    api.edit_component(wing, description, lambda: change(wing["parameters"]["geometry"]))
+    session.api.edit_component(wing, f"Split section {index}", lambda: split(wing))
     return {"sections": len(_sections(wing))}
-
-
-def _split(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
-    wing = _wing(session, inputs["component"])
-    index = _section_index(wing, inputs["index"])
-    return _edit(
-        session,
-        wing,
-        f"Split section {index}",
-        lambda geometry: split_section(geometry["root"], geometry["sections"], index),
-    )
 
 
 def _append(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     wing = _wing(session, inputs["component"])
-    return _edit(
-        session, wing, "Add section", lambda geometry: append_section(geometry["sections"])
-    )
+    with api_errors():
+        session.api.add_row(wing, "sections")
+    return {"sections": len(_sections(wing))}
 
 
 def _delete(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     wing = _wing(session, inputs["component"])
     index = _section_index(wing, inputs["index"])
-    return _edit(
-        session,
-        wing,
-        f"Delete section {index}",
-        lambda geometry: delete_section(geometry["sections"], index),
-    )
+    with api_errors():
+        session.api.remove_row(wing, "sections", index)
+    return {"sections": len(_sections(wing))}
 
 
 def _load_airfoil(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -121,7 +106,7 @@ def _load_airfoil(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
         "points": [list(point) for point in points],
     }
     with api_errors():
-        session.api.set_field(wing, f"section_{index}_{inputs['station']}_airfoil", airfoil)
+        session.api.set_field(wing, f"sections[{index}].{inputs['station']}_airfoil", airfoil)
     return {"name": airfoil["name"], "points": len(points)}
 
 

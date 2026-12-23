@@ -7,11 +7,11 @@ from setuav_studio.api import (
     StudioAPI,
 )
 
+from .components.lifting_surface import LiftingSurface, check_lifting_surface
 from .creation import AirframeCreationController
 from .fields.boom import boom_fields, check_boom
 from .fields.control_surface import check_control_surface, control_surface_fields
 from .fields.fuselage import fuselage_fields
-from .fields.lifting_surface import check_lifting_surface, lifting_surface_fields
 from .fields.pod import pod_fields
 from .fields.root_fairing import check_root_fairing, root_fairing_fields
 from .fields.sections import check_section_profiles
@@ -29,9 +29,9 @@ class AirframeDesignPlugin:
 
     def activate(self, api: StudioAPI) -> None:
         self._api = api
-        from .upgrade import upgrade_to_1
+        from .upgrade import upgrade_to_1, upgrade_to_2
 
-        api.register_project_upgrades(self.id, (upgrade_to_1,))
+        api.register_project_upgrades(self.id, (upgrade_to_1, upgrade_to_2))
         from .operations import OPERATIONS
 
         for operation in OPERATIONS:
@@ -51,7 +51,6 @@ class AirframeDesignPlugin:
             BoomModel,
             ControlSurfaceModel,
             FuselageModel,
-            LiftingSurfaceModel,
             PodModel,
             RootFairingModel,
             TipCapModel,
@@ -82,12 +81,11 @@ class AirframeDesignPlugin:
                 derive=_derive_lifting_surface,
                 name="Lifting Surface",
                 icon="geometry_add_lifting_surface",
-                model=LiftingSurfaceModel,
+                model=LiftingSurface,
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_lifting_surface,
                 mirrors=True,
-                fields=lifting_surface_fields,
                 check=check_lifting_surface,
             ),
             ComponentTypeContribution(

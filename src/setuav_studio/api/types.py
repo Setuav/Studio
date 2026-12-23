@@ -136,7 +136,7 @@ class TypesAPI(BaseAPI):
 
         model = self._component_models.get(str(component.get("type", "")))
         if isinstance(model, type) and issubclass(model, Component):
-            return model.get_fields()
+            return model.fields_of(component)
         return ()
 
     def register_record_type(self, contribution: RecordTypeContribution) -> None:

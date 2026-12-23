@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any, ClassVar, cast
@@ -118,6 +119,7 @@ class Component:
         return value if isinstance(value, dict) else {}
 
     @classmethod
+    @functools.cache
     def get_fields(cls) -> tuple[ParameterField, ...]:
         """Return all ParameterField descriptors defined on this component class."""
         from setuav_studio.api.contributions import ParameterField
@@ -128,6 +130,12 @@ class Component:
                 if isinstance(v, ParameterField) and v not in fields:
                     fields.append(v)
         return tuple(fields)
+
+    @classmethod
+    def fields_of(cls, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+        """The fields of ``component``, data of this class, as they are now; a class
+        whose fields follow from the component's choices gives them itself."""
+        return cls.get_fields()
 
     @classmethod
     def get_scalar_fields(cls) -> tuple[ParameterField, ...]:
@@ -405,11 +413,7 @@ class Component:
     def find_field(self, name: str) -> ParameterField | None:
         """The component's field ``name``; None when it has none."""
         if self._fields is None:
-            listed = (
-                self.get_fields()
-                if self._read_fields is None
-                else self._read_fields(self._raw_data)
-            )
+            listed = (self._read_fields or self.fields_of)(self._raw_data)
             self._fields = {field.key: field for field in listed}
         return self._fields.get(name)
 
@@ -471,15 +475,6 @@ class Component:
 
         raw = self._raw_data.get("anchor")
         return to_dot_dict(raw) if isinstance(raw, dict) else None
-
-    @property
-    def profiles(self) -> list[Any]:
-        """The geometry's profile stations, readable by attribute."""
-        from setuav_studio.model.scope import to_dot_dict
-
-        geom = self._stored("parameters").get("geometry")
-        profs = geom.get("profiles", []) if isinstance(geom, dict) else []
-        return [to_dot_dict(x) for x in profs] if isinstance(profs, list) else []
 
     def __getattr__(self, name: str) -> Any:
         from setuav_studio.api.contributions import TableParameterField

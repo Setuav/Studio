@@ -8,11 +8,10 @@ from copy import deepcopy
 from typing import Any
 
 from plugins.geometry.engine.lifting_surface_layout import (
-    append_section,
     build_profiles,
-    delete_section,
     derive_profiles,
     layout_planform,
+    next_section,
     set_overall_angle,
     set_planform,
     split_section,
@@ -287,28 +286,25 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
             list(stored_geometry["profiles"][0]), ["position", "chord", "rotation", "airfoil"]
         )
 
-    def test_formulas_reach_profiles_and_sections_by_index(self) -> None:
-        from plugins.geometry.models import LiftingSurfaceModel
+    def test_formulas_reach_sections_and_profiles_by_row(self) -> None:
+        from plugins.geometry.components import LiftingSurface
 
         geometry = _geometry()
         geometry["profiles"] = build_profiles(geometry["root"], geometry["sections"], 0.25, "xz")
-        wing = LiftingSurfaceModel({"id": "wing", "parameters": {"geometry": geometry}})
+        wing = LiftingSurface({"id": "wing", "parameters": {"geometry": geometry}})
 
         # A profile is a station; a section runs between two of them.
-        self.assertAlmostEqual(wing.profile_1.y, 300.0)
-        self.assertEqual(wing.profile_2.chord, 120.0)
-        self.assertEqual(wing.section_1.span, 400.0)
-        self.assertEqual(wing.section_1.root_chord, 200.0)
-        self.assertEqual(wing.section_1.tip_chord, 120.0)
-        self.assertEqual(wing.section_0.root_airfoil, "NACA 2412")
+        self.assertAlmostEqual(wing.profiles[1].y, 300.0)
+        self.assertEqual(wing.profiles[2].chord, 120.0)
+        self.assertEqual(wing.sections[1].span, 400.0)
+        self.assertEqual(wing.sections[1].root_chord, 200.0)
+        self.assertEqual(wing.sections[1].tip_chord, 120.0)
+        self.assertEqual(wing.sections[0].root_airfoil, "2412")
+        self.assertEqual((len(wing.profiles), len(wing.sections)), (3, 2))
+        with self.assertRaisesRegex(AttributeError, "Sections row 1 has no 'chord'"):
+            _ = wing.sections[0].chord
 
-        exposed = wing.get_exposed_properties()
-        self.assertEqual(exposed["profile_2_chord"], 120.0)
-        self.assertEqual(exposed["section_1_sweep"], 15.0)
-        self.assertNotIn("profile_3_chord", exposed)
-        self.assertNotIn("section_2_span", exposed)
-
-    def test_split_append_and_delete_sections(self) -> None:
+    def test_split_and_append_sections(self) -> None:
         geometry = _geometry()
         root, sections = geometry["root"], geometry["sections"]
 
@@ -317,16 +313,9 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
         self.assertEqual(sections[1]["tip"], {"chord": 160.0, "airfoil": "0012"})
         self.assertEqual([s["twist"] for s in sections], [-1.0, -1.0, -1.0])
 
-        append_section(sections)
+        sections.append(next_section(sections, len(sections)))
         self.assertAlmostEqual(sections[-1]["span"], 160.0)
         self.assertAlmostEqual(sections[-1]["tip"]["chord"], 84.0)
-
-        delete_section(sections, 0)
-        self.assertEqual(len(sections), 3)
-        for _ in range(2):
-            delete_section(sections, 0)
-        with self.assertRaisesRegex(ValueError, "at least one section"):
-            delete_section(sections, 0)
 
     def test_splitting_a_section_with_a_span_formula_is_refused(self) -> None:
         geometry = _geometry()
@@ -453,13 +442,13 @@ class SectionDriverTests(unittest.TestCase):
 
     def test_section_root_chord_driver_updates_root_and_shared_kink(self) -> None:
         from plugins.geometry.engine.lifting_surface_layout import (
-            append_section,
+            next_section,
             set_section_drivers,
             set_section_value,
         )
 
         geometry = self._geometry()
-        append_section(geometry["sections"])
+        geometry["sections"].append(next_section(geometry["sections"], 1))
 
         # Section 1 root_chord driver edits geometry["root"]["chord"].
         set_section_value(geometry, 0, "root_chord", 240.0)

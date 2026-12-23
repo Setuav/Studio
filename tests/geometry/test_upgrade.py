@@ -1,7 +1,12 @@
 import unittest
 from pathlib import Path
 
-from plugins.geometry.upgrade import upgrade_boom_lengths, upgrade_root_fairings, upgrade_tip_caps
+from plugins.geometry.upgrade import (
+    upgrade_boom_lengths,
+    upgrade_root_fairings,
+    upgrade_tip_caps,
+    upgrade_wing_names,
+)
 from setuav_studio.api import StudioAPI
 from setuav_studio.project import ProjectDocument
 from setuav_studio.testing import activate
@@ -22,6 +27,48 @@ def _wing(wing_id: str, tip_treatment: dict | None) -> dict:
         "mirror": "XZ",
         "parameters": {"geometry": geometry},
     }
+
+
+class WingNameUpgradeTests(unittest.TestCase):
+    def test_formulas_name_a_wings_values_by_its_fields(self) -> None:
+        formulas = {
+            "2 * wing_1.planform_area": "2 * wing_1.area",
+            "wing_1_planform_area / wing_1_span": "wing_1.area / wing_1.span",
+            "body.main_wing.wingspan": "body.main_wing.span",
+            "wing_1.section_0.span + wing_1_section_1_tip_chord": (
+                "wing_1.sections[0].span + wing_1.sections[1].tip_chord"
+            ),
+            "wing_1.profile_1.y - wing_1.profiles[0].position.x": (
+                "wing_1.profiles[1].y - wing_1.profiles[0].x"
+            ),
+            "wing_1.profile_1.rotation.y": "wing_1.profiles[1].twist",
+            # A constant, another component's value and a wing's field stay as they are.
+            "wing_1_mac + body.section_0.width": "wing_1_mac + body.section_0.width",
+            "wing_1.taper_ratio * wing_10.planform_area": (
+                "wing_1.taper_ratio * wing_10.planform_area"
+            ),
+        }
+        data = {
+            "parameters": {"wing_1_mac": 1.0, **{f"k{i}": f"={f}" for i, f in enumerate(formulas)}},
+            "components": [
+                {**_wing("wing-1", None), "name": "Main Wing"},
+                {"id": "body", "type": "org.setuav.core:fuselage", "parameters": {}},
+            ],
+            "records": [
+                {
+                    "id": "c",
+                    "type": "org.setuav.core:constraint",
+                    "parameters": {"expression": "total_mass / wing_1.planform_area < 90"},
+                }
+            ],
+        }
+
+        self.assertTrue(upgrade_wing_names(data))
+        for number, expected in enumerate(formulas.values()):
+            self.assertEqual(data["parameters"][f"k{number}"], f"={expected}")
+        rule = data["records"][0]["parameters"]["expression"]
+        self.assertEqual(rule, "total_mass / wing_1.area < 90")
+        self.assertFalse(upgrade_wing_names(data), "a second time changes nothing")
 
 
 class TipCapUpgradeTests(unittest.TestCase):

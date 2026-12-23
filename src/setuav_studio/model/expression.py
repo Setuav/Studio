@@ -317,17 +317,16 @@ def rewrite_root_identifiers(expression: str, mapping: Mapping[str, str]) -> str
     return prefix + "".join(out)
 
 
-def rewrite_project_expression_identifiers(
+def rewrite_project_formulas(
     project_data: dict[str, Any],
-    mapping: Mapping[str, str],
+    rewrite: Callable[[str, frozenset[str]], str],
 ) -> int:
-    """Rewrite root identifier references across project formulas and constraints."""
-    active_map = {k: v for k, v in mapping.items() if k and v and k != v}
-    if not isinstance(project_data, dict) or not active_map:
-        return 0
+    """Rewrite every formula of the project and the rules of its constraints; return how
+    many changed. ``rewrite(formula, own_names)`` gives the new text; ``own_names`` are
+    a constraint's own variables, which hide the project's names in its rule."""
 
     def _rewrite(expr: str, _loc: str) -> str | None:
-        updated = rewrite_root_identifiers(expr, active_map)
+        updated = rewrite(expr, frozenset())
         return updated if updated != expr else None
 
     count = walk_expressions(project_data, _rewrite)
@@ -340,18 +339,28 @@ def rewrite_project_expression_identifiers(
         if not isinstance(rule, dict) or not isinstance(expr, str) or not expr.strip():
             continue
         local_vars = rule.get("variables")
-        if isinstance(local_vars, dict) and local_vars:
-            eff_map = {k: v for k, v in active_map.items() if k not in local_vars}
-        else:
-            eff_map = active_map
-        if not eff_map:
-            continue
-        updated = rewrite_root_identifiers(expr, eff_map)
+        updated = rewrite(expr, frozenset(local_vars if isinstance(local_vars, dict) else ()))
         if updated != expr:
             rule["expression"] = updated
             count += 1
 
     return count
+
+
+def rewrite_project_expression_identifiers(
+    project_data: dict[str, Any],
+    mapping: Mapping[str, str],
+) -> int:
+    """Rewrite root identifier references across project formulas and constraints."""
+    active_map = {k: v for k, v in mapping.items() if k and v and k != v}
+    if not isinstance(project_data, dict) or not active_map:
+        return 0
+    return rewrite_project_formulas(
+        project_data,
+        lambda expr, own: rewrite_root_identifiers(
+            expr, {k: v for k, v in active_map.items() if k not in own}
+        ),
+    )
 
 
 def find_symbol_usages_in_project(  # noqa: C901

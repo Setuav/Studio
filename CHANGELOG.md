@@ -29,6 +29,19 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   no such constant it was the current total mass, so a rule such as
   `total_mass <= mtow` always held; now it is an error. Use `total_mass` for
   the current mass.
+- A lifting surface's values have one name each in formulas, that of its field:
+  `area`, `span`, `aspect_ratio`, `taper_ratio`, `ave_chord`, `sweep`,
+  `dihedral` and `twist`. `planform_area`, `wingspan`, `ar`, `taper`,
+  `average_chord`, `sweep_angle`, `dihedral_angle` and `washout` are gone, as are
+  the names in one word, such as `main_wing_span`. A section is
+  `main_wing.sections[0].span` instead of `main_wing.section_0.span`, a profile
+  station `main_wing.profiles[1].chord` instead of `main_wing.profile_1.chord`.
+  Formulas and constraints of saved projects are rewritten when they open.
+- `plugins.geometry.components.LiftingSurface` is the lifting surface's one
+  class, its fields declared on it; `LiftingSurfaceModel`,
+  `LiftingSurfaceSectionModel` and `LiftingSurfaceProfileModel` are gone. A
+  component class whose fields follow from the component's choices gives them
+  with `fields_of(component)`.
 - `AttachmentAnchorContribution.available_when` is given the target and the
   project's components by id.
 - `StudioAPI.component_menu_items` gives the commands grouped by the plugin
@@ -111,7 +124,7 @@ These affect plugins; projects open as before.
   `run_all` runs analyses at the same time. See **Scripts** in the user guide.
 - `analysis.add` takes a solver by the last words of its ID, such as `level_flight`.
 - A formula reads every number of a component's editor by the name operations use, such
-  as `main_wing.section_0_root_chord` or `main_wing.position_x`, and the Formula
+  as `main_wing.sections[0].root_chord` or `main_wing.position_x`, and the Formula
   Assistant lists those of a wing's sections.
 - An analysis run reports its progress (`run_analysis(on_progress=)`,
   `Session.on_progress`) and can be cancelled with the analyses run for it
@@ -180,8 +193,8 @@ These affect plugins; projects open as before.
 - A lifting surface's symmetry, planform drivers and values, overall angles,
   sweep and twist references, section alignment and airfoil shaping are
   fields, and so are each section's values, drivers, angles and airfoils,
-  named by the section's index from the root (`section_0_span`,
-  `section_1_tip_airfoil`). The drivers are set; the other values are
+  named by the section's index from the root (`sections[0].span`,
+  `sections[1].tip_airfoil`). The drivers are set; the other values are
   measured. Splitting, adding and deleting sections are the operations
   `lifting_surface.split_section`, `append_section` and `delete_section`, and
   `lifting_surface.load_airfoil` loads a section's root or tip airfoil from a

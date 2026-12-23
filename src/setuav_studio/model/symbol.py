@@ -1,6 +1,6 @@
 """Universal Component Symbol Extractor and Live Domain Scope Context Builder.
 
-Exposes live component models and calculated geometric properties (e.g. main_wing.planform_area)
+Exposes live component models and calculated geometric properties (e.g. main_wing.area)
 for equations, expressions, and constraints evaluation.
 """
 
@@ -231,7 +231,7 @@ def get_available_symbols_metadata(  # noqa: C901
             if built_model.id:
                 models_by_id[built_model.id.replace("-", "_")] = built_model
 
-    _indexed_kinds = frozenset({"profile", "section"})
+    _indexed_kinds = frozenset({"section"})
 
     def _property_expression(sym: str, prop_key: str) -> str:
         kind, index, subprop = [*prop_key.split("_", 2), "", ""][:3]

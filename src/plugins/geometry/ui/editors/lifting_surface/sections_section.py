@@ -26,18 +26,13 @@ from setuav_studio.ui.widget.button import action_button, set_native_button
 from setuav_studio.ui.widget.section import SectionTitle, add_section
 from setuav_studio.ui.widget.table import ExpressionPropertyCell, set_field_from_cell
 
+from ....components import LiftingSurface
 from ....engine.airfoil import airfoil_label, database_airfoil_names
 from ....engine.lifting_surface_layout import (
     SECTION_DEPENDENT_GROUPS,
     SECTION_PARAM_KEYS,
     SECTION_PARAM_LABELS,
     SECTION_PARAM_UNITS,
-)
-from ....fields.lifting_surface import (
-    AIRFOIL_SHAPING,
-    SECTION_ALIGN,
-    section_fields,
-    section_value_fields,
 )
 from .airfoil_popup import pick_airfoil
 from .host import LiftingSurfaceEditorHost
@@ -47,7 +42,13 @@ from .planform_driver_table import DriverPlanformTable
 WHOLE_SURFACE_ROW = 0
 WHOLE_SURFACE_LABEL = "Whole Surface"
 
-_SECTION_ANGLES = ("sweep", "dihedral", "twist")
+_SECTION_ANGLES = tuple(c for c in LiftingSurface.sections.columns if c.quantity == "angle")
+_AIRFOIL_SHAPING = (
+    LiftingSurface.section_align,
+    LiftingSurface.te_thickness,
+    LiftingSurface.thickness_scale,
+    LiftingSurface.camber_scale,
+)
 _STATIONS = ("root", "tip")
 
 _AIRFOIL_TOOLTIP = (
@@ -191,7 +192,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         )
         selected_layout.addWidget(self.section_planform_table)
         self.section_angles_table = self._property_table(
-            [(key, key.capitalize()) for key in _SECTION_ANGLES]
+            [(column.key, column.label) for column in _SECTION_ANGLES]
         )
         selected_layout.addWidget(self.section_angles_table)
 
@@ -217,7 +218,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         """Airfoil Shaping: TE blunting, thickness/camber scalers, and dihedral section alignment."""
         layout = add_section(parent_layout, "Airfoil Shaping")
         self.airfoil_shaping_table = self._property_table(
-            [(f.key, f.label) for f in (SECTION_ALIGN, *AIRFOIL_SHAPING)]
+            [(f.key, f.label) for f in _AIRFOIL_SHAPING]
         )
         layout.addWidget(self.airfoil_shaping_table)
 
@@ -257,7 +258,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
                 ]
 
             rows = [row(WHOLE_SURFACE_LABEL, "")]
-            rows += [row(f"Section {idx + 1}", f"section_{idx}_") for idx in range(len(sections))]
+            rows += [row(f"Section {idx + 1}", f"sections[{idx}].") for idx in range(len(sections))]
 
             self.sections_table.setRowCount(len(rows))
             for index, cells in enumerate(rows):
@@ -340,7 +341,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
 
     def _airfoil_key(self, row: int) -> str:
         """The field of the selected section's airfoil in airfoil table ``row``."""
-        return f"section_{self._section_index}_{_STATIONS[row]}_airfoil"
+        return f"sections[{self._section_index}].{_STATIONS[row]}_airfoil"
 
     def _load_section(self, idx: int) -> None:
         if not (0 <= idx < len(self._get_sections())):
@@ -349,16 +350,25 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         was_loading = self._loading
         self._loading = True
         try:
-            prefix = f"section_{idx}_"
+            prefix = f"sections[{idx}]."
             self.section_title.label.setText(f"Section {idx + 1}")
             self._show_driver_table(
                 self.section_planform_table,
-                section_value_fields(self._component, idx),
+                [
+                    cell
+                    for cell in self._api.row_fields(self._component, "sections", idx)
+                    if cell.key.removeprefix(prefix) in SECTION_PARAM_KEYS
+                ],
                 self._api.get_field(self._component, prefix + "drivers"),
                 prefix,
             )
-            angles = [f for f in section_fields(self._component, idx) if f.quantity == "angle"]
-            self.bind_item_fields(self.section_angles_table, self._component, angles, self._api)
+            self.bind_item_fields(
+                self.section_angles_table,
+                self._component,
+                _SECTION_ANGLES,
+                self._api,
+                prefix=prefix,
+            )
 
             root_airfoil_item = self.section_airfoil_table.item(0, 0)
             if root_airfoil_item is not None:
@@ -377,7 +387,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         self.bind_item_fields(
             self.airfoil_shaping_table,
             self._component,
-            (SECTION_ALIGN, *AIRFOIL_SHAPING),
+            _AIRFOIL_SHAPING,
             self._api,
         )
 
@@ -393,7 +403,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
             set_field_from_cell(
                 self._api,
                 self._component,
-                f"section_{self._section_index}_{key}",
+                f"sections[{self._section_index}].{key}",
                 value,
                 formula,
                 cell=cell,
@@ -403,7 +413,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         """Make the checked values the selected section's drivers once there are three."""
         # Fewer than three drivers do not set the section yet; the table waits for the third.
         if not self._loading and self._section_index >= 0 and len(drivers) == 3:
-            self._set_field(f"section_{self._section_index}_drivers", drivers)
+            self._set_field(f"sections[{self._section_index}].drivers", drivers)
 
     def _split_section(self) -> None:
         if self._section_index >= 0:

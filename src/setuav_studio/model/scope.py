@@ -163,7 +163,7 @@ def build_project_base_scope(
         if raw_cid != clean_cid:
             scope[raw_cid] = model
 
-        # Flat property names (e.g. main_wing_planform_area)
+        # Flat property names (e.g. fuselage_length)
         try:
             exposed = model.get_exposed_properties()
         except ValueError as error:

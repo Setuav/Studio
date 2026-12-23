@@ -10,6 +10,7 @@ import shiboken6
 from plugins.geometry.engine.lifting_surface_layout import layout_planform
 from plugins.geometry.plugin import AirframeDesignPlugin
 from setuav_studio.api import StudioAPI
+from setuav_studio.model import ExpressionEvaluator
 from setuav_studio.project import open_project
 from setuav_studio.utilities.transform import get_local_transform
 from tests._common import TEST_PROJECT_PATH, get_qapp, studio_api_with_ui
@@ -38,10 +39,10 @@ class AirframeFormulaScopeTests(unittest.TestCase):
         table = layout_planform(geometry, symmetric=symmetric, y_offset=y_offset)
 
         model = self.scope["main_wing"]
-        self.assertAlmostEqual(model.planform_area, table["area"])  # dm²
-        self.assertAlmostEqual(model.average_chord, table["ave_chord"])
+        self.assertAlmostEqual(model.area, table["area"])  # dm²
+        self.assertAlmostEqual(model.ave_chord, table["ave_chord"])
         self.assertAlmostEqual(model.mac, table["mac"])
-        self.assertAlmostEqual(self.scope["main_wing_planform_area"], 32.0)
+        self.assertAlmostEqual(model.area, 32.0)
 
     def test_fuselage_section_size_comes_from_its_outline(self) -> None:
         fuselage = self.project.get_component("fuselage")
@@ -73,12 +74,14 @@ class AirframeFormulaScopeTests(unittest.TestCase):
     def test_every_field_reads_the_same_in_a_formula(self) -> None:
         for component in self.project.data["components"]:
             model = self.project.get_scope(api=self.api)[component["id"].replace("-", "_")]
-            for field in self.api.fields(component):
-                value = self.api.get_field(component, field.key)
-                if not field.takes_formula or value is None:
-                    continue
-                with self.subTest(component=component["id"], field=field.key):
-                    self.assertAlmostEqual(getattr(model, field.key), value, places=9)
+            for listed in self.api.fields(component):
+                for field in listed.with_cells(component):
+                    value = self.api.get_field(component, field.key)
+                    if not field.takes_formula or value is None:
+                        continue
+                    with self.subTest(component=component["id"], field=field.key):
+                        read = ExpressionEvaluator().evaluate(f"c.{field.key}", {"c": model})
+                        self.assertAlmostEqual(read, value, places=9)
 
     def test_formula_assistant_lists_the_fields_of_a_wing_section(self) -> None:
         from setuav_studio.model.symbol import get_available_symbols_metadata
@@ -86,7 +89,7 @@ class AirframeFormulaScopeTests(unittest.TestCase):
         listed = get_available_symbols_metadata(self.project, self.api)["components"]
         wing = next(c for c in listed if c["symbol"] == "main_wing")
         keys = [prop["key"] for prop in wing["properties"]]
-        self.assertIn("section_0_root_chord", keys)
+        self.assertIn("sections[0].root_chord", keys)
         self.assertEqual(len(keys), len(set(keys)))
 
     def test_constraint_status_reads_measured_geometry(self) -> None:
@@ -219,7 +222,7 @@ class EditorFormulaTests(unittest.TestCase):
         self.addCleanup(cell.deleteLater)
         names = {insert for insert, _label in cell.line_edit._build_completion_items()}
         self.assertIn("main_wing.span", names)
-        self.assertIn("main_wing.planform_area", names)
+        self.assertIn("main_wing.area", names)
         self.assertIn("k", names)
 
     def test_a_component_whose_values_cannot_be_read_gets_no_editor_but_why(self) -> None:

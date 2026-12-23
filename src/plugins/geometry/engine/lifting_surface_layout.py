@@ -20,6 +20,7 @@ section, so cranks and kinks are kept.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from itertools import pairwise
 from typing import Any
@@ -459,28 +460,20 @@ def split_section(root: dict[str, Any], sections: list[dict[str, Any]], index: i
     sections.insert(index, inner)
 
 
-def append_section(sections: list[dict[str, Any]]) -> None:
-    """Append a section at the tip, continuing the tip section's angles and airfoil."""
-    last = sections[-1]
-    sections.append(
-        {
-            "span": float(last["span"]) * _INSERTED_SPAN_RATIO,
-            "sweep": float(last["sweep"]),
-            "dihedral": float(last["dihedral"]),
-            "twist": float(last["twist"]),
-            "tip": {
-                "chord": float(last["tip"]["chord"]) * _INSERTED_TIP_CHORD_RATIO,
-                "airfoil": deepcopy(last["tip"]["airfoil"]),
-            },
-        }
-    )
-
-
-def delete_section(sections: list[dict[str, Any]], index: int) -> None:
-    """Delete section ``index``; the sections after it move inboard."""
-    if len(sections) == 1:
-        raise ValueError("A lifting surface needs at least one section")
-    del sections[index]
+def next_section(sections: Sequence[Mapping[str, Any]], index: int) -> dict[str, Any]:
+    """The section to add at ``index`` of ``sections``: it continues the angles and
+    airfoil of the one before it."""
+    last = sections[max(index - 1, 0)]
+    return {
+        "span": float(last["span"]) * _INSERTED_SPAN_RATIO,
+        "sweep": float(last["sweep"]),
+        "dihedral": float(last["dihedral"]),
+        "twist": float(last["twist"]),
+        "tip": {
+            "chord": float(last["tip"]["chord"]) * _INSERTED_TIP_CHORD_RATIO,
+            "airfoil": deepcopy(last["tip"]["airfoil"]),
+        },
+    }
 
 
 def _ordered(values: dict[str, Any], order: tuple[str, ...]) -> dict[str, Any]:

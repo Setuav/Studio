@@ -6,6 +6,8 @@ from typing import Any
 
 from setuav_studio.model import Component
 
+from ..fields.common import geometry_of
+
 
 class ControlSurfaceModel(Component):
     """Domain model for ControlSurface (Flap / Aileron / Elevator / Rudder)."""
@@ -13,7 +15,7 @@ class ControlSurfaceModel(Component):
     def _surface_profiles(self) -> list[dict[str, Any]] | None:
         """The profile stations of the lifting surface the control surface is cut from."""
         target = self._attach_target_model
-        profiles = getattr(target, "profiles", None) if target is not None else None
+        profiles = geometry_of(target.raw_data).get("profiles") if target is not None else None
         return profiles if isinstance(profiles, list) and len(profiles) >= 2 else None
 
     @property
