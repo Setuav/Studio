@@ -40,6 +40,7 @@ from setuav_studio.ui.widget.window_frame import (
     set_dialog_body,
     size_tool_dialog,
 )
+from setuav_studio.units import get_unit_manager
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -467,7 +468,7 @@ class AdvancedExpressionDialog(QDialog):
             for prop in comp.get("properties", []):
                 pkey = prop["key"]
                 pval = prop["value"]
-                val_str = f"{pval:.4g}" if isinstance(pval, (int, float)) else str(pval)
+                val_str = get_unit_manager().format_result(pval)
                 expr_tag = prop["expression"]
 
                 kind, index, subprop = [*pkey.split("_", 2), "", ""][:3]
@@ -526,7 +527,7 @@ class AdvancedExpressionDialog(QDialog):
             item_name.setFlags(item_name.flags() & ~Qt.ItemFlag.ItemIsEditable)
 
             val = c["value"]
-            val_str = f"{val:.4g}" if isinstance(val, (int, float)) else str(val)
+            val_str = get_unit_manager().format_result(val)
             item_val = QTableWidgetItem(val_str)
             item_val.setFlags(item_val.flags() & ~Qt.ItemFlag.ItemIsEditable)
 
@@ -611,11 +612,7 @@ class AdvancedExpressionDialog(QDialog):
                     continue
                 sym_val = self._resolve_symbol_value(self._symbol_map.to_storage(sym))
                 if sym_val is not None:
-                    sym_str = (
-                        f"{sym_val:.4g}"
-                        if isinstance(sym_val, (int, float)) and not isinstance(sym_val, bool)
-                        else html.escape(str(sym_val))
-                    )
+                    sym_str = html.escape(get_unit_manager().format_result(sym_val))
                     breakdowns.append(f"<b>{html.escape(sym)}</b> = {sym_str}")
 
             if breakdowns:

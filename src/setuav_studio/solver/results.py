@@ -5,17 +5,12 @@ from __future__ import annotations
 import csv
 import datetime
 import io
-import math
 import uuid
 from dataclasses import dataclass, field
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 from .base import SolverConfig, SolverStatus
-
-# The most decimals a summary value shows, whatever its stored precision.
-_MAX_DECIMALS = 6
 
 
 @dataclass
@@ -59,33 +54,15 @@ class SummaryItem:
     def display_text(self) -> str:
         """The value in the user's display unit with its symbol, e.g. ``"1763.1 g"``.
 
-        A number keeps the precision the solver rounded it to, carried over to
-        the display unit; a flag reads Yes or No.
+        A number has the digits the user set for results; a flag reads Yes or No.
         """
         if isinstance(self.value, bool):
             return "Yes" if self.value else "No"
+        from setuav_studio.units import get_unit_manager
+
         value, unit = self.display_value_and_unit()
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            from setuav_studio.units.format import format_engineering_value
-
-            text = format_engineering_value(value, self._display_decimals(float(value)))
-        else:
-            text = str(value)
+        text = get_unit_manager().format_result(value)
         return f"{text} {unit}" if unit else text
-
-    def _display_decimals(self, display_value: float) -> int:
-        """The decimals of the value as stored, carried over to the display unit."""
-        if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
-            return 0
-        raw_value = float(self.value)
-        if not math.isfinite(raw_value) or not math.isfinite(display_value):
-            return 0
-        exponent = Decimal(repr(raw_value)).normalize().as_tuple().exponent
-        decimals = max(0, -exponent) if isinstance(exponent, int) else 0
-        if raw_value and display_value:
-            # Each factor of ten the display unit is larger takes one more decimal.
-            decimals += round(math.log10(abs(raw_value / display_value)))
-        return min(max(decimals, 0), _MAX_DECIMALS)
 
     def to_dict(self) -> dict[str, Any]:
         return {

@@ -36,6 +36,7 @@ from setuav_studio.solver.results import SolverResult, TableDefinition
 from setuav_studio.ui.style.carbon import TextRole, color, text_font
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import set_text_style, table_row_height
+from setuav_studio.units import get_unit_manager
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -172,12 +173,7 @@ class AnalysisTableModel(QAbstractTableModel):
             if 0 <= col < len(self._col_data):
                 col_list = self._col_data[col]
                 if 0 <= data_row < len(col_list):
-                    val = col_list[data_row]
-                    if isinstance(val, float):
-                        if abs(val) < 1e-4 and val != 0.0:
-                            return f"{val:.4e}"
-                        return f"{val:.4f}"
-                    return str(val)
+                    return get_unit_manager().format_result(col_list[data_row])
         elif role == Qt.ItemDataRole.TextAlignmentRole:
             return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 

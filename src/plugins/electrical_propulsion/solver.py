@@ -129,35 +129,35 @@ class BasePropulsionSolver(AbstractSolver):
         summary = {
             "max_thrust": SummaryItem(
                 key="max_thrust",
-                value=round(points[strongest].thrust_n, 3),
+                value=points[strongest].thrust_n,
                 label="Max Thrust",
                 unit="N",
                 quantity_id="force",
             ),
             "peak_power": SummaryItem(
                 key="peak_power",
-                value=round(max(points[i].battery_power_w for i in feasible), 2),
+                value=max(points[i].battery_power_w for i in feasible),
                 label="Peak Power",
                 unit="W",
                 quantity_id="power",
             ),
             "peak_current": SummaryItem(
                 key="peak_current",
-                value=round(max(points[i].battery_current_a for i in feasible), 2),
+                value=max(points[i].battery_current_a for i in feasible),
                 label="Peak Current",
                 unit="A",
                 quantity_id="current",
             ),
             "max_rpm": SummaryItem(
                 key="max_rpm",
-                value=round(max(points[i].rpm for i in feasible), 1),
+                value=max(points[i].rpm for i in feasible),
                 label="Max RPM",
                 unit="RPM",
                 quantity_id="frequency",
             ),
             "best_efficiency": SummaryItem(
                 key="best_efficiency",
-                value=round(points[most_efficient].system_efficiency, 4),
+                value=points[most_efficient].system_efficiency,
                 label="Best System Efficiency",
                 unit="",
             ),
@@ -173,7 +173,7 @@ class BasePropulsionSolver(AbstractSolver):
         if static:
             summary["static_thrust"] = SummaryItem(
                 key="static_thrust",
-                value=round(max(points[i].thrust_n for i in static), 3),
+                value=max(points[i].thrust_n for i in static),
                 label="Static Thrust",
                 unit="N",
                 quantity_id="force",
@@ -195,15 +195,15 @@ class BasePropulsionSolver(AbstractSolver):
         powertrain: Powertrain,
     ) -> SolverResult:
         x_vals = [p[0] for p in points_data]
-        rpms = [round(p[1].rpm, 1) for p in points_data]
-        thrusts = [round(p[1].thrust_n, 3) for p in points_data]
-        powers = [round(p[1].battery_power_w, 2) for p in points_data]
-        currents = [round(p[1].battery_current_a, 2) for p in points_data]
-        voltages = [round(p[1].battery_voltage_v, 2) for p in points_data]
-        advance_ratios = [round(p[1].advance_ratio, 3) for p in points_data]
-        sys_effs = [round(p[1].system_efficiency, 4) for p in points_data]
-        prop_effs = [round(p[1].propeller_efficiency, 4) for p in points_data]
-        motor_effs = [round(p[1].motor_efficiency, 4) for p in points_data]
+        rpms = [p[1].rpm for p in points_data]
+        thrusts = [p[1].thrust_n for p in points_data]
+        powers = [p[1].battery_power_w for p in points_data]
+        currents = [p[1].battery_current_a for p in points_data]
+        voltages = [p[1].battery_voltage_v for p in points_data]
+        advance_ratios = [p[1].advance_ratio for p in points_data]
+        sys_effs = [p[1].system_efficiency for p in points_data]
+        prop_effs = [p[1].propeller_efficiency for p in points_data]
+        motor_effs = [p[1].motor_efficiency for p in points_data]
         feasibles = [p[1].feasible for p in points_data]
         feasible = [i for i, ok in enumerate(feasibles) if ok]
         has_reserve = powertrain.state_of_charge > _ENDURANCE_FINAL_SOC
@@ -212,13 +212,10 @@ class BasePropulsionSolver(AbstractSolver):
             for _, point in points_data:
                 self._check_cancelled()
                 endurances.append(
-                    round(
-                        powertrain.discharge_time_s(
-                            power_w=point.battery_power_w, final_soc=_ENDURANCE_FINAL_SOC
-                        )
-                        / 60.0,
-                        2,
+                    powertrain.discharge_time_s(
+                        power_w=point.battery_power_w, final_soc=_ENDURANCE_FINAL_SOC
                     )
+                    / 60.0
                 )
 
         table_columns = [

@@ -340,7 +340,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         self._add_page("appearance", "Appearance", page, "settings_appearance", group="Application")
 
     def _build_units_page(self) -> None:
-        from setuav_studio.units import QUANTITIES, get_unit_manager
+        from setuav_studio.units import QUANTITIES, RESULT_DIGITS, get_unit_manager
 
         um = get_unit_manager()
         page, layout = self._page_container("Units")
@@ -383,7 +383,21 @@ class SettingsDialog(PropertyTableMixin, QDialog):
 
         self._fit_table_height(t2, len(QUANTITIES))
         s2_layout.addWidget(t2)
-        fit_property_columns(t1, t2)
+
+        # 3. The digits of computed values
+        s3_layout = add_section(layout, "Precision", spacing=4)
+        t3 = self._create_settings_table([("result_digits", "Results")])
+        self.result_digits_combo = QComboBox()
+        for digits in RESULT_DIGITS:
+            text = "Full" if digits == RESULT_DIGITS[-1] else f"{digits} significant digits"
+            self.result_digits_combo.addItem(text, digits)
+        self.result_digits_combo.setCurrentIndex(
+            self.result_digits_combo.findData(um.result_digits)
+        )
+        t3.setCellWidget(0, 1, self.result_digits_combo)
+        self._fit_table_height(t3, 1)
+        s3_layout.addWidget(t3)
+        fit_property_columns(t1, t2, t3)
 
         self._units_updating = False
         layout.addStretch(1)
@@ -437,6 +451,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         um.set_active_preset(preset_id)
         for q_id, combo in self._unit_combos.items():
             um.set_display_unit(q_id, str(combo.currentData()))
+        um.result_digits = self.result_digits_combo.currentData()
         um.save_to_settings()
 
     def _add_plugin_page(self, contribution: SettingsPageContribution) -> None:

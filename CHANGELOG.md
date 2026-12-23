@@ -106,6 +106,9 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- **Results** under **Edit → Settings → Units → Precision** sets how many significant
+  digits results show, 5 unless changed (`UnitManager.result_digits`,
+  `UnitManager.format_result`).
 - `SolverResult.warnings`: what keeps a result from being what the user takes it
   for. Those of an analysis's latest result are listed in **Problems**.
 - The Flight Performance table has the **Elevator** angle that balances the aircraft
@@ -339,6 +342,10 @@ These affect plugins; projects open as before.
 
 ### Changed
 
+- Analyses keep every digit they compute. Flight Performance and propulsion results, and
+  all summaries, were rounded before they were kept, so a CSV file had the rounded
+  values too. Results computed earlier stay rounded until the analysis runs again. The
+  Operating Point's **Reynolds Number** is a number, not text.
 - A smooth fuselage or pod is drawn, weighed and analysed as the CAD engine builds it,
   pointed and domed ends included. On the aircraft tried, the drawing was up to 3 mm
   off the part that got built, and is now within half a millimetre. Its width, height,

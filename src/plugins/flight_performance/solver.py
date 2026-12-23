@@ -331,28 +331,28 @@ class FlightPerformanceSolver(AbstractSolver):
         envelope: PerformanceEnvelope,
     ) -> SolverResult:
         summary = [
-            SummaryItem("mass", round(mass_kg * 1000.0, 1), "Flight Mass", "g", "mass"),
-            SummaryItem("air_density", round(rho, 4), "Air Density", "kg/m³", "density"),
-            SummaryItem("wing_area", round(aero.area_m2 * 100.0, 3), "Wing Area", "dm²", "area"),
-            SummaryItem("cl_max", round(aero.cl_max, 4), "Max Lift (CL,max)"),
-            SummaryItem("ld_max", round(aero.max_lift_to_drag, 2), "Max L/D"),
+            SummaryItem("mass", mass_kg * 1000.0, "Flight Mass", "g", "mass"),
+            SummaryItem("air_density", rho, "Air Density", "kg/m³", "density"),
+            SummaryItem("wing_area", aero.area_m2 * 100.0, "Wing Area", "dm²", "area"),
+            SummaryItem("cl_max", aero.cl_max, "Max Lift (CL,max)"),
+            SummaryItem("ld_max", aero.max_lift_to_drag, "Max L/D"),
             SummaryItem(
                 "stall_speed",
-                round(envelope.stall_speed, 2),
+                envelope.stall_speed,
                 "Stall Speed",
                 "m/s",
                 "velocity",
             ),
             SummaryItem(
                 "best_ld_speed",
-                round(envelope.best_lift_to_drag_speed, 2),
+                envelope.best_lift_to_drag_speed,
                 "Best L/D Speed",
                 "m/s",
                 "velocity",
             ),
             SummaryItem(
                 "min_power_speed",
-                round(envelope.min_power_speed, 2),
+                envelope.min_power_speed,
                 "Min Power Speed",
                 "m/s",
                 "velocity",
@@ -403,12 +403,12 @@ class FlightPerformanceSolver(AbstractSolver):
         items = [
             SummaryItem(
                 "battery_voltage",
-                round(powertrain.open_circuit_voltage_v, 2),
+                powertrain.open_circuit_voltage_v,
                 "Battery Open-Circuit Voltage",
                 "V",
                 "voltage",
             ),
-            SummaryItem("max_speed", round(max_speed, 2), "Max Level Speed", "m/s", "velocity"),
+            SummaryItem("max_speed", max_speed, "Max Level Speed", "m/s", "velocity"),
             SummaryItem("max_speed_bounded", bounded, "Max Speed Within Sweep"),
         ]
         if not np.any(propulsion.feasible):
@@ -424,67 +424,67 @@ class FlightPerformanceSolver(AbstractSolver):
                 SummaryItem("feasible", True, "Level Flight Feasible"),
                 SummaryItem(
                     "best_endurance_speed",
-                    round(float(velocities[endurance_index]), 2),
+                    float(velocities[endurance_index]),
                     "Best Endurance Speed",
                     "m/s",
                     "velocity",
                 ),
                 SummaryItem(
                     "max_endurance",
-                    round(float(envelope.endurance_min[endurance_index]), 1),
+                    float(envelope.endurance_min[endurance_index]),
                     "Max Endurance",
                     "min",
                 ),
                 SummaryItem(
                     "best_range_speed",
-                    round(float(velocities[range_index]), 2),
+                    float(velocities[range_index]),
                     "Best Range Speed",
                     "m/s",
                     "velocity",
                 ),
                 SummaryItem(
                     "max_range",
-                    round(float(envelope.range_km[range_index]), 2),
+                    float(envelope.range_km[range_index]),
                     "Max Range",
                     "km",
                 ),
                 SummaryItem(
                     "cruise_power",
-                    round(float(propulsion.electrical_power[range_index]), 1),
+                    float(propulsion.electrical_power[range_index]),
                     "Cruise Battery Power",
                     "W",
                     "power",
                 ),
                 SummaryItem(
                     "cruise_current",
-                    round(float(propulsion.current[range_index]), 2),
+                    float(propulsion.current[range_index]),
                     "Cruise Current",
                     "A",
                     "current",
                 ),
                 SummaryItem(
                     "cruise_throttle",
-                    round(float(propulsion.throttle_pct[range_index]), 1),
+                    float(propulsion.throttle_pct[range_index]),
                     "Cruise Throttle",
                     "%",
                 ),
                 SummaryItem(
                     "best_climb_speed",
-                    round(float(velocities[climb_index]), 2),
+                    float(velocities[climb_index]),
                     "Best Climb Speed",
                     "m/s",
                     "velocity",
                 ),
                 SummaryItem(
                     "max_rate_of_climb",
-                    round(float(envelope.rate_of_climb[climb_index]), 2),
+                    float(envelope.rate_of_climb[climb_index]),
                     "Max Rate of Climb",
                     "m/s",
                     "velocity",
                 ),
                 SummaryItem(
                     "max_climb_angle",
-                    round(float(np.max(envelope.climb_angle_deg[feasible])), 2),
+                    float(np.max(envelope.climb_angle_deg[feasible])),
                     "Max Climb Angle",
                     "°",
                     "angle",
@@ -502,14 +502,14 @@ class FlightPerformanceSolver(AbstractSolver):
             TableColumn("power_required", "Power Required", unit="W", quantity_id="power"),
         ]
         data: dict[str, list[Any]] = {
-            "velocity": envelope.velocities.round(3).tolist(),
-            "cl": envelope.lift_coefficient.round(4).tolist(),
-            "drag": envelope.drag.round(4).tolist(),
-            "power_required": envelope.power_required.round(2).tolist(),
+            "velocity": envelope.velocities.tolist(),
+            "cl": envelope.lift_coefficient.tolist(),
+            "drag": envelope.drag.tolist(),
+            "power_required": envelope.power_required.tolist(),
         }
         if with_elevator:
             columns.insert(2, TableColumn("elevator", "Elevator", unit="°", quantity_id="angle"))
-            data["elevator"] = envelope.elevator_deg.round(2).tolist()
+            data["elevator"] = envelope.elevator_deg.tolist()
         propulsion = envelope.propulsion
         if propulsion is not None:
             columns.extend(
@@ -528,15 +528,15 @@ class FlightPerformanceSolver(AbstractSolver):
             )
             data.update(
                 {
-                    "thrust_available": propulsion.thrust_available.round(4).tolist(),
-                    "power_available": propulsion.power_available.round(2).tolist(),
-                    "throttle": propulsion.throttle_pct.round(1).tolist(),
-                    "electrical_power": propulsion.electrical_power.round(2).tolist(),
-                    "current": propulsion.current.round(3).tolist(),
-                    "rate_of_climb": envelope.rate_of_climb.round(3).tolist(),
-                    "climb_angle": envelope.climb_angle_deg.round(2).tolist(),
-                    "endurance": envelope.endurance_min.round(2).tolist(),
-                    "range": envelope.range_km.round(3).tolist(),
+                    "thrust_available": propulsion.thrust_available.tolist(),
+                    "power_available": propulsion.power_available.tolist(),
+                    "throttle": propulsion.throttle_pct.tolist(),
+                    "electrical_power": propulsion.electrical_power.tolist(),
+                    "current": propulsion.current.tolist(),
+                    "rate_of_climb": envelope.rate_of_climb.tolist(),
+                    "climb_angle": envelope.climb_angle_deg.tolist(),
+                    "endurance": envelope.endurance_min.tolist(),
+                    "range": envelope.range_km.tolist(),
                     "feasible": propulsion.feasible.tolist(),
                 }
             )

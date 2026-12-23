@@ -964,14 +964,17 @@ def test_analysis_table_editor_updates_headers_on_units_changed(tmp_path: Path) 
         units.units_changed.emit()
 
 
-def test_summary_text_keeps_the_solvers_precision_in_the_display_unit() -> None:
+def test_summary_text_has_the_digits_the_user_set() -> None:
     from setuav_studio.units import get_unit_manager
 
     units = get_unit_manager()
     units.set_active_preset("si")
     try:
-        mass = SummaryItem("mass", 1763.1, "Flight Mass", "g", "mass")
+        mass = SummaryItem("mass", 1763.1234, "Flight Mass", "g", "mass")
         assert mass.display_text() == "1763.1 g"
+        units.result_digits = 6
+        assert mass.display_text() == "1763.12 g"
+        units.result_digits = 5
         units.set_display_unit("mass", "kg")
         assert mass.display_text() == "1.7631 kg"
         assert SummaryItem("ld", 12.5).display_text() == "12.5"
@@ -979,6 +982,7 @@ def test_summary_text_keeps_the_solvers_precision_in_the_display_unit() -> None:
         assert SummaryItem("feasible", False).display_text() == "No"
     finally:
         units.set_active_preset("si")
+        units.result_digits = 5
 
 
 def test_solver_config_editor_names_the_analysis_type_and_shows_every_result() -> None:

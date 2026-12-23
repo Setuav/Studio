@@ -26,7 +26,12 @@ from setuav_studio.units.dimension import (
     WING_LOADING,
     Dimension,
 )
-from setuav_studio.units.format import format_engineering_value
+from setuav_studio.units.format import (
+    DEFAULT_RESULT_DIGITS,
+    RESULT_DIGITS,
+    format_engineering_value,
+    format_significant,
+)
 from setuav_studio.units.manager import (
     UnitManager,
     convert_value,
@@ -47,6 +52,7 @@ __all__ = [
     "ANGLE",
     "AREA",
     "CURRENT",
+    "DEFAULT_RESULT_DIGITS",
     "DENSITY",
     "DIMENSIONLESS",
     "ENERGY",
@@ -59,6 +65,7 @@ __all__ = [
     "PRESETS",
     "PRESSURE",
     "QUANTITIES",
+    "RESULT_DIGITS",
     "SCHEMA_UNIT_TO_QUANTITY",
     "SPECIFIC_ENERGY",
     "TEMPERATURE",
@@ -73,6 +80,7 @@ __all__ = [
     "UnitManager",
     "convert_value",
     "format_engineering_value",
+    "format_significant",
     "get_quantity_choices",
     "get_quantity_for_unit",
     "get_unit_manager",
