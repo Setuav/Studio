@@ -172,6 +172,9 @@ These affect plugins; projects open as before.
   prints under it; the line it fails at is marked. What is typed is kept at once, and a
   script that came with a project is asked about before its first run. Settings has the
   folder of My Scripts.
+- The script editor proposes names, with Jedi, now a dependency: the open project's parts,
+  their fields, units and choices, plugins' types and operations, and what the script adds.
+  **Open in VS Code** gives VS Code the same, and what is saved there is taken into Studio.
 - A `ParameterField` takes a measure of `setuav_studio.units`, such as
   `Length(1.4, "m")`, puts it in its own unit, and refuses one of another quantity.
 - `analysis.add` takes a solver by the last words of its ID, such as `level_flight`.

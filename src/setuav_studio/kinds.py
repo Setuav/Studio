@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import difflib
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 if TYPE_CHECKING:
-    from setuav_studio.api import ParameterField
+    from setuav_studio.api import ParameterField, StudioAPI
 
 
 class Choice:
@@ -115,6 +115,8 @@ class Kind:
     added as when it has none."""
 
     type_id: ClassVar[str]
+    #: The fields one may have, whatever it is set to.
+    known_fields: ClassVar[tuple[ParameterField, ...]]
 
     def __init__(self, *, name: str | None = None, **fields: Any) -> None:
         self.name = name
@@ -150,14 +152,13 @@ class Analysis(Kind):
     @throws AttributeError It has no field of a name given.
     """
 
-    field_keys: ClassVar[tuple[str, ...]]
-
     def __init__(self, *, name: str | None = None, **fields: Any) -> None:
+        known = [field.key for field in self.known_fields]
         for key in fields:
-            if key not in self.field_keys:
-                closest = difflib.get_close_matches(key, self.field_keys)
+            if key not in known:
+                closest = difflib.get_close_matches(key, known)
                 hint = f"did you mean {' or '.join(closest)}?" if closest else ""
-                hint = hint or f"it has {', '.join(self.field_keys)}"
+                hint = hint or f"it has {', '.join(known)}"
                 raise AttributeError(f"{type(self).__name__} has no field {key!r}; {hint}")
         super().__init__(name=name, **fields)
 
@@ -171,7 +172,12 @@ def kind[K: Kind](
     base: type[K], name: str, type_id: str, about: str, fields: Iterable[ParameterField]
 ) -> type[K]:
     """The class ``name`` of the type ``type_id``, with the choices of ``fields``."""
-    made = cast("type[K]", type(name, (base,), {"type_id": type_id, "__doc__": about}))
+    known: dict[str, ParameterField] = {}
+    fields = tuple(fields)
+    for field in fields:
+        known.setdefault(field.key, field)
+    own = {"type_id": type_id, "__doc__": about, "known_fields": tuple(known.values())}
+    made = cast("type[K]", type(name, (base,), own))
     _add_choices(made, fields)
     return made
 
@@ -179,18 +185,28 @@ def kind[K: Kind](
 class Kinds[K: Kind]:
     """The kinds a module of scripts gives by name, found when first asked for."""
 
-    def __init__(self, module: str, find: Callable[[], Iterable[type[K]]]) -> None:
+    def __init__(self, module: str, find: Callable[[StudioAPI], Iterable[type[K]]]) -> None:
         self._module = module
         self._find = find
         self._found: dict[str, list[type[K]]] | None = None
 
     def _by_name(self) -> dict[str, list[type[K]]]:
         if self._found is None:
-            self._found = {}
-            for found in self._find():
-                found.__module__ = self._module
-                self._found.setdefault(found.__name__, []).append(found)
+            from setuav_studio.operations import Session
+
+            self._found = self._of(Session.headless().api)
         return self._found
+
+    def _of(self, api: StudioAPI) -> dict[str, list[type[K]]]:
+        kinds: dict[str, list[type[K]]] = {}
+        for found in self._find(api):
+            found.__module__ = self._module
+            kinds.setdefault(found.__name__, []).append(found)
+        return kinds
+
+    def of(self, api: StudioAPI) -> Mapping[str, type[K]]:
+        """The kinds of the plugins ``api`` has, by the names that are one kind's."""
+        return {name: found[0] for name, found in self._of(api).items() if len(found) == 1}
 
     def names(self) -> list[str]:
         return sorted(self._by_name())

@@ -323,6 +323,7 @@ class ProjectExplorerContextMenu:
         there = not element["missing"]
         menu = QMenu(self._tree)
         run_act = menu.addAction(get_icon("play"), "Run")
+        vscode_act = menu.addAction(get_icon("launch"), "Open in VS Code")
         menu.addSeparator()
         rename_act = menu.addAction(get_icon("edit"), "Rename")
         duplicate_act = menu.addAction(get_icon("copy"), "Duplicate")
@@ -333,11 +334,13 @@ class ProjectExplorerContextMenu:
         menu.addSeparator()
         delete_act = menu.addAction(get_icon("remove"), "Delete")
         delete_act.setEnabled(can_edit)
-        for action in (run_act, rename_act, duplicate_act, move_act):
+        for action in (run_act, vscode_act, rename_act, duplicate_act, move_act):
             action.setEnabled(can_edit and there)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is run_act:
             self._api.publish(StudioEvents.SCRIPT_RUN_ASKED, script)
+        elif chosen is vscode_act:
+            self._api.publish(StudioEvents.SCRIPT_VSCODE_ASKED, script)
         elif chosen is rename_act:
             self._tree.editItem(item, 0)
         elif chosen is duplicate_act:

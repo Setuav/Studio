@@ -7,7 +7,8 @@ import keyword
 import re
 from collections.abc import Callable
 
-from PySide6.QtCore import QEvent, QRect, QSize, Qt
+import shiboken6
+from PySide6.QtCore import QEvent, QRect, QSize, QStringListModel, Qt
 from PySide6.QtGui import (
     QColor,
     QKeyEvent,
@@ -19,12 +20,15 @@ from PySide6.QtGui import (
     QTextCursor,
     QTextFormat,
 )
-from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QWidget
+from PySide6.QtWidgets import QCompleter, QListView, QPlainTextEdit, QTextEdit, QWidget
 
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.carbon import TextRole, text_font
 
 INDENT = 4
+# What an editor asks for completions: with its text, the line, counted from 1, and the
+# column of the cursor, and what takes the names found.
+AskCompletions = Callable[[str, int, int, Callable[[list[str]], None]], None]
 
 _TOKENS = re.compile(
     r"""(?P<comment>\#.*)
@@ -37,6 +41,8 @@ _TOKENS = re.compile(
 )
 _BUILTINS = frozenset(name for name in dir(builtins) if not name.startswith("_"))
 _TRIPLE = ("'''", '"""')
+_WORD_BEFORE = re.compile(r"[^\W\d]\w*$")
+_KIND = QTextFormat.Property.UserProperty
 
 
 class _PythonHighlighter(QSyntaxHighlighter):
@@ -89,6 +95,7 @@ class _PythonHighlighter(QSyntaxHighlighter):
     def _color(self, start: int, end: int, kind: str) -> None:
         color = QTextCharFormat()
         color.setForeground(carbon.color(f"syntax-{kind}"))
+        color.setProperty(_KIND, kind)
         self.setFormat(start, end - start, color)
 
 
@@ -114,6 +121,15 @@ class CodeEditor(QPlainTextEdit):
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.setTabStopDistance(INDENT * self.fontMetrics().horizontalAdvance(" "))
         self._failed_line: int | None = None
+        self._ask_completions: AskCompletions | None = None
+        self._names = QStringListModel(self)
+        self._proposals = QListView()
+        self._proposals.setFont(self.font())
+        self._completer = QCompleter(self._names, self)
+        self._completer.setPopup(self._proposals)
+        self._completer.setWidget(self)
+        self._completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self._completer.activated.connect(self._complete)
         self._line_numbers = _LineNumbers(self)
         self.blockCountChanged.connect(lambda _count: self._fit_margin())
         self.updateRequest.connect(self._scroll_line_numbers)
@@ -213,10 +229,90 @@ class CodeEditor(QPlainTextEdit):
             self._highlighter.rehighlight()
             self._mark_lines()
 
+    # Completion
+    def complete_with(self, ask: AskCompletions) -> None:
+        """Propose the names ``ask`` finds, after a point, within a name and at
+        Ctrl+Space."""
+        self._ask_completions = ask
+
+    def _word(self) -> str:
+        """The name before the cursor, as far as it is written."""
+        cursor = self.textCursor()
+        found = _WORD_BEFORE.search(cursor.block().text()[: cursor.positionInBlock()])
+        return found[0] if found else ""
+
+    def _kind_before_cursor(self) -> str:
+        """What the character before the cursor is part of, as its color says."""
+        cursor = self.textCursor()
+        layout, at = cursor.block().layout(), cursor.positionInBlock() - 1
+        for part in layout.formats() if layout is not None else ():
+            if part.start <= at < part.start + part.length:  # type: ignore[attr-defined]
+                return str(part.format.property(_KIND) or "")  # type: ignore[attr-defined]
+        return ""
+
+    def _propose(self) -> None:
+        """Ask how the code before the cursor goes on, and show it."""
+        if self._ask_completions is None:
+            return
+        cursor = self.textCursor()
+        start = cursor.position() - len(self._word())
+
+        def show(names: list[str]) -> None:
+            if not shiboken6.isValid(self) or not self.hasFocus():
+                return
+            word = self._word()
+            if self.textCursor().position() - len(word) != start:
+                return  # The cursor has moved on.
+            names = [name for name in names if word.startswith("_") or not name.startswith("_")]
+            self._names.setStringList(names)
+            self._show_proposals()
+
+        self._ask_completions(
+            self.toPlainText(), cursor.blockNumber() + 1, cursor.positionInBlock(), show
+        )
+
+    def _show_proposals(self) -> None:
+        """Show the names that go on from what is written, unless that is the only one."""
+        completer, popup, word = self._completer, self._proposals, self._word()
+        completer.setCompletionPrefix(word)
+        count = completer.completionCount()
+        if count == 0 or (count == 1 and completer.currentCompletion() == word):
+            popup.hide()
+            return
+        popup.setCurrentIndex(completer.completionModel().index(0, 0))
+        place = self.cursorRect()
+        place.translate(self.viewportMargins().left(), 0)
+        bar = popup.verticalScrollBar().sizeHint().width()
+        place.setWidth(popup.sizeHintForColumn(0) + bar + 2 * carbon.PADDING)
+        completer.complete(place)
+
+    def _complete(self, name: str) -> None:
+        cursor = self.textCursor()
+        back, keep = QTextCursor.MoveOperation.Left, QTextCursor.MoveMode.KeepAnchor
+        cursor.movePosition(back, keep, len(self._word()))
+        cursor.insertText(name)
+        self.setTextCursor(cursor)
+
+    def _follow_typing(self, typed: str) -> None:
+        """Propose after a point and at the start of a name, and narrow what is shown."""
+        shown = self._proposals.isVisible()
+        if typed == "." or (typed.isidentifier() and not (shown and len(self._word()) > 1)):
+            if self._kind_before_cursor() not in ("comment", "string", "number"):
+                self._propose()
+        elif shown and self._word():
+            self._show_proposals()
+        else:
+            self._proposals.hide()
+
     # Keys
     def keyPressEvent(self, event: QKeyEvent) -> None:
         key = event.key()
-        if key == Qt.Key.Key_Slash and event.modifiers() == Qt.KeyboardModifier.ControlModifier:
+        proposed = self._proposals.isVisible()
+        if proposed and key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Tab):
+            event.ignore()  # The list takes it, and gives the name chosen.
+        elif key == Qt.Key.Key_Space and event.modifiers() == Qt.KeyboardModifier.ControlModifier:
+            self._propose()
+        elif key == Qt.Key.Key_Slash and event.modifiers() == Qt.KeyboardModifier.ControlModifier:
             self._toggle_comment()
         elif key == Qt.Key.Key_Backtab:
             self._edit_lines(lambda text: text[min(INDENT, len(text) - len(text.lstrip(" "))) :])
@@ -235,6 +331,8 @@ class CodeEditor(QPlainTextEdit):
             cursor.removeSelectedText()
         else:
             super().keyPressEvent(event)
+            if event.text():
+                self._follow_typing(event.text())
 
     def _is_in_indent(self) -> bool:
         cursor = self.textCursor()

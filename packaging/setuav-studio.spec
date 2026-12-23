@@ -35,6 +35,9 @@ PACKAGE_DATA = [
     *collect_data_files("aerosandbox"),
     *collect_data_files("neuralfoil", subdir="nn_weights_and_biases"),
     *collect_data_files("pythrust", subdir="data"),
+    # The grammar and the standard library's stubs scripts are completed with.
+    *collect_data_files("jedi"),
+    *collect_data_files("parso"),
 ]
 CASADI_RUNTIME_LIBRARIES = [
     binary

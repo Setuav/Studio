@@ -10,15 +10,17 @@ A type is named by the end of its id: ``org.setuav.core:tip-cap`` is ``TipCap``.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 from setuav_studio.kinds import Component, Kinds, class_name, kind
 
+if TYPE_CHECKING:
+    from setuav_studio.api import StudioAPI
 
-def _found() -> Iterator[type[Component]]:
+
+def _found(api: StudioAPI) -> Iterator[type[Component]]:
     from setuav_studio.api import ParameterField
-    from setuav_studio.operations import Session
 
-    api = Session.headless().api
     for given in api.component_types():
         if given.create is None:
             continue
@@ -33,12 +35,12 @@ def _found() -> Iterator[type[Component]]:
         yield kind(Component, class_name(given.id.rpartition(":")[2]), given.id, about, fields)
 
 
-_KINDS = Kinds(__name__, _found)
+KINDS = Kinds(__name__, _found)
 
 
 def __getattr__(name: str) -> type[Component]:
-    return _KINDS.get(name)
+    return KINDS.get(name)
 
 
 def __dir__() -> list[str]:
-    return _KINDS.names()
+    return KINDS.names()

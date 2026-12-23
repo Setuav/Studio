@@ -19,7 +19,7 @@ from setuav_studio.kinds import Kinds, Record, class_name, kind
 from setuav_studio.model.constraint import CONSTRAINT_TYPE
 
 if TYPE_CHECKING:
-    from setuav_studio.api import ParameterField, RecordTypeContribution
+    from setuav_studio.api import ParameterField, RecordTypeContribution, StudioAPI
     from setuav_studio.units.measures import Condition
 
 
@@ -45,22 +45,20 @@ def _all_fields(given: RecordTypeContribution) -> Iterator[ParameterField]:
             yield from given.fields({"parameters": {field.key: value}})
 
 
-def _found() -> Iterator[type[Record]]:
-    from setuav_studio.operations import Session
-
-    for given in Session.headless().api.record_types():
+def _found(api: StudioAPI) -> Iterator[type[Record]]:
+    for given in api.record_types():
         name = class_name(given.id.rpartition(":")[2])
         rule = given.id == CONSTRAINT_TYPE
         base, about = (ConstraintKind, ConstraintKind.__doc__) if rule else (Record, given.name)
         yield kind(base, name, given.id, about or "", _all_fields(given))
 
 
-_KINDS = Kinds(__name__, _found)
+KINDS = Kinds(__name__, _found)
 
 
 def __getattr__(name: str) -> type[Record]:
-    return _KINDS.get(name)
+    return KINDS.get(name)
 
 
 def __dir__() -> list[str]:
-    return _KINDS.names()
+    return KINDS.names()

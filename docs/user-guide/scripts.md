@@ -46,6 +46,14 @@ Studio: a script that calls it has Studio save the project.
 A script that came with a project is asked about before it runs here for the first time:
 a script can do all you can on this computer.
 
+The editor proposes how a name goes on, after a point and as it is typed, or at Ctrl+Space:
+the parts of the open project, their fields and units, choices, and what the script itself
+adds. Enter or Tab takes the one chosen.
+
+**Open in VS Code** opens the script there, with the same names to complete from. Studio and
+VS Code have one text: what is saved in VS Code is in Studio at once, and the other way
+round. The project's scripts are files of Studio's meanwhile, until the project is closed.
+
 The tables and charts a script keeps with `save` are listed under it. They are replaced
 when it runs again, and Studio marks the script when the design has changed since.
 

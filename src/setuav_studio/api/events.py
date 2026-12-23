@@ -31,6 +31,8 @@ class StudioEvents(StrEnum):
     SCRIPT_RUN_CHANGED = "script.run_changed"
     # The id of the script the user asks to run
     SCRIPT_RUN_ASKED = "script.run_asked"
+    # The id of the script the user asks to open in VS Code
+    SCRIPT_VSCODE_ASKED = "script.vscode_asked"
 
     # Tasks / Background Jobs
     TASK_STARTED = "task.started"

@@ -418,6 +418,7 @@ class MainWindow(QMainWindow):
             self.project_controller.project = None
         self.project_controller.update_recovery()
 
+        self.script_views.release()
         self._api.tasks.cancel_all()
         self._detach_api_listeners()
         if not self.isMaximized() and not self.isFullScreen():

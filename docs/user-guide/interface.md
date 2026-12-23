@@ -141,3 +141,5 @@ and takes effect at once; a new font size takes effect when Studio restarts.
 | Ctrl+Z / Ctrl+Shift+Z | Undo / Redo |
 | F | Fit model in view |
 | F5 | Run the script in the open tab |
+| Ctrl+Space | Propose names in a script |
+| Ctrl+/ | Comment the selected lines of a script, or the other way round |

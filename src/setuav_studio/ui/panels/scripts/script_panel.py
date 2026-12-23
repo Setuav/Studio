@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -30,6 +31,8 @@ if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
     from setuav_studio.script.launch import Ended
 
+    from .completion import ScriptCompletion
+
 # As many lines of what a script prints are kept.
 _OUTPUT_LINES = 10_000
 # A file of My Scripts is written so long after the last key, or once the editor is left.
@@ -40,11 +43,14 @@ class ScriptPanel(QWidget):
     """The code of a script over what it prints. What is typed is kept at once: in the
     project, which is saved with it, or in the script's file."""
 
+    kept = Signal(str)
+
     def __init__(
         self,
         api: StudioAPI,
         script: str,
         save_project: Callable[[], object],
+        completion: ScriptCompletion,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -59,6 +65,11 @@ class ScriptPanel(QWidget):
         self.stop_button = QPushButton(get_icon("stop"), "Stop")
         self.stop_button.setToolTip("Stop the script; the project stays as it was")
         self.stop_button.clicked.connect(api.stop_script)
+        self.vscode_button = QPushButton(get_icon("launch"), "Open in VS Code")
+        self.vscode_button.setToolTip("Edit the script in VS Code; what you save there is here too")
+        self.vscode_button.clicked.connect(
+            lambda: api.publish(StudioEvents.SCRIPT_VSCODE_ASKED, script)
+        )
         self.status = QLabel()
         set_text_style(self.status, color="text-secondary")
         bar = QHBoxLayout()
@@ -68,9 +79,11 @@ class ScriptPanel(QWidget):
         bar.addWidget(self.stop_button)
         bar.addWidget(self.status)
         bar.addStretch()
+        bar.addWidget(self.vscode_button)
 
         self.editor = CodeEditor()
         self.editor.setPlainText(api.script_text(script))
+        self.editor.complete_with(partial(completion.ask, script))
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
         self.output.setFont(text_font(TextRole.CODE))
@@ -120,6 +133,7 @@ class ScriptPanel(QWidget):
         """Keep the code as it is shown."""
         self._write_later.stop()
         self._api.set_script_text(self._script, self.editor.toPlainText())
+        self.kept.emit(self._script)
 
     def close_script(self) -> None:
         """Keep the code; the tab is closed."""

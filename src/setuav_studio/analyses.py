@@ -14,14 +14,15 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 from setuav_studio.kinds import Analysis, Kinds, class_name, kind
 
+if TYPE_CHECKING:
+    from setuav_studio.api import StudioAPI
 
-def _found() -> Iterator[type[Analysis]]:
-    from setuav_studio.operations import Session
 
-    api = Session.headless().api
+def _found(api: StudioAPI) -> Iterator[type[Analysis]]:
     solvers = {
         solver_id: solver
         for solver_id in api.solver_ids()
@@ -31,18 +32,16 @@ def _found() -> Iterator[type[Analysis]]:
     for solver_id, solver in solvers.items():
         words = solver_id.split(".")
         name = class_name(".".join(words[-1 if ends[words[-1]] == 1 else -2 :]))
-        fields = solver.PARAMETER_FIELDS
-        made = kind(Analysis, name, solver_id, solver.__doc__ or solver.LABEL, fields)
-        made.field_keys = tuple(field.key for field in fields)
-        yield made
+        about = solver.__doc__ or solver.LABEL
+        yield kind(Analysis, name, solver_id, about, solver.PARAMETER_FIELDS)
 
 
-_KINDS = Kinds(__name__, _found)
+KINDS = Kinds(__name__, _found)
 
 
 def __getattr__(name: str) -> type[Analysis]:
-    return _KINDS.get(name)
+    return KINDS.get(name)
 
 
 def __dir__() -> list[str]:
-    return _KINDS.names()
+    return KINDS.names()

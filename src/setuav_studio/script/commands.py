@@ -6,11 +6,13 @@ import functools
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from setuav_studio.api.operations import STUDIO_OPERATION_GROUPS
+
 from .items import Item
 from .project import Project
 
 if TYPE_CHECKING:
-    from setuav_studio.api import OperationContribution
+    from setuav_studio.api import OperationContribution, StudioAPI
 
 
 class Command:
@@ -65,17 +67,24 @@ class Commands:
         return "\n".join(repr(self._commands[name]) for name in dir(self))
 
 
-@functools.cache
-def _groups() -> dict[str, Commands]:
-    from setuav_studio.api.operations import STUDIO_OPERATION_GROUPS
-    from setuav_studio.operations import Session
-
-    found: dict[str, dict[str, Command]] = {}
-    for operation in Session.headless().api.operations():
+def plugin_operations(api: StudioAPI) -> dict[str, dict[str, OperationContribution]]:
+    """The operations of plugins, by their group and their name in it."""
+    found: dict[str, dict[str, OperationContribution]] = {}
+    for operation in api.operations():
         group, _, verb = operation.id.partition(".")
         if group not in STUDIO_OPERATION_GROUPS:
-            found.setdefault(group, {})[verb] = Command(operation)
-    return {group: Commands(group, commands) for group, commands in found.items()}
+            found.setdefault(group, {})[verb] = operation
+    return found
 
 
-__all__ = ["Command", "Commands"]
+@functools.cache
+def _groups() -> dict[str, Commands]:
+    from setuav_studio.operations import Session
+
+    return {
+        group: Commands(group, {verb: Command(each) for verb, each in operations.items()})
+        for group, operations in plugin_operations(Session.headless().api).items()
+    }
+
+
+__all__ = ["Command", "Commands", "plugin_operations"]

@@ -13,11 +13,13 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from setuav_studio.api import StudioAPI, StudioEvents
+from setuav_studio.operations import Session
 from setuav_studio.project import open_project
 from setuav_studio.script.folder import scripts_folder
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.panels.properties import PropertiesPanel
 from setuav_studio.ui.panels.scripts import ScriptPanel, ScriptViews
+from setuav_studio.ui.panels.scripts.completion import ScriptCompletion
 from setuav_studio.ui.shell import MainWindow
 from setuav_studio.ui.shell.view_area import ViewArea
 from setuav_studio.ui.style import carbon
@@ -175,6 +177,108 @@ def test_keys_keep_the_indentation(qapp: QApplication) -> None:
     slash = Qt.Key.Key_Slash
     assert _typed(lines, slash, select_all=True) == "# a\n#     b\n"
     assert _typed(lines, slash, slash, select_all=True) == lines
+
+
+def test_the_editor_proposes_names_as_they_are_typed(qapp: QApplication) -> None:
+    editor = CodeEditor()
+    asked: list[tuple[str, int, int]] = []
+
+    def ask(text: str, line: int, column: int, answer: Callable[[list[str]], None]) -> None:
+        asked.append((text, line, column))
+        answer(["main_wing", "main_wing_spar", "mass", "_private"])
+
+    editor.complete_with(ask)
+    editor.show()
+    editor.activateWindow()
+    editor.setFocus()
+    QApplication.processEvents()
+
+    def proposed() -> list[str]:
+        model = editor._completer.completionModel()
+        names = [model.index(row, 0).data() for row in range(model.rowCount())]
+        return names if editor._proposals.isVisible() else []
+
+    for start in ("# ", "'", "1"):
+        editor.setPlainText(start)
+        editor.moveCursor(QTextCursor.MoveOperation.End)
+        QTest.keyClicks(editor, "." if start == "1" else "t.")
+    assert asked == []
+    editor.setPlainText("")
+    QTest.keyClicks(editor, "t.")
+    assert asked[-1] == ("t.", 1, 2) and proposed() == ["main_wing", "main_wing_spar", "mass"]
+    QTest.keyClicks(editor, "ma")
+    assert len(asked) == 3 and proposed() == ["main_wing", "main_wing_spar", "mass"]
+    QTest.keyClicks(editor, "i")
+    assert len(asked) == 3 and proposed() == ["main_wing", "main_wing_spar"]
+    QTest.keyClick(editor._proposals, Qt.Key.Key_Down)
+    QTest.keyClick(editor._proposals, Qt.Key.Key_Return)
+    assert (editor.toPlainText(), proposed()) == ("t.main_wing_spar", [])
+    editor.deleteLater()
+
+
+def test_a_script_is_completed_with_the_project(view_area: ViewArea) -> None:
+    api = Session.headless().api
+    api._host.set_project(open_project(TEST_PROJECT_PATH))
+    completion = ScriptCompletion(api, view_area)
+    constant = api.add_parameter("chosen")
+
+    def names(code: str, script: str = "project/a.py") -> list[str]:
+        text = f"from setuav_studio import Length, Project\nplane = Project.active()\n{code}"
+        found: list[list[str]] = []
+        lines = text.split("\n")
+        completion.ask(script, text, len(lines), len(lines[-1]), found.append)
+        _until(api, lambda: bool(found))
+        return found[0]
+
+    assert names("plane.main_w") == ["main_wing"] and names("plane.cho") == [constant]
+    assert {"mm", "m"} <= set(names("plane.main_wing.span."))
+    assert "span" in names("copied = plane.copy()\ncopied.main_wing.sp")
+    assert "root_chord" in names("plane.main_wing.sections[0].")
+    # What the script adds is known in the lines below, and a type by its fields.
+    assert names("plane.new_one = Length.mm(3)\nplane.new_") == ["new_one"]
+    assert names("from setuav_studio.records import Constraint\nConstraint.severity.war") == [
+        "warning"
+    ]
+    # My Scripts are for any project.
+    assert names("plane.main_w", "mine/a.py") == [] and "find" in names("plane.f", "mine/a.py")
+
+
+def test_a_script_is_edited_in_vs_code_too(
+    api: StudioAPI, views: ScriptViews, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[tuple[Path, Path]] = []
+    vscode = "setuav_studio.ui.panels.scripts.script_views"
+    monkeypatch.setattr(f"{vscode}.find_vscode", lambda: "code")
+    monkeypatch.setattr(
+        f"{vscode}.start_vscode", lambda _code, folder, file: opened.append((folder, file))
+    )
+    script = api.add_script("spans", "a = 1\n")
+    panel = _open(api, views, script)
+    api.publish(StudioEvents.SCRIPT_VSCODE_ASKED, script)
+    folder, file = opened.pop()
+    assert (file.name, file.read_text(encoding="utf-8")) == ("spans.py", "a = 1\n")
+    stubs = (folder / "typings/setuav_studio/__init__.pyi").read_text(encoding="utf-8")
+    assert "    main_wing: " in stubs
+
+    file.write_text("a = 2\n", encoding="utf-8")
+    _until(api, lambda: panel.editor.toPlainText() == "a = 2\n")
+    assert api.script_text(script) == "a = 2\n"
+    panel.editor.insertPlainText("# ")
+    assert file.read_text(encoding="utf-8") == "# a = 2\n"
+
+    # What is saved there once the project is closed is asked about when it is open again.
+    views.release()
+    assert not file.exists()
+    file.write_text("a = 3\n", encoding="utf-8")
+    monkeypatch.setattr(
+        MessageDialog, "question", lambda *_a, **_k: MessageDialog.StandardButton.Yes
+    )
+    views.open_in_vscode(script)
+    assert api.script_text(script) == "a = 3\n"
+
+    mine = api.add_script("report", "b = 1\n", mine=True)
+    views.open_in_vscode(mine)
+    assert opened[-1] == (scripts_folder(), scripts_folder() / "report.py")
 
 
 def test_code_is_colored(qapp: QApplication) -> None:
