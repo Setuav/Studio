@@ -39,10 +39,11 @@ Select a script to open it in a tab. What you type is kept at once, in the proje
 you save.
 
 **Run** (F5) runs it on the open project, `Project.active()` in the script. What it
-prints is shown under its code. The project takes no edits until the script ends, and
-then has all its changes as one step, which **Undo** takes back. A script that fails or is
-stopped changes nothing; the line it failed at is marked. Nothing needs `save()` in
-Studio: a script that calls it has Studio save the project.
+prints is shown under its code, in **Output**; click that title to fold it. The project
+takes no edits until the script ends, and then has all its changes as one step, which
+**Undo** takes back. A script that fails or is stopped changes nothing; the line it failed
+at is marked. Nothing needs `save()` in Studio: a script that calls it has Studio save the
+project.
 
 A script that came with a project is asked about before it runs here for the first time:
 a script can do all you can on this computer.

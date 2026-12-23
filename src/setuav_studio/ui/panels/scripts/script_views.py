@@ -98,9 +98,9 @@ class ScriptViews(QObject):
         shown, unless its code is open."""
         opened = self._is_open(script)
         panel = self.open(script)
-        if is_registered(script) and not opened:
-            panel.show_code(False)
         panel.run()
+        if is_registered(script) and not opened and self._api.running_script == script:
+            panel.show_code(False)
 
     def open_in_vscode(self, script: str) -> None:
         """Open the project's ``script`` in VS Code, in a folder with the stubs it completes

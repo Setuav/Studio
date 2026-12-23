@@ -14,7 +14,9 @@ from PySide6.QtWidgets import (
     QLabel,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QSplitter,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -37,11 +39,14 @@ if TYPE_CHECKING:
 _OUTPUT_LINES = 10_000
 # A registered script's file is written so long after the last key, or once the editor is left.
 _WRITE_AFTER_MS = 400
+# Qt's own limit, for a widget without one.
+_ANY_HEIGHT = 16_777_215
 
 
 class ScriptPanel(QWidget):
-    """The code of a script over what it prints. What is typed is kept at once: in the
-    project, which is saved with it, or in the script's file."""
+    """The code of a script over what it prints, which is there once the script is run and
+    can be folded. What is typed is kept at once: in the project, which is saved with it,
+    or in the script's file."""
 
     kept = Signal(str)
 
@@ -81,13 +86,29 @@ class ScriptPanel(QWidget):
         self.output.setReadOnly(True)
         self.output.setFont(text_font(TextRole.CODE))
         self.output.setMaximumBlockCount(_OUTPUT_LINES)
-        self.output.setPlaceholderText("What the script prints is shown here.")
-        splitter = QSplitter(Qt.Orientation.Vertical)
+        self.output_title = QToolButton()
+        self.output_title.setText("Output")
+        self.output_title.setFont(text_font(TextRole.HEADING))
+        self.output_title.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.output_title.setAutoRaise(True)
+        self.output_title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.output_title.clicked.connect(lambda: self.show_output(self.output.isHidden()))
+        self._output_part = QWidget()
+        part = QVBoxLayout(self._output_part)
+        part.setContentsMargins(0, 0, 0, 0)
+        part.setSpacing(0)
+        part.addWidget(self.output_title)
+        part.addWidget(self.output)
+        self.output.hide()
+        self._output_part.hide()
+        self._splitter = splitter = QSplitter(Qt.Orientation.Vertical)
         splitter.setChildrenCollapsible(False)
         splitter.addWidget(self.editor)
-        splitter.addWidget(self.output)
+        splitter.addWidget(self._output_part)
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 1)
+        # The heights of the code and the output when both are shown.
+        self._heights = [300, 100]
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.setSpacing(4)
@@ -137,7 +158,26 @@ class ScriptPanel(QWidget):
 
     def show_code(self, shown: bool) -> None:
         """Show the code over what the script prints, or that alone."""
+        if shown != self.editor.isHidden():
+            return
         self.editor.setVisible(shown)
+        if shown:
+            self._splitter.setSizes(self._heights)
+
+    def show_output(self, shown: bool) -> None:
+        """Show what the script prints under its title, or fold it."""
+        if shown != self.output.isHidden():
+            return
+        if not shown and not self.editor.isHidden():
+            self._heights = self._splitter.sizes()
+        self._output_part.show()
+        self.output.setVisible(shown)
+        arrow = Qt.ArrowType.DownArrow if shown else Qt.ArrowType.RightArrow
+        self.output_title.setArrowType(arrow)
+        title_alone = self.output_title.sizeHint().height()
+        self._output_part.setMaximumHeight(_ANY_HEIGHT if shown else title_alone)
+        if shown:
+            self._splitter.setSizes(self._heights)
 
     def reload(self) -> None:
         """Show the code as it is kept, if it was changed elsewhere."""
@@ -163,6 +203,7 @@ class ScriptPanel(QWidget):
             return
         self.editor.mark_failed(None)
         self.output.clear()
+        self.show_output(True)
         self.status.setText("Running…")
         self._started = time.monotonic()
         self._api.run_script(self._script, on_output=self._print, on_end=self._on_end)

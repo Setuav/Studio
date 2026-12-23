@@ -93,6 +93,34 @@ def test_a_script_is_typed_run_and_marked_where_it_fails(
     assert panel.editor._failed_line is None
 
 
+def test_the_output_is_there_once_a_script_is_run_and_folds(
+    api: StudioAPI, views: ScriptViews
+) -> None:
+    panel = _open(api, views, api.add_script("hello", "print('hello')\n"))
+    views._area.resize(600, 500)
+    views._area.show()
+    title, output = panel.output_title, panel.output
+    assert not title.isVisible() and not output.isVisible()
+    panel.run()
+    _until(api, lambda: api.running_script is None)
+    assert title.isVisible() and output.isVisible()
+    panel._splitter.setSizes([200, 200])
+    code = panel.editor.height()
+
+    title.click()
+    assert title.isVisible() and not output.isVisible()
+    QApplication.processEvents()
+    assert panel.editor.height() == code + output.height()
+    title.click()
+    QApplication.processEvents()
+    assert output.isVisible() and panel.editor.height() == code
+    # Folded, it opens again with the next run.
+    title.click()
+    panel.run()
+    _until(api, lambda: api.running_script is None)
+    assert (output.isVisible(), output.toPlainText()) == (True, "hello\n")
+
+
 def test_a_script_that_came_with_the_project_is_run_once_the_user_says_so(
     api: StudioAPI, views: ScriptViews, monkeypatch: pytest.MonkeyPatch
 ) -> None:
