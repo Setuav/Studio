@@ -32,6 +32,11 @@ class NewComponent:
         return f"{type(self).__name__}({fields})"
 
 
+def class_name(words: str) -> str:
+    """``tip-cap`` and ``level_flight`` as a class is named: ``TipCap``, ``LevelFlight``."""
+    return "".join(word[:1].upper() + word[1:] for word in re.split(r"[\W_]+", words))
+
+
 @functools.cache
 def _types() -> dict[str, list[type[NewComponent]]]:
     """The types that can be added, by name; one name can be of two plugins' types."""
@@ -41,8 +46,7 @@ def _types() -> dict[str, list[type[NewComponent]]]:
     for given in Session.headless().api.component_types():
         if given.create is None:
             continue
-        words = re.split(r"[\W_]+", given.id.rpartition(":")[2])
-        name = "".join(word[:1].upper() + word[1:] for word in words)
+        name = class_name(given.id.rpartition(":")[2])
         about = {"type_id": given.id, "__module__": __name__}
         about["__doc__"] = getattr(given.model, "__doc__", None) or given.name
         types.setdefault(name, []).append(type(name, (NewComponent,), about))

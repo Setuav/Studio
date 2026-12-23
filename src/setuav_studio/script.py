@@ -1,6 +1,7 @@
 """Projects as values, for scripts: opened, copied, changed, analysed and saved.
 
     from setuav_studio import Formula, Length, Project, run_all
+    from setuav_studio.analyses import LevelFlight
     from setuav_studio.components import LiftingSurface
 
     talon = Project.open("talon.suav")
@@ -13,7 +14,7 @@
         variant = talon.copy()
         variant.half_span = half_span
         variants.append(variant)
-    results = run_all([v.job("level_flight") for v in variants])
+    results = run_all(variants, LevelFlight(alpha_step=2.0))
 
 What a script does goes through the operations, as what the user interface, the
 command line and MCP do.
@@ -33,6 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, overload
 
+from setuav_studio.analyses import Analysis
 from setuav_studio.components import NewComponent
 from setuav_studio.units.measures import MEASURES, Mass, Measure
 
@@ -126,36 +128,28 @@ class Project:
         """The aircraft's mass."""
         return Mass(self.session.api.get_aircraft_mass_properties().mass_kg, "kg")
 
-    def run(self, analysis: str, *, timeout: float | None = None, **values: Any) -> Result:
+    def run(self, analysis: Analysis | str, *, timeout: float | None = None) -> Result:
         """Analyse the design as it is now and return the result; the project keeps
         nothing of it.
 
-        ``analysis`` is one of the project's by its name, run with its settings, or a
-        kind of analysis by its id or its last words (``"level_flight"``,
-        ``"aerodynamics.operating_point"``), run with its defaults; ``values`` set its
-        fields for this run. It is stopped when ``timeout`` seconds pass first.
+        ``analysis`` is one of ``setuav_studio.analyses``, such as
+        ``LevelFlight(alpha_step=2.0)``, or the name of one the project has, run with
+        its settings. It is stopped when ``timeout`` seconds pass first.
 
         @throws OperationError It cannot run or fails; the message says why.
         """
-        trial, analysis_id = self._trial(analysis, values)
+        trial, analysis_id = self._trial(analysis)
         return Result(trial._solve(analysis_id, timeout))
 
-    def job(self, analysis: str, *, timeout: float | None = None, **values: Any) -> Job:
-        """What :meth:`run` would run now, for :func:`run_all`."""
-        trial, analysis_id = self._trial(analysis, values)
-        return Job(trial.document.path, trial._design(), analysis_id, timeout)
-
-    def _trial(self, analysis: str, values: dict[str, Any]) -> tuple[Project, str]:
-        """A copy with the analysis to run, its fields set to ``values``, and its id."""
+    def _trial(self, analysis: Analysis | str) -> tuple[Project, str]:
+        """A copy with the analysis to run and the analysis's id in it."""
         trial = self.copy()
-        trial.session.on_progress = self.session.on_progress
-        named = {config.name for config in trial.session.api.get_solver_configs().values()}
-        if analysis.startswith("#") or analysis in named:
-            analysis_id = trial.session.names.analysis(analysis).config_id
-        else:
-            analysis_id = trial.session.run("analysis.add", solver=analysis)["id"]
-        if values:
-            trial.session.run("analysis.set", analysis=f"#{analysis_id}", values=values)
+        session = trial.session
+        session.on_progress = self.session.on_progress
+        if isinstance(analysis, str):
+            return trial, session.names.analysis(analysis).config_id
+        analysis_id = session.run("analysis.add", solver=analysis.solver_id)["id"]
+        session.run("analysis.set", analysis=f"#{analysis_id}", values=analysis.fields)
         return trial, analysis_id
 
     def _solve(self, analysis_id: str, timeout: float | None) -> SolverResult:
@@ -354,8 +348,8 @@ def _measured(value: Any, quantity: str | None) -> Any:
 
 
 class Result:
-    """What an analysis gave: its summary's values are its attributes, in the units
-    of :attr:`summary` (``result.stall_speed``).
+    """What an analysis gave: its summary's values are its attributes, those of a
+    quantity as measures (``result.stall_speed.to("km/h")``).
 
     A run of :func:`run_all` that failed has why in :attr:`error`, which reading
     anything else of it raises.
@@ -391,44 +385,49 @@ class Result:
         item = self.summary.get(key)
         if item is None:
             raise AttributeError(f"The result has no {key!r}; it has {', '.join(self.summary)}")
-        return item.value
+        measure = MEASURES.get(item.quantity_id or "")
+        if measure is None or isinstance(item.value, bool | str):
+            return item.value
+        return measure(item.value, item.unit) if item.unit else measure.of(item.value)
 
     def __repr__(self) -> str:
         if self.error is not None:
             return f"Failed: {self.error}"
-        return "\n".join(
-            f"{key} = {item.value!r} {item.unit}".rstrip() for key, item in self.summary.items()
-        )
+        lines = []
+        for key, item in self.summary.items():
+            value = getattr(self, key)
+            unit = value.unit if isinstance(value, Measure) else item.unit
+            shown = float(value) if isinstance(value, Measure) else value
+            lines.append(f"{key} = {shown!r} {unit}".rstrip())
+        return "\n".join(lines)
 
 
-@dataclass(frozen=True)
-class Job:
-    """An analysis of a design as it was when :meth:`Project.job` made it."""
-
-    path: Path
-    design: dict[str, Any]
-    analysis_id: str
-    timeout: float | None
-
-    def solve(self) -> SolverResult:
-        """Run it in this process."""
-        return Project._of(self.path, deepcopy(self.design))._solve(self.analysis_id, self.timeout)
-
-
-def run_all(jobs: Iterable[Job], workers: int | None = None) -> list[Result]:
-    """Run ``jobs`` at the same time, ``workers`` at once, each in a process of its
-    own, and return their results in their order. By default half as many run at once
-    as the computer has logical processors.
+def run_all(
+    projects: Iterable[Project],
+    analysis: Analysis | str,
+    *,
+    timeout: float | None = None,
+    workers: int | None = None,
+) -> list[Result]:
+    """Run ``analysis`` on the design of each of ``projects``, as :meth:`Project.run`
+    does, at the same time, and return the results in their order. Each runs in a
+    process of its own, ``workers`` at once: by default half as many as the computer
+    has logical processors.
 
     One that fails does not stop the others: its result says why.
     """
+    asked = []
+    for project in projects:
+        trial, analysis_id = project._trial(analysis)
+        place = {"path": str(trial.document.path), "design": trial._design()}
+        asked.append(json.dumps({**place, "analysis": analysis_id, "timeout": timeout}))
     running: set[subprocess.Popen[bytes]] = set()
     with tempfile.TemporaryDirectory(prefix="setuav-runs-") as folder:
         pool = ThreadPoolExecutor(workers or max(1, (os.cpu_count() or 2) // 2))
         try:
             results = [
-                pool.submit(_run_apart, job, Path(folder) / f"{index}.json", running)
-                for index, job in enumerate(jobs)
+                pool.submit(_run_apart, run, Path(folder) / f"{index}.json", running)
+                for index, run in enumerate(asked)
             ]
             return [result.result() for result in results]
         except BaseException:
@@ -440,14 +439,14 @@ def run_all(jobs: Iterable[Job], workers: int | None = None) -> list[Result]:
             pool.shutdown()
 
 
-def _run_apart(job: Job, file: Path, running: set[subprocess.Popen[bytes]]) -> Result:
-    """Run ``job`` in a process that reads it from ``file`` and writes its result there."""
+def _run_apart(asked: str, file: Path, running: set[subprocess.Popen[bytes]]) -> Result:
+    """Run what is ``asked`` in a process that :func:`run_file` answers in, through
+    ``file``."""
     from setuav_studio.operations import FAILED, OperationError
     from setuav_studio.plugin import module_command
     from setuav_studio.solver.results import SolverResult
 
-    asked = {"design": job.design, "analysis": job.analysis_id, "timeout": job.timeout}
-    file.write_text(json.dumps({"path": str(job.path), **asked}), encoding="utf-8")
+    file.write_text(asked, encoding="utf-8")
     process = subprocess.Popen(
         module_command("setuav_studio.cli.job", str(file)),
         env={**os.environ, **_ONE_THREAD},
@@ -470,4 +469,18 @@ def _run_apart(job: Job, file: Path, running: set[subprocess.Popen[bytes]]) -> R
     return Result(SolverResult.from_dict(given["result"]))
 
 
-__all__ = ["Formula", "Job", "Number", "Project", "Result", "run_all"]
+def run_file(file: Path) -> None:
+    """Run the analysis of the design :func:`run_all` wrote to ``file``, and write its
+    result, or why it failed, there."""
+    from setuav_studio.operations import OperationError
+
+    asked = json.loads(file.read_text(encoding="utf-8"))
+    project = Project._of(Path(asked["path"]), asked["design"])
+    try:
+        given = {"result": project._solve(asked["analysis"], asked["timeout"]).to_dict()}
+    except OperationError as error:
+        given = {"error": error.to_dict()}
+    file.write_text(json.dumps(given), encoding="utf-8")
+
+
+__all__ = ["Formula", "Number", "Project", "Result", "run_all", "run_file"]

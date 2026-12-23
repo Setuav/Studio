@@ -7,13 +7,25 @@ from pathlib import Path
 
 import pytest
 
-from setuav_studio import Formula, Length, Mass, Number, Project, run_all
+from setuav_studio import (
+    Formula,
+    Length,
+    Mass,
+    Number,
+    Pressure,
+    Project,
+    Velocity,
+    analyses,
+    run_all,
+)
+from setuav_studio.analyses import AerodynamicsOperatingPoint, AlphaSweep
 from setuav_studio.components import LiftingSurface
 from setuav_studio.operations import OperationError
+from setuav_studio.script import Result
+from setuav_studio.solver import SolverConfig, SolverResult
+from setuav_studio.solver.results import SummaryItem
 from setuav_studio.units import MEASURES, QUANTITIES
 from tests._common import TEST_PROJECT_PATH
-
-_POLAR = "aerodynamics.operating_point"
 
 
 @pytest.fixture
@@ -150,7 +162,7 @@ def test_a_name_that_names_nothing_is_an_error_also_when_set(project: Project) -
 
 def test_a_run_gives_its_result_and_leaves_the_project_as_it_was(project: Project) -> None:
     before = project.document.snapshot().data
-    result = project.run(_POLAR, alpha=2.0)
+    result = project.run(AerodynamicsOperatingPoint(alpha=2.0))
     assert result.cl == result.summary["cl"].value
     assert result.error is None and list(result.tables)
     assert project.document.data == before
@@ -159,31 +171,49 @@ def test_a_run_gives_its_result_and_leaves_the_project_as_it_was(project: Projec
 
     # One of the project's own runs with its settings.
     session = project.session
-    name = session.run("analysis.add", solver=_POLAR, name="Cruise")["name"]
+    solver = AerodynamicsOperatingPoint.solver_id
+    name = session.run("analysis.add", solver=solver, name="Cruise")["name"]
     session.run("analysis.set", analysis=name, values={"alpha": 2.0})
     assert project.run(name).cl == pytest.approx(result.cl)
-    assert project.run(name, alpha=4.0).cl > result.cl
     assert session.run("analysis.get", analysis=name)["result"] == "none"
 
 
-def test_an_analysis_is_named_by_its_last_words(project: Project) -> None:
-    with pytest.raises(OperationError, match="more than one analysis: org"):
-        project.run("operating_point")
-    with pytest.raises(OperationError, match=r"did you mean org\.setuav\.aerodynamics"):
-        project.run("alpha_swep")
-    with pytest.raises(OperationError, match="did you mean alpha"):
-        project.run(_POLAR, alfa=2.0)
+def test_analyses_are_named_by_the_end_of_their_ids(project: Project) -> None:
+    assert {"LevelFlight", "AlphaSweep", "PropulsionOperatingPoint"} <= set(dir(analyses))
+    assert "OperatingPoint" not in dir(analyses) and "Slice" not in dir(analyses)
+    with pytest.raises(AttributeError, match="'AlphaSwep' is not one of Aerodynamics"):
+        _ = analyses.AlphaSwep
+    with pytest.raises(AttributeError, match="AlphaSweep has no field 'alfa_step'; did you mean"):
+        AlphaSweep(alfa_step=2.0)
+    with pytest.raises(OperationError, match="No analysis named 'Cruise'"):
+        project.run("Cruise")
+    with pytest.raises(OperationError, match="takes a number"):
+        project.run(AerodynamicsOperatingPoint(alpha="2"))
+
+
+def test_a_result_gives_its_quantities_as_measures() -> None:
+    summary = {
+        "speed": SummaryItem("speed", 36.0, unit="km/h", quantity_id="velocity"),
+        "pressure": SummaryItem("pressure", 90.0, quantity_id="pressure"),
+        "endurance": SummaryItem("endurance", 42.0, unit="min"),
+        "feasible": SummaryItem("feasible", True),
+    }
+    result = Result(SolverResult(solver_id="x", config=SolverConfig("x"), summary=summary))
+    assert (result.speed, result.speed.to("km/h")) == (Velocity(10, "m/s"), pytest.approx(36))
+    assert (result.speed + 1, result.pressure) == (11, Pressure(90, "Pa"))
+    assert (type(result.endurance), result.feasible) == (float, True)
+    assert repr(result).splitlines()[0] == "speed = 10.0 m/s"
 
 
 def test_runs_at_the_same_time_give_what_one_run_does_and_say_why_they_fail(
     project: Project,
 ) -> None:
+    point = AerodynamicsOperatingPoint()
     wider = project.copy()
     wider.main_wing.span = project.main_wing.span + 200
-    first, second, late = run_all(
-        [project.job(_POLAR), wider.job(_POLAR), project.job(_POLAR, timeout=1e-6)]
-    )
-    assert first.cl == pytest.approx(project.run(_POLAR).cl)
+    first, second = run_all([project, wider], point)
+    (late,) = run_all([project], point, timeout=1e-6)
+    assert first.cl == pytest.approx(project.run(point).cl)
     assert second.cl_over_cd > first.cl_over_cd
     assert "did not end within" in str(late.error)
     with pytest.raises(OperationError, match="did not end within"):

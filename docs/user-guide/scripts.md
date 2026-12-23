@@ -6,6 +6,7 @@ plugins Studio has.
 
 ```python
 from setuav_studio import Formula, Length, Project, run_all
+from setuav_studio.analyses import LevelFlight
 
 talon = Project.open("talon.suav")
 talon.half_span = Length(700, "mm")
@@ -17,7 +18,7 @@ for half_span in (600, 675, 750, 825):
     variant.half_span = half_span
     variants.append(variant)
 
-results = run_all([v.job("level_flight", alpha_step=2.0) for v in variants])
+results = run_all(variants, LevelFlight(alpha_step=2.0))
 
 for variant, result in zip(variants, results):
     print(variant.main_wing.span, variant.mass, result.stall_speed, result.ld_max)
@@ -94,19 +95,30 @@ keep their defaults. When one of them is refused, nothing is added.
 
 ## Analyses
 
-`talon.run("level_flight")` analyses the design as it is and gives the result.
-Nothing of it is kept in the project. The analysis is one of the project's, by
-the name shown under **Analyses**, with its settings; or a kind of analysis, by
-the last words of its ID, with its defaults: `alpha_sweep`,
-`aerodynamics.operating_point`, `propulsion.operating_point`. Values after it set
-its fields for this run only, and `timeout` stops it after so many seconds.
+```python
+from setuav_studio.analyses import LevelFlight
 
-A result's summary values are its attributes; `result.summary` has their units,
-`result.tables` the tables, each with `to_csv()`, and `result.warnings` what keeps
-the result from being what it seems. `print(result)` lists the summary.
+flight = talon.run(LevelFlight(alpha_step=2.0))
+print(flight.stall_speed.to("km/h"), flight.ld_max)
 
-`run_all` runs the jobs `job` makes at the same time, each in a process of its
-own, and gives the results in the same order. `workers` sets how many run at
-once, half the computer's logical processors if not given. A job that fails does
-not stop the others: its result has the reason in `error`, and reading a value
-from it raises that error.
+cruise = talon.run("Cruise")
+```
+
+`run` analyses the design as it is and gives the result. Nothing of it is kept in
+the project. The analysis is one of `setuav_studio.analyses`, with the fields given
+and the others at their defaults, or the name of one shown under **Analyses**, with
+its settings. `dir(setuav_studio.analyses)` lists them, those of plugins too. A field
+the analysis has not is refused where it is written. `timeout` stops the run after so
+many seconds.
+
+A result's summary values are its attributes. One of a quantity Studio has units for
+is a measure, as the fields of a component are: `flight.stall_speed.to("km/h")`.
+Others are plain numbers in the unit `print(flight)` shows, such as an endurance in
+minutes. `result.tables` has the tables, each with `to_csv()`, and `result.warnings`
+what keeps the result from being what it seems.
+
+`run_all(projects, analysis)` runs one analysis on several projects at the same time,
+each in a process of its own, and gives the results in the same order. `workers` sets
+how many run at once, half the computer's logical processors if not given. One that
+fails does not stop the others: its result has the reason in `error`, and reading a
+value from it raises that error.

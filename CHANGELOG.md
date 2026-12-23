@@ -148,7 +148,9 @@ These affect plugins; projects open as before.
 
 - `from setuav_studio import Project, run_all`: a script opens projects, several at
   once, copies them, changes them by the names formulas use, analyses and saves them;
-  `run_all` runs analyses at the same time. A constant is set to a `Length` or
+  an analysis is one of `setuav_studio.analyses`, `talon.run(LevelFlight(alpha_step=2))`,
+  its results are measures, `result.stall_speed.to("km/h")`, and `run_all` runs it on
+  several projects at the same time. A constant is set to a `Length` or
   another measure, a field to a number, a measure or a `Formula`, a new name to a
   component type of `setuav_studio.components`, and `del` removes what has a name.
   See **Scripts** in the user guide.
