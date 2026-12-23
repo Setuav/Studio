@@ -106,6 +106,10 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- `from setuav_studio import Project, run_all`: a script opens projects, several at
+  once, copies them, changes them by the names formulas use, analyses and saves them;
+  `run_all` runs analyses at the same time. See **Scripts** in the user guide.
+- `analysis.add` takes a solver by the last words of its ID, such as `level_flight`.
 - A formula reads every number of a component's editor by the name operations use, such
   as `main_wing.section_0_root_chord` or `main_wing.position_x`, and the Formula
   Assistant lists those of a wing's sections.
@@ -456,6 +460,7 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- `project.save` without a path refuses a project that has no file yet.
 - A formula reads a control surface's `chord` and a battery's `charge_voltage` and
   `cell_resistance` as their editors show them. It got the chord last typed, though the
   surface follows its wing's, and nothing for a battery value not set by hand.

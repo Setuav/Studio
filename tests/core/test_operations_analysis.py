@@ -167,7 +167,7 @@ def test_an_analysis_that_fails_or_is_set_wrong_is_reported(session: Session) ->
     assert session.run("analysis.get", analysis="Split")["inputs"] == {}, "nothing was kept"
     with pytest.raises(OperationError) as caught:
         session.run("analysis.add", solver="test.nothing")
-    assert caught.value.code == "invalid_value"
+    assert caught.value.code == "not_found"
 
 
 def test_a_run_reports_its_progress_and_what_it_warns_of(session: Session) -> None:

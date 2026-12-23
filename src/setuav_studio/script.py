@@ -1,0 +1,380 @@
+"""Projects as values, for scripts: opened, copied, changed, analysed and saved.
+
+    from setuav_studio import Project, run_all
+
+    talon = Project.open("talon.suav")
+    variants = []
+    for span in (1200, 1350, 1500):
+        variant = talon.copy()
+        variant.main_wing.span = span
+        variants.append(variant)
+    results = run_all([v.job("level_flight") for v in variants])
+
+What a script does goes through the operations, as what the user interface, the
+command line and MCP do.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import tempfile
+import warnings
+from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from setuav_studio.operations import OperationError, Session
+    from setuav_studio.project import ProjectDocument
+    from setuav_studio.solver.results import SolverResult, SummaryItem, TableDefinition
+
+#: What a copy of a project leaves behind: results are of the design they ran on.
+_RESULTS = ("solver_results", "outputs")
+#: One thread each for the numeric libraries of the processes of :func:`run_all`,
+#: which otherwise wait for each other's.
+_ONE_THREAD = dict.fromkeys(
+    ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"), "1"
+)
+
+
+class Project:
+    """A project a script works on; as many are open at once as it needs.
+
+    Its components, records and parameters are its attributes, by the names formulas
+    use, and the fields of a component or record that one's:
+    ``project.main_wing.span = 1200``. An operation is a method by the last word of
+    its id, ``project.link_masses()``, or :meth:`do` runs it by its id. A name that
+    names nothing is an error, also when it is set.
+    """
+
+    session: Session
+
+    def __init__(self, session: Session) -> None:
+        object.__setattr__(self, "session", session)
+
+    @classmethod
+    def open(cls, path: str | Path) -> Project:
+        """The project of the ``.suav`` file at ``path``."""
+        from setuav_studio.operations import Session
+
+        project = cls(Session.headless())
+        info = project.do("project.open", path=str(path))
+        for issue in filter(None, (*info["plugin_issues"], info["format_warning"])):
+            warnings.warn(issue, stacklevel=2)
+        return project
+
+    @classmethod
+    def _of(cls, path: Path, data: dict[str, Any]) -> Project:
+        """A project of ``data`` with no file of its own yet, named as ``path``."""
+        from setuav_studio.operations import Session
+        from setuav_studio.project import ProjectDocument
+
+        project = cls(Session.headless())
+        document = ProjectDocument(path=path, data=data, modified=True, untitled=True)
+        project.session.api._host.set_project(document)
+        return project
+
+    @property
+    def document(self) -> ProjectDocument:
+        return self.session.require_project()
+
+    def copy(self) -> Project:
+        """A project of its own with this one's design and analyses, without their
+        results and the outputs. It has no file until it is saved to one."""
+        return self._of(self.document.path, self._design())
+
+    def _design(self) -> dict[str, Any]:
+        data = self.document.snapshot().data
+        return {key: value for key, value in data.items() if key not in _RESULTS}
+
+    def save(self, path: str | Path | None = None) -> None:
+        """Save the project to its file, or to ``path``, which becomes its file."""
+        self.do("project.save", path=None if path is None else str(path))
+
+    @property
+    def mass(self) -> float:
+        """The aircraft's mass in grams."""
+        return self.session.api.get_aircraft_mass_properties().mass_kg * 1000.0
+
+    def do(self, operation: str, **inputs: Any) -> Any:
+        """Run ``operation``, by its id, with ``inputs`` and return its result.
+
+        @throws OperationError It does not do it; the message says why.
+        """
+        return self.session.run(operation, **inputs)
+
+    def run(self, analysis: str, *, timeout: float | None = None, **values: Any) -> Result:
+        """Analyse the design as it is now and return the result; the project keeps
+        nothing of it.
+
+        ``analysis`` is one of the project's by its name, run with its settings, or a
+        kind of analysis by its id or its last words (``"level_flight"``,
+        ``"aerodynamics.operating_point"``), run with its defaults; ``values`` set its
+        fields for this run. It is stopped when ``timeout`` seconds pass first.
+
+        @throws OperationError It cannot run or fails; the message says why.
+        """
+        trial, analysis_id = self._trial(analysis, values)
+        return Result(trial._solve(analysis_id, timeout))
+
+    def job(self, analysis: str, *, timeout: float | None = None, **values: Any) -> Job:
+        """What :meth:`run` would run now, for :func:`run_all`."""
+        trial, analysis_id = self._trial(analysis, values)
+        return Job(trial.document.path, trial._design(), analysis_id, timeout)
+
+    def _trial(self, analysis: str, values: dict[str, Any]) -> tuple[Project, str]:
+        """A copy with the analysis to run, its fields set to ``values``, and its id."""
+        trial = self.copy()
+        trial.session.on_progress = self.session.on_progress
+        named = {config.name for config in trial.session.api.get_solver_configs().values()}
+        if analysis.startswith("#") or analysis in named:
+            analysis_id = trial.session.names.analysis(analysis).config_id
+        else:
+            analysis_id = trial.do("analysis.add", solver=analysis)["id"]
+        if values:
+            trial.do("analysis.set", analysis=f"#{analysis_id}", values=values)
+        return trial, analysis_id
+
+    def _solve(self, analysis_id: str, timeout: float | None) -> SolverResult:
+        self.do("analysis.run", analysis=f"#{analysis_id}", timeout=timeout)
+        return self.document.results_of_config(analysis_id)[-1]
+
+    def __getitem__(self, name: str) -> _Item:
+        """The component or record ``name`` names, or ``#<id>``."""
+        return _Item(self, f"#{self.session.names.item(name).id}")
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("__") or name == "session":
+            raise AttributeError(name)
+        if name in self.session.names:
+            return self[name]
+        parameters = {p["name"]: p["value"] for p in self.session.api.parameters()}
+        if name in parameters:
+            return parameters[name]
+        operations = [o.id for o in self.session.api.operations() if o.id.split(".")[-1] == name]
+        if len(operations) == 1:
+            return partial(self.do, operations[0])
+        if operations:
+            known = " or ".join(operations)
+            raise AttributeError(f"More than one operation is a {name!r}; do() runs {known}")
+        raise AttributeError(str(_not_named(self.session, name)))
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if hasattr(type(self), name) or name in self.session.names:
+            raise AttributeError(f"{name} is not set; set a field of a component or a parameter")
+        if name not in {p["name"] for p in self.session.api.parameters()}:
+            raise AttributeError(str(_not_named(self.session, name)))
+        formula = isinstance(value, str)
+        self.do("parameter.set", name=name, **{"formula" if formula else "value": value})
+
+    def __repr__(self) -> str:
+        items = "".join(f"\n  {item.name}" for item in self.session.names.items())
+        return f"{self.document.name}, {self.mass:.0f} g{items}"
+
+
+class _Item:
+    """A component or record of a :class:`Project`, with its fields as attributes.
+
+    ``name`` is its ``#<id>``, which holds when the component is renamed. A field of
+    a group, such as ``front_latch.width``, is reached through the group's name.
+    """
+
+    def __init__(self, project: Project, name: str, group: str = "") -> None:
+        for key, value in (("_project", project), ("_name", name), ("_group", group)):
+            object.__setattr__(self, key, value)
+
+    def _field(self, key: str) -> str:
+        return f"{self._name}.{self._group}{key}"
+
+    def __getattr__(self, key: str) -> Any:
+        if key.startswith("_"):
+            raise AttributeError(key)
+        from setuav_studio.operations import NOT_FOUND, OperationError
+
+        try:
+            return self._project.do("field.get", field=self._field(key))["value"]
+        except OperationError as error:
+            if error.code != NOT_FOUND:
+                raise
+            fields = error.details.get("fields", ())
+            if any(field.startswith(f"{self._group}{key}.") for field in fields):
+                return _Item(self._project, self._name, f"{self._group}{key}.")
+            value = None if self._group else self._formula_value(key)
+            if value is None:
+                raise AttributeError(str(error)) from None
+            return value
+
+    def _formula_value(self, key: str) -> Any:
+        """What formulas read as ``key`` that is no field, such as a wing's ``mac``."""
+        session = self._project.session
+        scope = session.require_project().get_scope(api=session.api)
+        value = getattr(scope.get(session.names.item(self._name).name), key, None)
+        return value if isinstance(value, (int, float, str)) else None
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        from setuav_studio.operations import NOT_FOUND, OperationError
+
+        session = self._project.session
+        name = self._field(key)
+        try:
+            takes_formula = session.names.field(name).field.takes_formula
+        except OperationError as error:
+            if error.code != NOT_FOUND:
+                raise
+            raise AttributeError(str(error)) from None
+        formula = takes_formula and isinstance(value, str)
+        self._project.do("field.set", field=name, **{"formula" if formula else "value": value})
+
+    def __repr__(self) -> str:
+        fields = [
+            field
+            for field in self._project.do("field.list", item=self._name)
+            if field["key"].startswith(self._group)
+        ]
+        lines = [self._project.session.names.item(self._name).name]
+        for field in fields:
+            unit = f" {field['unit']}" if field["unit"] else ""
+            formula = f"  {field['formula']}" if field["formula"] else ""
+            value = field["value"]
+            text = f"{len(value)} rows" if isinstance(value, list) else repr(value)
+            lines.append(f"  {field['key']} = {text}{unit}{formula}")
+        return "\n".join(lines)
+
+
+class Result:
+    """What an analysis gave: its summary's values are its attributes, in the units
+    of :attr:`summary` (``result.stall_speed``).
+
+    A run of :func:`run_all` that failed has why in :attr:`error`, which reading
+    anything else of it raises.
+    """
+
+    def __init__(self, result: SolverResult | None, error: OperationError | None = None) -> None:
+        self._result = result
+        self.error = error
+
+    def _get(self) -> SolverResult:
+        if self._result is None:
+            assert self.error is not None
+            raise self.error
+        return self._result
+
+    @property
+    def summary(self) -> dict[str, SummaryItem]:
+        return self._get().summary
+
+    @property
+    def tables(self) -> dict[str, TableDefinition]:
+        """The tables by id: rows to go through, or ``to_csv()``."""
+        return self._get().tables
+
+    @property
+    def warnings(self) -> list[str]:
+        """What keeps the result from being what it is taken for."""
+        return self._get().warnings
+
+    def __getattr__(self, key: str) -> Any:
+        if key.startswith("_"):
+            raise AttributeError(key)
+        item = self.summary.get(key)
+        if item is None:
+            raise AttributeError(f"The result has no {key!r}; it has {', '.join(self.summary)}")
+        return item.value
+
+    def __repr__(self) -> str:
+        if self.error is not None:
+            return f"Failed: {self.error}"
+        return "\n".join(
+            f"{key} = {item.value!r} {item.unit}".rstrip() for key, item in self.summary.items()
+        )
+
+
+@dataclass(frozen=True)
+class Job:
+    """An analysis of a design as it was when :meth:`Project.job` made it."""
+
+    path: Path
+    design: dict[str, Any]
+    analysis_id: str
+    timeout: float | None
+
+    def solve(self) -> SolverResult:
+        """Run it in this process."""
+        return Project._of(self.path, deepcopy(self.design))._solve(self.analysis_id, self.timeout)
+
+
+def run_all(jobs: Iterable[Job], workers: int | None = None) -> list[Result]:
+    """Run ``jobs`` at the same time, ``workers`` at once, each in a process of its
+    own, and return their results in their order. By default half as many run at once
+    as the computer has logical processors.
+
+    One that fails does not stop the others: its result says why.
+    """
+    running: set[subprocess.Popen[bytes]] = set()
+    with tempfile.TemporaryDirectory(prefix="setuav-runs-") as folder:
+        pool = ThreadPoolExecutor(workers or max(1, (os.cpu_count() or 2) // 2))
+        try:
+            results = [
+                pool.submit(_run_apart, job, Path(folder) / f"{index}.json", running)
+                for index, job in enumerate(jobs)
+            ]
+            return [result.result() for result in results]
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            for process in list(running):
+                process.kill()
+            raise
+        finally:
+            pool.shutdown()
+
+
+def _run_apart(job: Job, file: Path, running: set[subprocess.Popen[bytes]]) -> Result:
+    """Run ``job`` in a process that reads it from ``file`` and writes its result there."""
+    from setuav_studio.operations import FAILED, OperationError
+    from setuav_studio.plugin import module_command
+    from setuav_studio.solver.results import SolverResult
+
+    asked = {"design": job.design, "analysis": job.analysis_id, "timeout": job.timeout}
+    file.write_text(json.dumps({"path": str(job.path), **asked}), encoding="utf-8")
+    process = subprocess.Popen(
+        module_command("setuav_studio.cli.job", str(file)),
+        env={**os.environ, **_ONE_THREAD},
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    running.add(process)
+    try:
+        _, errors = process.communicate()
+    finally:
+        running.discard(process)
+    if process.returncode != 0:
+        said = errors.decode(errors="replace").strip().splitlines()
+        reason = said[-1] if said else f"it ended with code {process.returncode}"
+        return Result(None, OperationError(FAILED, f"The analysis's process failed: {reason}"))
+    given = json.loads(file.read_text(encoding="utf-8"))
+    if "error" in given:
+        return Result(None, OperationError(**given["error"]))
+    return Result(SolverResult.from_dict(given["result"]))
+
+
+def _not_named(session: Session, name: str) -> OperationError:
+    """The error of a name that names nothing in the project."""
+    import difflib
+
+    from setuav_studio.operations import NOT_FOUND, OperationError
+
+    known = [item.name for item in session.names.items()]
+    known += [p["name"] for p in session.api.parameters()]
+    known += [operation.id.split(".")[-1] for operation in session.api.operations()]
+    closest = difflib.get_close_matches(name, known)
+    return OperationError(NOT_FOUND, f"The project has no {name!r}", closest=closest)
+
+
+__all__ = ["Job", "Project", "Result", "run_all"]

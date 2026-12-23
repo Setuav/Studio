@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api.contributions import OperationContribution, ParameterField
 
-from ..errors import CONFLICT, FAILED, OperationError
+from ..errors import CONFLICT, FAILED, INVALID_VALUE, OperationError
 
 if TYPE_CHECKING:
     from setuav_studio.project import ProjectDocument
@@ -58,6 +58,8 @@ def _save(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
 
     project = session.require_project()
     target = inputs["path"] or None
+    if target is None and project.untitled:
+        raise OperationError(INVALID_VALUE, f"{project.name} has no file yet; give a path")
     try:
         save_project(project, target, api=session.api)
     except ProjectSaveError as error:

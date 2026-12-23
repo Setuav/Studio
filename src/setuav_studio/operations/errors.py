@@ -39,6 +39,10 @@ class OperationError(Exception):
         self.message = message
         self.details = details
 
+    def __str__(self) -> str:
+        closest = self.details.get("closest")
+        return f"{self.message}; did you mean {' or '.join(closest)}?" if closest else self.message
+
     def to_dict(self) -> dict[str, Any]:
         """The error as JSON-ready data."""
         return {"code": self.code, "message": self.message, **self.details}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api.contributions import OperationContribution, ParameterField
@@ -20,7 +21,7 @@ def _state(session: Session, ref: FieldRef) -> dict[str, Any]:
     return {
         "name": ref.name,
         **field_info(ref.field),
-        "value": api.get_field(ref.item.data, ref.field.key),
+        "value": deepcopy(api.get_field(ref.item.data, ref.field.key)),
         "formula": api.field_formula(ref.item.data, ref.field.key),
     }
 

@@ -60,8 +60,9 @@ def _get(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
 
 
 def _add(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
+    solver = session.names.solver(inputs["solver"])
     with api_errors():
-        config = session.api.add_analysis(inputs["solver"], inputs["name"])
+        config = session.api.add_analysis(solver, inputs["name"])
     return _describe(session, config)
 
 
@@ -208,7 +209,8 @@ OPERATIONS = (
     OperationContribution(
         "analysis.add",
         "Add Analysis",
-        "Add an analysis of `solver` (types.list lists them) with its defaults for the "
+        "Add an analysis of `solver`, by its id (types.list lists them) or the last words "
+        "of it no other ends in (level_flight), with its defaults for the "
         "project; `name` defaults to the solver's, numbered when taken.",
         _add,
         inputs=(_text("solver", "Solver"), _text("name", "Name", optional=True)),

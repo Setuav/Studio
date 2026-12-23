@@ -80,6 +80,9 @@ class Names:
         """Every component and record, components first."""
         return list(self._items)
 
+    def __contains__(self, name: str) -> bool:
+        return name in self._by_name
+
     def item(self, name: str) -> Item:
         """The component or record ``name`` names.
 
@@ -143,6 +146,31 @@ class Names:
                 closest=difflib.get_close_matches(name, [c.name for c in configs]),
             )
         return found
+
+    def solver(self, name: str) -> str:
+        """The id of the kind of analysis ``name`` names: its id, or its last words
+        when no other ends in them (``level_flight``, ``propulsion.operating_point``).
+
+        @throws OperationError ``not_found`` with the closest ids, or ``conflict``
+            when it names two.
+        """
+        ids = [
+            solver_id
+            for solver_id in self._api.solver_ids()
+            if (cls := self._api.get_solver_class(solver_id)) and cls.KIND == "analysis"
+        ]
+        found = [i for i in ids if i == name] or [i for i in ids if i.endswith(f".{name}")]
+        if len(found) > 1:
+            raise OperationError(
+                CONFLICT, f"{name!r} names more than one analysis: {', '.join(found)}", ids=found
+            )
+        if not found:
+            by_last_word = {i.split(".")[-1]: i for i in ids}
+            close = difflib.get_close_matches(name.split(".")[-1], by_last_word)
+            raise OperationError(
+                NOT_FOUND, f"No analysis named {name!r}", closest=[by_last_word[c] for c in close]
+            )
+        return found[0]
 
     def field(self, name: str) -> FieldRef:
         """The field ``<item name>.<field key>`` names.
