@@ -43,8 +43,8 @@ def _get(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
 def _set(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     ref = session.names.field(inputs["field"])
     formula = inputs["formula"]
-    if (inputs["value"] is None) == (formula is None):
-        raise OperationError(INVALID_VALUE, "Give either a value or a formula")
+    if inputs["value"] is not None and formula is not None:
+        raise OperationError(INVALID_VALUE, "Give a value or a formula, not both")
     with api_errors():
         session.api.set_field(ref.item.data, ref.field.key, inputs["value"], formula=formula)
     return _state(session, ref)
@@ -83,7 +83,8 @@ OPERATIONS = (
         "Set Field",
         "Set the field `<item>.<key>` to `value`, a plain number in the field's unit "
         "(text, true/false, or rows for a table as the field takes), or to `formula`, "
-        "written as the editors show formulas. A value clears the formula.",
+        "written as the editors show formulas. A value clears the formula; no value (null) "
+        "empties an optional field, which then follows from the others or its default.",
         _set,
         inputs=(
             ParameterField(

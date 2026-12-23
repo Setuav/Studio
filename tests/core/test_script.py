@@ -322,6 +322,38 @@ def test_an_analysis_belongs_to_the_project_and_keeps_its_result(project: Projec
     assert project.document.data["solver_results"] == {}
 
 
+def test_an_optional_field_is_emptied_with_none(project: Project) -> None:
+    battery = project.lipo_battery
+    battery.pack_mass = None
+    computed = battery.mass
+    battery.pack_mass = Mass.g(900)
+    assert battery.mass == 900 != computed
+    battery.pack_mass = None
+    assert (battery.pack_mass, battery.mass) == (computed, computed)
+    with pytest.raises(OperationError, match="Span takes a number, not None"):
+        project.main_wing.span = None
+
+
+def test_things_are_renamed(project: Project) -> None:
+    project.half = Formula(project.fuselage.mass / 2)
+    fuselage = project.fuselage
+    fuselage.name = "Ana Gövde"
+    assert project.ana_govde == fuselage and fuselage.name == "Ana Gövde"
+    # A formula goes on following it.
+    assert project.half == fuselage.mass / 2
+    with pytest.raises(OperationError, match="Another component is named"):
+        fuselage.name = "Main Wing"
+
+    project.cruise = AerodynamicsOperatingPoint()
+    project.cruise.name = "Fast Cruise"
+    assert project.fast_cruise.name == "Fast Cruise"
+    project.light = Constraint(project.mass < Mass.kg(9))
+    project.light.name = "Light enough"
+    assert project.light.name == "Light enough"
+    with pytest.raises(AttributeError, match="no field"):
+        project.main_wing.sections[0].name = "Root"
+
+
 def test_a_motor_is_searched_for_and_picked(project: Project) -> None:
     from setuav_studio.catalog import motors, propellers
 

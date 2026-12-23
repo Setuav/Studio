@@ -50,12 +50,14 @@ def kept(value: Any, field: ParameterField) -> Any:
         if value is None or isinstance(value, Item):
             return value and value._name.removeprefix("#")
         raise ValueError(f"{name} takes a component, such as project.aileron, not {value!r}")
+    if value is None and field.optional:
+        return None
     choices = choices_of(field)
     if choices is None:
         if isinstance(value, Choice):
             raise ValueError(f"{name} has no choices; it does not take {value!r}")
         return value
-    given = value if field.field_type is list else [value]
+    given: Any = value if field.field_type is list else [value]
     if not isinstance(given, (list, tuple)) or any(
         not isinstance(each, Choice) or choices.of(each.value) is None for each in given
     ):
@@ -126,9 +128,16 @@ class Item:
         from setuav_studio.operations import NOT_FOUND, OperationError
         from setuav_studio.operations.errors import api_errors
 
+        session = self._project.session
         if isinstance(value, Entry):
             path = f"{self._group}{key}"
-            self._project.session.run(value.pick, record=self._name, path=path, entry=value.id)
+            session.run(value.pick, record=self._name, path=path, entry=value.id)
+            return
+        if key == "name" and not self._group:
+            if session.names.item(self._name).kind == "component":
+                session.run("component.update", component=self._name, name=value)
+            else:
+                session.run("record.rename", record=self._name, name=value)
             return
         try:
             place = self._place(key)
@@ -143,7 +152,7 @@ class Item:
                 given = {"formula": text}
             else:
                 given = {"value": kept(value, field)}
-        self._project.session.run("field.set", field=f"#{place.item.id}.{field.key}", **given)
+        session.run("field.set", field=f"#{place.item.id}.{field.key}", **given)
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Item) and other._where() == self._where()
@@ -319,6 +328,9 @@ class AnalysisItem:
     def __setattr__(self, key: str, value: Any) -> None:
         from setuav_studio.operations.errors import api_errors
 
+        if key == "name":
+            self._project.session.run("analysis.set", analysis=f"#{self._id}", name=value)
+            return
         field = self._field(key)
         with api_errors():
             if isinstance(value, Formula):

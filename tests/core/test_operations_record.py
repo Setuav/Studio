@@ -91,6 +91,10 @@ def test_records_are_added_with_checked_values_and_removed() -> None:
         "printer"
     ]
 
+    renamed = session.run("record.rename", record="main_wing_hinge", name="Root Hinge")
+    assert (renamed["name"], renamed["label"]) == ("main_wing_hinge", "Root Hinge")
+    with pytest.raises(OperationError, match=r"component\.update names it"):
+        session.run("record.rename", record="main_wing", name="Wing")
     assert session.run("record.remove", record="main_wing_hinge") == {"removed": "main_wing_hinge"}
     assert [r["name"] for r in session.run("record.list")] == ["printer"]
     with pytest.raises(OperationError) as caught:

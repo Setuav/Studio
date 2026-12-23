@@ -10,6 +10,7 @@ from ..errors import INVALID_VALUE, OperationError, api_errors
 from .component import _symbol, _text
 
 if TYPE_CHECKING:
+    from ..names import Item
     from ..session import Session
 
 
@@ -55,12 +56,22 @@ def _add(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     return _summary(session, session.require_project().get_record(record["id"]) or record)
 
 
-def _remove(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
-    item = session.names.item(inputs["record"])
+def _record(session: Session, name: str, instead: str) -> Item:
+    item = session.names.item(name)
     if item.kind != "record":
-        raise OperationError(
-            INVALID_VALUE, f"{item.name} is a component; component.remove removes it"
-        )
+        raise OperationError(INVALID_VALUE, f"{item.name} is a component; {instead}")
+    return item
+
+
+def _rename(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
+    item = _record(session, inputs["record"], "component.update names it")
+    with api_errors():
+        session.api.rename_record(item.id, inputs["name"])
+    return _summary(session, session.names.item(f"#{item.id}").data)
+
+
+def _remove(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
+    item = _record(session, inputs["record"], "component.remove removes it")
     session.api.remove_record(item.id)
     return {"removed": item.name}
 
@@ -96,6 +107,14 @@ OPERATIONS = (
                 allow_formula=False,
             ),
         ),
+        mutates=True,
+    ),
+    OperationContribution(
+        "record.rename",
+        "Rename Record",
+        "Show a record by `name`; formulas go on naming it by its id.",
+        _rename,
+        inputs=(_text("record", "Record"), _text("name", "Name")),
         mutates=True,
     ),
     OperationContribution(
