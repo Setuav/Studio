@@ -131,11 +131,7 @@ def _overall_angle(key: str, label: str) -> ParameterField:
 def _set_planform_drivers(component: dict[str, Any], value: Any, _components: Any) -> None:
     """Make ``value`` the planform's drivers; a value that stops driving it loses its
     formula."""
-    if (
-        len(set(value)) != len(value)
-        or len(value) > _MAX_DRIVERS
-        or not set(value) <= set(PLANFORM_PARAM_KEYS)
-    ):
+    if len(set(value)) != len(value) or len(value) > _MAX_DRIVERS:
         raise ValueError(
             f"The planform takes up to {_MAX_DRIVERS} different drivers out of "
             f"{', '.join(PLANFORM_PARAM_KEYS)}, not {value!r}"
@@ -171,6 +167,7 @@ _SECTION_COLUMNS = (
         path="active_drivers",
         label="Drivers",
         field_type=list,
+        options=tuple(SECTION_PARAM_KEYS),
         default=list(DEFAULT_SECTION_DRIVERS),
         allow_formula=False,
     ),
@@ -277,6 +274,7 @@ class LiftingSurface(Component):
         path="geometry.planform.active_drivers",
         label="Planform Drivers",
         field_type=list,
+        options=tuple(PLANFORM_PARAM_KEYS),
         default=list(DEFAULT_ACTIVE_DRIVERS),
         allow_formula=False,
         apply=_set_planform_drivers,

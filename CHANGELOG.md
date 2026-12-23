@@ -147,13 +147,15 @@ These affect plugins; projects open as before.
 ### Added
 
 - `from setuav_studio import Project, run_all`: a script opens projects, several at
-  once, copies them, changes them by the names formulas use, analyses and saves them;
-  an analysis is one of `setuav_studio.analyses`, `talon.run(LevelFlight(alpha_step=2))`,
-  its results are measures, `result.stall_speed.to("km/h")`, and `run_all` runs it on
-  several projects at the same time. A constant is set to a `Length` or
-  another measure, a field to a number, a measure or a `Formula`, a new name to a
-  component type of `setuav_studio.components`, and `del` removes what has a name.
-  See **Scripts** in the user guide.
+  once, copies, changes, analyses and saves them. `talon.name = Type(...)` adds a
+  constant (`Length.mm(700)`), a component, a plugin's record, a constraint or an
+  analysis, by the types of `setuav_studio.components`, `.records` and `.analyses`;
+  `talon.name` is it and `del talon.name` removes it. `Formula(2 * talon.half_span)`
+  keeps how a value was reckoned, choices are names such as
+  `Spar.sweep_mode.follow_chord`, `talon.cruise.run()` gives results as measures with
+  their tables, which `save` writes as CSV and `setuav_studio.plotting.plot` draws with
+  Matplotlib, now a dependency, and `run_all` runs analyses of several projects at the
+  same time. See **Scripts** in the user guide.
 - A `ParameterField` takes a measure of `setuav_studio.units`, such as
   `Length(1.4, "m")`, puts it in its own unit, and refuses one of another quantity.
 - `analysis.add` takes a solver by the last words of its ID, such as `level_flight`.
@@ -313,8 +315,8 @@ These affect plugins; projects open as before.
 - Studio's own operations: `project` (new, open, save, info, validate, undo,
   redo), `types` (list, get), `component` (list, get, add, remove, attach,
   place, update), `field` (list, get, set), `record` (list, add, remove),
-  `parameter` (list, set, remove) and `analysis` (list, get, add, set, run,
-  results). `analysis.run` runs the chain and waits for it, keeping the
+  `parameter` (list, set, remove) and `analysis` (list, get, add, set,
+  remove, run, results). `analysis.run` runs the chain and waits for it, keeping the
   window drawn inside Studio.
 - A component type makes its new components: `ComponentTypeContribution.create`
   returns one's data and `api.add_component` adds it, as the toolbar now

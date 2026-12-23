@@ -5,12 +5,13 @@ without Studio's window. It runs on the Python Studio is installed in, with the
 plugins Studio has.
 
 ```python
-from setuav_studio import Formula, Length, Project, run_all
+from setuav_studio import Angle, Formula, Length, Project, run_all
 from setuav_studio.analyses import LevelFlight
 
 talon = Project.open("talon.suav")
-talon.half_span = Length(700, "mm")
-talon.main_wing.span = Formula("2 * half_span")
+talon.half_span = Length.mm(700)
+talon.main_wing.span = Formula(2 * talon.half_span)
+talon.cruise = LevelFlight(alpha_step=Angle.deg(2))
 
 variants = []
 for half_span in (600, 675, 750, 825):
@@ -18,7 +19,7 @@ for half_span in (600, 675, 750, 825):
     variant.half_span = half_span
     variants.append(variant)
 
-results = run_all(variants, LevelFlight(alpha_step=2.0))
+results = run_all([variant.cruise for variant in variants])
 
 for variant, result in zip(variants, results):
     print(variant.main_wing.span, variant.mass, result.stall_speed, result.ld_max)
@@ -28,27 +29,34 @@ variants[-1].save("talon-1650.suav")
 
 ## The design
 
-Components, records and constants have the names
-[formulas use](parametric-model.md#names-a-formula-can-use). `print(talon)` lists
-the components, and `print(talon.main_wing)` the fields of one with their units and
-formulas.
+One rule holds for all a project has: `talon.name = Type(...)` adds it, `talon.name`
+is it, and `del talon.name` removes it.
 
 | Script | Meaning |
 |---|---|
 | `talon.main_wing.span` | Read a field. |
-| `talon.main_wing.span = 1200` | Set it, as its editor does. |
-| `talon.main_wing.span = Formula("2 * half_span")` | Give it a formula. |
-| `talon.main_wing.sections[0].tip_chord = 160` | Set a value in a table. Rows are counted from 0, and `sections[-1]` is the last. |
-| `talon.half_span = Length(700, "mm")` | Add a constant, or set it. |
+| `talon.main_wing.span = Length.m(1.2)` | Set it, as its editor does. |
+| `talon.main_wing.sections[0].tip_chord = Length.mm(160)` | Set a value in a table. Rows are counted from 0, and `sections[-1]` is the last. |
+| `talon.half_span = Length.mm(700)` | Add a constant, or set it. |
 | `talon.taper = Number(0.6)` | Add a constant without a unit. |
-| `talon.half_span = 750` | Set a constant the project has. |
-| `talon.fin = LiftingSurface(span=300, attach_to=talon.fuselage)` | Add a component. |
-| `del talon.fin` | Delete a component, a record or a constant. |
-| `talon["#wing-1"]` | A component or record by its ID. |
+| `talon.fin = LiftingSurface(attach_to=talon.fuselage)` | Add a component. |
+| `talon.tube = Spar(attach_to=talon.v_tail)` | Add a plugin's data, such as a feature of 3D Print. |
+| `talon.cruise = LevelFlight()` | Add an analysis. |
+| `talon.limit = Constraint(talon.mass < Mass.kg(2))` | Add a constraint. |
+| `del talon.fin` | Remove any of them. |
 | `talon.mass` | The aircraft's mass. |
+| `talon.problems()` | What Studio's **Problems** shows of the project. |
+
+Components, plugins' data and constants have the names
+[formulas use](parametric-model.md#names-a-formula-can-use), and analyses theirs in
+the same form: **Level Flight** is `talon.level_flight`. `print(talon)` lists the
+names, and `print(talon.main_wing)` the fields of one with their units and formulas.
 
 A name that names nothing is an error, also when it is set: `talon.main_wing.spn =
 1200` and `talon.half_spn = 750` change nothing.
+
+`talon.find(LiftingSurface)` gives all the lifting surfaces, whatever their names, for
+a script that works on any project. It takes every type a script can add.
 
 `copy()` gives a project with the same design and analyses, which changes on its
 own. It leaves the results and outputs behind, and has no file until
@@ -56,69 +64,124 @@ own. It leaves the results and outputs behind, and has no file until
 
 ### Units
 
-A bare number is in the unit of its field, the one `print(talon.main_wing)` shows:
-lengths are in mm, masses in g, areas in dm². A number with a unit is put in it,
-and one that measures something else is refused:
+`Length.mm(700)` is a length, and `.mm`, `.m` or `.inch` of one is its number in that
+unit:
 
 ```python
-talon.main_wing.span = Length(1.4, "m")   # 1400 mm
-talon.main_wing.span = Mass(1.4, "kg")    # an error
+talon.main_wing.span = Length.m(1.4)
+print(talon.main_wing.span)       # 1400.0 mm
+print(talon.main_wing.span.inch)  # 55.118...
+talon.main_wing.span = Mass.kg(3) # an error
 ```
 
-A value read is a number like any other, and also knows its unit:
+A bare number is in the unit Studio keeps the quantity in: mm, g, dm², m/s, degrees,
+and m for an altitude. `talon.main_wing.span = 1400` and `Length(1400)` are the same
+length. The units chosen in **Preferences** do not change what a script means.
 
-```python
-talon.main_wing.span           # 1400.0
-talon.main_wing.span.unit      # "mm"
-talon.main_wing.span.to("in")  # 55.1
-```
+Lengths reckon as lengths: `Length.m(1) + Length.mm(5)` is one, two multiplied are an
+area, and adding a mass to one is an error.
 
 `Length`, `Area`, `Volume`, `Mass`, `Density`, `Inertia`, `Angle`, `Velocity`,
 `Altitude`, `Frequency`, `Force`, `Torque`, `Pressure`, `Power`, `Energy`,
 `SpecificEnergy`, `Voltage`, `Current`, `Capacity`, `Resistance` and
 `WingLoading` come from `setuav_studio`.
 
-### Components
+### Formulas
 
-`setuav_studio.components` has the component types, those of the plugins with them:
-`LiftingSurface`, `Fuselage`, `Boom`, `Pod`, `ControlSurface`, `TipCap`,
-`RootFairing`, `Propulsor`, `Battery` and `PointMass`.
+`Formula` keeps how a value was reckoned, and the field follows it:
+
+```python
+talon.main_wing.span = Formula(2 * talon.half_span)  # follows half_span
+talon.main_wing.span = 2 * talon.half_span           # the value as it is now
+```
+
+The values are those of the project itself. `Formula.max`, `min`, `sqrt`, `exp`,
+`log`, `sin`, `cos`, `tan`, `asin`, `acos` and `atan` go into a formula; Python's own
+`max` and `min` give one of the values and `math.sqrt` a number, so what they give does
+not follow the rest.
+
+### Types and choices
+
+`setuav_studio.components` has the component types, `setuav_studio.records` what
+plugins add to them and `Constraint`, and `setuav_studio.analyses` the analyses.
+`dir(setuav_studio.records)` lists them, those of the installed plugins with them.
 
 ```python
 from setuav_studio.components import LiftingSurface
+from setuav_studio.records import Spar
 
-talon.fin = LiftingSurface(span=300, root_chord=150, attach_to=talon.fuselage)
+talon.fin = LiftingSurface(attach_to=talon.fuselage, span=Length.mm(300))
+talon.tube = Spar(attach_to=talon.v_tail, sweep_mode=Spar.sweep_mode.follow_chord)
 ```
 
-The component is made as the toolbar makes one, with the values given; the others
-keep their defaults. When one of them is refused, nothing is added.
+A component is made as the toolbar makes one, with the values given; the others keep
+their defaults. When one of them is refused, nothing is added. A field with choices
+takes one of its type's, such as `Spar.sweep_mode.follow_chord`, and
+`print(Spar.sweep_mode)` lists them.
 
 ## Analyses
 
+An analysis belongs to the project, as one added under **Analyses** does:
+
 ```python
-from setuav_studio.analyses import LevelFlight
+from setuav_studio.analyses import ControlDeflection, LevelFlight
 
-flight = talon.run(LevelFlight(alpha_step=2.0))
-print(flight.stall_speed.to("km/h"), flight.ld_max)
+talon.cruise = LevelFlight(payload=Mass.g(200))
+talon.cruise.v_max = Velocity.m_s(30)
+result = talon.cruise.run()
 
-cruise = talon.run("Cruise")
+talon.roll = ControlDeflection(control_surface=talon.aileron)
 ```
 
-`run` analyses the design as it is and gives the result. Nothing of it is kept in
-the project. The analysis is one of `setuav_studio.analyses`, with the fields given
-and the others at their defaults, or the name of one shown under **Analyses**, with
-its settings. `dir(setuav_studio.analyses)` lists them, those of plugins too. A field
-the analysis has not is refused where it is written. `timeout` stops the run after so
-many seconds.
+`run()` analyses the design as it is, keeps the result in the project and gives it;
+`talon.cruise.result` is the latest. `timeout` stops the run after so many seconds.
+The same `LevelFlight(...)` can be set to several projects, each of which gets its own.
 
-A result's summary values are its attributes. One of a quantity Studio has units for
-is a measure, as the fields of a component are: `flight.stall_speed.to("km/h")`.
-Others are plain numbers in the unit `print(flight)` shows, such as an endurance in
-minutes. `result.tables` has the tables, each with `to_csv()`, and `result.warnings`
+`run_all([first.cruise, second.cruise])` runs analyses of one project or of several at
+the same time, each in a process of its own, and gives the results in the same order.
+`workers` sets how many run at once, half the computer's logical processors if not
+given. One that fails does not stop the others: its result has the reason in `error`,
+and reading a value from it raises that error.
+
+### Results
+
+```python
+print(result)                      # all of its summary
+print(result.stall_speed.km_h)
+print(result.max_endurance)        # minutes
+
+table = result.tables.level_flight
+for row in table:
+    print(row.velocity.m_s, row.power_required.W)
+table.save("cruise.csv")
+```
+
+A value of a quantity Studio has units for is a measure. Others are plain numbers in
+the unit `print(result)` shows, such as an endurance in minutes. `result.warnings` has
 what keeps the result from being what it seems.
 
-`run_all(projects, analysis)` runs one analysis on several projects at the same time,
-each in a process of its own, and gives the results in the same order. `workers` sets
-how many run at once, half the computer's logical processors if not given. One that
-fails does not stop the others: its result has the reason in `error`, and reading a
-value from it raises that error.
+`plot` draws columns of a table over another, with their names and units, and gives the
+[Matplotlib](https://matplotlib.org) axes to change or save:
+
+```python
+from setuav_studio.plotting import plot
+
+axes = plot(table.velocity, table.power_required, table.power_available)
+axes.set_title("Cruise")
+axes.figure.savefig("power.png")
+```
+
+## Constraints
+
+```python
+from setuav_studio.records import Constraint
+
+talon.weight_limit = Constraint(talon.mass < Mass.kg(2))
+talon.cubic_loading = Constraint(talon.mass / talon.main_wing.area ** 1.5 <= 13)
+
+print(talon.weight_limit.passed, talon.weight_limit.message)
+```
+
+A constraint is one comparison of the project's values; a range is two constraints.
+`severity=Constraint.severity.error` makes Studio report it as an error while it does
+not hold.

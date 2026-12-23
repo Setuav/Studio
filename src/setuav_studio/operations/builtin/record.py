@@ -36,7 +36,7 @@ def _add(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     api = session.api
     target = session.names.component(inputs["target"]).id if inputs["target"] else None
     with api_errors():
-        record = api.add_record(inputs["type"], target, name=inputs["name"])
+        record = api.add_record(inputs["type"], target, name=inputs["name"], id=inputs["id"])
     # Each value as field.set would take it, so the record holds only what its fields take.
     for key, value in (inputs["values"] or {}).items():
         field = next((f for f in api.record_fields(record) if f.key == key), None)
@@ -78,12 +78,14 @@ OPERATIONS = (
         "record.add",
         "Add Record",
         "Add a record of `type` about the component `target` (none for a project-wide "
-        "type), with `values` for its fields as field.set takes them.",
+        "type), with `values` for its fields as field.set takes them. Formulas name it by "
+        "`id`, by default its type's name, numbered when taken.",
         _add,
         inputs=(
             _text("type", "Type"),
             _text("target", "Target", optional=True),
             _text("name", "Name", optional=True),
+            _text("id", "Id", optional=True),
             ParameterField(
                 key="values",
                 label="Values",

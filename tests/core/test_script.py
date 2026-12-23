@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
+import csv
 from pathlib import Path
 
 import pytest
 
 from setuav_studio import (
+    Angle,
     Formula,
     Length,
     Mass,
@@ -16,15 +17,17 @@ from setuav_studio import (
     Project,
     Velocity,
     analyses,
+    components,
+    records,
     run_all,
 )
-from setuav_studio.analyses import AerodynamicsOperatingPoint, AlphaSweep
-from setuav_studio.components import LiftingSurface
+from setuav_studio.analyses import AerodynamicsOperatingPoint, AlphaSweep, ControlDeflection
+from setuav_studio.components import ControlSurface, LiftingSurface, Propulsor
 from setuav_studio.operations import OperationError
+from setuav_studio.records import Constraint
 from setuav_studio.script import Result
 from setuav_studio.solver import SolverConfig, SolverResult
-from setuav_studio.solver.results import SummaryItem
-from setuav_studio.units import MEASURES, QUANTITIES
+from setuav_studio.solver.results import SummaryItem, TableColumn, TableDefinition
 from tests._common import TEST_PROJECT_PATH
 
 
@@ -50,17 +53,24 @@ def test_a_copy_changes_and_saves_on_its_own(project: Project, tmp_path: Path) -
 
 def test_fields_constants_and_formulas_are_set_and_read_by_their_names(project: Project) -> None:
     wing = project.main_wing
-    project.half = Length(0.6, "m")
-    wing.span = Formula("2 * half")
+    project.half = Length.m(0.6)
+    wing.span = Formula(2 * project.half)
     project.half = 650
     assert (project.half, wing.span) == (650, 1300)
     assert "span = 1300.0 mm  =2 * half" in repr(wing)
     project.session.run("project.undo")
     assert wing.span == 1200
+    # Without Formula it is the value as it is now.
+    wing.span = 2 * project.half
+    project.half = 650
+    assert wing.span == 1200
 
-    # A cell of a table is a field of its row.
-    wing.sections[0].tip_chord = Length(14, "cm")
+    # A cell of a table is a field of its row, and formulas follow it by its name.
+    wing.sections[0].tip_chord = Length.cm(14)
     assert (wing.sections[-1].tip_chord, wing.tip_chord, len(wing.sections)) == (140, 140, 1)
+    project.root = Formula(wing.sections[0].tip_chord * 2)
+    wing.sections[0].tip_chord = 150
+    assert (project.root, str(project.root)) == (300, "300.0 mm")
     with pytest.raises(IndexError, match="has 1 rows"):
         _ = wing.sections[1]
 
@@ -70,54 +80,78 @@ def test_fields_constants_and_formulas_are_set_and_read_by_their_names(project: 
     with pytest.raises(AttributeError, match="has no 'taper'"):
         _ = project.taper
 
-    # A component by its id, and what the project itself has.
-    assert project["#main-wing"].position_x == wing.position_x
     scope = project.document.get_scope(project.session.api)
-    assert project.mass == pytest.approx(scope["total_mass"])
+    assert project.mass.g == pytest.approx(scope["total_mass"])
+    project.fuel = Formula(project.mass / 10)
+    assert project.fuel.g == pytest.approx(project.mass.g / 10)
 
 
-def test_a_value_carries_its_unit_and_is_set_in_that_of_its_field(project: Project) -> None:
-    project.main_wing.span = 1200
-    span = project.main_wing.span
-    assert (span, span.unit, span.to("m")) == (1200, "mm", 1.2)
-    assert (repr(span), str(span)) == ("Length(1200.0, 'mm')", "1200.0")
-    project.main_wing.span = Length(1.4, "m")
+def test_a_value_is_set_in_the_unit_of_its_field_and_nothing_else(project: Project) -> None:
+    project.main_wing.span = Length.m(1.4)
     assert project.main_wing.span == 1400
-    project.main_wing.span = 1.5 * Length(1, "m")
-    assert project.main_wing.span == 1500
-    assert project.mass.to("kg") == pytest.approx(project.mass / 1000)
+    project.main_wing.span = 1.5 * Length.m(1)
+    assert project.main_wing.span.mm == 1500
 
     before = project.document.snapshot().data
     with pytest.raises(OperationError, match="Span takes Length, not Mass"):
-        project.main_wing.span = Mass(3, "kg")
+        project.main_wing.span = Mass.kg(3)
     with pytest.raises(OperationError, match="TE Thickness takes a plain number, not Length"):
-        project.main_wing.te_thickness = Length(3, "mm")
-    with pytest.raises(ValueError, match="Length has no unit 'kg'; it has mm, cm"):
-        Length(3, "kg")
+        project.main_wing.te_thickness = Length.mm(3)
     with pytest.raises(OperationError, match="takes a number, not '2"):
         project.main_wing.span = "2 * half"
+    with pytest.raises(OperationError, match="takes values of another project"):
+        project.main_wing.span = Formula(2 * project.copy().main_wing.root_chord)
     assert project.document.data == before
 
 
-def test_every_quantity_has_a_measure_that_survives_a_copy() -> None:
-    assert set(MEASURES) == set(QUANTITIES)
-    for quantity, measure in MEASURES.items():
-        for unit in QUANTITIES[quantity].units.values():
-            value = measure(2.0, unit.symbol)
-            assert value.to(unit.id) == pytest.approx(2.0)
-            assert (deepcopy(value), type(deepcopy(value))) == (value, measure)
-    # A length in the unit of an altitude, which is in m.
-    assert Length(120, "m").within("altitude", "Altitude") == 120
+def test_choices_are_named_and_a_text_is_none(project: Project) -> None:
+    wing = project.main_wing
+    wing.section_align = LiftingSurface.section_align.xz
+    assert wing.section_align == LiftingSurface.section_align.xz
+    drivers = LiftingSurface.planform_drivers
+    wing.planform_drivers = [drivers.area, drivers.span, drivers.taper_ratio]
+    assert wing.planform_drivers == [drivers.area, drivers.span, drivers.taper_ratio]
+    assert "minus_x" in dir(Propulsor.thrust_direction)
+    assert [str(choice) for choice in LiftingSurface.mirror][:2] == ["single", "xz"]
+
+    before = project.document.snapshot().data
+    for wrong in ("xz", LiftingSurface.mirror.single):
+        with pytest.raises(OperationError, match="takes one of its choices, xz, normal, not"):
+            wing.section_align = wrong
+    with pytest.raises(OperationError, match="takes one of its choices"):
+        wing.planform_drivers = ["span"]
+    with pytest.raises(OperationError, match="Span has no choices"):
+        wing.span = LiftingSurface.mirror.xz
+    with pytest.raises(AttributeError, match="'xy' is not one of xz, normal"):
+        _ = LiftingSurface.section_align.xy
+    assert project.document.data == before
+
+
+@pytest.mark.parametrize("module", [components, records, analyses])
+def test_every_choice_of_every_kind_has_a_name_of_its_own(module: object) -> None:
+    from setuav_studio.kinds import Choices
+
+    for name in dir(module):
+        made = getattr(module, name)
+        for key, choices in vars(made).items():
+            if isinstance(choices, Choices):
+                names = [choice.name for choice in choices]
+                assert names and all(each.isidentifier() for each in names), (name, key, names)
+                values = [choice.value for choice in choices]
+                assert len(set(values)) == len(values), (name, key)
 
 
 def test_a_component_is_added_and_deleted_by_its_name(project: Project) -> None:
     before = project.document.snapshot().data
-    project.top_fin = LiftingSurface(span=300, root_chord=150, attach_to=project.fuselage)
+    project.top_fin = LiftingSurface(
+        span=Length.mm(300), root_chord=150, attach_to=project.fuselage
+    )
     fin = project.top_fin
-    assert (fin.span, fin.root_chord) == (300, 150)
+    assert (fin.span, fin.root_chord, fin.name) == (300, 150, "Top Fin")
     component = project.document.get_component("top-fin")
-    assert component is not None
-    assert (component["name"], component["attach_to"]) == ("Top Fin", "fuselage")
+    assert component is not None and component["attach_to"] == "fuselage"
+    assert [wing.name for wing in project.find(LiftingSurface)][-1] == "Top Fin"
+    assert fin in project.find(LiftingSurface)
     project.session.run("project.undo")
     assert project.document.data == before, "adding it is one step"
 
@@ -134,6 +168,8 @@ def test_a_component_is_added_and_deleted_by_its_name(project: Project) -> None:
         project.main_wing = LiftingSurface()
     with pytest.raises(AttributeError, match="cannot have the name 'TopFin'"):
         project.TopFin = LiftingSurface()
+    with pytest.raises(TypeError, match="attaches to a component, not 'fuselage'"):
+        project.top_fin = LiftingSurface(attach_to="fuselage")
     assert project.document.data == before
     with pytest.raises(ImportError):
         from setuav_studio.components import LiftingSurfaces  # noqa: F401
@@ -160,61 +196,173 @@ def test_a_name_that_names_nothing_is_an_error_also_when_set(project: Project) -
     assert project.document.data == before
 
 
-def test_a_run_gives_its_result_and_leaves_the_project_as_it_was(project: Project) -> None:
+def test_what_a_project_has_is_listed_for_completion(project: Project) -> None:
+    project.half = Length(600)
+    project.cruise = AerodynamicsOperatingPoint()
+    assert {"main_wing", "half", "cruise", "find", "mass"} <= set(dir(project))
+    assert {"span", "sections", "position_x", "name"} <= set(dir(project.main_wing))
+    assert {"tip_chord", "span"} <= set(dir(project.main_wing.sections[0]))
+    assert {"alpha", "run", "result"} <= set(dir(project.cruise))
+    for item in (project, project.main_wing, project.main_wing.sections[0]):
+        assert not any("." in name or "[" in name for name in dir(item))
+
+
+def test_a_constraint_is_a_rule_studio_reports_while_it_does_not_hold(project: Project) -> None:
+    limit = Mass(project.mass.g + 100)
+    project.weight_limit = Constraint(
+        project.mass < limit, severity=Constraint.severity.error, description="Hand launch"
+    )
+    rule = project.weight_limit
+    assert (rule.passed, rule.message, project.problems()) == (True, "", [])
+    rule.expression = project.mass < limit - 200
+    assert not rule.passed and "exceeds by 100" in rule.message
+    (problem,) = project.problems()
+    assert (problem.title, problem.source, problem.severity) == (
+        "Weight Limit",
+        "Constraint",
+        "error",
+    )
+    checked = project.session.run("project.validate")
+    assert checked["valid"] is False and checked["problems"][0]["message"] == rule.message
+    rule.enabled = False
+    assert rule.passed and project.problems() == []
+    assert project.find(Constraint) == [rule]
+    del project.weight_limit
+
     before = project.document.snapshot().data
-    result = project.run(AerodynamicsOperatingPoint(alpha=2.0))
-    assert result.cl == result.summary["cl"].value
-    assert result.error is None and list(result.tables)
+    with pytest.raises(TypeError, match="takes a comparison of the project's values"):
+        project.weight_limit = Constraint(project.main_wing.span == 3)
+    with pytest.raises(ValueError, match="values of another project"):
+        project.weight_limit = Constraint(project.copy().mass < limit)
     assert project.document.data == before
+
+
+def test_an_analysis_belongs_to_the_project_and_keeps_its_result(project: Project) -> None:
+    project.cruise = AerodynamicsOperatingPoint(alpha=Angle.deg(2), velocity=Velocity.km_h(54))
+    cruise = project.cruise
+    assert (cruise.name, cruise.alpha.deg, cruise.velocity.m_s) == ("Cruise", 2.0, 15.0)
+    assert cruise.method == AerodynamicsOperatingPoint.method.aero_buildup
+    with pytest.raises(OperationError, match="Cruise has no result; run it"):
+        _ = cruise.result
+    result = cruise.run()
+    assert result.cl == project.cruise.result.cl
+    assert "cl = " in repr(result) and result.error is None and len(result.tables)
     with pytest.raises(AttributeError, match="has no 'lift_drag'"):
         _ = result.lift_drag
+    cruise.alpha = 4
+    assert cruise.run().cl > result.cl
+    assert project.find(AerodynamicsOperatingPoint) == [cruise]
 
-    # One of the project's own runs with its settings.
-    session = project.session
-    solver = AerodynamicsOperatingPoint.solver_id
-    name = session.run("analysis.add", solver=solver, name="Cruise")["name"]
-    session.run("analysis.set", analysis=name, values={"alpha": 2.0})
-    assert project.run(name).cl == pytest.approx(result.cl)
-    assert session.run("analysis.get", analysis=name)["result"] == "none"
+    before = project.document.snapshot().data
+    with pytest.raises(AttributeError, match="Cruise has no field 'alfa'; did you mean alpha"):
+        cruise.alfa = 3
+    with pytest.raises(OperationError, match="takes Angle, not Length"):
+        cruise.alpha = Length(3)
+    with pytest.raises(OperationError, match="takes a value, not a formula"):
+        cruise.alpha = Formula(project.main_wing.sweep * 2)
+    with pytest.raises(AttributeError, match="already has cruise"):
+        project.cruise = AlphaSweep()
+    assert project.document.data == before
+    # One made in the user interface has a name of the same kind.
+    project.session.run("analysis.add", solver=AlphaSweep.type_id, name="Climb Polar")
+    assert project.climb_polar.name == "Climb Polar"
+    del project.cruise
+    assert project.document.data["solver_results"] == {}
 
 
-def test_analyses_are_named_by_the_end_of_their_ids(project: Project) -> None:
+def test_an_analysis_of_a_component_takes_it_and_no_name(project: Project) -> None:
+    project.roll = ControlDeflection(control_surface=project.aileron)
+    assert project.roll.control_surface == project.find(ControlSurface)[0]
+    with pytest.raises(OperationError, match=r"takes a component, such as project\.aileron"):
+        project.roll.control_surface = "aileron"
+
+
+def test_analyses_are_named_by_the_end_of_their_ids() -> None:
     assert {"LevelFlight", "AlphaSweep", "PropulsionOperatingPoint"} <= set(dir(analyses))
     assert "OperatingPoint" not in dir(analyses) and "Slice" not in dir(analyses)
     with pytest.raises(AttributeError, match="'AlphaSwep' is not one of Aerodynamics"):
         _ = analyses.AlphaSwep
     with pytest.raises(AttributeError, match="AlphaSweep has no field 'alfa_step'; did you mean"):
         AlphaSweep(alfa_step=2.0)
-    with pytest.raises(OperationError, match="No analysis named 'Cruise'"):
-        project.run("Cruise")
-    with pytest.raises(OperationError, match="takes a number"):
-        project.run(AerodynamicsOperatingPoint(alpha="2"))
 
 
-def test_a_result_gives_its_quantities_as_measures() -> None:
+def test_a_result_gives_its_quantities_as_measures(tmp_path: Path) -> None:
     summary = {
         "speed": SummaryItem("speed", 36.0, unit="km/h", quantity_id="velocity"),
         "pressure": SummaryItem("pressure", 90.0, quantity_id="pressure"),
         "endurance": SummaryItem("endurance", 42.0, unit="min"),
         "feasible": SummaryItem("feasible", True),
     }
-    result = Result(SolverResult(solver_id="x", config=SolverConfig("x"), summary=summary))
-    assert (result.speed, result.speed.to("km/h")) == (Velocity(10, "m/s"), pytest.approx(36))
-    assert (result.speed + 1, result.pressure) == (11, Pressure(90, "Pa"))
+    table = TableDefinition(
+        "polar",
+        "Polar",
+        [TableColumn("speed", "Airspeed", "km/h"), TableColumn("cl", "CL")],
+        {"speed": [36.0, 72.0], "cl": [0.4, 0.123456789]},
+    )
+    solved = SolverResult("x", SolverConfig("x"), summary=summary, tables={"polar": table})
+    result = Result(solved)
+    assert result.speed == Velocity.m_s(10) and result.speed.km_h == pytest.approx(36)
+    assert (result.speed + 1, result.pressure) == (11, Pressure.Pa(90))
     assert (type(result.endurance), result.feasible) == (float, True)
-    assert repr(result).splitlines()[0] == "speed = 10.0 m/s"
+    assert repr(result).splitlines()[::2] == ["speed = 10.0 m/s", "endurance = 42.0 min"]
+
+    polar = result.tables.polar
+    assert [(row.speed.m_s, row.cl) for row in polar] == [(10, 0.4), (20, 0.123456789)]
+    assert (polar.speed.m_s, polar.speed.numbers, polar.cl[0]) == ([10, 20], [36, 72], 0.4)
+    assert (dir(polar), polar[-1].cl, max(polar.speed)) == (
+        ["cl", "save", "speed"],
+        polar.cl[1],
+        20,
+    )
+    with pytest.raises(AttributeError, match="has no 'cd'; it has cl, save, speed"):
+        _ = polar.cd
+    with pytest.raises(AttributeError, match="has no 'mm'; its units are m_s, km_h"):
+        _ = polar.speed.mm
+    polar.save(tmp_path / "polar.csv")
+    with (tmp_path / "polar.csv").open(encoding="utf-8", newline="") as file:
+        assert list(csv.reader(file)) == [
+            ["Airspeed [km/h]", "CL"],
+            ["36.0", "0.4"],
+            ["72.0", "0.123456789"],
+        ]
+
+
+def test_a_plot_is_titled_with_the_columns_and_their_units(tmp_path: Path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from setuav_studio.plotting import plot
+
+    columns = [TableColumn("v", "Airspeed", "m/s"), TableColumn("p", "Power", "W")]
+    table = TableDefinition("t", "T", columns, {"v": [10.0, 20.0], "p": [30.0, 40.0]})
+    drawn = Result(SolverResult("x", SolverConfig("x"), tables={"t": table})).tables.t
+    axes = plot(drawn.v, drawn.p)
+    assert (axes.get_xlabel(), axes.get_ylabel()) == ("Airspeed [m/s]", "Power [W]")
+    assert axes.lines[0].get_xydata().tolist() == [[10.0, 30.0], [20.0, 40.0]]
+    both = plot(drawn.v, drawn.p, drawn.v)
+    assert [text.get_text() for text in both.get_legend().get_texts()] == [
+        "Power [W]",
+        "Airspeed [m/s]",
+    ]
+    axes.figure.savefig(tmp_path / "power.png")
+    matplotlib.pyplot.close("all")
 
 
 def test_runs_at_the_same_time_give_what_one_run_does_and_say_why_they_fail(
     project: Project,
 ) -> None:
     point = AerodynamicsOperatingPoint()
+    project.point = point
     wider = project.copy()
     wider.main_wing.span = project.main_wing.span + 200
-    first, second = run_all([project, wider], point)
-    (late,) = run_all([project], point, timeout=1e-6)
-    assert first.cl == pytest.approx(project.run(point).cl)
+    first, second = run_all([project.point, wider.point])
+    assert (project.point.result.cl, wider.point.result.cl) == (first.cl, second.cl)
+    assert project.session.run("analysis.get", analysis="Point")["result"] == "current"
+    (late,) = run_all([project.point], timeout=1e-6)
+    assert first.cl == pytest.approx(project.point.run().cl)
     assert second.cl_over_cd > first.cl_over_cd
     assert "did not end within" in str(late.error)
     with pytest.raises(OperationError, match="did not end within"):
         _ = late.cl
+    with pytest.raises(TypeError, match="run_all takes analyses of projects"):
+        run_all([point])

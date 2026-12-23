@@ -95,6 +95,12 @@ def _set(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
     return _get(session, {"analysis": "#" + config.config_id})
 
 
+def _remove(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
+    config = session.names.analysis(inputs["analysis"])
+    session.api.remove_solver_config(config.config_id)
+    return {"removed": config.name}
+
+
 def _result_info(result: SolverResult) -> dict[str, Any]:
     return {
         "id": result.id,
@@ -243,6 +249,14 @@ OPERATIONS = (
                 allow_formula=False,
             ),
         ),
+        mutates=True,
+    ),
+    OperationContribution(
+        "analysis.remove",
+        "Remove Analysis",
+        "Remove an analysis and its results.",
+        _remove,
+        inputs=(_ANALYSIS,),
         mutates=True,
     ),
     OperationContribution(

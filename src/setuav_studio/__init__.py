@@ -1,6 +1,7 @@
 """Setuav Studio application package."""
 
-from .script import Formula, Number, Project, run_all
+from .formula import Formula
+from .script import Project, run_all
 from .units.measures import (
     Altitude,
     Angle,
@@ -14,6 +15,7 @@ from .units.measures import (
     Inertia,
     Length,
     Mass,
+    Number,
     Power,
     Pressure,
     Resistance,

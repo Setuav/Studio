@@ -6,7 +6,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from setuav_studio.script import run_file
+from setuav_studio.script.runs import run_file
 
 if __name__ == "__main__":
     run_file(Path(sys.argv[1]))

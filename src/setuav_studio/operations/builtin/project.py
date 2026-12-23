@@ -10,6 +10,7 @@ from setuav_studio.api.contributions import OperationContribution, ParameterFiel
 from ..errors import CONFLICT, FAILED, INVALID_VALUE, OperationError
 
 if TYPE_CHECKING:
+    from setuav_studio.api.problem import Problem
     from setuav_studio.project import ProjectDocument
 
     from ..session import Session
@@ -73,9 +74,54 @@ def _info(session: Session, _inputs: dict[str, Any]) -> dict[str, Any]:
     return info(session.require_project())
 
 
-def _validate(session: Session, _inputs: dict[str, Any]) -> dict[str, Any]:
+def problems(session: Session) -> list[Problem]:
+    """What Studio reports of the open project: what plugins found, constraints that do
+    not hold, formulas that fail and plugins that are missing."""
+    from setuav_studio.api.problem import Problem
+    from setuav_studio.model.constraint import ConstraintChecker
+
     project = session.require_project()
-    problems = [
+    checked = ConstraintChecker().check_all(project.data, api=session.api)
+    return [
+        *session.api.plugin_problems(),
+        *(
+            Problem(
+                id=f"constraint:{result.id}",
+                title=result.name,
+                message=result.message or f"Rule violated: {result.expression}",
+                severity=result.problem_severity,
+                source="Constraint",
+                target=result.id,
+            )
+            for result in checked
+            if result.problem_severity is not None
+        ),
+        *(
+            Problem(
+                id=f"formula:{d.get('component_id', '')}:{d.get('path', '')}",
+                title=str(d.get("path", "")),
+                message=str(d.get("message", "")),
+                severity=str(d.get("severity", "error")),
+                source="Formula",
+                target=d.get("component_id") or None,
+            )
+            for d in project.expression_diagnostics
+        ),
+        *(
+            Problem(
+                id=f"plugin:{number}",
+                title="Plugins",
+                message=issue,
+                severity="error",
+                source="Plugins",
+            )
+            for number, issue in enumerate(project.plugin_issues)
+        ),
+    ]
+
+
+def _validate(session: Session, _inputs: dict[str, Any]) -> dict[str, Any]:
+    found = [
         {
             "severity": problem.severity,
             "source": problem.source,
@@ -83,29 +129,9 @@ def _validate(session: Session, _inputs: dict[str, Any]) -> dict[str, Any]:
             "message": problem.message,
             "target": problem.target,
         }
-        for problem in session.api.plugin_problems()
+        for problem in problems(session)
     ]
-    problems += [
-        {
-            "severity": str(d.get("severity", "error")),
-            "source": "Formula",
-            "title": str(d.get("path", "")),
-            "message": str(d.get("message", "")),
-            "target": d.get("component_id") or None,
-        }
-        for d in project.expression_diagnostics
-    ]
-    problems += [
-        {
-            "severity": "error",
-            "source": "Plugins",
-            "title": "Plugins",
-            "message": issue,
-            "target": None,
-        }
-        for issue in project.plugin_issues
-    ]
-    return {"valid": not any(p["severity"] == "error" for p in problems), "problems": problems}
+    return {"valid": not any(p["severity"] == "error" for p in found), "problems": found}
 
 
 def _undo(session: Session, _inputs: dict[str, Any]) -> dict[str, str]:

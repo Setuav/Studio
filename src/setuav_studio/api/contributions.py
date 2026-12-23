@@ -271,10 +271,10 @@ class ParameterField:
             return None
         name = self.label or self.key
         if self.field_type in (float, int) and not isinstance(self, TableParameterField):
+            if isinstance(value, Measure):
+                value, _ = value.kept_as(self.quantity, name)
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError(f"{name} takes a number, not {value!r}")
-            if isinstance(value, Measure):
-                value = value.within(self.quantity, name)
             if self.field_type is int and isinstance(value, float) and not value.is_integer():
                 raise ValueError(f"{name} takes a whole number, not {value!r}")
             number = self.field_type(value)
@@ -289,13 +289,21 @@ class ParameterField:
         elif self.field_type in (dict, list) and not isinstance(value, self.field_type):
             kind = "a mapping" if self.field_type is dict else "a list"
             raise ValueError(f"{name} takes {kind}, not {value!r}")
-        if self.options:
+        if self.options and not self._is_chosen(value):
             allowed = [
                 option[0] if isinstance(option, tuple) else option for option in self.options
             ]
-            if value not in allowed:
-                raise ValueError(f"{name} takes one of {allowed}, not {value!r}")
+            raise ValueError(f"{name} takes one of {allowed}, not {value!r}")
         return value
+
+    def _is_chosen(self, value: Any) -> bool:
+        """Whether ``value`` is one of the options, or a list of them in a list field."""
+        options = [
+            option[0] if isinstance(option, tuple) else option for option in self.options or ()
+        ]
+        if self.field_type is list:
+            return isinstance(value, (list, tuple)) and all(each in options for each in value)
+        return value in options
 
     def read(self, parameters: Mapping[str, Any]) -> Any:
         """The value in ``parameters``, or the default when it is not there.
@@ -320,10 +328,7 @@ class ParameterField:
             value = self.read(parameters)
         except ValueError:
             return None
-        if not self.options:
-            return value
-        options = [option[0] if isinstance(option, tuple) else option for option in self.options]
-        return value if value in options else None
+        return value if not self.options or self._is_chosen(value) else None
 
     def container(self, parameters: Mapping[str, Any]) -> Any:
         """The dictionary in ``parameters`` that holds the value and its formula; None
