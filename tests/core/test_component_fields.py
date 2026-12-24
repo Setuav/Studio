@@ -12,6 +12,7 @@ from setuav_studio.api import ComponentTypeContribution, ParameterField, StudioA
 from setuav_studio.model.component import Component
 from setuav_studio.model.expression import set_expression
 from setuav_studio.project import ProjectDocument
+from tests._common import model_of
 
 
 class _Sensor(Component):
@@ -43,7 +44,7 @@ def _studio(*components: dict[str, Any]) -> StudioAPI:
         ComponentTypeContribution("org.test:sensor", "Sensor", model=_Sensor)
     )
     api.register_component_type(
-        ComponentTypeContribution("org.test:wing", "Wing", fields=_wing_fields)
+        ComponentTypeContribution("org.test:wing", "Wing", model=model_of(_wing_fields))
     )
     api._host.set_project(ProjectDocument(Path("fields.suav"), {"components": list(components)}))
     return api
@@ -359,7 +360,7 @@ def _boom() -> tuple[StudioAPI, dict[str, Any]]:
     }
     api = _studio(boom)
     api.register_component_type(
-        ComponentTypeContribution("org.test:boom", "Boom", fields=_boom_fields)
+        ComponentTypeContribution("org.test:boom", "Boom", model=model_of(_boom_fields))
     )
     return api, boom
 
@@ -442,7 +443,7 @@ def test_an_editor_shows_why_a_measured_value_cannot_be_read() -> None:
     wing: dict[str, Any] = {"id": "w", "type": "org.test:wing", "parameters": {"span": 3.0}}
     api = _studio(wing)
     api.register_component_type(
-        ComponentTypeContribution("org.test:battery", "Battery", fields=lambda _c: fields)
+        ComponentTypeContribution("org.test:battery", "Battery", model=model_of(lambda _c: fields))
     )
     battery: dict[str, Any] = {"id": "b", "type": "org.test:battery", "parameters": {}}
     assert api.project is not None
@@ -529,7 +530,7 @@ def test_a_formula_keeps_the_value_its_apply_puts_in() -> None:
         ComponentTypeContribution(
             "org.test:pad",
             "Pad",
-            fields=lambda _c: (ParameterField(key="size", label="Size", apply=put_size),),
+            model=model_of(lambda _c: (ParameterField(key="size", label="Size", apply=put_size),)),
         )
     )
     pad: dict[str, Any] = {"id": "pad", "type": "org.test:pad", "parameters": {}}
@@ -552,7 +553,9 @@ def _checked_boom() -> tuple[StudioAPI, dict[str, Any]]:
 
     api, boom = _boom()
     api.register_component_type(
-        ComponentTypeContribution("org.test:boom", "Boom", fields=_boom_fields, check=check)
+        ComponentTypeContribution(
+            "org.test:boom", "Boom", model=model_of(_boom_fields), check=check
+        )
     )
     return api, boom
 

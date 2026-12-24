@@ -12,8 +12,12 @@ from zipfile import ZipFile
 
 from PySide6.QtWidgets import QApplication, QTableWidget, QTableWidgetItem, QWidget
 
+from setuav_studio.model.component import Component
+
 if TYPE_CHECKING:
-    from setuav_studio.api import StudioAPI
+    from collections.abc import Callable, Mapping
+
+    from setuav_studio.api import ParameterField, StudioAPI
 
 # The fixture project's files; its project.json is kept as text to read and review.
 TEST_PROJECT_DIR = Path(__file__).parent / "fixtures" / "fixed-wing"
@@ -71,6 +75,17 @@ def register_fixture_component_types(api: StudioAPI) -> None:
                 parameters_only=parameters_only,
             )
         )
+
+
+def model_of(fields: Callable[[Mapping[str, Any]], tuple[ParameterField, ...]]) -> type[Component]:
+    """A component model whose fields are those ``fields`` gives for a component."""
+
+    class Model(Component):
+        @classmethod
+        def fields_of(cls, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+            return fields(component)
+
+    return Model
 
 
 def studio_api_with_ui() -> StudioAPI:

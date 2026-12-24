@@ -110,14 +110,6 @@ class ComponentTypeContribution:
     # Optional callback returning extra anchor fields for this component type when
     # attached via a given anchor ID (receives anchor dict and anchor ID).
     anchor_fields: Callable[[Mapping[str, Any], str], tuple["ParameterField", ...]] | None = None
-    # Optional callback returning the parameter fields of one component of this type,
-    # as they are now: some may be read-only for this component, such as values its
-    # deriver computes from others. Without it the fields are the model's. The fields
-    # follow from the component's choices (a shape, a mode), read with
-    # ``ParameterField.chosen``; they do not check its parameters, so a component
-    # its type cannot read keeps the fields that set it right, and its ``check`` and
-    # deriver say what is wrong.
-    fields: Callable[[Mapping[str, Any]], tuple["ParameterField", ...]] | None = None
     # Optional check of one component's data as a whole, such as a bore smaller than
     # its tube, with the project's components by id: it raises ValueError for data
     # the type refuses. An edit of a field, a cell or a row, typed or a formula's
@@ -399,9 +391,6 @@ class ParameterField:
             # Not one of its fields as it is now; ``Component.__getattr__`` says so.
             raise AttributeError(self.key)
         return instance.value_of(field)
-
-    def __set__(self, instance: Any, value: Any) -> None:
-        self.write(instance.raw_data.setdefault("parameters", {}), value)
 
 
 @dataclass(frozen=True)
@@ -936,7 +925,7 @@ class OperationContribution:
     @ingroup contributions
     @param id ``<group>.<verb>``, lowercase with underscores, e.g. ``field.set``.
         Studio's groups (``project``, ``types``, ``component``, ``field``,
-        ``row``, ``record``, ``analysis``, ``parameter``, ``catalog``) are its own.
+        ``row``, ``record``, ``analysis``, ``constant``, ``catalog``) are its own.
     @param title Short name, also the undo step's text, e.g. ``Set Field``.
     @param description What it does and returns, for help texts and tools.
     @param run The function that does it.

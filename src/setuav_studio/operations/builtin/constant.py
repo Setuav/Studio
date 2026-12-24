@@ -1,4 +1,4 @@
-"""The project's parameters: the named numbers and formulas formulas use."""
+"""The project's constants: the named numbers and formulas that formulas use."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def _described(session: Session, name: str) -> dict[str, Any]:
 
         names = [p["name"] for p in session.api.parameters()]
         raise OperationError(
-            NOT_FOUND, f"No parameter {name!r}", closest=difflib.get_close_matches(name, names)
+            NOT_FOUND, f"No constant {name!r}", closest=difflib.get_close_matches(name, names)
         )
     quantity = QUANTITIES.get(found["quantity"] or "")
     return {**found, "unit": quantity.base_unit_id if quantity else None}
@@ -56,18 +56,18 @@ def _remove(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
 
 OPERATIONS = (
     OperationContribution(
-        "parameter.list",
-        "List Parameters",
-        "The project's parameters as they resolve now: value in the base unit of their "
+        "constant.list",
+        "List Constants",
+        "The project's constants as they resolve now: value in the base unit of their "
         "quantity, formula, quantity and error.",
         _list,
     ),
     OperationContribution(
-        "parameter.set",
-        "Set Parameter",
-        "Set the parameter `name`, adding it when not there, to `value` (a number in the "
+        "constant.set",
+        "Set Constant",
+        "Set the constant `name`, adding it when not there, to `value` (a number in the "
         "base unit of its quantity) or `formula`; `quantity` (length, mass, ...; '' for "
-        "none) gives what it measures. A parameter that would not resolve is refused.",
+        "none) gives what it measures. A constant that would not resolve is refused.",
         _set,
         inputs=(
             _text("name", "Name"),
@@ -80,9 +80,9 @@ OPERATIONS = (
         mutates=True,
     ),
     OperationContribution(
-        "parameter.remove",
-        "Remove Parameter",
-        "Remove the parameter `name`; formulas that use it then report it missing.",
+        "constant.remove",
+        "Remove Constant",
+        "Remove the constant `name`; formulas that use it then report it missing.",
         _remove,
         inputs=(_text("name", "Name"),),
         mutates=True,

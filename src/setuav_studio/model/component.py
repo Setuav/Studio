@@ -33,64 +33,18 @@ class Row:
 
 
 class Component:
-    """Core domain entity model for a UAV component."""
+    """A component as formulas and calculations read it: a view of its data, which is
+    edited through the API."""
 
     COMPONENT_TYPE: str = ""
 
-    def __init__(
-        self,
-        data: dict[str, Any] | None = None,
-        *,
-        id: str = "",
-        name: str = "",
-        type: str = "",
-        mass: float = 0.0,
-        attach_to: str | None = None,
-        **kwargs: Any,
-    ) -> None:
-        # A component's data is wrapped as it is; reading it never changes it. A new
-        # component, from nothing or from bare parameters, starts with its defaults.
-        wraps = data is not None and ("parameters" in data or "kind" in data or "id" in data)
-        self._raw_data: dict[str, Any] = (
-            data if data is not None and wraps else {"parameters": dict(data or {})}
-        )
+    def __init__(self, data: dict[str, Any]) -> None:
+        # Its data as it is; reading it never changes it.
+        self._raw_data = data
         self._children: dict[str, Any] = {}
         self._read_fields: Callable[[Mapping[str, Any]], Iterable[ParameterField]] | None = None
         self._fields: dict[str, ParameterField] | None = None
         self._among: Mapping[str, Mapping[str, Any]] = {}
-        if not wraps:
-            self._fill_defaults()
-
-        if id:
-            self.id = id
-        if name:
-            self.name = name
-        if type:
-            self.type = type
-        if mass:
-            self.mass = mass
-        if attach_to:
-            self.attach_to = attach_to
-
-        for k, v in kwargs.items():
-            if hasattr(self.__class__, k):
-                setattr(self, k, v)
-            else:
-                self._raw_data.setdefault("parameters", {})[k] = v
-
-    def _fill_defaults(self) -> None:
-        """Give new data its kind, type, transform and its fields' defaults."""
-        self._raw_data["kind"] = "component"
-        if self.COMPONENT_TYPE:
-            self._raw_data["type"] = self.COMPONENT_TYPE
-        self._raw_data["transform"] = {
-            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
-            "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
-        }
-        self._raw_data["parameters"] = {
-            **self.default_parameters(),
-            **self._raw_data["parameters"],
-        }
 
     @classmethod
     def default_parameters(cls) -> dict[str, Any]:
@@ -136,55 +90,19 @@ class Component:
     def id(self) -> str:
         return str(self._raw_data.get("id", ""))
 
-    @id.setter
-    def id(self, value: str) -> None:
-        self._raw_data["id"] = value
-
     @property
     def name(self) -> str:
         return str(self._raw_data.get("name", self.id))
 
-    @name.setter
-    def name(self, value: str) -> None:
-        self._raw_data["name"] = value
-
     @property
     def type(self) -> str:
         return str(self._raw_data.get("type") or self.COMPONENT_TYPE)
-
-    @type.setter
-    def type(self, value: str) -> None:
-        self._raw_data["type"] = value
 
     @property
     def attach_to(self) -> str | None:
         """ID of the component this one is mounted on and placed relative to."""
         val = self._raw_data.get("attach_to")
         return str(val) if val else None
-
-    @attach_to.setter
-    def attach_to(self, value: str | None) -> None:
-        if value is None:
-            self._raw_data.pop("attach_to", None)
-        else:
-            self._raw_data["attach_to"] = value
-
-    def attach(
-        self,
-        target_id: str | None,
-        comps_or_project: Any,
-        *,
-        preserve_world_transform: bool,
-    ) -> None:
-        """Attach this component to ``target_id``, or to the vehicle when it is None."""
-        from setuav_studio.utilities.transform import attach_component
-
-        attach_component(
-            self._raw_data,
-            target_id,
-            comps_or_project,
-            preserve_world_transform=preserve_world_transform,
-        )
 
     @property
     def mass(self) -> float:
@@ -194,25 +112,12 @@ class Component:
         except (ValueError, TypeError):
             return 0.0
 
-    @mass.setter
-    def mass(self, value: float) -> None:
-        self._raw_data["mass"] = float(value)
-
     @property
     def parameters(self) -> dict[str, Any]:
         """The parameters, readable by attribute; a view, edited through the API."""
         from setuav_studio.model.scope import to_dot_dict
 
         return cast(dict[str, Any], to_dot_dict(self._stored("parameters")))
-
-    def to_dict(self) -> dict[str, Any]:
-        """Export lossless dictionary representation."""
-        return deepcopy(self._raw_data)
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Component:
-        """Instantiate model from dictionary."""
-        return cls(data)
 
     def read_fields_with(
         self,

@@ -21,7 +21,7 @@ from setuav_studio.project import ProjectDocument
 from setuav_studio.ui.api import StudioUI
 from setuav_studio.ui.editor import BaseComponentEditor
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
-from tests._common import get_qapp, studio_api_with_ui
+from tests._common import get_qapp, model_of, studio_api_with_ui
 
 
 def _editor(
@@ -30,7 +30,7 @@ def _editor(
     """An editor for ``component``, whose type is registered with ``fields``."""
     api.register_component_type(
         ComponentTypeContribution(
-            id=component["type"], name="Test", fields=lambda _component: tuple(fields)
+            id=component["type"], name="Test", model=model_of(lambda _component: tuple(fields))
         )
     )
     return BaseComponentEditor(api, component)

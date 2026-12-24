@@ -64,7 +64,6 @@ def _session() -> Session:
             "Flap",
             subpart=True,
             attachable_targets=("org.test:wing",),
-            fields=lambda _c: (),
         )
     )
     PluginManager(api).activate(_Tools())

@@ -11,7 +11,7 @@ from .contributions import CatalogContribution, OperationContribution
 _OPERATION_ID = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
 #: The operation groups that are Studio's own.
 STUDIO_OPERATION_GROUPS = frozenset(
-    {"project", "types", "component", "field", "row", "record", "analysis", "parameter", "catalog"}
+    {"project", "types", "component", "field", "row", "record", "analysis", "constant", "catalog"}
 )
 
 

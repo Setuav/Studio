@@ -16,6 +16,7 @@ from setuav_studio.api import (
     TableParameterField,
 )
 from setuav_studio.project import ProjectDocument
+from tests._common import model_of
 
 
 def _next_station(rows: Sequence[Mapping[str, Any]], index: int) -> dict[str, Any]:
@@ -44,7 +45,7 @@ def _studio(table: TableParameterField = _STATIONS) -> tuple[StudioAPI, dict[str
     }
     api = StudioAPI()
     api.register_component_type(
-        ComponentTypeContribution("org.test:body", "Body", fields=lambda _c: (table,))
+        ComponentTypeContribution("org.test:body", "Body", model=model_of(lambda _c: (table,)))
     )
     api._host.set_project(ProjectDocument(Path("rows.suav"), {"components": [body]}))
     return api, body

@@ -12,7 +12,6 @@ from setuav_studio.api.contributions import ParameterField
 from setuav_studio.model import (
     Component,
     Environment,
-    GenericComponent,
     InertiaTensor,
 )
 
@@ -107,39 +106,15 @@ def test_inertia_tensor_roundtrip_conversions() -> None:
 # ==============================================================================
 
 
-def test_component_init_and_identity() -> None:
-    comp = Component(id="motor-1", name="Main Motor", type="org.setuav.core:propulsor")
-    assert comp.id == "motor-1"
-    assert comp.name == "Main Motor"
-    assert comp.type == "org.setuav.core:propulsor"
-    assert comp.attach_to is None
-
-    # Name falls back to ID if not specified
-    comp2 = Component(id="servo-1")
-    assert comp2.name == "servo-1"
-
-    # Setters update internal raw data
-    comp2.name = "Elevator Servo"
-    assert comp2.name == "Elevator Servo"
-    assert comp2.raw_data["name"] == "Elevator Servo"
-
-
-def test_component_attach_to_property() -> None:
-    comp = Component(id="wing", attach_to="fuselage")
-    assert comp.attach_to == "fuselage"
-    assert comp.raw_data["attach_to"] == "fuselage"
-
-    comp.attach_to = "center_box"
-    assert comp.attach_to == "center_box"
-
-    # Attaching to the vehicle clears the key
-    comp.attach_to = None
-    assert comp.attach_to is None
-    assert "attach_to" not in comp.raw_data
-
-
-def test_component_rejects_subscript_indexing() -> None:
-    comp = Component(id="test_comp")
+def test_a_component_is_read_by_its_properties() -> None:
+    comp = Component(
+        {"id": "motor-1", "name": "Main Motor", "type": "org.setuav.core:propulsor", "mass": 80}
+    )
+    assert (comp.id, comp.name, comp.type) == ("motor-1", "Main Motor", "org.setuav.core:propulsor")
+    assert (comp.mass, comp.attach_to) == (80.0, None)
+    assert Component({"id": "wing", "attach_to": "fuselage"}).attach_to == "fuselage"
+    # Without a name it is called by its id.
+    assert Component({"id": "servo-1"}).name == "servo-1"
     with pytest.raises(TypeError):
         _ = cast(Any, comp)["id"]
 
@@ -186,13 +161,6 @@ def test_wrapping_and_reading_a_component_leaves_its_data_as_it_is() -> None:
     assert data == before, "a view: edits go through the API"
 
 
-def test_a_new_component_starts_with_its_defaults() -> None:
-    comp = Component(id="pm")
-
-    assert comp.raw_data["kind"] == "component"
-    assert comp.raw_data["transform"]["position"] == {"x": 0.0, "y": 0.0, "z": 0.0}
-
-
 def test_component_profiles_routing() -> None:
     comp = Component(
         {
@@ -228,60 +196,13 @@ class PropellerModel(Component):
 
 
 def test_component_subclass_with_parameter_fields() -> None:
-    # 1. Defaults populated automatically
-    prop = PropellerModel(id="prop-1")
+    assert [f.key for f in PropellerModel.get_fields()] == ["diameter", "blade_pitch", "blades"]
+    assert PropellerModel.default_parameters() == {
+        "diameter": 10.0,
+        "blade_pitch": 4.5,
+        "blades": 2,
+    }
+
+    prop = PropellerModel({"id": "prop-1", "parameters": {"diameter": 12.0}})
     assert prop.type == "org.setuav.propulsion:propeller"
-    assert math.isclose(prop.diameter, 10.0)
-    assert math.isclose(prop.blade_pitch, 4.5)
-    assert prop.blades == 2
-
-    # 2. Overridden via constructor
-    prop_custom = PropellerModel(id="prop-2", diameter=12.0, blade_pitch=6.0, blades=3)
-    assert math.isclose(prop_custom.diameter, 12.0)
-    assert math.isclose(prop_custom.blade_pitch, 6.0)
-    assert prop_custom.blades == 3
-
-    # 3. Field descriptors reflection
-    fields = PropellerModel.get_fields()
-    field_keys = [f.key for f in fields]
-    assert "diameter" in field_keys
-    assert "blade_pitch" in field_keys
-    assert "blades" in field_keys
-
-
-def test_generic_component_fallback() -> None:
-    gen = GenericComponent(id="sensor_payload", name="Camera", type="custom_type")
-    assert isinstance(gen, Component)
-    assert gen.id == "sensor_payload"
-    assert gen.name == "Camera"
-    assert gen.type == "custom_type"
-
-
-# ==============================================================================
-# 6. Attachment with Transform Preservation
-# ==============================================================================
-
-
-def test_component_attach_keeps_its_place() -> None:
-    comp_a = {
-        "id": "target_a",
-        "transform": {
-            "position": {"x": 100.0, "y": 0.0, "z": 0.0},
-            "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
-        },
-    }
-    comp_b = {
-        "id": "child_b",
-        "attach_to": "target_a",
-        "transform": {
-            "position": {"x": 50.0, "y": 0.0, "z": 0.0},
-            "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
-        },
-    }
-    project_data = {"components": [comp_a, comp_b]}
-
-    model_b = Component(comp_b)
-    # Attach to the vehicle, keeping the vehicle-frame position 100 + 50 = 150
-    model_b.attach(None, project_data, preserve_world_transform=True)
-    assert model_b.attach_to is None
-    assert math.isclose(comp_b["transform"]["position"]["x"], 150.0, rel_tol=1e-5)
+    assert (prop.diameter, prop.blade_pitch, prop.blades) == (12.0, 4.5, 2)

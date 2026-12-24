@@ -127,11 +127,8 @@ class TypesAPI(BaseAPI):
         return GenericComponent(component)
 
     def component_fields(self, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
-        """The parameter fields of ``component`` as they are now: its type's
-        ``fields``, else its model's; none for a type without either."""
-        contribution = self._component_types.get(str(component.get("type", "")))
-        if contribution is not None and contribution.fields is not None:
-            return contribution.fields(component)
+        """The parameter fields of ``component`` as they are now, those of its type's
+        model; none for a type without one."""
         from setuav_studio.model.component import Component
 
         model = self._component_models.get(str(component.get("type", "")))

@@ -12,53 +12,12 @@ from typing import Any
 
 
 class DotDict(dict):
-    """Dictionary supporting dot-notation attribute access for nested keys."""
+    """Dictionary whose keys are read as attributes too."""
 
     def __getattr__(self, name: str) -> Any:
-        if name.startswith("__") and name.endswith("__"):
-            raise AttributeError(name)
         if name in self:
             return self[name]
-        clean = name.replace("-", "_").lower()
-        hyphen = name.replace("_", "-").lower()
-        if clean in self:
-            return self[clean]
-        if hyphen in self:
-            return self[hyphen]
-        for k, v in self.items():
-            if str(k).replace("-", "_").lower() == clean:
-                return v
-        pos = self.get("position")
-        if isinstance(pos, dict) and clean in pos:
-            return pos[clean]
-        geom = self.get("geometry")
-        if isinstance(geom, dict) and clean in geom:
-            return geom[clean]
-        params = self.get("parameters")
-        if isinstance(params, dict):
-            if clean in params:
-                return params[clean]
-            pgeom = params.get("geometry")
-            if isinstance(pgeom, dict) and clean in pgeom:
-                return pgeom[clean]
         raise AttributeError(f"'{self.__class__.__name__}' object has no attribute or key '{name}'")
-
-    def __setattr__(self, name: str, value: Any) -> None:
-        self[name] = value
-
-    def __getitem__(self, key: Any) -> Any:
-        try:
-            return super().__getitem__(key)
-        except KeyError:
-            if isinstance(key, str):
-                hyphen = key.replace("_", "-")
-                if hyphen in self:
-                    return super().__getitem__(hyphen)
-                clean = key.replace("-", "_").lower()
-                for k, v in self.items():
-                    if str(k).replace("-", "_").lower() == clean:
-                        return v
-            raise
 
 
 def to_dot_dict(val: Any) -> Any:

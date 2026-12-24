@@ -200,7 +200,7 @@ class Project:
             item = self.session.names.item(name)
             self.session.run(f"{item.kind}.remove", **{item.kind: f"#{item.id}"})
         elif self._constant(name) is not None:
-            self.session.run("parameter.remove", name=name)
+            self.session.run("constant.remove", name=name)
         elif name in (analyses := self._analyses()):
             self.session.run("analysis.remove", analysis=f"#{analyses[name]}")
         else:
@@ -222,7 +222,7 @@ class Project:
                 inputs["value"] = value.kept_as(quantity, name)[0]
             else:
                 inputs["value"] = number_of(value) if isinstance(value, Number) else value
-        self.session.run("parameter.set", name=name, **inputs)
+        self.session.run("constant.set", name=name, **inputs)
 
     def _add(self, name: str, new: Kind) -> None:
         """Add ``new`` as ``name`` with its fields set, or nothing when one is refused.

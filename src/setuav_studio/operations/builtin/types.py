@@ -77,11 +77,7 @@ def _get(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
         "type": type_id,
         "kind": "component",
         "name": component_type.name,
-        "fields": (
-            None
-            if component_type.fields is not None or not has_model
-            else [field_info(f) for f in model.get_fields()]
-        ),
+        "fields": [field_info(f) for f in model.get_fields()] if has_model else None,
     }
 
 

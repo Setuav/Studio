@@ -128,7 +128,7 @@ def test_an_analysis_chain_is_added_set_run_and_read(session: Session) -> None:
     assert results["state"] == "current"
     assert results["tables"][0]["rows"] == 3
     assert results["rows"] == [{"i": 1, "length": 10.0}, {"i": 2, "length": 20.0}]
-    session.run("parameter.set", name="span", value=1500)
+    session.run("constant.set", name="span", value=1500)
     assert session.run("analysis.results", analysis="Build")["state"] == "stale"
 
 
