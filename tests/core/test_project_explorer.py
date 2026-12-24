@@ -12,7 +12,8 @@ from PySide6.QtWidgets import QApplication, QMenu, QTreeWidgetItem
 
 from setuav_studio.api import ComponentMenuItemContribution, StudioAPI
 from setuav_studio.model.appearance import DEFAULT_COMPONENT_COLOR
-from setuav_studio.project import open_project
+from setuav_studio.project import create_project, open_project
+from setuav_studio.testing import studio
 from setuav_studio.ui.panels.project_explorer import ProjectExplorer
 from setuav_studio.ui.panels.project_explorer.tree_builder import VEHICLE_SELECTION
 from tests._common import (
@@ -630,6 +631,26 @@ def test_an_analysis_whose_result_is_out_of_date_is_a_problem(tmp_path: Path) ->
     api.notify_project_content_changed()
     assert reported() == [], "without its solver there is no telling"
     dialog.deleteLater()
+    explorer.deleteLater()
+
+
+def test_marking_problems_renames_nothing(tmp_path: Path) -> None:
+    from setuav_studio.ui.panels.project_explorer import ProjectExplorer
+
+    get_qapp()
+    api = studio(ui=True)
+    api._host.set_project(create_project(tmp_path / "plane.suav"))
+    assert api.project is not None
+    api.project.data["components"].append({"id": "box", "type": "org.test:box", "parameters": {}})
+    constant = api.add_parameter("wing_area")
+    said: list[str] = []
+    api._host.bind_status_handler(lambda message, _level, _timeout: said.append(message))
+    explorer = ProjectExplorer(api)
+    explorer.set_project(api.project)
+
+    assert explorer._item_map[f"param_{constant}"].text(0) == constant
+    assert "name" not in api.project.data["components"][0]
+    assert said == []
     explorer.deleteLater()
 
 

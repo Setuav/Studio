@@ -564,6 +564,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A constant has its own name in the project tree, `crate_height` and not
+  `param_crate_height`.
 - A background task started right after another runs beside it. Now and then it waited
   until the other had ended.
 - With the vortex lattice, a control surface that starts or ends inside a wing deflects

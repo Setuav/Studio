@@ -3,7 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QModelIndex, QPoint, QSize, Qt
+from PySide6.QtCore import QModelIndex, QPoint, QSignalBlocker, QSize, Qt
 from PySide6.QtGui import QBrush, QColor, QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -197,10 +197,12 @@ class ProjectExplorer(QTreeWidget):
                 return own_sev
             return child_sev
 
-        for i in range(self.topLevelItemCount()):
-            top_level = self.topLevelItem(i)
-            if top_level is not None:
-                apply(top_level)
+        # An item tells of any change as itemChanged, which here is a new name typed in.
+        with QSignalBlocker(self):
+            for i in range(self.topLevelItemCount()):
+                top_level = self.topLevelItem(i)
+                if top_level is not None:
+                    apply(top_level)
         self.viewport().update()
 
     def hide_components(self, component_ids: Collection[str]) -> None:
@@ -328,26 +330,27 @@ class ProjectExplorer(QTreeWidget):
         project = self._api.project
         is_clean = project is None or not project.modified
 
-        for item, element in list(self._element_map.items()):
-            try:
-                _ = item.text(0)
-            except RuntimeError:
-                continue
+        with QSignalBlocker(self):
+            for item, element in list(self._element_map.items()):
+                try:
+                    _ = item.text(0)
+                except RuntimeError:
+                    continue
 
-            if is_clean:
-                item.setData(0, Qt.ItemDataRole.ForegroundRole, None)
-                continue
+                if is_clean:
+                    item.setData(0, Qt.ItemDataRole.ForegroundRole, None)
+                    continue
 
-            is_modified = (
-                item not in self._virtual_items
-                and isinstance(element, dict)
-                and self._is_element_modified(element, project)
-            )
+                is_modified = (
+                    item not in self._virtual_items
+                    and isinstance(element, dict)
+                    and self._is_element_modified(element, project)
+                )
 
-            if is_modified:
-                item.setForeground(0, QBrush(QColor(status_color("warning"))))
-            else:
-                item.setData(0, Qt.ItemDataRole.ForegroundRole, None)
+                if is_modified:
+                    item.setForeground(0, QBrush(QColor(status_color("warning"))))
+                else:
+                    item.setData(0, Qt.ItemDataRole.ForegroundRole, None)
 
     def filter_items(self, query: str) -> None:
         """Filter tree items based on search query."""

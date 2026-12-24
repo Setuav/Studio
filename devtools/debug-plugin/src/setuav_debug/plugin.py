@@ -108,7 +108,7 @@ class DebugPlugin:
         api.register_solver(SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver)
         api.register_solver(SOLVER_ID_MOCK_FLIGHT, MockFlightSolver)
         for solver_id, solver in OUTPUT_SOLVERS.items():
-            api.register_solver(solver_id, solver)
+            api.register_solver(solver_id, solver, icon="document--export")
         api.register_operation(MAKE_FILES)
         api.register_project_deriver(f"{self.id}.summary", derive_summary)
         api.register_project_upgrades(self.id, [upgrade_probe_log])
