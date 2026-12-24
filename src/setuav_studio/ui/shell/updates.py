@@ -1,10 +1,11 @@
-"""Telling the user that a newer Studio, or newer plugins, are out."""
+"""Telling the user that a newer Studio, or newer plugins, are out, and updating Studio."""
 
 from __future__ import annotations
 
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from packaging.version import InvalidVersion, Version
@@ -15,9 +16,12 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 from setuav_studio.plugin.sources import studio_version
 from setuav_studio.settings import load_settings, save_settings
 from setuav_studio.ui.dialog.message import MessageDialog
+from setuav_studio.ui.shell import self_update
 
 if TYPE_CHECKING:
     from setuav_studio.ui.shell.window import MainWindow
+
+    _Installation = self_update.WindowsInstallation | self_update.AppImage
 
 logger = logging.getLogger(__name__)
 
@@ -52,9 +56,9 @@ class UpdateNotifier(QObject):
     itself and whenever it is asked.
 
     What it finds is remembered, and stays on a button in the status bar until
-    it is updated. Nothing is installed: the user gets the page of the release
-    and the Plugin Manager. A check nobody asked for fails without a word but
-    in the log.
+    it is updated. From there Studio updates itself when it can, and otherwise
+    opens the page of the release; plugins are updated in the Plugin Manager.
+    A check nobody asked for fails without a word but in the log.
     """
 
     def __init__(self, window: MainWindow) -> None:
@@ -63,13 +67,19 @@ class UpdateNotifier(QObject):
         self._network = QNetworkAccessManager(self)
         self._looking = False
         self._asked = False
+        self._downloading = False
         self._release: str | None = None
         self._plugins: dict[str, str] = {}
 
-    def start(self) -> None:
-        """Show what was found before, and look again when the last look is a day old."""
+    def start(self, *, look: bool = True) -> None:
+        """Begin a session of Studio. With ``look``, show what was found before, and look
+        again when the last look is a day old."""
         stored = load_settings()
         self._release = newest_release([str(stored.get(_RELEASE_KEY))], studio_version())
+        if self._release is None:
+            self_update.forget_downloads()
+        if not look:
+            return
         plugins = stored.get(_PLUGINS_KEY)
         self._plugins = plugins if isinstance(plugins, dict) else {}
         self.refresh()
@@ -99,25 +109,28 @@ class UpdateNotifier(QObject):
         self._window.status_manager.show_updates("\n".join(self._found()) or None)
 
     def open(self) -> None:
-        """Tell what is out, and offer the page of the release and the Plugin Manager."""
+        """Tell what is out, and offer to update Studio and the Plugin Manager."""
         buttons = MessageDialog.StandardButton
         shown = buttons.Close
         if self.newer_plugins():
             shown |= buttons.Apply
-        if self._release is not None:
+        installation = self_update.installation()
+        if self._release is not None and not self._downloading:
             shown |= buttons.Open
         answer = MessageDialog.question(
             self._window,
             "Updates",
             "\n".join(self._found()),
             shown,
-            buttons.Open if self._release is not None else buttons.Apply,
+            next(b for b in (buttons.Open, buttons.Apply, buttons.Close) if b & shown),
             button_labels={
-                buttons.Open: "Open Download Page",
+                buttons.Open: "Update and Restart" if installation else "Open Download Page",
                 buttons.Apply: "Open Plugin Manager",
             },
         )
-        if answer == buttons.Open:
+        if answer == buttons.Open and installation is not None:
+            self._update(installation)
+        elif answer == buttons.Open:
             QDesktopServices.openUrl(QUrl(f"{RELEASES_PAGE}/tag/{self._release}"))
         elif answer == buttons.Apply:
             self._window.action_manager.open_plugin_manager()
@@ -129,8 +142,54 @@ class UpdateNotifier(QObject):
         ]
         if self._release is not None:
             version = Version(self._release)
-            lines.insert(0, f"Setuav Studio {version} is available; you have {studio_version()}.")
+            state = "being downloaded" if self._downloading else "available"
+            lines.insert(0, f"Setuav Studio {version} is {state}; you have {studio_version()}.")
         return lines
+
+    def _update(self, installation: _Installation) -> None:
+        """Download the release found while the user works on, then offer to install it."""
+        release = self._release
+        assert release is not None
+        self._downloading = True
+        self.refresh()
+        self._window._api.tasks.submit(
+            f"Downloading Setuav Studio {Version(release)}",
+            lambda token: self_update.download(release, installation.asset, token),
+            on_finished=lambda file: self._on_downloaded(installation, release, file),
+            on_error=lambda error: self._on_download_ended(str(error)),
+            on_cancelled=lambda: self._on_download_ended(None),
+        )
+
+    def _on_download_ended(self, error: str | None) -> None:
+        self._downloading = False
+        self.refresh()
+        if error is not None:
+            MessageDialog.warning(self._window, "Updates", f"Studio was not updated:\n{error}")
+
+    def _on_downloaded(self, installation: _Installation, release: str, file: Path) -> None:
+        self._on_download_ended(None)
+        buttons = MessageDialog.StandardButton
+        answer = MessageDialog.question(
+            self._window,
+            "Updates",
+            f"Setuav Studio {Version(release)} is ready. Close Studio and install it now?",
+            buttons.Yes | buttons.Close,
+            buttons.Yes,
+            button_labels={buttons.Yes: "Restart Now", buttons.Close: "Later"},
+        )
+        if answer == buttons.Yes and self._window.close_after(
+            lambda: self._install(installation, file)
+        ):
+            installation.restart()
+
+    def _install(self, installation: _Installation, file: Path) -> bool:
+        """Put the new Studio in place; False when it cannot be, and this one stays."""
+        try:
+            installation.install(file)
+        except OSError as exc:
+            self._on_download_ended(str(exc))
+            return False
+        return True
 
     def _look(self) -> None:
         if self._looking:

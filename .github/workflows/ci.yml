@@ -159,3 +159,6 @@ jobs:
       - name: Verify scripts
         shell: bash
         run: uv run --locked --group desktop python scripts/script_smoke_test.py "${RUNNER_TEMP}/setuav-studio"
+      - name: Verify update
+        shell: bash
+        run: python scripts/update_smoke_test.py "${RUNNER_TEMP}/setuav-studio/Setuav Studio.exe" dist/setuav-studio-Setup-smoke-test.exe

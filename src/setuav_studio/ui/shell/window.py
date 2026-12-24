@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QByteArray, QChildEvent, QEvent, QSize, Qt, QTimer
@@ -63,6 +64,8 @@ class MainWindow(QMainWindow):
         self._normal_geometry: QByteArray | None = None
         self._normal_dock_state: QByteArray | None = None
         self._was_maximized: bool = False
+        # What close_after runs before the window closes.
+        self._before_closing: Callable[[], bool] = lambda: True
         # The normal geometry is recorded a moment after a resize or move. Entering
         # full screen or maximizing can resize the window before its state changes;
         # the state change cancels the pending record, so that size is never kept.
@@ -409,8 +412,17 @@ class MainWindow(QMainWindow):
             child.installEventFilter(self)
             self._schedule_dock_title_sync()
 
+    def close_after(self, action: Callable[[], bool]) -> bool:
+        """Close Studio as the user does, with ``action`` run once the project is saved or
+        given up. The window stays open when the user or ``action`` says no."""
+        self._before_closing = action
+        try:
+            return self.close()
+        finally:
+            self._before_closing = lambda: True
+
     def closeEvent(self, event: QCloseEvent) -> None:
-        if not self.project_controller.confirm_project_close():
+        if not self.project_controller.confirm_project_close() or not self._before_closing():
             event.ignore()
             return
 
