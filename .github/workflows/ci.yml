@@ -143,5 +143,17 @@ jobs:
         run: uv sync --locked --group desktop
       - name: Build one-folder application
         run: uv run --locked --group desktop pyinstaller --noconfirm --clean packaging/setuav-studio.spec
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis --no-progress -y
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /V2 "/XSetCompressor /FINAL zlib" "/DAPP_VERSION=smoke-test" "packaging\installer.nsi"
+          if ($LASTEXITCODE -ne 0) { throw "NSIS build failed." }
+      - name: Verify installer
+        shell: bash
+        run: python scripts/installer_smoke_test.py dist/setuav-studio-Setup-smoke-test.exe "${RUNNER_TEMP}/setuav-studio"
       - name: Verify scripts
-        run: uv run --locked --group desktop python scripts/script_smoke_test.py dist/setuav-studio
+        shell: bash
+        run: uv run --locked --group desktop python scripts/script_smoke_test.py "${RUNNER_TEMP}/setuav-studio"

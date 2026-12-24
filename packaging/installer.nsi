@@ -39,8 +39,33 @@ RequestExecutionLevel admin
 ShowInstDetails show
 ShowUnInstDetails show
 
+; Remove the files of the version installed before: one that the new version no
+; longer has would stay beside its files and be loaded. Windows refuses to write
+; to a program that runs, so a running Studio is noticed before anything is removed.
+Function RemoveInstalledVersion
+  IfFileExists "$INSTDIR\uninstall.exe" 0 done
+  check:
+  ClearErrors
+  IfFileExists "$INSTDIR\${APP_EXE}" 0 +3
+  FileOpen $0 "$INSTDIR\${APP_EXE}" a
+  FileClose $0
+  IfFileExists "$INSTDIR\setuav-studio.exe" 0 +3
+  FileOpen $0 "$INSTDIR\setuav-studio.exe" a
+  FileClose $0
+  IfErrors 0 remove
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION \
+    "${APP_NAME} is running. Close it, then choose Retry." /SD IDCANCEL IDRETRY check
+  Abort "${APP_NAME} is running; nothing was installed."
+  remove:
+  RMDir /r "$INSTDIR\_internal"
+  Delete "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\setuav-studio.exe"
+  done:
+FunctionEnd
+
 Section "Setuav Studio" SecMain
   SectionIn RO
+  Call RemoveInstalledVersion
   SetOutPath "$INSTDIR"
   File /r "${SOURCE_DIR}\*"
 

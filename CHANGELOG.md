@@ -564,6 +564,10 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A release candidate says which one it is: Studio 0.4.0rc3 was "0.4.0", as the release
+  itself is.
+- The Windows installer removes the files of the version installed before, which stayed
+  beside the new ones, and asks to close Studio while it runs.
 - The Windows package has CasADi's module where Windows finds the libraries it needs.
   Without it, aerodynamic analyses failed there.
 - Plugins are installed with uv 0.13, which no longer trusts a certificate authority
