@@ -12,7 +12,7 @@
 **Setuav Studio** is a desktop application for parametric UAV design and
 analysis. Model the airframe, propulsion and masses in one project, drive them
 with formulas, and analyze aerodynamics, powertrain and flight performance.
-Plugins extend every part of it.
+Plugins extend it.
 
 <p align="center">
   <img src="docs/user-guide/images/design.png" alt="Setuav Studio with a vehicle in the 3D Viewer">
@@ -23,15 +23,25 @@ Plugins extend every part of it.
 - Parametric fuselages, booms, pods, lifting surfaces (with root extensions,
   tip caps, and winglets), and control surfaces, with NACA and imported
   airfoils.
-- Constants, formulas and constraints that drive any numeric field.
+- Constants and formulas that drive numeric fields, and constraints that check
+  design rules.
 - Aerodynamic sweeps and stability with AeroSandbox, electric propulsion with
   a motor and propeller catalog, and the flight-performance envelope.
 - Mass, center of gravity and inertia of the whole aircraft.
-- A plugin API for panels, toolbar items, component types and analyses.
+- Python scripts that change, analyze and compare designs, in Studio or from a
+  terminal.
+- Plugins, installed in the Plugin Manager, that add components, analyses, panels,
+  and outputs: files made of a project and kept in it.
+- Updates of Studio and its plugins from inside Studio.
 
 ## Install
 
-Requires Python 3.12 or newer and [`uv`](https://docs.astral.sh/uv/).
+Download Studio for Windows, Linux or macOS (Apple silicon) from the
+[releases](https://github.com/Setuav/Studio/releases); see
+[Installation](https://setuav.github.io/Studio/getting-started/installation/).
+
+To run it from source, with Python 3.12 or newer and
+[`uv`](https://docs.astral.sh/uv/):
 
 ```bash
 git clone https://github.com/Setuav/Studio.git
@@ -40,14 +50,11 @@ uv sync --locked
 uv run --locked setuav-studio
 ```
 
-Desktop builds for Windows, macOS and Linux are attached to each
-[release](https://github.com/Setuav/Studio/releases).
-
 ## Documentation
 
 The [documentation](https://setuav.github.io/Studio/) covers installation, a
-first design, every modeling and analysis page, and a guide to writing
-plugins. Changes between releases are listed in the [changelog](CHANGELOG.md).
+first design, modeling, analyses, scripts, and writing plugins. The
+[changelog](CHANGELOG.md) lists the changes of each release.
 
 ## Development
 

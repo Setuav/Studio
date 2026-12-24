@@ -6,9 +6,9 @@ outputs. An output's files are written into the project file as soon as they
 are made, while the rest of the project waits for **Save**; saving drops the
 files of outputs you deleted.
 
-Use **File → New Project** to create an empty project, **Open Project** to
-open one, **File → Save** to write the current project, and **Save As** to
-write a copy at another location. A `.suav` file can also be opened by
+The **File** menu creates, opens, and saves projects; **Save As…** writes the
+project to another file and continues in it. A double click on a `.suav` file
+opens it in Studio, see [Installation](installation.md#open-suav-files); so does
 passing its path on the command line.
 
 Studio opens no project folder or bare `project.json`. To open one saved by
