@@ -37,22 +37,18 @@ control surface function on it.
 The **Sections** table lists **Whole Surface** on the first row followed by
 **Section 1**, **Section 2**, … from root to tip: **Item**, **Span** (length
 along Y, not along the dihedral slope), **Root** (root chord), and **Tip** (tip
-chord). The units in the column headers follow the display units. Select
-**Whole Surface** to edit whole-surface parameters, or select a section row to
-edit that section below the table.
+chord). The selected row is edited below the table.
 
 The buttons under the table:
 
-- **Split** divides the selected section into two at half its span. Enabled
-  when a section row is selected. Each half gets half the twist. The new
-  station between them gets the mean of the two chords and the section's root
-  airfoil. A section whose span, twist, area, taper ratio or aspect ratio is a
-  formula cannot be split.
-- **Add** appends a section at the tip. It continues the tip section's sweep,
+- **Split selected section into two panels** divides the section at half its
+  span. Each half gets half the twist. The new station between them gets the mean
+  of the two chords and the section's root airfoil. A section whose span, twist,
+  area, taper ratio or aspect ratio is a formula cannot be split.
+- **Insert new connected section at tip** continues the tip section's sweep,
   dihedral, twist, and airfoil, with 0.8 × its span and 0.7 × its tip chord.
-- **Remove** deletes the selected section. Enabled when a section row is
-  selected and more than one section exists. The sections after it move
-  inboard. The last section cannot be deleted.
+- **Delete selected section** moves the sections after it inboard. A surface
+  keeps at least one section.
 
 The selected section is highlighted in the 3D Viewer; selecting **Whole
 Surface** clears the individual station highlight.
@@ -103,18 +99,13 @@ The third table holds the airfoils:
 | Root Airfoil | — | Airfoil of the section's root profile. For sections after Section 1, this is shared with the previous section's tip airfoil and editing it updates both. |
 | Tip Airfoil | — | Airfoil of the section's tip profile. |
 
-Each airfoil cell shows the airfoil's name. Type a NACA 4- or 5-digit code, such
-as `2412` or `NACA 2412`, and press Enter or leave the field to set it, or click
-**Load .dat…** to import a coordinate file. A code the generator cannot build
-is rejected with an error on the cell, and the project does not change. Each
-change is one undo step. Clicking or focusing a cell highlights that station in
-the 3D Viewer. See [Airfoils](airfoils.md#choosing-an-airfoil) for the accepted
-codes and file formats.
+Type a NACA code or the name of an airfoil, pick one with **Select**, or load a
+`.dat` file; see [Choosing an airfoil](airfoils.md#choosing-an-airfoil).
 
 ## Planform
 
-Select **Whole Surface** (the default row when opening a lifting surface) to
-edit whole-surface planform, angles, and airfoil shaping.
+Select **Whole Surface** to edit the planform, angles, and airfoil shaping of the
+whole surface.
 
 For a surface mirrored across XZ, Position Y in the Transform tab moves both panels away
 from the plane of symmetry. The gap between them counts toward the span and the
@@ -210,7 +201,7 @@ Raked caps (**Cap** section):
 |---|---|---|
 | Length | mm | How far the cap extends beyond the tip profile. Default 30. |
 | Chord Ratio | — | Outer flat tip chord as a fraction of the extrapolated tip width (0.0–1.0). Default 0.15. |
-| LE Curvature | — | Leading-edge curve fullness (0 = straight chamfer, 0.75 = quarter-ellipse, 1.0 = fuller curve). Default 0.75. |
+| LE Curvature | — | Fullness of the leading edge: 0 is a straight chamfer, 0.75 a quarter ellipse, 1 a fuller curve. Default 0.75. |
 
 Switching between Round and Sharp keeps the cap values; any other switch
 starts from the new shape's defaults.
@@ -225,10 +216,10 @@ and **Scaling** sections):
 | Cant Root | ° | Cant angle at the winglet root. 0° continues along the span; 90° is vertical. Default 0. |
 | Cant Tip | ° | Cant angle at the winglet tip. Default 80. |
 | Blend Radius | mm | Length along the winglet over which the cant changes from Cant Root to Cant Tip; beyond it the cant stays at Cant Tip. With 0 the cant changes evenly over the whole winglet. Default 0. |
-| LE Sweep Root, LE Sweep Tip | ° | Leading-edge sweep at the winglet root and tip. Defaults 20 and 48. |
-| LE Curvature | mm | Extra X offset of the leading edge at the middle of the winglet, fading to 0 at both ends. Default 0. |
-| TE Sweep Root, TE Sweep Tip | ° | Trailing-edge sweep at the winglet root and tip. Defaults 14 and 24. |
-| TE Curvature | mm | Extra X offset of the trailing edge at the middle of the winglet, fading to 0 at both ends. Default 0. |
+| Leading Edge: Sweep Root, Sweep Tip | ° | Leading-edge sweep at the winglet root and tip. Defaults 20 and 48. |
+| Leading Edge: Curvature | mm | Extra X offset of the leading edge at the middle of the winglet, fading to 0 at both ends. Default 0. |
+| Trailing Edge: Sweep Root, Sweep Tip | ° | Trailing-edge sweep at the winglet root and tip. Defaults 14 and 24. |
+| Trailing Edge: Curvature | mm | Extra X offset of the trailing edge at the middle of the winglet, fading to 0 at both ends. Default 0. |
 | Toe Root, Toe Tip | ° | Toe angle of the winglet sections at the root and tip. Defaults 0 and −1.5. |
 | Root Chord Scale | × | Winglet root chord as a multiple of the wing tip chord. Default 1.0. |
 | Tip Chord Scale | × | Winglet tip chord as a multiple of the wing tip chord. Default 0.45. |
@@ -249,8 +240,8 @@ body gets no extension. Its **General** section holds **Name**, **Type**,
 | Shape | Description |
 |---|---|
 | Straight | Extrudes the root profile straight inboard to where it closes. |
-| Continuous | Linearly continues the inboard section's sweep, dihedral, taper, and twist to where it closes. |
-| Blend | Parametric fairing flaring the leading edge, trailing edge, and thickness smoothly into the body with G1 tangent continuity at the wing root. The default. |
+| Continuous | Continues the inboard section's sweep, dihedral, taper, and twist to where it closes. |
+| Blend | A fairing that widens the leading edge, trailing edge, and thickness toward the body, tangent to the wing at its root. The default. |
 
 Straight (**Root Extension** section):
 
@@ -265,15 +256,15 @@ Blend (**Root Extension**, **Leading Edge**, **Trailing Edge**, and **Root Profi
 | Section | Parameter | Unit | Default | Description |
 |---|---|---|---|---|
 | **Root Extension** | Span | mm | 50 | Inboard span, from where the extension closes, over which the blend flares into the body; 0 flares over all of it. Range 0 to 2000. |
-| **Leading Edge** | Extension | × | 0.30 | Leading-edge chordwise flare at the body as a fraction of root chord. Range 0 to 3. |
-| **Leading Edge** | Takeoff Angle | ° | 80 | Departure angle of the leading-edge blend curve from the body. Range 0 to 90. |
-| **Leading Edge** | Fullness | — | 0.72 | Curve fullness of the cubic-Bézier flare (0 = straight, 1 = fullest). Range 0 to 1. |
-| **Leading Edge** | Z Offset | mm | 0 | Vertical saddle offset of the leading edge at the body. Range −1000 to 1000. |
-| **Trailing Edge** | Extension | × | 0.16 | Trailing-edge chordwise flare at the body as a fraction of root chord. Range 0 to 3. |
-| **Trailing Edge** | Takeoff Angle | ° | 82 | Departure angle of the trailing-edge blend curve from the body. Range 0 to 90. |
-| **Trailing Edge** | Fullness | — | 0.70 | Curve fullness of the trailing-edge flare. Range 0 to 1. |
-| **Trailing Edge** | Z Offset | mm | 0 | Vertical saddle offset of the trailing edge at the body. Range −1000 to 1000. |
-| **Root Profile** | Thickness Scale | × | 1.00 | Airfoil thickness multiplier at the body root. Range 0.1 to 4.0. |
+| **Leading Edge** | Extension | × | 0.30 | How far the leading edge moves forward at the body, as a fraction of the root chord. Range 0 to 3. |
+| **Leading Edge** | Takeoff Angle | ° | 80 | Angle at which the leading-edge curve leaves the body. Range 0 to 90. |
+| **Leading Edge** | Fullness | — | 0.72 | Fullness of the curve: 0 is straight, 1 the fullest. |
+| **Leading Edge** | Z Offset | mm | 0 | Vertical offset of the leading edge at the body. Range −1000 to 1000. |
+| **Trailing Edge** | Extension | × | 0.16 | How far the trailing edge moves aft at the body, as a fraction of the root chord. Range 0 to 3. |
+| **Trailing Edge** | Takeoff Angle | ° | 82 | Angle at which the trailing-edge curve leaves the body. Range 0 to 90. |
+| **Trailing Edge** | Fullness | — | 0.70 | Fullness of the curve. |
+| **Trailing Edge** | Z Offset | mm | 0 | Vertical offset of the trailing edge at the body. Range −1000 to 1000. |
+| **Root Profile** | Thickness Scale | × | 1.00 | Multiplier on the airfoil thickness at the body. Range 0.1 to 4.0. |
 
 ## Airfoil Shaping
 

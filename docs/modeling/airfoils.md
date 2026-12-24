@@ -1,83 +1,57 @@
 # Airfoils
 
-Every profile station of a lifting surface has an airfoil. An airfoil is either
-a NACA 4- or 5-digit code, which Studio generates from the digits, or a named
-set of coordinates imported from a `.dat` file. This page covers how an airfoil
-is assigned to a station, the NACA generator, importing your own coordinates,
-and the bundled library. The lifting surface itself is described in [Lifting
-Surface](lifting-surface.md).
+Every profile station of a lifting surface has an airfoil: a NACA 4- or 5-digit
+code, from which Studio generates the coordinates, or a named set of coordinates
+from the airfoil database or a `.dat` file.
 
 ## Choosing an airfoil
 
 1. Select a lifting surface and open its **Parameters** tab.
 2. Select a section in the **Sections** table.
-3. Below the table, go to the selected section's **Root Airfoil** or **Tip
-   Airfoil** row. The value cell shows the name of the station's airfoil and
-   has a **Load .dat…** button.
-4. Type a NACA code into the cell and press Enter or leave the field, or click
-   **Load .dat…** to import a coordinate file (see [Importing a coordinate
-   file](#importing-a-coordinate-file)).
+3. In the **Root Airfoil** or **Tip Airfoil** row below the table, do one of these:
+    - Type a NACA code or the name of an airfoil in the database and press Enter.
+      Studio suggests names while you type.
+    - Click **Select** to search the database in a list that shows the shape,
+      thickness, and camber of each airfoil.
+    - Click the folder button to load a [coordinate file](#importing-a-coordinate-file).
 
-A typed code may be written as `2412`, `NACA 2412`, or `naca2412`; case and
-the space after `NACA` do not matter, and spaces before and after are ignored.
-The code must be one the generator can build (see [Accepted
-codes](#accepted-codes)). Any other text, such as `2012` or `4415a`, is
-rejected: the cell is marked as an error, its tooltip and the status bar say
-why, and the project does not change. Leaving the cell with the name it
-already shows changes nothing. Coordinate airfoils cannot be typed; use **Load
-.dat…**.
+A NACA code may be written as `2412`, `NACA 2412`, or `naca2412`. Case, spaces,
+and hyphens do not matter in names: `SD-7037` finds `sd7037`. A code the
+generator cannot build (see [Accepted codes](#accepted-codes)) or an unknown name
+is rejected: the cell is marked as an error, its tooltip and the status bar say
+why, and the project does not change.
 
-Each change sets the airfoil of one station and is one undo step. The root of a
-section is the tip of the section before it, so one station is shared by two
-neighbouring sections. Changing the tip airfoil of section 1 also changes the
-root airfoil of section 2.
-
-Clicking or focusing a cell highlights its station in the 3D Viewer: **Root
-Airfoil** the root station of the selected section, **Tip Airfoil** its tip
-station.
+The root of a section is the tip of the section before it, so changing the tip
+airfoil of section 1 also changes the root airfoil of section 2. Clicking a cell
+highlights its station in the 3D Viewer.
 
 ### What the project stores
 
-A NACA airfoil is stored as its code, for example `2412`. The coordinates are
-generated again from the code whenever they are needed. An imported airfoil is
-stored as its name and its coordinate points, normalized to a unit chord. The
-project file therefore keeps working without the original `.dat` file.
+A NACA airfoil is stored as its code. Any other airfoil is stored as its name and
+its coordinate points, normalized to a unit chord, so the project does not depend
+on the database or the `.dat` file.
 
-The airfoil name shown in the editor is `NACA` followed by the code for a NACA
-airfoil (for example **NACA 2412**), or the name stored with the coordinates
-(for example **Clark-Y**).
+## Airfoil database
 
-## Bundled library
+The database holds about 2,150 airfoils of the UIUC database, as they come with
+AeroSandbox, and 18 of Studio. Nine of the 18 come from coordinate files:
 
-Studio bundles 18 airfoils. They are offered in the **Profile** list of the
-[Airfoil Analysis tool](#airfoil-analysis-tool), but not in the lifting surface
-editor. A project that already uses one of them keeps it, and the editor shows
-its name. To put one on a station, type its NACA code or load a `.dat` file
-with its coordinates.
+| Name | Thickness / camber | Typical use |
+|---|---|---|
+| Clark-Y | 11.7 % / 3.4 % | Flat-bottomed general-purpose section. |
+| Selig S1223 | 12.1 % / 8.7 % | High-lift section for low Reynolds numbers. |
+| Selig S8036 | 16.0 % / 1.9 % | Thick section for low Reynolds numbers. |
+| Selig S9027 | 8.0 % / 0 % | Thin symmetric section for low Reynolds numbers. |
+| Eppler E423 | 12.5 % / 10.0 % | High-lift section for low Reynolds numbers. |
+| Wortmann FX 63-137 | 13.7 % / 6.0 % | High-lift section for slow, low-Reynolds-number flight. |
+| Drela AG24 | 8.4 % / 2.2 % | Thin section designed by Mark Drela for model gliders. |
+| MH 45 | 9.8 % / 1.7 % | Reflexed section for tailless aircraft. |
+| MH 60 | 10.1 % / 1.8 % | Reflexed section for tailless aircraft. |
 
-Nine are read from the coordinate files in the application. They are stored in
-a project as coordinates, like an imported file:
-
-| Name | File | Thickness / camber | Typical use |
-|---|---|---|---|
-| Clark-Y | `clarky.dat` | 11.7 % / 3.4 % | Classic flat-bottomed general-purpose section. |
-| Selig S1223 | `s1223.dat` | 12.1 % / 8.7 % | High-lift section for low Reynolds numbers. |
-| Selig S8036 | `s8036.dat` | 16.0 % / 1.9 % | Thick section for low Reynolds numbers. |
-| Selig S9027 | `s9027.dat` | 8.0 % / 0 % | Thin symmetric section for low Reynolds numbers. |
-| Eppler E423 | `e423.dat` | 12.5 % / 10.0 % | High-lift section for low Reynolds numbers. |
-| Wortmann FX 63-137 | `fx63137.dat` | 13.7 % / 6.0 % | High-lift section for slow, low-Reynolds-number flight. |
-| Drela AG24 | `ag24.dat` | 8.4 % / 2.2 % | Thin section designed by Mark Drela for model gliders. |
-| MH 45 | `mh45.dat` | 9.8 % / 1.7 % | Reflexed section for tailless aircraft. |
-| MH 60 | `mh60.dat` | 10.1 % / 1.8 % | Reflexed section for tailless aircraft. |
-
-The other nine are NACA sections: NACA 0006, 0009, 0012, 0015, 2412, 2414,
-4412, 4415, and 23012. They are the same airfoils the generator makes from
-these codes, and they are stored as codes, not as coordinates.
+The other nine are the NACA sections 0006, 0009, 0012, 0015, 2412, 2414, 4412,
+4415, and 23012, which are stored as codes.
 
 ## NACA generator
-
-Studio builds a NACA airfoil from its digits whenever its coordinates are
-needed.
 
 ### Accepted codes
 
@@ -190,14 +164,9 @@ x_l = x + y_t \sin\theta, \quad z_l = y_c - y_t \cos\theta
 
 ## Importing a coordinate file
 
-1. Select the section in the **Sections** table.
-2. Below the table, click **Load .dat…** in the section's **Root Airfoil** or
-   **Tip Airfoil** row.
-3. Pick the file. The file dialog lists `*.dat`, `*.txt`, `*.cor`, and `*.af`
-   files.
-
-The airfoil is set on that station at once. It is saved in the project, not in
-the library. To use it on another station or surface, load the file there too.
+Click the folder button in the **Root Airfoil** or **Tip Airfoil** row of a
+section and pick a `.dat`, `.txt`, `.cor`, or `.af` file. The airfoil is saved in
+the project, not in the database: load the file again for another station.
 
 ### Accepted formats
 
@@ -241,8 +210,5 @@ The stored airfoils do not change.
 ## Airfoil Analysis tool
 
 **Tools → Aerodynamics → Airfoil Analysis…** analyzes one airfoil on its own
-with NeuralFoil. Its **Profile** list holds the [bundled
-library](#bundled-library), and **Import .dat** adds a coordinate file in the
-formats above. It does not change the
-project. See [Aerodynamics](../analyses/aerodynamics.md) for the analysis settings and
-results.
+with NeuralFoil, without changing the project. See
+[Aerodynamics](../analyses/aerodynamics.md#airfoil-analysis).

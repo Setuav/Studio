@@ -1,10 +1,8 @@
 # Boom and Pod
 
-A **boom** is a slender structural tube or tapered beam, typically carrying a
-tail assembly or nacelles. A **pod** is a single-segment lofted body for
-nacelles, payloads, or twin-boom fuselages. Both accept formulas in their
-numeric fields (see [Parametric Model](../user-guide/parametric-model.md)) and
-are included in aerodynamic drag buildup analyses alongside fuselages.
+A **boom** is a tube or a tapered beam, for example one that carries a tail. A
+**pod** is a lofted body of one segment, for example a nacelle. Their numeric
+fields accept formulas; see [Parametric Model](../user-guide/parametric-model.md).
 
 ## Boom
 
@@ -16,15 +14,15 @@ Select the boom to edit it in the **Parameters** tab.
 |---|---|---|
 | Name | — | Name of the component. |
 | Type | — | Component type. Read-only. |
-| Construction | — | **Tube** builds a constant cross-section along the length; **Lofted** tapers linearly from root to tip. |
+| Construction | — | **Tube** has the same cross-section along its length. **Lofted** tapers linearly from root to tip. |
 
 ### Dimensions
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
-| Length | mm | 500 | Total length of the boom along its local X axis. Range 1 to 20000. |
-| Forward Extension | mm | 0 | Portion of **Length** extending forward (−X) of the boom origin. Range 0 to 20000. |
-| Aft Length | mm | 500 | Remaining length extending aft (+X), `Length − Forward Extension`. Read-only. |
+| Length | mm | 500 | Length of the boom along its X axis. Range 1 to 20000. |
+| Forward Extension | mm | 0 | Part of **Length** in front (−X) of the boom's origin. Range 0 to 20000. |
+| Aft Length | mm | 500 | Length behind the origin: Length minus Forward Extension. Read-only. |
 
 ### Cross-Section
 
@@ -32,8 +30,9 @@ In **Tube** construction:
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
-| Profile | — | Round | **Round** (circular) or **Square**. |
-| Diameter / Width | mm | 12 | Outer diameter for **Round**, or outer width for **Square**. Range 1 to 5000. |
+| Profile | — | Round | **Round** or **Square**. |
+| Diameter, or Width of a square tube | mm | 12 | Outer size. Range 1 to 5000. |
+| Inner Diameter, or Inner Width | mm | 10 | Size of the hollow, smaller than the outer size. 0 for a solid rod. |
 
 In **Lofted** construction:
 
@@ -41,24 +40,22 @@ In **Lofted** construction:
 |---|---|---|---|
 | Root Diameter | mm | 16 | Width at the forward end. Range 1 to 5000. |
 | Tip Diameter | mm | 12 | Width at the aft end. Range 1 to 5000. |
-| Height / Width Ratio | × | 1.00 | Vertical-to-horizontal elliptical ratio (1.0 is circular). Range 0.2 to 5.0. |
+| Height / Width Ratio | × | 1.00 | Height of the elliptical cross-section divided by its width. Range 0.2 to 5.0. |
 
 ### Default shape
 
 | Property | Value |
 |---|---|
 | Name | Boom |
-| Attached to | Anchored to the first lifting surface (at 35% span, 50% chord, lower surface), or the tail of the first fuselage, or Vehicle |
+| Attached to | The first lifting surface (**Wing Surface** anchor at 35 % span, 50 % chord, lower side), else the tail of the first fuselage, else Vehicle |
 | Symmetry | Mirrored with the wing it is attached to; Single on a fuselage tail; Mirror XZ when attached to nothing |
 | Mass | 80 g |
-| Construction | Tube, Round, 12 mm diameter, 500 mm length |
+| Construction | Tube, Round, 12 mm outer and 10 mm inner diameter, 500 mm length |
 
 ## Pod
 
-A pod is a single-segment lofted body built from cross-sections using the same
-profile shapes, transform controls, **Edge Fillet**, and **End Condition**
-(**Free (Sharp)** / **Point Tangent (Dome)**) as a
-[Fuselage](fuselage.md#section-profiles).
+A pod is built from sections like one segment of a fuselage, with the same
+[profiles](fuselage.md#section-profiles) and [ends](fuselage.md#ends).
 
 Select the pod to edit it in the **Parameters** tab.
 
@@ -82,7 +79,7 @@ and **Section Properties** below the table.
 | Property | Value |
 |---|---|
 | Name | Pod |
-| Attached to | Anchored to the first lifting surface (35% span, leading edge, lower surface), or the aft end of the first boom, or Vehicle |
+| Attached to | The first lifting surface (**Wing Surface** anchor at 35 % span, leading edge, lower side), else the aft end of the first boom, else Vehicle |
 | Symmetry | Mirrored with the wing it is attached to; otherwise Single |
 | Mass | 90 g |
 | Loft | Smooth |

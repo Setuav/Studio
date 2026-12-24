@@ -27,13 +27,16 @@ mm, dm², and degrees.
 
 Select a component and open its **Transform** tab.
 
-| Parameter | Unit | Description |
-|---|---|---|
-| Attached to | — | **Vehicle**, or the component whose frame this component is placed in. |
-| Position X, Y, Z | mm | Origin of the component in the frame it is attached to, up to 100 m along each axis. |
-| Rotation X | ° | Roll, about the X axis. |
-| Rotation Y | ° | Pitch, about the Y axis. A positive value raises the nose or the leading edge. |
-| Rotation Z | ° | Yaw, about the Z axis. |
+| Section | Parameter | Unit | Description |
+|---|---|---|---|
+| Reference Frame | Attached to | — | **Vehicle**, or the component whose frame this component is placed in. |
+| Reference Frame | Anchor | — | The place on that component the position is measured from. See [Anchors](#anchors). |
+| Reference Frame | Symmetry | — | See [Mirroring](#mirroring). |
+| Transform | Position X, Y, Z | mm | Origin of the component in the frame it is attached to, up to 100 m along each axis. With an anchor the row is **Offset**, measured from the anchor. |
+| Transform | Rotation X | ° | Roll, about the X axis. |
+| Transform | Rotation Y | ° | Pitch, about the Y axis. A positive value raises the nose or the leading edge. |
+| Transform | Rotation Z | ° | Yaw, about the Z axis. |
+| Appearance | Color | — | Color of the component in the 3D Viewer. **Default** restores the color of its type. |
 
 The rotations are applied in the order yaw, pitch, roll: \(R = R_z R_y R_x\).
 Use Rotation Y to set the incidence of a wing. Rotation X = 90° turns the +Y
@@ -43,8 +46,8 @@ The origin of each component is:
 
 - **Fuselage**: the point its section positions are measured from.
 - **Lifting surface**: the leading edge of the root profile.
-- **Control surface**: placed by its lifting surface. Its Transform tab shows
-  **Attached to** but does not let you change it there.
+- **Propulsor**: the center of the propeller.
+- **Control surface**: placed by its lifting surface, which cannot be changed.
 
 ### Attachment
 
@@ -60,19 +63,46 @@ flowchart TD
     wing --> aileron["Aileron<br/>(control surface)"]
     vehicle --> battery["Battery"]
 ```
- To
-change the attachment, pick another entry in **Attached to**. The list leaves
-out the component itself, the components attached to it, and control surfaces.
-The component keeps its place in the 3D Viewer; Studio recalculates its
-Position and Rotation in the new frame.
 
-- **Add Lifting Surface** attaches the new surface to the first fuselage in the
-  project, if there is one.
-- A control surface is always attached to a lifting surface. Choose the surface
-  under **Lifting Surface** in the control surface's **General** section.
-- When a lifting surface is attached to a fuselage, boom, or pod and its root
-  does not reach the surface or centerline, right-click the lifting surface and
-  choose **Add → Root Extension** to bridge or blend the inboard gap.
+To change the attachment, pick another entry in **Attached to**. The component
+keeps its place in the 3D Viewer; Studio recalculates its Position and Rotation
+in the new frame. Components attach to fuselages, lifting surfaces, booms, and
+pods. The list leaves out the component itself and the components attached to
+it. A fuselage is always attached to **Vehicle**.
+
+When the root of a lifting surface does not reach the body it is attached to,
+add a [root extension](lifting-surface.md#tip-cap-and-root-extension).
+
+### Anchors
+
+With **Anchor** at **Origin (none)**, the position is measured from the origin of
+the component it is attached to. Any other anchor is a place on that component
+and follows it when its shape changes.
+
+| Attached to | Anchor | Fields |
+|---|---|---|
+| Lifting surface | Wing Surface | **Span Mode**: **Fraction** or **Length**; **Span Fraction** or **Span Position** from the root; **Chord Anchor**: **Leading Edge**, **Chord Fraction**, or **Trailing Edge**; **Chord Fraction**; **Vertical Side**: **Upper**, **Mid**, or **Lower** |
+| Fuselage | Fuselage Nose, Fuselage Tail | — |
+| Pod | Pod Nose, Pod Tail | — |
+| Pod | Pod Station | **Pod Fraction**: 0 at the nose, 1 at the tail |
+| Boom | Boom Station | **Boom Fraction**: 0 at the front end, 1 at the aft end |
+| Boom or pod mirrored across XZ | Between Booms, Between Pods | For lifting surfaces only; see below |
+
+**Upper** and **Lower** put the origin of the component half its height above or
+below the skin, so that it touches the lifting surface.
+
+**Between Booms** and **Between Pods** place a lifting surface on the center plane
+between the two copies, for example a tail on twin booms:
+
+| Field | Description |
+|---|---|
+| Boom Fraction, Pod Fraction | Station along the boom or pod. |
+| Span Fit | **Auto** fits the span to the distance between the two copies. **Manual** keeps the span of the surface. |
+| Overhang | With **Auto**, how far the surface goes past the copies. |
+| Chord Align | The part of the chord at the station: **Leading Edge**, **Mid Chord**, or **Trailing Edge**. |
+
+A propulsor has further rules on anchors; see
+[Mounting](propulsion-components.md#mounting).
 
 ### Mirroring
 
@@ -94,10 +124,14 @@ read-only; its tooltip names the component that sets it. A chain of attached
 components mirrors across one plane, so Studio refuses a plane that differs
 from one set further down the chain.
 
+Batteries and point masses have no mirrored copy. On a mirrored component their
+mass counts once, centered on the mirror plane, and the analyses use one battery
+pack. For a pack in each of two mirrored pods, add two batteries attached to the
+vehicle.
+
 ### Vehicle tree
 
-In the Project Explorer, fuselages and lifting surfaces are listed directly
-under **Vehicle**, whatever they are attached to. Control surfaces are listed
-under their lifting surface. Deleting a lifting surface also deletes its control
-surfaces. Components attached to a deleted component are attached to the
-vehicle where they are.
+In the Project Explorer, components are listed directly under **Vehicle**,
+whatever they are attached to. Control surfaces, tip caps, and root extensions are
+listed under their lifting surface and are deleted with it. Other components
+attached to a deleted component are attached to the vehicle where they are.
