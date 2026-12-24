@@ -9,7 +9,26 @@ from typing import Any
 import numpy as np
 import pytest
 
-from setuav_studio import Altitude, Angle, Area, Density, Formula, Length, Mass, Number, Velocity
+from setuav_studio import (
+    Altitude,
+    Angle,
+    Area,
+    Capacity,
+    Density,
+    Distance,
+    Duration,
+    Energy,
+    Force,
+    Formula,
+    Frequency,
+    Length,
+    Mass,
+    Number,
+    Power,
+    Torque,
+    Velocity,
+    Voltage,
+)
 from setuav_studio.model import ExpressionEvaluator
 from setuav_studio.units import MEASURES, QUANTITIES
 from setuav_studio.units.measures import Integer, Measure, Source, number_of, read
@@ -63,6 +82,17 @@ def test_measures_reckon_in_units_that_go_together() -> None:
     assert Length.m(1) < Altitude.m(2) and Velocity.km_h(36) <= 10.0
     assert np.float64(2) * Length(3) == 6
     assert type(Length(3) * Mass(2)) is Measure
+    # A number leaves what it multiplies or divides as it is.
+    assert (Energy.Wh(50) * 0.8).Wh == pytest.approx(40)
+    assert (0.5 * Distance.km(10)).km == (Distance.km(10) / 2).km == 5
+    assert type(Altitude.m(100) * 2) is Altitude
+    assert (Power.W(100) * Duration.h(1)).Wh == pytest.approx(100)
+    assert (Voltage.V(10) * Capacity.Ah(2)).Wh == pytest.approx(20)
+    assert (Force.N(3) * Length.m(2)).N_m == pytest.approx(6)
+    speed, torque, power = Frequency.rpm(6000), Torque.N_m(1), Power.W(100)
+    for wrong in (lambda: speed * torque, lambda: power / torque, lambda: power / speed):
+        with pytest.raises(TypeError, match="counts turns"):
+            wrong()
     for wrong in (lambda: Length(3) + Mass(3), lambda: Length(3) < Mass(3)):
         with pytest.raises(TypeError, match="Length and Mass do not go together"):
             wrong()

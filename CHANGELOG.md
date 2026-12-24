@@ -594,6 +594,15 @@ These affect plugins; projects open as before.
   errors of that show letters as `ğ` and `é` right.
 - A new Studio stays announced when the check of the plugins fails.
 - Stopping a script while it loads the plugins no longer disables one of them.
+- **Control Deflection** moves only the chosen control surface. One whose id is the name
+  of a control, such as `aileron` in older projects, moved every aileron with it, or did
+  not move at all once it was a flap. The analysis shows as out of date once.
+- Renaming an analysis keeps its result up to date.
+- In a script, a value times or divided by a number stays what it was: `energy * 0.8` was
+  a torque and `distance * 2` a length in mm. A power times a duration, or a voltage times
+  a capacity, is an energy.
+- In a script, a rotational speed times a torque is an error that says how to write it. It
+  gave a power 2π too small.
 - An analysis or an output step whose result a project file cannot hold fails and says
   so. The result went into the project, which could then not be saved.
 - A constraint's message tells its values with their unit, in the units of the settings:
