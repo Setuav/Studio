@@ -564,6 +564,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- The Windows package has CasADi's module where Windows finds the libraries it needs.
+  Without it, aerodynamic analyses failed there.
 - Plugins are installed with uv 0.13, which no longer trusts a certificate authority
   whose keys are compromised (PYSEC-2026-4321).
 - A constant has its own name in the project tree, `crate_height` and not

@@ -45,6 +45,9 @@ CASADI_RUNTIME_LIBRARIES = [
     if "casadi_interpolant_" in Path(binary[0]).name
     or "casadi_linsol_lsqr" in Path(binary[0]).name
 ]
+# Beside the libraries it needs, where Windows looks for them. PyInstaller alone puts it
+# in the top folder.
+CASADI_MODULE = next(Path(find_spec("casadi").origin).parent.glob("_casadi.*"))
 # The standard library, for users' scripts.
 SCRIPT_MODULES = [
     name
@@ -59,7 +62,11 @@ analysis = Analysis(
     [str(SOURCE_ROOT / "setuav_studio" / "__main__.py")],
     pathex=[str(SOURCE_ROOT)],
     # uv installs plugins; setuav_studio.plugin.environment finds it there.
-    binaries=[*CASADI_RUNTIME_LIBRARIES, (find_uv_bin(), "setuav_studio/plugin/bin")],
+    binaries=[
+        *CASADI_RUNTIME_LIBRARIES,
+        (str(CASADI_MODULE), "casadi"),
+        (find_uv_bin(), "setuav_studio/plugin/bin"),
+    ],
     datas=PACKAGE_DATA,
     hiddenimports=[
         *collect_submodules("plugins"),
