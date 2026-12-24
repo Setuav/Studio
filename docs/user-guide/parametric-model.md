@@ -44,6 +44,7 @@ built-in functions and constants.
 Formulas read names as identifiers. Use letters, digits, and underscores, and
 start the name with a letter, for example `wing_area`. Avoid the names of the
 built-in functions and constants listed under [Formula syntax](#formula-syntax).
+Studio refuses a name that a component, a record, or another constant has.
 
 To rename a constant, edit its **Name**. Formulas that use it follow.
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import keyword
+from collections.abc import Iterable
 from typing import Any
 
 from .editing import EditingAPI
@@ -43,7 +45,7 @@ class ParametersAPI(EditingAPI):
     def add_parameter(self, base: str = "param") -> str:
         """Add a project parameter of 0, named ``<base>_<n>`` with the first number free
         in the formula scope, as one undoable edit; return its name."""
-        taken = self._formula_names()
+        taken = self._formula_names() | self.formula_scope().keys()
         number = 1
         while f"{base}_{number}" in taken:
             number += 1
@@ -56,8 +58,8 @@ class ParametersAPI(EditingAPI):
         of its quantity, or to ``formula`` written as the editors show formulas, as
         one undoable edit; a parameter not there is added. It keeps its quantity.
 
-        @throws ValueError The name is not one formulas can use, the value is not a
-            finite number, or the parameter would not resolve.
+        @throws ValueError The name of a new one is not one formulas can use, or is
+            taken, the value is not a finite number, or the parameter would not resolve.
         """
         import math
 
@@ -67,8 +69,10 @@ class ParametersAPI(EditingAPI):
         if project is None:
             raise RuntimeError("No project is open.")
         name = name.strip()
-        if not name.replace("-", "_").isidentifier():
-            raise ValueError(f"{name!r} is not a name formulas can use")
+        raw = project.data.get("parameters")
+        raw = dict(raw) if isinstance(raw, dict) else {}
+        if name not in raw:
+            self._check_new_name(name, raw)
         if formula is not None:
             text = formula.strip()
             if not text.removeprefix("=").strip():
@@ -81,8 +85,6 @@ class ParametersAPI(EditingAPI):
             raise ValueError(f"{name} takes a finite number, not {value!r}")
         else:
             stored = value
-        raw = project.data.get("parameters")
-        raw = dict(raw) if isinstance(raw, dict) else {}
         current = raw.get(name)
         entry: Any = {**current, "value": stored} if isinstance(current, dict) else stored
         error = next(
@@ -125,21 +127,35 @@ class ParametersAPI(EditingAPI):
         use it, as one undoable edit.
 
         @throws KeyError The project has no such parameter.
-        @throws ValueError The new name is not one formulas can use, or is taken.
+        @throws ValueError The new name is not one formulas can use, or is taken, or
+            is a built-in's that a formula reads.
         """
-        from setuav_studio.model.expression import rewrite_project_expression_identifiers
+        from setuav_studio.model.expression import (
+            STANDARD_SYMBOLS,
+            rewrite_project_expression_identifiers,
+            rewrite_project_formulas,
+            rewrite_root_identifiers,
+        )
+        from setuav_studio.model.symbol import build_component_symbol_map
 
         project = self._project
         raw = project.data.get("parameters") if project is not None else None
         if project is None or not isinstance(raw, dict) or name not in raw:
             raise KeyError(f"No parameter {name!r} in the project")
         new_name = new_name.strip()
-        if not new_name.replace("-", "_").isidentifier():
-            raise ValueError(f"{new_name!r} is not a name formulas can use")
         if new_name == name:
             return
-        if new_name in raw:
-            raise ValueError(f"Parameter '{new_name}' already exists.")
+        self._check_new_name(new_name, [other for other in raw if other != name])
+        clean = new_name.replace("-", "_")
+
+        def check_meaning(formula: str, own_names: frozenset[str]) -> str:
+            reads = rewrite_root_identifiers(formula, {clean: f"{clean}_"}) != formula
+            if clean in own_names or (clean in STANDARD_SYMBOLS and reads):
+                shown = build_component_symbol_map(project.data).to_display(formula)
+                raise ValueError(f"{new_name!r} already means something else in {shown!r}")
+            return formula
+
+        rewrite_project_formulas(project.data, check_meaning)
 
         def change() -> None:
             raw[new_name] = raw.pop(name)
@@ -161,6 +177,22 @@ class ParametersAPI(EditingAPI):
         if project is None or not isinstance(raw, dict) or name not in raw:
             raise KeyError(f"No parameter {name!r} in the project")
         self.edit_project(f"Delete parameter '{name}'", lambda: raw.pop(name))
+
+    def _check_new_name(self, name: str, others: Iterable[str]) -> None:
+        """Refuse ``name`` for a new parameter beside ``others`` when formulas cannot use
+        it, or something else in the project has it."""
+        from setuav_studio.model.scope import build_project_base_scope
+
+        clean = name.replace("-", "_")
+        if not clean.isidentifier() or keyword.iskeyword(clean):
+            raise ValueError(f"{name!r} is not a name formulas can use")
+        same = next((other for other in others if other.replace("-", "_") == clean), None)
+        if same is not None:
+            raise ValueError(f"Parameter '{same}' already exists.")
+        if self._project is not None and clean in build_project_base_scope(
+            self._project.data, api=self
+        ):
+            raise ValueError(f"{name!r} already names something else in formulas")
 
     def _resolve_parameters(self, raw: dict[str, Any]) -> Any:
         from setuav_studio.model.parameter import ParameterResolver
