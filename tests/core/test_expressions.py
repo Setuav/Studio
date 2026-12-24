@@ -382,6 +382,37 @@ def test_violated_constraint() -> None:
     assert pass_res.detail == "850.0 < 1000.0 (margin: 150.0)"
 
 
+def test_a_constraint_tells_its_values_in_the_units_shown() -> None:
+    from setuav_studio.api import StudioAPI
+    from setuav_studio.plugin import PluginManager
+    from setuav_studio.units import get_unit_manager
+
+    api = StudioAPI()
+    PluginManager(api).discover()
+    ballast = {"id": "c_1", "type": "org.setuav.core:point-mass", "mass": 850.0}
+    api._host.set_project(
+        ProjectDocument(
+            Path("plane.suav"),
+            {
+                "components": [ballast],
+                "parameters": {"reach": {"value": 1500.0, "quantity": "length"}},
+            },
+        )
+    )
+    project = api.project
+    assert project is not None
+
+    def message(expression: str) -> str:
+        rule = {"id": "r", "parameters": {"expression": expression}}
+        return ConstraintChecker().check_constraint(rule, project.data, api=api).message
+
+    get_unit_manager().set_display_unit("length", "m")
+    get_unit_manager().set_display_unit("mass", "g")
+    assert message("reach <= 1200") == "1.5 m, expected <= 1.2 m (exceeds by 0.3 m)"
+    assert message("c_1.mass < 800") == "850.0 g, expected < 800.0 g (exceeds by 50.0 g)"
+    assert message("total_mass * 1 < 100").startswith("850.0, expected < 100.0"), "a calculation"
+
+
 def test_constraint_syntax_or_unknown_variable() -> None:
     checker = ConstraintChecker()
     bad_constraint = {

@@ -62,15 +62,12 @@ class BoomTests(unittest.TestCase):
             "parameters": {"geometry": new_boom_geometry(**geom_kwargs)},
         }
 
-    def test_parameters_validation_and_legacy_compat(self) -> None:
+    def test_parameters_validation(self) -> None:
         params = boom_parameters(new_boom_geometry())
         self.assertEqual(params, BOOM_DEFAULTS)
         self.assertEqual(params.construction, "tube")
         self.assertEqual(params.cross_section, "circle")
         self.assertAlmostEqual(params.aft_length, 500.0)
-
-        legacy = boom_parameters({"root_diameter": 24.0, "tip_diameter": 16.0, "aspect_ratio": 1.2})
-        self.assertEqual(legacy.construction, "lofted")
 
         with self.assertRaises(ValueError):
             boom_parameters({"construction": "printed"})

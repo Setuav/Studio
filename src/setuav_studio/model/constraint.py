@@ -102,14 +102,34 @@ _CMP_SYMBOLS: dict[type[ast.cmpop], str] = {
 }
 
 
-def _fmt_number(value: Any) -> str:
+def _quantity_of(node: ast.AST, project_data: dict[str, Any], api: Any | None) -> str | None:
+    """The quantity of the constant, component or record value ``node`` names; None for
+    anything else, such as a number or a calculation."""
+    if not isinstance(node, (ast.Name, ast.Attribute)):
+        return None
+    name, _, key = ast.unparse(node).partition(".")
+    if not key:
+        constant = (project_data.get("parameters") or {}).get(name)
+        if constant is None and name == "total_mass":
+            return "mass"
+        return constant.get("quantity") if isinstance(constant, dict) else None
+    if api is None:
+        return None
+    for item in (*(project_data.get("components") or ()), *(project_data.get("records") or ())):
+        if str(item.get("id")).replace("-", "_") == name:
+            fields = (f for listed in api.fields(item) for f in listed.with_cells(item))
+            return next((f.quantity for f in fields if f.key == key), None)
+    return None
+
+
+def _fmt_number(value: Any, quantity: str | None = None) -> str:
     if isinstance(value, bool):
         return str(value)
     if isinstance(value, (int, float)):
         fval = float(value)
         if not math.isfinite(fval):
             return str(fval)
-        return get_unit_manager().format_number(fval, None, 3)
+        return get_unit_manager().format_value(fval, quantity, 3)
     return str(value)
 
 
@@ -155,7 +175,12 @@ def _eval_node(
 
 
 def _comparison_delta_note(
-    op_type: type[ast.cmpop], lhs_val: float, rhs_val: float, *, passed: bool
+    op_type: type[ast.cmpop],
+    lhs_val: float,
+    rhs_val: float,
+    quantity: str | None,
+    *,
+    passed: bool,
 ) -> str:
     if not passed:
         if op_type in (ast.Lt, ast.LtE):
@@ -163,22 +188,22 @@ def _comparison_delta_note(
             return (
                 "at limit"
                 if math.isclose(excess, 0.0, abs_tol=1e-9)
-                else f"exceeds by {_fmt_number(abs(excess))}"
+                else f"exceeds by {_fmt_number(abs(excess), quantity)}"
             )
         if op_type in (ast.Gt, ast.GtE):
             shortfall = rhs_val - lhs_val
             return (
                 "at limit"
                 if math.isclose(shortfall, 0.0, abs_tol=1e-9)
-                else f"short by {_fmt_number(abs(shortfall))}"
+                else f"short by {_fmt_number(abs(shortfall), quantity)}"
             )
         if op_type in (ast.Eq, ast.NotEq):
-            return f"diff: {_fmt_number(abs(lhs_val - rhs_val))}"
+            return f"diff: {_fmt_number(abs(lhs_val - rhs_val), quantity)}"
         return ""
     if op_type in (ast.Lt, ast.LtE):
-        return f"margin: {_fmt_number(abs(rhs_val - lhs_val))}"
+        return f"margin: {_fmt_number(abs(rhs_val - lhs_val), quantity)}"
     if op_type in (ast.Gt, ast.GtE):
-        return f"margin: {_fmt_number(abs(lhs_val - rhs_val))}"
+        return f"margin: {_fmt_number(abs(lhs_val - rhs_val), quantity)}"
     return ""
 
 
@@ -190,12 +215,16 @@ def _build_constraint_detail(
     *,
     passed: bool,
     to_display: Callable[[str], str],
+    quantity_of: Callable[[ast.AST], str | None],
 ) -> str:
-    """Build a concise explanation showing evaluated values and margin/excess."""
+    """Build a concise explanation showing evaluated values and margin/excess, in the
+    unit of the first compared value whose quantity is known."""
     try:
         tree = ast.parse(expr, mode="eval").body
     except SyntaxError:
         tree = None
+    sides = [tree.left, *tree.comparators] if isinstance(tree, ast.Compare) else []
+    quantity = next(filter(None, map(quantity_of, sides)), None)
 
     if isinstance(tree, ast.Compare) and len(tree.ops) == 1 and len(tree.comparators) == 1:
         op_type = type(tree.ops[0])
@@ -219,12 +248,12 @@ def _build_constraint_detail(
                     op_str = _CMP_SYMBOLS[op_type]
                     lhs_val, rhs_val = rhs_val, lhs_val
 
-                lhs_text = _fmt_number(lhs_val)
-                rhs_text = _fmt_number(rhs_val)
+                lhs_text = _fmt_number(lhs_val, quantity)
+                rhs_text = _fmt_number(rhs_val, quantity)
                 note = ""
                 if _is_numeric(lhs_val) and _is_numeric(rhs_val):
                     note = _comparison_delta_note(
-                        op_type, float(lhs_val), float(rhs_val), passed=passed
+                        op_type, float(lhs_val), float(rhs_val), quantity, passed=passed
                     )
                 suffix = f" ({note})" if note else ""
                 if passed:
@@ -232,13 +261,12 @@ def _build_constraint_detail(
                 return f"{lhs_text}, expected {op_str} {rhs_text}{suffix}"
 
     if isinstance(tree, ast.Compare) and len(tree.ops) > 1:
-        nodes = [tree.left, *tree.comparators]
-        evals = [_eval_node(n, evaluator, eval_ctx) for n in nodes]
+        evals = [_eval_node(n, evaluator, eval_ctx) for n in sides]
         if all(ok and _is_scalar_value(v) for ok, v in evals):
             ops = [_CMP_SYMBOLS.get(type(op), "?") for op in tree.ops]
-            parts = [_fmt_number(evals[0][1])]
+            parts = [_fmt_number(evals[0][1], quantity)]
             for op_sym, (_ok, v) in zip(ops, evals[1:], strict=True):
-                parts.append(f"{op_sym} {_fmt_number(v)}")
+                parts.append(f"{op_sym} {_fmt_number(v, quantity)}")
             chain = " ".join(parts)
             return chain if passed else f"Failed: {chain}"
 
@@ -342,6 +370,7 @@ class ConstraintChecker:
                 resolved_values,
                 passed=passed,
                 to_display=_to_display,
+                quantity_of=lambda node: _quantity_of(node, project_data, api),
             )
             if passed:
                 res_msg = ""

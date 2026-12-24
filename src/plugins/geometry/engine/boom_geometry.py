@@ -107,23 +107,7 @@ def new_boom_geometry(
 
 
 def _resolve_construction(geometry: Mapping[str, Any]) -> str:
-    raw = geometry.get("construction")
-    if raw is not None:
-        construction = str(raw)
-    else:
-        has_taper = (
-            "root_diameter" in geometry
-            and "diameter" not in geometry
-            and (
-                abs(
-                    float(geometry.get("tip_diameter", geometry["root_diameter"]))
-                    - float(geometry["root_diameter"])
-                )
-                > 1e-6
-                or abs(float(geometry.get("aspect_ratio", 1.0)) - 1.0) > 1e-6
-            )
-        )
-        construction = "lofted" if has_taper else BOOM_DEFAULTS.construction
+    construction = str(geometry.get("construction") or BOOM_DEFAULTS.construction)
     if construction not in BOOM_CONSTRUCTIONS:
         raise ValueError(
             f"Boom 'construction' must be one of {BOOM_CONSTRUCTIONS}, got {construction!r}"

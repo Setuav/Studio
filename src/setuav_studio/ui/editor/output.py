@@ -9,11 +9,13 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QScrollArea,
+    QTableWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from setuav_studio.api.events import StudioEvents
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import group_title_style
 from setuav_studio.ui.widget.section import SectionTitle, add_section
@@ -21,7 +23,7 @@ from setuav_studio.ui.widget.table import PropertyTableMixin
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
-    from setuav_studio.solver.results import SolverResult
+    from setuav_studio.solver.results import SolverResult, SummaryItem
 
 
 class _OutputEditorBase(PropertyTableMixin, QWidget):
@@ -113,23 +115,30 @@ class OutputResultPropertyEditor(_OutputEditorBase):
         self._set_property_value(general, "step", self._step_label(result), editable=False)
         self._set_property_value(general, "made", result.timestamp, editable=False)
         add_section(self._content_layout, "General").addWidget(general)
+        self._summary_cells: list[tuple[QTableWidget, SummaryItem]] = []
         self._add_summary(result)
+        self._show_summary()
+        api.subscribe(StudioEvents.UNITS_CHANGED, self._show_summary)
         self._add_files(result)
         self._content_layout.addStretch()
+
+    def _show_summary(self, _payload: object = None) -> None:
+        """Write the summary's values in the units of the settings."""
+        for table, item in self._summary_cells:
+            self._set_property_value(table, item.key, item.display_text(), editable=False)
 
     def _add_summary(self, result: SolverResult) -> None:
         if not result.summary:
             return
         layout = add_section(self._content_layout, "Summary")
-        groups: dict[str, list[Any]] = {}
+        groups: dict[str, list[SummaryItem]] = {}
         for item in result.summary.values():
             groups.setdefault(item.group, []).append(item)
         for title, items in groups.items():
             if len(groups) > 1:
                 layout.addWidget(SectionTitle(title or "Other", title_style=group_title_style()))
             table = self._property_table([(i.key, i.label) for i in items])
-            for item in items:
-                self._set_property_value(table, item.key, item.display_text(), editable=False)
+            self._summary_cells += [(table, item) for item in items]
             layout.addWidget(table)
 
     def _add_files(self, result: SolverResult) -> None:
