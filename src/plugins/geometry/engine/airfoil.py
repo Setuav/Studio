@@ -665,6 +665,9 @@ def _database_airfoil_index() -> tuple[tuple[str, ...], dict[str, Path], dict[st
         for path in sorted(folder.glob("*.dat"), key=lambda p: p.stem.lower()):
             stem = path.stem
             lower = stem.lower()
+            # Airliner sections for TASOPT, in a file format of its own.
+            if lower.startswith("tasopt-"):
+                continue
             exact.setdefault(lower, path)
             normalized.setdefault(_normalize_airfoil_key(stem), path)
             if lower not in seen_lower:

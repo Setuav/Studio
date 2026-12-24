@@ -723,6 +723,8 @@ These affect plugins; projects open as before.
   its components could not be updated.
 - The debug plugin's Clear command deletes the debug primitives as any
   deletion does, attaching the components mounted on them to the vehicle.
+- The airfoil list no longer offers the 20 `tasopt-*` airliner airfoils, whose
+  files were read wrongly.
 
 ## [0.3.1] - 2026-12-18
 

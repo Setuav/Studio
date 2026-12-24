@@ -412,6 +412,8 @@ class AirfoilTests(unittest.TestCase):
         )
 
         names = database_airfoil_names()
+        self.assertFalse([name for name in names if name.startswith("tasopt")])
+        self.assertIsNone(load_database_airfoil("tasopt-b"))
         self.assertGreater(len(names), 1000)
         self.assertIn("sd7037", {n.lower() for n in names})
 
