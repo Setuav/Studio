@@ -151,6 +151,10 @@ These affect plugins; projects open as before.
 
 ### Added
 
+- Studio tells when a newer version is out: once a day it reads the list of releases on
+  GitHub, and **Update available** in the status bar opens the download page. **Help →
+  Check for Updates…** looks at once; **General → Updates** in the settings turns the
+  daily look off.
 - `from setuav_studio import Project, run_all`: a script opens projects, several at
   once, copies, changes, analyses and saves them. `talon.name = Type(...)` adds a
   constant (`Length.mm(700)`), a component, a plugin's record, a constraint or an

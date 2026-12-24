@@ -30,6 +30,7 @@ from .project_controller import ProjectController
 from .status_bar import StatusBarManager
 from .title_bar import TitleBar
 from .toolbar_manager import ToolbarManager
+from .updates import UpdateNotifier
 from .view_area import ViewArea
 
 if TYPE_CHECKING:
@@ -101,6 +102,7 @@ class MainWindow(QMainWindow):
         self.layout_manager = LayoutManager(self, api)
         self.status_manager = StatusBarManager(self, api)
         self.action_manager = ActionManager(self, api)
+        self.update_notifier = UpdateNotifier(self)
         self.toolbar_manager.setup_standard_actions(
             self.action_manager.new_project_action,
             self.action_manager.open_action,

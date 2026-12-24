@@ -74,6 +74,7 @@ class StudioSettings:
     validation_strictness: str = "strict"
     theme: str = carbon.DEFAULT_THEME
     font_size: str = carbon.DEFAULT_FONT_SIZE
+    check_for_updates: bool = True
 
     @classmethod
     def load(cls) -> "StudioSettings":
@@ -102,6 +103,7 @@ class StudioSettings:
             validation_strictness=strictness,
             theme=theme,
             font_size=font_size,
+            check_for_updates=_as_bool(settings.get("general/check_for_updates", True)),
         )
 
     def save(self) -> None:
@@ -112,6 +114,7 @@ class StudioSettings:
                 "general/validation_strictness": self.validation_strictness,
                 "appearance/theme": self.theme,
                 "appearance/font_size": self.font_size,
+                "general/check_for_updates": self.check_for_updates,
             }
         )
 
@@ -258,6 +261,19 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         layout.addWidget(page_heading(title))
         return page, layout
 
+    @staticmethod
+    def _add_check(table: QTableWidget, row: int, text: str, checked: bool) -> QCheckBox:
+        """A check box, ``text`` beside it, as the value of ``row``."""
+        check = QCheckBox(text)
+        check.setChecked(checked)
+        cell = QWidget()
+        layout = QHBoxLayout(cell)
+        layout.setContentsMargins(6, 0, 0, 0)
+        layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(check)
+        table.setCellWidget(row, 1, cell)
+        return check
+
     def _build_general_page(self, values: StudioSettings) -> None:
         page, layout = self._page_container("General Settings")
 
@@ -267,24 +283,23 @@ class SettingsDialog(PropertyTableMixin, QDialog):
             [
                 ("reopen_last_project", "Reopen Last Project"),
                 ("recent_project_limit", "Recent Projects Limit"),
+                ("check_for_updates", "Updates"),
             ]
         )
-        check_widget = QWidget()
-        check_layout = QHBoxLayout(check_widget)
-        check_layout.setContentsMargins(6, 0, 0, 0)
-        check_layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.reopen_check = QCheckBox("Reopen the last project at startup")
-        self.reopen_check.setChecked(values.reopen_last_project)
-        check_layout.addWidget(self.reopen_check)
-        t1.setCellWidget(0, 1, check_widget)
+        self.reopen_check = self._add_check(
+            t1, 0, "Reopen the last project at startup", values.reopen_last_project
+        )
 
         self.recent_limit_spin = QSpinBox()
         self.recent_limit_spin.setRange(1, 20)
         self.recent_limit_spin.setValue(values.recent_project_limit)
         self.recent_limit_spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
         t1.setCellWidget(1, 1, self.recent_limit_spin)
+        self.updates_check = self._add_check(
+            t1, 2, "Look for new versions once a day", values.check_for_updates
+        )
 
-        self._fit_table_height(t1, 2)
+        self._fit_table_height(t1, 3)
         s1_layout.addWidget(t1)
 
         # 2. Validation
@@ -484,6 +499,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
             validation_strictness=str(self.validation_strictness_combo.currentData()),
             theme=str(self.theme_combo.currentData()),
             font_size=str(self.font_size_combo.currentData()),
+            check_for_updates=self.updates_check.isChecked(),
         )
 
     def apply_plugin_pages(self) -> None:

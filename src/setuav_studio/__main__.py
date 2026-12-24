@@ -211,6 +211,8 @@ def main() -> int:
 
         if not arguments.smoke_test and window.project_controller.project is None:
             window.project_controller.new_untitled_project()
+        if not arguments.smoke_test and settings.check_for_updates:
+            window.update_notifier.start()
 
     QTimer.singleShot(0, finish_startup)
 

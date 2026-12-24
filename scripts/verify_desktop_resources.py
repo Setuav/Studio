@@ -76,6 +76,9 @@ def main() -> int:
         (root / "setuav_studio" / "plugin" / "bin" / uv_name).is_file() for root in internal_roots
     ):
         missing.append(f"setuav_studio/plugin/bin/{uv_name}")
+    # Qt reads the list of releases through one of these.
+    if not any(next(root.glob("PySide6/**/plugins/tls/*"), None) for root in internal_roots):
+        missing.append("Qt's TLS plugins")
     plugin_package_root = PROJECT_ROOT / "src" / "plugins"
     expected_plugin_resources = {
         path.relative_to(plugin_package_root)

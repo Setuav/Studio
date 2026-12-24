@@ -143,6 +143,8 @@ jobs:
         run: uv sync --locked --group desktop
       - name: Build one-folder application
         run: uv run --locked --group desktop pyinstaller --noconfirm --clean packaging/setuav-studio.spec
+      - name: Verify bundled resources
+        run: uv run --locked --group desktop python scripts/verify_desktop_resources.py dist/setuav-studio
       - name: Install NSIS
         shell: pwsh
         run: choco install nsis --no-progress -y
