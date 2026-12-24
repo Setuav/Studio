@@ -150,6 +150,10 @@ class ActionManager:
         # Help Menu
         self.help_menu = menu_bar.addMenu("&Help")
         self.menus["help"] = self.help_menu
+        self.updates_action = self.help_menu.addAction(
+            get_icon("renew"), "Check for Updates…", self.check_for_updates
+        )
+        self.command_actions["core.help.updates"] = self.updates_action
         self.about_action = self.help_menu.addAction(get_icon("information"), "About")
         self.about_action.triggered.connect(self.open_about)
         self.command_actions["core.help.about"] = self.about_action
@@ -174,6 +178,7 @@ class ActionManager:
         self.plugin_manager_action.setIcon(get_icon("plugin_manager"))
         self.run_script_action.setIcon(get_icon("play"))
         self.manage_scripts_action.setIcon(get_icon("script"))
+        self.updates_action.setIcon(get_icon("renew"))
         self.about_action.setIcon(get_icon("information"))
         self._window.status_manager.log_button.setIcon(get_icon("log"))
         self._window.status_manager.tasks_button.setIcon(get_icon("task_manager"))
@@ -305,6 +310,9 @@ class ActionManager:
         if self._command_palette_dialog is None:
             self._command_palette_dialog = CommandPaletteDialog(self._window, self._api)
         self._command_palette_dialog.populate_and_show(self)
+
+    def check_for_updates(self) -> None:
+        self._window.update_notifier.check()
 
     def open_about(self) -> None:
         AboutDialog(self._window).exec()

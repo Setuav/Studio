@@ -222,6 +222,18 @@ class StatusBarManager:
         self.cancel_button.clicked.connect(self._on_cancel_task_clicked)
         status_bar.addPermanentWidget(self.cancel_button)
 
+        # Something can be updated; hidden until then.
+        self.updates_button = QToolButton(self._window)
+        self.updates_button.setObjectName("studioStatusUpdatesButton")
+        self.updates_button.setText("Update available")
+        self.updates_button.setIcon(get_icon("renew"))
+        self.updates_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.updates_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.updates_button.setAutoRaise(True)
+        self.updates_button.hide()
+        self.updates_button.clicked.connect(lambda: self._window.update_notifier.open())
+        status_bar.addPermanentWidget(self.updates_button)
+
         self.command_palette_button = QToolButton(self._window)
         self.command_palette_button.setObjectName("studioStatusCommandPaletteButton")
         self.command_palette_button.setIcon(get_icon("command_palette"))
@@ -448,6 +460,11 @@ class StatusBarManager:
         self.evaluate_problems()
         dialog = ProblemsDialog(self._problems, parent=self._window, api=self._api)
         dialog.exec()
+
+    def show_updates(self, details: str | None) -> None:
+        """Show the button of the updates, with ``details`` as its tooltip; hide it for None."""
+        self.updates_button.setToolTip(details or "")
+        self.updates_button.setVisible(details is not None)
 
     def open_command_palette_window(self) -> None:
         self._window.action_manager.open_command_palette()
