@@ -256,6 +256,10 @@ class ScriptsAPI(EditingAPI):
             raise ValueError(f"{name_of(self._script_run[0])} is running")
         text = self.script_text(script)
         make_known(text)
+        # What is made here while the script runs, and later, is beside what it makes:
+        # its first result or output is not the change of all of them.
+        for made in ("solver_results", "script_results", "outputs"):
+            project.data.setdefault(made, {})
         name = name_of(script)
         beside = Path.home() if project.untitled else project.path.parent
         file = self.script_file(script) or beside / name
@@ -320,6 +324,9 @@ class ScriptsAPI(EditingAPI):
             project.discard_cached_solver_results()
 
         self.edit_project(f"Run {name}", change)
+        # Taken out of the project's file, where the next save drops them, for an undo.
+        for dropped in there - kept_result_ids(project.data):
+            project.output_files.folder(dropped)
         made = {
             result["id"]: result
             for output in outputs_of(project.data).values()

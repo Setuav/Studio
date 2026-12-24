@@ -60,20 +60,16 @@ def _in_place(old: list[Any], new: list[Any]) -> bool:
 
 
 def apply_diff(target: dict[str, Any], path: Path, value: Any) -> None:
-    """Put ``value`` at ``path`` in ``target``, creating the dictionaries on the way;
-    remove what is there when ``value`` is the absent marker."""
+    """Put ``value`` at ``path`` in ``target``; remove what is there when ``value`` is the
+    absent marker. Nothing is put in what is no longer in ``target``."""
     if not path:
         return
     node: Any = target
     for step in path[:-1]:
         if isinstance(node, list) and isinstance(step, int) and 0 <= step < len(node):
             node = node[step]
-        elif isinstance(node, dict):
-            if not isinstance(node.get(step), (dict, list)):
-                node[step] = {}
-            node = node[step]
         else:
-            return
+            node = node.get(step) if isinstance(node, dict) else None
     last = path[-1]
     new = deepcopy(value) if isinstance(value, (dict, list)) else value
     if isinstance(node, dict):

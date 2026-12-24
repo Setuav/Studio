@@ -106,6 +106,20 @@ def test_the_data_of_a_plugin_that_is_missing_waits_for_it(tmp_path: Path) -> No
     assert project.modified
 
 
+def test_the_edits_made_before_a_step_ran_are_not_undone_after_it(tmp_path: Path) -> None:
+    path = _saved(tmp_path / "plane.suav", a=5)
+    api = StudioAPI()
+    api._host.set_project(open_project(path))
+    project = api.project
+    assert project is not None
+    api.edit_project("Change", lambda: project.data.update(a=6))
+
+    api.register_project_upgrades(_PLUGIN, _STEPS)
+
+    assert not api.can_undo
+    assert (project.data["d"], project.modified) == (6, True)
+
+
 @pytest.mark.parametrize("versions", [[1], {_PLUGIN: "1"}, {_PLUGIN: -1}, {_PLUGIN: True}])
 def test_a_file_whose_versions_are_no_numbers_does_not_open(tmp_path: Path, versions: Any) -> None:
     path = _saved(tmp_path / "plane.suav", data_versions=versions)

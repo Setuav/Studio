@@ -20,6 +20,25 @@ from setuav_studio.script.registry import description_of, make_known
 from setuav_studio.solver.results import TableDefinition
 from tests._common import TEST_PROJECT_PATH
 
+# A script that makes an output of one file.
+_MAKE_PARTS = """
+from setuav_studio import Project
+from setuav_studio.solver import AbstractSolver, SolverResult
+
+class Parts(AbstractSolver):
+    KIND = "output"
+    LABEL = "Parts"
+
+    def run(self):
+        (self.directory / "assembly.step").write_text("parts")
+        return SolverResult("test.parts", self.config, artifacts={"STEP": "assembly.step"})
+
+session = Project.active().session
+session.api.register_solver("test.parts", Parts)
+session.api.run_output(["test.parts"])
+session.api.tasks.wait_for_done()
+"""
+
 
 @pytest.fixture
 def project(tmp_path: Path) -> Project:
@@ -191,26 +210,7 @@ def test_a_stopped_script_ends_with_what_it_started(project: Project) -> None:
 
 
 def test_the_files_a_script_makes_are_kept_with_the_project(project: Project) -> None:
-    ended, _ = _run(
-        project,
-        """
-        from setuav_studio import Project
-        from setuav_studio.solver import AbstractSolver, SolverResult
-
-        class Parts(AbstractSolver):
-            KIND = "output"
-            LABEL = "Parts"
-
-            def run(self):
-                (self.directory / "assembly.step").write_text("parts")
-                return SolverResult("test.parts", self.config, artifacts={"STEP": "assembly.step"})
-
-        session = Project.active().session
-        session.api.register_solver("test.parts", Parts)
-        session.api.run_output(["test.parts"])
-        session.api.tasks.wait_for_done()
-        """,
-    )
+    ended, _ = _run(project, _MAKE_PARTS)
     assert ended is not None and ended.failure is None
     (output_id,) = project.session.api.outputs()
     (result,) = project.session.api.output_results(output_id)
@@ -218,6 +218,54 @@ def test_the_files_a_script_makes_are_kept_with_the_project(project: Project) ->
     project.save()
     opened = Project.open(path)
     folder = opened.session.api.output_folder(result.id)
+    assert (folder / "assembly.step").read_text() == "parts"
+
+
+def test_the_first_output_a_script_makes_is_undone_without_the_others(project: Project) -> None:
+    api = project.session.api
+    assert "outputs" not in project.document.data
+    others = {"by hand": {"name": "By Hand", "results": []}}
+    ended, _ = _run(
+        project,
+        """
+        from setuav_studio import Project
+
+        data = Project.active().document.data
+        data["outputs"]["a script's"] = {"name": "Script's", "results": []}
+        """,
+    )
+    assert ended is not None and ended.failure is None
+    project.document.data["outputs"].update(others)
+
+    api.undo()
+
+    assert api.outputs() == others
+
+
+def test_an_output_a_script_deletes_comes_back_with_its_files(project: Project) -> None:
+    _run(project, _MAKE_PARTS)
+    api = project.session.api
+    (output_id,) = api.outputs()
+    (result,) = api.output_results(output_id)
+    project.save()
+    path = project.document.path
+
+    opened = Project.open(path)
+    api = opened.session.api
+    _run(
+        opened,
+        """
+        from setuav_studio import Project
+
+        Project.active().document.data["outputs"].clear()
+        """,
+    )
+    opened.save()
+    api.undo()
+    opened.save()
+
+    assert list(api.outputs()) == [output_id]
+    folder = Project.open(path).session.api.output_folder(result.id)
     assert (folder / "assembly.step").read_text() == "parts"
 
 

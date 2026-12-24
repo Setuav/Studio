@@ -16,7 +16,7 @@ from setuav_studio.settings import app_data_dir
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.shell import MainWindow
 from setuav_studio.ui.shell.recovery import left_over
-from tests._common import get_qapp
+from tests._common import get_qapp, read_archive, write_archive
 
 _Button = MessageDialog.StandardButton
 _POINT_MASS = "org.setuav.core:point-mass"
@@ -135,3 +135,19 @@ def test_a_file_that_cannot_be_read_is_set_aside_and_reported(window: MainWindow
 
     assert "x.bad" in critical.call_args.args[2]
     assert [p.name for p in folder.iterdir()] == ["x.bad"]
+
+
+def test_a_recovered_project_that_cannot_be_saved_is_offered_again(
+    window: MainWindow, tmp_path: Path
+) -> None:
+    path = tmp_path / "plane.suav"
+    save_project(create_project(path))
+    write_archive(path, {**read_archive(path), "data_versions": {"com.acme.tools": 1}})
+    _crash(str(path))
+    window._api.register_project_upgrades("com.acme.tools", ())
+
+    assert _offer(window, _Button.Yes)
+
+    project = window.project_controller.project
+    assert project is not None and project.read_only
+    assert len(left_over()) == 1

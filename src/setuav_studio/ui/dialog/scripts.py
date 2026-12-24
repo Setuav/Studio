@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from setuav_studio.project.scripts import NEW_SCRIPT, name_of
 from setuav_studio.script.registry import description_of, scripts_folder
 from setuav_studio.ui.dialog.message import MessageDialog
+from setuav_studio.ui.dialog.save_file import ask_save_file
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.window_frame import (
     apply_window_frame,
@@ -42,19 +43,7 @@ _NEW_TOOL = f'"""What the script does."""\n\n{NEW_SCRIPT}'
 def ask_script_file(parent: QWidget | None, title: str, name: str) -> Path | None:
     """The Python file the user chooses to write, ``name`` in the folder of scripts unless
     they say otherwise."""
-    path, _ = QFileDialog.getSaveFileName(
-        parent, title, str(scripts_folder() / name), _PYTHON_FILES
-    )
-    if not path:
-        return None
-    file = Path(path)
-    if file.suffix:
-        return file
-    file = file.with_suffix(".py")
-    if file.exists():  # The user was asked about the name as typed.
-        MessageDialog.warning(parent, title, f"There is a {file.name} already.")
-        return None
-    return file
+    return ask_save_file(parent, title, str(scripts_folder() / name), _PYTHON_FILES, ".py")
 
 
 class _ScriptsDialog(QDialog):

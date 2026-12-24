@@ -2,15 +2,14 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import tempfile
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
-from .outputs import ARCHIVE_FOLDER, OutputFiles, kept_result_ids
+from .files import replacing
+from .outputs import ARCHIVE_FOLDER, OutputFiles, kept_result_files
 from .scripts import SCRIPT
 
 if TYPE_CHECKING:
@@ -459,6 +458,11 @@ def save_project(
         project.path = target
     except OSError as exc:
         raise ProjectSaveError(f"Cannot save project: {target}") from exc
+    except BadZipFile as exc:
+        # Its output files may still be saved from it, so it is not written over.
+        raise ProjectSaveError(
+            f"{project.path} is damaged. Move it elsewhere, then save the project again."
+        ) from exc
 
     project.modified = False
 
@@ -489,30 +493,18 @@ def project_json(data: dict[str, Any], indent: int | None = None) -> str:
 def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | None = None) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     payload = data if data is not None else project.data
-    temporary_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=target.parent,
-            prefix=f".{target.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary_file:
-            temporary_path = Path(temporary_file.name)
-
-        with ZipFile(temporary_path, "w", compression=ZIP_DEFLATED) as destination:
-            _copy_project_files_to_archive(project, destination)
-            write_project_json(destination, payload)
-        os.replace(temporary_path, target)
-        project.output_files.saved()
-    finally:
-        if temporary_path is not None and temporary_path.exists():
-            temporary_path.unlink()
+    with (
+        replacing(target) as written,
+        ZipFile(written, "w", compression=ZIP_DEFLATED) as destination,
+    ):
+        _copy_project_files_to_archive(project, destination)
+        write_project_json(destination, payload)
 
 
 def _copy_project_files_to_archive(project: ProjectDocument, destination: ZipFile) -> None:
     """Write the files the project keeps besides its project.json into
     ``destination``; output files only of results an output still holds."""
-    kept = kept_result_ids(project.data)
+    kept = kept_result_files(project.data)
     # An untitled project has no file of its own yet.
     if project.untitled or not project.path.exists():
         project.output_files.write_into(destination, None, kept)

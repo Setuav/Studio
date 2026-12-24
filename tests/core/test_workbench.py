@@ -434,7 +434,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
 
             with (
                 patch(
-                    "setuav_studio.ui.shell.project_controller.QFileDialog.getSaveFileName",
+                    "setuav_studio.ui.dialog.save_file.QFileDialog.getSaveFileName",
                     return_value=(target_no_ext, "Setuav Archive (*.suav)"),
                 ),
                 patch("setuav_studio.ui.shell.project_controller.MessageDialog.critical") as crit,

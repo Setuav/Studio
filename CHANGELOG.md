@@ -574,6 +574,18 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- Opening the project that is open already, with unsaved changes, and answering **Save**
+  shows what was saved. It showed the project as it was before, and the next save put
+  that in the file.
+- **New Project** and **Save As** with a name typed without `.suav` no longer write over
+  a project of that name. A name may have dots, as `plane 0.4`.
+- The files of an output are added to the project's file whole or not at all: Studio
+  ending in the middle left a project that did not open. Files that cannot be added then,
+  or are no longer in it, are written at the next save.
+- Undoing a script's first output leaves the outputs made since.
+- After a plugin installed while a project is open brings its data to its layout, the
+  edits before that are no longer undone, which changed the wrong values.
+- A project recovered after a crash that opens read-only is kept, and offered again.
 - An analysis or an output step whose result a project file cannot hold fails and says
   so. The result went into the project, which could then not be saved.
 - A constraint's message tells its values with their unit, in the units of the settings:
