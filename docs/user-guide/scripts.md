@@ -176,7 +176,7 @@ talon.main_wing.span = Mass.kg(3)  # an error
 
 A bare number is in the unit Studio keeps the quantity in: mm, g, dm², m/s, degrees,
 and m for an altitude. `talon.main_wing.span = 1400` and `Length(1400)` are the same
-length. The units chosen in **Preferences** do not change what a script means.
+length. The units chosen in **Settings** do not change what a script means.
 
 Lengths reckon as lengths: `Length.m(1) + Length.mm(5)` is one, two multiplied are an
 area, and adding a mass to one is an error.

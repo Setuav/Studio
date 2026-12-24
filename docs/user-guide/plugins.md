@@ -1,6 +1,6 @@
 # Plugin Manager
 
-Open **Tools → Plugin Manager** to see the plugins, turn them on or off, and
+Open **Tools → Plugin Manager…** to see the plugins, turn them on or off, and
 install, update or remove them.
 
 Each row of **Plugins** shows a plugin's version, where it comes from and its
@@ -12,8 +12,7 @@ status:
 - **Environment**: a package in the Python environment Studio runs in.
 - **Development**: loaded from a folder under **Development Folders**.
 
-The **Enabled** check box turns a plugin on or off; Studio remembers the
-choice. A plugin made for another Studio version is listed as
+The **Enabled** check box turns a plugin on or off. A plugin made for another Studio version is listed as
 **Incompatible** and cannot be enabled; its tooltip says which versions it
 needs. A plugin that is enabled but could not start is listed as **Failed**,
 with the reason in its tooltip and under **Issues**.
@@ -30,7 +29,7 @@ with the reason in its tooltip and under **Issues**.
   installed plugin, with the packages only it needs.
 
 Studio looks for newer versions once a day, as it does for
-[its own](interface.md#settings-and-shortcuts): **Update available** in the status
+[its own](interface.md#updates): **Update available** in the status
 bar tells of them, and **Version** shows the one there is, such as
 `1.2.0 (1.3.0 available)`.
 

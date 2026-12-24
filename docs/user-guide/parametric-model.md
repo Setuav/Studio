@@ -1,9 +1,8 @@
 # Parametric model
 
-A Setuav Studio project can hold named constants, formulas in numeric fields,
-and constraints. Constants store design values in one place. Formulas tie a
-field to constants and to other parts of the model. Constraints check design
-rules and report violations in the status bar.
+A project can hold named constants, formulas in numeric fields, and
+constraints. Formulas tie a field to constants and to other parts of the model.
+Constraints check design rules and report violations in the status bar.
 
 ## Constants
 
@@ -16,10 +15,10 @@ rules and report violations in the status bar.
 The new constant is named `const_1` (then `const_2`, and so on), has the
 value `0`, and is selected so you can edit it in the Properties panel.
 
-Constants with a number as their value are listed in the **Constants** group.
-A constant whose value is a formula is listed in the **Equations** group
-(right-click **Equations** and choose **Add Equation…** to add one directly).
-Items with unsaved changes are shown in a highlight color.
+A constant whose value is a formula is listed in the **Equations** group;
+right-click the group and choose **Add Equation…** to add one directly. Both
+groups appear once the project has such a constant. Constants with unsaved
+changes are shown in a highlight color.
 
 ### Constant properties
 
@@ -37,8 +36,8 @@ When a quantity is set, a number you type is read in the active display unit
 and stored in the quantity's base unit (see [Units](#units)). Changing the
 quantity does not convert the stored number.
 
-A constant's formula can use other constants and the built-in functions and
-constants. It cannot use component properties.
+A constant's formula can use other constants, component properties, and the
+built-in functions and constants.
 
 ### Names
 
@@ -46,8 +45,7 @@ Formulas read names as identifiers. Use letters, digits, and underscores, and
 start the name with a letter, for example `wing_area`. Avoid the names of the
 built-in functions and constants listed under [Formula syntax](#formula-syntax).
 
-To rename a constant, edit its **Name**. Formulas that use the old name are not
-updated; they report an error until you change them.
+To rename a constant, edit its **Name**. Formulas that use it follow.
 
 ### Delete a constant
 
@@ -71,17 +69,16 @@ While you type, Studio suggests constants, components, component parameters,
 and functions that match the current word. Press **Tab** to insert the
 highlighted suggestion, or **Ctrl+Space** to open the list.
 
-When you leave the field, it shows the evaluated value in green italics. Hover
+When you leave the field, it shows the evaluated value in green. Hover
 over the field to see the formula and the calculated value. Click the field
 again to edit the formula.
 
 To go back to a fixed value, type a plain number. The formula is removed.
 
-A formula in a numeric field must give a finite number. When you type it, a
-result outside the field's allowed range is clipped to the range. When a
-constant later changes the result, the new value is stored as it is, and a
-value the component cannot use, such as a battery Parallel Count of 0, is
-reported as an error naming the field.
+A formula in a numeric field must give a finite number. A result outside the
+field's allowed range is kept and reported as a warning. A value the component
+cannot use, such as a battery Parallel Count of 0, is refused: the field keeps
+its last valid value, and an error names the field.
 
 ### Formula syntax
 
@@ -107,7 +104,7 @@ angle in degrees.
 | Example | Meaning |
 |---|---|
 | `wing_area` | A project constant. A `-` in a constant name is read as `_`. |
-| `lifting_surface` | A component, by its ID with `-` replaced by `_`. |
+| `lifting_surface` | A component, by its name in lower case with `_` for other characters: **Main Wing** is `main_wing`. Renaming it updates the formulas. |
 | `lifting_surface.span` | A property of a component. |
 | `lifting_surface.sections[0].tip_chord` | A value of one section of a lifting surface. Sections are counted from 0, so `sections[0]` is Section 1. |
 | `fuselage.segments[0].sections[1].width` | A value of one section of a fuselage, counted from 0 within its segment. |
@@ -216,8 +213,8 @@ After each evaluation, the status bar shows the first error as
 `Expression error at <location>: <message>`, followed by `(+N more)` when
 there are further errors. The problems badge in the status bar counts errors and
 warnings. Click it to open the **Problems** window, which lists each problem
-with its **Severity**, **Source** (`Expression`, `Constraint`, or `Plugin`),
-**Problem**, and **Message**.
+with its **Severity**, **Source** (such as `Expression`, `Constraint`,
+`Analysis`, or `Plugin`), **Problem**, and **Message**.
 
 ## Formula Assistant
 
@@ -236,10 +233,10 @@ The assistant has these parts:
 - **Insert** — three tabs. Double-click an entry to
   insert it at the cursor.
     - **Component Properties** lists each component and its properties with
-      **Value** and **Expression Tag**. Profile stations and sections are
-      grouped in folders.
-    - **Project Constants** lists each constant with **Current Value** and
-      **Unit**.
+      **Value (Base)** and **Expression Tag**. Sections and profile stations
+      are grouped in folders.
+    - **Project Constants** lists each constant with **Value (Base)** and
+      **Base Unit**.
     - **Math Functions** lists the functions and constants with a short
       description.
 - **Live Evaluation Result** — the result of the formula as you type, and the
@@ -252,8 +249,7 @@ you click **OK**.
 ## Constraints
 
 A constraint is a named condition that should be true for the design, for
-example `total_mass <= 2500`. Studio evaluates each enabled constraint and
-reports the ones that are false.
+example `total_mass <= 2500`.
 
 ### Add a constraint
 
@@ -289,17 +285,16 @@ Right-click a constraint to **Disable** / **Enable** or **Delete** it.
 ### How constraints are reported
 
 Studio checks the constraints after each change to the project and when a
-project opens. An enabled constraint fails when its expression is false or
-cannot be evaluated. Each failed constraint adds a problem with the source
-`Constraint` and the message `Constraint violated: <expression>`. A constraint
-with the severity **Error** counts as an error in the status bar badge; one
-with **Warning** or **Info** counts as a warning.
+project opens. A violated constraint adds a problem with the source
+`Constraint`, its severity, and a message such as
+`1863.02 g, expected < 1000 g (exceeds by 863.02 g)`. One whose expression
+cannot be evaluated is reported as an error.
 
 ## Worked example
 
 This example sizes a lifting surface from its wing area and aspect ratio.
 It uses a new lifting surface, which is mirrored and starts with a 1000 mm
-span, a 220 mm root chord, and a 110 mm tip chord. The values below assume the
+span, a 220 mm root chord, and a 110 mm tip chord, in the
 **Metric (SI Standard)** unit preset.
 
 1. Click **Add Constant**. In the Properties panel, set **Name** to
@@ -309,14 +304,12 @@ span, a 220 mm root chord, and a 110 mm tip chord. The values below assume the
    **Value / Formula** to `8`. Leave **Quantity** at
    **Dimensionless (None)**.
 3. Select the lifting surface. In the **Planform** table on the
-   **Parameters** tab, a new wing has **Span**, **Root Chord**, and
-   **Tip Chord** as drivers.
-4. In the **Driver** column, clear **Span**, **Root Chord**, and
-   **Tip Chord**. Then check **Planform Area**, **Aspect Ratio**, and
-   **Taper Ratio**. The table allows three drivers at a time.
-5. In the **Value** column, enter `=wing_area` for **Planform Area** and
-   `=wing_aspect_ratio` for **Aspect Ratio**. **Taper Ratio** keeps its
-   current value, 0.5.
+   **Parameters** tab, the checked rows are the drivers: **Span**,
+   **Root Chord**, and **Tip Chord** on a new wing.
+4. Clear these three, then check **Planform Area**, **Aspect Ratio**, and
+   **Taper Ratio**.
+5. Enter `=wing_area` for **Planform Area** and `=wing_aspect_ratio` for
+   **Aspect Ratio**. **Taper Ratio** keeps its value, 0.5.
 
 The wing now has:
 
@@ -340,5 +333,4 @@ To check a limit, click **Add Constraint**, set **Expression** to
 **Error**. While both conditions hold, **Status** shows **Passed**.
 
 Clearing a driver removes its formula. For more about the planform drivers,
-see [Lifting Surface](../modeling/lifting-surface.md#planform). For the toolbar and panels, see
-[Interface](interface.md).
+see [Lifting Surface](../modeling/lifting-surface.md#planform).

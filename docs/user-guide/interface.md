@@ -15,9 +15,9 @@ The toolbar is grouped from left to right:
 - **Edit** — Undo and Redo.
 - **Parameters** — Add Constant, Formula Assistant, and Add Constraint.
 - **Model** — Add Fuselage, Lifting Surface, Control Surface, Pod, Boom,
-  Propulsor, Battery, and Point Mass. New parts start from a default shape;
-  change it in the Properties panel.
+  Propulsor, Battery, and Point Mass.
 - **Analysis** — one button per analysis type, followed by **Run Analysis**.
+- **Scripts** — New Script, Run Script, and Save Script As.
 
 ## Project Explorer
 
@@ -26,19 +26,20 @@ The tree holds these groups:
 - **Vehicle** — the components of the aircraft. Control surfaces, root
   extensions, and tip caps appear under their lifting surface, and the motor and
   propeller under their propulsor.
-- **Constants** — named values that fields and formulas can reference.
-  Constraints, when the project has any, are listed in their own group.
+- **Constants**, **Equations**, and **Constraints** — named values, those with a
+  formula, and design rules. See [Parametric Model](parametric-model.md).
 - **Analyses** — each analysis with its **Tables** and **Plots** after it runs.
-- **Scripts** — the scripts of the project, when it has any; under each are the
-  tables and plots it saved. See [Scripts](scripts.md).
-- **Outputs** — the files a plugin made of the project, once it has made them:
-  each output with its steps, and their **Tables**. Select a
-  step to see its summary and save its files with **Save … As**. Outputs are
-  kept in the project file; rename them like other items. Deleting a step deletes
-  the steps made from it too. Deleting an output or a step is not undone.
+- **Outputs** — the files a plugin made of the project: each output with its
+  steps, and their **Tables**. Select a step to see its summary and save its
+  files with **Save … As**. Outputs are kept in the project file. Deleting a
+  step deletes the steps made from it too. Deleting an output or a step is not
+  undone.
+- **Scripts** — the scripts of the project; under each are the tables and plots
+  it saved. See [Scripts](scripts.md).
 
-Use the filter box to find an item by name, and the buttons beside it to expand
-or collapse the whole tree. Right-click an item to rename, delete, or run it.
+All but **Vehicle** appear once the project has such an item. Use the filter box
+to find an item by name, and the buttons beside it to expand or collapse the
+whole tree. Right-click an item to rename, delete, or run it.
 
 ## Properties
 
@@ -53,7 +54,7 @@ Components show an icon tab bar at the top of the panel (hover for tab names):
 - **Envelope** — the component's local bounding envelope and volume. For
   geometry components it is derived from the shape; for non-geometric
   components (such as a battery or point mass) you can define a **Box**,
-  **Cylinder**, or **Sphere** envelope with **Size** and **Local Offset**.
+  **Cylinder**, or **Sphere** envelope with **Dimensions** and **Local Offset**.
 - **Mass** — component mass, local CG, and inertia tensor (see
   [Mass and Balance](../modeling/mass-balance.md)).
 
@@ -65,27 +66,23 @@ gravity.
 
 ## View area
 
-The center of the window holds the 3D Viewer and open analysis results as tabs:
-
-- Selecting **Plots** under an analysis (or right-clicking and choosing **Open
-  All Plots**) opens all plots of that analysis together in one tab arranged in
-  a 2×3 grid.
-- Selecting **Tables** under an analysis (or **Open All Tables**) opens all
-  tables of that analysis stacked vertically in one tab.
-- Selecting an individual plot or table opens it in its own tab; if it is
-  already open, its tab comes forward.
-
-The current tab shows a close button. **View → 3D Viewer** closes the 3D Viewer
-and opens it again.
+The 3D Viewer, open tables and plots, and open scripts are tabs. Select a table,
+a plot, or a script in the Project Explorer to open it;
+[Analyses](../analyses/index.md) describes the tabs of results.
+**View → 3D Viewer** closes the 3D Viewer and opens it again.
 
 ## 3D Viewer
 
 Drag with the left button to orbit, the middle button to pan, and the right
 button or the scroll wheel to zoom. Click a part to select it. The bar at the
-bottom of the viewer switches between solid, wireframe, and transparent
-display, colored or monochrome parts, the reference grid, the center of
-gravity marker, the camera views, and fit to view (**F**). The last button
-saves a screenshot.
+bottom of the viewer switches the solid surface, the wireframe (**Feature
+Edges** or **Full Mesh**), transparency, component colors or monochrome, the
+reference grid, perspective or orthographic projection, the layers, and the
+center of gravity marker. Its last button saves a screenshot.
+
+Click a face, edge, or corner of the cube in the corner of the viewer to look
+from there. The buttons below it show the isometric view, fit the model in view
+(**F**), and turn the view by 90°.
 
 ### Component colors
 
@@ -102,20 +99,12 @@ part of, and can be clicked and colored on its own. A mirrored half is drawn in 
 the component it copies. The monochrome button of the 3D Viewer draws every
 part in one color.
 
-## Analyses
-
-The **Analysis** group of the toolbar adds analyses, which appear under
-**Analyses** in the Project Explorer; **Run Analysis** runs the current one.
-Their tables and plots open as tabs of the view area. See
-[Analyses](../analyses/index.md).
-
 ## Status bar
 
 The bar along the bottom of the window shows:
 
 - **Problems badge** (left) — live error and warning counts; click to open the
-  **Problems** window listing expression, constraint, project, and plugin
-  issues.
+  **Problems** window.
 - **Status message** — the latest notification from edits, file actions, and
   analyses.
 - **Background tasks** (right, while tasks run) — an inline progress bar, a
@@ -125,13 +114,23 @@ The bar along the bottom of the window shows:
 - **Tool buttons** (far right) — quick access to the **Command Palette**,
   **Task Manager**, and **Log** window.
 
-## Settings and shortcuts
+## Settings
 
-**Edit → Settings** holds the general, appearance, and unit settings and the
-pages that plugins add. **Appearance** sets the **Color Theme** (**Light**,
-**Light Gray**, **Dark Gray**, or **Dark**) and the **Font Size** (**Small**,
-**Default**, or **Large**). The theme can also be changed from **View → Theme**
-and takes effect at once; a new font size takes effect when Studio restarts.
+**Edit → Settings…** has these pages, and those that plugins add:
+
+- **General** — whether Studio reopens the last project, how many recent
+  projects it lists, whether it looks for updates, and what **Schema Validation**
+  does with a project file that is not valid.
+- **Appearance** — the **Color Theme** (**Light**, **Light Gray**, **Dark Gray**,
+  or **Dark**), also under **View → Theme**, and the **Font Size** (**Small**,
+  **Default**, or **Large**), which takes effect when Studio restarts.
+- **Units** — a **System Preset** (**Metric (SI Standard)**, **Aviation
+  Standard**, or **Imperial (US Customary)**) or a unit of your choice for each
+  quantity, and the number of digits results are shown with. They change what
+  is shown and how a typed number is read, not the project; see
+  [Units](parametric-model.md#units).
+
+## Updates
 
 **Help → Check for Updates…** looks for a newer Setuav Studio and newer versions
 of the installed plugins. Studio also looks by itself, at most once a day when it
@@ -145,12 +144,18 @@ download is kept. On Windows this works for a Studio installed with the installe
 and Windows asks for administrator rights. On Linux it works for the AppImage, which
 keeps its file name. For any other Studio, **Open Download Page** is there instead.
 
+## Shortcuts
+
 | Shortcut | Action |
 |---|---|
 | Ctrl+Shift+P or F1 | Command Palette |
 | Ctrl+T | Task Manager |
 | Ctrl+P | Plugin Manager |
-| Ctrl+Z / Ctrl+Shift+Z | Undo / Redo |
+| Ctrl+N / Ctrl+O | New / open project |
+| Ctrl+S / Ctrl+Shift+S | Save / Save As |
+| Ctrl+Z | Undo |
+| Ctrl+Shift+Z, on Windows Ctrl+Y | Redo |
+| Delete | Delete the part selected in the 3D Viewer |
 | F | Fit model in view |
 | F5 | Run the script in the open tab |
 | Ctrl+Space | Propose names in a script |
