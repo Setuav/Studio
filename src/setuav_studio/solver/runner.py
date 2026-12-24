@@ -136,6 +136,10 @@ class SolverRunner:
         """Cancel the run of the analysis ``config_id``, with the analyses run for it."""
         return self._cancel(lambda task: task.run_id == config_id)
 
+    def cancel_output(self, output_id: str) -> int:
+        """Cancel the solvers that run or wait to run for the output ``output_id``."""
+        return self._cancel(lambda task: task.output_id == output_id)
+
     def _cancel_other_project_solvers(self, active_project: Any) -> int:
         """Cancel active project-bound solver tasks whose owner is no longer ``active_project``."""
         return self._cancel(

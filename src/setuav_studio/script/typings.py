@@ -26,6 +26,7 @@ from .active import save
 from .charts import Chart, Curve, plot
 from .commands import plugin_operations
 from .items import AnalysisItem, ConstraintItem
+from .outputs import Output
 from .project import Point, Project
 from .results import Result
 from .runs import run_all
@@ -148,7 +149,7 @@ def _members(kind: type, names: Iterable[str], gives: Mapping[str, str]) -> list
 
 def _public(kind: type) -> list[str]:
     special = ["__len__", "__iter__"]
-    if kind not in (Table, Tables, Row, Result):  # A script is given these.
+    if kind not in (Table, Tables, Row, Result, Output):  # A script is given these.
         special.append("__init__")
     return [name for name in vars(kind) if name in special or not name.startswith("_")]
 
@@ -266,7 +267,8 @@ def _operations_file(api: StudioAPI) -> str:
             given = ", ".join(f"{each.key}: Any = ..." for each in operation.inputs)
             inputs = f", *, {given}" if given else ""
             lines += [
-                f"    def {verb}(self, project: Project{inputs}) -> Any:",
+                f"    def {verb}(self, project: Project{inputs}) -> "
+                f"{'Output' if operation.makes_output else 'Any'}:",
                 *_doc(operation.description, " " * 8),
                 "        ...",
             ]
@@ -303,6 +305,9 @@ def _studio_classes() -> list[str]:
         _class(Curve, more=choices),
         _class(Chart),
         _class(Result, more=["    error: Exception | None", attribute.format("Any")]),
+        _class(Output, more=[attribute.format("Any")]).replace(
+            "class Output:", "class Output(Result):"
+        ),
         *("\n".join(_function(each.__name__, each)) for each in (plot, save, run_all)),
     ]
     for measure in MEASURES.values():
@@ -375,8 +380,9 @@ def _tables_of(text: str) -> list[tuple[str, ...]]:
     return [keys for keys in found if keys]
 
 
-def _result_classes(name: str, result: SolverResult) -> list[str]:
-    """The result of the analysis ``name``, with its values and its tables' columns."""
+def _result_classes(name: str, result: SolverResult, base: str = "Result") -> list[str]:
+    """The result of the analysis ``name``, or the output of that name, which is a
+    ``base``, with its values and its tables' columns."""
     parts, tables = [], []
     for key, table in result.tables.items():
         own = f"_{name}_{key.replace('-', '_')}"
@@ -395,7 +401,7 @@ def _result_classes(name: str, result: SolverResult) -> list[str]:
         quantity = item.quantity_id
         kind = MEASURES[quantity].__name__ if quantity in MEASURES else type(item.value).__name__
         values += [f"    {key}: {kind if kind != 'NoneType' else 'Any'}", *_doc(item.label)]
-    head = [f"class _{name}_result(Result):", f"    tables: _{name}_tables"]
+    head = [f"class _{name}_result({base}):", f"    tables: _{name}_tables"]
     parts.append("\n".join([*head, *values]))
     return parts
 
@@ -452,6 +458,11 @@ class Typings:
                 run = "    def run(self, *, timeout: float | None = ...) -> _{}_result: ..."
                 own = [f"class _{name}({kind}):", run.format(name), f"    result: _{name}_result"]
                 classes += [*_result_classes(name, results[-1]), "\n".join(own)]
+        script = Project(Session(api))
+        for name, output_id in script._outputs().items():
+            if name not in names:
+                names[name] = f"_{name}_result"
+                classes += _result_classes(name, Output(script, output_id)._get(), "Output")
         return classes, names
 
     def added(self, text: str) -> dict[str, str]:

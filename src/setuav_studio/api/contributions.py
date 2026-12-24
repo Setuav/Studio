@@ -925,7 +925,8 @@ class OperationContribution:
     @ingroup contributions
     @param id ``<group>.<verb>``, lowercase with underscores, e.g. ``field.set``.
         Studio's groups (``project``, ``types``, ``component``, ``field``,
-        ``row``, ``record``, ``analysis``, ``constant``, ``catalog``) are its own.
+        ``row``, ``record``, ``analysis``, ``output``, ``constant``, ``catalog``)
+        are its own.
     @param title Short name, also the undo step's text, e.g. ``Set Field``.
     @param description What it does and returns, for help texts and tools.
     @param run The function that does it.
@@ -933,6 +934,10 @@ class OperationContribution:
     @param mutates Whether it changes the project, or what is saved of it.
     @param undoable Whether a mutating operation is one undo step; those that are
         not, such as saving, undoing and redoing, run outside a step.
+    @param makes_output Whether it makes an output with
+        :meth:`setuav_studio.operations.Session.run_output` and returns what
+        ``output.get`` gives of it, with a list of ``warnings`` if it has any; a
+        script gets the output itself.
     """
 
     id: str
@@ -942,3 +947,4 @@ class OperationContribution:
     inputs: tuple[ParameterField, ...] = ()
     mutates: bool = False
     undoable: bool = True
+    makes_output: bool = False

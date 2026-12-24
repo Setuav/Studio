@@ -75,13 +75,20 @@ class OutputFiles:
         self._root = tempfile.TemporaryDirectory(prefix="setuav-outputs-")
         self._lock = threading.Lock()
         # Results whose files are not in the project's file yet: it is untitled,
-        # or was not on disk when they were made.
+        # was not on disk when they were made, or waits to be saved.
         self._pending: dict[str, list[str]] = {}
+        self._deferred = False
         self._shared: Path | None = None
+
+    def defer(self) -> None:
+        """Write what is made from now on into the project's file only when it is saved:
+        a script's project has what it made in its file only when the script saves it."""
+        self._deferred = True
 
     def share(self, root: Path) -> None:
         """Use the local folders in ``root``, those of the same project open in another
         process, which keeps in the project's file what is made here."""
+        self.defer()
         self._shared = root
 
     @property
@@ -128,11 +135,11 @@ class OutputFiles:
     def keep(self, result: SolverResult) -> None:
         """Write the artifacts and data files of ``result``, made in its local
         folder, into the project's file now; an untitled project's at its first
-        save."""
+        save, and a deferred one's at its next."""
         artifacts = [*result.artifacts.values(), *result.data_files]
         with self._lock:
             path = self._archive()
-            if path is None or self._shared is not None:
+            if path is None or self._deferred:
                 self._pending[result.id] = artifacts
                 return
             self._append(path, result.id, artifacts)

@@ -10,9 +10,32 @@ if TYPE_CHECKING:
 
 def register_builtin_operations(api: StudioAPI) -> None:
     """Register Studio's operations on ``api``."""
-    from . import analysis, catalog, component, constant, field, project, record, row, types
+    from . import (
+        analysis,
+        catalog,
+        component,
+        constant,
+        field,
+        output,
+        project,
+        record,
+        row,
+        types,
+    )
 
-    for module in (project, types, component, field, row, record, constant, analysis, catalog):
+    modules = (
+        project,
+        types,
+        component,
+        field,
+        row,
+        record,
+        constant,
+        analysis,
+        output,
+        catalog,
+    )
+    for module in modules:
         for operation in module.OPERATIONS:
             api.register_operation(operation)
 

@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from setuav_studio.solver.results import SolverResult
+    from setuav_studio.task import TaskProgress
 
 
 class ResultsAPI(EditingAPI):
@@ -72,6 +73,7 @@ class ResultsAPI(EditingAPI):
         branch: bool = False,
         name: str = "",
         on_step: Callable[[str, str, Any], None] | None = None,
+        on_progress: Callable[[str, TaskProgress], None] | None = None,
     ) -> str:
         """Run the output solvers ``steps`` in the background, each after the one
         before, and return the id of the output their results go to.
@@ -83,7 +85,8 @@ class ResultsAPI(EditingAPI):
         the steps take. A step takes its ``INPUTS`` from the steps before it,
         else from the output. The output shows once the first step ends.
 
-        ``on_step(solver_id, outcome, detail)`` reports each step as it ends, as
+        ``on_step(solver_id, outcome, detail)`` reports each step as it ends, and
+        ``on_progress(solver_id, progress)`` how far the running one is, as
         :meth:`run_analysis` does.
 
         @throws ValueError A step is no output solver, or takes a result neither
@@ -95,8 +98,19 @@ class ResultsAPI(EditingAPI):
         if output_id is not None and output_id not in self.outputs():
             raise KeyError(f"No output {output_id!r} in the project")
         return run_output(
-            self, steps, output_id=output_id, branch=branch, name=name, on_step=on_step
+            self,
+            steps,
+            output_id=output_id,
+            branch=branch,
+            name=name,
+            on_step=on_step,
+            on_progress=on_progress,
         )
+
+    def cancel_output(self, output_id: str) -> bool:
+        """Cancel the solvers that run or wait to run for the output ``output_id``;
+        False when none does. It keeps the results they made before."""
+        return self._solver_runner.cancel_output(output_id) > 0
 
     def running_outputs(self) -> frozenset[str]:
         """The ids of the outputs a solver runs or waits to run for."""

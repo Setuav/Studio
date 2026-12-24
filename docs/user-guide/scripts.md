@@ -251,6 +251,23 @@ print3d.link_masses(talon)
 
 `print(print3d)` lists them with what they take.
 
+### Outputs
+
+An operation that makes files, such as a 3D print, gives the output it makes, which Studio
+shows under **Outputs**:
+
+```python
+job = print3d.complete_print(talon, name="PLA Print")
+
+print(job)                             # all it gave
+print(job.printed_mass, job.print_time.h)
+job.save_files("print files")          # those of each step in a folder of its name
+```
+
+The error output says which step it is at. The output is the project's from then on:
+`talon.pla_print` is it, also in a later script, and `del talon.pla_print` removes it with
+its files, which are large. An output of a name that is taken is numbered.
+
 ## Analyses
 
 An analysis belongs to the project, as one added under **Analyses** does:

@@ -148,6 +148,24 @@ class Names:
             )
         return found
 
+    def output(self, name: str) -> str:
+        """The id of the output ``name`` names: its name as shown, or ``#<id>``.
+
+        @throws OperationError ``not_found`` with the closest names.
+        """
+        outputs = self._api.outputs()
+        name = name.strip()
+        if name.startswith("#") and name[1:] in outputs:
+            return name[1:]
+        names = {str(output.get("name")): output_id for output_id, output in outputs.items()}
+        if name not in names:
+            raise OperationError(
+                NOT_FOUND,
+                f"No output named {name!r}",
+                closest=difflib.get_close_matches(name, names),
+            )
+        return names[name]
+
     def solver(self, name: str) -> str:
         """The id of the kind of analysis ``name`` names: its id, or its last words
         when no other ends in them (``level_flight``, ``propulsion.operating_point``).

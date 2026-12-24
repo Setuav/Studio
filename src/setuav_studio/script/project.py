@@ -21,6 +21,7 @@ from setuav_studio.units.measures import (
 )
 
 from .items import AnalysisItem, ConstraintItem, Item
+from .outputs import Output
 
 if TYPE_CHECKING:
     from setuav_studio.api.problem import Problem
@@ -81,6 +82,7 @@ class Project:
         info = project.session.run("project.open", path=str(path))
         for issue in filter(None, (*info["plugin_issues"], info["format_warning"])):
             warnings.warn(issue, stacklevel=2)
+        project.document.output_files.defer()
         return project
 
     @classmethod
@@ -167,6 +169,16 @@ class Project:
             found.setdefault(slugify_identifier(config.name, "analysis"), config.config_id)
         return found
 
+    def _outputs(self) -> dict[str, str]:
+        """The ids of the outputs by the names scripts use; of two named alike the
+        first."""
+        from setuav_studio.model.symbol import slugify_identifier
+
+        found: dict[str, str] = {}
+        for output_id, output in self.session.api.outputs().items():
+            found.setdefault(slugify_identifier(str(output.get("name")), "output"), output_id)
+        return found
+
     def _constant(self, name: str) -> dict[str, Any] | None:
         return next((p for p in self.session.api.parameters() if p["name"] == name), None)
 
@@ -175,6 +187,7 @@ class Project:
             *(item.name for item in self.session.names.items()),
             *(constant["name"] for constant in self.session.api.parameters()),
             *self._analyses(),
+            *self._outputs(),
         ]
 
     def __getattr__(self, name: str) -> Any:
@@ -191,13 +204,16 @@ class Project:
         analyses = self._analyses()
         if name in analyses:
             return AnalysisItem(self, analyses[name])
+        outputs = self._outputs()
+        if name in outputs:
+            return Output(self, outputs[name])
         raise AttributeError(self._not_named(name))
 
     def __setattr__(self, name: str, value: Any) -> None:
         if hasattr(type(self), name):
             raise AttributeError(f"{name} is not set")
         constant = self._constant(name)
-        there = constant is not None or name in self.session.names or name in self._analyses()
+        there = name in self._names()
         if isinstance(value, Kind):
             if there:
                 raise AttributeError(f"The project already has {name}; delete it first")
@@ -220,6 +236,8 @@ class Project:
             self.session.run("constant.remove", name=name)
         elif name in (analyses := self._analyses()):
             self.session.run("analysis.remove", analysis=f"#{analyses[name]}")
+        elif name in (outputs := self._outputs()):
+            self.session.run("output.remove", output=f"#{outputs[name]}")
         else:
             raise AttributeError(self._not_named(name))
 

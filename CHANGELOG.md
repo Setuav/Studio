@@ -427,6 +427,12 @@ These affect plugins; projects open as before.
   center of gravity.
 - What an analysis warns of is printed when a script runs it, with the line that ran it, and
   so is what the script itself warns of.
+- A script gets the output an operation makes, such as a 3D print: `job =
+  print3d.complete_print(talon, name="PLA Print")`, `job.printed_mass`,
+  `job.save_files("print files")`, and from then on `talon.pla_print`. Operations list, read,
+  save the files of and remove outputs (`output.list`, `output.get`, `output.save_files`,
+  `output.remove`); a plugin's operation makes one with `Session.run_output` and
+  `makes_output`. `StudioAPI.run_output` tells its progress, and `cancel_output` stops it.
 - `Problem.target` links problems (deriver errors, broken record references,
   expression diagnostics, plugin issues) to components or records; the Project
   Explorer highlights targeted rows with a fading status gradient and marks

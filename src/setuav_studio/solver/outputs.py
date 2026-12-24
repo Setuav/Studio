@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from copy import deepcopy
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.project.outputs import outputs_of, result_dicts
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from setuav_studio.api.editing import EditingAPI
     from setuav_studio.api.solvers import SolversAPI
     from setuav_studio.project.document import ProjectDocument
+    from setuav_studio.task import TaskProgress
 
 
 def find_output(project: ProjectDocument, output_id: str) -> dict[str, Any] | None:
@@ -158,6 +160,7 @@ def run_output(
     branch: bool = False,
     name: str = "",
     on_step: Callable[[str, str, Any], None] | None = None,
+    on_progress: Callable[[str, TaskProgress], None] | None = None,
 ) -> str:
     """Run the output solvers ``steps`` in order; see ``StudioAPI.run_output``."""
     run = _OutputRun(api, steps, output_id, branch, name)
@@ -199,6 +202,7 @@ def run_output(
             on_error=_reporter(on_step, solver_id, "failed"),
             on_cancelled=_reporter(on_step, solver_id, "cancelled"),
             on_skipped=_reporter(on_step, solver_id, "skipped"),
+            on_progress=partial(on_progress, solver_id) if on_progress is not None else None,
             after=previous,
             inputs=give_inputs,
             keep=keep,

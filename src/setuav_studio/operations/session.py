@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import difflib
 import time
-from collections.abc import Callable, Collection, Generator, Mapping
+from collections.abc import Callable, Collection, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -15,11 +15,13 @@ from setuav_studio.task.types import TaskCancelledError
 from .errors import (
     CANCELLED,
     CONFLICT,
+    FAILED,
     INVALID_VALUE,
     NO_PROJECT,
     NOT_FOUND,
     READ_ONLY,
     OperationError,
+    api_errors,
 )
 from .names import Names
 
@@ -99,6 +101,55 @@ class Session:
             self.api.tasks.wait_for_done(0.05)
             time.sleep(0.002)
         return True
+
+    def run_output(
+        self,
+        steps: Sequence[str],
+        *,
+        name: str = "",
+        on_step: Callable[[str, str, Any], None] | None = None,
+    ) -> str:
+        """Run the output solvers ``steps`` into a new output, as
+        ``StudioAPI.run_output`` does, wait for them and return the output's id. One that
+        fails ends the run; the output keeps the results before it.
+
+        @throws OperationError A step failed or was cancelled; the message says why.
+        """
+        from setuav_studio.task import TaskProgress
+
+        api = self.api
+        ended: list[tuple[str, str, Any]] = []
+
+        def label(solver_id: str) -> str:
+            solver = api.get_solver_class(solver_id)
+            return (solver.LABEL if solver is not None else "") or solver_id
+
+        def progress(solver_id: str, progress: TaskProgress) -> None:
+            if self.on_progress is not None:
+                self.on_progress(label(solver_id), progress)
+
+        def step_ended(solver_id: str, outcome: str, detail: Any) -> None:
+            ended.append((solver_id, outcome, detail))
+            if on_step is not None:
+                on_step(solver_id, outcome, detail)
+            if outcome == "completed" and len(ended) < len(steps):
+                progress(steps[len(ended)], TaskProgress(0, 0))
+
+        with api_errors():
+            output_id = api.run_output(steps, name=name, on_step=step_ended, on_progress=progress)
+        progress(steps[0], TaskProgress(0, 0))
+        try:
+            self.wait_until(lambda: len(ended) == len(steps))
+        except BaseException:
+            # Interrupted: nobody waits for it any more.
+            api.cancel_output(output_id)
+            raise
+        for solver_id, outcome, detail in ended:
+            if outcome == "cancelled":
+                raise OperationError(CANCELLED, f"{label(solver_id)} was cancelled")
+            if outcome == "failed":
+                raise OperationError(FAILED, f"{label(solver_id)} failed: {detail}")
+        return output_id
 
     @property
     def names(self) -> Names:
