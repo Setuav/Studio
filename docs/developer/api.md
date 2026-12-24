@@ -125,8 +125,8 @@ component: it has no place, mass or attachments, only its parameters, read and
 written through its fields like a component's, and named in formulas by its id,
 the component's and the end of its type's (`main_wing_hinge`) or the one
 `add_record(..., id=...)` suggests, normalized to avoid collisions in
-the formula scope. `add_record` is the one way to add it, for menus, scripts and
-the command line: its type gives the parameters it starts with
+the formula scope. `add_record` is the one way to add it, for menus and
+scripts: its type gives the parameters it starts with
 (`new_parameters`) and why it cannot be on a component now (`cannot_add`), which
 `cannot_add_record` tells a menu. Studio deletes a record with its target, reports one
 whose component references (fields with `component_type`) are broken, and
@@ -229,8 +229,8 @@ without steps registers nothing, and its projects are at version 0.
 
 ### Operations
 
-An operation is something Studio can do, written once for scripts, the
-command line and MCP: an `OperationContribution` with an id `<group>.<verb>`
+An operation is something Studio can do, written once for scripts, editors and
+plugins: an `OperationContribution` with an id `<group>.<verb>`
 (`field.set`), a title, a description, its inputs as `ParameterField`s (an
 input that is not `optional` is required; an optional one given as None takes
 its default), whether it `mutates` the project,
@@ -266,8 +266,7 @@ An editor runs an operation the same way, with `Session(api)` on its
 Studio's api, as the lifting surface editor splits a section.
 Editors change project data only through fields, rows, operations and the
 API's own methods, never with `edit_project`, `edit_component` or the
-extension edits, so a script, the command line and MCP change it with the
-same rules; a test holds every `ui` module to that. Extensions keep what a
+extension edits, so a script changes it with the same rules. Extensions keep what a
 plugin derives; what the user sets is a field.
 
 An operation that cannot do what it was asked raises `OperationError(code,

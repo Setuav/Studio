@@ -1,13 +1,13 @@
 # Contributing
 
-Thank you for your interest in Setuav Studio. Contributions of any size are
-welcome: bug fixes, features, documentation, plugins, or ideas.
+Contributions of any size are welcome: bug fixes, features, documentation,
+plugins, or ideas.
 
 ## Report a bug or suggest an idea
 
 Open an [issue](https://github.com/Setuav/Studio/issues). For a bug, mention
 your operating system, the Studio version, and the steps that lead to it; a
-small project file helps a lot.
+small project file helps.
 
 ## Make a change
 
