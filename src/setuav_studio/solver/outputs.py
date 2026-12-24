@@ -5,7 +5,7 @@ See :mod:`setuav_studio.project.outputs` for what an output is.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from copy import deepcopy
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -29,9 +29,10 @@ def find_output(project: ProjectDocument, output_id: str) -> dict[str, Any] | No
     return outputs_of(project.data).get(output_id)
 
 
-def unique_output_name(project: ProjectDocument, name: str) -> str:
-    """``name``, numbered when another output has it: "3D Print 2"."""
-    taken = {str(o.get("name")) for o in outputs_of(project.data).values()}
+def unique_output_name(project: ProjectDocument, name: str, running: Iterable[str] = ()) -> str:
+    """``name``, numbered when another output has it, or one of the names ``running``
+    of those not made yet: "3D Print 2"."""
+    taken = {str(o.get("name")) for o in outputs_of(project.data).values()} | set(running)
     candidate, number = name, 2
     while candidate in taken:
         candidate = f"{name} {number}"
@@ -95,7 +96,15 @@ class _OutputRun:
         self._check_inputs()
         self.new_output = output_id is None or branch
         self.output_id = _new_id() if self.new_output or output_id is None else output_id
-        self.name = name.strip() or self.classes[steps[0]].LABEL or steps[0]
+        if existing is not None and not branch:
+            self.name = str(existing.get("name"))
+        else:
+            # Of two that run at the same time, the one started first has the name.
+            self.name = unique_output_name(
+                project,
+                name.strip() or self.classes[steps[0]].LABEL or steps[0],
+                api._solver_runner.running_outputs().values(),
+            )
         self._started = False
 
     def _output_solver(self, solver_id: str) -> type[AbstractSolver]:
@@ -207,6 +216,7 @@ def run_output(
             inputs=give_inputs,
             keep=keep,
             output_id=run.output_id,
+            output_name=run.name,
         )
         handles[solver_id] = previous
     return run.output_id

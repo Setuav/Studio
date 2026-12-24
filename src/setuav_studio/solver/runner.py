@@ -76,8 +76,9 @@ class _ActiveTask(NamedTuple):
     project: weakref.ref[ProjectDocument] | None
     handle: Any
     config_id: str
-    # The output it is for, or the analysis whose run it is part of.
+    # The output it is for, with its name, or the analysis whose run it is part of.
     output_id: str | None
+    output_name: str
     run_id: str | None
 
 
@@ -171,6 +172,7 @@ class SolverRunner:
         fingerprint: str = "",
         keep: Callable[[SolverResult], None] | None = None,
         output_id: str | None = None,
+        output_name: str = "",
         run_id: str | None = None,
     ) -> Any:
         """Submit a solver instance to run asynchronously on an isolated snapshot.
@@ -179,7 +181,7 @@ class SolverRunner:
         results when it starts, and ``fingerprint`` is stamped on its result.
         Its result goes to the project's analysis results, or to ``keep`` while
         the project it ran for is open: an output solver's, for the output
-        ``output_id``. ``run_id`` names the analysis it runs for, itself or one that
+        ``output_id``, named ``output_name``. ``run_id`` names the analysis it runs for, itself or one that
         takes its result; see :meth:`cancel_run`.
         """
         api = self._api
@@ -237,7 +239,12 @@ class SolverRunner:
             task_id_box.append(handle.id)
             if not finished:
                 self._active_tasks[handle.id] = _ActiveTask(
-                    target_project_ref, handle, solver.config.config_id, output_id, run_id
+                    target_project_ref,
+                    handle,
+                    solver.config.config_id,
+                    output_id,
+                    output_name,
+                    run_id,
                 )
         return handle
 
@@ -248,9 +255,11 @@ class SolverRunner:
                 task.config_id for task in self._active_tasks.values() if task.output_id is None
             )
 
-    def running_outputs(self) -> frozenset[str]:
-        """The ids of the outputs a solver runs or waits to run for."""
+    def running_outputs(self) -> dict[str, str]:
+        """The names of the outputs a solver runs or waits to run for, by id."""
         with self._active_tasks_lock:
-            return frozenset(
-                task.output_id for task in self._active_tasks.values() if task.output_id is not None
-            )
+            return {
+                task.output_id: task.output_name
+                for task in self._active_tasks.values()
+                if task.output_id is not None
+            }

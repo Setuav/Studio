@@ -114,7 +114,7 @@ class ResultsAPI(EditingAPI):
 
     def running_outputs(self) -> frozenset[str]:
         """The ids of the outputs a solver runs or waits to run for."""
-        return self._solver_runner.running_outputs()
+        return frozenset(self._solver_runner.running_outputs())
 
     def outputs(self) -> dict[str, dict[str, Any]]:
         """The project's outputs by id, in the order they were made, as stored:

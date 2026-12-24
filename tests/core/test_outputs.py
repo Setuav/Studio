@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import ClassVar
 from zipfile import ZipFile
@@ -166,6 +167,23 @@ def test_a_branch_shares_the_results_its_steps_take(tmp_path: Path) -> None:
     shared, new_split = api.output_results(second)
     assert shared.id == parts.id and new_split.id != split.id
     assert [r.id for r in api.output_results(first)] == [parts.id, split.id]
+
+
+def test_the_output_started_first_has_the_name(tmp_path: Path) -> None:
+    second_made = threading.Event()
+
+    class _Slow(_Parts):
+        def run(self) -> SolverResult:
+            assert second_made.wait(10)
+            return super().run()
+
+    api = _studio(tmp_path / "plane.suav")
+    api.register_solver("test.slow", _Slow)
+    first = api.run_output(["test.slow"], name="Print")
+    second = api.run_output(["test.parts"], name="Print", on_step=lambda *_step: second_made.set())
+    _wait(api)
+    assert list(api.outputs()) == [second, first], "the second ended first"
+    assert [api.outputs()[made]["name"] for made in (first, second)] == ["Print", "Print 2"]
 
 
 def test_saving_drops_the_files_of_removed_outputs(tmp_path: Path) -> None:
