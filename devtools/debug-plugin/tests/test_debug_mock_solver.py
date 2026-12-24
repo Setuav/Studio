@@ -202,7 +202,7 @@ class TestDebugMockSolver(unittest.TestCase):
         )
 
         # Test adding mock analysis config
-        plugin._add_mock_analysis_config()
+        plugin._add_mock_analysis()
         configs = self.api.get_solver_configs()
         self.assertEqual(len(configs), 1)
         cfg = next(iter(configs.values()))

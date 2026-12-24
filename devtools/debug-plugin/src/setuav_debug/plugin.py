@@ -40,6 +40,7 @@ from .marker import (
     marker_scene_objects,
     marker_type,
 )
+from .outputs import MAKE_FILES, OUTPUT_SOLVERS, start_output
 from .probe import (
     ABOVE_BOX_ANCHOR,
     PROBE_KIND,
@@ -50,7 +51,12 @@ from .probe import (
     project_nodes,
     upgrade_probe_log,
 )
-from .solver import SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver
+from .solver import (
+    SOLVER_ID_MOCK_FLIGHT,
+    SOLVER_ID_MOCK_GENERATOR,
+    MockFlightSolver,
+    MockGeneratorSolver,
+)
 
 if TYPE_CHECKING:
     from setuav_studio.scene import SceneObject
@@ -60,6 +66,7 @@ logger = logging.getLogger(__name__)
 
 TOOLBAR_ADD_PRIMITIVE_ID = "debug.toolbar.add_primitive"
 TOOLBAR_MOCK_ANALYSIS_ID = "debug.toolbar.mock_analysis"
+TOOLBAR_SAMPLE_OUTPUT_ID = "debug.toolbar.sample_output"
 PANEL_ID_DEBUG = "debug:panel"
 
 # The primitives: model, name, icon and mass of a new one in g, in the toolbar's order.
@@ -98,6 +105,10 @@ class DebugPlugin:
         api.register_operation(PICK_MARKER)
         api.register_catalog(MARKERS)
         api.register_solver(SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver)
+        api.register_solver(SOLVER_ID_MOCK_FLIGHT, MockFlightSolver)
+        for solver_id, solver in OUTPUT_SOLVERS.items():
+            api.register_solver(solver_id, solver)
+        api.register_operation(MAKE_FILES)
         api.register_project_deriver(f"{self.id}.summary", derive_summary)
         api.register_project_upgrades(self.id, [upgrade_probe_log])
         api.register_attachment_anchor(ABOVE_BOX_ANCHOR)
@@ -218,10 +229,42 @@ class DebugPlugin:
             ToolbarContribution(
                 id=TOOLBAR_MOCK_ANALYSIS_ID,
                 title="Add Mock Analysis",
-                callback=self._add_mock_analysis_config,
+                menu_items=(
+                    ToolbarMenuItemContribution(
+                        title="Mock Analysis",
+                        callback=self._add_mock_analysis,
+                        icon="chart--line",
+                    ),
+                    ToolbarMenuItemContribution(
+                        title="Mock Flight",
+                        callback=self._add_mock_flight,
+                        icon="chart--line",
+                    ),
+                ),
                 icon="chart--line",
                 group="debug",
                 order=20,
+            )
+        )
+        api.ui.register_toolbar_item(
+            ToolbarContribution(
+                id=TOOLBAR_SAMPLE_OUTPUT_ID,
+                title="Sample Output",
+                menu_items=(
+                    ToolbarMenuItemContribution(
+                        title="Make Output",
+                        callback=lambda: start_output(api),
+                        icon="document--export",
+                    ),
+                    ToolbarMenuItemContribution(
+                        title="Make Output That Fails",
+                        callback=lambda: start_output(api, fail=True),
+                        icon="document--export",
+                    ),
+                ),
+                icon="document--export",
+                group="debug",
+                order=30,
             )
         )
 
@@ -260,22 +303,36 @@ class DebugPlugin:
     # Mock analysis
     # ------------------------------------------------------------------
 
-    def _add_mock_analysis_config(self) -> None:
-        """Add a configurable mock analysis to the active project."""
-        if self._api is None or self._api.project is None:
-            if self._api is not None:
-                self._api.show_status("Open or create a project first.", "warning", 3000)
+    def _add_mock_analysis(self) -> None:
+        """Add a mock analysis to the active project."""
+        if self._has_project():
+            self._require_api().add_analysis(SOLVER_ID_MOCK_GENERATOR)
+
+    def _add_mock_flight(self) -> None:
+        """Add a mock flight on the result of the project's last mock analysis, one
+        added with it if there is none."""
+        if not self._has_project():
             return
+        api = self._require_api()
+        with api.transaction("Add Mock Flight"):
+            assert api.project is not None
+            data = [
+                config
+                for config in api.project.solver_configs.values()
+                if config.solver_id == SOLVER_ID_MOCK_GENERATOR
+            ] or [api.add_analysis(SOLVER_ID_MOCK_GENERATOR)]
+            flight = api.add_analysis(SOLVER_ID_MOCK_FLIGHT)
+            api.set_analysis_inputs(flight.config_id, {"data": data[-1].config_id})
 
-        from setuav_studio.solver import SolverConfig
+    def _require_api(self) -> StudioAPI:
+        assert self._api is not None, "the plugin is active"
+        return self._api
 
-        config = SolverConfig(
-            solver_id=SOLVER_ID_MOCK_GENERATOR,
-            name="Mock",
-            parameters=MockGeneratorSolver.default_parameters(),
-        )
-        self._api.add_solver_config(config)
-        self._api.show_status("Added Mock configuration.", "success", 3000)
+    def _has_project(self) -> bool:
+        api = self._require_api()
+        if api.project is None:
+            api.show_status("Open or create a project first.", "warning", 3000)
+        return api.project is not None
 
 
 def _scene_objects(project: Any) -> list[SceneObject]:
