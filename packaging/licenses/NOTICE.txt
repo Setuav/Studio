@@ -1,0 +1,16 @@
+Setuav Studio is under the MIT License (LICENSE). Its packages also hold:
+
+Qt 6 and Qt for Python (PySide6, shiboken6), under the GNU Lesser General Public
+License version 3 (LGPL-3.0.txt, GPL-3.0.txt). Source: https://download.qt.io and
+https://code.qt.io/cgit/pyside/pyside-setup.git
+
+CasADi, under the GNU Lesser General Public License version 3 (LGPL-3.0.txt,
+GPL-3.0.txt), and the libraries it holds, under the licenses in
+casadi/include/licenses. Source: https://github.com/casadi/casadi
+
+Python, under the Python Software Foundation License. https://docs.python.org/3/license.html
+
+Other Python packages, each under the license in its <name>.dist-info folder.
+
+The libraries are files of their own beside the program, and a user may replace them
+with versions of their own.

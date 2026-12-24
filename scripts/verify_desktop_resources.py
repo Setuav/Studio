@@ -59,8 +59,11 @@ def main() -> int:
         for resource in expected_resources
         if not any((root / "setuav_studio" / resource).is_file() for root in internal_roots)
     )
-    if not any((root / "LICENSE").is_file() for root in internal_roots):
-        missing.append("LICENSE")
+    missing.extend(
+        text
+        for text in ("LICENSE", "licenses/NOTICE.txt", "casadi/include/licenses")
+        if not any((root / text).exists() for root in internal_roots)
+    )
     metadata_files = [
         metadata
         for root in internal_roots

@@ -26,6 +26,9 @@ APPLICATION_ICON = (
 )
 PACKAGE_DATA = [
     (str(PROJECT_ROOT / "LICENSE"), "."),
+    # Of the packages whose folders, copied below, hold no license.
+    (str(PROJECT_ROOT / "packaging" / "licenses"), "licenses"),
+    *collect_data_files("casadi", subdir="include/licenses"),
     # Every package Studio runs on, so plugins installed later are checked
     # against them and never install them again.
     *copy_metadata("setuav-studio", recursive=True),
