@@ -20,6 +20,13 @@ and are never installed again. A plugin that needs a version of one of them
 other than Studio's is refused, with the package and version in the message.
 Other dependencies are installed next to the plugin.
 
+An update stops the plugin, forgets its modules and activates the new version in
+the same Studio, so `deactivate(api)` must release what Studio cannot see. A
+compiled module cannot be loaded twice: with one, in the plugin or in a package
+it needs, the new version loads after a restart. Windows does not replace a
+compiled module that is loaded; there, disable the plugin and restart before
+updating it.
+
 ## Build
 
 ```console

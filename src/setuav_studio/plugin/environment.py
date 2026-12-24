@@ -65,6 +65,17 @@ class InstalledPackage:
     """The plugins its entry points declare."""
 
 
+@dataclass(frozen=True)
+class PackageState:
+    """What an installed package brought, to tell later whether it changed."""
+
+    version: str
+    requires: frozenset[str]
+    """The names of the packages it needs."""
+    modules: frozenset[str]
+    """Its top modules, as they are imported."""
+
+
 class PluginEnvironment:
     """The packages installed for Studio's plugins, and the uv runs that change them."""
 
@@ -127,6 +138,46 @@ class PluginEnvironment:
             )
             packages.append(InstalledPackage(name, dist.version, name in requested, plugin_ids))
         return sorted(packages, key=lambda package: package.name)
+
+    def state(self) -> dict[str, PackageState]:
+        """What every installed package brought, by name."""
+        if not self.site_packages.is_dir():
+            return {}
+        return {
+            str(canonicalize_name(dist.metadata["Name"])): PackageState(
+                dist.version,
+                frozenset(_requirement_name(line) for line in dist.requires or ()),
+                frozenset(
+                    file.parts[0].partition(".")[0]
+                    for file in dist.files or ()
+                    if not file.parts[0].endswith(".dist-info")
+                ),
+            )
+            for dist in metadata.distributions(path=[str(self.site_packages)])
+        }
+
+    def updates(self) -> dict[str, str]:
+        """The newer versions :meth:`update` would install of the packages the user asked for.
+
+        @throws PluginInstallError They cannot be looked up.
+        """
+        requested = self.requested()
+        if not requested:
+            return {}
+        with tempfile.TemporaryDirectory(prefix="setuav-plugins-") as work:
+            resolved = self._resolve(requested, True, Path(work))
+        newest = {
+            _requirement_name(line): version.version
+            for line in resolved.splitlines()
+            for version in Requirement(line).specifier
+        }
+        return {
+            package.name: newest[package.name]
+            for package in self.packages()
+            if package.requested
+            and package.name in newest
+            and Version(newest[package.name]) > Version(package.version)
+        }
 
     @property
     def installed_for(self) -> str | None:
@@ -209,24 +260,11 @@ class PluginEnvironment:
         """Resolve ``requested``, install exactly that, and record it; undo all of it on failure."""
         resolved_file = self.root / "resolved.txt"
         previous_resolved = resolved_file.read_text("utf-8") if resolved_file.is_file() else None
-        studio = _studio_packages(self.site_packages)
         syncing = False
         try:
             with tempfile.TemporaryDirectory(prefix="setuav-plugins-") as work:
                 folder = Path(work)
-                (folder / "requested.in").write_text("\n".join(requested) + "\n", "utf-8")
-                _write_studio_wheels(folder / "studio-wheels", studio)
-                (folder / "studio.txt").write_text(
-                    "".join(f"{name}=={version}\n" for name, version in sorted(studio.items())),
-                    "utf-8",
-                )
-                if previous_resolved is not None:
-                    (folder / "resolved.txt").write_text(previous_resolved, "utf-8")
-                if requested:
-                    self._compile(upgrade, folder, studio)
-                else:
-                    (folder / "resolved.txt").write_text("", "utf-8")
-                resolved = _without(studio, (folder / "resolved.txt").read_text("utf-8"))
+                resolved = self._resolve(requested, upgrade, folder) if requested else ""
                 syncing = True
                 self._sync(resolved, folder)
         except PluginInstallError:
@@ -241,12 +279,20 @@ class PluginEnvironment:
             json.dumps({"studio_version": studio_version()}, indent=2) + "\n", "utf-8"
         )
         self.activate()
+        importlib.invalidate_caches()
 
-    def _compile(
-        self, upgrade: bool | tuple[str, ...], folder: Path, studio: dict[str, str]
-    ) -> None:
-        """Resolve ``requested.in`` into ``resolved.txt``, Studio's packages, ``studio``,
-        at their versions."""
+    def _resolve(self, requested: list[str], upgrade: bool | tuple[str, ...], folder: Path) -> str:
+        """The exact versions, one line each, that ``requested`` needs besides Studio's own
+        packages, which keep theirs; worked out in ``folder``."""
+        studio = _studio_packages(self.site_packages)
+        (folder / "requested.in").write_text("\n".join(requested) + "\n", "utf-8")
+        _write_studio_wheels(folder / "studio-wheels", studio)
+        (folder / "studio.txt").write_text(
+            "".join(f"{name}=={version}\n" for name, version in sorted(studio.items())), "utf-8"
+        )
+        previous = self.root / "resolved.txt"
+        if previous.is_file():
+            shutil.copyfile(previous, folder / "resolved.txt")
         try:
             self._uv(
                 "pip",
@@ -270,6 +316,7 @@ class PluginEnvironment:
                 f"{exc}\n\nSetuav Studio's own packages keep the versions it has "
                 "(the == versions above); a package that needs others cannot be installed."
             ) from exc
+        return _without(studio, (folder / "resolved.txt").read_text("utf-8"))
 
     def _drop_unused_wheels(self, requested: list[str]) -> None:
         """Delete the copied wheel files no requirement in ``requested`` points to."""
@@ -480,6 +527,7 @@ def _requirement_name(line: str) -> str:
 __all__ = [
     "INDEX_URL_KEY",
     "InstalledPackage",
+    "PackageState",
     "PluginEnvironment",
     "PluginInstallError",
     "python_platform",

@@ -1,4 +1,4 @@
-"""Telling the user that a newer Studio is out."""
+"""Telling the user that a newer Studio, or newer plugins, are out."""
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ CHECK_INTERVAL = timedelta(days=1)
 TIMEOUT_MS = 15000
 _CHECKED_KEY = "updates/checked"
 _RELEASE_KEY = "updates/release"
+_PLUGINS_KEY = "updates/plugins"
 
 
 def newest_release(tags: list[str], current: str) -> str | None:
@@ -47,25 +48,31 @@ def newest_release(tags: list[str], current: str) -> str | None:
 
 
 class UpdateNotifier(QObject):
-    """Looks for a newer Studio, once a day by itself and whenever it is asked.
+    """Looks for a newer Studio and newer versions of the installed plugins, once a day by
+    itself and whenever it is asked.
 
-    A release it finds is remembered, and stays on a button in the status bar
-    until Studio is updated. Nothing is downloaded: the user gets the page of
-    the release. A check nobody asked for fails without a word but in the log.
+    What it finds is remembered, and stays on a button in the status bar until
+    it is updated. Nothing is installed: the user gets the page of the release
+    and the Plugin Manager. A check nobody asked for fails without a word but
+    in the log.
     """
 
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
         self._window = window
         self._network = QNetworkAccessManager(self)
-        self._reply: QNetworkReply | None = None
+        self._looking = False
         self._asked = False
         self._release: str | None = None
+        self._plugins: dict[str, str] = {}
 
     def start(self) -> None:
-        """Show the release found before, and look again when the last look is a day old."""
+        """Show what was found before, and look again when the last look is a day old."""
         stored = load_settings()
-        self._show_release(newest_release([str(stored.get(_RELEASE_KEY))], studio_version()))
+        self._release = newest_release([str(stored.get(_RELEASE_KEY))], studio_version())
+        plugins = stored.get(_PLUGINS_KEY)
+        self._plugins = plugins if isinstance(plugins, dict) else {}
+        self.refresh()
         if _is_due(stored.get(_CHECKED_KEY)):
             self._look()
 
@@ -75,33 +82,67 @@ class UpdateNotifier(QObject):
         self._window.status_manager.show_status_message("Checking for updates…", timeout_ms=0)
         self._look()
 
+    def newer_plugins(self) -> dict[str, str]:
+        """The versions found of the installed plugin packages that are newer than theirs."""
+        manager = self._window.action_manager.plugin_manager
+        if manager is None or not self._plugins:
+            return {}
+        return {
+            package.name: self._plugins[package.name]
+            for package in manager.environment.packages()
+            if package.name in self._plugins
+            and Version(self._plugins[package.name]) > Version(package.version)
+        }
+
+    def refresh(self) -> None:
+        """Show the button in the status bar while something found is not installed yet."""
+        self._window.status_manager.show_updates("\n".join(self._found()) or None)
+
     def open(self) -> None:
-        """Tell which release is out, and offer its page."""
-        if self._release is None:
-            return
+        """Tell what is out, and offer the page of the release and the Plugin Manager."""
+        buttons = MessageDialog.StandardButton
+        shown = buttons.Close
+        if self.newer_plugins():
+            shown |= buttons.Apply
+        if self._release is not None:
+            shown |= buttons.Open
         answer = MessageDialog.question(
             self._window,
             "Updates",
-            f"Setuav Studio {Version(self._release)} is available; you have {studio_version()}.",
-            MessageDialog.StandardButton.Open | MessageDialog.StandardButton.Close,
-            MessageDialog.StandardButton.Open,
-            button_labels={MessageDialog.StandardButton.Open: "Open Download Page"},
+            "\n".join(self._found()),
+            shown,
+            buttons.Open if self._release is not None else buttons.Apply,
+            button_labels={
+                buttons.Open: "Open Download Page",
+                buttons.Apply: "Open Plugin Manager",
+            },
         )
-        if answer == MessageDialog.StandardButton.Open:
+        if answer == buttons.Open:
             QDesktopServices.openUrl(QUrl(f"{RELEASES_PAGE}/tag/{self._release}"))
+        elif answer == buttons.Apply:
+            self._window.action_manager.open_plugin_manager()
+
+    def _found(self) -> list[str]:
+        """What was found and is not installed yet, a line each."""
+        lines = [
+            f"{name} {version} is available." for name, version in self.newer_plugins().items()
+        ]
+        if self._release is not None:
+            version = Version(self._release)
+            lines.insert(0, f"Setuav Studio {version} is available; you have {studio_version()}.")
+        return lines
 
     def _look(self) -> None:
-        if self._reply is not None:
+        if self._looking:
             return
+        self._looking = True
         request = QNetworkRequest(QUrl(RELEASES_LIST))
         request.setHeader(QNetworkRequest.KnownHeaders.UserAgentHeader, "Setuav-Studio")
         request.setTransferTimeout(TIMEOUT_MS)
-        self._reply = self._network.get(request)
-        self._reply.finished.connect(self._on_reply)
+        reply = self._network.get(request)
+        reply.finished.connect(lambda: self._on_reply(reply))
 
-    def _on_reply(self) -> None:
-        reply, self._reply = self._reply, None
-        assert reply is not None
+    def _on_reply(self, reply: QNetworkReply) -> None:
         reply.deleteLater()
         if reply.error() != QNetworkReply.NetworkError.NoError:
             self._finish(reply.errorString())
@@ -113,14 +154,34 @@ class UpdateNotifier(QObject):
         except (ValueError, KeyError, TypeError) as exc:
             self._finish(f"GitHub's answer is not a list of releases ({exc!r})")
             return
-        self._show_release(newest_release(tags, studio_version()))
+        self._release = newest_release(tags, studio_version())
+        manager = self._window.action_manager.plugin_manager
+        if manager is None or not manager.environment.requested():
+            self._on_plugins({})
+            return
+        self._window._api.tasks.submit(
+            "Checking for plugin updates",
+            lambda _token: manager.environment.updates(),
+            on_finished=self._on_plugins,
+            on_error=lambda error: self._finish(str(error)),
+            on_cancelled=lambda: self._finish("cancelled"),
+        )
+
+    def _on_plugins(self, newer: dict[str, str]) -> None:
+        self._plugins = newer
         save_settings(
-            {_CHECKED_KEY: datetime.now(UTC).isoformat(), _RELEASE_KEY: self._release or ""}
+            {
+                _CHECKED_KEY: datetime.now(UTC).isoformat(),
+                _RELEASE_KEY: self._release or "",
+                _PLUGINS_KEY: newer,
+            }
         )
         self._finish(None)
 
     def _finish(self, error: str | None) -> None:
-        """End a look, telling its result when it was asked for."""
+        """End a look: show what is known, and tell the result when it was asked for."""
+        self._looking = False
+        self.refresh()
         asked, self._asked = self._asked, False
         if error is not None:
             logger.info("Could not check for updates: %s", error)
@@ -129,18 +190,14 @@ class UpdateNotifier(QObject):
         self._window.status_manager.clear_status_message()
         if error is not None:
             MessageDialog.warning(self._window, "Updates", f"Could not check for updates:\n{error}")
-        elif self._release is None:
+        elif not self._found():
             MessageDialog.information(
-                self._window, "Updates", f"Setuav Studio {studio_version()} is up to date."
+                self._window,
+                "Updates",
+                f"Setuav Studio {studio_version()} and the installed plugins are up to date.",
             )
         else:
             self.open()
-
-    def _show_release(self, tag: str | None) -> None:
-        self._release = tag
-        self._window.status_manager.show_updates(
-            f"Setuav Studio {Version(tag)} is available" if tag is not None else None
-        )
 
 
 def _is_due(checked: object) -> bool:

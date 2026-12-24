@@ -351,10 +351,11 @@ class ActionManager:
             return
         if self._plugin_manager_dialog is None:
             self._plugin_manager_dialog = PluginManagerDialog(self.plugin_manager, self._window)
-        self._plugin_manager_dialog.refresh()
+        self._plugin_manager_dialog.refresh(self._window.update_notifier.newer_plugins())
         if requirements and not self._plugin_manager_dialog.busy:
             self._plugin_manager_dialog.install(*requirements)
         self._plugin_manager_dialog.exec()
+        self._window.update_notifier.refresh()
 
     def register_action(self, contribution: ActionContribution) -> None:
         parts = [p.strip().replace("&", "") for p in contribution.menu.split("/") if p.strip()]

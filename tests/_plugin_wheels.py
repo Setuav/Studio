@@ -22,6 +22,7 @@ def write_wheel(
     code = ""
     if plugin_id is not None:
         code = (
+            f"VERSION = {version!r}\n"
             "class Plugin:\n"
             f"    id = {plugin_id!r}\n"
             "    def activate(self, api):\n"

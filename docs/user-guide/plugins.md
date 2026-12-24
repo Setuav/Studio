@@ -24,12 +24,20 @@ with the reason in its tooltip and under **Issues**.
   as `acme-uav-tools>=1.2`, or a wheel file. Studio downloads it and what it
   needs, and activates it.
 - **Update Plugins** updates every installed plugin to the newest version that
-  fits this Studio. Restart Studio to load the new versions.
+  fits this Studio. The plugins that changed stop and start again with their new
+  version; the project stays open.
 - The trash button at the end of the **Plugins** title removes the selected
   installed plugin, with the packages only it needs.
 
+Studio looks for newer versions once a day, as it does for
+[its own](interface.md#settings-and-shortcuts): **Update available** in the status
+bar tells of them, and **Version** shows the one there is, such as
+`1.2.0 (1.3.0 available)`.
+
 These run in the background; the dialog waits, and stays open, until one
-finishes. A plugin that needs a different version of a package Studio itself
+finishes. While a task runs, such as an analysis, plugins are not updated or
+removed. A plugin that brings compiled modules needs a restart after its update,
+and the message says so. A plugin that needs a different version of a package Studio itself
 uses is not installed, and the message says which package and version. Studio
 installs only packages published as wheels; it does not build from source.
 

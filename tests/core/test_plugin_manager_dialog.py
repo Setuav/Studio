@@ -106,13 +106,16 @@ def test_install_then_remove_a_plugin(
 def test_a_plugin_that_does_not_start_after_installing_is_reported(
     manager: PluginManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from setuav_studio.plugin.requirements import PluginLoadIssue
+    activate = manager.activate
+
+    def fail(plugin: Any) -> None:
+        if plugin.id == "com.acme.dialog":
+            raise RuntimeError("activate() failed")
+        activate(plugin)
 
     warnings: list[str] = []
     monkeypatch.setattr(MessageDialog, "warning", lambda _p, _t, text, **_k: warnings.append(text))
-    discover = manager.discover
-    issue = PluginLoadIssue("com.acme.dialog", "activate() failed")
-    monkeypatch.setattr(manager, "discover", lambda: [*discover(), issue])
+    monkeypatch.setattr(manager, "activate", fail)
     dialog = PluginManagerDialog(manager)
 
     dialog.install("acme-dialog")
@@ -186,24 +189,137 @@ def test_a_failed_removal_brings_the_plugin_back(
     dialog.deleteLater()
 
 
-def test_update_installs_the_newer_versions_for_the_next_start(
-    manager: PluginManager, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def _running_version(module: str) -> str:
+    return sys.modules[module].VERSION
+
+
+def _answers(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """What the dialogs tell; the questions are answered with Yes."""
     messages: list[str] = []
     monkeypatch.setattr(
         MessageDialog, "information", lambda _p, _t, text, **_k: messages.append(text)
     )
-    manager.environment.install("acme-dialog")
+    monkeypatch.setattr(
+        MessageDialog, "question", lambda *_a, **_k: MessageDialog.StandardButton.Yes
+    )
+    return messages
+
+
+def test_an_update_runs_the_new_versions_without_a_restart(
+    manager: PluginManager, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    messages = _answers(monkeypatch)
+    manager.environment.install("acme-dialog", "acme-suite")
     manager.discover()
+    suite = sys.modules["acme_suite"]
     write_wheel(tmp_path / "wheels", "acme-dialog", "1.1.0", plugin_id="com.acme.dialog")
+    assert manager.environment.updates() == {"acme-dialog": "1.1.0"}
     dialog = PluginManagerDialog(manager)
+    dialog.refresh({"acme-dialog": "1.1.0"})
+    row = _row(dialog, "com.acme.dialog")
+    assert row is not None and row[1] == "1.0.0 (1.1.0 available)"
 
     dialog._update.click()
     assert dialog.busy
     _wait(manager)
 
-    assert messages == ["Plugins updated. Restart Setuav Studio to load the new versions."]
-    assert [p.version for p in manager.environment.packages()] == ["1.1.0"]
+    assert messages == ["Updated to acme-dialog 1.1.0."]
+    assert _running_version("acme_dialog") == "1.1.0"
+    assert _row(dialog, "com.acme.dialog") == ["com.acme.dialog", "1.1.0", "Installed", "Active"]
+    assert sys.modules["acme_suite"] is suite, "what did not change keeps running"
+
+    dialog._update.click()
+    _wait(manager)
+    assert messages[-1] == "The plugins are up to date."
+    dialog.deleteLater()
+
+
+def test_a_newer_dependency_restarts_the_plugins_that_need_it(
+    manager: PluginManager, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _answers(monkeypatch)
+    manager.environment.install("acme-suite")
+    manager.discover()
+    suite = sys.modules["acme_suite"]
+    write_wheel(tmp_path / "wheels", "acme-base", "1.1.0", plugin_id="com.acme.base")
+    dialog = PluginManagerDialog(manager)
+
+    dialog._update.click()
+    _wait(manager)
+
+    assert _running_version("acme_base") == "1.1.0"
+    assert sys.modules["acme_suite"] is not suite
+    assert manager.is_active("com.acme.suite") and manager.is_active("com.acme.base")
+    dialog.deleteLater()
+
+
+def test_a_plugin_installed_again_after_its_removal_runs_its_new_version(
+    manager: PluginManager, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _answers(monkeypatch)
+    manager.environment.install("acme-dialog")
+    manager.discover()
+    dialog = PluginManagerDialog(manager)
+    _select(dialog, "com.acme.dialog")
+    dialog._remove.click()
+    _wait(manager)
+    assert "acme_dialog" not in sys.modules
+    write_wheel(tmp_path / "wheels", "acme-dialog", "1.1.0", plugin_id="com.acme.dialog")
+
+    dialog.install("acme-dialog")
+    _wait(manager)
+    assert _running_version("acme_dialog") == "1.1.0"
+
+    dialog.install("acme-dialog==1.0.0")
+    _wait(manager)
+    assert _running_version("acme_dialog") == "1.0.0"
+    assert _row(dialog, "com.acme.dialog") == ["com.acme.dialog", "1.0.0", "Installed", "Active"]
+    dialog.deleteLater()
+
+
+def test_an_update_of_a_compiled_module_asks_for_a_restart(
+    manager: PluginManager, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from importlib.machinery import ExtensionFileLoader
+
+    messages = _answers(monkeypatch)
+    manager.environment.install("acme-dialog")
+    manager.discover()
+    loader = ExtensionFileLoader("acme_dialog", "acme_dialog.so")
+    monkeypatch.setattr(sys.modules["acme_dialog"], "__loader__", loader)
+    write_wheel(tmp_path / "wheels", "acme-dialog", "1.1.0", plugin_id="com.acme.dialog")
+    dialog = PluginManagerDialog(manager)
+
+    dialog._update.click()
+    _wait(manager)
+
+    assert messages == [
+        "Updated to acme-dialog 1.1.0. Restart Setuav Studio to load the new versions."
+    ]
+    assert manager.is_active("com.acme.dialog")
+    assert _running_version("acme_dialog") == "1.0.0"
+    dialog.deleteLater()
+
+
+def test_plugins_are_not_changed_while_a_task_may_use_them(
+    manager: PluginManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    messages = _answers(monkeypatch)
+    manager.environment.install("acme-dialog")
+    manager.discover()
+    dialog = PluginManagerDialog(manager)
+    _select(dialog, "com.acme.dialog")
+    end = threading.Event()
+    manager.api.tasks.submit("Vortex lattice", lambda _token: end.wait(30))
+
+    dialog._update.click()
+    dialog._remove.click()
+    assert messages == ["Change the plugins when this has ended: Vortex lattice."] * 2
+    assert not dialog.busy
+    end.set()
+    _wait(manager)
     dialog.deleteLater()
 
 

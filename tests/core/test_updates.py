@@ -7,14 +7,17 @@ import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 import pytest
 from pytestqt.qtbot import QtBot
 
 from setuav_studio.api import StudioAPI
+from setuav_studio.plugin import PluginEnvironment, PluginManager
 from setuav_studio.settings import load_settings, save_settings
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.shell import MainWindow, updates
+from tests._plugin_wheels import write_wheel
 
 
 class _GitHub(HTTPServer):
@@ -88,7 +91,7 @@ def test_a_newer_release_is_found_once_a_day_and_remembered(
     window.update_notifier.start()
     assert button.isHidden()
     qtbot.waitUntil(lambda: not button.isHidden())
-    assert button.toolTip() == "Setuav Studio 0.4.0 is available"
+    assert button.toolTip() == "Setuav Studio 0.4.0 is available; you have 0.4.0rc3."
     assert said == []
 
     again = MainWindow(StudioAPI())
@@ -102,6 +105,30 @@ def test_a_newer_release_is_found_once_a_day_and_remembered(
     save_settings({"updates/checked": (datetime.now(UTC) - timedelta(days=2)).isoformat()})
     again.update_notifier.start()
     qtbot.waitUntil(lambda: github.asked == 2)
+
+
+def test_newer_plugins_are_told_until_they_are_installed(
+    qtbot: QtBot,
+    github: _GitHub,
+    said: list[str],
+    window: MainWindow,
+    tmp_path: Path,
+) -> None:
+    wheels = tmp_path / "wheels"
+    write_wheel(wheels, "acme-notice", "1.0.0", plugin_id="com.acme.notice")
+    environment = PluginEnvironment(tmp_path / "plugins", find_links=[wheels], no_index=True)
+    environment.install("acme-notice")
+    write_wheel(wheels, "acme-notice", "1.1.0", plugin_id="com.acme.notice")
+    window.action_manager.bind_plugin_manager(PluginManager(window._api, environment))
+
+    window.update_notifier.check()
+    qtbot.waitUntil(lambda: said == ["acme-notice 1.1.0 is available."], timeout=30000)
+    button = window.status_manager.updates_button
+    assert not button.isHidden() and button.toolTip() == "acme-notice 1.1.0 is available."
+
+    environment.update()
+    window.update_notifier.refresh()
+    assert button.isHidden()
 
 
 def test_the_notice_goes_once_studio_is_updated(
@@ -121,7 +148,7 @@ def test_a_check_that_was_asked_for_always_answers(
 ) -> None:
     window.action_manager.updates_action.trigger()
     qtbot.waitUntil(lambda: len(said) == 1)
-    assert said[0] == "Setuav Studio 0.4.0rc3 is up to date."
+    assert said[0] == "Setuav Studio 0.4.0rc3 and the installed plugins are up to date."
 
     github.answer = b"<html>"
     window.action_manager.updates_action.trigger()
