@@ -157,6 +157,13 @@ def test_a_script_asks_the_user_with_input(project: Project) -> None:
     assert (project.main_wing.span, project.main_wing.name) == (1500, "Kanat ğü")
 
 
+def test_what_the_user_types_is_read_apart_from_the_standard_input(project: Project) -> None:
+    # On Windows a library may hang as it loads while a read of the standard input waits.
+    ended, printed = _run(project, "import os\nprint(os.read(0, 1), input())\n", answers=["a"])
+    assert ended is not None and ended.failure is None
+    assert printed == "b'' a\n"
+
+
 def test_a_stopped_script_ends_with_what_it_started(project: Project) -> None:
     before = project.design()
     ended, printed = _run(
