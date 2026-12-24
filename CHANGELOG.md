@@ -185,7 +185,8 @@ These affect plugins; projects open as before.
   asked about before its first run.
   A script asks for a value with `input()`, answered on a line under **Output**.
 - The script editor proposes names, with Jedi, now a dependency: the open project's parts,
-  their fields, units and choices, plugins' types and operations, and what the script adds.
+  their fields, units and choices, plugins' types and operations, and what the script adds,
+  with the columns of its tables.
   **Open in VS Code** gives VS Code the same, and what is saved there is taken into Studio.
 - A `ParameterField` takes a measure of `setuav_studio.units`, such as
   `Length(1.4, "m")`, puts it in its own unit, and refuses one of another quantity.

@@ -86,8 +86,21 @@ def test_the_stubs_have_the_projects_names_and_what_a_script_adds(project: Proje
         "no": None,
     }
     assert _names(stub, "_cruise_result") == {"tables": "_cruise_tables", "stall_speed": "Velocity"}
-    assert _names(stub, "_cruise_level_flight") == {"speed": "_VelocityColumn"}
+    assert _names(stub, "_cruise_level_flight")["speed"] == "_VelocityColumn"
+    assert _names(stub, "_cruise_level_flight_row") == {"speed": "Velocity"}
 
     # A registered script is for any project.
     own = _names(typings.files(text, project=False)["__init__.pyi"], "Project")
     assert "main_wing" not in own and "fin" in own
+
+
+def test_the_stubs_have_the_columns_of_the_tables_a_script_makes(project: Project) -> None:
+    typings = Typings(project.session.api)
+    text = (
+        "one = Table(\n    'One',  # a=1\n    span=Column('Span', [f(x=1)]),\n    mass=[2],\n)\n"
+        "Table('Two', cl=[1])\nTable('Again', cl=[2])\nTable('Empty')\nTable('Half', cd=[1], c"
+    )
+    assert typings.told_by(text)[1] == [("span", "mass"), ("cl",)]
+    stub = typings.files(text, project=False)["__init__.pyi"]
+    assert _names(stub, "_Table_0_row") == {"span": "_0_0", "mass": "_0_1"}
+    assert [each for each in ast.parse(stub).body if getattr(each, "name", "") == "Table"][2:]

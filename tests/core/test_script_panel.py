@@ -354,6 +354,19 @@ def test_a_script_is_completed_with_the_project(view_area: ViewArea) -> None:
     assert names("from setuav_studio.records import Constraint\nConstraint.severity.war") == [
         "warning"
     ]
+    # The tables it makes have their columns, and those the units of what is put in them.
+    tables = (
+        "from setuav_studio import Column, Table\n"
+        "from setuav_studio.components import LiftingSurface\n"
+        "wings = plane.find(LiftingSurface)\n"
+        "table = Table('A', span=Column('Span', [wing.span for wing in wings]), area=[1.0])\n"
+        "other = Table('B', chord=[Length.mm(1)])\n"
+        "for row in table:\n    "
+    )
+    assert {"span", "area", "to_csv"} <= set(found := names(f"{tables}table."))
+    assert "chord" not in found and names(f"{tables}row.ar") == ["area"]
+    assert {"mm", "m"} <= set(names(f"{tables}row.span."))
+    assert "mm" in names(f"{tables}other[0].chord.")
     # A registered script is for any project.
     registered = "registered/a.py"
     assert names("plane.main_w", registered) == [] and "find" in names("plane.f", registered)

@@ -38,7 +38,7 @@ class ScriptCompletion(QObject):
         self._api = api
         self._typings: Typings | None = None
         # What the stubs were last written for; None once the project has changed.
-        self._written: tuple[bool, dict[str, str]] | None = None
+        self._written: tuple[bool, dict[str, str], list[tuple[str, ...]]] | None = None
         self._latest = 0
         self._answer: Callable[[list[str]], None] | None = None
         self._found.connect(self._on_found, Qt.ConnectionType.QueuedConnection)
@@ -69,7 +69,7 @@ class ScriptCompletion(QObject):
         if self._typings is None:
             self._typings = Typings(self._api)
         own = not is_registered(script)
-        asked = (own, self._typings.added(text))
+        asked = (own, *self._typings.told_by(text))
         stubs = self._typings.files(text, project=own) if asked != self._written else {}
         self._written = asked
         self._latest += 1

@@ -9,8 +9,10 @@ analysis types with their fields, and the names of the open project.
 from __future__ import annotations
 
 import inspect
+import io
 import re
-from collections.abc import Iterable, Mapping
+import tokenize
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -84,9 +86,14 @@ _PROJECTS = re.compile(r"^\s*(\w+)\s*=\s*(?:Project\.\w+\(|\w+\.copy\(\))", re.M
 _ADDED = re.compile(r"^\s*(\w+)\.(\w+)\s*=\s*(\w+)\s*[.(]", re.MULTILINE)
 
 
-class _Default:
+class _Text:
+    """What a signature shows as ``text``, without quotes: jedi reads only such types."""
+
+    def __init__(self, text: str) -> None:
+        self._text = text
+
     def __repr__(self) -> str:
-        return "..."
+        return self._text
 
 
 def _doc(text: str | None, indent: str = "    ") -> list[str]:
@@ -95,23 +102,27 @@ def _doc(text: str | None, indent: str = "    ") -> list[str]:
     return [f"{indent}{line}".rstrip() for line in repr(inspect.cleandoc(text)).splitlines()]
 
 
+def _type(annotation: Any) -> _Text:
+    """The type ``annotation`` names, as the stubs have it."""
+    text = re.sub(r"\bAnalysisItem\b", "Any", str(annotation))
+    return _Text(re.sub(r"\bTable\b", "_Table", text))
+
+
 def _function(name: str, function: Any, gives: str | None = None, decorator: str = "") -> list[str]:
     """The stub of ``function``, which returns ``gives`` when its own annotation says less.
     What only Studio's source has is ``Any``."""
     signature = inspect.signature(function)
     given = [
         each.replace(
-            default=each.empty if each.default is each.empty else _Default(),
-            annotation=re.sub(r"\bAnalysisItem\b", "Any", str(each.annotation))
-            if each.annotation is not each.empty
-            else each.empty,
+            default=each.empty if each.default is each.empty else _Text("..."),
+            annotation=each.empty if each.annotation is each.empty else _type(each.annotation),
         )
         for each in signature.parameters.values()
     ]
     returned = signature.return_annotation if gives is None else gives
     if returned is signature.empty:
         returned = "Any"
-    text = str(signature.replace(parameters=given, return_annotation=returned))
+    text = str(signature.replace(parameters=given, return_annotation=_type(returned)))
     lines = [f"def {name}{text}:", *_doc(function.__doc__), "    ..."]
     return [decorator, *lines] if decorator else lines
 
@@ -137,7 +148,7 @@ def _members(kind: type, names: Iterable[str], gives: Mapping[str, str]) -> list
 
 def _public(kind: type) -> list[str]:
     special = ["__len__", "__iter__"]
-    if kind not in (Tables, Row, Result):  # A script is given these.
+    if kind not in (Table, Tables, Row, Result):  # A script is given these.
         special.append("__init__")
     return [name for name in vars(kind) if name in special or not name.startswith("_")]
 
@@ -280,10 +291,15 @@ def _studio_classes() -> list[str]:
     parts += [
         _class(Formula),
         _class(Point, more=[f"    {axis}: Length" for axis in Point._fields]),
-        _class(Column, more=[rows.format("Any"), attribute.format("list[float]")]),
+        # The values of a column are of the type of those it is made of.
+        _class(Column, more=[rows.format("Any"), attribute.format("list[float]")])
+        .replace("class Column:", "class Column(Sequence[_T]):")
+        .replace("Any", "_T"),
         _class(Row, more=[attribute.format("Any")]),
-        _class(Table, more=[rows.format("Row"), attribute.format("Column")]),
-        _class(Tables, more=[attribute.format("Table")]),
+        _class(Table, more=[rows.format("Row"), attribute.format("Column")]).replace(
+            "class Table:", "class _Table(Sequence[Any]):"
+        ),
+        _class(Tables, more=[attribute.format("_Table")]),
         _class(Curve, more=choices),
         _class(Chart),
         _class(Result, more=["    error: Exception | None", attribute.format("Any")]),
@@ -292,8 +308,71 @@ def _studio_classes() -> list[str]:
     for measure in MEASURES.values():
         name = measure.__name__
         units = [f"    {unit}: list[float]" for unit in measure.units()]
-        parts.append("\n".join([f"class _{name}Column(Column):", rows.format(name), *units]))
+        parts.append(
+            "\n".join([f"class _{name}Column(Column[{name}]):", rows.format(name), *units])
+        )
     return parts
+
+
+def _table_class(name: str, columns: Mapping[str, tuple[str, str]], types: str = "") -> str:
+    """The stubs of a table and its rows, by the types a column and its values have;
+    ``types`` names those the script's code gives."""
+    generic = f", Generic[{types}]" if types else ""
+    row = f"{name}_row[{types}]" if types else f"{name}_row"
+    lines = [f"class {name}_row(Row{generic}):"]
+    lines += [f"    {key}: {value}" for key, (_, value) in columns.items()] or ["    ..."]
+    lines.append(f"class {name}(_Table{generic}):")
+    lines += [f"    {key}: {column}" for key, (column, _) in columns.items()]
+    lines.append(f"    def __getitem__(self, index: int) -> {row}: ...")
+    lines.append(f"    def __iter__(self) -> Iterator[{row}]: ...")
+    return "\n".join(lines)
+
+
+def _own_tables(tables: Iterable[Sequence[str]]) -> list[str]:
+    """The stub of ``Table``, which gives a script's ``tables`` with their columns."""
+    parts: list[str] = []
+    making: list[str] = []
+    for number, keys in enumerate(tables):
+        types = [f"_{number}_{index}" for index in range(len(keys))]
+        parts += [f'{each} = TypeVar("{each}")' for each in types]
+        columns = {key: (f"Column[{each}]", each) for key, each in zip(keys, types, strict=True)}
+        parts.append(_table_class(f"_Table_{number}", columns, ", ".join(types)))
+        given = ", ".join(f"{key}: Iterable[{each}]" for key, each in zip(keys, types, strict=True))
+        made = f"_Table_{number}[{', '.join(types)}]"
+        making.append(f"@overload\ndef Table(title: str, /, *, {given}) -> {made}: ...")
+    other = "def Table(title: str, /, **columns: Iterable[Any]) -> _Table:"
+    making.append("\n".join([*(["@overload"] if making else []), other, *_doc(Table.__doc__)]))
+    return [*parts, *making]
+
+
+def _tables_of(text: str) -> list[tuple[str, ...]]:
+    """The names of the columns of each table the script ``text`` makes, as far as it can
+    be read: it may be half typed."""
+    found: dict[tuple[str, ...], None] = {}
+    # The columns of the tables being made, with how deep in brackets each is.
+    making: list[tuple[int, list[str]]] = []
+    depth = 0
+    before = ["", ""]
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type in (tokenize.NL, tokenize.COMMENT):
+                continue
+            if token.string in ("(", "[", "{"):
+                depth += 1
+                if token.string == "(" and before[1] == "Table":
+                    making.append((depth, []))
+            elif token.string in (")", "]", "}"):
+                if making and making[-1][0] == depth:
+                    found[tuple(making.pop()[1])] = None
+                depth -= 1
+            elif token.string == "=" and making and making[-1][0] == depth:
+                if before[0] in ("(", ",") and before[1] not in making[-1][1]:
+                    making[-1][1].append(before[1])
+            before = [before[1], token.string]
+    except (tokenize.TokenError, SyntaxError):
+        # What is typed is not finished; the tables before are known.
+        pass
+    return [keys for keys in found if keys]
 
 
 def _result_classes(name: str, result: SolverResult) -> list[str]:
@@ -302,17 +381,14 @@ def _result_classes(name: str, result: SolverResult) -> list[str]:
     for key, table in result.tables.items():
         own = f"_{name}_{key.replace('-', '_')}"
         tables.append(f"    {key.replace('-', '_')}: {own}")
-        columns = [
-            f"    {column.key}: "
-            + (
-                f"_{MEASURES[q].__name__}Column"
-                if (q := column.quantity_id) in MEASURES
-                else "Column"
-            )
+        columns = {
+            column.key: (f"_{kind.__name__}Column", kind.__name__)
+            if (kind := MEASURES.get(column.quantity_id or ""))
+            else ("Column", "Any")
             for column in table.columns
             if column.key.isidentifier()
-        ]
-        parts.append("\n".join([f"class {own}(Table):", *(columns or ["    ..."])]))
+        }
+        parts.append(_table_class(own, columns))
     parts.append("\n".join([f"class _{name}_tables(Tables):", *(tables or ["    ..."])]))
     values = []
     for key, item in result.summary.items():
@@ -391,11 +467,17 @@ class Typings:
             if project in projects and made in types
         }
 
+    def told_by(self, text: str) -> tuple[dict[str, str], list[tuple[str, ...]]]:
+        """What the stubs have of the script ``text``: another has others."""
+        return self.added(text), _tables_of(text)
+
     def files(self, text: str = "", *, project: bool) -> dict[str, str]:
         """The stubs by their paths under ``setuav_studio``: for a script of the open
-        ``project``, with its names, or for one of any. Both have the names ``text`` adds."""
+        ``project``, with its names, or for one of any. Both have the names ``text`` adds
+        and the tables it makes."""
         classes, names = self._of_project() if project else ([], {})
-        names = {**self.added(text), **names}
+        added, tables = self.told_by(text)
+        names = {**added, **names}
         gives = {
             "active": "Project",
             "copy": "Project",
@@ -422,7 +504,7 @@ class Typings:
         ]
         modules = "from . import analyses as _analyses, components as _components"
         head = [f"{modules}, records as _records"]
-        body = [*head, *self._studio, *classes, "\n".join(lines), ""]
+        body = [*head, *self._studio, *_own_tables(tables), *classes, "\n".join(lines), ""]
         return {**self._files, "__init__.pyi": "\n".join(body)}
 
     @staticmethod

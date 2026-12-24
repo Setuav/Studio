@@ -61,7 +61,7 @@ a script can do all you can on this computer.
 
 The editor proposes how a name goes on, after a point and as it is typed, or at Ctrl+Space:
 the parts of the open project, their fields and units, choices, and what the script itself
-adds. Enter or Tab takes the one chosen.
+adds, with the columns of its tables. Enter or Tab takes the one chosen.
 
 **Open in VS Code** opens the script there, with the same names to complete from. Studio and
 VS Code have one text: what is saved in VS Code is in Studio at once, and the other way
