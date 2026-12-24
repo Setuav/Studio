@@ -39,7 +39,6 @@ WING_ANCHOR_SIDES: Final = ("upper", "mid", "lower")
 WING_CHORD_REFS: Final = ("leading_edge", "chord_fraction", "trailing_edge")
 WING_SPAN_MODES: Final = ("fraction", "length")
 BRIDGE_CHORD_ALIGNS: Final = ("leading_edge", "mid_chord", "trailing_edge")
-_BRIDGE_ANCHOR_TYPES: Final = frozenset({"between_booms", "between_pods"})
 
 _SPAN_MODE_OPTIONS: Final = (
     ("fraction", "Fraction"),
@@ -120,17 +119,9 @@ def effective_wing_y_offset(
     component: Mapping[str, Any],
     components: Mapping[str, Mapping[str, Any]],
 ) -> float:
-    """Return the root Y offset for lifting-surface planform calculations.
-
-    Components bridged between twin booms or pods sit at centerline in world/mirror-plane
-    coordinates even though their local Y relative to the boom/pod is ``-half_spacing``.
-    """
-    anchor = component.get("anchor")
-    if isinstance(anchor, Mapping) and str(anchor.get("type") or "") in _BRIDGE_ANCHOR_TYPES:
-        return vehicle_y(component, components)
-    tf = component.get("transform")
-    pos = tf.get("position") if isinstance(tf, Mapping) else None
-    return float(pos.get("y", 0.0)) if isinstance(pos, Mapping) else 0.0
+    """Return the root Y offset for lifting-surface planform calculations: from the
+    mirror plane, whatever the surface is attached to."""
+    return vehicle_y(component, components)
 
 
 def new_wing_surface_anchor(

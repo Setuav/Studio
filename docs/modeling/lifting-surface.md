@@ -129,8 +129,8 @@ values are editable; the others are calculated and read-only.
 The area adds up every section, so a surface with several sections has its
 real area, not that of one straight-tapered panel from the root chord to the
 tip chord. With \(b_p\) the sum of the section spans, \(S_p\) the sum of the
-section areas \((c_0 + c_1)/2 \cdot \text{span}\), and \(y_0\) the Position Y of
-the component:
+section areas \((c_0 + c_1)/2 \cdot \text{span}\), and \(y_0\) the Y of the
+component's root on the vehicle, whatever it is attached to:
 
 | Surface | Span | Area |
 |---|---|---|

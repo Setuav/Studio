@@ -809,6 +809,32 @@ class BoomTests(unittest.TestCase):
         finally:
             manager.deactivate(plugin.id)
 
+    def test_a_wing_keeps_its_planform_when_attached_to_an_off_centre_boom(self) -> None:
+        api = StudioAPI()
+        manager = activate(AirframeDesignPlugin(), api)
+        try:
+            project = ProjectDocument(Path("span.suav"), {"components": [], "assemblies": []})
+            api._host.set_project(project)
+            wing = api.add_component("org.setuav.core:lifting-surface")
+            boom = api.add_component("org.setuav.core:boom")
+            api.attach_component(boom, None, preserve_world_transform=False)
+            api.set_field(boom, "mirror", "XZ")
+            api.set_field(wing, "mirror", "XZ")
+            for component in (boom, wing):
+                api.place_component(component, position={"x": 0.0, "y": 250.0, "z": 0.0})
+            keys = ("span", "area", "aspect_ratio", "mac")
+            before = [api.get_field(wing, key) for key in keys]
+            panel = sum(s["span"] for s in wing["parameters"]["geometry"]["sections"])
+            self.assertAlmostEqual(before[0], 2.0 * (panel + 250.0))
+
+            api.attach_component(wing, boom["id"], preserve_world_transform=True)
+
+            self.assertAlmostEqual(wing["transform"]["position"]["y"], 0.0)
+            for key, value in zip(keys, before, strict=True):
+                self.assertAlmostEqual(api.get_field(wing, key), value, msg=key)
+        finally:
+            manager.deactivate("org.setuav.studio.airframe_design")
+
 
 if __name__ == "__main__":
     unittest.main()
