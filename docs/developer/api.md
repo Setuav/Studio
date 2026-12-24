@@ -241,9 +241,9 @@ of its own. A script has them as functions:
 One that `makes_output` runs its solvers with `session.run_output(steps, name=...)`, which
 waits for them, and returns what `output.get` gives; a script gets the output itself.
 
-A `CatalogContribution` gives scripts things to pick, such as screws:
-`from setuav_studio.catalog import screws`, and
-`project.wing_joint.lugs[0].fastener = screws.iso7046_m3` runs its `pick`
+A `CatalogContribution` gives scripts things to pick, such as the
+markers of the debug plugin: `from setuav_studio.catalog import markers`, and
+`project.crate_flag.preset = markers.red_small` runs its `pick`
 operation. A large one, such as the motors, is not `named`: its entries are found
 with `motors.search("2216")` and are read only then. `fields` and `values` say what
 is read of an entry (`motor.kv`), and `sets` what it is set to where that is no

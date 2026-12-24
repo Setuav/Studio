@@ -124,7 +124,7 @@ is it, and `del talon.name` removes it.
 | `talon.half_span = Length.mm(700)` | Add a constant, or set it. |
 | `talon.taper = Number(0.6)` | Add a constant without a unit. |
 | `talon.fin = LiftingSurface(attach_to=talon.fuselage)` | Add a component. |
-| `talon.tube = Spar(attach_to=talon.v_tail)` | Add a plugin's data, such as a feature of 3D Print. |
+| `talon.flag = Marker(attach_to=talon.crate)` | Add a plugin's data about a component, here a marker of the [debug plugin](https://pypi.org/project/setuav-debug-plugin/). |
 | `talon.cruise = LevelFlight()` | Add an analysis. |
 | `talon.limit = Constraint(talon.mass < Mass.kg(2))` | Add a constraint. |
 | `del talon.fin` | Remove any of them. |
@@ -141,8 +141,8 @@ What a script adds is shown in Studio by the name it is given in the script, as 
 written. `name=` shows it by another, which must be that name in formulas:
 
 ```python
-talon.rear_tube = Spar(attach_to=talon.v_tail)                    # rear_tube
-talon.rear_tube = Spar(attach_to=talon.v_tail, name="Rear Tube")  # Rear Tube
+talon.rear_fin = LiftingSurface(attach_to=talon.fuselage)                   # rear_fin
+talon.rear_fin = LiftingSurface(attach_to=talon.fuselage, name="Rear Fin")  # Rear Fin
 ```
 
 Set its `name` to rename it later. A component or an analysis then has the new name in
@@ -207,25 +207,24 @@ plugins add to them and `Constraint`, and `setuav_studio.analyses` the analyses.
 `dir(setuav_studio.records)` lists them, those of the installed plugins with them.
 
 ```python
-from setuav_studio.components import LiftingSurface
-from setuav_studio.records import Spar
+from setuav_studio.components import LiftingSurface, TipCap
 
 talon.fin = LiftingSurface(attach_to=talon.fuselage, span=Length.mm(300))
-talon.tube = Spar(attach_to=talon.v_tail, sweep_mode=Spar.sweep_mode.follow_chord)
+talon.fin_tip = TipCap(attach_to=talon.fin, shape=TipCap.shape.raked)
 ```
 
 A component is made as the toolbar makes one, with the values given; the others keep
 their defaults. When one of them is refused, nothing is added. A field with choices
-takes one of its type's, such as `Spar.sweep_mode.follow_chord`, and
-`print(Spar.sweep_mode)` lists them.
+takes one of its type's, such as `TipCap.shape.raked`, and `print(TipCap.shape)` lists
+them.
 
 ### Catalogs
 
-`setuav_studio.catalog` has what there is to pick from: airfoils, motors, propellers, and the
-screws, inserts and servos of 3D Print. `search` gives the entries that hold every word:
+`setuav_studio.catalog` has what there is to pick from: airfoils, motors, propellers, and
+what plugins add. `search` gives the entries that hold every word:
 
 ```python
-from setuav_studio.catalog import airfoils, motors, propellers, screws
+from setuav_studio.catalog import airfoils, motors, propellers
 
 for motor in motors.search("sunnysky 2216"):
     print(motor, motor.kv, motor.mass, motor.max_current)
@@ -233,40 +232,43 @@ for motor in motors.search("sunnysky 2216"):
 talon.propulsor.motor = motors.search("sunnysky 2216")[0]
 talon.propulsor.propeller = propellers.search("apc 10x4.7")[0]
 talon.main_wing.sections[0].tip_airfoil = airfoils.search("sd7037")[0]
-talon.main_wing_wing_joint.lugs[0].fastener = screws.iso7046_m3
 ```
 
-A screw, an insert or a servo has a name too, and `print(screws)` lists them. A propulsor
-keeps the values of what is picked: `talon.propulsor.motor_kv`.
+A propulsor keeps the values of what is picked: `talon.propulsor.motor_kv`. The entries of
+a small catalog have names too, such as `markers.red_small` of the debug plugin, and
+`print(markers)` lists them.
 
-### What plugins do
+### Operations
 
-A plugin's operations are functions of the project, as with 3D Print:
+What Studio and its plugins do to a project beyond setting its values are functions of
+the project:
 
 ```python
-from setuav_studio.operations import print3d
+from setuav_studio.operations import lifting_surface
 
-print3d.link_masses(talon)
+lifting_surface.split_section(talon, component=talon.main_wing, index=0)
 ```
 
-`print(print3d)` lists them with what they take.
+`print(lifting_surface)` lists them with what they take.
 
 ### Outputs
 
-An operation that makes files, such as a 3D print, gives the output it makes, which Studio
-shows under **Outputs**:
+An operation of a plugin that makes files gives the output it makes, which Studio shows
+under **Outputs**. The debug plugin has one to try:
 
 ```python
-job = print3d.complete_print(talon, name="PLA Print")
+from setuav_studio.operations import debug
+
+job = debug.make_files(talon, name="Sample Files")
 
 print(job)                             # all it gave
-print(job.printed_mass, job.print_time.h)
-job.save_files("print files")          # those of each step in a folder of its name
+print(job.total_mass, job.making_time.s)
+job.save_files("sample files")         # those of each step in a folder of its name
 ```
 
 The error output says which step it is at. The output is the project's from then on:
-`talon.pla_print` is it, also in a later script, and `del talon.pla_print` removes it with
-its files, which are large. An output of a name that is taken is numbered.
+`talon.sample_files` is it, also in a later script, and `del talon.sample_files` removes it
+with its files, which can be large. An output of a name that is taken is numbered.
 
 ## Analyses
 

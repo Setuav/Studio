@@ -31,8 +31,8 @@ The tree holds these groups:
 - **Analyses** — each analysis with its **Tables** and **Plots** after it runs.
 - **Scripts** — the scripts of the project, when it has any; under each are the
   tables and plots it saved. See [Scripts](scripts.md).
-- **Outputs** — what a run made, such as a 3D print's parts and print project,
-  once it has run: each output with its steps, and their **Tables**. Select a
+- **Outputs** — the files a plugin made of the project, once it has made them:
+  each output with its steps, and their **Tables**. Select a
   step to see its summary and save its files with **Save … As**. Outputs are
   kept in the project file; rename them like other items. Deleting a step deletes
   the steps made from it too. Deleting an output or a step is not undone.

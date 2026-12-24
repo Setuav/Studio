@@ -158,7 +158,7 @@ These affect plugins; projects open as before.
   `talon.name` is it and `del talon.name` removes it. Studio shows it by that name as it
   is written, or by its `name=`. `Formula(2 * talon.half_span)`
   keeps how a value was reckoned, choices are names such as
-  `Spar.sweep_mode.follow_chord`, `talon.cruise.run()` gives results as measures with
+  `TipCap.shape.raked`, `talon.cruise.run()` gives results as measures with
   their tables, and `run_all` runs analyses of several projects at the
   same time, printing how far they are. One that fails gives `Failed` values, which tables
   show and charts leave out. See **Scripts** in the user guide.
@@ -414,10 +414,10 @@ These affect plugins; projects open as before.
   one cannot be on a component now (`cannot_add`, told by
   `api.cannot_add_record`), so menus, scripts and `record.add` add it alike.
 - Scripts have the operations of plugins as functions,
-  `from setuav_studio.operations import print3d`, `print3d.link_masses(talon)`,
+  `from setuav_studio.operations import debug`, `debug.make_files(talon)`,
   and pick from the catalogs plugins register with `api.register_catalog`:
-  `from setuav_studio.catalog import screws`,
-  `talon.wing_joint.lugs[0].fastener = screws.iso7046_m3`. Motors and propellers are
+  `from setuav_studio.catalog import markers`,
+  `talon.crate_flag.preset = markers.red_small`. Motors and propellers are
   searched for: `talon.propulsor.motor = motors.search("sunnysky 2216")[0]`, each with
   its `kv`, `mass` and the other values its catalog has. So are airfoils:
   `talon.main_wing.sections[0].tip_airfoil = airfoils.search("sd70")[0]`.
@@ -427,9 +427,9 @@ These affect plugins; projects open as before.
   center of gravity.
 - What an analysis warns of is printed when a script runs it, with the line that ran it, and
   so is what the script itself warns of.
-- A script gets the output an operation makes, such as a 3D print: `job =
-  print3d.complete_print(talon, name="PLA Print")`, `job.printed_mass`,
-  `job.save_files("print files")`, and from then on `talon.pla_print`. Operations list, read,
+- A script gets the output an operation makes: `job = debug.make_files(talon,
+  name="Sample Files")`, `job.total_mass`, `job.save_files("sample files")`, and from
+  then on `talon.sample_files`. Operations list, read,
   save the files of and remove outputs (`output.list`, `output.get`, `output.save_files`,
   `output.remove`); a plugin's operation makes one with `Session.run_output` and
   `makes_output`. `StudioAPI.run_output` tells its progress, and `cancel_output` stops it.
@@ -447,7 +447,8 @@ These affect plugins; projects open as before.
   fills from the project and keeps up to date; it needs no Qt.
 - The debug plugin, `setuav-debug-plugin` on PyPI, tries every part of the
   plugin API, with and without a user interface; install it from the Plugin
-  Manager by its name.
+  Manager by its name. Its **Tools → Debug → Add Demo Script** adds a script that
+  shows what scripts can do.
 - Saved projects list the installed plugins they use, and opening a project
   offers to install the ones that are missing.
 - `setuav-studio plugin new` starts a plugin project with tests, and
@@ -505,7 +506,7 @@ These affect plugins; projects open as before.
   selected envelope in the theme's green instead of a fixed bright green.
 - A component's right-click menu has one **Add** submenu of everything the
   plugins can add to it, each plugin's apart, such as a lifting surface's
-  subparts and its 3D print features, in place of a submenu per plugin.
+  subparts, in place of a submenu per plugin.
 - An attachment anchor's offset is read only as `{x, y, z}`, as Studio writes
   it; the list and `x_offset` forms are no longer read.
 - A single (not mirrored) lifting surface stores `mirror: false` instead of
@@ -654,8 +655,7 @@ These affect plugins; projects open as before.
 - A formula's value goes in as a typed value does, through its field's check,
   its `apply` and its component type's check, when it is set and each time it
   is evaluated again, on components, records and analyses alike: a wing
-  section formula keeps the section's other drivers, a print3d spar sweep
-  formula takes the spar out of the fuselage, a whole-number formula is
+  section formula keeps the section's other drivers, a whole-number formula is
   rounded once and settles, and a value its field or its type refuses leaves
   the component, record or analysis as it was, reported. Formulas are
   evaluated again within each edit, so what they change with their values is
