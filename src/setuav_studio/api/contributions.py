@@ -884,7 +884,7 @@ class CatalogContribution:
     @param entries Gives what there is now: the title of each by its id.
     @param pick The id of the operation that puts one in: its inputs are the ``record``,
         a component or record, the ``path`` within it, such as ``lugs[0].fastener``, and
-        the ``entry``'s id.
+        the ``entry``'s id. None when a field has the id as its value, such as an airfoil.
     @param named Whether scripts pick one by its id, a name such as ``iso7046_m3``. Those
         of a large catalog are only searched for.
     @param fields What is read of an entry, such as a motor's ``kv``.
@@ -895,7 +895,7 @@ class CatalogContribution:
 
     name: str
     entries: Callable[[], Mapping[str, str]]
-    pick: str
+    pick: str | None
     named: bool = True
     fields: tuple[ParameterField, ...] = ()
     values: Callable[[str], Mapping[str, Any]] | None = None

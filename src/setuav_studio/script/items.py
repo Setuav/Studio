@@ -130,9 +130,11 @@ class Item:
 
         session = self._project.session
         if isinstance(value, Entry):
-            path = f"{self._group}{key}"
-            session.run(value.pick, record=self._name, path=path, entry=value.id)
-            return
+            if value.pick is not None:
+                path = f"{self._group}{key}"
+                session.run(value.pick, record=self._name, path=path, entry=value.id)
+                return
+            value = value.id
         if key == "name" and not self._group:
             if session.names.item(self._name).kind == "component":
                 session.run("component.update", component=self._name, name=value)

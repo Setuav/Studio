@@ -419,7 +419,8 @@ These affect plugins; projects open as before.
   `from setuav_studio.catalog import screws`,
   `talon.wing_joint.lugs[0].fastener = screws.iso7046_m3`. Motors and propellers are
   searched for: `talon.propulsor.motor = motors.search("sunnysky 2216")[0]`, each with
-  its `kv`, `mass` and the other values its catalog has.
+  its `kv`, `mass` and the other values its catalog has. So are airfoils:
+  `talon.main_wing.sections[0].tip_airfoil = airfoils.search("sd70")[0]`.
 - A script adds and removes the rows of a table, `talon.main_wing.sections.append()` and
   `del talon.main_wing.sections[-1]`, empties an optional field, `battery.pack_mass =
   None`, and renames, `talon.fuselage.name = "Main Body"`. `talon.cg.x` is the aircraft's

@@ -97,6 +97,19 @@ def test_fields_constants_and_formulas_are_set_and_read_by_their_names(project: 
     assert project.fuel.g == pytest.approx(project.mass.g / 10)
 
 
+def test_an_airfoil_is_searched_for_and_set(project: Project) -> None:
+    from setuav_studio.catalog import airfoils
+
+    found = airfoils.search("sd70")
+    assert "sd7037" in [each.id for each in found]
+    assert [each.id for each in airfoils.search("wortmann 63-137 airfoil")] == ["fx63137"]
+    section = project.main_wing.sections[0]
+    section.tip_airfoil = next(each for each in found if each.id == "sd7037")
+    assert section.tip_airfoil["name"] == "sd7037"
+    section.root_airfoil = airfoils.search("NACA 4415")[0]
+    assert section.root_airfoil == "4415"
+
+
 def test_rows_are_added_and_removed_as_the_editor_does(project: Project) -> None:
     sections = project.main_wing.sections
     span = project.main_wing.span

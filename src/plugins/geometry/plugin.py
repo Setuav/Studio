@@ -39,10 +39,11 @@ class AirframeDesignPlugin:
         from .upgrade import upgrade_to_1, upgrade_to_2, upgrade_to_3
 
         api.register_project_upgrades(self.id, (upgrade_to_1, upgrade_to_2, upgrade_to_3))
-        from .operations import OPERATIONS
+        from .operations import AIRFOILS, OPERATIONS
 
         for operation in OPERATIONS:
             api.register_operation(operation)
+        api.register_catalog(AIRFOILS)
         self._creation_controller = AirframeCreationController(api)
         if api.has_ui:
             for contribution in self._creation_controller.contributions():

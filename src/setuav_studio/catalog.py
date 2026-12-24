@@ -30,8 +30,9 @@ class Entry:
         self.title = title
 
     @property
-    def pick(self) -> str:
-        """The operation that puts it in a component or record."""
+    def pick(self) -> str | None:
+        """The operation that puts it in a component or record; None when a field takes its
+        id."""
         return self._catalog.pick
 
     def __getattr__(self, key: str) -> Any:

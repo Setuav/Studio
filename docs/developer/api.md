@@ -244,7 +244,8 @@ A `CatalogContribution` gives scripts things to pick, such as screws:
 operation. A large one, such as the motors, is not `named`: its entries are found
 with `motors.search("2216")` and are read only then. `fields` and `values` say what
 is read of an entry (`motor.kv`), and `sets` what it is set to where that is no
-field (`propulsor.motor`). `catalog.search` is the same search as an operation.
+field (`propulsor.motor`). With no `pick`, an entry's id is the value of the field it is
+set to, such as an airfoil's name. `catalog.search` is the same search as an operation.
 
 `setuav_studio.operations.Session` runs operations: `Session.headless()` has a
 Studio of its own with the plugins Studio would load, or only those

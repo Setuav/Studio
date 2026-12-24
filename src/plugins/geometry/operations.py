@@ -1,5 +1,5 @@
 """Operations on a lifting surface's sections: splitting one, and loading an airfoil
-from a file. They are neither field nor row edits."""
+from a file. They are neither field nor row edits. And the airfoils a script searches."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from setuav_studio.api import OperationContribution, ParameterField
+from setuav_studio.api import CatalogContribution, OperationContribution, ParameterField
 from setuav_studio.operations import INVALID_VALUE, NOT_FOUND, OperationError, api_errors
 
 from .components.lifting_surface import check_lifting_surface
-from .engine.airfoil import parse_airfoil_dat
+from .engine.airfoil import database_airfoil_titles, parse_airfoil_dat
 from .engine.lifting_surface_layout import split_section
 
 if TYPE_CHECKING:
@@ -115,3 +115,6 @@ OPERATIONS = (
         mutates=True,
     ),
 )
+
+# ``setuav_studio.catalog.airfoils``; an airfoil field takes the name of one.
+AIRFOILS = CatalogContribution("airfoils", database_airfoil_titles, None, named=False)

@@ -221,17 +221,18 @@ takes one of its type's, such as `Spar.sweep_mode.follow_chord`, and
 
 ### Catalogs
 
-`setuav_studio.catalog` has what there is to pick from: motors, propellers, and the
+`setuav_studio.catalog` has what there is to pick from: airfoils, motors, propellers, and the
 screws, inserts and servos of 3D Print. `search` gives the entries that hold every word:
 
 ```python
-from setuav_studio.catalog import motors, propellers, screws
+from setuav_studio.catalog import airfoils, motors, propellers, screws
 
 for motor in motors.search("sunnysky 2216"):
     print(motor, motor.kv, motor.mass, motor.max_current)
 
 talon.propulsor.motor = motors.search("sunnysky 2216")[0]
 talon.propulsor.propeller = propellers.search("apc 10x4.7")[0]
+talon.main_wing.sections[0].tip_airfoil = airfoils.search("sd7037")[0]
 talon.main_wing_wing_joint.lugs[0].fastener = screws.iso7046_m3
 ```
 
