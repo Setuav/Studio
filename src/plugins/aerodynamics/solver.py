@@ -11,6 +11,7 @@ from plugins.aerodynamics.engine.base import (
     AeroResult,
     AnalysisMethod,
     FlightCondition,
+    surface_key,
 )
 from setuav_studio.api import ParameterField
 from setuav_studio.solver.base import AbstractSolver, SolverConfig, SolverStatus
@@ -691,7 +692,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
     """Evaluates control surface authority and aerodynamic moments across deflection angles."""
 
     LABEL = "Control Deflection"
-    VERSION = 3
+    VERSION = 4
 
     SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
         "Control Authority": (
@@ -854,11 +855,11 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
             alpha=self._parameter("alpha"),
             beta=self._parameter("beta"),
             altitude=self._parameter("altitude"),
-            sweep_variable=surface_id,
+            sweep_variable=surface_key(surface_id),
             sweep_min=def_min,
             sweep_max=def_max,
             sweep_steps=num_steps,
-            control_deflections={surface_id: 0.0},
+            control_deflections={surface_key(surface_id): 0.0},
         )
 
         aero_result = self.engine.analyze(
@@ -877,7 +878,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
     def _build_result(self, res: AeroResult, surface_id: str, surface_name: str) -> SolverResult:
         pts = [p for p in res.polar_points if p.converged]
 
-        deflection_col = [p.control_deflections.get(surface_id, 0.0) for p in pts]
+        deflection_col = [p.control_deflections[surface_key(surface_id)] for p in pts]
         cl_col = [p.cl for p in pts]
         cd_col = [p.cd for p in pts]
         cm_col = [p.cm for p in pts]

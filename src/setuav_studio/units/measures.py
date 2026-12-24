@@ -125,9 +125,16 @@ def _alike(like: Any, value: Any) -> tuple[float, Source | None]:
     return _scaled(number_of(value), value.source, value.scale / like.scale)
 
 
-def _made(value: float, source: Source | None, dimension: Dimension, scale: float) -> Any:
-    """The value of ``dimension`` in a unit of ``scale`` SI units, in Studio's unit."""
-    kind = _BY_DIMENSION.get(dimension)
+def _made(
+    value: float,
+    source: Source | None,
+    dimension: Dimension,
+    scale: float,
+    kind: type[Measure] | None = None,
+) -> Any:
+    """The value of ``dimension`` in a unit of ``scale`` SI units, in Studio's unit, of
+    ``kind`` rather than what the dimension is of otherwise."""
+    kind = kind or _BY_DIMENSION.get(dimension)
     if dimension == DIMENSIONLESS:
         return _number(*_scaled(value, source, scale))
     if kind is None:
@@ -176,9 +183,23 @@ def _multiplied(a: Any, b: Any, sign: str) -> Any:
         return NotImplemented
     left, right = (number_of(a), source_of(a)), (number_of(b), source_of(b))
     source = _joined(sign, _MULTIPLIED, left, right)
+    kinds = {type(a), type(b)}
+    if len(kinds & {Frequency, Torque, Power}) == 2 and (sign == "/" or Power not in kinds):
+        raise TypeError(
+            "A frequency counts turns and a torque works by the radian; reckon with their "
+            "numbers: Power.W(torque.N_m * speed.rad_s), Torque.N_m(power.W / speed.rad_s)"
+        )
+    if not isinstance(b, Measure):
+        return _like(a, left[0] * right[0] if sign == "*" else left[0] / right[0], source)
     if sign == "*":
+        if not isinstance(a, Measure):
+            return _like(b, left[0] * right[0], source)
         return _made(
-            left[0] * right[0], source, _dimension(a) * _dimension(b), _scale(a) * _scale(b)
+            left[0] * right[0],
+            source,
+            a.dimension * b.dimension,
+            a.scale * b.scale,
+            Torque if kinds == {Force, Length} else None,
         )
     return _made(left[0] / right[0], source, _dimension(a) / _dimension(b), _scale(a) / _scale(b))
 
@@ -644,8 +665,9 @@ class Density(Measure, quantity="density"):
     lb_ft3 = Unit("lb/ft3")
 
 
-#: The first of the measures of each dimension: a length rather than an altitude.
-_BY_DIMENSION: dict[Dimension, type[Measure]] = {}
+#: What the values of each dimension are, the first of its measures if not told: a length
+#: rather than an altitude.
+_BY_DIMENSION: dict[Dimension, type[Measure]] = {QUANTITIES["energy"].dimension: Energy}
 for _kind in MEASURES.values():
     _BY_DIMENSION.setdefault(QUANTITIES[_kind.quantity].dimension, _kind)
 

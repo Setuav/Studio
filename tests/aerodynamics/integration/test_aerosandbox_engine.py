@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import unittest
+from copy import deepcopy
 from itertools import pairwise
 from typing import Any
 from unittest.mock import patch
@@ -20,6 +21,7 @@ from plugins.aerodynamics.engine.base import (
     AnalysisMethod,
     AnalysisType,
     FlightCondition,
+    surface_key,
 )
 from plugins.aerodynamics.engine.stability_engine import (
     StabilityAnalysisEngine,
@@ -879,7 +881,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
         ]
         airplane = AeroSandboxEngine()._build_airplane(
             components,
-            condition=FlightCondition(control_deflections={"flap": 8.0, "aileron": 5.0}),
+            condition=FlightCondition(
+                control_deflections={surface_key("flap-1"): 8.0, "aileron": 5.0}
+            ),
             control_encoding="native",
         )
 
@@ -950,7 +954,7 @@ class AeroSandboxEngineTests(unittest.TestCase):
                     velocity=20.0,
                     alpha=0.0,
                     sweep_steps=1,
-                    control_deflections={surface_type: 5.0},
+                    control_deflections={surface_key("control-1"): 5.0},
                 ),
                 method=AnalysisMethod.VLM,
                 include_stability=False,
@@ -1012,7 +1016,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
             ]
             airplane = AeroSandboxEngine()._build_airplane(
                 components,
-                condition=FlightCondition(control_deflections={surface_type: 6.0}),
+                condition=FlightCondition(
+                    control_deflections={surface_key(f"cs-{surface_type}"): 6.0}
+                ),
                 control_encoding="native",
             )
             self.assertEqual(len(airplane.wings), 1)
@@ -1184,14 +1190,16 @@ def _fixture_components() -> list[dict]:
     return project["components"]
 
 
-def _aileron_sweep(method: AnalysisMethod) -> AeroResult:
+def _aileron_sweep(
+    method: AnalysisMethod, components: list[dict[str, Any]] | None = None
+) -> AeroResult:
     return AeroSandboxEngine().analyze(
-        _fixture_components(),
+        components or _fixture_components(),
         FlightCondition(
             velocity=25.0,
             altitude=1000.0,
             alpha=4.0,
-            sweep_variable="aileron",
+            sweep_variable=surface_key("aileron"),
             sweep_min=-10.0,
             sweep_max=10.0,
             sweep_steps=3,
@@ -1240,6 +1248,31 @@ class AeroReferenceTests(unittest.TestCase):
         self.assertLess(abs(deflected.cl - neutral.cl) / neutral.cl, 0.06)
         assert neutral.cd_induced is not None and deflected.cd_induced is not None
         self.assertLess(deflected.cd_induced, 1.2 * neutral.cd_induced)
+
+    def test_a_swept_surface_moves_alone_whatever_its_id(self) -> None:
+        """``aileron`` is also a control of the pilot, which moves every aileron."""
+        components = _fixture_components()
+        aileron = next(c for c in components if c["id"] == "aileron")
+        inner = deepcopy(aileron)
+        inner["id"] = inner["name"] = "inner"
+        geometry = inner["parameters"]["geometry"]
+        geometry.update(sizing_mode="ratio", eta_start=0.1, eta_end=0.3)
+        for kind in ("aileron", "flap"):
+            with self.subTest(kind=kind):
+                aileron["parameters"]["geometry"]["type"] = kind
+                method = AnalysisMethod.AERO_BUILDUP
+                alone = _aileron_sweep(method, components).control_analysis
+                beside = _aileron_sweep(method, [*components, inner]).control_analysis
+                assert alone is not None and beside is not None
+                for name in ("CL", "Cl"):
+                    self.assertAlmostEqual(
+                        beside.derivatives_per_deg[name],
+                        alone.derivatives_per_deg[name],
+                        delta=0.02 * abs(alone.derivatives_per_deg["Cl"]) + 1e-4,
+                    )
+                self.assertGreater(
+                    max(abs(alone.derivatives_per_deg[name]) for name in ("CL", "Cl")), 1e-3
+                )
 
     def test_oswald_efficiency_belongs_to_the_main_wing_in_any_order(self) -> None:
         components = _fixture_components()
@@ -1652,7 +1685,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
         }
         airplane = AeroSandboxEngine()._build_airplane(
             [fuselage, wing, root_fairing, flap, aileron],
-            condition=FlightCondition(control_deflections={"flap": 10.0, "aileron": 5.0}),
+            condition=FlightCondition(
+                control_deflections={surface_key("flap-1"): 10.0, "aileron": 5.0}
+            ),
             control_encoding="native",
         )
         asb_wing = airplane.wings[0]

@@ -12,6 +12,7 @@ from plugins.aerodynamics.engine.base import (
     FlightCondition,
     SweepType,
     control_channels_for_components,
+    surface_key,
 )
 
 
@@ -226,7 +227,7 @@ class TestParametricSweeps(unittest.TestCase):
         cond = FlightCondition(
             velocity=20.0,
             alpha=2.0,
-            sweep_variable="elevator-1",
+            sweep_variable=surface_key("elevator-1"),
             sweep_min=-10.0,
             sweep_max=10.0,
             sweep_steps=5,
@@ -236,7 +237,7 @@ class TestParametricSweeps(unittest.TestCase):
         self.assertEqual(len(res.polar_points), 5)
         self.assertIsNotNone(res.control_analysis)
         assert res.control_analysis is not None
-        self.assertEqual(res.control_analysis.control_surface, "elevator-1")
+        self.assertEqual(res.control_analysis.control_surface, surface_key("elevator-1"))
         self.assertEqual(res.control_analysis.sample_count, 5)
         self.assertLess(res.control_analysis.derivatives_per_deg["Cm"], 0.0)
         self.assertGreater(res.control_analysis.linearity_r2["Cm"], 0.9)
@@ -247,7 +248,7 @@ class TestParametricSweeps(unittest.TestCase):
         self.assertGreater(cm_up, cm_down)
 
     def test_control_sweep_must_name_a_control_surface_of_the_aircraft(self) -> None:
-        for variable in ("left-elevator", "elevator", "velocity"):
+        for variable in (surface_key("left-elevator"), "elevator-1", "elevator", "velocity"):
             cond = FlightCondition(
                 velocity=20.0,
                 alpha=2.0,
