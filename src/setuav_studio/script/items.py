@@ -3,13 +3,16 @@ its analyses."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import re
+from collections.abc import Callable, Sequence
 from copy import deepcopy
+from functools import partial
 from typing import TYPE_CHECKING, Any, overload
 
+from setuav_studio import analyses, components, records
 from setuav_studio.catalog import Entry
 from setuav_studio.formula import Formula
-from setuav_studio.kinds import Choice, choices_of
+from setuav_studio.kinds import Choice, Kinds, choices_of
 from setuav_studio.units.measures import MEASURES, Condition, Source, read
 
 from .results import Result, warn_of
@@ -40,11 +43,21 @@ def shown(value: Any, field: ParameterField, source: Source | None, project: Pro
     return deepcopy(value)
 
 
-def kept(value: Any, field: ParameterField) -> Any:
-    """What ``field`` keeps of the ``value`` a script sets it to.
+def _written(kinds: Kinds[Any], type_id: str, key: str, project: Project) -> str:
+    """How a script writes the choices of the field ``key``: ``Spar.sweep_mode``."""
+    named = kinds.of(project.session.api).items()
+    name = next((name for name, kind in named if kind.type_id == type_id), type_id)
+    return f"{name}.{re.sub(r'\[\d+\]', '', key)}"
+
+
+def kept(value: Any, field: ParameterField, written: Callable[[], str]) -> Any:
+    """What ``field`` keeps of the ``value`` a script sets it to. ``written`` tells how a
+    script writes the field's choices.
 
     @throws ValueError The field chooses between others, or takes a component.
     """
+    if field.readonly:
+        return value  # The project refuses any, and tells why.
     name = field.label or field.key
     if field.component_type is not None:
         if value is None or isinstance(value, Item):
@@ -61,7 +74,12 @@ def kept(value: Any, field: ParameterField) -> Any:
     if not isinstance(given, (list, tuple)) or any(
         not isinstance(each, Choice) or choices.of(each.value) is None for each in given
     ):
-        raise ValueError(f"{name} takes one of its choices, {choices!r}, not {value!r}")
+        named = (each for each in choices if value in (each.name, each.value))
+        example = next(named, next(iter(choices)))
+        raise ValueError(
+            f"{name} takes one of its choices ({choices!r}), written as "
+            f"{written()}.{example}, not {value!r}"
+        )
     found = [each.value for each in given]
     return found if field.field_type is list else found[0]
 
@@ -153,7 +171,10 @@ class Item:
                 text = value.text(field.quantity, field.label or key, self._project)
                 given = {"formula": text}
             else:
-                given = {"value": kept(value, field)}
+                kinds = components.KINDS if place.item.kind == "component" else records.KINDS
+                type_id = str(place.item.data.get("type"))
+                written = partial(_written, kinds, type_id, field.key, self._project)
+                given = {"value": kept(value, field, written)}
         session.run("field.set", field=f"#{place.item.id}.{field.key}", **given)
 
     def __eq__(self, other: object) -> bool:
@@ -339,7 +360,9 @@ class AnalysisItem:
         with api_errors():
             if isinstance(value, Formula):
                 raise ValueError(f"{field.label or key} takes a value, not a formula")
-            values = {key: kept(value, field)}
+            solver_id = self._config.solver_id
+            written = partial(_written, analyses.KINDS, solver_id, key, self._project)
+            values = {key: kept(value, field, written)}
         self._project.session.run("analysis.set", analysis=f"#{self._id}", values=values)
 
     def __eq__(self, other: object) -> bool:

@@ -163,11 +163,16 @@ def test_choices_are_named_and_a_text_is_none(project: Project) -> None:
     assert [str(choice) for choice in LiftingSurface.mirror][:2] == ["single", "xz"]
 
     before = project.document.snapshot().data
-    for wrong in ("xz", LiftingSurface.mirror.single):
-        with pytest.raises(OperationError, match="takes one of its choices, xz, normal, not"):
+    for wrong, example in (("normal", "normal"), (LiftingSurface.mirror.single, "xz")):
+        written = rf"\(xz, normal\), written as LiftingSurface.section_align.{example}, not"
+        with pytest.raises(OperationError, match=written):
             wing.section_align = wrong
-    with pytest.raises(OperationError, match="takes one of its choices"):
+    with pytest.raises(OperationError, match=r"written as LiftingSurface.planform_drivers\."):
         wing.planform_drivers = ["span"]
+    with pytest.raises(OperationError, match=r"written as Fuselage.segments.method\.\w+, not"):
+        project.fuselage.segments[0].method = "wrong"
+    with pytest.raises(OperationError, match="Symmetry is not set directly"):
+        project.aileron.mirror = "xz"
     with pytest.raises(OperationError, match="Span has no choices"):
         wing.span = LiftingSurface.mirror.xz
     with pytest.raises(AttributeError, match="'xy' is not one of xz, normal"):
