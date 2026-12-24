@@ -313,6 +313,7 @@ def test_a_script_is_completed_with_the_project(view_area: ViewArea) -> None:
 
     assert names("plane.main_w") == ["main_wing"] and names("plane.cho") == [constant]
     assert {"mm", "m"} <= set(names("plane.main_wing.span."))
+    assert "mm" in names("plane.cg.x.")
     assert "span" in names("copied = plane.copy()\ncopied.main_wing.sp")
     assert "root_chord" in names("plane.main_wing.sections[0].")
     assert names("plane.main_wing.sections.app") == ["append"]

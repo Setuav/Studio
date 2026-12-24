@@ -24,7 +24,7 @@ from .active import save
 from .charts import Chart, Curve, plot
 from .commands import plugin_operations
 from .items import AnalysisItem, ConstraintItem
-from .project import Project
+from .project import Point, Project
 from .results import Result
 from .runs import run_all
 from .tables import Column, Row, Table, Tables
@@ -279,6 +279,7 @@ def _studio_classes() -> list[str]:
     rows = "    def __getitem__(self, index: int) -> {}: ..."
     parts += [
         _class(Formula),
+        _class(Point, more=[f"    {axis}: Length" for axis in Point._fields]),
         _class(Column, more=[rows.format("Any"), attribute.format("list[float]")]),
         _class(Row, more=[attribute.format("Any")]),
         _class(Table, more=[rows.format("Row"), attribute.format("Column")]),
@@ -401,7 +402,7 @@ class Typings:
             "find": "list[_T]",
             "problems": "list[Any]",
         }
-        own = ["active", "open", "copy", "save", "mass", "problems"]
+        own = ["active", "open", "copy", "save", "mass", "cg", "problems"]
         find = [
             "    def find(self, kind: type[_T]) -> list[_T]:",
             *_doc(Project.find.__doc__, " " * 8),

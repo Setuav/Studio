@@ -8,6 +8,7 @@ import sys
 import threading
 import traceback
 import types
+import warnings
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -39,6 +40,7 @@ def execute(text: str, file: Path, run: Run | None) -> Failure | None:
     module.__file__ = str(file)
     sys.modules["__main__"] = module
     sys.path.insert(0, str(file.parent))
+    warnings.formatwarning = _said_of(file)
     try:
         exec(compile(text, str(file), "exec", dont_inherit=True), module.__dict__)
     except SystemExit as end:
@@ -52,6 +54,18 @@ def execute(text: str, file: Path, run: Run | None) -> Failure | None:
         details = "".join(traceback.format_exception(error))
         return Failure(f"{name}: {said}" if said else name, _line_in(file, error), details)
     return None
+
+
+def _said_of(file: Path) -> Any:
+    """How a warning is printed: one at a line of the script ``file`` as a failure is."""
+    usual = warnings.formatwarning
+
+    def said(message: Any, category: Any, where: str, line: int, source: Any = None) -> str:
+        if where == str(file):
+            return f"Warning, line {line}: {message}\n"
+        return usual(message, category, where, line, source)
+
+    return said
 
 
 def _line_in(file: Path, error: BaseException) -> int | None:

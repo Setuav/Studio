@@ -81,7 +81,11 @@ def test_what_a_script_changes_is_one_step_of_the_project(project: Project) -> N
         """,
     )
     assert ended is not None and (ended.failure, ended.saves) == (None, True)
-    assert printed.startswith("plane ğü\n") and "careful" in printed and printed.endswith("end")
+    assert (
+        printed.startswith("plane ğü\n")
+        and "Warning, line 7: careful\n" in printed
+        and printed.endswith("end")
+    )
     assert project.main_wing.span == 1400
     kept = project.document.get_solver_result("script:project/try.py")
     assert kept is not None and list(kept.tables) == ["Spans"]

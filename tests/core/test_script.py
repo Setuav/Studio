@@ -35,6 +35,7 @@ from setuav_studio.components import ControlSurface, LiftingSurface, Propulsor
 from setuav_studio.operations import OperationError
 from setuav_studio.records import Constraint
 from setuav_studio.script import Result
+from setuav_studio.script.results import warn_of
 from setuav_studio.solver import SolverConfig, SolverResult
 from setuav_studio.solver.results import SummaryItem, TableColumn, TableDefinition
 from tests._common import TEST_PROJECT_PATH
@@ -320,6 +321,33 @@ def test_an_analysis_belongs_to_the_project_and_keeps_its_result(project: Projec
     assert project.climb_polar.name == "Climb Polar"
     del project.cruise
     assert project.document.data["solver_results"] == {}
+
+
+def test_the_center_of_gravity_follows_the_design(project: Project) -> None:
+    before = project.cg
+    x, y, z = project.session.api.get_aircraft_mass_properties().cg_body_m
+    assert before == (Length.m(x), Length.m(y), Length.m(z))
+    assert str(before).startswith(f"x = {before.x.mm:.1f} mm, y = ")
+    project.lipo_battery.position_x = project.lipo_battery.position_x + Length.mm(50)
+    assert project.cg.x > before.x
+
+
+def test_what_analyses_warn_of_is_said_once() -> None:
+    def result(*said: str) -> Result:
+        config = SolverConfig("c", "org.test:solver", "Cruise")
+        return Result(SolverResult("r", config, warnings=list(said)))
+
+    failed = Result(None, OperationError("failed", "It failed"))
+    ran = [("cruise", result("Not balanced.")), ("cruise", result()), ("cruise", failed)]
+    ran += [("cruise", result("Not balanced.", "Only a guess."))]
+    with pytest.warns(UserWarning) as caught:
+        warn_of(ran)
+        warn_of(ran[:1])
+    assert [str(each.message) for each in caught] == [
+        "cruise (1, 4 of 4): Not balanced.",
+        "cruise (4 of 4): Only a guess.",
+        "cruise: Not balanced.",
+    ]
 
 
 def test_an_optional_field_is_emptied_with_none(project: Project) -> None:

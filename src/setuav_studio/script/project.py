@@ -5,12 +5,13 @@ from __future__ import annotations
 import warnings
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from setuav_studio.formula import Formula
 from setuav_studio.kinds import Analysis, Component, Kind, Record
 from setuav_studio.model.constraint import CONSTRAINT_TYPE
 from setuav_studio.units.measures import (
+    Length,
     Mass,
     Measure,
     Number,
@@ -28,6 +29,17 @@ if TYPE_CHECKING:
 
 #: What a copy of a project leaves behind: results are of the design they ran on.
 _RESULTS = ("solver_results", "outputs", "script_results")
+
+
+class Point(NamedTuple):
+    """A place in the vehicle's frame."""
+
+    x: Length
+    y: Length
+    z: Length
+
+    def __repr__(self) -> str:
+        return f"x = {self.x:.1f}, y = {self.y:.1f}, z = {self.z:.1f}"
 
 
 class Project:
@@ -112,6 +124,11 @@ class Project:
         """The aircraft's mass."""
         kilograms = self.session.api.get_aircraft_mass_properties().mass_kg
         return read(Mass.kg(kilograms).g, "mass", Source.named("total_mass", self))
+
+    @property
+    def cg(self) -> Point:
+        """The aircraft's center of gravity: ``project.cg.x``."""
+        return Point(*map(Length.m, self.session.api.get_aircraft_mass_properties().cg_body_m))
 
     def problems(self) -> list[Problem]:
         """What Studio reports of the project: constraints that do not hold, formulas
@@ -264,7 +281,7 @@ class Project:
         return f"The project has no {name!r}{hint}"
 
     def __dir__(self) -> list[str]:
-        own = ["active", "copy", "find", "mass", "open", "problems", "save"]
+        own = ["active", "cg", "copy", "find", "mass", "open", "problems", "save"]
         return [*own, *self._names()]
 
     def __repr__(self) -> str:
@@ -272,4 +289,4 @@ class Project:
         return "\n".join([f"{self.document.name}, {self.mass:.0f}", *names])
 
 
-__all__ = ["Project"]
+__all__ = ["Point", "Project"]

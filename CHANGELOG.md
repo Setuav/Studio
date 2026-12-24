@@ -417,7 +417,10 @@ These affect plugins; projects open as before.
   its `kv`, `mass` and the other values its catalog has.
 - A script adds and removes the rows of a table, `talon.main_wing.sections.append()` and
   `del talon.main_wing.sections[-1]`, empties an optional field, `battery.pack_mass =
-  None`, and renames, `talon.fuselage.name = "Main Body"`.
+  None`, and renames, `talon.fuselage.name = "Main Body"`. `talon.cg.x` is the aircraft's
+  center of gravity.
+- What an analysis warns of is printed when a script runs it, with the line that ran it, and
+  so is what the script itself warns of.
 - `Problem.target` links problems (deriver errors, broken record references,
   expression diagnostics, plugin issues) to components or records; the Project
   Explorer highlights targeted rows with a fading status gradient and marks

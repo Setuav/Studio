@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .items import AnalysisItem
 from .project import Project
-from .results import Result
+from .results import Result, warn_of
 
 #: One thread each for the numeric libraries of the processes of :func:`run_all`,
 #: which otherwise wait for each other's.
@@ -61,6 +61,7 @@ def run_all(
     for analysis, result in zip(asked, results, strict=True):
         if result._result is not None:
             analysis._project.session.api.add_solver_result(result._result)
+    warn_of([(analysis.name, result) for analysis, result in zip(asked, results, strict=True)])
     return results
 
 

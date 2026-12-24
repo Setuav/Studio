@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.units.measures import MEASURES, read_in
@@ -65,4 +67,16 @@ class Result:
         return "\n".join(lines)
 
 
-__all__ = ["Result"]
+def warn_of(ran: Sequence[tuple[str, Result]]) -> None:
+    """Warn, at the line of the script that ran the analyses ``ran``, of what keeps their
+    results from being what they are taken for; once of what several of a name share."""
+    found: dict[tuple[str, str], list[str]] = {}
+    for number, (name, result) in enumerate(ran, 1):
+        for text in result.warnings if result.error is None else ():
+            found.setdefault((name, text), []).append(str(number))
+    for (name, text), numbers in found.items():
+        which = f" ({', '.join(numbers)} of {len(ran)})" if len(ran) > 1 else ""
+        warnings.warn(f"{name}{which}: {text}", stacklevel=3)
+
+
+__all__ = ["Result", "warn_of"]

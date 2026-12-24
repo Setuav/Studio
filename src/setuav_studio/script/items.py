@@ -12,7 +12,7 @@ from setuav_studio.formula import Formula
 from setuav_studio.kinds import Choice, choices_of
 from setuav_studio.units.measures import MEASURES, Condition, Source, read
 
-from .results import Result
+from .results import Result, warn_of
 
 if TYPE_CHECKING:
     from setuav_studio.api import ParameterField
@@ -292,7 +292,9 @@ class AnalysisItem:
         @throws OperationError It cannot run or fails; the message says why.
         """
         self._project.session.run("analysis.run", analysis=f"#{self._id}", timeout=timeout)
-        return self.result
+        result = self.result
+        warn_of([(self.name, result)])
+        return result
 
     @property
     def result(self) -> Result:

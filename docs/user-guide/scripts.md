@@ -118,6 +118,7 @@ is it, and `del talon.name` removes it.
 | `talon.limit = Constraint(talon.mass < Mass.kg(2))` | Add a constraint. |
 | `del talon.fin` | Remove any of them. |
 | `talon.mass` | The aircraft's mass. |
+| `talon.cg.x` | Its center of gravity, `x`, `y` and `z`, as **Vehicle** shows it. |
 | `talon.problems()` | What Studio's **Problems** shows of the project. |
 
 Components, plugins' data and constants have the names
@@ -275,8 +276,11 @@ for row in table:
 ```
 
 A value of a quantity Studio has units for is a measure. Others are plain numbers in
-the unit `print(result)` shows, such as an endurance in minutes. `result.warnings` has
-what keeps the result from being what it seems.
+the unit `print(result)` shows, such as an endurance in minutes.
+
+What keeps a result from being what it seems, such as an aircraft that is not balanced, is
+printed as the analysis ends, with the script's line that ran it. Of several run at the
+same time it says which: `cruise (1, 3 of 4)`. `result.warnings` has the same as text.
 
 `table.to_csv("cruise.csv")` writes a table to a file.
 
