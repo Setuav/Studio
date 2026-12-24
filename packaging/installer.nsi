@@ -13,19 +13,28 @@ SetCompressor /SOLID lzma
 !define SOURCE_DIR "..\dist\setuav-studio"
 !define REG_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 
+!include "FileFunc.nsh"
 !include "MUI2.nsh"
+
+; 1 when Studio updates itself, which starts the installer with /UPDATE: it asks
+; nothing, waits for Studio to close and starts the new one.
+Var Updating
 
 !if /FileExists "..\src\setuav_studio\assets\application\studio.ico"
   !define MUI_ICON "..\src\setuav_studio\assets\application\studio.ico"
   !define MUI_UNICON "..\src\setuav_studio\assets\application\studio.ico"
 !endif
 
-!define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION StartStudio
 !define MUI_FINISHPAGE_RUN_TEXT "Launch ${APP_NAME}"
 
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -39,11 +48,37 @@ RequestExecutionLevel admin
 ShowInstDetails show
 ShowUnInstDetails show
 
+Function .onInit
+  StrCpy $Updating 0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  IfErrors +2 0
+  StrCpy $Updating 1
+FunctionEnd
+
+Function SkipWhenUpdating
+  StrCmp $Updating 1 0 +2
+  Abort
+FunctionEnd
+
+; Explorer starts Studio as the user, not as the administrator that installs it.
+Function StartStudio
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\${APP_EXE}"'
+FunctionEnd
+
+Function .onInstSuccess
+  StrCmp $Updating 1 0 +2
+  Call StartStudio
+FunctionEnd
+
 ; Remove the files of the version installed before: one that the new version no
 ; longer has would stay beside its files and be loaded. Windows refuses to write
 ; to a program that runs, so a running Studio is noticed before anything is removed.
 Function RemoveInstalledVersion
   IfFileExists "$INSTDIR\uninstall.exe" 0 done
+  ; An update gives Studio 30 seconds to close.
+  StrCpy $1 0
   check:
   ClearErrors
   IfFileExists "$INSTDIR\${APP_EXE}" 0 +3
@@ -53,6 +88,12 @@ Function RemoveInstalledVersion
   FileOpen $0 "$INSTDIR\setuav-studio.exe" a
   FileClose $0
   IfErrors 0 remove
+  StrCmp $Updating 1 0 ask
+  IntCmp $1 60 ask 0 ask
+  IntOp $1 $1 + 1
+  Sleep 500
+  Goto check
+  ask:
   MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION \
     "${APP_NAME} is running. Close it, then choose Retry." /SD IDCANCEL IDRETRY check
   Abort "${APP_NAME} is running; nothing was installed."
@@ -65,6 +106,11 @@ FunctionEnd
 
 Section "Setuav Studio" SecMain
   SectionIn RO
+  StrCmp $Updating 1 0 +4
+  SetAutoClose true
+  ; Listing every file takes far longer than installing them.
+  SetDetailsView hide
+  SetDetailsPrint none
   Call RemoveInstalledVersion
   SetOutPath "$INSTDIR"
   File /r "${SOURCE_DIR}\*"

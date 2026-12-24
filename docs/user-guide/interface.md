@@ -121,7 +121,7 @@ The bar along the bottom of the window shows:
 - **Background tasks** (right, while tasks run) — an inline progress bar, a
   `+N` button when additional tasks are active, and a cancel button.
 - **Update available** (right, only then) — a newer Setuav Studio or plugin is
-  out; click it for the download page or the **Plugin Manager**.
+  out; click it to update Studio or to open the **Plugin Manager**.
 - **Tool buttons** (far right) — quick access to the **Command Palette**,
   **Task Manager**, and **Log** window.
 
@@ -136,7 +136,14 @@ and takes effect at once; a new font size takes effect when Studio restarts.
 **Help → Check for Updates…** looks for a newer Setuav Studio and newer versions
 of the installed plugins. Studio also looks by itself, at most once a day when it
 starts, by reading the list of releases on GitHub and the plugins' package index;
-it installs nothing. **General → Updates** in the settings turns that off.
+it installs nothing by itself. **General → Updates** in the settings turns that off.
+
+**Update and Restart** downloads the new Studio in the background and checks it
+against its published checksum. When it is ready, **Restart Now** asks about unsaved
+changes, closes Studio, installs the new version and starts it; with **Later**, the
+download is kept. On Windows this works for a Studio installed with the installer,
+and Windows asks for administrator rights. On Linux it works for the AppImage, which
+keeps its file name. For any other Studio, **Open Download Page** is there instead.
 
 | Shortcut | Action |
 |---|---|
