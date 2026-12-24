@@ -184,6 +184,7 @@ class BasePropulsionSolver(AbstractSolver):
                 value=endurances[0],
                 label=f"Endurance to {_ENDURANCE_FINAL_SOC:.0%} SoC",
                 unit="min",
+                quantity_id="duration",
             )
         return summary
 
@@ -242,7 +243,7 @@ class BasePropulsionSolver(AbstractSolver):
                     key="endurance",
                     label=f"Endurance to {_ENDURANCE_FINAL_SOC:.0%} SoC",
                     unit="min",
-                    quantity_id=None,
+                    quantity_id="duration",
                 )
             )
 

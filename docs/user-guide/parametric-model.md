@@ -142,6 +142,8 @@ independent of the display units chosen in **Edit → Settings**:
 |---|---|
 | Length | mm |
 | Altitude | m |
+| Distance flown | km |
+| Duration | min |
 | Area | dm² |
 | Volume | dm³ |
 | Mass | g |

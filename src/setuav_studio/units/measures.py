@@ -456,6 +456,22 @@ class Altitude(Measure, quantity="altitude"):
     ft = Unit("ft")
 
 
+class Distance(Measure, quantity="distance"):
+    """A distance flown, kept in km."""
+
+    km = Unit("km")
+    mi = Unit("mi")
+    nmi = Unit("nmi")
+
+
+class Duration(Measure, quantity="duration"):
+    """A time, kept in min."""
+
+    s = Unit("s")
+    min = Unit("min")
+    h = Unit("h")
+
+
 class Area(Measure, quantity="area"):
     """An area, kept in dm²."""
 

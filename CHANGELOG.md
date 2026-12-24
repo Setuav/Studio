@@ -161,6 +161,8 @@ These affect plugins; projects open as before.
   `Spar.sweep_mode.follow_chord`, `talon.cruise.run()` gives results as measures with
   their tables, and `run_all` runs analyses of several projects at the
   same time. See **Scripts** in the user guide.
+- An endurance is a duration, shown in min, h or s, and a range a distance, in km, mi or
+  nmi, as chosen in **Settings**; `Duration` and `Distance` are their measures.
 - Scripts make tables and charts, `Table("Spans", span=spans, stall=stalls)` and
   `Chart("Stall", x=table.span, curves=[table.stall])`, with all Studio's charts have:
   labels, colors, line styles, a right axis, axis titles and shaded ranges. `plot` shows a

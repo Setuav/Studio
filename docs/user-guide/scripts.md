@@ -171,9 +171,9 @@ Lengths reckon as lengths: `Length.m(1) + Length.mm(5)` is one, two multiplied a
 area, and adding a mass to one is an error.
 
 `Length`, `Area`, `Volume`, `Mass`, `Density`, `Inertia`, `Angle`, `Velocity`,
-`Altitude`, `Frequency`, `Force`, `Torque`, `Pressure`, `Power`, `Energy`,
-`SpecificEnergy`, `Voltage`, `Current`, `Capacity`, `Resistance` and
-`WingLoading` come from `setuav_studio`.
+`Altitude`, `Distance`, `Duration`, `Frequency`, `Force`, `Torque`, `Pressure`,
+`Power`, `Energy`, `SpecificEnergy`, `Voltage`, `Current`, `Capacity`, `Resistance`
+and `WingLoading` come from `setuav_studio`.
 
 ### Formulas
 
@@ -268,7 +268,7 @@ and reading a value from it raises that error.
 ```python
 print(result)                      # all of its summary
 print(result.stall_speed.km_h)
-print(result.max_endurance)        # minutes
+print(result.max_endurance.h)
 
 table = result.tables.level_flight
 for row in table:
@@ -276,7 +276,7 @@ for row in table:
 ```
 
 A value of a quantity Studio has units for is a measure. Others are plain numbers in
-the unit `print(result)` shows, such as an endurance in minutes.
+the unit `print(result)` shows, such as a static margin in %.
 
 What keeps a result from being what it seems, such as an aircraft that is not balanced, is
 printed as the analysis ends, with the script's line that ran it. Of several run at the

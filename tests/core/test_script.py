@@ -15,6 +15,7 @@ from setuav_studio import (
     Chart,
     Column,
     Curve,
+    Duration,
     Formula,
     Length,
     Mass,
@@ -489,7 +490,7 @@ def test_a_result_gives_its_quantities_as_measures(tmp_path: Path) -> None:
     result = Result(solved)
     assert result.speed == Velocity.m_s(10) and result.speed.km_h == pytest.approx(36)
     assert (result.speed + 1, result.pressure) == (11, Pressure.Pa(90))
-    assert (type(result.endurance), result.feasible) == (float, True)
+    assert (result.endurance, result.feasible) == (Duration.h(0.7), True)
     assert repr(result).splitlines()[::2] == ["speed = 10.0 m/s", "endurance = 42.0 min"]
 
     polar = result.tables.polar

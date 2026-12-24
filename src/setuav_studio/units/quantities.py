@@ -114,6 +114,48 @@ QUANTITIES: dict[str, QuantityDefinition] = {
             ),
         },
     ),
+    "distance": QuantityDefinition(
+        id="distance",
+        name="Distance / Range",
+        base_unit_id="km",
+        default_decimals=1,
+        dimension=LENGTH,
+        base_in_si=1000.0,
+        units={
+            "km": UnitDefinition(
+                "km", "km", "Kilometer (km)", 1.0, 1.0, decimals=1, dimension=LENGTH
+            ),
+            "mi": UnitDefinition(
+                "mi", "mi", "Mile (mi)", 1.609344, 1.0 / 1.609344, decimals=1, dimension=LENGTH
+            ),
+            "nmi": UnitDefinition(
+                "nmi",
+                "nmi",
+                "Nautical mile (nmi)",
+                1.852,
+                1.0 / 1.852,
+                decimals=1,
+                dimension=LENGTH,
+            ),
+        },
+    ),
+    "duration": QuantityDefinition(
+        id="duration",
+        name="Duration / Endurance",
+        base_unit_id="min",
+        default_decimals=1,
+        dimension=TIME,
+        base_in_si=60.0,
+        units={
+            "s": UnitDefinition(
+                "s", "s", "Second (s)", 1.0 / 60.0, 60.0, decimals=0, dimension=TIME
+            ),
+            "min": UnitDefinition(
+                "min", "min", "Minute (min)", 1.0, 1.0, decimals=1, dimension=TIME
+            ),
+            "h": UnitDefinition("h", "h", "Hour (h)", 60.0, 1.0 / 60.0, decimals=2, dimension=TIME),
+        },
+    ),
     "area": QuantityDefinition(
         id="area",
         name="Area",
@@ -788,6 +830,12 @@ SCHEMA_UNIT_TO_QUANTITY: dict[str, str] = {
     "kts": "velocity",
     "mph": "velocity",
     "ft/s": "velocity",
+    "km": "distance",
+    "mi": "distance",
+    "nmi": "distance",
+    "s": "duration",
+    "min": "duration",
+    "h": "duration",
     "n": "force",
     "kgf": "force",
     "gf": "force",

@@ -434,6 +434,7 @@ class FlightPerformanceSolver(AbstractSolver):
                     float(envelope.endurance_min[endurance_index]),
                     "Max Endurance",
                     "min",
+                    "duration",
                 ),
                 SummaryItem(
                     "best_range_speed",
@@ -447,6 +448,7 @@ class FlightPerformanceSolver(AbstractSolver):
                     float(envelope.range_km[range_index]),
                     "Max Range",
                     "km",
+                    "distance",
                 ),
                 SummaryItem(
                     "cruise_power",
@@ -521,8 +523,8 @@ class FlightPerformanceSolver(AbstractSolver):
                     TableColumn("current", "Current", "A", "current"),
                     TableColumn("rate_of_climb", "Rate of Climb", "m/s", "velocity"),
                     TableColumn("climb_angle", "Climb Angle", "°", "angle"),
-                    TableColumn("endurance", "Endurance", "min"),
-                    TableColumn("range", "Range", "km"),
+                    TableColumn("endurance", "Endurance", "min", "duration"),
+                    TableColumn("range", "Range", "km", "distance"),
                     TableColumn("feasible", "Feasible"),
                 ]
             )
