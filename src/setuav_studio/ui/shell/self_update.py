@@ -153,6 +153,8 @@ def _read(url: str, token: CancellationToken, receive: Callable[[bytes, int], No
         request.setTransferTimeout(TIMEOUT_MS)
         reply = network.get(request)
         events = QEventLoop(network)
+        reply.readyRead.connect(events.quit)
+        reply.finished.connect(events.quit)
         while True:
             token.check_cancelled()
             if data := bytes(reply.readAll().data()):
@@ -161,7 +163,7 @@ def _read(url: str, token: CancellationToken, receive: Callable[[bytes, int], No
             elif reply.isFinished():
                 break
             else:
-                events.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents)
+                events.exec()
         if reply.error() != QNetworkReply.NetworkError.NoError:
             raise OSError(reply.errorString())
     finally:
