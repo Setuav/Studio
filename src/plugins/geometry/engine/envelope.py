@@ -1,15 +1,14 @@
 """Geometry-derived physical envelope computation for CAD components.
 
-A lifting or control surface is a solid, integrated station by station in
-trapezoidal (frustum / yamuk) slices. A fuselage, boom or pod is a shell: its mass
+A lifting or control surface is a solid, integrated from section to section. A fuselage, boom or pod is a shell: its mass
 is spread evenly over its drawn skin. Both give the centroid, the 3D inertia tensor,
 the volume and the cross-section bboxes.
 """
 
 from __future__ import annotations
 
-import math
 from copy import deepcopy
+from itertools import pairwise
 from typing import Any
 
 import numpy as np
@@ -17,9 +16,8 @@ import numpy as np
 from setuav_studio.model.expression import set_expression
 from setuav_studio.scene.kept import kept_shape
 from setuav_studio.scene.tessellation import tessellated_loops
-from setuav_studio.scene.types import LoftGeometry
+from setuav_studio.scene.types import LoftGeometry, Point3D
 
-from .airfoil import apply_airfoil_shaping, sample_airfoil_points
 from .boom_geometry import boom_parameters, boom_to_fuselage_segments, build_boom_geometry
 from .fuselage_geometry import build_fuselage_geometry
 from .lifting_surface_geometry import _build_profile_section, build_lifting_surface_geometry
@@ -55,7 +53,8 @@ def compute_geometry_envelope(
 ) -> dict[str, Any] | None:
     """Compute local 3D physical envelope from CAD geometry.
 
-    A ``symmetric`` lifting surface's envelope covers its left and right halves."""
+    The size and volume of a ``symmetric`` lifting surface cover its left and right
+    halves; the centroid and the inertia are of the modelled one."""
     return deepcopy(
         _geometry_envelope(component, surface, root_fairing, tip_cap, parent_body, symmetric)
     )
@@ -132,68 +131,11 @@ def _position(position: dict[str, Any]) -> tuple[float, float, float]:
     )
 
 
-def _polygon_cross_section_properties(
-    vertices: list[tuple[float, float]] | tuple[tuple[float, float], ...],
-) -> tuple[float, float, float, float, float, float]:
-    """Compute (area, cx, cz, izz_c, ixx_c, ixz_c) of a 2D closed polygon using Green's theorem.
-
-    izz_c: centroidal second moment about Z (chordwise, int (x - cx)^2 dA)
-    ixx_c: centroidal second moment about X (thicknesswise, int (z - cz)^2 dA)
-    ixz_c: centroidal product moment of area (int (x - cx)(z - cz) dA)
-    """
-    n = len(vertices)
-    if n < 3:
-        return 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
-    area_acc = 0.0
-    cx_acc = 0.0
-    cz_acc = 0.0
-    izz_acc = 0.0
-    ixx_acc = 0.0
-    ixz_acc = 0.0
-    for i in range(n):
-        x1, z1 = vertices[i]
-        x2, z2 = vertices[(i + 1) % n]
-        cross = x1 * z2 - x2 * z1
-        area_acc += cross
-        cx_acc += (x1 + x2) * cross
-        cz_acc += (z1 + z2) * cross
-        izz_acc += cross * (x1 * x1 + x1 * x2 + x2 * x2)
-        ixx_acc += cross * (z1 * z1 + z1 * z2 + z2 * z2)
-        ixz_acc += cross * (2.0 * x1 * z1 + x1 * z2 + x2 * z1 + 2.0 * x2 * z2)
-
-    signed_area = area_acc * 0.5
-    area = abs(signed_area)
-    if area < 1e-9:
-        return 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
-
-    sign = 1.0 if signed_area >= 0.0 else -1.0
-    cx = cx_acc / (6.0 * signed_area)
-    cz = cz_acc / (6.0 * signed_area)
-
-    izz_0 = (izz_acc / 12.0) * sign
-    ixx_0 = (ixx_acc / 12.0) * sign
-    ixz_0 = (ixz_acc / 24.0) * sign
-
-    izz_c = max(izz_0 - area * (cx**2), 0.0)
-    ixx_c = max(ixx_0 - area * (cz**2), 0.0)
-    ixz_c = ixz_0 - area * cx * cz
-
-    return area, cx, cz, izz_c, ixx_c, ixz_c
-
-
 def _profile_chord(profile: dict[str, Any]) -> float:
     chord = number_field(profile, "chord")
     if chord <= 0.0:
         raise ValueError(f"Lifting surface profile chord must be positive, got {chord}")
     return chord
-
-
-def _mean_gyration_sq(moments: tuple[tuple[float, float], ...]) -> float:
-    """Average ``moment / area`` over the sections with a non-zero area."""
-    values = [moment / area for moment, area in moments if area > 0.0]
-    if not values:
-        raise ValueError("Radius of gyration needs at least one section with area")
-    return sum(values) / len(values)
 
 
 def _compute_fuselage_section_bbox(
@@ -286,22 +228,6 @@ def _compute_fuselage_section_bbox(
     }
 
 
-def _compute_airfoil_properties(
-    airfoil: Any,
-    te_thickness: float = 0.0,
-    thickness_scale: float = 1.0,
-    camber_scale: float = 1.0,
-) -> tuple[float, float, float, float, float, float]:
-    """Compute normalized (area, cx, cz, izz_c, ixx_c, ixz_c) for an airfoil in [0, 1] coordinates."""
-    pts = apply_airfoil_shaping(
-        sample_airfoil_points(airfoil),
-        te_thickness=te_thickness,
-        thickness_scale=thickness_scale,
-        camber_scale=camber_scale,
-    )
-    return _polygon_cross_section_properties(pts)
-
-
 # =============================================================================
 # Fuselage, Boom & Pod Shell Integration
 # =============================================================================
@@ -359,9 +285,16 @@ def _compute_shell_properties(
         middle = 0.5 * (points.min(axis=0) + points.max(axis=0))
         zero = {"ixx": 0.0, "iyy": 0.0, "izz": 0.0, "ixy": 0.0, "ixz": 0.0, "iyz": 0.0}
         return 0.0, (float(middle[0]), float(middle[1]), float(middle[2])), zero
-    center = first_moment / area
+    return volume, *_mass_distribution(area, first_moment, second_moment)
+
+
+def _mass_distribution(
+    amount: float, first_moment: np.ndarray, second_moment: np.ndarray
+) -> tuple[tuple[float, float, float], dict[str, float]]:
+    """The centroid (mm) and unit inertia (m²) of an area's or a volume's moments."""
+    center = first_moment / amount
     # Mean squared distances from the centroid along each pair of axes, mm² to m².
-    spread = (second_moment / area - np.outer(center, center)) / 1.0e6
+    spread = (second_moment / amount - np.outer(center, center)) / 1.0e6
     unit_inertia = {
         "ixx": round(float(spread[1, 1] + spread[2, 2]), 8),
         "iyy": round(float(spread[0, 0] + spread[2, 2]), 8),
@@ -370,7 +303,7 @@ def _compute_shell_properties(
         "ixz": round(float(spread[0, 2]), 8),
         "iyz": round(float(spread[1, 2]), 8),
     }
-    return volume, (float(center[0]), float(center[1]), float(center[2])), unit_inertia
+    return (float(center[0]), float(center[1]), float(center[2])), unit_inertia
 
 
 def _compute_body_sections(segments: list[Any]) -> list[dict[str, Any]]:
@@ -395,11 +328,9 @@ def _compute_body_sections(segments: list[Any]) -> list[dict[str, Any]]:
 # =============================================================================
 
 
-def _compute_lifting_surface_trapezoidal_slices(
+def _compute_lifting_surface_slices(
     geometry: dict[str, Any],
     profiles: list[Any],
-    *,
-    mirror: bool,
 ) -> tuple[
     list[dict[str, Any]],
     list[dict[str, Any]],
@@ -407,11 +338,10 @@ def _compute_lifting_surface_trapezoidal_slices(
     tuple[float, float, float],
     dict[str, float],
 ]:
-    """Integrate station-by-station trapezoidal panel slices for a lifting surface.
+    """Integrate the modelled half of a lifting surface from profile to profile.
 
-    Handles taper, sweep, dihedral, airfoil thickness, and mirror symmetry.
     Returns:
-        (sections_list, slices_list, total_volume_mm3, (cg_x, cg_y, cg_z), unit_inertia_m2)
+        (sections_list, slices_list, volume_mm3, (cg_x, cg_y, cg_z), unit_inertia_m2)
     """
     valid_profiles: list[dict[str, Any]] = [p for p in profiles if isinstance(p, dict)]
     if len(valid_profiles) < 2:
@@ -427,9 +357,7 @@ def _compute_lifting_surface_trapezoidal_slices(
     chords = [_profile_chord(p) for p in valid_profiles]
 
     sections: list[dict[str, Any]] = []
-    slices: list[dict[str, Any]] = []
-    semi_vol = 0.0
-    panel_data: list[Panel] = []
+    rings: list[tuple[Point3D, ...]] = []
 
     # Compute section bboxes for all profiles
     shaping = geometry.get("airfoil_shaping")
@@ -441,15 +369,6 @@ def _compute_lifting_surface_trapezoidal_slices(
 
     for i, (prof, chord) in enumerate(zip(valid_profiles, chords, strict=True)):
         px, py, pz = _position(_dict_field(prof, "position"))
-        (
-            a_norm,
-            _,
-            _,
-            _,
-            _,
-            _,
-        ) = _compute_airfoil_properties(prof.get("airfoil"), te_th, th_scale, cb_scale)
-
         sec_geo = _build_profile_section(
             prof,
             twist_location=twist_loc,
@@ -461,6 +380,7 @@ def _compute_lifting_surface_trapezoidal_slices(
         if sec_geo is None:
             raise ValueError(f"Lifting surface profile {prof!r} has no section geometry")
         pts = sec_geo.points
+        rings.append(pts)
         le = min(pts, key=lambda p: p[0])
         te = max(pts, key=lambda p: p[0])
         bot_z = min(p[2] for p in pts)
@@ -490,198 +410,84 @@ def _compute_lifting_surface_trapezoidal_slices(
                 "thickness_mm": thick,
                 "x_bounds_mm": x_bounds,
                 "z_bounds_mm": z_bounds,
-                "area_mm2": round(a_norm * (chord**2), 2),
+                "area_mm2": round(_ring_area(pts), 2),
                 "shape": "airfoil",
                 "corners_3d": corners,
             }
         )
 
-    for i in range(len(valid_profiles) - 1):
-        p1 = valid_profiles[i]
-        p2 = valid_profiles[i + 1]
+    return sections, *_compute_solid_properties(sections, rings)
 
-        x1, y1, z1 = _position(_dict_field(p1, "position"))
-        x2, y2, z2 = _position(_dict_field(p2, "position"))
-        c1 = chords[i]
-        c2 = chords[i + 1]
 
-        (
-            a_norm1,
-            cx_norm1,
-            cz_norm1,
-            izz_norm1,
-            ixx_norm1,
-            _ixz_norm1,
-        ) = _compute_airfoil_properties(p1.get("airfoil"), te_th, th_scale, cb_scale)
-        (
-            a_norm2,
-            cx_norm2,
-            cz_norm2,
-            izz_norm2,
-            ixx_norm2,
-            _ixz_norm2,
-        ) = _compute_airfoil_properties(p2.get("airfoil"), te_th, th_scale, cb_scale)
+def _ring_area(points: tuple[Point3D, ...]) -> float:
+    ring = np.asarray(points, dtype=np.float64)
+    ring = ring - ring[0]
+    return 0.5 * float(np.linalg.norm(np.cross(ring, np.roll(ring, -1, axis=0)).sum(axis=0)))
 
-        a1 = a_norm1 * (c1**2)
-        a2 = a_norm2 * (c2**2)
 
-        span_len = abs(y2 - y1)
-        if span_len < 1e-4:
-            span_len = math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2 + (z2 - z1) ** 2)
-        if span_len < 1e-4:
+def _compute_solid_properties(
+    sections: list[dict[str, Any]], rings: list[tuple[Point3D, ...]]
+) -> tuple[list[dict[str, Any]], float, tuple[float, float, float], dict[str, float]]:
+    """Integrate the solid drawn between the outlines ``rings`` of ``sections``.
+
+    Returns:
+        (slices_list, volume_mm3, (cg_x, cg_y, cg_z), unit_inertia_m2)
+    """
+    slices: list[dict[str, Any]] = []
+    volume = 0.0
+    first_moment = np.zeros(3)
+    second_moment = np.zeros((3, 3))
+    for i, ends in enumerate(pairwise(np.asarray(ring, dtype=np.float64) for ring in rings)):
+        slice_volume, slice_first, slice_second = _slice_moments(*ends)
+        if slice_volume < 1e-6:
             continue
-
-        # Radii of gyration squared (normalized by chord^2) from Green's theorem,
-        # averaged over the end sections that have cross-section area.
-        c_avg = (c1 + c2) * 0.5
-        panel = _frustum_panel(
-            span_len,
-            (a1, a2),
-            (
-                (x1 + c1 * cx_norm1, y1, z1 + c1 * cz_norm1),
-                (x2 + c2 * cx_norm2, y2, z2 + c2 * cz_norm2),
-            ),
-            (
-                (c_avg**2) * _mean_gyration_sq(((izz_norm1, a_norm1), (izz_norm2, a_norm2))),
-                (c_avg**2) * _mean_gyration_sq(((ixx_norm1, a_norm1), (ixx_norm2, a_norm2))),
-            ),
-        )
-        if panel is None:
-            continue
-        vol, cg_panel, _ = panel
-        semi_vol += vol
-        panel_data.append(panel)
+        volume += slice_volume
+        first_moment += slice_first
+        second_moment += slice_second
+        start, end = sections[i], sections[i + 1]
+        center = slice_first / slice_volume
         slices.append(
             {
                 "index": i,
                 "start_section_index": i,
                 "end_section_index": i + 1,
-                "span_start_mm": round(y1, 2),
-                "span_end_mm": round(y2, 2),
-                "length_mm": round(span_len, 2),
-                "chord_start_mm": round(c1, 2),
-                "chord_end_mm": round(c2, 2),
-                "volume_mm3": round(vol, 2),
+                "span_start_mm": start["span_y_mm"],
+                "span_end_mm": end["span_y_mm"],
+                "length_mm": round(abs(end["span_y_mm"] - start["span_y_mm"]), 2),
+                "chord_start_mm": start["chord_mm"],
+                "chord_end_mm": end["chord_mm"],
+                "volume_mm3": round(slice_volume, 2),
                 "centroid_mm": {
-                    "x": round(cg_panel[0], 2),
-                    "y": round(cg_panel[1], 2),
-                    "z": round(cg_panel[2], 2),
+                    axis: round(float(value), 2) for axis, value in zip("xyz", center, strict=True)
                 },
             }
         )
-
-    if semi_vol <= 0.0:
-        return (
-            sections,
-            [],
-            0.0,
-            (0.0, 0.0, 0.0),
-            {"ixx": 0.0, "iyy": 0.0, "izz": 0.0, "ixy": 0.0, "ixz": 0.0, "iyz": 0.0},
-        )
-
-    total_vol, cg_total, unit_inertia = _combine_panels(panel_data, mirror=mirror)
-    return sections, slices, total_vol, cg_total, unit_inertia
+    if volume <= 0.0:
+        zero = {"ixx": 0.0, "iyy": 0.0, "izz": 0.0, "ixy": 0.0, "ixz": 0.0, "iyz": 0.0}
+        return [], 0.0, (0.0, 0.0, 0.0), zero
+    return slices, volume, *_mass_distribution(volume, first_moment, second_moment)
 
 
-Panel = tuple[float, tuple[float, float, float], tuple[float, float, float]]
-"""Volume, centroid and principal inertia about the centroid of one slice."""
-
-
-def _frustum_panel(
-    span_len: float,
-    areas: tuple[float, float],
-    centroids: tuple[tuple[float, float, float], tuple[float, float, float]],
-    gyration_sq: tuple[float, float],
-) -> Panel | None:
-    """Return the slice between two sections of ``areas`` and ``centroids``.
-
-    The slice is a prismatoid; ``gyration_sq`` holds its chordwise and thickness
-    radii of gyration squared.
-    """
-    a1, a2 = areas
-    geom_mean = math.sqrt(max(a1 * a2, 0.0))
-    vol = (span_len / 3.0) * (a1 + a2 + geom_mean)
-    if vol <= 0.0:
-        return None
-    denom = 4.0 * (a1 + a2 + geom_mean)
-    t = (a1 + 2.0 * geom_mean + 3.0 * a2) / denom if denom > 1e-9 else 0.5
-    first, second = centroids
-    centroid = (
-        first[0] + t * (second[0] - first[0]),
-        first[1] + t * (second[1] - first[1]),
-        first[2] + t * (second[2] - first[2]),
-    )
-    factor = (
-        (a1 + 3.0 * geom_mean + 6.0 * a2) / (10.0 * (a1 + a2 + geom_mean)) - t**2
-        if denom > 1e-9
-        else 1.0 / 12.0
-    )
-    j_span = vol * (span_len**2) * max(factor, 0.0)
-    j_chord = vol * gyration_sq[0]
-    j_thick = vol * gyration_sq[1]
-    return vol, centroid, (j_span + j_thick, j_chord + j_thick, j_span + j_chord)
-
-
-def _combine_panels(
-    panel_data: list[Panel], *, mirror: bool
-) -> tuple[float, tuple[float, float, float], dict[str, float]]:
-    """Return the volume, centroid and unit inertia of ``panel_data``.
-
-    ``mirror`` adds the panels' image in the XZ plane.
-    """
-    semi_vol = 0.0
-    weighted_x = 0.0
-    weighted_y = 0.0
-    weighted_z = 0.0
-    for vol, centroid, _inertia in panel_data:
-        semi_vol += vol
-        weighted_x += vol * centroid[0]
-        weighted_y += vol * centroid[1]
-        weighted_z += vol * centroid[2]
-    cg_x = weighted_x / semi_vol
-    cg_z = weighted_z / semi_vol
-    cg_y = 0.0 if mirror else (weighted_y / semi_vol)
-    cg_total = (cg_x, cg_y, cg_z)
-
-    total_vol = semi_vol * (2.0 if mirror else 1.0)
-
-    # Parallel Axis Theorem
-    ixx_total = 0.0
-    iyy_total = 0.0
-    izz_total = 0.0
-    ixy_total = 0.0
-    ixz_total = 0.0
-    iyz_total = 0.0
-
-    for vol, (cx, cy, cz), (ixx_p, iyy_p, izz_p) in panel_data:
-        dx = cx - cg_x
-        dz = cz - cg_z
-
-        if mirror:
-            dy = cy
-            ixx_total += 2.0 * (ixx_p + vol * (dy**2 + dz**2))
-            iyy_total += 2.0 * (iyy_p + vol * (dx**2 + dz**2))
-            izz_total += 2.0 * (izz_p + vol * (dx**2 + dy**2))
-            ixz_total += 2.0 * (vol * dx * dz)
-        else:
-            dy = cy - cg_y
-            ixx_total += ixx_p + vol * (dy**2 + dz**2)
-            iyy_total += iyy_p + vol * (dx**2 + dz**2)
-            izz_total += izz_p + vol * (dx**2 + dy**2)
-            ixy_total += vol * dx * dy
-            ixz_total += vol * dx * dz
-            iyz_total += vol * dy * dz
-
-    scale = total_vol * 1e6
-    unit_inertia = {
-        "ixx": round(ixx_total / scale, 8),
-        "iyy": round(iyy_total / scale, 8),
-        "izz": round(izz_total / scale, 8),
-        "ixy": round(ixy_total / scale, 8),
-        "ixz": round(ixz_total / scale, 8),
-        "iyz": round(iyz_total / scale, 8),
-    }
-    return total_vol, cg_total, unit_inertia
+def _slice_moments(first: np.ndarray, last: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+    """The volume of the solid between two outlines, and its first and second moments
+    about the origin."""
+    first_next, last_next = np.roll(first, -1, axis=0), np.roll(last, -1, axis=0)
+    first_middle = np.broadcast_to(first.mean(axis=0), first.shape)
+    last_middle = np.broadcast_to(last.mean(axis=0), last.shape)
+    # The triangles of its closed skin; each makes a tetrahedron with the origin.
+    p0 = np.concatenate((first, first, first_middle, last_middle))
+    p1 = np.concatenate((first_next, last_next, first_next, last))
+    p2 = np.concatenate((last_next, last, first, last_next))
+    volumes = np.sum(p0 * np.cross(p1, p2), axis=1) / 6.0
+    volume = float(volumes.sum())
+    corner_sum = p0 + p1 + p2
+    first_moment = volumes @ corner_sum / 4.0
+    second_moment = np.zeros((3, 3))
+    for corner in (p0, p1, p2, corner_sum):
+        second_moment += (volumes[:, None] * corner).T @ corner / 20.0
+    # The skin faces inwards when the outlines run the other way around.
+    outward = -1.0 if volume < 0.0 else 1.0
+    return outward * volume, outward * first_moment, outward * second_moment
 
 
 # =============================================================================
@@ -705,10 +511,7 @@ def _compute_lifting_surface_envelope(
     if not isinstance(profiles, list) or len(profiles) < 2:
         return None
 
-    # Compute exact trapezoidal panel slices and centroid
-    sections, slices, total_vol, cg, unit_inertia = _compute_lifting_surface_trapezoidal_slices(
-        geometry, profiles, mirror=symmetric
-    )
+    sections, slices, volume, cg, unit_inertia = _compute_lifting_surface_slices(geometry, profiles)
 
     # Outer bounding dimensions from the 3D loft mesh (including the attached root extension and tip cap)
     lofts = build_lifting_surface_geometry(
@@ -725,15 +528,14 @@ def _compute_lifting_surface_envelope(
     ys = [p[1] for p in pts]
     zs = [p[2] for p in pts]
     if symmetric:
+        volume *= 2.0
         size_y = round(max(abs(y) for y in ys) * 2.0, 1)
-        center_y = 0.0
     else:
         size_y = round(max(ys) - min(ys), 1)
-        center_y = (max(ys) + min(ys)) * 0.5
     size_x = round(max(xs) - min(xs), 1)
     size_z = round(max(zs) - min(zs), 1)
-    center = ((max(xs) + min(xs)) * 0.5, center_y, (max(zs) + min(zs)) * 0.5)
-    offset = cg if total_vol > 0.0 else center
+    center = tuple((max(values) + min(values)) * 0.5 for values in (xs, ys, zs))
+    offset = cg if volume > 0.0 else center
 
     return {
         "shape": "box",
@@ -743,7 +545,7 @@ def _compute_lifting_surface_envelope(
             "y": round(offset[1], 1),
             "z": round(offset[2], 1),
         },
-        "volume_mm3": round(total_vol, 1),
+        "volume_mm3": round(volume, 1),
         "unit_inertia": unit_inertia,
         "sections": sections,
         "slices": slices,
@@ -861,14 +663,12 @@ def _compute_control_surface_envelope(
     offset_y = round((max(ys) + min(ys)) * 0.5, 1)
     offset_z = round((max(zs) + min(zs)) * 0.5, 1)
 
-    # Area, centroid and chordwise / thickness second moments of each section.
-    section_properties: list[tuple[float, tuple[float, float, float], float, float]] = []
-    slices: list[dict[str, Any]] = []
-
+    rings: list[tuple[Point3D, ...]] = []
     for idx, sec in enumerate(control_loft.sections):
         pts = sec.points
         if not pts:
             continue
+        rings.append(pts)
         le = min(pts, key=lambda p: p[0])
         te = max(pts, key=lambda p: p[0])
         bot_z = min(p[2] for p in pts)
@@ -878,10 +678,6 @@ def _compute_control_surface_envelope(
         min_y = min(p[1] for p in pts)
         max_y = max(p[1] for p in pts)
         y_center = (min_y + max_y) * 0.5
-        area, cx, cz, izz_c, ixx_c, _ixz_c = _polygon_cross_section_properties(
-            [(p[0], p[2]) for p in pts]
-        )
-        section_properties.append((area, (cx, y_center, cz), izz_c, ixx_c))
 
         thick = round(top_z - bot_z, 2)
         c_sec = round(max_x - min_x, 2)
@@ -906,63 +702,21 @@ def _compute_control_surface_envelope(
                 "thickness_mm": thick,
                 "x_bounds_mm": [round(min_x, 2), round(max_x, 2)],
                 "z_bounds_mm": [round(bot_z, 2), round(top_z, 2)],
-                "area_mm2": round(area, 2),
+                "area_mm2": round(_ring_area(pts), 2),
                 "shape": "wedge",
                 "corners_3d": corners,
             }
         )
 
-    panels: list[Panel] = []
-    for i in range(len(sections) - 1):
-        a1, cg1, izz1, ixx1 = section_properties[i]
-        a2, cg2, izz2, ixx2 = section_properties[i + 1]
-        y1, y2 = cg1[1], cg2[1]
-        span_len = abs(y2 - y1)
-        panel = _frustum_panel(
-            span_len,
-            (a1, a2),
-            (cg1, cg2),
-            (
-                _mean_gyration_sq(((izz1, a1), (izz2, a2))),
-                _mean_gyration_sq(((ixx1, a1), (ixx2, a2))),
-            ),
-        )
-        if panel is None:
-            continue
-        panels.append(panel)
-        vol, cg_slice, _ = panel
-        slices.append(
-            {
-                "index": i,
-                "start_section_index": i,
-                "end_section_index": i + 1,
-                "span_start_mm": round(y1, 2),
-                "span_end_mm": round(y2, 2),
-                "length_mm": round(span_len, 2),
-                "chord_start_mm": sections[i]["chord_mm"],
-                "chord_end_mm": sections[i + 1]["chord_mm"],
-                "volume_mm3": round(vol, 2),
-                "centroid_mm": {
-                    "x": round(cg_slice[0], 2),
-                    "y": round(cg_slice[1], 2),
-                    "z": round(cg_slice[2], 2),
-                },
-            }
-        )
-
-    total_vol = 0.0
-    unit_inertia = {"ixx": 0.0, "iyy": 0.0, "izz": 0.0, "ixy": 0.0, "ixz": 0.0, "iyz": 0.0}
-    if panels:
-        total_vol, centroid, unit_inertia = _combine_panels(panels, mirror=False)
-        offset_x = round(centroid[0], 1)
-        offset_y = round(centroid[1], 1)
-        offset_z = round(centroid[2], 1)
+    slices, volume, centroid, unit_inertia = _compute_solid_properties(sections, rings)
+    if volume > 0.0:
+        offset_x, offset_y, offset_z = (round(value, 1) for value in centroid)
 
     env_dict = {
         "shape": "box",
         "size_mm": {"x": size_x, "y": size_y, "z": size_z},
         "offset_mm": {"x": offset_x, "y": offset_y, "z": offset_z},
-        "volume_mm3": round(total_vol, 1),
+        "volume_mm3": round(volume, 1),
         "unit_inertia": unit_inertia,
         "sections": sections,
         "slices": slices,

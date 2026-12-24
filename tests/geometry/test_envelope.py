@@ -157,9 +157,14 @@ class GeometryEnvelopeTests(unittest.TestCase):
         size = env["size_mm"]
         offset = env["offset_mm"]
 
-        # Mirrored wing: span is 2 * 600 = 1200 mm, offset_y is centered at 0.0
+        # The size covers both halves; the centroid is of the modelled one, as the
+        # mass balance reflects it.
         self.assertAlmostEqual(size["y"], 1200.0, delta=5.0)
-        self.assertEqual(offset["y"], 0.0)
+        one_half = compute_geometry_envelope(_sample_wing(mirror=False))
+        assert one_half is not None
+        self.assertEqual(offset, one_half["offset_mm"])
+        self.assertEqual(env["unit_inertia"], one_half["unit_inertia"])
+        self.assertAlmostEqual(env["volume_mm3"], 2.0 * one_half["volume_mm3"], delta=0.2)
 
         # X size covers root chord (200) plus sweep (50 + 100)
         self.assertGreaterEqual(size["x"], 200.0)
@@ -543,7 +548,7 @@ class GeometryEnvelopeTests(unittest.TestCase):
         self.assertGreater(fuse_env["unit_inertia"]["ixz"], 0.001)
 
         # 2. Two equal-volume wing panels swept aft (+X) with positive dihedral (+Z):
-        #    panel centroids have dx=±50, dy=±250, dz=±25 (all same sign).
+        #    a prism 200 mm aft and 100 mm up over 1000 mm of span.
         def swept_wing(mirror: bool) -> dict[str, Any]:
             return {
                 "id": "swept-wing",
@@ -574,15 +579,55 @@ class GeometryEnvelopeTests(unittest.TestCase):
 
         single_env = compute_geometry_envelope(swept_wing(mirror=False))
         assert single_env is not None
-        self.assertAlmostEqual(single_env["unit_inertia"]["ixy"], 0.0125, places=6)
-        self.assertAlmostEqual(single_env["unit_inertia"]["ixz"], 0.00125, places=6)
-        self.assertAlmostEqual(single_env["unit_inertia"]["iyz"], 0.00625, places=6)
+        self.assertAlmostEqual(single_env["unit_inertia"]["ixy"], 0.2 * 1.0 / 12.0, places=6)
+        self.assertAlmostEqual(single_env["unit_inertia"]["ixz"], 0.2 * 0.1 / 12.0, places=6)
+        self.assertAlmostEqual(single_env["unit_inertia"]["iyz"], 1.0 * 0.1 / 12.0, places=6)
 
-        mirrored_env = compute_geometry_envelope(swept_wing(mirror=True), symmetric=True)
-        assert mirrored_env is not None
-        self.assertAlmostEqual(mirrored_env["unit_inertia"]["ixy"], 0.0, places=8)
-        self.assertAlmostEqual(mirrored_env["unit_inertia"]["ixz"], 0.00125, places=6)
-        self.assertAlmostEqual(mirrored_env["unit_inertia"]["iyz"], 0.0, places=8)
+        # Without the profile in the middle the wing is the same.
+        whole = swept_wing(mirror=False)
+        del whole["parameters"]["geometry"]["profiles"][1]
+        whole_env = compute_geometry_envelope(whole)
+        assert whole_env is not None
+        self.assertEqual(whole_env["unit_inertia"], single_env["unit_inertia"])
+
+    def test_a_mirrored_fin_balances_at_half_its_height(self) -> None:
+        from setuav_studio.utilities.mass_balance import (
+            resolve_component_intrinsic_mass_properties,
+        )
+
+        fin: dict[str, Any] = {
+            "id": "fin",
+            "type": "org.setuav.core:lifting-surface",
+            "mirror": "XZ",
+            "mass": 100.0,
+            "transform": {
+                "position": {"x": 0.0, "y": 300.0, "z": 0.0},
+                "rotation": {"roll": 90.0},
+            },
+            "parameters": {
+                "geometry": {
+                    "profiles": [
+                        {
+                            "position": {"x": 0.0, "y": y, "z": 0.0},
+                            "chord": 120.0,
+                            "airfoil": "0012",
+                        }
+                        for y in (0.0, 200.0)
+                    ]
+                }
+            },
+        }
+        sync_component_envelope(fin, symmetric=True)
+        properties = resolve_component_intrinsic_mass_properties("fin", [fin])
+        self.assertAlmostEqual(properties.cg_body_m[1], 0.0, places=6)
+        self.assertAlmostEqual(properties.cg_body_m[2], 0.1, places=4)
+        # In the fin's own axes: about its chord the height and the 300 mm to the plane
+        # count, about its span only the 300 mm, and across it only the height.
+        inertia = properties.inertia_local_kg_m2
+        height = 0.1 * 0.2**2 / 12.0
+        self.assertAlmostEqual(inertia.ixx, height + 0.1 * 0.3**2, delta=1e-5)
+        self.assertAlmostEqual(inertia.iyy, 0.1 * 0.3**2, delta=1e-4)
+        self.assertAlmostEqual(inertia.izz, height, delta=1e-4)
 
 
 class EnvelopeEditorUiTests(unittest.TestCase):
@@ -1150,39 +1195,39 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         # Corner Z coordinates should shift under rotation
         self.assertNotEqual(sec0_corners[1]["z"], rot0_corners[1]["z"])
 
-    def test_polygon_cross_section_properties(self) -> None:
-        from plugins.geometry.engine.envelope import _polygon_cross_section_properties
+    def test_a_box_is_weighed_as_a_solid(self) -> None:
+        import numpy as np
 
-        # Rectangle W=4 (X), H=2 (Z), centered at origin
-        rect = [(-2.0, -1.0), (2.0, -1.0), (2.0, 1.0), (-2.0, 1.0)]
-        area, cx, cz, izz_c, ixx_c, ixz_c = _polygon_cross_section_properties(rect)
-        self.assertAlmostEqual(area, 8.0, places=5)
-        self.assertAlmostEqual(cx, 0.0, places=5)
-        self.assertAlmostEqual(cz, 0.0, places=5)
-        # Analytical: Izz_c = W^3 * H / 12 = 4^3 * 2 / 12 = 10.66667
-        self.assertAlmostEqual(izz_c, 64.0 / 6.0, places=4)
-        # Analytical: Ixx_c = W * H^3 / 12 = 4 * 2^3 / 12 = 2.66667
-        self.assertAlmostEqual(ixx_c, 32.0 / 12.0, places=4)
-        self.assertAlmostEqual(ixz_c, 0.0, places=5)
+        from plugins.geometry.engine.envelope import _mass_distribution, _slice_moments
+
+        # 40 mm along X, 20 mm along Z and 100 mm along Y, either way around.
+        ring = ((0.0, 0.0), (40.0, 0.0), (40.0, 20.0), (0.0, 20.0))
+        for corners in (ring, ring[::-1]):
+            volume, first, second = _slice_moments(
+                *(np.array([(x, y, z) for x, z in corners]) for y in (0.0, 100.0))
+            )
+            center, inertia = _mass_distribution(volume, first, second)
+            self.assertAlmostEqual(volume, 80000.0, places=5)
+            np.testing.assert_allclose(center, (20.0, 50.0, 10.0))
+            self.assertAlmostEqual(inertia["ixx"], (0.1**2 + 0.02**2) / 12.0, places=8)
+            self.assertAlmostEqual(inertia["iyy"], (0.04**2 + 0.02**2) / 12.0, places=8)
+            self.assertAlmostEqual(inertia["izz"], (0.04**2 + 0.1**2) / 12.0, places=8)
+            self.assertEqual(inertia["ixz"], 0.0)
 
     def test_airfoil_inertia_thickness_scaling(self) -> None:
-        from plugins.geometry.engine.envelope import _compute_airfoil_properties
+        def wing(thickness_scale: float) -> dict[str, Any]:
+            surface = _sample_wing()
+            geometry = surface["parameters"]["geometry"]
+            geometry["airfoil_shaping"] = {"thickness_scale": thickness_scale}
+            envelope = compute_geometry_envelope(surface)
+            assert envelope is not None
+            return envelope
 
-        # Baseline NACA 0012
-        a_base, _, _, izz_base, ixx_base, _ = _compute_airfoil_properties(
-            "0012", thickness_scale=1.0
+        base, half = wing(1.0), wing(0.5)
+        self.assertAlmostEqual(half["volume_mm3"] / base["volume_mm3"], 0.5, delta=0.01)
+        self.assertAlmostEqual(
+            half["sections"][0]["area_mm2"] / base["sections"][0]["area_mm2"], 0.5, delta=0.01
         )
-        # Halved thickness: thickness_scale = 0.5
-        a_half, _, _, izz_half, ixx_half, _ = _compute_airfoil_properties(
-            "0012", thickness_scale=0.5
-        )
-
-        # Area scales linearly with thickness scale
-        self.assertAlmostEqual(a_half / a_base, 0.5, delta=0.01)
-        # Chordwise moment of area izz scales with thickness scale (proportional to area)
-        self.assertAlmostEqual(izz_half / izz_base, 0.5, delta=0.01)
-        # Thicknesswise moment of area ixx scales with (thickness_scale)^3 = 0.125
-        self.assertAlmostEqual(ixx_half / ixx_base, 0.125, delta=0.02)
 
 
 if __name__ == "__main__":

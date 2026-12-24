@@ -577,6 +577,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- The mass balance of a mirrored fin, V-tail or wing off the mirror plane has the right
+  CG height and inertia: it was mirrored twice. The sweep, dihedral and twist of a
+  lifting or control surface count in its CG and inertia.
 - Opening the project that is open already, with unsaved changes, and answering **Save**
   shows what was saved. It showed the project as it was before, and the next save put
   that in the file.
