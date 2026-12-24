@@ -97,5 +97,14 @@ def test_core_modules_import_without_qt() -> None:
     check_imports_without_qt(_core_modules())
 
 
+def test_importing_studio_loads_no_plugin() -> None:
+    """Whoever imports it first may be a plugin, which then is not there to be found yet."""
+    code = "import sys, setuav_studio; print([m for m in sys.modules if m.startswith('plugins.')])"
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=60, check=True
+    )
+    assert result.stdout.strip() == "[]"
+
+
 def test_built_in_plugins_run_an_analysis_without_qt() -> None:
     _run(_RUN_WITHOUT_QT, str(TEST_PROJECT_PATH))

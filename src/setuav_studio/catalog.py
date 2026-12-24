@@ -91,7 +91,9 @@ def _catalogs() -> dict[str, Catalog]:
 
 
 def __getattr__(name: str) -> Catalog:
-    if name.startswith("_") or name not in _catalogs():
+    if name.startswith("_"):  # What an import asks for: no reason to load the plugins.
+        raise AttributeError(name)
+    if name not in _catalogs():
         raise AttributeError(f"{name!r} is not one of {', '.join(_catalogs())}")
     return _catalogs()[name]
 
