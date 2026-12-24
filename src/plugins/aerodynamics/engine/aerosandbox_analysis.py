@@ -23,6 +23,7 @@ from .base import (
     ReferenceValues,
     SweepType,
     control_channels_for_components,
+    surface_key,
 )
 from .stability_engine import StabilityAnalysisEngine
 from .wing_body import WingBodySolver
@@ -208,12 +209,13 @@ class AeroSandboxAnalysisMixin(AeroSandboxResultMixin):
     ) -> None:
         if condition.sweep_type != SweepType.CONTROL_DEFLECTION:
             return
-        surface_id = condition.sweep_variable
+        swept = condition.sweep_variable
         if not any(
-            c.get("type") == "org.setuav.core:control-surface" and c.get("id") == surface_id
+            c.get("type") == "org.setuav.core:control-surface"
+            and surface_key(str(c.get("id"))) == swept
             for c in components
         ):
-            raise ValueError(f"'{surface_id}' is not a control surface of the aircraft")
+            raise ValueError(f"'{swept}' is not a control surface of the aircraft")
 
     def _build_evaluation_states(
         self, condition: FlightCondition

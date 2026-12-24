@@ -114,6 +114,12 @@ class AnalysisType(enum.Enum):
     CONTROL_CHANNEL = "control_channel"
 
 
+def surface_key(surface_id: str) -> str:
+    """The key of the one control surface ``surface_id`` among the deflections, which no
+    control of the pilot has, whatever the surface's id."""
+    return f"#{surface_id}"
+
+
 class SweepType(enum.Enum):
     """Types of parametric sweeps."""
 
@@ -203,9 +209,10 @@ class FlightCondition:
     p: float = 0.0  # rad/s (body roll rate)
     q: float = 0.0  # rad/s (body pitch rate)
     r: float = 0.0  # rad/s (body yaw rate)
-    control_deflections: dict[str, float] = field(default_factory=dict)  # deg per control surface
+    # deg by the pilot's control, "elevator", "rudder" or "aileron", or by ``surface_key``
+    control_deflections: dict[str, float] = field(default_factory=dict)
     # Sweep configuration
-    sweep_variable: str = "alpha"  # 'alpha', 'beta', or the ID of the control surface to deflect
+    sweep_variable: str = "alpha"  # "alpha", "beta" or a key of control_deflections
     sweep_min: float = -10.0  # Range start
     sweep_max: float = 18.0  # Range end
     sweep_steps: int = 29  # Number of evaluation points
@@ -412,7 +419,7 @@ class AeroState:
     mach: float = 0.0
     reynolds: float = 0.0
     dynamic_pressure: float = 0.0  # Pa (q_inf = 0.5 * rho * V^2)
-    control_deflections: dict[str, float] = field(default_factory=dict)  # surface name -> deg
+    control_deflections: dict[str, float] = field(default_factory=dict)  # as FlightCondition's
 
     def to_dict(self) -> dict[str, Any]:
         return {

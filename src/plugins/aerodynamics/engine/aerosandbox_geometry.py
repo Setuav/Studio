@@ -19,7 +19,7 @@ from setuav_studio.utilities.transform import (
 )
 
 from .aerosandbox_module import asb, np
-from .base import AeroAnalysisError, ControlSurfaceType, FlightCondition
+from .base import AeroAnalysisError, ControlSurfaceType, FlightCondition, surface_key
 
 if TYPE_CHECKING:
     from plugins.geometry.engine.lifting_surface_root_fairing import RootExtensionReach
@@ -277,7 +277,7 @@ class AeroSandboxGeometryMixin:
         control_type = ControlSurfaceType.from_str(control.get("type")) or ControlSurfaceType.FLAP
         control_id = str(control["id"])
         control_name = self._component_label(control)
-        inputs = self._control_inputs(condition, control_name, control_id, control_type)
+        inputs = self._control_inputs(condition, control_id)
         symmetry_mode = str(control.get("symmetry_mode") or "auto").lower()
         delta_right, delta_left = self._surface_deflections(
             control_type,
@@ -308,23 +308,10 @@ class AeroSandboxGeometryMixin:
         }
 
     @staticmethod
-    def _control_inputs(
-        condition: FlightCondition | None,
-        control_name: str,
-        control_id: str,
-        control_type: ControlSurfaceType,
-    ) -> dict[str, float]:
-        inputs = {"elevator": 0.0, "rudder": 0.0, "aileron": 0.0, "direct": 0.0}
-        if not condition or not condition.control_deflections:
-            return inputs
-        direct_names = (control_name.lower(), control_type.value, control_id.lower())
-        for key, value in condition.control_deflections.items():
-            normalized = key.strip().lower()
-            if normalized in ("elevator", "rudder", "aileron"):
-                inputs[normalized] = float(value)
-            elif normalized in direct_names:
-                inputs["direct"] = float(value)
-        return inputs
+    def _control_inputs(condition: FlightCondition | None, control_id: str) -> dict[str, float]:
+        given = condition.control_deflections if condition else {}
+        inputs = {name: float(given.get(name, 0.0)) for name in ("elevator", "rudder", "aileron")}
+        return {**inputs, "direct": float(given.get(surface_key(control_id), 0.0))}
 
     @classmethod
     def _surface_deflections(

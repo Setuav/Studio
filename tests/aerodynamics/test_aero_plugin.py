@@ -625,7 +625,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
                 cm=-deflection * 0.015,
                 cl_roll=deflection * 0.002,
                 cn=-deflection * 0.0005,
-                control_deflections={"left-elevon": deflection},
+                control_deflections={"#left-elevon": deflection},
             )
             for deflection in (-10.0, 0.0, 10.0)
         ]
@@ -633,7 +633,9 @@ class AerodynamicsPluginTests(unittest.TestCase):
             method=AnalysisMethod.VLM,
             engine_name="AeroSandbox",
             polar_points=points,
-            control_analysis=AeroSandboxEngine._fit_control_surface_analysis(points, "left-elevon"),
+            control_analysis=AeroSandboxEngine._fit_control_surface_analysis(
+                points, "#left-elevon"
+            ),
         )
 
         result, call = self._run_solver(
@@ -652,8 +654,8 @@ class AerodynamicsPluginTests(unittest.TestCase):
 
         self.assertFalse(call["include_stability"])
         condition: FlightCondition = call["condition"]
-        self.assertEqual(condition.sweep_variable, "left-elevon")
-        self.assertEqual(condition.control_deflections, {"left-elevon": 0.0})
+        self.assertEqual(condition.sweep_variable, "#left-elevon")
+        self.assertEqual(condition.control_deflections, {"#left-elevon": 0.0})
         self.assertEqual(condition.sweep_steps, 3)
 
         table = result.tables["control_polar"]

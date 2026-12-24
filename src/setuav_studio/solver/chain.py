@@ -148,8 +148,8 @@ class Chain:
                 )
             self._visit(source.config_id, (*path, config_id))
         state = solver_cls.input_state(self._project)
-        settings = json.dumps(config.to_dict(), sort_keys=True, default=str)
-        parts = [solver_cls.VERSION, state, settings]
+        settings = {key: value for key, value in config.to_dict().items() if key != "name"}
+        parts = [solver_cls.VERSION, state, json.dumps(settings, sort_keys=True, default=str)]
         parts += [self._fingerprints[config.inputs[name]] for name in sorted(declared)]
         self._fingerprints[config_id] = hashlib.sha256(json.dumps(parts).encode()).hexdigest()
         self._configs[config_id] = config

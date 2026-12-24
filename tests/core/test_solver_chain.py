@@ -11,6 +11,7 @@ from setuav_studio.api import StudioAPI
 from setuav_studio.project import ProjectDocument
 from setuav_studio.solver import SolverConfig, SolverResult, SolverStatus
 from setuav_studio.solver.base import AbstractSolver
+from setuav_studio.solver.chain import result_state
 from setuav_studio.solver.results import SummaryItem
 
 RUNS: list[str] = []
@@ -395,6 +396,15 @@ def test_a_color_and_what_the_project_was_saved_with_keep_results() -> None:
     assert RUNS == ["build", "split"]
 
 
+def test_renaming_an_analysis_keeps_its_result() -> None:
+    api, _build, split = _studio()
+    _run(api, split)
+
+    api.rename_analysis(split.config_id, "Pieces")
+
+    assert result_state(api, split.config_id) == "current"
+
+
 def test_chain_fingerprint_avoids_pipe_delimiter_collisions() -> None:
     import hashlib
     import json
@@ -419,7 +429,8 @@ def test_chain_fingerprint_avoids_pipe_delimiter_collisions() -> None:
 
     from setuav_studio.solver.chain import Chain
 
-    expected_parts = [1, "x|y", json.dumps(cfg.to_dict(), sort_keys=True, default=str)]
+    settings = {key: value for key, value in cfg.to_dict().items() if key != "name"}
+    expected_parts = [1, "x|y", json.dumps(settings, sort_keys=True, default=str)]
     assert (
         Chain(api, a_id).fingerprint(a_id)
         == hashlib.sha256(json.dumps(expected_parts).encode()).hexdigest()
