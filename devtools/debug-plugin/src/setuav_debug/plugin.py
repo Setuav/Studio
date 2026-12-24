@@ -33,6 +33,7 @@ from .components import (
     new_primitive,
     sync_debug_envelope,
 )
+from .demo import add_demo_script
 from .marker import (
     MARKER_KIND,
     MARKERS,
@@ -123,7 +124,7 @@ class DebugPlugin:
         logger.info("DebugPlugin activated")
 
     def _activate_ui(self, api: StudioAPI) -> None:
-        from setuav_studio.ui.api import SettingsPageContribution
+        from setuav_studio.ui.api import SettingsPageContribution, ToolContribution
 
         from .marker_page import MarkerPage
         from .probe_page import DebugSettingsPage, ProbeLogPage, ProbePage, apply_debug_settings
@@ -142,6 +143,14 @@ class DebugPlugin:
                 factory=DebugSettingsPage,
                 icon="debug_panel",
                 apply=apply_debug_settings,
+            )
+        )
+        api.ui.register_tool(
+            ToolContribution(
+                title="Add Demo Script",
+                callback=lambda: add_demo_script(api),
+                group="Debug",
+                icon="script_new",
             )
         )
         self._register_toolbar_tools(api)

@@ -27,7 +27,7 @@ CHANNEL_PALETTE: list[dict[str, Any]] = [
         "key": "time",
         "label": "Time",
         "unit": "s",
-        "quantity_id": None,
+        "quantity_id": "duration",
         "base": 0.0,
         "scale": 1.0,
         "waveform": "linear",
@@ -415,7 +415,11 @@ class MockGeneratorSolver(AbstractSolver):
                 key="columns_generated", label="Columns Generated", value=len(channels)
             ),
             "run_duration": SummaryItem(
-                key="run_duration", label="Target Duration", value=duration, unit="s"
+                key="run_duration",
+                label="Target Duration",
+                value=duration,
+                unit="s",
+                quantity_id="duration",
             ),
         }
 
