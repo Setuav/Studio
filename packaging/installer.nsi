@@ -106,8 +106,11 @@ FunctionEnd
 
 Section "Setuav Studio" SecMain
   SectionIn RO
-  StrCmp $Updating 1 0 +2
+  StrCmp $Updating 1 0 +4
   SetAutoClose true
+  ; Listing every file takes far longer than installing them.
+  SetDetailsView hide
+  SetDetailsPrint none
   Call RemoveInstalledVersion
   SetOutPath "$INSTDIR"
   File /r "${SOURCE_DIR}\*"

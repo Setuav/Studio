@@ -117,6 +117,7 @@ def main() -> int:
     program, new = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
     windows = os.name == "nt"
     left_over = program.parent / "_internal" / "left-over.txt"
+    uninstaller = program.parent / "uninstall.exe"
 
     with tempfile.TemporaryDirectory(
         prefix="setuav-update-smoke-", ignore_cleanup_errors=True
@@ -154,16 +155,22 @@ def main() -> int:
 
         if windows:
             left_over.write_text("of the version before", "utf-8")
+            installed = uninstaller.stat().st_mtime
         old = subprocess.Popen(
             [str(program)], env={**os.environ, "SETUAV_STUDIO_DATA_DIR": str(data)}
         )
         try:
             _wait_for("The end of the old Studio", lambda: old.poll() is not None, log)
             if windows:
+                _wait_for("The removal of the old files", lambda: not left_over.exists(), log)
+                # The installer writes it after the files of Studio.
+                _wait_for(
+                    "The end of the installation",
+                    lambda: uninstaller.exists() and uninstaller.stat().st_mtime > installed,
+                    log,
+                )
                 # Explorer starts the new one, without this script's data folder.
                 _wait_for("The start of the new Studio", _running, log)
-                if left_over.exists():
-                    raise SystemExit("The files of the version before are still there")
             else:
                 _wait_for("The start of the new Studio", lambda: len(_started(log)) == 2, log)
                 if program.read_bytes() != new.read_bytes():
