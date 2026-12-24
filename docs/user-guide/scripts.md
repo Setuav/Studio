@@ -108,6 +108,8 @@ is it, and `del talon.name` removes it.
 | `talon.main_wing.span` | Read a field. |
 | `talon.main_wing.span = Length.m(1.2)` | Set it, as its editor does. |
 | `talon.main_wing.sections[0].tip_chord = Length.mm(160)` | Set a value in a table. Rows are counted from 0, and `sections[-1]` is the last. |
+| `talon.main_wing.sections.append()` | Add a row to a table, as its editor does, and get it. `del talon.main_wing.sections[-1]` removes one. |
+| `talon.battery.pack_mass = None` | Empty a field that may be: it follows from the others again, or has its default. |
 | `talon.half_span = Length.mm(700)` | Add a constant, or set it. |
 | `talon.taper = Number(0.6)` | Add a constant without a unit. |
 | `talon.fin = LiftingSurface(attach_to=talon.fuselage)` | Add a component. |
@@ -129,6 +131,13 @@ written. `name=` shows it by another, which must be that name in formulas:
 ```python
 talon.rear_tube = Spar(attach_to=talon.v_tail)                    # rear_tube
 talon.rear_tube = Spar(attach_to=talon.v_tail, name="Rear Tube")  # Rear Tube
+```
+
+Set its `name` to rename it later. A component or an analysis then has the new name in
+scripts and formulas, and formulas that use it follow:
+
+```python
+talon.fuselage.name = "Main Body"  # from here on, talon.main_body
 ```
 
 A name that names nothing is an error, also when it is set: `talon.main_wing.spn =
@@ -198,20 +207,36 @@ their defaults. When one of them is refused, nothing is added. A field with choi
 takes one of its type's, such as `Spar.sweep_mode.follow_chord`, and
 `print(Spar.sweep_mode)` lists them.
 
-### What plugins do
+### Catalogs
 
-A plugin's operations are functions of the project, and what it has to pick from is
-in `setuav_studio.catalog`, as with 3D Print:
+`setuav_studio.catalog` has what there is to pick from: motors, propellers, and the
+screws, inserts and servos of 3D Print. `search` gives the entries that hold every word:
 
 ```python
-from setuav_studio.catalog import screws
+from setuav_studio.catalog import motors, propellers, screws
+
+for motor in motors.search("sunnysky 2216"):
+    print(motor, motor.kv, motor.mass, motor.max_current)
+
+talon.propulsor.motor = motors.search("sunnysky 2216")[0]
+talon.propulsor.propeller = propellers.search("apc 10x4.7")[0]
+talon.main_wing_wing_joint.lugs[0].fastener = screws.iso7046_m3
+```
+
+A screw, an insert or a servo has a name too, and `print(screws)` lists them. A propulsor
+keeps the values of what is picked: `talon.propulsor.motor_kv`.
+
+### What plugins do
+
+A plugin's operations are functions of the project, as with 3D Print:
+
+```python
 from setuav_studio.operations import print3d
 
-talon.main_wing_wing_joint.lugs[0].fastener = screws.iso7046_m3
 print3d.link_masses(talon)
 ```
 
-`print(print3d)` lists them with what they take, and `print(screws)` the screws.
+`print(print3d)` lists them with what they take.
 
 ## Analyses
 

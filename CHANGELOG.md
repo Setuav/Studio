@@ -135,7 +135,12 @@ These affect plugins; projects open as before.
 - A `Component` model wraps a component's data without changing it: its
   `parameters`, `transform`, `position` and `rotation` are views readable by
   attribute, and writing to them changes nothing; edit through the API.
-  Only a new model, made without data, fills in its defaults.
+  It is made of that data alone: the keyword arguments, `attach`, `to_dict` and
+  `from_dict` are gone.
+- `ComponentTypeContribution.fields` is gone: the fields are those of the type's
+  `model`, whose `fields_of(component)` gives them as they are now.
+- A formula finds a value by its name only. A key that merely looks like the name, in
+  other letter case or within `geometry` or `parameters`, is no longer taken for it.
 - A plugin names its icon folder in its `icons` field, and Studio loads the
   icons before the plugin activates; `register_plugin_icons` is no longer
   part of the plugin API.
@@ -246,17 +251,14 @@ These affect plugins; projects open as before.
   measured. Picking a chemistry drops the overrides, and picking a cell size
   the cell dimensions. A charge voltage set by hand stays in its chemistry's
   range. The battery editor sets them through the API.
-- The operations `propulsor.find_motors` and `find_propellers` search the
-  catalogs, and `propulsor.pick_motor` and `pick_propeller` pick a
-  propulsor's motor or propeller by catalog id. The catalog dialog searches
-  the same way, and the propulsor pages pick through those operations.
+- The operation `propulsor.pick` picks a propulsor's motor or propeller from its
+  catalog by id, and the propulsor pages pick through it.
 - A lifting surface's symmetry, planform drivers and values, overall angles,
   sweep and twist references, section alignment and airfoil shaping are
   fields, and so are each section's values, drivers, angles and airfoils,
   named by the section's index from the root (`sections[0].span`,
   `sections[1].tip_airfoil`). The drivers are set; the other values are
-  measured. Splitting, adding and deleting sections are the operations
-  `lifting_surface.split_section`, `append_section` and `delete_section`, and
+  measured. The operation `lifting_surface.split_section` splits a section, and
   `lifting_surface.load_airfoil` loads a section's root or tip airfoil from a
   `.dat` file. The Lifting Surface editor sets everything through the API and
   runs those operations.
@@ -337,9 +339,9 @@ These affect plugins; projects open as before.
   do. Failures are `OperationError`s with a code.
 - Studio's own operations: `project` (new, open, save, info, validate, undo,
   redo), `types` (list, get), `component` (list, get, add, remove, attach,
-  place, update), `field` (list, get, set), `record` (list, add, remove),
-  `parameter` (list, set, remove) and `analysis` (list, get, add, set,
-  remove, run, results). `analysis.run` runs the chain and waits for it, keeping the
+  place, update), `field` (list, get, set), `row` (add, remove), `record` (list,
+  add, rename, remove), `constant` (list, set, remove), `analysis` (list, get,
+  add, set, remove, run, results) and `catalog` (search). `analysis.run` runs the chain and waits for it, keeping the
   window drawn inside Studio.
 - A component type makes its new components: `ComponentTypeContribution.create`
   returns one's data and `api.add_component` adds it, as the toolbar now
@@ -410,7 +412,12 @@ These affect plugins; projects open as before.
   `from setuav_studio.operations import print3d`, `print3d.link_masses(talon)`,
   and pick from the catalogs plugins register with `api.register_catalog`:
   `from setuav_studio.catalog import screws`,
-  `talon.wing_joint.lugs[0].fastener = screws.iso7046_m3`.
+  `talon.wing_joint.lugs[0].fastener = screws.iso7046_m3`. Motors and propellers are
+  searched for: `talon.propulsor.motor = motors.search("sunnysky 2216")[0]`, each with
+  its `kv`, `mass` and the other values its catalog has.
+- A script adds and removes the rows of a table, `talon.main_wing.sections.append()` and
+  `del talon.main_wing.sections[-1]`, empties an optional field, `battery.pack_mass =
+  None`, and renames, `talon.fuselage.name = "Main Body"`.
 - `Problem.target` links problems (deriver errors, broken record references,
   expression diagnostics, plugin issues) to components or records; the Project
   Explorer highlights targeted rows with a fading status gradient and marks

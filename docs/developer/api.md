@@ -21,10 +21,10 @@ for every component type: `component_fields(component)` lists them,
 `get_field` reads one, and `set_field` writes a value or a formula as one
 undoable edit. A field's `path` says where its value is within the
 component's parameters (`"geometry.planform.span"`), a number stepping into a
-list (`"geometry.segments.0.sections"`); a type's `fields`
-callback gives the fields of one component as they are now, read-only where
-its deriver computes the value, and its `check(component, components)`
-raises `ValueError` for parameters that do not go together, such as a bore
+list (`"geometry.segments.0.sections"`); a type's `model`, a `Component` class,
+declares them, and its `fields_of(component)` gives those of one component as
+they are now, read-only where the deriver computes the value. The type's
+`check(component, components)` raises `ValueError` for parameters that do not go together, such as a bore
 not smaller than its tube or a wing whose sections cannot be laid out where it
 is attached: an edit that would leave the component so is refused
 (`ComponentTypeContribution.refusal`). The fields
@@ -142,7 +142,7 @@ plugin is deactivated, so there are no `unregister_*` methods; see
 
 | Area | `StudioAPI` members | Descriptor |
 |---|---|---|
-| Components | `register_component_type` (its `model`, `icon`, `derive`, `fields`, `check` and `create` included), `component_types`, `add_component`, `component_fields`, `fields`, `transform_fields`, `mirror_fields`, `mirror_plane`, `mass_fields`, `envelope_fields`, `get_field`, `set_field`, `field_formula`, `rename_component` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
+| Components | `register_component_type` (its `model`, `icon`, `derive`, `check` and `create` included), `component_types`, `add_component`, `component_fields`, `fields`, `transform_fields`, `mirror_fields`, `mirror_plane`, `mass_fields`, `envelope_fields`, `get_field`, `set_field`, `field_formula`, `rename_component` | `ComponentTypeContribution`, `ComponentDeriver`, `ParameterField` |
 | Placement | `attach_targets`, `attach_component`, `component_anchors`, `component_anchor`, `anchor_fields`, `set_component_anchor`, `set_anchor_field`, `anchor_field_formula`, `place_component` | `AttachmentAnchorContribution` (its `available_when(target, components)` included) |
 | Project tree | `register_project_tree_provider`, `register_component_tree_provider`, `register_component_menu_provider` | `ProjectTreeNodeContribution`, `ComponentTreeNodeContribution`, `ComponentMenuItemContribution` |
 | 3D scene | `register_scene_provider` | `SceneContribution`, `SceneObject` |
@@ -233,15 +233,18 @@ command line and MCP: an `OperationContribution` with an id `<group>.<verb>`
 input that is not `optional` is required; an optional one given as None takes
 its default), whether it `mutates` the project,
 and the function `run(session, inputs)` that does it and returns JSON-ready
-data. Studio's groups (`project`, `types`, `component`, `field`, `record`,
-`analysis`, `parameter`) are its own; a plugin names its operations in a group
+data. Studio's groups (`project`, `types`, `component`, `field`, `row`,
+`record`, `constant`, `analysis`, `catalog`) are its own; a plugin names its operations in a group
 of its own. A script has them as functions:
 `from setuav_studio.operations import acme`, `acme.fit_covers(project)`.
 
-A `CatalogContribution` gives scripts things to pick by name, such as screws:
+A `CatalogContribution` gives scripts things to pick, such as screws:
 `from setuav_studio.catalog import screws`, and
 `project.wing_joint.lugs[0].fastener = screws.iso7046_m3` runs its `pick`
-operation.
+operation. A large one, such as the motors, is not `named`: its entries are found
+with `motors.search("2216")` and are read only then. `fields` and `values` say what
+is read of an entry (`motor.kv`), and `sets` what it is set to where that is no
+field (`propulsor.motor`). `catalog.search` is the same search as an operation.
 
 `setuav_studio.operations.Session` runs operations: `Session.headless()` has a
 Studio of its own with the plugins Studio would load, or only those
@@ -255,7 +258,7 @@ things as formulas do: a component by its formula symbol (`main_wing`), a
 record by its id with hyphens as underscores, anything by its stored id as
 `#<id>`, and a field as `<name>.<field>`.
 An editor runs an operation the same way, with `Session(api)` on its
-Studio's api, as the lifting surface editor splits and deletes sections.
+Studio's api, as the lifting surface editor splits a section.
 Editors change project data only through fields, rows, operations and the
 API's own methods, never with `edit_project`, `edit_component` or the
 extension edits, so a script, the command line and MCP change it with the

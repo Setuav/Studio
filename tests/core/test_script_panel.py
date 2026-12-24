@@ -317,6 +317,10 @@ def test_a_script_is_completed_with_the_project(view_area: ViewArea) -> None:
     assert "root_chord" in names("plane.main_wing.sections[0].")
     assert names("plane.main_wing.sections.app") == ["append"]
     assert "tip_chord" in names("plane.main_wing.sections.append().")
+    catalog = "from setuav_studio.catalog import motors\n"
+    assert names(f"{catalog}motors.se") == ["search"]
+    assert names(f"{catalog}for motor in motors.search('x'):\n    motor.k") == ["kv"]
+    assert "motor" in names("plane.sunnysky_x2814.mot")
     # What the script adds is known in the lines below, and a type by its fields.
     assert names("plane.new_one = Length.mm(3)\nplane.new_") == ["new_one"]
     assert names("from setuav_studio.records import Constraint\nConstraint.severity.war") == [
