@@ -7,6 +7,7 @@ import logging
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from queue import SimpleQueue
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.project.scripts import (
@@ -24,8 +25,8 @@ from .events import StudioEvents
 from .undo import apply_json_changes
 
 if TYPE_CHECKING:
-    from setuav_studio.script.launch import Ended
-    from setuav_studio.task import TaskHandle
+    from setuav_studio.script.launch import Ended, Exchange
+    from setuav_studio.task import TaskHandle, TaskProgress
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +41,7 @@ class ScriptsAPI(EditingAPI):
 
     def __init__(self) -> None:
         super().__init__()
-        self._script_run: tuple[str, TaskHandle[Any]] | None = None
+        self._script_run: tuple[str, TaskHandle[Any], Exchange] | None = None
         # The project's scripts written in this Studio since it was opened.
         self._written: tuple[Any, set[str]] = (None, set())
 
@@ -231,14 +232,16 @@ class ScriptsAPI(EditingAPI):
         script: str,
         *,
         on_output: Callable[[str], None],
+        on_ask: Callable[[], None],
         on_end: Callable[[Ended | None], None],
     ) -> None:
         """Run ``script`` in the background on a copy of the project as it is now; until
         it ends the project is not edited. The files it names without a folder are
         beside the project's.
 
-        ``on_output`` gets what it prints as it comes, and ``on_end`` how it ended, None
-        when it was stopped. What it changed becomes one undoable step of the project,
+        ``on_output`` gets what it prints as it comes, ``on_ask`` is called when it waits
+        for a line, which :meth:`answer_script` gives it, and ``on_end`` gets how it ended,
+        None when it was stopped. What it changed becomes one undoable step of the project,
         and nothing when it failed or was stopped.
 
         @throws KeyError There is no such script.
@@ -257,6 +260,12 @@ class ScriptsAPI(EditingAPI):
         beside = Path.home() if project.untitled else project.path.parent
         file = self.script_file(script) or beside / name
 
+        def tell(progress: TaskProgress) -> None:
+            if progress.message:
+                on_output(progress.message)
+            if progress.current:
+                on_ask()
+
         def end(ended: Ended | None) -> None:
             self._script_run = None
             self._locked_by = None
@@ -265,20 +274,30 @@ class ScriptsAPI(EditingAPI):
             self.publish(StudioEvents.SCRIPT_RUN_CHANGED, None)
             on_end(ended)
 
-        run = partial(run_apart, asked_of(project, script, text, file), beside)
+        exchange: Exchange = SimpleQueue()
+        run = partial(run_apart, asked_of(project, script, text, file), beside, exchange)
         self._script_run = (
             script,
             self.tasks.submit(
                 f"Script {name}",
-                lambda token: run(lambda text: token.report_progress(0, 0, text), token),
-                on_progress=lambda progress: on_output(progress.message),
+                # The progress is 1 of 0 when the script waits for a line.
+                lambda token: run(
+                    lambda text, asks: token.report_progress(int(asks), 0, text), token
+                ),
+                on_progress=tell,
                 on_finished=end,
                 on_error=lambda error: end(Ended(Failure(f"{type(error).__name__}: {error}"))),
                 on_cancelled=lambda: end(None),
             ),
+            exchange,
         )
         self._locked_by = name
         self.publish(StudioEvents.SCRIPT_RUN_CHANGED, script)
+
+    def answer_script(self, line: str) -> None:
+        """Give the script that runs the ``line`` it waits for."""
+        if self._script_run is not None:
+            self._script_run[2].put(line)
 
     def stop_script(self) -> None:
         """Stop the script that runs; what it changed is dropped."""

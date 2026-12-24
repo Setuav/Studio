@@ -121,6 +121,33 @@ def test_the_output_is_there_once_a_script_is_run_and_folds(
     assert (output.isVisible(), output.toPlainText()) == (True, "hello\n")
 
 
+def test_what_a_script_asks_for_is_typed_under_its_output(
+    api: StudioAPI, views: ScriptViews
+) -> None:
+    text = "print(float(input('Margin: ') or 8) + 1)\ninput('Go on? ')\n"
+    panel = _open(api, views, api.add_script("ask", text))
+    views._area.show()
+    panel.run()
+    assert not panel.answer.isVisible()
+    _until(api, panel.answer.isVisible)
+    assert (panel.output.toPlainText(), panel.status.text()) == (
+        "Margin: ",
+        "Waiting for your answer",
+    )
+    # It is folded with the output.
+    panel.output_title.click()
+    assert not panel.answer.isVisible()
+    panel.output_title.click()
+    QTest.keyClicks(panel.answer, "10")
+    QTest.keyClick(panel.answer, Qt.Key.Key_Return)
+    assert (panel.answer.isVisible(), panel.status.text()) == (False, "Running…")
+    _until(api, panel.answer.isVisible)
+    assert (panel.output.toPlainText(), panel.answer.text()) == ("Margin: 10\n11.0\nGo on? ", "")
+    panel.stop_button.click()
+    _until(api, lambda: api.running_script is None)
+    assert (panel.answer.isVisible(), panel.status.text()) == (False, "Stopped")
+
+
 def test_a_script_that_came_with_the_project_is_run_once_the_user_says_so(
     api: StudioAPI, views: ScriptViews, monkeypatch: pytest.MonkeyPatch
 ) -> None:

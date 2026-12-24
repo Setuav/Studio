@@ -45,6 +45,17 @@ takes no edits until the script ends, and then has all its changes as one step, 
 at is marked. Nothing needs `save()` in Studio: a script that calls it has Studio save the
 project.
 
+A script asks for a value with Python's own `input`:
+
+```python
+margin = float(input("Target margin (%): "))
+step = Length.mm(float(input("Step (mm): ") or 15))  # 15 when nothing is typed
+```
+
+Its question is printed in **Output**, with a line under it to type the answer in; Enter
+gives it to the script. The project takes no edits meanwhile, and **Stop** ends the script.
+In a terminal the same script asks there.
+
 A script that came with a project is asked about before it runs here for the first time:
 a script can do all you can on this computer.
 

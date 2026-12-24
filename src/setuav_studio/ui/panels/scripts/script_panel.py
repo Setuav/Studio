@@ -12,6 +12,7 @@ from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPlainTextEdit,
     QPushButton,
     QSizePolicy,
@@ -99,6 +100,14 @@ class ScriptPanel(QWidget):
         part.setSpacing(0)
         part.addWidget(self.output_title)
         part.addWidget(self.output)
+        # Under the output while the script waits for a line.
+        self.answer = QLineEdit()
+        self.answer.setFont(text_font(TextRole.CODE))
+        self.answer.setPlaceholderText("Type the answer and press Enter")
+        self.answer.returnPressed.connect(self._on_answer)
+        self._asks = False
+        part.addWidget(self.answer)
+        self.answer.hide()
         self.output.hide()
         self._output_part.hide()
         self._splitter = splitter = QSplitter(Qt.Orientation.Vertical)
@@ -172,6 +181,7 @@ class ScriptPanel(QWidget):
             self._heights = self._splitter.sizes()
         self._output_part.show()
         self.output.setVisible(shown)
+        self.answer.setVisible(shown and self._asks)
         arrow = Qt.ArrowType.DownArrow if shown else Qt.ArrowType.RightArrow
         self.output_title.setArrowType(arrow)
         title_alone = self.output_title.sizeHint().height()
@@ -206,7 +216,9 @@ class ScriptPanel(QWidget):
         self.show_output(True)
         self.status.setText("Running…")
         self._started = time.monotonic()
-        self._api.run_script(self._script, on_output=self._print, on_end=self._on_end)
+        self._api.run_script(
+            self._script, on_output=self._print, on_ask=self._on_ask, on_end=self._on_end
+        )
 
     def _confirm_unknown(self) -> bool:
         run, cancel = MessageDialog.StandardButton.Yes, MessageDialog.StandardButton.Cancel
@@ -231,7 +243,31 @@ class ScriptPanel(QWidget):
         if follow:
             bar.setValue(bar.maximum())
 
+    def _on_ask(self) -> None:
+        """Show where to type what the script asks for with ``input()``."""
+        self._asks = True
+        self.show_output(True)
+        self.answer.show()
+        self.status.setText("Waiting for your answer")
+        if self.isVisible():
+            self.answer.setFocus()
+        else:
+            self._api.show_status(f"{name_of(self._script)} waits for your answer", "info", 5000)
+
+    def _on_answer(self) -> None:
+        line = self.answer.text()
+        self._end_asking()
+        self.status.setText("Running…")
+        self._print(f"{line}\n")
+        self._api.answer_script(line)
+
+    def _end_asking(self) -> None:
+        self._asks = False
+        self.answer.clear()
+        self.answer.hide()
+
     def _on_end(self, ended: Ended | None) -> None:
+        self._end_asking()
         seconds = time.monotonic() - self._started
         if ended is None:
             self.status.setText("Stopped")

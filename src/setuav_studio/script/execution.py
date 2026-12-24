@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
+import queue
 import sys
 import threading
 import traceback
@@ -12,7 +14,7 @@ import warnings
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from .active import Run, begin, settle
 
@@ -80,13 +82,19 @@ def _line_in(file: Path, error: BaseException) -> int | None:
     return lines[-1] if lines else None
 
 
-def end_with_parent() -> threading.Event:
+def end_with_parent(typed: queue.SimpleQueue[str] | None = None) -> threading.Event:
     """End this process when the one that started it does, or closes the pipe that is
-    the input here; not once the event given is set."""
+    the input here; not once the event given is set. ``typed`` gets the lines written to
+    that pipe."""
     done = threading.Event()
 
     def wait() -> None:
-        os.read(0, 1)
+        kept = b""
+        while given := os.read(0, 65536):
+            *lines, kept = (kept + given).split(b"\n")
+            if typed is not None:
+                for line in lines:
+                    typed.put(f"{line.decode()}\n")
         if not done.is_set():
             os._exit(1)
 
@@ -94,9 +102,29 @@ def end_with_parent() -> threading.Event:
     return done
 
 
+#: What follows the mark in the output of a script Studio runs: that the script waits for
+#: a line, or has ended.
+ASKS, ENDED = "?", "."
+
+
+class _Typed(io.TextIOBase):
+    """The input of a script Studio runs: the lines the user types under its output, each
+    asked for with ``mark``."""
+
+    def __init__(self, lines: queue.SimpleQueue[str], mark: str, output: TextIO) -> None:
+        self._lines = lines
+        self._mark = mark
+        self._output = output
+
+    def readline(self, _size: int | None = -1, /) -> str:
+        print(self._mark, end=ASKS, file=self._output, flush=True)
+        return self._lines.get()
+
+
 def run_for_studio(file: Path, mark: str) -> None:
     """Run the script Studio wrote to ``file`` on a copy of its project, and write there
-    what the script changed, or why it failed; then print ``mark``.
+    what the script changed, or why it failed; then print ``mark``, as it does each time
+    the script asks for a line.
 
     The process goes on as long as the windows of the script's charts are open.
     """
@@ -109,8 +137,9 @@ def run_for_studio(file: Path, mark: str) -> None:
     sys.stdout = sys.stderr = output = open(  # noqa: SIM115
         1, "w", encoding="utf-8", errors="replace", buffering=1, closefd=False
     )
-    done = end_with_parent()
-    sys.stdin = open(os.devnull, encoding="utf-8")  # noqa: SIM115
+    typed: queue.SimpleQueue[str] = queue.SimpleQueue()
+    done = end_with_parent(typed)
+    sys.stdin = _Typed(typed, mark, output)
     asked: dict[str, Any] = json.loads(file.read_text(encoding="utf-8"))
     project = Project.of(Path(asked["path"]), asked["data"], untitled=asked["untitled"])
     project.document.output_files.share(Path(asked["outputs"]))
@@ -125,7 +154,7 @@ def run_for_studio(file: Path, mark: str) -> None:
         given = {"failure": asdict(failure)}
     file.write_text(project_json(given), encoding="utf-8")
     done.set()
-    print(mark, end="", file=output, flush=True)
+    print(mark, end=ENDED, file=output, flush=True)
 
 
-__all__ = ["Failure", "end_with_parent", "execute", "run_for_studio"]
+__all__ = ["ASKS", "ENDED", "Failure", "end_with_parent", "execute", "run_for_studio"]

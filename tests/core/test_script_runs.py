@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import time
+from collections.abc import Iterable
 from pathlib import Path
 from textwrap import dedent
 from typing import Any
@@ -28,9 +29,12 @@ def project(tmp_path: Path) -> Project:
     return Project.open(path)
 
 
-def _run(project: Project, text: str, stop_at: str | None = None) -> tuple[Ended | None, str]:
+def _run(
+    project: Project, text: str, stop_at: str | None = None, answers: Iterable[str] = ()
+) -> tuple[Ended | None, str]:
     """How the script ``text`` ended in Studio, and what it printed; stopped once it
-    prints ``stop_at``."""
+    prints ``stop_at``, and given the next of ``answers`` when it asks."""
+    lines = iter(answers)
     api, script = project.session.api, "project/try.py"
     printed: list[str] = []
     ends: list[Ended | None] = []
@@ -43,7 +47,12 @@ def _run(project: Project, text: str, stop_at: str | None = None) -> tuple[Ended
     if script not in api.scripts():
         api.add_script("try")
     api.set_script_text(script, dedent(text))
-    api.run_script(script, on_output=output, on_end=ends.append)
+    api.run_script(
+        script,
+        on_output=output,
+        on_ask=lambda: api.answer_script(next(lines)),
+        on_end=ends.append,
+    )
     assert (api.running_script, api.can_edit_project) == (script, False)
     with pytest.raises(ProjectLockedError, match=r"not edited while try\.py runs"):
         api.add_parameter("const")
@@ -130,6 +139,22 @@ def test_a_script_that_fails_changes_nothing_and_says_where(
     ended, _ = _run(project, text)
     assert ended is not None and str(ended.failure).startswith(said)
     assert _design(project) == before
+
+
+def test_a_script_asks_the_user_with_input(project: Project) -> None:
+    text = """
+        import sys
+        from setuav_studio import Length, Project
+
+        span = Length.m(float(input("Span (m): ")))
+        Project.active().main_wing.name = input("Name: ")
+        Project.active().main_wing.span = span
+        print(repr(sys.stdin.readline()), span)
+        """
+    ended, printed = _run(project, text, answers=["1.5", "Kanat ğü", ""])
+    assert ended is not None and ended.failure is None
+    assert printed == "Span (m): Name: '\\n' 1500.0 mm\n"
+    assert (project.main_wing.span, project.main_wing.name) == (1500, "Kanat ğü")
 
 
 def test_a_stopped_script_ends_with_what_it_started(project: Project) -> None:

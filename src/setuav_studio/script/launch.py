@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import codecs
+import contextlib
 import json
 import os
 import queue
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .execution import Failure
+from .execution import ASKS, ENDED, Failure
 
 if TYPE_CHECKING:
     from setuav_studio.project import ProjectDocument
@@ -51,19 +52,29 @@ def asked_of(project: ProjectDocument, script: str, text: str, file: Path) -> st
     )
 
 
+#: What a run waits for: what the script prints, as bytes, up to None at the end of its
+#: process, and the lines the user types for it.
+Exchange = queue.SimpleQueue[bytes | str | None]
+
+
 def run_apart(
-    asked: str, folder: Path, on_output: Callable[[str], None], token: CancellationToken
+    asked: str,
+    folder: Path,
+    exchange: Exchange,
+    on_output: Callable[[str, bool], None],
+    token: CancellationToken,
 ) -> Ended:
-    """Run what is ``asked`` in a process that works in ``folder``, giving what it prints
-    to ``on_output`` as it comes, until the script ends; ``token`` stops it.
+    """Run what is ``asked`` in a process that works in ``folder``, until the script ends;
+    ``token`` stops it. ``on_output`` gets what it prints as it comes, and whether it then
+    waits for a line, which is to be put in ``exchange``.
 
     The process may go on after that, with the windows of the script's charts.
     """
     from setuav_studio.plugin import module_command
 
     mark = f"\x1e{uuid.uuid4().hex}"
-    with tempfile.TemporaryDirectory(prefix="setuav-script-") as exchange:
-        file = Path(exchange) / "script.json"
+    with tempfile.TemporaryDirectory(prefix="setuav-script-") as own:
+        file = Path(own) / "script.json"
         file.write_text(asked, encoding="utf-8")
         process = subprocess.Popen(
             module_command("setuav_studio.cli.job", "script", str(file), mark),
@@ -72,11 +83,10 @@ def run_apart(
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )
-        chunks: queue.SimpleQueue[bytes | None] = queue.SimpleQueue()
         ended = threading.Event()
-        threading.Thread(target=_read, args=(process, chunks, ended), daemon=True).start()
+        threading.Thread(target=_read, args=(process, exchange, ended), daemon=True).start()
         try:
-            if _output_to_mark(chunks, mark, on_output, token):
+            if _output_to_end(process, exchange, mark, on_output, token):
                 given: dict[str, Any] = json.loads(file.read_text(encoding="utf-8"))
             else:
                 code = process.wait()
@@ -91,49 +101,62 @@ def run_apart(
     return Ended(None, tuple(given["changes"]), given["saves"])
 
 
-def _read(
-    process: subprocess.Popen[bytes],
-    chunks: queue.SimpleQueue[bytes | None],
-    ended: threading.Event,
-) -> None:
-    """Put what ``process`` prints in ``chunks`` until the script ``ended``, then drop it,
+def _read(process: subprocess.Popen[bytes], exchange: Exchange, ended: threading.Event) -> None:
+    """Put what ``process`` prints in ``exchange`` until the script ``ended``, then drop it,
     to the end of the process."""
     assert process.stdin is not None and process.stdout is not None
     with process.stdin, process.stdout:
         while chunk := os.read(process.stdout.fileno(), 65536):
             if not ended.is_set():
-                chunks.put(chunk)
+                exchange.put(chunk)
         process.wait()
-    chunks.put(None)
+    exchange.put(None)
 
 
-def _output_to_mark(
-    chunks: queue.SimpleQueue[bytes | None],
+def _output_to_end(
+    process: subprocess.Popen[bytes],
+    exchange: Exchange,
     mark: str,
-    on_output: Callable[[str], None],
+    on_output: Callable[[str, bool], None],
     token: CancellationToken,
 ) -> bool:
-    """Give the text of ``chunks`` to ``on_output`` up to ``mark``; False when they end
-    without it."""
+    """Give ``on_output`` what the script prints up to its end, and ``process`` what the
+    user types; False when the process ends without the mark of the script's end."""
     decoder = codecs.getincrementaldecoder("utf-8")("replace")
     kept = ""
     while True:
         try:
-            chunk = chunks.get(timeout=0.1)
+            given = exchange.get(timeout=0.1)
         except queue.Empty:
             token.check_cancelled()
             continue
         token.check_cancelled()
-        kept += decoder.decode(chunk or b"", final=chunk is None)
-        text, marked, _ = kept.partition(mark)
-        if not marked and chunk is not None and mark[0] in kept:
-            # What may be the start of the mark waits for the rest of it.
-            text = kept[: kept.rindex(mark[0])]
-        kept = kept[len(text) :]
+        if isinstance(given, str):
+            _type(process, given)
+            continue
+        kept += decoder.decode(given or b"", final=given is None)
+        while mark in kept[:-1]:
+            text, _, kept = kept.partition(mark)
+            sign, kept = kept[0], kept[1:]
+            if text or sign == ASKS:
+                on_output(text, sign == ASKS)
+            if sign == ENDED:
+                return True
+        # What may be the start of a mark waits for the rest of it.
+        ready = len(kept) if given is None or mark[0] not in kept else kept.rindex(mark[0])
+        text, kept = kept[:ready], kept[ready:]
         if text:
-            on_output(text)
-        if marked or chunk is None:
-            return bool(marked)
+            on_output(text, False)
+        if given is None:
+            return False
 
 
-__all__ = ["Ended", "asked_of", "run_apart"]
+def _type(process: subprocess.Popen[bytes], line: str) -> None:
+    assert process.stdin is not None
+    # A process that has just ended takes no line; its end is what comes next.
+    with contextlib.suppress(OSError, ValueError):
+        process.stdin.write(f"{line}\n".encode())
+        process.stdin.flush()
+
+
+__all__ = ["Ended", "Exchange", "asked_of", "run_apart"]

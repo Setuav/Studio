@@ -183,6 +183,7 @@ These affect plugins; projects open as before.
   What it prints is under it once it is run, in **Output**, which folds; the line it fails
   at is marked. What is typed is kept at once, and a script that came with a project is
   asked about before its first run.
+  A script asks for a value with `input()`, answered on a line under **Output**.
 - The script editor proposes names, with Jedi, now a dependency: the open project's parts,
   their fields, units and choices, plugins' types and operations, and what the script adds.
   **Open in VS Code** gives VS Code the same, and what is saved there is taken into Studio.
