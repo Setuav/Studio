@@ -21,6 +21,7 @@ from setuav_studio.project import (
 from setuav_studio.project.validation import validate_project
 from setuav_studio.settings import load_settings, remove_settings, save_settings
 from setuav_studio.ui.dialog.message import MessageDialog
+from setuav_studio.ui.dialog.save_file import ask_save_file
 from setuav_studio.ui.settings.settings_pages import StudioSettings
 
 from .recovery import RecoveryFile, left_over, read_recovery
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _RECOVERY_INTERVAL_MS = 2 * 60 * 1000
+_PROJECT_FILES = "Setuav Project (*.suav)"
 
 
 class ProjectController:
@@ -57,16 +59,11 @@ class ProjectController:
         self._recovery_timer.start(_RECOVERY_INTERVAL_MS)
 
     def new_project(self) -> bool:
-        path, _ = QFileDialog.getSaveFileName(
-            self._window,
-            "New Setuav Project",
-            "Untitled.suav",
-            "Setuav Project (*.suav)",
+        path = ask_save_file(
+            self._window, "New Setuav Project", "Untitled.suav", _PROJECT_FILES, ".suav"
         )
-        if not path or not self.confirm_project_close():
+        if path is None or not self.confirm_project_close():
             return False
-        if not Path(path).suffix:
-            path = f"{path}.suav"
 
         try:
             doc = create_project(path)
@@ -74,19 +71,22 @@ class ProjectController:
         except ProjectSaveError as exc:
             MessageDialog.critical(self._window, "Cannot Create Project", str(exc))
             return False
-        return self.activate_project(doc, confirm_close=False)
+        return self.activate_project(doc)
 
     def open_project_dialog(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self._window,
             "Open Setuav Project",
             "",
-            "Setuav Project (*.suav);;All Files (*)",
+            f"{_PROJECT_FILES};;All Files (*)",
         )
         if path:
             self.open_project(path)
 
     def open_project(self, path: str) -> bool:
+        # Before it is read: it may be the open project, which this may save.
+        if not self.confirm_project_close():
+            return False
         try:
             doc = open_project(path, recompute=False)
         except ProjectOpenError as exc:
@@ -98,7 +98,7 @@ class ProjectController:
         doc = create_project("Untitled.suav")
         doc.modified = False
         doc.untitled = True
-        return self.activate_project(doc, confirm_close=False)
+        return self.activate_project(doc)
 
     def open_last_project(self) -> bool:
         recent = self.recent_projects()
@@ -142,14 +142,18 @@ class ProjectController:
             )
             if answer == delete:
                 path.unlink()
-            elif answer == recover and self.activate_project(project, confirm_close=False):
+            elif answer == recover and self.activate_project(project):
                 self._host.mark_project_changed()
                 self.update_recovery()
-                path.unlink()
+                # What cannot be saved is offered again.
+                if not project.read_only:
+                    path.unlink()
                 return True
         return False
 
-    def activate_project(self, project: ProjectDocument, *, confirm_close: bool = True) -> bool:
+    def activate_project(self, project: ProjectDocument) -> bool:
+        """Make ``project`` the open one, in place of one :meth:`confirm_project_close`
+        was asked about; False when the user cancels it for its problems."""
         if project.untitled:
             project.read_only = False
             validation_issues = []
@@ -164,9 +168,6 @@ class ProjectController:
             )
             if decision == "cancel":
                 return False
-
-        if confirm_close and not self.confirm_project_close():
-            return False
 
         old_project = self.project
         if old_project is not None and old_project is not project:
@@ -256,17 +257,15 @@ class ProjectController:
     def save_project_as(self) -> bool:
         if self.project is None:
             return False
-        initial_path = str(self.project.path)
-        path, _ = QFileDialog.getSaveFileName(
+        path = ask_save_file(
             self._window,
             "Save Setuav Project As",
-            initial_path,
-            "Setuav Project (*.suav)",
+            str(self.project.path),
+            _PROJECT_FILES,
+            ".suav",
         )
-        if not path:
+        if path is None:
             return False
-        if not Path(path).suffix:
-            path = f"{path}.suav"
         try:
             save_project(self.project, path, api=self._api)
         except ProjectSaveError as exc:

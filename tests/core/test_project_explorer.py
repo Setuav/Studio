@@ -774,7 +774,7 @@ def test_the_selected_script_is_saved_in_a_file(
     qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from setuav_studio.ui.dialog.message import MessageDialog
-    from setuav_studio.ui.dialog.scripts import QFileDialog
+    from setuav_studio.ui.dialog.save_file import QFileDialog
     from setuav_studio.ui.panels.project_explorer import dialog_actions
 
     api = studio_api_with_ui()

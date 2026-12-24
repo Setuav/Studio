@@ -10,7 +10,12 @@ from zipfile import ZipFile
 import pytest
 
 from setuav_studio.api import NameTakenError, StudioAPI
-from setuav_studio.project import create_project, open_project, save_project
+from setuav_studio.project import (
+    ProjectSaveError,
+    create_project,
+    open_project,
+    save_project,
+)
 from setuav_studio.solver import SolverConfig, SolverResult, SolverStatus
 from setuav_studio.solver.base import AbstractSolver
 from setuav_studio.solver.results import TableDefinition
@@ -418,3 +423,78 @@ def test_a_project_whose_path_names_no_suav_file_writes_no_archive_into_it(
     assert other.read_text() == "{}", "no archive is written into another file"
     (parts,) = api.output_results(output_id)
     assert (api.output_folder(parts.id) / "assembly.step").read_text() == "parts"
+
+
+def test_an_output_that_cannot_be_written_leaves_the_project_file_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "plane.suav"
+    api = _studio(path)
+    before = path.read_bytes()
+
+    def fail(*_args: object) -> None:
+        raise OSError("No space left on device")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(ZipFile, "write", fail)
+        output_id = api.run_output(["test.parts"])
+        _wait(api)
+
+    assert path.read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir()] == ["plane.suav"]
+    (parts,) = api.output_results(output_id)
+    assert api.project is not None
+    save_project(api.project)
+    assert f"outputs/{parts.id}/assembly.step" in _members(path)
+
+
+def test_a_read_only_projects_file_gets_no_output(tmp_path: Path) -> None:
+    path = tmp_path / "plane.suav"
+    api = _studio(path)
+    before = path.read_bytes()
+    assert api.project is not None
+    api.project.read_only = True
+
+    output_id = api.run_output(["test.parts"])
+    _wait(api)
+
+    assert path.read_bytes() == before
+    (parts,) = api.output_results(output_id)
+    assert (api.output_folder(parts.id) / "assembly.step").read_text() == "parts"
+
+
+def test_a_project_whose_file_was_moved_is_saved_with_its_outputs(tmp_path: Path) -> None:
+    path = tmp_path / "plane.suav"
+    api = _studio(path)
+    output_id = api.run_output(["test.parts"])
+    _wait(api)
+    path.rename(tmp_path / "moved.suav")
+
+    assert api.project is not None
+    save_project(api.project)
+
+    (parts,) = api.output_results(output_id)
+    assert f"outputs/{parts.id}/assembly.step" in _members(path)
+
+
+def test_a_damaged_project_file_is_not_written_over(tmp_path: Path) -> None:
+    path = tmp_path / "plane.suav"
+    api = _studio(path)
+    path.write_bytes(b"half a file")
+
+    assert api.project is not None
+    with pytest.raises(ProjectSaveError, match="is damaged"):
+        save_project(api.project)
+    assert path.read_bytes() == b"half a file"
+
+
+def test_undoing_the_rename_of_a_removed_output_brings_nothing_back(tmp_path: Path) -> None:
+    api = _studio(tmp_path / "plane.suav")
+    output_id = api.run_output(["test.parts"])
+    _wait(api)
+    api.rename_output(output_id, "Light Build")
+    api.remove_output(output_id)
+
+    api.undo()
+
+    assert api.outputs() == {}

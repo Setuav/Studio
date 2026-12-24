@@ -42,6 +42,8 @@ class UpgradesAPI(EditingAPI):
             self._project_upgrades, owner_id, registered, self._remove_project_upgrades
         )
         if self._project is not None and self._upgrade_project(self._project, (owner_id,)):
+            # The steps taken before are of the data as it was.
+            self._undo_stack.clear()
             self._dirty_outside_undo = True
             self._sync_modified_state(force_notify=True)
 

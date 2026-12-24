@@ -14,18 +14,23 @@ artifacts, or those taken out of the ``.suav`` file when first asked for.
 
 from __future__ import annotations
 
+import logging
 import shutil
 import tempfile
 import threading
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from zipfile import ZIP_DEFLATED, ZipFile, is_zipfile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile, is_zipfile
+
+from .files import replacing
 
 if TYPE_CHECKING:
     from setuav_studio.solver.results import SolverResult
 
     from .document import ProjectDocument
+
+logger = logging.getLogger(__name__)
 
 ARCHIVE_FOLDER = "outputs"
 
@@ -47,6 +52,16 @@ def result_dicts(output: dict[str, Any]) -> list[dict[str, Any]]:
 def kept_result_ids(data: dict[str, Any]) -> set[str]:
     """The ids of the results some output of project ``data`` holds."""
     return {str(r.get("id")) for o in outputs_of(data).values() for r in result_dicts(o)}
+
+
+def kept_result_files(data: dict[str, Any]) -> dict[str, list[str]]:
+    """The artifacts and data files of each result some output of project ``data``
+    holds, by the result's id."""
+    return {
+        str(r.get("id")): [*(r.get("artifacts") or {}).values(), *(r.get("data_files") or [])]
+        for o in outputs_of(data).values()
+        for r in result_dicts(o)
+    }
 
 
 def _member_prefix(result_id: str) -> str:
@@ -74,9 +89,6 @@ class OutputFiles:
         self._project = project
         self._root = tempfile.TemporaryDirectory(prefix="setuav-outputs-")
         self._lock = threading.Lock()
-        # Results whose files are not in the project's file yet: it is untitled,
-        # was not on disk when they were made, or waits to be saved.
-        self._pending: dict[str, list[str]] = {}
         self._deferred = False
         self._shared: Path | None = None
 
@@ -135,29 +147,35 @@ class OutputFiles:
     def keep(self, result: SolverResult) -> None:
         """Write the artifacts and data files of ``result``, made in its local
         folder, into the project's file now; an untitled project's at its first
-        save, and a deferred one's at its next."""
-        artifacts = [*result.artifacts.values(), *result.data_files]
+        save, a deferred one's at its next, as when they cannot be written now, and a
+        read-only one's never."""
         with self._lock:
             path = self._archive()
-            if path is None or self._deferred:
-                self._pending[result.id] = artifacts
+            if path is None or self._deferred or self._project.read_only:
                 return
-            self._append(path, result.id, artifacts)
+            try:
+                self._append(path, result.id, [*result.artifacts.values(), *result.data_files])
+            except (OSError, BadZipFile) as exc:
+                logger.warning("The files of %s wait for the next save: %s", result.name, exc)
 
     def _append(self, path: Path, result_id: str, artifacts: list[str]) -> None:
         folder = self.root / result_id
         prefix = _member_prefix(result_id)
-        with ZipFile(path, "a", compression=ZIP_DEFLATED) as archive:
-            present = set(archive.namelist())
-            for file in _artifact_files(folder, artifacts):
-                member = prefix + file.relative_to(folder).as_posix()
-                if member not in present:
-                    archive.write(file, member)
+        with replacing(path) as written:
+            shutil.copyfile(path, written)
+            with ZipFile(written, "a", compression=ZIP_DEFLATED) as archive:
+                present = set(archive.namelist())
+                for file in _artifact_files(folder, artifacts):
+                    member = prefix + file.relative_to(folder).as_posix()
+                    if member not in present:
+                        archive.write(file, member)
 
-    def write_into(self, destination: ZipFile, source: ZipFile | None, kept: set[str]) -> None:
-        """Write the files of the results ``kept`` into ``destination``, a new
-        ``.suav`` file: those of ``source``, the project's file, and those not in
-        it yet. Called by saving, which drops the files of results no output
+    def write_into(
+        self, destination: ZipFile, source: ZipFile | None, kept: dict[str, list[str]]
+    ) -> None:
+        """Write the files ``kept`` of results, by their ids, into ``destination``, a new
+        ``.suav`` file: those in ``source``, the project's file, and those only in the
+        local folders. Called by saving, which drops the files of results no output
         holds anymore."""
         with self._lock:
             written: set[str] = set()
@@ -167,20 +185,13 @@ class OutputFiles:
                     if parts[0] == ARCHIVE_FOLDER and len(parts) > 2 and parts[1] in kept:
                         destination.writestr(info, source.read(info.filename))
                         written.add(info.filename)
-            for result_id, artifacts in self._pending.items():
-                if result_id not in kept:
-                    continue
+            for result_id, artifacts in kept.items():
                 folder = self.root / result_id
                 prefix = _member_prefix(result_id)
                 for file in _artifact_files(folder, artifacts):
                     member = prefix + file.relative_to(folder).as_posix()
                     if member not in written:
                         destination.write(file, member)
-
-    def saved(self) -> None:
-        """The project was written with every file kept."""
-        with self._lock:
-            self._pending.clear()
 
     def close(self) -> None:
         """Remove the local folders; the project is closed."""
