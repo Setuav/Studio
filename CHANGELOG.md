@@ -564,6 +564,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A background task started right after another runs beside it. Now and then it waited
+  until the other had ended.
 - With the vortex lattice, a control surface that starts or ends inside a wing deflects
   only its own part of the wing. The deflection faded out over the sections beside it,
   which made such a surface up to one and a half times as strong: the elevator angles of

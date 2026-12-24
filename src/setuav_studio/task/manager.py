@@ -78,7 +78,6 @@ class _WorkerPool:
         )
         self._order = itertools.count()
         self._workers = 0
-        self._idle = 0
         self._unfinished = 0
         self._lock = threading.Condition()
 
@@ -86,7 +85,8 @@ class _WorkerPool:
         with self._lock:
             self._unfinished += 1
             self._queue.put((-priority, next(self._order), job))
-            if self._queue.qsize() > self._idle and self._workers < self.max_workers:
+            # Each worker has one job at a time: with more of them a job would wait.
+            if self._workers < min(self._unfinished, self.max_workers):
                 self._workers += 1
                 threading.Thread(
                     target=self._work, name=f"setuav-task-{self._workers}", daemon=True
@@ -107,11 +107,7 @@ class _WorkerPool:
 
     def _work(self) -> None:
         while True:
-            with self._lock:
-                self._idle += 1
             _, _, job = self._queue.get()
-            with self._lock:
-                self._idle -= 1
             try:
                 job()
             finally:

@@ -15,6 +15,7 @@ from setuav_studio.task.manager import (
     CancellationToken,
     TaskCancelledError,
     TaskHandleImpl,
+    TaskManager,
     TaskPriority,
     TaskStatus,
 )
@@ -410,6 +411,18 @@ def _chain_studio() -> tuple[StudioAPI, list[str], _Queued]:
     get_qapp()
     api = StudioAPI()
     return api, [], _Queued(api)
+
+
+def test_a_task_started_right_after_another_runs_beside_it() -> None:
+    import threading
+
+    for _ in range(100):
+        manager = TaskManager()
+        second_ran = threading.Event()
+        first = manager.submit("First", lambda _token, ran=second_ran: ran.wait(5))
+        manager.submit("Second", lambda _token, ran=second_ran: ran.set())
+        assert manager.wait_for_done(10)
+        assert first.result is True
 
 
 def test_a_task_runs_after_the_one_it_waits_for() -> None:
