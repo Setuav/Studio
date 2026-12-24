@@ -392,7 +392,9 @@ class Measure(_Reckoned):
     def __hash__(self) -> int:
         return hash(self._value)
 
-    def _symbol(self) -> str:
+    @property
+    def symbol(self) -> str:
+        """The unit Studio keeps it in, as it is shown."""
         definition = QUANTITIES.get(self.quantity)
         return definition.units[definition.base_unit_id].symbol if definition else "SI"
 
@@ -404,10 +406,10 @@ class Measure(_Reckoned):
         return f"{type(self).__name__}.{name}({self._value!r})"
 
     def __str__(self) -> str:
-        return f"{float(f'{self._value:.10g}')} {self._symbol()}"
+        return f"{float(f'{self._value:.10g}')} {self.symbol}"
 
     def __format__(self, spec: str) -> str:
-        return f"{self._value:{spec}} {self._symbol()}" if spec else str(self)
+        return f"{self._value:{spec}} {self.symbol}" if spec else str(self)
 
 
 def number_of(value: Any) -> Any:

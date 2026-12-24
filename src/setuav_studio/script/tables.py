@@ -6,11 +6,45 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from numbers import Real
 from pathlib import Path
-from typing import Any, overload
+from typing import Any, NoReturn, Self, overload
 
 from setuav_studio.solver.results import TableColumn, TableDefinition
+from setuav_studio.units.manager import get_unit_manager
 from setuav_studio.units.measures import MEASURES, Measure, number_of, read_in
 from setuav_studio.units.quantities import QUANTITIES
+
+
+def _raise_why(failed: Failed, *_: Any) -> NoReturn:
+    raise failed.error.with_traceback(None)
+
+
+class Failed(str):
+    """Stands for a value of an analysis that failed: it is printed and saved in a table
+    as ``Failed``, and a chart leaves it out. What reckons with it raises why it failed."""
+
+    error: Exception
+
+    def __new__(cls, error: Exception) -> Self:
+        made = super().__new__(cls, "Failed")
+        made.error = error
+        return made
+
+    def __format__(self, _spec: str) -> str:
+        return str(self)
+
+    def __deepcopy__(self, _memo: Any) -> Self:
+        return self
+
+    _raise: Any = _raise_why
+    __bool__ = __int__ = __float__ = __round__ = __abs__ = __neg__ = _raise
+    __add__ = __radd__ = __sub__ = __rsub__ = __mul__ = __rmul__ = _raise
+    __truediv__ = __rtruediv__ = __pow__ = __rpow__ = _raise
+    __lt__ = __le__ = __gt__ = __ge__ = _raise
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        self._raise()
 
 
 class Tables:
@@ -34,7 +68,11 @@ class Tables:
         return list(self._tables)
 
     def __repr__(self) -> str:
-        return "\n".join(f"{name}: {table!r}" for name, table in self._tables.items())
+        lines = []
+        for name, table in self._tables.items():
+            columns = ", ".join(column.key for column in table._table.columns)
+            lines.append(f"{name}: {table._table.title}, {len(table)} rows of {columns}")
+        return "\n".join(lines)
 
 
 class Table(Sequence["Row"]):
@@ -105,8 +143,13 @@ class Table(Sequence["Row"]):
         return ["to_csv", *(column.key for column in self._table.columns)]
 
     def __repr__(self) -> str:
-        columns = ", ".join(column.key for column in self._table.columns)
-        return f"{self._table.title}, {len(self)} rows of {columns}"
+        columns = []
+        for each in self._table.columns:
+            column = self._column(each.key)
+            cells = [column._heading(), *map(_shown, column)]
+            width = max(map(len, cells))
+            columns.append([cell.rjust(width) for cell in cells])
+        return "\n".join([self._table.title, *map("   ".join, zip(*columns, strict=True))])
 
 
 def _measured(title: str, values: list[Any]) -> tuple[TableColumn, list[Any]]:
@@ -122,12 +165,23 @@ def _measured(title: str, values: list[Any]) -> tuple[TableColumn, list[Any]]:
     for value in values:
         if isinstance(value, Measure):
             numbers.append(value.kept_as(quantity, title)[0])
-        elif value is None or _is_number(value):
-            numbers.append(value if value is None else number_of(value))
+        elif value is None or isinstance(value, Failed):
+            numbers.append(value)
+        elif _is_number(value):
+            numbers.append(number_of(value))
         else:
             raise TypeError(f"{title} takes {MEASURES[quantity].__name__}, not {value!r}")
     unit = definition.units[definition.base_unit_id].symbol
     return TableColumn(title, title, unit, quantity), numbers
+
+
+def _shown(value: Any) -> str:
+    """``value`` as it is printed: with the digits Studio shows a result in, and its unit."""
+    if value is None:
+        return "-"
+    if isinstance(value, Measure):
+        return f"{_shown(number_of(value))} {value.symbol}"
+    return get_unit_manager().format_result(value)
 
 
 def _is_number(value: Any) -> bool:
@@ -135,11 +189,18 @@ def _is_number(value: Any) -> bool:
 
 
 class Row:
-    """A row of a table; its values are its attributes."""
+    """A row of a table; its values are its attributes. One with a value of an analysis
+    that failed is :attr:`failed`."""
 
     def __init__(self, table: Table, index: int) -> None:
         self._table = table
         self._index = index
+
+    @property
+    def failed(self) -> bool:
+        """Whether an analysis the row has a value of failed."""
+        columns = self._table._table.columns
+        return any(isinstance(getattr(self, column.key), Failed) for column in columns)
 
     def __getattr__(self, key: str) -> Any:
         if key.startswith("_"):
@@ -147,10 +208,11 @@ class Row:
         return self._table._column(key)[self._index]
 
     def __dir__(self) -> list[str]:
-        return [column.key for column in self._table._table.columns]
+        return ["failed", *(column.key for column in self._table._table.columns)]
 
     def __repr__(self) -> str:
-        return ", ".join(f"{key} = {getattr(self, key)!s}" for key in dir(self))
+        keys = [column.key for column in self._table._table.columns]
+        return ", ".join(f"{key} = {_shown(getattr(self, key))}" for key in keys)
 
 
 class Column(Sequence[Any]):
@@ -204,14 +266,21 @@ class Column(Sequence[Any]):
         if measure is None or name not in measure.units():
             units = f"its units are {', '.join(measure.units())}" if measure else "it has no unit"
             raise AttributeError(f"The column has no {name!r}; {units}")
-        return [None if value is None else getattr(value, name) for value in self]
+        return [
+            value if value is None or isinstance(value, Failed) else getattr(value, name)
+            for value in self
+        ]
 
     def __dir__(self) -> list[str]:
         measure = MEASURES.get(self._column.quantity_id or "")
         return ["label", "numbers", "unit", *(measure.units() if measure else ())]
 
     def __repr__(self) -> str:
-        return f"{self.label}: {', '.join(map(str, self))}"
+        return f"{self._heading()}: {', '.join(map(_shown, self))}"
+
+    def _heading(self) -> str:
+        """The title over the printed values, with the unit they are not shown in."""
+        return self._column.label if self._column.quantity_id in MEASURES else self.label
 
 
-__all__ = ["Column", "Row", "Table", "Tables"]
+__all__ = ["Column", "Failed", "Row", "Table", "Tables"]

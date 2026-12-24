@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from setuav_studio.units.measures import MEASURES, read_in
 
-from .tables import Tables
+from .tables import Failed, Tables
 
 if TYPE_CHECKING:
     from setuav_studio.operations import OperationError
@@ -20,8 +20,8 @@ class Result:
     quantity as measures (``result.stall_speed.km_h``), and :attr:`tables` has its
     tables. ``print(result)`` shows them all.
 
-    A run of :func:`run_all` that failed has why in :attr:`error`, which reading
-    anything else of it raises.
+    A run of :func:`run_all` that failed has why in :attr:`error`. Its values are
+    ``Failed``, which a table can have; reading its tables raises the error.
     """
 
     def __init__(self, result: SolverResult | None, error: OperationError | None = None) -> None:
@@ -47,6 +47,8 @@ class Result:
     def __getattr__(self, key: str) -> Any:
         if key.startswith("_"):
             raise AttributeError(key)
+        if self.error is not None:
+            return Failed(self.error)
         summary = self._get().summary
         item = summary.get(key)
         if item is None:

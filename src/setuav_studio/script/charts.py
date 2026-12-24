@@ -21,7 +21,7 @@ from setuav_studio.solver.results import (
     TableDefinition,
 )
 
-from .tables import Column
+from .tables import Column, Failed
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -174,7 +174,7 @@ def _draw(chart: Chart, figure: Figure) -> None:
     left.grid(visible=True, alpha=0.3)
     if plot.valid_column is not None:
         points = sorted(
-            (value, bool(valid))
+            (value, isinstance(valid, Failed) or bool(valid))
             for value, valid in zip(x, table.get_column(plot.valid_column), strict=True)
             if math.isfinite(value)
         )
@@ -189,7 +189,9 @@ def _draw(chart: Chart, figure: Figure) -> None:
 def _numbers(table: TableDefinition, key: str) -> list[Any]:
     """The column ``key`` with a gap where it has no number."""
     values = table.get_column_display_values(key)
-    return [float("nan") if value is None else value for value in values]
+    return [
+        float("nan") if value is None or isinstance(value, Failed) else value for value in values
+    ]
 
 
 def _header(table: TableDefinition, key: str) -> str:

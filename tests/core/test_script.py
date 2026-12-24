@@ -535,6 +535,14 @@ def test_a_script_makes_tables_of_its_own(tmp_path: Path) -> None:
         "Wing span [mm],stall [m/s],Mass [g],flies",
         "1200.0,9.0,1700.0,True",
     ]
+    assert str(table).splitlines() == [
+        "Spans",
+        "Wing span        stall     Mass   flies",
+        "  1200 mm        9 m/s   1700 g    True",
+        "  1400 mm            -   1800 g    True",
+        "  1600 mm   8.0556 m/s   1900 g   False",
+    ]
+    assert str(table[2]) == "span = 1600 mm, stall = 8.0556 m/s, mass = 1900 g, flies = False"
     with pytest.raises(ValueError, match="differ in length: a 1, b 2"):
         Table("T", a=[1], b=[1, 2])
     with pytest.raises(ValueError, match="mixed takes Length, not Mass"):
@@ -609,20 +617,43 @@ def test_what_a_script_saves_is_edited_and_kept_as_an_analysis_result(
 
 
 def test_runs_at_the_same_time_give_what_one_run_does_and_say_why_they_fail(
-    project: Project,
+    project: Project, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     point = AerodynamicsOperatingPoint()
     project.point = point
     wider = project.copy()
     wider.main_wing.span = project.main_wing.span + 200
-    first, second = run_all([project.point, wider.point])
+    bad = project.copy()
+    del bad.point
+    bad.point = AlphaSweep(alpha_min=Angle.deg(5), alpha_max=Angle.deg(1))
+    first, failed, second = run_all([project.point, bad.point, wider.point])
+    said = capsys.readouterr().err.splitlines()
+    assert said[0].startswith("Running 3 analyses, ")
+    assert sorted(said[1:4]) == [
+        "point (1 of 3) done",
+        "point (2 of 3) failed: The alpha maximum (1) must exceed its minimum (5).",
+        "point (3 of 3) done",
+    ]
     assert (project.point.result.cl, wider.point.result.cl) == (first.cl, second.cl)
     assert project.session.run("analysis.get", analysis="point")["result"] == "current"
     (late,) = run_all([project.point], timeout=1e-6)
     assert first.cl == pytest.approx(project.point.run().cl)
     assert second.cl_over_cd > first.cl_over_cd
     assert "did not end within" in str(late.error)
-    with pytest.raises(OperationError, match="did not end within"):
-        _ = late.cl
+
+    table = Table("Lift", lift=[first.lift, failed.lift, second.lift], cl=[1, failed.cl, 2])
+    assert [row.failed for row in table] == [False, True, False]
+    assert (str(table[1]), f"{table[1].lift:.1f}") == ("lift = Failed, cl = Failed", "Failed")
+    assert table.lift.N == [first.lift.N, "Failed", second.lift.N]
+    Chart("Lift", x=table.lift, curves=[table.cl]).to_png(tmp_path / "lift.png")
+    for reckon in (
+        lambda: failed.lift + first.lift,
+        lambda: first.lift < failed.lift,
+        lambda: max(table.cl),
+        lambda: failed.lift.N,
+        lambda: failed.tables,
+    ):
+        with pytest.raises(OperationError, match="point failed: The alpha maximum"):
+            reckon()
     with pytest.raises(TypeError, match="run_all takes analyses of projects"):
         run_all([point])

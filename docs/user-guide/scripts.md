@@ -260,8 +260,16 @@ The same `LevelFlight(...)` can be set to several projects, each of which gets i
 `run_all([first.cruise, second.cruise])` runs analyses of one project or of several at
 the same time, each in a process of its own, and gives the results in the same order.
 `workers` sets how many run at once, half the computer's logical processors if not
-given. One that fails does not stop the others: its result has the reason in `error`,
-and reading a value from it raises that error.
+given. A line is printed as each ends: `cruise (2 of 4) done`.
+
+One that fails does not stop the others. The reason is printed, and is in the result's
+`error`. Its values are `Failed`: a table shows them so, a chart leaves them out, and
+reckoning with one stops the script with the reason. `row.failed` tells the rows to leave
+out:
+
+```python
+best = max((row for row in table if not row.failed), key=lambda row: row.endurance)
+```
 
 ### Results
 
@@ -282,7 +290,8 @@ What keeps a result from being what it seems, such as an aircraft that is not ba
 printed as the analysis ends, with the script's line that ran it. Of several run at the
 same time it says which: `cruise (1, 3 of 4)`. `result.warnings` has the same as text.
 
-`table.to_csv("cruise.csv")` writes a table to a file.
+`print(table)` prints a table with its units, with as many digits as Studio shows
+results in. `table.to_csv("cruise.csv")` writes it to a file.
 
 ### Tables and charts
 

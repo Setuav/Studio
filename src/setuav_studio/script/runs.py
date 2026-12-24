@@ -5,14 +5,19 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .items import AnalysisItem
 from .project import Project
 from .results import Result, warn_of
+
+if TYPE_CHECKING:
+    from setuav_studio.operations import OperationError
 
 #: One thread each for the numeric libraries of the processes of :func:`run_all`,
 #: which otherwise wait for each other's.
@@ -32,7 +37,8 @@ def run_all(
     of its own, ``workers`` at once: by default half as many as the computer has logical
     processors.
 
-    One that fails does not stop the others: its result says why.
+    One that fails does not stop the others: its result says why. The error output says
+    how far they are.
     """
     asked = list(analyses)
     given = []
@@ -44,12 +50,23 @@ def run_all(
         given.append(json.dumps({**place, "analysis": analysis._id, "timeout": timeout}))
     running: set[subprocess.Popen[bytes]] = set()
     with tempfile.TemporaryDirectory(prefix="setuav-runs-") as folder:
-        pool = ThreadPoolExecutor(workers or max(1, (os.cpu_count() or 2) // 2))
+        workers = workers or max(1, (os.cpu_count() or 2) // 2)
+        pool = ThreadPoolExecutor(workers)
         try:
-            futures = [
-                pool.submit(_run_apart, run, Path(folder) / f"{index}.json", running)
+            futures = {
+                pool.submit(_run_apart, run, Path(folder) / f"{index}.json", running): index
                 for index, run in enumerate(given)
-            ]
+            }
+            if len(asked) > 1:
+                _say(f"Running {len(asked)} analyses, {min(workers, len(asked))} at once")
+            for future in as_completed(futures):
+                index = futures[future]
+                name = asked[index].name
+                which = f"{name} ({index + 1} of {len(asked)})" if len(asked) > 1 else name
+                error = future.result().error
+                _say(
+                    f"{which} done" if error is None else f"{which} failed: {_reason(error, name)}"
+                )
             results = [future.result() for future in futures]
         except BaseException:
             pool.shutdown(wait=False, cancel_futures=True)
@@ -63,6 +80,14 @@ def run_all(
             analysis._project.session.api.add_solver_result(result._result)
     warn_of([(analysis.name, result) for analysis, result in zip(asked, results, strict=True)])
     return results
+
+
+def _say(text: str) -> None:
+    print(text, file=sys.stderr, flush=True)
+
+
+def _reason(error: OperationError, name: str) -> str:
+    return str(error).removeprefix(f"{name} failed: ")
 
 
 def _run_apart(asked: str, file: Path, running: set[subprocess.Popen[bytes]]) -> Result:
