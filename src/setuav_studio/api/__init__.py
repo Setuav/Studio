@@ -5,36 +5,43 @@ from __future__ import annotations
 from setuav_studio.model.component import Component
 from setuav_studio.plugin.plugin import StudioPlugin
 
-from .api import StudioAPI, UnsubscribeCallable
+from .api import StudioAPI
+from .base import UnsubscribeCallable
 from .contributions import (
     ActionContribution,
     AnchorResolver,
     AttachmentAnchorContribution,
+    CatalogContribution,
     ComponentDeriver,
     ComponentMenuItemContribution,
     ComponentMenuProvider,
     ComponentTreeNodeContribution,
     ComponentTreeProvider,
     ComponentTypeContribution,
+    OperationContribution,
     ParameterField,
     ProjectDeriver,
     ProjectTreeNodeContribution,
     ProjectTreeProvider,
-    ProjectUpgrader,
+    ProjectUpgradeStep,
+    RecordTypeContribution,
+    SceneContribution,
     TableParameterField,
     ToolbarContribution,
     ToolbarMenuItemContribution,
     ToolContribution,
 )
+from .errors import NameTakenError
 from .events import StudioEvents
 from .host import _StudioHost
 from .problem import Problem
-from .undo import _ComponentEditCommand, _ProjectEditCommand
+from .undo import _ProjectEditCommand
 
 __all__ = [
     "ActionContribution",
     "AnchorResolver",
     "AttachmentAnchorContribution",
+    "CatalogContribution",
     "Component",
     "ComponentDeriver",
     "ComponentMenuItemContribution",
@@ -42,12 +49,16 @@ __all__ = [
     "ComponentTreeNodeContribution",
     "ComponentTreeProvider",
     "ComponentTypeContribution",
+    "NameTakenError",
+    "OperationContribution",
     "ParameterField",
     "Problem",
     "ProjectDeriver",
     "ProjectTreeNodeContribution",
     "ProjectTreeProvider",
-    "ProjectUpgrader",
+    "ProjectUpgradeStep",
+    "RecordTypeContribution",
+    "SceneContribution",
     "StudioAPI",
     "StudioEvents",
     "StudioPlugin",
@@ -56,7 +67,6 @@ __all__ = [
     "ToolbarContribution",
     "ToolbarMenuItemContribution",
     "UnsubscribeCallable",
-    "_ComponentEditCommand",
     "_ProjectEditCommand",
     "_StudioHost",
 ]

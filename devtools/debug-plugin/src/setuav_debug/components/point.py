@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api import Component, ParameterField
+from setuav_studio.scene import LineSegmentsPrimitive, Point3D, SceneObject
 
 from .common import (
     DEBUG_LAYER,
@@ -15,9 +15,6 @@ from .common import (
     register_renderer,
     rotate_vector,
 )
-
-if TYPE_CHECKING:
-    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_POINT = "org.setuav.debug:point"
 
@@ -38,6 +35,7 @@ class PointComponent(Component):
     radius = ParameterField(
         label="Sphere Radius",
         unit="mm",
+        quantity="length",
         field_type=float,
         default=150.0,
         min_value=1.0,
@@ -64,24 +62,9 @@ class PointComponent(Component):
     )
 
 
-def create_point_component(comp_id: str, name: str) -> PointComponent:
-    """Create data schema for a Point debug component."""
-    return PointComponent(id=comp_id, name=name, mass=5.0)
-
-
-def add_point_to_viewport(
-    viewport: StudioViewport,
-    comp_id: str,
-    name: str,
-    params: dict[str, Any] | PointComponent,
-    px: float,
-    py: float,
-    pz: float,
-    rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    envelope: dict[str, Any] | None = None,
-) -> None:
-    """Add or update a point cloud primitive in the 3D viewport."""
-    pt = params if isinstance(params, PointComponent) else PointComponent(params)
+def point_scene_object(pt: PointComponent, position: Point3D, rotation: Point3D) -> SceneObject:
+    """The scene object of a point cloud primitive, placed at ``position``."""
+    px, py, pz = position
     count = max(1, int(pt.count))
     radius = float(pt.radius)
     pt_size = float(pt.point_size)
@@ -97,18 +80,23 @@ def add_point_to_viewport(
         lz = y_norm * radius
         rx, ry, rz = rotate_vector((lx, ly, lz), rotation)
         pts.append((px + rx, py + ry, pz + rz))
-    viewport.add_points(
-        comp_id,
-        component_id=comp_id,
-        points=pts,
-        size=pt_size,
-        name=name,
+    # Each point is drawn as three short crossing segments.
+    half = pt_size * 0.5
+    segments: list[tuple[Point3D, Point3D]] = []
+    for x, y, z in pts:
+        segments.append(((x - half, y, z), (x + half, y, z)))
+        segments.append(((x, y - half, z), (x, y + half, z)))
+        segments.append(((x, y, z - half), (x, y, z + half)))
+    return SceneObject(
+        object_id=pt.id,
+        component_id=pt.id,
         layer=DEBUG_LAYER,
-        color=color,
-        envelope=envelope,
+        name=pt.name,
+        primitives=[LineSegmentsPrimitive(lines=tuple(segments), color=color)],
+        envelope=pt.raw_data.get("envelope"),
     )
 
 
-register_renderer(TYPE_DEBUG_POINT, add_point_to_viewport)
+register_renderer(PointComponent, point_scene_object)
 # A point cloud has no volume, so it has no envelope.
-register_envelope(TYPE_DEBUG_POINT, no_envelope)
+register_envelope(PointComponent, no_envelope)

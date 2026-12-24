@@ -12,7 +12,6 @@ from .fuselage_geometry import build_fuselage_geometry
 
 BOOM_CONSTRUCTIONS: Final = ("tube", "lofted")
 BOOM_CROSS_SECTIONS: Final = ("circle", "square")
-BOOM_SYMMETRY_MODES: Final = ("auto", "bilateral", "single")
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,8 +28,6 @@ class BoomParameters:
     root_diameter: float
     tip_diameter: float
     aspect_ratio: float
-    symmetry: str
-    mirror: bool
 
     @property
     def aft_length(self) -> float:
@@ -53,8 +50,6 @@ BOOM_DEFAULTS: Final = BoomParameters(
     root_diameter=16.0,
     tip_diameter=12.0,
     aspect_ratio=1.0,
-    symmetry="auto",
-    mirror=True,
 )
 
 
@@ -78,8 +73,6 @@ def new_boom_geometry(
     root_diameter: float = BOOM_DEFAULTS.root_diameter,
     tip_diameter: float = BOOM_DEFAULTS.tip_diameter,
     aspect_ratio: float = BOOM_DEFAULTS.aspect_ratio,
-    symmetry: str = BOOM_DEFAULTS.symmetry,
-    mirror: bool = BOOM_DEFAULTS.mirror,
 ) -> dict[str, Any]:
     """Return a canonical ``parameters.geometry`` payload for a ``boom`` component.
 
@@ -98,8 +91,6 @@ def new_boom_geometry(
             "root_diameter": root_diameter,
             "tip_diameter": tip_diameter,
             "aspect_ratio": aspect_ratio,
-            "symmetry": symmetry,
-            "mirror": mirror,
         }
     )
     return {
@@ -112,8 +103,6 @@ def new_boom_geometry(
         "root_diameter": params.root_diameter,
         "tip_diameter": params.tip_diameter,
         "aspect_ratio": params.aspect_ratio,
-        "symmetry": params.symmetry,
-        "mirror": params.mirror,
     }
 
 
@@ -143,19 +132,11 @@ def _resolve_construction(geometry: Mapping[str, Any]) -> str:
 
 
 def _resolve_lengths(geometry: Mapping[str, Any]) -> tuple[float, float]:
-    if "forward_extension" not in geometry and "forward_length" in geometry:
-        fwd_raw = _check_finite("forward_length", geometry["forward_length"])
-        aft_raw = _check_finite("length", geometry.get("length", BOOM_DEFAULTS.length))
-        if aft_raw < 0.0 or fwd_raw < 0.0:
-            raise ValueError("Boom 'length' and 'forward_length' must be >= 0")
-        length = aft_raw + fwd_raw
-        forward_extension = fwd_raw
-    else:
-        length = _check_finite("length", geometry.get("length", BOOM_DEFAULTS.length))
-        forward_extension = _check_finite(
-            "forward_extension",
-            geometry.get("forward_extension", BOOM_DEFAULTS.forward_extension),
-        )
+    length = _check_finite("length", geometry.get("length", BOOM_DEFAULTS.length))
+    forward_extension = _check_finite(
+        "forward_extension",
+        geometry.get("forward_extension", BOOM_DEFAULTS.forward_extension),
+    )
     if length <= 1e-6:
         raise ValueError(f"Boom 'length' must be > 0, got {length}")
     if forward_extension < 0.0 or forward_extension > length + 1e-6:
@@ -210,15 +191,6 @@ def boom_parameters(geometry: Mapping[str, Any]) -> BoomParameters:
     if aspect_ratio <= 1e-3:
         raise ValueError(f"Boom 'aspect_ratio' must be > 0, got {aspect_ratio}")
 
-    raw_mirror = geometry.get("mirror", False)
-    if not isinstance(raw_mirror, bool):
-        raise ValueError(f"Boom 'mirror' must be true or false, got {raw_mirror!r}")
-
-    raw_sym = geometry.get("symmetry")
-    symmetry = ("bilateral" if raw_mirror else "single") if raw_sym is None else str(raw_sym)
-    if symmetry not in BOOM_SYMMETRY_MODES:
-        raise ValueError(f"Boom 'symmetry' must be one of {BOOM_SYMMETRY_MODES}, got {symmetry!r}")
-
     return BoomParameters(
         construction=construction,
         cross_section=cross_section,
@@ -229,8 +201,6 @@ def boom_parameters(geometry: Mapping[str, Any]) -> BoomParameters:
         root_diameter=root_diameter,
         tip_diameter=tip_diameter,
         aspect_ratio=aspect_ratio,
-        symmetry=symmetry,
-        mirror=raw_mirror,
     )
 
 
@@ -310,7 +280,6 @@ __all__ = [
     "BOOM_CONSTRUCTIONS",
     "BOOM_CROSS_SECTIONS",
     "BOOM_DEFAULTS",
-    "BOOM_SYMMETRY_MODES",
     "BoomParameters",
     "boom_parameters",
     "boom_to_fuselage_segments",

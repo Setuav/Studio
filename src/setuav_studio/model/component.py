@@ -2,87 +2,68 @@
 
 from __future__ import annotations
 
+import functools
+from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
-    from setuav_studio.api.contributions import ParameterField
+    from setuav_studio.api.contributions import ParameterField, TableParameterField
+
+
+class Row:
+    """A row of a component's table as formulas read it: its cells by the names of
+    their columns, such as ``main_wing.sections[0].tip_chord``."""
+
+    def __init__(self, component: Component, table: TableParameterField, index: int) -> None:
+        start = len(f"{table.key}[{index}].")
+        self._component = component
+        self._label = f"{table.label} row {index + 1}"
+        self._cells = {cell.key[start:]: cell for cell in table.cells(component.raw_data, index)}
+
+    def find_field(self, name: str) -> ParameterField | None:
+        """The row's cell ``name``; None when it has none."""
+        return self._cells.get(name)
+
+    def __getattr__(self, name: str) -> Any:
+        cell = self.__dict__.get("_cells", {}).get(name)
+        if cell is None:
+            raise AttributeError(f"{self.__dict__.get('_label', 'The row')} has no {name!r}")
+        return self._component.value_of(cell)
 
 
 class Component:
-    """Core domain entity model for a UAV component."""
+    """A component as formulas and calculations read it: a view of its data, which is
+    edited through the API."""
 
     COMPONENT_TYPE: str = ""
 
-    def __init__(
-        self,
-        data: dict[str, Any] | None = None,
-        *,
-        id: str = "",
-        name: str = "",
-        type: str = "",
-        mass: float = 0.0,
-        attach_to: str | None = None,
-        **kwargs: Any,
-    ) -> None:
-        if (
-            data is not None
-            and "parameters" not in data
-            and "kind" not in data
-            and "id" not in data
-        ):
-            self._raw_data: dict[str, Any] = {"parameters": dict(data)}
-        else:
-            self._raw_data = data if data is not None else {}
-
-        self._raw_data.setdefault("kind", "component")
-        self._raw_data.setdefault(
-            "transform",
-            {
-                "position": {"x": 0.0, "y": 0.0, "z": 0.0},
-                "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
-            },
-        )
-        self._raw_data.setdefault("parameters", {})
+    def __init__(self, data: dict[str, Any]) -> None:
+        # Its data as it is; reading it never changes it.
+        self._raw_data = data
         self._children: dict[str, Any] = {}
-        self._attach_target_model: Component | None = None
-
-        # 1. Class-level component type default
-        if self.COMPONENT_TYPE and not self._raw_data.get("type"):
-            self._raw_data["type"] = self.COMPONENT_TYPE
-
-        # 2. Populate parameter defaults from class field descriptors
-        from setuav_studio.api.contributions import TableParameterField
-
-        fields = self.get_fields()
-        params = self._raw_data.setdefault("parameters", {})
-        for f in fields:
-            if f.key and f.key not in params:
-                if isinstance(f, TableParameterField):
-                    params[f.key] = [
-                        dict(r) if isinstance(r, dict) else r for r in (f.default or ())
-                    ]
-                else:
-                    params[f.key] = f.default
-
-        if id:
-            self.id = id
-        if name:
-            self.name = name
-        if type:
-            self.type = type
-        if mass:
-            self.mass = mass
-        if attach_to:
-            self.attach_to = attach_to
-
-        for k, v in kwargs.items():
-            if hasattr(self.__class__, k):
-                setattr(self, k, v)
-            else:
-                self.parameters[k] = v
+        self._read_fields: Callable[[Mapping[str, Any]], Iterable[ParameterField]] | None = None
+        self._fields: dict[str, ParameterField] | None = None
+        self._among: Mapping[str, Mapping[str, Any]] = {}
 
     @classmethod
+    def default_parameters(cls) -> dict[str, Any]:
+        """The parameters of a new component: its fields' defaults, each where it is
+        kept; one that follows others while it is empty is empty."""
+        parameters: dict[str, Any] = {}
+        for field in cls.get_fields():
+            if field.in_parameters and (field.measure is None or field.optional):
+                default = deepcopy(field.default)
+                field.write(parameters, list(default) if isinstance(default, tuple) else default)
+        return parameters
+
+    def _stored(self, key: str) -> dict[str, Any]:
+        """The data's mapping ``key``; empty when it has none."""
+        value = self._raw_data.get(key)
+        return value if isinstance(value, dict) else {}
+
+    @classmethod
+    @functools.cache
     def get_fields(cls) -> tuple[ParameterField, ...]:
         """Return all ParameterField descriptors defined on this component class."""
         from setuav_studio.api.contributions import ParameterField
@@ -95,11 +76,10 @@ class Component:
         return tuple(fields)
 
     @classmethod
-    def get_scalar_fields(cls) -> tuple[ParameterField, ...]:
-        """Return all scalar ParameterField descriptors defined on this component class."""
-        from setuav_studio.api.contributions import TableParameterField
-
-        return tuple(f for f in cls.get_fields() if not isinstance(f, TableParameterField))
+    def fields_of(cls, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
+        """The fields of ``component``, data of this class, as they are now; a class
+        whose fields follow from the component's choices gives them itself."""
+        return cls.get_fields()
 
     @property
     def raw_data(self) -> dict[str, Any]:
@@ -110,55 +90,19 @@ class Component:
     def id(self) -> str:
         return str(self._raw_data.get("id", ""))
 
-    @id.setter
-    def id(self, value: str) -> None:
-        self._raw_data["id"] = value
-
     @property
     def name(self) -> str:
         return str(self._raw_data.get("name", self.id))
 
-    @name.setter
-    def name(self, value: str) -> None:
-        self._raw_data["name"] = value
-
     @property
     def type(self) -> str:
         return str(self._raw_data.get("type") or self.COMPONENT_TYPE)
-
-    @type.setter
-    def type(self, value: str) -> None:
-        self._raw_data["type"] = value
 
     @property
     def attach_to(self) -> str | None:
         """ID of the component this one is mounted on and placed relative to."""
         val = self._raw_data.get("attach_to")
         return str(val) if val else None
-
-    @attach_to.setter
-    def attach_to(self, value: str | None) -> None:
-        if value is None:
-            self._raw_data.pop("attach_to", None)
-        else:
-            self._raw_data["attach_to"] = value
-
-    def attach(
-        self,
-        target_id: str | None,
-        comps_or_project: Any,
-        *,
-        preserve_world_transform: bool,
-    ) -> None:
-        """Attach this component to ``target_id``, or to the vehicle when it is None."""
-        from setuav_studio.utilities.transform import attach_component
-
-        attach_component(
-            self._raw_data,
-            target_id,
-            comps_or_project,
-            preserve_world_transform=preserve_world_transform,
-        )
 
     @property
     def mass(self) -> float:
@@ -168,204 +112,47 @@ class Component:
         except (ValueError, TypeError):
             return 0.0
 
-    @mass.setter
-    def mass(self, value: float) -> None:
-        self._raw_data["mass"] = float(value)
-
-    @property
-    def local_cg(self) -> dict[str, float]:
-        """Local center of gravity offset in mm relative to component origin."""
-        val = self._raw_data.get("local_cg_mm")
-        if not isinstance(val, dict):
-            val = self._raw_data.setdefault("local_cg_mm", {"x": 0.0, "y": 0.0, "z": 0.0})
-        return val
-
-    @local_cg.setter
-    def local_cg(self, value: dict[str, float]) -> None:
-        self._raw_data["local_cg_mm"] = {
-            "x": float(value.get("x", 0.0) or 0.0),
-            "y": float(value.get("y", 0.0) or 0.0),
-            "z": float(value.get("z", 0.0) or 0.0),
-        }
-
-    @property
-    def inertia(self) -> dict[str, float]:
-        """Local inertia tensor moments and products in kg·m²."""
-        val = self._raw_data.get("inertia_kg_m2")
-        if not isinstance(val, dict):
-            val = self._raw_data.setdefault(
-                "inertia_kg_m2",
-                {"ixx": 0.0, "iyy": 0.0, "izz": 0.0, "ixy": 0.0, "ixz": 0.0, "iyz": 0.0},
-            )
-        return val
-
-    @inertia.setter
-    def inertia(self, value: dict[str, float]) -> None:
-        self._raw_data["inertia_kg_m2"] = {
-            "ixx": float(value.get("ixx", 0.0) or 0.0),
-            "iyy": float(value.get("iyy", 0.0) or 0.0),
-            "izz": float(value.get("izz", 0.0) or 0.0),
-            "ixy": float(value.get("ixy", 0.0) or 0.0),
-            "ixz": float(value.get("ixz", 0.0) or 0.0),
-            "iyz": float(value.get("iyz", 0.0) or 0.0),
-        }
-
-    @property
-    def inertia_tensor(self) -> Any:
-        from setuav_studio.model.mass import InertiaTensor
-
-        return InertiaTensor.from_dict(self.inertia)
-
-    @property
-    def transform(self) -> dict[str, Any]:
-        from setuav_studio.model.scope import to_dot_dict
-
-        tf = self._raw_data.get("transform")
-        if not isinstance(tf, dict) or not hasattr(tf, "__getattr__"):
-            tf = to_dot_dict(tf if isinstance(tf, dict) else {})
-            self._raw_data["transform"] = tf
-        return cast(dict[str, Any], tf)
-
-    @property
-    def envelope(self) -> dict[str, Any]:
-        return self._raw_data.setdefault("envelope", {})
-
-    @envelope.setter
-    def envelope(self, value: dict[str, Any]) -> None:
-        self._raw_data["envelope"] = value
-
-    @property
-    def position(self) -> dict[str, float]:
-        from setuav_studio.model.scope import to_dot_dict
-
-        pos = self.transform.get("position")
-        if not isinstance(pos, dict) or not hasattr(pos, "__getattr__"):
-            pos = to_dot_dict(pos if isinstance(pos, dict) else {"x": 0.0, "y": 0.0, "z": 0.0})
-            self.transform["position"] = pos
-        return cast(dict[str, float], pos)
-
-    @property
-    def rotation(self) -> dict[str, float]:
-        from setuav_studio.model.scope import to_dot_dict
-
-        rot = self.transform.get("rotation")
-        if not isinstance(rot, dict) or not hasattr(rot, "__getattr__"):
-            rot = to_dot_dict(
-                rot if isinstance(rot, dict) else {"roll": 0.0, "pitch": 0.0, "yaw": 0.0}
-            )
-            self.transform["rotation"] = rot
-        return cast(dict[str, float], rot)
-
-    @property
-    def x(self) -> float:
-        return float(self.position.get("x", 0.0))
-
-    @x.setter
-    def x(self, val: float) -> None:
-        self.position["x"] = float(val)
-
-    @property
-    def y(self) -> float:
-        return float(self.position.get("y", 0.0))
-
-    @y.setter
-    def y(self, val: float) -> None:
-        self.position["y"] = float(val)
-
-    @property
-    def z(self) -> float:
-        return float(self.position.get("z", 0.0))
-
-    @z.setter
-    def z(self, val: float) -> None:
-        self.position["z"] = float(val)
-
-    @property
-    def roll(self) -> float:
-        return float(self.rotation.get("roll", 0.0))
-
-    @property
-    def pitch(self) -> float:
-        return float(self.rotation.get("pitch", 0.0))
-
-    @property
-    def yaw(self) -> float:
-        return float(self.rotation.get("yaw", 0.0))
-
     @property
     def parameters(self) -> dict[str, Any]:
+        """The parameters, readable by attribute; a view, edited through the API."""
         from setuav_studio.model.scope import to_dot_dict
 
-        p = self._raw_data.get("parameters")
-        if not isinstance(p, dict) or not hasattr(p, "__getattr__"):
-            p = to_dot_dict(p if isinstance(p, dict) else {})
-            self._raw_data["parameters"] = p
-        return cast(dict[str, Any], p)
+        return cast(dict[str, Any], to_dot_dict(self._stored("parameters")))
 
-    @property
-    def extensions(self) -> dict[str, Any]:
-        """Extension namespaced data storage for plugin contributions."""
-        if "extensions" in self._raw_data and isinstance(self._raw_data["extensions"], dict):
-            return self._raw_data["extensions"]
-        return self._raw_data.setdefault("extensions", {})
+    def read_fields_with(
+        self,
+        fields: Callable[[Mapping[str, Any]], Iterable[ParameterField]],
+        components: Mapping[str, Mapping[str, Any]],
+    ) -> None:
+        """Give formulas the component's fields by their names, those ``fields`` lists
+        for its data, measured among ``components``, by id."""
+        self._read_fields = fields
+        self._fields = None
+        self._among = components
 
-    @property
-    def cg_x(self) -> float:
-        """Local CG x in mm, from the Mass tab or else the envelope."""
-        return self._resolved_local_cg()[0]
+    def find_field(self, name: str) -> ParameterField | None:
+        """The component's field ``name``; None when it has none."""
+        if self._fields is None:
+            listed = (self._read_fields or self.fields_of)(self._raw_data)
+            self._fields = {field.key: field for field in listed}
+        return self._fields.get(name)
 
-    @property
-    def cg_y(self) -> float:
-        return self._resolved_local_cg()[1]
+    def value_of(self, field: ParameterField) -> Any:
+        """The value of ``field`` as its editor shows it, measured or kept; of a table
+        its rows, and a mapping readable by attribute.
 
-    @property
-    def cg_z(self) -> float:
-        return self._resolved_local_cg()[2]
+        @throws AttributeError It cannot be read now.
+        """
+        from setuav_studio.api.contributions import TableParameterField
+        from setuav_studio.model.scope import to_dot_dict
 
-    def _resolved_local_cg(self) -> tuple[float, float, float]:
-        from setuav_studio.utilities.mass_balance import resolve_component_local_cg
-
-        return resolve_component_local_cg(self._raw_data)
-
-    def get_exposed_properties(self) -> dict[str, Any]:
-        """Return a dictionary of all property names and their current values."""
-        cg_x, cg_y, cg_z = self._resolved_local_cg()
-        props: dict[str, Any] = {
-            "id": self.id,
-            "name": self.name,
-            "type": self.type,
-            "mass": self.mass,
-            "x": self.x,
-            "y": self.y,
-            "z": self.z,
-            "roll": self.roll,
-            "pitch": self.pitch,
-            "yaw": self.yaw,
-            "cg_x": cg_x,
-            "cg_y": cg_y,
-            "cg_z": cg_z,
-        }
-        for k, v in self.parameters.items():
-            if isinstance(v, (int, float, str, bool)):
-                props[k] = v
-            elif isinstance(v, list):
-                from setuav_studio.model.scope import to_dot_dict
-
-                props[k] = [to_dot_dict(x) for x in v]
-        return props
-
-    def to_dict(self) -> dict[str, Any]:
-        """Export lossless dictionary representation."""
-        return deepcopy(self._raw_data)
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Component:
-        """Instantiate model from dictionary."""
-        return cls(data)
-
-    def set_attach_target_model(self, target_model: Component | None) -> None:
-        """Link the model of the component this one attaches to."""
-        self._attach_target_model = target_model
+        try:
+            value = field.value(self._raw_data, self._among or {self.id: self._raw_data})
+        except ValueError as error:
+            raise AttributeError(f"{self.name or self.id}.{field.key}: {error}") from error
+        if isinstance(field, TableParameterField):
+            return [Row(self, field, index) for index in range(len(value or ()))]
+        return to_dot_dict(value)
 
     def add_child_model(self, child: Component) -> None:
         """Register the model of a component attached to this one."""
@@ -405,46 +192,30 @@ class Component:
         raw = self._raw_data.get("anchor")
         return to_dot_dict(raw) if isinstance(raw, dict) else None
 
-    @property
-    def profiles(self) -> list[Any]:
-        """The geometry's profile stations, readable by attribute."""
-        from setuav_studio.model.scope import to_dot_dict
-
-        geom = self.parameters.get("geometry")
-        profs = geom.get("profiles", []) if isinstance(geom, dict) else []
-        return [to_dot_dict(x) for x in profs] if isinstance(profs, list) else []
-
     def __getattr__(self, name: str) -> Any:
-        params = self.parameters
-        if name in params:
-            return params[name]
-        hyphen = name.replace("_", "-")
-        if hyphen in params:
-            return params[hyphen]
-        geom = params.get("geometry")
-        if isinstance(geom, dict):
-            if name in geom:
-                return geom[name]
-            if hyphen in geom:
-                return geom[hyphen]
-        name_lower = name.lower()
-        if hasattr(self, "_children") and name_lower in self._children:
-            return self._children[name_lower]
-        raw_exts = self._raw_data.get("extensions")
-        if isinstance(raw_exts, dict):
-            from setuav_studio.model.scope import extension_alias, to_dot_dict
+        """The value formulas read as ``name``: a field, a component attached to this
+        one, a plugin's data by its short name (``fuselage.print3d.total_mass``), else
+        what the parameters hold under it, of a type no active plugin declares."""
+        if name.startswith("_"):
+            raise AttributeError(name)
+        field = self.find_field(name)
+        if field is not None:
+            return self.value_of(field)
+        child = self._children.get(name.lower())
+        if child is not None:
+            return child
+        from setuav_studio.model.scope import extension_alias, to_dot_dict
 
-            for ext_ns, ext_val in raw_exts.items():
-                if not isinstance(ext_val, dict):
-                    continue
-                if ext_ns == name or extension_alias(str(ext_ns)).lower() == name_lower:
-                    return to_dot_dict(ext_val)
-        prefix, _, index = name.partition("_")
-        if prefix == "profile" and index.isdigit() and int(index) < len(self.profiles):
-            return self.profiles[int(index)]
-        raise AttributeError(
-            f"'{self.__class__.__name__}' object has no attribute or parameter '{name}'"
-        )
+        for namespace, data in self._stored("extensions").items():
+            if isinstance(data, dict) and name in (namespace, extension_alias(str(namespace))):
+                return to_dot_dict(data)
+        parameters = self._stored("parameters")
+        geometry = parameters.get("geometry")
+        for source in (parameters, geometry if isinstance(geometry, dict) else {}):
+            for key in (name, name.replace("_", "-")):
+                if key in source:
+                    return to_dot_dict(source[key])
+        raise AttributeError(f"{self.name or self.id} has no {name!r}")
 
     def __repr__(self) -> str:
         return f"<Component id='{self.id}' name='{self.name}' type='{self.type}'>"
@@ -459,4 +230,5 @@ class GenericComponent(Component):
 __all__ = [
     "Component",
     "GenericComponent",
+    "Row",
 ]

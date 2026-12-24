@@ -36,6 +36,10 @@ class PropertiesPanel(QWidget):
         api.on_project_content_changed(self._on_project_content_changed)
         api.on_project_changed(self._on_project_changed)
         api.subscribe(StudioEvents.PLUGINS_CHANGED, self._on_project_changed)
+        # A script that runs has the project to itself.
+        api.subscribe(
+            StudioEvents.SCRIPT_RUN_CHANGED, lambda script: self.setEnabled(script is None)
+        )
 
     def _resolve_live_component(self, comp_id: str) -> dict[str, Any] | None:
         proj = self._api.project

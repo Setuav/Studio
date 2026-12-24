@@ -23,7 +23,6 @@ from .anchor import (
     airframe_anchor_contributions,
     component_half_height_z,
     effective_wing_y_offset,
-    mirror_plane_y_offset,
     new_between_booms_anchor,
     new_between_pods_anchor,
     new_boom_station_anchor,
@@ -35,14 +34,12 @@ from .anchor import (
     resolve_boom_station_base,
     resolve_fuselage_tail_base,
     resolve_pod_station_base,
-    resolve_symmetry,
     resolve_wing_surface_base,
 )
 from .boom_geometry import (
     BOOM_CONSTRUCTIONS,
     BOOM_CROSS_SECTIONS,
     BOOM_DEFAULTS,
-    BOOM_SYMMETRY_MODES,
     BoomParameters,
     boom_parameters,
     boom_to_fuselage_segments,
@@ -69,14 +66,12 @@ from .envelope import (
 from .fuselage_geometry import (
     DEFAULT_PROFILES,
     FUSELAGE_PROFILE_TYPES,
-    SECTION_SAMPLES,
     build_fuselage_geometry,
     compute_section_metrics,
     create_default_section,
     create_default_segment,
     format_profile_size,
     get_default_profile,
-    sample_profile,
 )
 from .lifting_surface_driver_solver import compute_all_8_parameters
 from .lifting_surface_geometry import build_lifting_surface_geometry
@@ -120,7 +115,6 @@ from .lifting_surface_tips import (
 )
 from .pod_geometry import (
     POD_LOFT_METHODS,
-    POD_SYMMETRY_MODES,
     build_pod_geometry,
     default_pod_sections,
     new_pod_geometry,
@@ -130,6 +124,7 @@ from .pod_geometry import (
     pod_to_fuselage_segments,
 )
 from .scene import GeometryProvider, build_project_geometry
+from .section_outline import SECTION_SAMPLES, sample_profile
 from .transforms import (
     Matrix4,
     derivation_matrix,
@@ -146,7 +141,6 @@ __all__ = [
     "BOOM_CONSTRUCTIONS",
     "BOOM_CROSS_SECTIONS",
     "BOOM_DEFAULTS",
-    "BOOM_SYMMETRY_MODES",
     "BRIDGE_CHORD_ALIGNS",
     "CARRY_THROUGH_DEFAULTS",
     "CARRY_THROUGH_DIRECTIONS",
@@ -155,7 +149,6 @@ __all__ = [
     "GEOMETRY_COMPONENT_TYPES",
     "HINGE_MODES",
     "POD_LOFT_METHODS",
-    "POD_SYMMETRY_MODES",
     "PRESET_AIRFOILS",
     "ROOT_BLEND_DEFAULTS",
     "ROOT_FAIRING_TYPES",
@@ -217,7 +210,6 @@ __all__ = [
     "hinge_mode",
     "hinge_x_at",
     "identity_matrix",
-    "mirror_plane_y_offset",
     "multiply_matrix",
     "naca4",
     "naca5",
@@ -246,7 +238,6 @@ __all__ = [
     "resolve_fuselage_tail_base",
     "resolve_pod_station_base",
     "resolve_span_values",
-    "resolve_symmetry",
     "resolve_wing_surface_base",
     "root_blend_parameters",
     "root_fairing_type",

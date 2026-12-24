@@ -1,8 +1,9 @@
 """Geometry-derived physical envelope computation for CAD components.
 
-Implements station-by-station trapezoidal (frustum / yamuk) slice integration
-for fuselages and lifting surfaces, deriving exact volumetric centroids,
-slice breakdowns, 3D inertia tensors, total volume, and cross-section bboxes.
+A lifting or control surface is a solid, integrated station by station in
+trapezoidal (frustum / yamuk) slices. A fuselage, boom or pod is a shell: its mass
+is spread evenly over its drawn skin. Both give the centroid, the 3D inertia tensor,
+the volume and the cross-section bboxes.
 """
 
 from __future__ import annotations
@@ -11,13 +12,19 @@ import math
 from copy import deepcopy
 from typing import Any
 
+import numpy as np
+
 from setuav_studio.model.expression import set_expression
+from setuav_studio.scene.kept import kept_shape
+from setuav_studio.scene.tessellation import tessellated_loops
+from setuav_studio.scene.types import LoftGeometry
 
 from .airfoil import apply_airfoil_shaping, sample_airfoil_points
 from .boom_geometry import boom_parameters, boom_to_fuselage_segments, build_boom_geometry
-from .fuselage_geometry import build_fuselage_geometry, sample_profile
+from .fuselage_geometry import build_fuselage_geometry
 from .lifting_surface_geometry import _build_profile_section, build_lifting_surface_geometry
 from .pod_geometry import build_pod_geometry, pod_to_fuselage_segments
+from .section_outline import sample_profile
 from .transforms import number_field, section_transform, transform_point
 
 _LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
@@ -44,12 +51,33 @@ def compute_geometry_envelope(
     root_fairing: dict[str, Any] | None = None,
     tip_cap: dict[str, Any] | None = None,
     parent_body: dict[str, Any] | None = None,
+    symmetric: bool = False,
 ) -> dict[str, Any] | None:
-    """Compute local 3D physical envelope (with trapezoidal slices) from CAD geometry."""
+    """Compute local 3D physical envelope from CAD geometry.
+
+    A ``symmetric`` lifting surface's envelope covers its left and right halves."""
+    return deepcopy(
+        _geometry_envelope(component, surface, root_fairing, tip_cap, parent_body, symmetric)
+    )
+
+
+@kept_shape("id", "type", "attach_to", "transform", "parameters")
+def _geometry_envelope(
+    component: dict[str, Any],
+    surface: dict[str, Any] | None,
+    root_fairing: dict[str, Any] | None,
+    tip_cap: dict[str, Any] | None,
+    parent_body: dict[str, Any] | None,
+    symmetric: bool,
+) -> dict[str, Any] | None:
     ctype = str(component.get("type") or "")
     if ctype == _LIFTING_SURFACE_TYPE:
         return _compute_lifting_surface_envelope(
-            component, root_fairing=root_fairing, tip_cap=tip_cap, parent_body=parent_body
+            component,
+            root_fairing=root_fairing,
+            tip_cap=tip_cap,
+            parent_body=parent_body,
+            symmetric=symmetric,
         )
     if ctype == _FUSELAGE_TYPE:
         return _compute_fuselage_envelope(component)
@@ -69,6 +97,7 @@ def sync_component_envelope(
     root_fairing: dict[str, Any] | None = None,
     tip_cap: dict[str, Any] | None = None,
     parent_body: dict[str, Any] | None = None,
+    symmetric: bool = False,
 ) -> bool:
     """Compute and update the envelope on the component if applicable.
 
@@ -80,6 +109,7 @@ def sync_component_envelope(
         root_fairing=root_fairing,
         tip_cap=tip_cap,
         parent_body=parent_body,
+        symmetric=symmetric,
     )
     if env is None:
         return False
@@ -164,58 +194,6 @@ def _mean_gyration_sq(moments: tuple[tuple[float, float], ...]) -> float:
     if not values:
         raise ValueError("Radius of gyration needs at least one section with area")
     return sum(values) / len(values)
-
-
-def _polygon_area_and_centroid(
-    vertices: list[tuple[float, float]] | tuple[tuple[float, float], ...],
-) -> tuple[float, float, float]:
-    """Compute (area, cx, cz) of a 2D closed polygon using the Shoelace formula."""
-    area, cx, cz, _, _, _ = _polygon_cross_section_properties(vertices)
-    return area, cx, cz
-
-
-def _compute_section_properties(
-    profile: dict[str, Any],
-) -> tuple[float, float, float, float, float]:
-    """Compute (area, width, height, cy_rel, cz_rel) for a fuselage profile."""
-    profile_type = profile.get("type")
-
-    if profile_type == "point":
-        return 0.0, 0.0, 0.0, 0.0, 0.0
-    if profile_type == "circle":
-        d = number_field(profile, "diameter")
-        r = d * 0.5
-        return math.pi * r * r, d, d, 0.0, 0.0
-    if profile_type == "ellipse":
-        w = number_field(profile, "width")
-        h = number_field(profile, "height")
-        return math.pi * 0.25 * w * h, w, h, 0.0, 0.0
-    if profile_type == "rectangle":
-        w = number_field(profile, "width")
-        h = number_field(profile, "height")
-        cr = max(0.0, min(number_field(profile, "corner_radius"), min(w, h) * 0.5))
-        area = w * h - (4.0 - math.pi) * (cr**2)
-        return max(area, 0.0), w, h, 0.0, 0.0
-    if profile_type == "trapezoid":
-        top = number_field(profile, "top_width")
-        bot = number_field(profile, "bottom_width")
-        h = number_field(profile, "height")
-        area = 0.5 * (top + bot) * h
-        w = max(top, bot)
-        cz = (h / 6.0) * (top - bot) / (top + bot) if (top + bot) > 0.0 else 0.0
-        return max(area, 0.0), w, h, 0.0, cz
-    if profile_type == "triangle":
-        bw = number_field(profile, "base_width")
-        h = number_field(profile, "height")
-        area = 0.5 * bw * h
-        cz = h / 6.0 if profile.get("orientation") == "down" else -h / 6.0
-        return max(area, 0.0), bw, h, 0.0, cz
-
-    pts = sample_profile(profile)
-    area, cy, cz = _polygon_area_and_centroid(pts)
-    w = max(p[0] for p in pts) - min(p[0] for p in pts)
-    h = max(p[1] for p in pts) - min(p[1] for p in pts)
-    return area, w, h, cy, cz
 
 
 def _compute_fuselage_section_bbox(
@@ -325,191 +303,91 @@ def _compute_airfoil_properties(
 
 
 # =============================================================================
-# Fuselage Slice & Section Integration
+# Fuselage, Boom & Pod Shell Integration
 # =============================================================================
 
 
-def _compute_fuselage_trapezoidal_slices(
-    segments: list[Any],
-) -> tuple[
-    list[dict[str, Any]],
-    list[dict[str, Any]],
-    float,
-    tuple[float, float, float],
-    dict[str, float],
-]:
-    """Integrate station-by-station frustum slices and section bboxes for a fuselage.
+def _compute_shell_properties(
+    lofts: tuple[LoftGeometry, ...],
+) -> tuple[float, tuple[float, float, float], dict[str, float]]:
+    """Integrate a mass spread evenly over the drawn skin of a body: its lofts and the
+    flat ends that close them. Ends where two lofts meet are inside the body, no skin.
 
     Returns:
-        (sections_list, slices_list, total_volume_mm3, (cg_x, cg_y, cg_z), unit_inertia_m2)
+        (enclosed_volume_mm3, (cg_x, cg_y, cg_z), unit_inertia_m2)
     """
+    bodies = [np.asarray(tessellated_loops(loft), dtype=np.float64) for loft in lofts]
+    ends = [ring for rings in bodies for ring in (rings[0], rings[-1])]
+    volume = 0.0
+    area = 0.0
+    first_moment = np.zeros(3)
+    second_moment = np.zeros((3, 3))
+    for rings in bodies:
+        along = np.roll(rings, -1, axis=1)
+        # The corners of the skin's triangles, two to each quad between two rings.
+        faces = [
+            (rings[:-1], along[:-1], along[1:], True),
+            (rings[:-1], along[1:], rings[1:], True),
+        ]
+        # Seen from outside, the first end runs the other way around than the last.
+        for ring, first, second in (
+            (rings[0], along[0], rings[0]),
+            (rings[-1], rings[-1], along[-1]),
+        ):
+            is_skin = sum(np.allclose(ring, end, atol=0.01) for end in ends) == 1
+            faces.append((ring.mean(axis=0), first, second, is_skin))
+        body_volume = 0.0
+        for p0, p1, p2, is_skin in faces:
+            normals = np.cross(p1 - p0, p2 - p0)
+            body_volume += float(np.sum(p0 * normals)) / 6.0
+            if not is_skin:
+                continue
+            areas = 0.5 * np.sqrt(np.sum(normals * normals, axis=-1, keepdims=True))
+            corner_sum = p0 + p1 + p2
+            area += float(areas.sum())
+            first_moment += (areas * corner_sum).reshape(-1, 3).sum(axis=0) / 3.0
+            for corner in (p0, p1, p2, corner_sum):
+                weighted = (areas * corner).reshape(-1, 3)
+                second_moment += (
+                    weighted.T @ np.broadcast_to(corner, normals.shape).reshape(-1, 3) / 12.0
+                )
+        volume += abs(body_volume)
+
+    if area <= 0.0:
+        # No length or no width, as while it is being edited: the middle of its box.
+        points = np.concatenate([rings.reshape(-1, 3) for rings in bodies])
+        middle = 0.5 * (points.min(axis=0) + points.max(axis=0))
+        zero = {"ixx": 0.0, "iyy": 0.0, "izz": 0.0, "ixy": 0.0, "ixz": 0.0, "iyz": 0.0}
+        return 0.0, (float(middle[0]), float(middle[1]), float(middle[2])), zero
+    center = first_moment / area
+    # Mean squared distances from the centroid along each pair of axes, mm² to m².
+    spread = (second_moment / area - np.outer(center, center)) / 1.0e6
+    unit_inertia = {
+        "ixx": round(float(spread[1, 1] + spread[2, 2]), 8),
+        "iyy": round(float(spread[0, 0] + spread[2, 2]), 8),
+        "izz": round(float(spread[0, 0] + spread[1, 1]), 8),
+        "ixy": round(float(spread[0, 1]), 8),
+        "ixz": round(float(spread[0, 2]), 8),
+        "iyz": round(float(spread[1, 2]), 8),
+    }
+    return volume, (float(center[0]), float(center[1]), float(center[2])), unit_inertia
+
+
+def _compute_body_sections(segments: list[Any]) -> list[dict[str, Any]]:
+    """The bounding cross-sections of a body's segments, each segment's along X."""
     sections: list[dict[str, Any]] = []
-    slices: list[dict[str, Any]] = []
-    total_vol = 0.0
-    weighted_x = 0.0
-    weighted_y = 0.0
-    weighted_z = 0.0
-
-    slice_data: list[
-        tuple[float, tuple[float, float, float], tuple[float, float, float]]
-    ] = []  # (V_i, cg_i, (Ixx_i, Iyy_i, Izz_i))
-
-    slice_idx = 0
-    sec_global_idx = 0
     for seg_idx, segment in enumerate(segments):
         if not isinstance(segment, dict):
             continue
-        seg_tag = str(segment.get("tag") or f"seg_{seg_idx}")
         raw_sections = segment.get("sections")
         if not isinstance(raw_sections, list) or len(raw_sections) < 2:
             continue
-
-        valid_sections: list[dict[str, Any]] = [s for s in raw_sections if isinstance(s, dict)]
-        # Sort along X
+        tag = str(segment.get("tag") or f"seg_{seg_idx}")
+        valid_sections = [s for s in raw_sections if isinstance(s, dict)]
         valid_sections.sort(key=lambda s: number_field(_dict_field(s, "position"), "x", 0.0))
-
-        # Compute BBox cross-sections for all sections in this segment
-        seg_section_bboxes = [
-            _compute_fuselage_section_bbox(s, sec_global_idx + s_i, seg_tag)
-            for s_i, s in enumerate(valid_sections)
-        ]
-        sections.extend(seg_section_bboxes)
-        sec_global_idx += len(valid_sections)
-
-        for i in range(len(valid_sections) - 1):
-            s1 = valid_sections[i]
-            s2 = valid_sections[i + 1]
-            bbox1 = seg_section_bboxes[i]
-            bbox2 = seg_section_bboxes[i + 1]
-
-            pos1 = _dict_field(s1, "position")
-            pos2 = _dict_field(s2, "position")
-            prof1 = _dict_field(s1, "profile")
-
-            x1, y1, z1 = _position(pos1)
-            x2, y2, z2 = _position(pos2)
-
-            # Section properties
-            a1, w1, h1, cy1, cz1 = _compute_section_properties(prof1)
-            prof2 = _dict_field(s2, "profile")
-            a2, w2, h2, cy2, cz2 = _compute_section_properties(prof2)
-
-            dx = x2 - x1
-            length = dx if dx > 0.0 else math.sqrt(dx**2 + (y2 - y1) ** 2 + (z2 - z1) ** 2)
-            if length < 1e-4:
-                continue
-
-            # Frustum volume formula: V = (L / 3) * (A1 + A2 + sqrt(A1 * A2))
-            geom_mean = math.sqrt(max(a1 * a2, 0.0))
-            vol = (length / 3.0) * (a1 + a2 + geom_mean)
-            if vol <= 0.0:
-                continue
-
-            denom = 4.0 * (a1 + a2 + geom_mean)
-            t = (a1 + 2.0 * geom_mean + 3.0 * a2) / denom if denom > 1e-9 else 0.5
-
-            c1 = (x1, y1 + cy1, z1 + cz1)
-            c2 = (x2, y2 + cy2, z2 + cz2)
-            cg_slice = (
-                c1[0] + t * (c2[0] - c1[0]),
-                c1[1] + t * (c2[1] - c1[1]),
-                c1[2] + t * (c2[2] - c1[2]),
-            )
-
-            # Longitudinal moment distribution along the slice
-            factor = (
-                (a1 + 3.0 * geom_mean + 6.0 * a2) / (10.0 * (a1 + a2 + geom_mean)) - t**2
-                if denom > 1e-9
-                else 1.0 / 12.0
-            )
-            jl = vol * (length**2) * max(factor, 0.0)
-
-            # Transverse cross-section distribution
-            w_avg = (w1 + w2) * 0.5
-            h_avg = (h1 + h2) * 0.5
-            p_type = prof1.get("type")
-            div = 16.0 if p_type in ("circle", "ellipse") else 12.0
-            jy = vol * (h_avg**2) / div
-            jz = vol * (w_avg**2) / div
-
-            ixx_slice = jy + jz
-            iyy_slice = jl + jy
-            izz_slice = jl + jz
-
-            total_vol += vol
-            weighted_x += vol * cg_slice[0]
-            weighted_y += vol * cg_slice[1]
-            weighted_z += vol * cg_slice[2]
-
-            slice_data.append((vol, cg_slice, (ixx_slice, iyy_slice, izz_slice)))
-            slices.append(
-                {
-                    "index": slice_idx,
-                    "segment": seg_tag,
-                    "start_section_index": bbox1["index"],
-                    "end_section_index": bbox2["index"],
-                    "station_start_mm": round(x1, 2),
-                    "station_end_mm": round(x2, 2),
-                    "length_mm": round(length, 2),
-                    "start_dimensions_mm": {"width": round(w1, 2), "height": round(h1, 2)},
-                    "end_dimensions_mm": {"width": round(w2, 2), "height": round(h2, 2)},
-                    "volume_mm3": round(vol, 2),
-                    "centroid_mm": {
-                        "x": round(cg_slice[0], 2),
-                        "y": round(cg_slice[1], 2),
-                        "z": round(cg_slice[2], 2),
-                    },
-                }
-            )
-            slice_idx += 1
-
-    if total_vol <= 0.0:
-        return (
-            sections,
-            [],
-            0.0,
-            (0.0, 0.0, 0.0),
-            {"ixx": 0.0, "iyy": 0.0, "izz": 0.0, "ixy": 0.0, "ixz": 0.0, "iyz": 0.0},
-        )
-
-    cg_total = (
-        weighted_x / total_vol,
-        weighted_y / total_vol,
-        weighted_z / total_vol,
-    )
-
-    # Parallel Axis Theorem (Steiner's theorem) to fuselage total centroid
-    ixx_total = 0.0
-    iyy_total = 0.0
-    izz_total = 0.0
-    ixy_total = 0.0
-    ixz_total = 0.0
-    iyz_total = 0.0
-
-    for vol, (cx, cy, cz), (ixx_s, iyy_s, izz_s) in slice_data:
-        dx = cx - cg_total[0]
-        dy = cy - cg_total[1]
-        dz = cz - cg_total[2]
-
-        ixx_total += ixx_s + vol * (dy**2 + dz**2)
-        iyy_total += iyy_s + vol * (dx**2 + dz**2)
-        izz_total += izz_s + vol * (dx**2 + dy**2)
-        ixy_total += vol * dx * dy
-        ixz_total += vol * dx * dz
-        iyz_total += vol * dy * dz
-
-    # Convert mm^5 / mm^3 (mm^2) to unit inertia in m^2 (divide by 1e6)
-    scale = total_vol * 1e6
-    unit_inertia = {
-        "ixx": round(ixx_total / scale, 8),
-        "iyy": round(iyy_total / scale, 8),
-        "izz": round(izz_total / scale, 8),
-        "ixy": round(ixy_total / scale, 8),
-        "ixz": round(ixz_total / scale, 8),
-        "iyz": round(iyz_total / scale, 8),
-    }
-
-    return sections, slices, total_vol, cg_total, unit_inertia
+        for section in valid_sections:
+            sections.append(_compute_fuselage_section_bbox(section, len(sections), tag))
+    return sections
 
 
 # =============================================================================
@@ -520,6 +398,8 @@ def _compute_fuselage_trapezoidal_slices(
 def _compute_lifting_surface_trapezoidal_slices(
     geometry: dict[str, Any],
     profiles: list[Any],
+    *,
+    mirror: bool,
 ) -> tuple[
     list[dict[str, Any]],
     list[dict[str, Any]],
@@ -545,8 +425,6 @@ def _compute_lifting_surface_trapezoidal_slices(
 
     valid_profiles.sort(key=lambda p: abs(number_field(_dict_field(p, "position"), "y", 0.0)))
     chords = [_profile_chord(p) for p in valid_profiles]
-
-    mirror = bool(geometry.get("mirror", False))
 
     sections: list[dict[str, Any]] = []
     slices: list[dict[str, Any]] = []
@@ -817,6 +695,7 @@ def _compute_lifting_surface_envelope(
     root_fairing: dict[str, Any] | None = None,
     tip_cap: dict[str, Any] | None = None,
     parent_body: dict[str, Any] | None = None,
+    symmetric: bool,
 ) -> dict[str, Any] | None:
     parameters = component.get("parameters")
     parameters = parameters if isinstance(parameters, dict) else {}
@@ -828,7 +707,7 @@ def _compute_lifting_surface_envelope(
 
     # Compute exact trapezoidal panel slices and centroid
     sections, slices, total_vol, cg, unit_inertia = _compute_lifting_surface_trapezoidal_slices(
-        geometry, profiles
+        geometry, profiles, mirror=symmetric
     )
 
     # Outer bounding dimensions from the 3D loft mesh (including the attached root extension and tip cap)
@@ -837,16 +716,15 @@ def _compute_lifting_surface_envelope(
         root_fairing=root_fairing,
         tip_cap=tip_cap,
         parent_body=parent_body,
+        symmetric=symmetric,
     )
     pts = [p for loft in lofts for sec in loft.sections for p in sec.points]
     if not pts:
         return None
-    mirror = bool(geometry.get("mirror", False))
-
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
     zs = [p[2] for p in pts]
-    if mirror:
+    if symmetric:
         size_y = round(max(abs(y) for y in ys) * 2.0, 1)
         center_y = 0.0
     else:
@@ -880,61 +758,20 @@ def _compute_fuselage_envelope(component: dict[str, Any]) -> dict[str, Any] | No
     segments = geometry.get("segments")
     if not isinstance(segments, list) or not segments:
         return None
-
-    # Compute exact frustum slices, section bboxes, volume, centroid, and inertia
-    sections, slices, total_vol, cg, unit_inertia = _compute_fuselage_trapezoidal_slices(segments)
-
-    # Outer bounding dimensions from the 3D loft mesh
-    lofts = build_fuselage_geometry(component)
-    pts = [p for loft in lofts for sec in loft.sections for p in sec.points]
-    if not pts:
-        return None
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    zs = [p[2] for p in pts]
-    center = (
-        (max(xs) + min(xs)) * 0.5,
-        (max(ys) + min(ys)) * 0.5,
-        (max(zs) + min(zs)) * 0.5,
-    )
-    offset = cg if total_vol > 0.0 else center
-
-    return {
-        "shape": "trapezoid",
-        "size_mm": {
-            "x": round(max(xs) - min(xs), 1),
-            "y": round(max(ys) - min(ys), 1),
-            "z": round(max(zs) - min(zs), 1),
-        },
-        "offset_mm": {
-            "x": round(offset[0], 1),
-            "y": round(offset[1], 1),
-            "z": round(offset[2], 1),
-        },
-        "volume_mm3": round(total_vol, 1),
-        "unit_inertia": unit_inertia,
-        "sections": sections,
-        "slices": slices,
-    }
+    return _compute_body_envelope(segments, build_fuselage_geometry(component))
 
 
-def _compute_segmented_body_envelope(
-    segments: list[dict[str, Any]],
-    lofts: tuple[Any, ...],
+def _compute_body_envelope(
+    segments: list[Any],
+    lofts: tuple[LoftGeometry, ...],
 ) -> dict[str, Any] | None:
-    sections, slices, total_vol, cg, unit_inertia = _compute_fuselage_trapezoidal_slices(segments)
     pts = [p for loft in lofts for sec in loft.sections for p in sec.points]
     if not pts:
         return None
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
     zs = [p[2] for p in pts]
-    center = (
-        (max(xs) + min(xs)) * 0.5,
-        (max(ys) + min(ys)) * 0.5,
-        (max(zs) + min(zs)) * 0.5,
-    )
-    offset = cg if total_vol > 0.0 else center
+    volume, cg, unit_inertia = _compute_shell_properties(lofts)
     return {
         "shape": "trapezoid",
         "size_mm": {
@@ -942,15 +779,15 @@ def _compute_segmented_body_envelope(
             "y": round(max(ys) - min(ys), 1),
             "z": round(max(zs) - min(zs), 1),
         },
+        # Adding zero turns a rounded -0.0 into 0.0.
         "offset_mm": {
-            "x": round(offset[0], 1),
-            "y": round(offset[1], 1),
-            "z": round(offset[2], 1),
+            "x": round(cg[0], 1) + 0.0,
+            "y": round(cg[1], 1) + 0.0,
+            "z": round(cg[2], 1) + 0.0,
         },
-        "volume_mm3": round(total_vol, 1),
+        "volume_mm3": round(volume, 1),
         "unit_inertia": unit_inertia,
-        "sections": sections,
-        "slices": slices,
+        "sections": _compute_body_sections(segments),
     }
 
 
@@ -961,7 +798,7 @@ def _compute_boom_envelope(component: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(geometry, dict):
         return None
     params = boom_parameters(geometry)
-    return _compute_segmented_body_envelope(
+    return _compute_body_envelope(
         boom_to_fuselage_segments(params),
         build_boom_geometry(component),
     )
@@ -973,7 +810,7 @@ def _compute_pod_envelope(component: dict[str, Any]) -> dict[str, Any] | None:
     geometry = parameters.get("geometry")
     if not isinstance(geometry, dict):
         return None
-    return _compute_segmented_body_envelope(
+    return _compute_body_envelope(
         pod_to_fuselage_segments(geometry),
         build_pod_geometry(component),
     )

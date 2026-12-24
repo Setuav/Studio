@@ -21,11 +21,18 @@ from setuav_studio.project import (
 )
 
 
+def _archive(path: Path, data: dict[str, object], **members: str) -> Path:
+    with ZipFile(path, "w") as zf:
+        zf.writestr("project.json", json.dumps(data))
+        for name, text in members.items():
+            zf.writestr(name, text)
+    return path
+
+
 def test_create_project_builds_valid_archive(tmp_path: Path) -> None:
     suav_path = tmp_path / "airplane.suav"
     project = create_project(suav_path)
 
-    assert project.kind == "archive"
     assert project.modified
     assert project.name == "airplane"
     assert "name" not in project.data
@@ -42,35 +49,26 @@ def test_create_project_builds_valid_archive(tmp_path: Path) -> None:
         create_project(tmp_path / "test.unsupported")
 
 
-def test_open_project_json(tmp_path: Path) -> None:
-    json_path = tmp_path / "project.json"
-    data = {"format_version": "1.0", "components": []}
-    json_path.write_text(json.dumps(data), encoding="utf-8")
+def test_open_project_suav_archive(tmp_path: Path) -> None:
+    archive_path = _archive(tmp_path / "archive.suav", {"format_version": "1.0", "components": []})
 
-    project = open_project(json_path)
-    assert project.kind == "json"
-    assert project.name == tmp_path.name
+    project = open_project(archive_path)
+    assert project.path == archive_path
+    assert project.name == "archive"
     assert not project.modified
 
 
-def test_open_project_folder(tmp_path: Path) -> None:
+def test_only_a_suav_file_opens_or_saves(tmp_path: Path) -> None:
     data = {"format_version": "1.0", "components": []}
     (tmp_path / "project.json").write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ProjectOpenError, match=r"zipped into a \.suav"):
+        open_project(tmp_path / "project.json")
+    with pytest.raises(ProjectOpenError, match=r"opens \.suav projects"):
+        open_project(tmp_path)
 
-    project = open_project(tmp_path)
-    assert project.kind == "folder"
-    assert project.name == tmp_path.name
-
-
-def test_open_project_suav_archive(tmp_path: Path) -> None:
-    archive_path = tmp_path / "archive.suav"
-    data = {"format_version": "1.0", "components": []}
-    with ZipFile(archive_path, "w") as zf:
-        zf.writestr("project.json", json.dumps(data))
-
-    project = open_project(archive_path)
-    assert project.kind == "archive"
-    assert project.name == "archive"
+    project = create_project(tmp_path / "plane.suav")
+    with pytest.raises(ProjectSaveError, match="is not"):
+        save_project(project, tmp_path / "project.json")
 
 
 def test_open_project_errors(tmp_path: Path) -> None:
@@ -78,11 +76,11 @@ def test_open_project_errors(tmp_path: Path) -> None:
     with pytest.raises(ProjectOpenError):
         open_project(tmp_path / "does_not_exist.suav")
 
-    # 2. Folder without project.json
-    empty_folder = tmp_path / "empty_dir"
-    empty_folder.mkdir()
-    with pytest.raises(ProjectOpenError):
-        open_project(empty_folder)
+    # 2. Archive without project.json
+    with ZipFile(tmp_path / "empty.suav", "w") as zf:
+        zf.writestr("notes.txt", "")
+    with pytest.raises(ProjectOpenError, match=r"no project\.json"):
+        open_project(tmp_path / "empty.suav")
 
     # 3. Corrupt archive
     corrupt = tmp_path / "corrupt.suav"
@@ -93,8 +91,7 @@ def test_open_project_errors(tmp_path: Path) -> None:
 
 def test_save_rejects_read_only_project(tmp_path: Path) -> None:
     project = ProjectDocument(
-        path=tmp_path / "ro.json",
-        kind="json",
+        path=tmp_path / "ro.suav",
         data={"name": "read_only"},
         read_only=True,
     )
@@ -102,49 +99,33 @@ def test_save_rejects_read_only_project(tmp_path: Path) -> None:
         save_project(project)
 
 
-def test_save_folder_as_archive_with_assets(tmp_path: Path) -> None:
-    folder = tmp_path / "uav_folder"
-    folder.mkdir()
-    (folder / "project.json").write_text(
-        json.dumps({"format_version": "1.0", "components": []}), encoding="utf-8"
+def test_save_as_keeps_the_archives_other_files(tmp_path: Path) -> None:
+    source = _archive(
+        tmp_path / "uav.suav",
+        {"format_version": "1.0", "components": []},
+        **{"assets/airfoil.dat": "airfoil data"},
     )
-    assets_dir = folder / "assets"
-    assets_dir.mkdir()
-    (assets_dir / "airfoil.dat").write_text("airfoil data", encoding="utf-8")
-
-    project = open_project(folder)
+    project = open_project(source)
     target_archive = tmp_path / "exported.suav"
     save_project(project, target_archive)
 
-    assert target_archive.exists()
+    assert project.path == target_archive
     with ZipFile(target_archive, "r") as zf:
         assert json.loads(zf.read("project.json")) == {
-            "format_version": "1.0",
+            "format_version": "1.1",
             "studio_version": version("setuav-studio"),
             "components": [],
         }
         assert zf.read("assets/airfoil.dat") == b"airfoil data"
 
 
-def test_save_folder_as_archive_inside_project_folder_excludes_self(tmp_path: Path) -> None:
-    folder = tmp_path / "uav_folder"
-    folder.mkdir()
-    (folder / "project.json").write_text(
-        json.dumps({"format_version": "1.0", "components": []}), encoding="utf-8"
-    )
-    (folder / "notes.txt").write_text("keep me", encoding="utf-8")
-
-    project = open_project(folder)
-    target_archive = folder / "exported.suav"
-    save_project(project, target_archive)
-    with ZipFile(target_archive, "r") as zf:
-        assert sorted(zf.namelist()) == ["notes.txt", "project.json"]
-
-    # Re-exporting from the folder over the existing archive must not nest the archive either.
-    project2 = open_project(folder)
-    save_project(project2, target_archive)
-    with ZipFile(target_archive, "r") as zf:
-        assert sorted(zf.namelist()) == ["notes.txt", "project.json"]
+def test_an_untitled_project_takes_no_files_from_a_file_at_its_path(tmp_path: Path) -> None:
+    stranger = _archive(tmp_path / "Untitled.suav", {}, **{"notes.txt": "not mine"})
+    project = create_project(stranger)
+    project.untitled = True
+    save_project(project, tmp_path / "mine.suav")
+    with ZipFile(tmp_path / "mine.suav", "r") as zf:
+        assert zf.namelist() == ["project.json"]
 
 
 def test_extensions_roundtrip(tmp_path: Path) -> None:
@@ -167,8 +148,7 @@ def test_extensions_roundtrip(tmp_path: Path) -> None:
 
 def test_component_lookup_helpers() -> None:
     doc = ProjectDocument(
-        Path("test.json"),
-        "json",
+        Path("test.suav"),
         {
             "components": [
                 {"id": "c1", "name": "Fuselage"},
@@ -180,7 +160,7 @@ def test_component_lookup_helpers() -> None:
     assert doc.get_component("missing") is None
 
     # Non-list components fallback
-    doc_corrupt = ProjectDocument(Path("test.json"), "json", {"components": "invalid"})
+    doc_corrupt = ProjectDocument(Path("test.suav"), {"components": "invalid"})
     assert doc_corrupt.get_component("c1") is None
 
 
@@ -217,8 +197,7 @@ def test_save_project_validation_prevents_corrupt_hierarchy(tmp_path: Path) -> N
 
 def test_mass_properties() -> None:
     doc = ProjectDocument(
-        Path("test.json"),
-        "json",
+        Path("test.suav"),
         {
             "components": [
                 {
@@ -250,14 +229,14 @@ def test_save_records_the_format_and_studio_version(tmp_path: Path) -> None:
     save_project(project)
     with ZipFile(tmp_path / "plane.suav") as archive:
         data = json.loads(archive.read("project.json"))
-    assert data["format_version"] == "1.0"
+    assert data["format_version"] == "1.1"
     assert data["studio_version"] == version("setuav-studio")
 
 
 @pytest.mark.parametrize(
     ("format_version", "message"),
     [
-        (None, "no valid project format version"),
+        (None, "no project format version"),
         (1, "no valid project format version"),
         ("2.0", "Update Setuav Studio"),
         ("0.9", "no longer reads"),
@@ -266,19 +245,30 @@ def test_save_records_the_format_and_studio_version(tmp_path: Path) -> None:
 def test_open_rejects_a_format_of_another_major(
     tmp_path: Path, format_version: object, message: str
 ) -> None:
-    path = tmp_path / "project.json"
-    path.write_text(
-        json.dumps({"format_version": format_version, "components": []}), encoding="utf-8"
-    )
+    path = _archive(tmp_path / "plane.suav", {"format_version": format_version, "components": []})
     with pytest.raises(ProjectOpenError, match=message):
         open_project(path)
 
 
+def test_open_names_the_settings_of_an_older_studio_that_are_no_longer_used(
+    tmp_path: Path,
+) -> None:
+    path = _archive(
+        tmp_path / "plane.suav",
+        {"$schema": "x", "components": [], "driver_groups": [], "assemblies": []},
+    )
+    with pytest.raises(ProjectOpenError) as refused:
+        open_project(path)
+    assert str(refused.value) == (
+        "plane.suav has no project format version, so Studio does not open it. "
+        "These settings in it are no longer used: assemblies, driver_groups."
+    )
+
+
 def test_open_warns_about_a_newer_minor(tmp_path: Path) -> None:
-    path = tmp_path / "project.json"
-    path.write_text(
-        json.dumps({"format_version": "1.4", "studio_version": "0.3.0", "components": []}),
-        encoding="utf-8",
+    path = _archive(
+        tmp_path / "plane.suav",
+        {"format_version": "1.4", "studio_version": "0.3.0", "components": []},
     )
     project = open_project(path)
     assert project.format_warning is not None
@@ -286,7 +276,7 @@ def test_open_warns_about_a_newer_minor(tmp_path: Path) -> None:
 
 
 def test_open_project_respects_recompute_and_api_arguments(tmp_path: Path) -> None:
-    from setuav_studio.api import StudioAPI
+    from setuav_studio.api import ComponentTypeContribution, StudioAPI
     from setuav_studio.model.component import Component
 
     class _WingModel(Component):
@@ -294,23 +284,20 @@ def test_open_project_respects_recompute_and_api_arguments(tmp_path: Path) -> No
         def custom_metric(self) -> float:
             return 42.0
 
-    path = tmp_path / "project.json"
-    path.write_text(
-        json.dumps(
-            {
-                "format_version": "1.0",
-                "components": [
-                    {"id": "main-wing", "type": "test:wing", "mass": 100.0},
-                    {
-                        "id": "ballast",
-                        "type": "test:mass",
-                        "mass": 99.0,
-                        "_expressions": {"mass": "= main_wing.custom_metric * 2"},
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
+    path = _archive(
+        tmp_path / "plane.suav",
+        {
+            "format_version": "1.0",
+            "components": [
+                {"id": "main-wing", "type": "test:wing", "mass": 100.0},
+                {
+                    "id": "ballast",
+                    "type": "test:mass",
+                    "mass": 99.0,
+                    "_expressions": {"mass": "= main_wing.custom_metric * 2"},
+                },
+            ],
+        },
     )
 
     # Raw read (used by shell open + unsaved-changes diff) does not mutate or produce false errors.
@@ -320,7 +307,7 @@ def test_open_project_respects_recompute_and_api_arguments(tmp_path: Path) -> No
 
     # Opening with plugin API evaluates plugin model properties cleanly with zero diagnostics.
     api = StudioAPI()
-    api.register_component_model("test:wing", _WingModel)
+    api.register_component_type(ComponentTypeContribution("test:wing", "Wing", model=_WingModel))
     hydrated = open_project(path, api=api)
     assert hydrated.expression_diagnostics == []
     assert hydrated.data["components"][1]["mass"] == 84.0

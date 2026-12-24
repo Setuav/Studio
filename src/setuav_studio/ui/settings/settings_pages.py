@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QScrollArea,
-    QSizePolicy,
     QSpinBox,
     QStackedWidget,
     QTableWidget,
@@ -26,12 +25,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.settings import load_settings, save_settings
 from setuav_studio.ui.api import SettingsPageContribution
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import set_button_role
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin
 from setuav_studio.ui.widget.window_frame import (
     apply_window_frame,
@@ -77,35 +77,43 @@ class StudioSettings:
 
     @classmethod
     def load(cls) -> "StudioSettings":
-        from PySide6.QtCore import QSettings
-
-        settings = QSettings()
-        strictness = str(settings.value("general/validation_strictness", "strict"))
+        settings = load_settings()
+        strictness = str(settings.get("general/validation_strictness", "strict"))
         if strictness not in VALIDATION_STRICTNESS_LEVELS:
             strictness = "strict"
-        theme = str(settings.value("appearance/theme", carbon.DEFAULT_THEME))
+        theme = str(settings.get("appearance/theme", carbon.DEFAULT_THEME))
         if theme not in carbon.theme_names():
             theme = carbon.DEFAULT_THEME
-        font_size = str(settings.value("appearance/font_size", carbon.DEFAULT_FONT_SIZE))
+        font_size = str(settings.get("appearance/font_size", carbon.DEFAULT_FONT_SIZE))
         if font_size not in carbon.FONT_SIZES:
             font_size = carbon.DEFAULT_FONT_SIZE
+        raw_limit = settings.get("general/recent_project_limit", 10)
+        if isinstance(raw_limit, bool):
+            limit = 10
+        else:
+            try:
+                limit = int(str(raw_limit))
+            except (TypeError, ValueError):
+                limit = 10
+        limit = max(1, min(20, limit))
         return cls(
-            reopen_last_project=_as_bool(settings.value("general/reopen_last_project", False)),
-            recent_project_limit=int(str(settings.value("general/recent_project_limit", 10))),
+            reopen_last_project=_as_bool(settings.get("general/reopen_last_project", False)),
+            recent_project_limit=limit,
             validation_strictness=strictness,
             theme=theme,
             font_size=font_size,
         )
 
     def save(self) -> None:
-        from PySide6.QtCore import QSettings
-
-        settings = QSettings()
-        settings.setValue("general/reopen_last_project", self.reopen_last_project)
-        settings.setValue("general/recent_project_limit", self.recent_project_limit)
-        settings.setValue("general/validation_strictness", self.validation_strictness)
-        settings.setValue("appearance/theme", self.theme)
-        settings.setValue("appearance/font_size", self.font_size)
+        save_settings(
+            {
+                "general/reopen_last_project": self.reopen_last_project,
+                "general/recent_project_limit": self.recent_project_limit,
+                "general/validation_strictness": self.validation_strictness,
+                "appearance/theme": self.theme,
+                "appearance/font_size": self.font_size,
+            }
+        )
 
 
 class SettingsDialog(PropertyTableMixin, QDialog):
@@ -183,28 +191,6 @@ class SettingsDialog(PropertyTableMixin, QDialog):
             set_button_role(cancel_button, "secondary")
         outer.addWidget(buttons)
 
-    def _create_section(
-        self,
-        title: str,
-        icon_name: str | None = None,
-        parent_layout: QVBoxLayout | None = None,
-    ) -> tuple[QWidget, QVBoxLayout]:
-        section = QWidget()
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4)
-
-        header = SectionTitle(title)
-
-        layout.addWidget(header)
-        if parent_layout is not None:
-            parent_layout.addWidget(section)
-        return section, layout
-
     def _create_settings_table(self, definitions: list[tuple[str, str]]) -> QTableWidget:
         table = self._property_table(definitions)
         fit_property_columns(table)
@@ -276,7 +262,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         page, layout = self._page_container("General Settings")
 
         # 1. Startup
-        _, s1_layout = self._create_section("Startup", "settings_startup", layout)
+        s1_layout = add_section(layout, "Startup", spacing=4)
         t1 = self._create_settings_table(
             [
                 ("reopen_last_project", "Reopen Last Project"),
@@ -302,7 +288,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         s1_layout.addWidget(t1)
 
         # 2. Validation
-        _, s2_layout = self._create_section("Validation", "security", layout)
+        s2_layout = add_section(layout, "Validation", spacing=4)
         t2 = self._create_settings_table([("validation_strictness", "Schema Validation")])
         self.validation_strictness_combo = QComboBox()
         self.validation_strictness_combo.addItem(
@@ -329,7 +315,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
 
     def _build_appearance_page(self, values: StudioSettings) -> None:
         page, layout = self._page_container("Appearance Settings")
-        _, section_layout = self._create_section("Theme", "settings_appearance", layout)
+        section_layout = add_section(layout, "Theme", spacing=4)
         table = self._create_settings_table([("theme", "Color Theme"), ("font_size", "Font Size")])
         self.theme_combo = QComboBox()
         for theme, name in carbon.theme_names().items():
@@ -340,7 +326,8 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         self.font_size_combo = QComboBox()
         for size, (name, _pixels) in carbon.FONT_SIZES.items():
             self.font_size_combo.addItem(name, size)
-        self.font_size_combo.setCurrentIndex(self.font_size_combo.findData(values.font_size))
+        font_index = self.font_size_combo.findData(values.font_size)
+        self.font_size_combo.setCurrentIndex(font_index if font_index >= 0 else 0)
         table.setCellWidget(1, 1, self.font_size_combo)
         self._fit_table_height(table, 2)
         section_layout.addWidget(table)
@@ -353,7 +340,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         self._add_page("appearance", "Appearance", page, "settings_appearance", group="Application")
 
     def _build_units_page(self) -> None:
-        from setuav_studio.units import QUANTITIES, get_unit_manager
+        from setuav_studio.units import QUANTITIES, RESULT_DIGITS, get_unit_manager
 
         um = get_unit_manager()
         page, layout = self._page_container("Units")
@@ -362,7 +349,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         self._unit_combos = {}
 
         # 1. Preset System
-        _, s1_layout = self._create_section("Unit Preset", "settings_general", layout)
+        s1_layout = add_section(layout, "Unit Preset", spacing=4)
         t1 = self._create_settings_table([("preset", "System Preset")])
         self.units_preset_combo = QComboBox()
         self.units_preset_combo.addItem("Metric (SI Standard)", "si")
@@ -378,7 +365,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         s1_layout.addWidget(t1)
 
         # 2. Physical Quantities
-        _, s2_layout = self._create_section("Physical Quantities", "settings_units", layout)
+        s2_layout = add_section(layout, "Physical Quantities", spacing=4)
         quantity_defs = [(q_id, q_def.name) for q_id, q_def in QUANTITIES.items()]
         t2 = self._create_settings_table(quantity_defs)
 
@@ -396,7 +383,21 @@ class SettingsDialog(PropertyTableMixin, QDialog):
 
         self._fit_table_height(t2, len(QUANTITIES))
         s2_layout.addWidget(t2)
-        fit_property_columns(t1, t2)
+
+        # 3. The digits of computed values
+        s3_layout = add_section(layout, "Precision", spacing=4)
+        t3 = self._create_settings_table([("result_digits", "Results")])
+        self.result_digits_combo = QComboBox()
+        for digits in RESULT_DIGITS:
+            text = "Full" if digits == RESULT_DIGITS[-1] else f"{digits} significant digits"
+            self.result_digits_combo.addItem(text, digits)
+        self.result_digits_combo.setCurrentIndex(
+            self.result_digits_combo.findData(um.result_digits)
+        )
+        t3.setCellWidget(0, 1, self.result_digits_combo)
+        self._fit_table_height(t3, 1)
+        s3_layout.addWidget(t3)
+        fit_property_columns(t1, t2, t3)
 
         self._units_updating = False
         layout.addStretch(1)
@@ -450,6 +451,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         um.set_active_preset(preset_id)
         for q_id, combo in self._unit_combos.items():
             um.set_display_unit(q_id, str(combo.currentData()))
+        um.result_digits = self.result_digits_combo.currentData()
         um.save_to_settings()
 
     def _add_plugin_page(self, contribution: SettingsPageContribution) -> None:

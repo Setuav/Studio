@@ -13,13 +13,13 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.solver.results import (
+    PLOT_PALETTE,
     PlotDefinition,
     PlotSeriesDef,
     SolverResult,
@@ -28,13 +28,11 @@ from setuav_studio.solver.results import (
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.button import button_bar
 from setuav_studio.ui.widget.color_picker import ColorPickerWidget
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
-
-DEFAULT_PALETTE = ["#2196F3", "#4CAF50", "#FF9800", "#E91E63", "#9C27B0", "#00BCD4"]
 
 
 class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
@@ -81,20 +79,13 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         if not self._loading and not self._editing:
             self._load_data()
 
-    def _edit_plot(self, description: str, change: Callable[[PlotDefinition], object]) -> None:
-        """Apply ``change`` to the plot as one undoable project edit."""
-        res, plot, _ = self._get_result_and_plot()
-        project = self._api.project
-        if res is None or plot is None or project is None:
-            return
-
-        def apply() -> None:
-            change(plot)
-            project.add_solver_result(res)
-
+    def _edit(self, edit: Callable[[], object]) -> None:
+        """Make one edit of the plot through the API; show why when it refuses it."""
         self._editing = True
         try:
-            self._api.edit_project(description, apply)
+            edit()
+        except (KeyError, ValueError) as exc:
+            self._api.show_status(str(exc.args[0] if exc.args else exc), "error")
         finally:
             self._editing = False
 
@@ -110,32 +101,8 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         table = res.tables.get(plot.table_id)
         return res, plot, table
 
-    def _create_section(
-        self,
-        title: str,
-        icon_name: str | None = None,
-        action_widget: QWidget | None = None,
-    ) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4)
-
-        header = SectionTitle(title)
-
-        if action_widget is not None:
-            header.add_action(action_widget)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_details_section(self) -> None:
-        layout = self._create_section("General", "chart--line")
+        layout = add_section(self._content_layout, "General", spacing=4)
         self.details_table = self._property_table(
             [
                 ("title", "Title"),
@@ -147,7 +114,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.details_table)
 
     def _create_axes_section(self) -> None:
-        layout = self._create_section("Axes Configuration", "arrows--horizontal")
+        layout = add_section(self._content_layout, "Axes Configuration", spacing=4)
         self.axes_table = self._property_table(
             [
                 ("x_column", "X-Axis Column"),
@@ -161,7 +128,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         self._add_curve_btn.setToolTip("Add a new data series / curve to this plot")
         self._add_curve_btn.clicked.connect(self._on_add_curve_clicked)
 
-        layout = self._create_section("Series", "chart--column", action_widget=self._add_curve_btn)
+        layout = add_section(self._content_layout, "Series", action=self._add_curve_btn, spacing=4)
 
         self._series_container = QWidget()
         self._series_layout = QVBoxLayout(self._series_container)
@@ -170,7 +137,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self._series_container)
 
     def _create_actions_section(self) -> None:
-        layout = self._create_section("Actions", "tool-kit")
+        layout = add_section(self._content_layout, "Actions", spacing=4)
 
         self._reset_btn = QPushButton("Reset Plot")
         self._reset_btn.setIcon(get_icon("reset"))
@@ -316,7 +283,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         lbl_color.setFixedWidth(64)
         r3_layout.addWidget(lbl_color)
 
-        c_hex = series.color or DEFAULT_PALETTE[index % len(DEFAULT_PALETTE)]
+        c_hex = series.color or PLOT_PALETTE[index % len(PLOT_PALETTE)]
         color_picker = ColorPickerWidget(
             initial_color=c_hex,
             on_changed=lambda col_hex, idx=index: self._on_curve_color_changed(idx, col_hex),
@@ -351,49 +318,37 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
     def _on_details_cell_changed(self, row: int, _col: int) -> None:
         if self._loading:
             return
-        prop = self._property_key(self.details_table, row)
-        if prop == "title":
-            val = self._property_text(self.details_table, row).strip()
+        if self._property_key(self.details_table, row) == "title":
+            val = self._property_text(self.details_table, row)
             _, plot, _ = self._get_result_and_plot()
-            if plot is not None and val != plot.title:
-                self._edit_plot("Rename plot", lambda p: setattr(p, "title", val))
+            if plot is not None and val.strip() != plot.title:
+                self._edit(lambda: self._api.set_plot(self._result_id, self._plot_id, title=val))
+                self._load_data()
 
     def _on_x_column_changed(self, new_x_col: str) -> None:
         if self._loading:
             return
         _, plot, _ = self._get_result_and_plot()
         if plot is not None and plot.x_column != new_x_col:
-            self._edit_plot("Change plot X axis", lambda p: setattr(p, "x_column", new_x_col))
+            self._edit(
+                lambda: self._api.set_plot(self._result_id, self._plot_id, x_column=new_x_col)
+            )
+
+    def _set_series(self, index: int, **change: str) -> None:
+        self._edit(
+            lambda: self._api.set_plot_series(self._result_id, self._plot_id, index, **change)
+        )
 
     def _on_curve_y_changed(self, index: int, combo: QComboBox) -> None:
         if self._loading:
             return
         key = combo.currentData()
-        if not key:
+        _, plot, _ = self._get_result_and_plot()
+        if not key or plot is None or not 0 <= index < len(plot.series):
             return
-        _, plot, table = self._get_result_and_plot()
-        if plot is None or not 0 <= index < len(plot.series):
-            return
-        if plot.series[index].y_column == str(key):
-            return
-
-        def change(p: PlotDefinition) -> None:
-            series = p.series[index]
-            old_y_col = series.y_column
-            old_col_def = table.get_column_def(old_y_col) if table is not None else None
-            series.y_column = str(key)
-            if table is not None:
-                col_def = table.get_column_def(str(key))
-                is_default_label = (
-                    not series.label
-                    or series.label == old_y_col
-                    or (old_col_def is not None and series.label == old_col_def.label)
-                )
-                if col_def and is_default_label:
-                    series.label = col_def.label
-
-        self._edit_plot("Change curve Y column", change)
-        self._build_series_ui()
+        if plot.series[index].y_column != str(key):
+            self._set_series(index, y_column=str(key))
+            self._build_series_ui()
 
     def _on_curve_label_changed(self, index: int, new_label: str) -> None:
         if self._loading:
@@ -404,7 +359,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
             and 0 <= index < len(plot.series)
             and plot.series[index].label != new_label
         ):
-            self._edit_plot("Rename curve", lambda p: setattr(p.series[index], "label", new_label))
+            self._set_series(index, label=new_label)
 
     def _on_curve_color_changed(self, index: int, new_color: str) -> None:
         if self._loading:
@@ -415,9 +370,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
             and 0 <= index < len(plot.series)
             and plot.series[index].color != new_color
         ):
-            self._edit_plot(
-                "Change curve color", lambda p: setattr(p.series[index], "color", new_color)
-            )
+            self._set_series(index, color=new_color)
 
     def _on_curve_style_changed(self, index: int, style_text: str) -> None:
         if self._loading:
@@ -425,43 +378,18 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         style = style_text.lower()
         _, plot, _ = self._get_result_and_plot()
         if plot is not None and 0 <= index < len(plot.series) and plot.series[index].style != style:
-            self._edit_plot(
-                "Change curve style", lambda p: setattr(p.series[index], "style", style)
-            )
+            self._set_series(index, style=style)
 
     def _on_add_curve_clicked(self) -> None:
-        _, plot, table = self._get_result_and_plot()
-        if plot is None or table is None:
-            return
-
-        used_cols = {s.y_column for s in plot.series}
-        candidate_col = next(
-            (c.key for c in table.columns if c.key not in used_cols and c.key != plot.x_column),
-            table.columns[0].key if table.columns else "y",
-        )
-        col_def = table.get_column_def(candidate_col)
-        label = col_def.label if col_def else candidate_col
-        color = DEFAULT_PALETTE[len(plot.series) % len(DEFAULT_PALETTE)]
-
-        new_series = PlotSeriesDef(
-            y_column=candidate_col,
-            label=label,
-            style="solid",
-            color=color,
-        )
-        self._edit_plot("Add curve", lambda p: p.series.append(new_series))
+        self._edit(lambda: self._api.add_plot_series(self._result_id, self._plot_id))
         self._build_series_ui()
 
     def _on_delete_curve(self, index: int) -> None:
-        _, plot, _ = self._get_result_and_plot()
-        if plot is not None and len(plot.series) > 1 and 0 <= index < len(plot.series):
-            self._edit_plot("Remove curve", lambda p: p.series.pop(index))
-            self._build_series_ui()
+        self._edit(lambda: self._api.remove_plot_series(self._result_id, self._plot_id, index))
+        self._build_series_ui()
 
     def _on_reset_plot_clicked(self) -> None:
-        res, _, _ = self._get_result_and_plot()
-        if res is not None:
-            self._edit_plot("Reset plot", lambda _plot: res.reset_plot(self._plot_id))
+        self._edit(lambda: self._api.reset_plot(self._result_id, self._plot_id))
         self._load_data()
         self._api.publish(
             str(StudioEvents.ANALYSIS_PLOT_ACTION),

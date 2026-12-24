@@ -51,7 +51,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
         api = StudioAPI()
         StudioUI(api)
         register_native_editors(api)
-        project = ProjectDocument(Path("point-mass.json"), "json", {"components": []})
+        project = ProjectDocument(Path("point-mass.suav"), {"components": []})
         api._host.set_project(project)
 
         _on_add_point_mass_triggered(api)
@@ -101,27 +101,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
     def test_default_layout_shows_both_left_and_right_panels_on_fresh_or_upgraded_settings(
         self,
     ) -> None:
-        from PySide6.QtCore import QSettings
-
-        settings = QSettings()
-        old_version = settings.value("workbench_layout_version")
-        old_state = settings.value("main_window/state")
-
-        def _restore_settings() -> None:
-            if old_version is None:
-                settings.remove("workbench_layout_version")
-            else:
-                settings.setValue("workbench_layout_version", old_version)
-            if old_state is None:
-                settings.remove("main_window/state")
-            else:
-                settings.setValue("main_window/state", old_state)
-
-        self.addCleanup(_restore_settings)
-
-        settings.remove("workbench_layout_version")
-        settings.remove("main_window/state")
-
+        # Each test starts with a settings file of its own, without a saved layout.
         win = MainWindow(StudioAPI())
         self.addCleanup(win.close)
         win.resize(1400, 900)
@@ -387,7 +367,7 @@ class TestWorkbenchAndTools(unittest.TestCase):
 
                 # Create an unrelated saved file at the same path as the untitled placeholder name
                 unrelated = create_project(
-                    Path(win.project_controller.project.location),
+                    Path(win.project_controller.project.path),
                 )
                 unrelated.data["components"].append(
                     {"id": "disk-only", "name": "Disk Only", "type": "org.setuav.core:point-mass"}
@@ -400,6 +380,45 @@ class TestWorkbenchAndTools(unittest.TestCase):
                 self.assertEqual(changes, [])
             finally:
                 os.chdir(cwd)
+
+    def test_every_kind_of_unsaved_change_is_listed(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from setuav_studio.project import create_project, save_project
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        api = StudioAPI()
+        win = MainWindow(api)
+        self.addCleanup(win.close)
+        project = create_project(Path(folder.name) / "plane.suav")
+        project.data["parameters"] = {"span": 1.0, "old": 2.0}
+        project.data["solver_configs"] = {
+            "a": {"config_id": "a", "solver_id": "org.test.x", "name": "Sweep", "parameters": {}}
+        }
+        save_project(project)
+        controller = win.project_controller
+        self.assertTrue(controller.activate_project(project))
+        self.assertEqual(controller.collect_unsaved_changes(), [])
+
+        api.add_component("org.setuav.core:point-mass", name="Ballast")
+        api.add_record("org.setuav.core:constraint", name="Light")
+        api.set_parameter("span", 3.0)
+        api.remove_parameter("old")
+        api.rename_analysis("a", "Polar")
+
+        self.assertEqual(
+            controller.collect_unsaved_changes(),
+            [
+                "New Component: Ballast",
+                "New Record: Light",
+                "Modified Parameter: span",
+                "Deleted Parameter: old",
+                "Modified Analysis: Polar",
+            ],
+        )
+        project.modified = False
 
     def test_save_project_as_appends_suav_extension_when_omitted(self) -> None:
         import tempfile

@@ -56,6 +56,7 @@ The target may be a plugin class or instance with:
 
 - `id`: stable reverse-domain identifier.
 - `requires`: optional tuple of plugin IDs that must be active before this plugin activates.
+- `icons`: optional folder path (relative to the plugin module) holding SVG icons named `<name>.svg`.
 - `activate(api)`, and optionally `deactivate(api)`.
 
 The `setuav-studio` requirement states the Studio versions the plugin runs
@@ -84,21 +85,22 @@ them, the last first, after the plugin is deactivated, or right away when
 `activate` raises. A registration another plugin has replaced since is left
 alone, and a component type the plugin overrode comes back. What listeners of
 others register while they run during `activate` stays theirs. The problems
-reported with `set_problems` and the icons `register_plugin_icons` registered
-under the plugin's `id` are removed too.
+reported with `set_problems` under the plugin's `id` and its `icons` are
+removed too.
 
-Release the rest in `deactivate(api)`: viewport layers, scene objects, open
-windows, threads, and anything registered after `activate` returned, such as
+Release the rest in `deactivate(api)`: overlays drawn straight on the
+viewport, open windows, threads, and anything registered after `activate` returned, such as
 from a toolbar callback or when a project opens.
 
 ### Project requirements
 
 When a project is saved, Studio lists the plugins it needs under `plugins`,
 as `{"id": ..., "version": ">=1.2.0", "package": "acme-uav-tools"}`. A plugin
-is needed when the project has a component of a type it registered, an
-analysis of a solver it registered, or data under its `id` in the project's or
-a component's `extensions`; keep a plugin's project data there, under its
-`id`. Built-in plugins are not listed.
+is needed when the project has a component of a type it registered, a record of
+a type it registered, an analysis of a solver it registered, or data under its
+`id` in the project's or a component's `extensions`; keep a plugin's project data
+there, under its `id` (or as records named `<plugin id>:<name>`). Built-in
+plugins are not listed.
 
 Only plugins installed in Studio's plugin environment record their
 `package`; one loaded from a development folder may not be published.

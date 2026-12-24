@@ -37,8 +37,7 @@ Select the propulsor itself to see its **General** section, with its
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
-| Symmetry | — | Follow Parent | **Follow Parent** mirrors the propulsor when attached to a mirrored component; **Bilateral** always models a mirrored pair (2 units, doubling mass and powertrain units); **Single** models one unit. |
-| Mass [Motor + Propeller] | g | 0 | Sum of the motor **Mass** and the propeller **Mass** (doubled when bilateral). Read-only. This is the component mass used in [Mass and Balance](mass-balance.md). |
+| Mass [Motor + Propeller] | g | 0 | Sum of the motor **Mass** and the propeller **Mass** (doubled when mirrored; see [Mirroring](placement.md#mirroring)). Read-only. This is the component mass used in [Mass and Balance](mass-balance.md). |
 | Motor | — | Not selected | Model name of the picked motor. Read-only. |
 | Propeller | — | Not selected | Catalog entry of the picked propeller. Read-only. |
 

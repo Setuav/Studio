@@ -3,21 +3,23 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
 
+from setuav_studio.api.events import StudioEvents
 from setuav_studio.api.native import POINT_MASS_TYPE
 from setuav_studio.solver.launch import run_analysis
 from setuav_studio.ui.api import PanelContribution
 from setuav_studio.ui.editor.component import BaseComponentEditor
 from setuav_studio.ui.panels.project_explorer import ProjectExplorerPanel
+from setuav_studio.ui.panels.project_explorer.dialog_actions import (
+    new_script_action,
+    save_script_as_action,
+    selected_script,
+)
 from setuav_studio.ui.panels.properties import PropertiesPanel
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
-
-
-def _can_edit_project(api: StudioAPI) -> bool:
-    project = api.project
-    return project is not None and not project.read_only
 
 
 def _on_add_constant_triggered(api: StudioAPI) -> None:
@@ -36,8 +38,14 @@ def _on_add_constraint_triggered(api: StudioAPI) -> None:
     add_constraint_action(api)
 
 
+def _on_save_script_as_triggered(api: StudioAPI) -> None:
+    script = selected_script(api)
+    if script is not None:
+        save_script_as_action(api, script, QApplication.activeWindow())
+
+
 def _can_open_expression_assistant(api: StudioAPI) -> bool:
-    if not _can_edit_project(api):
+    if not api.can_edit_project:
         return False
     from setuav_studio.ui.widget.table import ExpressionFocusTracker
 
@@ -67,30 +75,8 @@ def _on_open_expression_assistant(api: StudioAPI) -> None:
 
 def _on_add_point_mass_triggered(api: StudioAPI) -> None:
     """Add a point mass at the vehicle origin and select it."""
-    project = api.project
-    if project is None or project.read_only:
-        return
-    components = project.data["components"]
-    ids = {str(c.get("id") or "") for c in components if isinstance(c, dict)}
-    names = {str(c.get("name") or "") for c in components if isinstance(c, dict)}
-    component_id, name = "point-mass", "Point Mass"
-    suffix = 2
-    while component_id in ids or name in names:
-        component_id, name = f"point-mass-{suffix}", f"Point Mass {suffix}"
-        suffix += 1
-    component = {
-        "kind": "component",
-        "id": component_id,
-        "name": name,
-        "type": POINT_MASS_TYPE,
-        "transform": {
-            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
-            "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
-        },
-        "mass": 50.0,
-    }
-    api.edit_project(f"Add {name}", lambda: project.data["components"].append(component))
-    api.set_selection(component)
+    if api.can_edit_project:
+        api.set_selection(api.add_component(POINT_MASS_TYPE))
 
 
 def register_native_contributions(api: StudioAPI) -> None:
@@ -134,7 +120,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             title="Add Constant",
             callback=lambda: _on_add_constant_triggered(api),
             icon="constant",
-            enabled_when=lambda: _can_edit_project(api),
+            enabled_when=lambda: api.can_edit_project,
             group="parameters",
             order=10,
         )
@@ -156,7 +142,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             title="Add Constraint",
             callback=lambda: _on_add_constraint_triggered(api),
             icon="constraint",
-            enabled_when=lambda: _can_edit_project(api),
+            enabled_when=lambda: api.can_edit_project,
             group="parameters",
             order=20,
         )
@@ -167,7 +153,7 @@ def register_native_contributions(api: StudioAPI) -> None:
             title="Add Point Mass",
             callback=lambda: _on_add_point_mass_triggered(api),
             icon="point_mass",
-            enabled_when=lambda: _can_edit_project(api),
+            enabled_when=lambda: api.can_edit_project,
             group="model",
             order=170,
         )
@@ -183,6 +169,40 @@ def register_native_contributions(api: StudioAPI) -> None:
         )
     )
 
+    api.ui.register_toolbar_item(
+        ToolbarContribution(
+            id="org.setuav.studio.toolbar.new_script",
+            title="New Script",
+            callback=lambda: new_script_action(api),
+            icon="script_new",
+            enabled_when=lambda: api.can_edit_project,
+            group="scripts",
+            order=300,
+        )
+    )
+    api.ui.register_toolbar_item(
+        ToolbarContribution(
+            id="org.setuav.studio.toolbar.run_script",
+            title="Run Script",
+            callback=lambda: api.publish(StudioEvents.SCRIPT_RUN_ASKED, selected_script(api)),
+            icon="script_run",
+            enabled_when=lambda: api.can_edit_project and selected_script(api) is not None,
+            group="scripts",
+            order=301,
+        )
+    )
+    api.ui.register_toolbar_item(
+        ToolbarContribution(
+            id="org.setuav.studio.toolbar.save_script_as",
+            title="Save Script As…",
+            callback=lambda: _on_save_script_as_triggered(api),
+            icon="script_save",
+            enabled_when=lambda: selected_script(api) is not None,
+            group="scripts",
+            order=302,
+        )
+    )
+
 
 def register_native_editors(api: StudioAPI) -> None:
     """Register the point mass editor and the fallback editors of the standard kinds,
@@ -191,7 +211,10 @@ def register_native_editors(api: StudioAPI) -> None:
         AnalysisPlotPropertyEditor,
         AnalysisTablePropertyEditor,
         ConstraintPropertyEditor,
+        OutputPropertyEditor,
+        OutputResultPropertyEditor,
         ParameterPropertyEditor,
+        ScriptPropertyEditor,
         SolverConfigPropertyEditor,
         VehicleSummaryEditor,
     )
@@ -203,6 +226,9 @@ def register_native_editors(api: StudioAPI) -> None:
         "analysis_config": lambda selection: SolverConfigPropertyEditor(api, selection),
         "analysis_plot": lambda selection: AnalysisPlotPropertyEditor(api, selection),
         "analysis_table": lambda selection: AnalysisTablePropertyEditor(api, selection),
+        "script": lambda selection: ScriptPropertyEditor(api, selection),
+        "output": lambda selection: OutputPropertyEditor(api, selection),
+        "output_result": lambda selection: OutputResultPropertyEditor(api, selection),
     }
     for kind, factory in defaults.items():
         if not api.ui.has_kind_editor(kind):

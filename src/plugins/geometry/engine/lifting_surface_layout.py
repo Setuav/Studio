@@ -20,6 +20,7 @@ section, so cranks and kinks are kept.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from itertools import pairwise
 from typing import Any
@@ -70,7 +71,6 @@ _MM2_PER_DM2 = 10_000.0
 # the layout from root to tip, the shaping of its airfoils, and last the profile
 # stations built from all of it.
 GEOMETRY_KEY_ORDER = (
-    "mirror",
     "sweep_location",
     "twist_location",
     "section_align",
@@ -286,12 +286,11 @@ def set_section_drivers(geometry: dict[str, Any], index: int, drivers: list[str]
             section.pop(key, None)
 
 
-def set_section_value(
-    geometry: dict[str, Any], index: int, key: str, value: float, expression: str | None
-) -> None:
-    """Set driver ``key`` of section ``index`` to ``value`` or its ``expression``.
+def set_section_value(geometry: dict[str, Any], index: int, key: str, value: float) -> None:
+    """Set driver ``key`` of section ``index`` to ``value``.
 
-    The section's other two drivers keep their values; span, root chord and tip chord follow.
+    The section's other two drivers keep their values; span, root chord and tip chord
+    follow. An area, taper ratio or aspect ratio is not kept: it follows from them.
     """
     sections = geometry["sections"]
     section = sections[index]
@@ -310,38 +309,8 @@ def set_section_value(
     root_profile["chord"] = new_root_chord
     section["span"] = span
     section["tip"]["chord"] = tip_chord
-    if key == "span":
-        set_expression(section, "span", expression)
-    elif key == "root_chord":
-        set_expression(root_profile, "chord", expression)
-    elif key == "tip_chord":
-        set_expression(section["tip"], "chord", expression)
-    else:
-        set_expression(section, key, expression)
-        if expression is None:
-            section.pop(key, None)
-        else:
-            section[key] = value
-
-
-def _apply_section_formula_updates(
-    geometry: dict[str, Any], index: int, updates: dict[str, float]
-) -> None:
-    """Re-solve section ``index`` with evaluated formula values for its section-level drivers."""
-    sections = geometry["sections"]
-    section = sections[index]
-    drivers = section_drivers(section)
-    root_profile = section_root(geometry["root"], sections, index)
-    old_root_chord = float(root_profile["chord"])
-    current = section_parameters(old_root_chord, section)
-    span, new_root_chord, tip_chord = solve_section(
-        {driver: current[driver] for driver in drivers} | updates, f"Section {index + 1}"
-    )
-    if abs(new_root_chord - old_root_chord) > _LENGTH_TOLERANCE:
-        _check_shared_root_writable(geometry, index)
-    root_profile["chord"] = new_root_chord
-    section["span"] = span
-    section["tip"]["chord"] = tip_chord
+    if key in _SECTION_FORMULA_KEYS:
+        section.pop(key, None)
 
 
 def layout_planform(
@@ -385,8 +354,11 @@ def set_planform(
 
     The active drivers decide which values hold; the other drivers keep the current
     planform. The span is spread over the sections in proportion to their spans and the
-    inner chords keep their place between the root and tip chords.
+    inner chords keep their place between the root and tip chords. A span, chord,
+    area, taper ratio or aspect ratio with its own formula on the root or a section
+    may not change.
     """
+    before = _formula_values(geometry)
     drivers = geometry["planform"]["active_drivers"]
     current = layout_planform(geometry, symmetric=symmetric, y_offset=y_offset)
     wanted = {**current, **targets}
@@ -408,6 +380,12 @@ def set_planform(
             abs(reached[key] - goal) <= _PANEL_TOLERANCE * max(abs(goal), 1.0)
             for key, goal in goals.items()
         ):
+            _check_unchanged(
+                before,
+                geometry,
+                ("span", "chord", *_SECTION_FORMULA_KEYS),
+                ", ".join(sorted(targets)),
+            )
             return
         for key, goal in goals.items():
             inputs[key] *= goal / reached[key]
@@ -418,14 +396,17 @@ def set_overall_angle(geometry: dict[str, Any], key: str, target: float) -> None
     """Change the sections so the wing's root-to-tip ``key`` angle is ``target`` degrees.
 
     Sweep and dihedral move every section's slope by the same amount; twist adds the
-    difference to the sections in proportion to their spans.
+    difference to the sections in proportion to their spans. An angle with its own
+    formula on a section may not change.
     """
+    before = _formula_values(geometry)
     sections = geometry["sections"]
     total_span = sum(float(section["span"]) for section in sections)
     if key == "twist":
         delta = target - sum(float(section["twist"]) for section in sections)
         for section in sections:
             section["twist"] = float(section["twist"]) + delta * float(section["span"]) / total_span
+        _check_unchanged(before, geometry, (key,), key)
         return
     if key not in ("sweep", "dihedral"):
         raise ValueError(f"Unknown lifting surface angle {key!r}")
@@ -435,73 +416,24 @@ def set_overall_angle(geometry: dict[str, Any], key: str, target: float) -> None
     delta = math.tan(math.radians(target)) - slope / total_span
     for section in sections:
         section[key] = math.degrees(math.atan(math.tan(math.radians(float(section[key]))) + delta))
-
-
-def apply_wing_formulas(geometry: dict[str, Any], *, symmetric: bool, y_offset: float) -> None:
-    """Carry the evaluated planform and angle formulas of the wing into its sections.
-
-    A wing formula may not change a value that has its own formula on the root or a
-    section; that would leave two formulas for one value.
-    """
-    for index, section in enumerate(geometry["sections"]):
-        formula_updates = {
-            key: float(section[key])
-            for key in _SECTION_FORMULA_KEYS
-            if get_expression(section, key) is not None
-        }
-        if formula_updates:
-            _apply_section_formula_updates(geometry, index, formula_updates)
-    planform = geometry["planform"]
-    targets = {
-        key: float(planform[key])
-        for key in PLANFORM_PARAM_KEYS
-        if get_expression(planform, key) is not None
-    }
-    if targets:
-        before = _formula_values(geometry)
-        set_planform(geometry, targets, symmetric=symmetric, y_offset=y_offset)
-        _check_unchanged(before, geometry, ("span", "chord"), ", ".join(targets))
-    for key in ANGLE_KEYS:
-        if get_expression(planform, key) is None:
-            continue
-        before = _formula_values(geometry)
-        set_overall_angle(geometry, key, float(planform[key]))
-        _check_unchanged(before, geometry, (key,), key)
-    _check_section_formulas(geometry)
-
-
-def _check_section_formulas(geometry: dict[str, Any]) -> None:
-    """Refuse a wing formula that changed a section's area, taper or aspect ratio formula."""
-    for index, section in enumerate(geometry["sections"]):
-        root_chord = float(section_root(geometry["root"], geometry["sections"], index)["chord"])
-        values = section_parameters(root_chord, section)
-        for key in _SECTION_FORMULA_KEYS:
-            if get_expression(section, key) is None:
-                continue
-            stored = float(section[key])
-            if not math.isclose(values[key], stored, rel_tol=1e-6):
-                raise ValueError(
-                    f"A wing formula would change the section {index + 1} "
-                    f"{SECTION_PARAM_LABELS[key].lower()} formula; keep the formula on only "
-                    "one of them"
-                )
+    _check_unchanged(before, geometry, (key,), key)
 
 
 def derive_profiles(geometry: dict[str, Any], *, symmetric: bool, y_offset: float) -> None:
-    """Apply the wing formulas and rebuild ``geometry["profiles"]`` from the layout.
+    """Rebuild ``geometry["profiles"]`` from the layout, the layout in its stored order.
 
     Nothing changes when the layout cannot be derived.
     """
-    layout = {key: deepcopy(geometry[key]) for key in ("root", "sections", "planform")}
-    layout["sweep_location"] = geometry["sweep_location"]
-    apply_wing_formulas(layout, symmetric=symmetric, y_offset=y_offset)
     profiles = build_profiles(
-        layout["root"], layout["sections"], layout["sweep_location"], geometry["section_align"]
+        geometry["root"],
+        geometry["sections"],
+        geometry["sweep_location"],
+        geometry["section_align"],
     )
-    _replace(geometry["root"], _ordered(layout["root"], _PROFILE_KEY_ORDER))
-    for section, derived in zip(geometry["sections"], layout["sections"], strict=True):
-        _replace(section["tip"], _ordered(derived["tip"], _PROFILE_KEY_ORDER))
-        _replace(section, _ordered({**derived, "tip": section["tip"]}, _SECTION_KEY_ORDER))
+    _replace(geometry["root"], _ordered(geometry["root"], _PROFILE_KEY_ORDER))
+    for section in geometry["sections"]:
+        _replace(section["tip"], _ordered(section["tip"], _PROFILE_KEY_ORDER))
+        _replace(section, _ordered(section, _SECTION_KEY_ORDER))
     _replace(geometry["planform"], _ordered(geometry["planform"], _PLANFORM_KEY_ORDER))
     geometry["profiles"] = profiles
     _replace(geometry, _ordered(geometry, GEOMETRY_KEY_ORDER))
@@ -528,28 +460,20 @@ def split_section(root: dict[str, Any], sections: list[dict[str, Any]], index: i
     sections.insert(index, inner)
 
 
-def append_section(sections: list[dict[str, Any]]) -> None:
-    """Append a section at the tip, continuing the tip section's angles and airfoil."""
-    last = sections[-1]
-    sections.append(
-        {
-            "span": float(last["span"]) * _INSERTED_SPAN_RATIO,
-            "sweep": float(last["sweep"]),
-            "dihedral": float(last["dihedral"]),
-            "twist": float(last["twist"]),
-            "tip": {
-                "chord": float(last["tip"]["chord"]) * _INSERTED_TIP_CHORD_RATIO,
-                "airfoil": deepcopy(last["tip"]["airfoil"]),
-            },
-        }
-    )
-
-
-def delete_section(sections: list[dict[str, Any]], index: int) -> None:
-    """Delete section ``index``; the sections after it move inboard."""
-    if len(sections) == 1:
-        raise ValueError("A lifting surface needs at least one section")
-    del sections[index]
+def next_section(sections: Sequence[Mapping[str, Any]], index: int) -> dict[str, Any]:
+    """The section to add at ``index`` of ``sections``: it continues the angles and
+    airfoil of the one before it."""
+    last = sections[max(index - 1, 0)]
+    return {
+        "span": float(last["span"]) * _INSERTED_SPAN_RATIO,
+        "sweep": float(last["sweep"]),
+        "dihedral": float(last["dihedral"]),
+        "twist": float(last["twist"]),
+        "tip": {
+            "chord": float(last["tip"]["chord"]) * _INSERTED_TIP_CHORD_RATIO,
+            "airfoil": deepcopy(last["tip"]["airfoil"]),
+        },
+    }
 
 
 def _ordered(values: dict[str, Any], order: tuple[str, ...]) -> dict[str, Any]:
@@ -628,6 +552,16 @@ def _formula_values(geometry: dict[str, Any]) -> dict[tuple[str, ...], tuple[str
                 values[(f"section {number}", key)] = (key, float(section[key]))
         if get_expression(section["tip"], "chord") is not None:
             values[(f"section {number} tip", "chord")] = ("chord", float(section["tip"]["chord"]))
+        root_chord = float(
+            section_root(geometry["root"], geometry["sections"], number - 1)["chord"]
+        )
+        measured = section_parameters(root_chord, section)
+        for key in _SECTION_FORMULA_KEYS:
+            if get_expression(section, key) is not None:
+                values[(f"section {number}", SECTION_PARAM_LABELS[key].lower())] = (
+                    key,
+                    measured[key],
+                )
     return values
 
 
@@ -640,8 +574,10 @@ def _check_unchanged(
     after = _formula_values(geometry)
     tolerance = _ANGLE_TOLERANCE if kinds[0] in ANGLE_KEYS else _LENGTH_TOLERANCE
     for place, (kind, value) in before.items():
-        if kind in kinds and abs(after[place][1] - value) > tolerance:
+        if kind in kinds and not math.isclose(
+            after[place][1], value, rel_tol=1e-9, abs_tol=tolerance
+        ):
             raise ValueError(
-                f"The wing {wing_value} formula would change the {place[0]} {place[1]} formula; "
+                f"The wing {wing_value} would change the {place[0]} {place[1]} formula; "
                 "keep the formula on only one of them"
             )

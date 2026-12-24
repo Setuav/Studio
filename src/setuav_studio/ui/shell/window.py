@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QByteArray, QChildEvent, QEvent, QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QByteArray, QChildEvent, QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -19,11 +19,12 @@ from PySide6.QtWidgets import (
 from setuav_studio.api import StudioEvents
 from setuav_studio.ui.api import PanelContribution, StudioUI
 from setuav_studio.ui.panels.results import ResultViews
+from setuav_studio.ui.panels.scripts import ScriptViews
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.carbon import TextRole, text_font
 
 from .actions import ActionManager
-from .layout_manager import LayoutManager
+from .layout_manager import LayoutManager, store_bytes
 from .native_registrations import register_native_contributions
 from .project_controller import ProjectController
 from .status_bar import StatusBarManager
@@ -86,7 +87,7 @@ class MainWindow(QMainWindow):
         self._dock_title_sync = QTimer(self)
         self._dock_title_sync.setSingleShot(True)
         self._dock_title_sync.timeout.connect(self.sync_dock_title_bars)
-        # The center holds the 3D Viewer and the open tables and plots as tabs;
+        # The center holds the 3D Viewer and the open tables, plots and scripts as tabs;
         # the other panels dock around it.
         self.view_area = ViewArea(self)
         self.view_area.view_closed.connect(self._on_view_closed)
@@ -95,13 +96,14 @@ class MainWindow(QMainWindow):
 
         # Initialize sub-managers
         self.project_controller = ProjectController(self, api)
+        self.script_views = ScriptViews(api, self.view_area, self.project_controller.save_project)
         self.toolbar_manager = ToolbarManager(self, api)
         self.layout_manager = LayoutManager(self, api)
         self.status_manager = StatusBarManager(self, api)
         self.action_manager = ActionManager(self, api)
         self.toolbar_manager.setup_standard_actions(
             self.action_manager.new_project_action,
-            self.action_manager.open_folder_action,
+            self.action_manager.open_action,
             self.action_manager.save_action,
             self.action_manager.undo_action,
             self.action_manager.redo_action,
@@ -126,6 +128,7 @@ class MainWindow(QMainWindow):
         self._api.on_modified_changed(self._on_modified_changed)
         self._api.on_project_content_changed(self._on_project_content_changed)
         self._api.on_selection_changed(self._on_toolbar_context_changed)
+        self._api.subscribe(StudioEvents.SCRIPT_RUN_CHANGED, self._on_script_run_changed)
         from setuav_studio.ui.widget.table import ExpressionFocusTracker
 
         ExpressionFocusTracker.add_listener(self.toolbar_manager.update_toolbar_states)
@@ -270,6 +273,10 @@ class MainWindow(QMainWindow):
         self.toolbar_manager.update_toolbar_states()
         self.status_manager.evaluate_problems(project)
 
+    def _on_script_run_changed(self, _script: object) -> None:
+        self.toolbar_manager.update_toolbar_states()
+        self.action_manager.sync_undo_actions()
+
     def _on_toolbar_context_changed(self, _selection: object | None) -> None:
         self.toolbar_manager.update_toolbar_states()
 
@@ -409,14 +416,15 @@ class MainWindow(QMainWindow):
         if project is not None:
             self._api.publish(StudioEvents.PROJECT_CLOSED, project)
             self.project_controller.project = None
+        self.project_controller.update_recovery()
 
+        self.script_views.release()
         self._api.tasks.cancel_all()
         self._detach_api_listeners()
-        settings = QSettings()
         if not self.isMaximized() and not self.isFullScreen():
-            settings.setValue("main_window/geometry", self.saveGeometry())
+            store_bytes("main_window/geometry", self.saveGeometry())
         elif self._normal_geometry is not None:
-            settings.setValue("main_window/geometry", self._normal_geometry)
+            store_bytes("main_window/geometry", self._normal_geometry)
         self.layout_manager.save_layout()
 
         for _, dock in self._panels.values():

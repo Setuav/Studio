@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 from setuav_studio.settings import save_settings
 from setuav_studio.units import (
     AREA,
@@ -16,6 +18,7 @@ from setuav_studio.units import (
     TIME,
     VELOCITY,
     convert_value,
+    format_significant,
     get_quantity_for_unit,
     get_unit_manager,
 )
@@ -217,6 +220,36 @@ def test_display_decimals_carry_the_field_precision_into_the_display_unit() -> N
 
     assert manager.display_decimals("mass", 1) == 1
     assert manager.format_value(0.75, None, 2) == "0.75"
+
+
+def test_computed_values_show_significant_digits() -> None:
+    cases = (
+        # value, digits, expected text
+        (0.0176258, 5, "0.017626"),
+        (17.342515, 5, "17.343"),
+        (17.342515, 15, "17.342515"),
+        (12345.678, 4, "12346"),
+        (99999.7, 5, "100000"),
+        (14.0, 5, "14"),
+        (0.0000123456, 5, "1.2346e-05"),
+        (-3e-15, 5, "0"),
+        (7, 4, "7"),
+        ("Note", 5, "Note"),
+    )
+    for value, digits, expected in cases:
+        assert format_significant(value, digits) == expected, (value, digits)
+
+
+def test_the_result_digits_are_kept_in_the_settings() -> None:
+    manager = UnitManager()
+    assert manager.result_digits == 5
+    manager.result_digits = 6
+    manager.save_to_settings()
+    assert UnitManager().result_digits == 6
+    with pytest.raises(ValueError):
+        manager.result_digits = 9
+    save_settings({"units/result_digits": 9})
+    assert UnitManager().result_digits == 5
 
 
 def test_format_engineering_value_handles_non_finite_and_negative_zero() -> None:

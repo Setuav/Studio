@@ -51,6 +51,9 @@ STANDARD_SYMBOLS: dict[str, Any] = {
 def _get_dotted_name(node: ast.AST) -> str | None:
     if isinstance(node, ast.Name):
         return node.id
+    if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+        val = _get_dotted_name(node.value)
+        return f"{val}[{node.slice.value}]" if val else None
     if isinstance(node, ast.Attribute):
         val = _get_dotted_name(node.value)
         if val:
@@ -95,7 +98,8 @@ class ExpressionEvaluator:
         return trimmed
 
     def extract_symbols(self, expression: str) -> set[str]:
-        """Extract all variable identifier names and dotted attribute chains used in the expression.
+        """Extract all variable identifier names and dotted attribute chains used in the
+        expression, such as ``wing.span`` and ``wing.sections[0].span``.
 
         Standard functions and constants (such as 'sin', 'pi') are excluded.
         """
@@ -165,7 +169,7 @@ class ExpressionEvaluator:
         try:
             result = self._aeval(raw_expr)
             if self._aeval.error:
-                err_msgs = [str(err.get_error()) for err in self._aeval.error]
+                err_msgs = [str(err.msg) for err in self._aeval.error]
                 raise ExpressionEvaluationError("; ".join(err_msgs))
             return result
         except Exception as exc:
@@ -313,6 +317,36 @@ def rewrite_root_identifiers(expression: str, mapping: Mapping[str, str]) -> str
     return prefix + "".join(out)
 
 
+def rewrite_project_formulas(
+    project_data: dict[str, Any],
+    rewrite: Callable[[str, frozenset[str]], str],
+) -> int:
+    """Rewrite every formula of the project and the rules of its constraints; return how
+    many changed. ``rewrite(formula, own_names)`` gives the new text; ``own_names`` are
+    a constraint's own variables, which hide the project's names in its rule."""
+
+    def _rewrite(expr: str, _loc: str) -> str | None:
+        updated = rewrite(expr, frozenset())
+        return updated if updated != expr else None
+
+    count = walk_expressions(project_data, _rewrite)
+
+    from setuav_studio.model.constraint import constraint_records
+
+    for constraint in constraint_records(project_data):
+        rule = constraint.get("parameters")
+        expr = rule.get("expression") if isinstance(rule, dict) else None
+        if not isinstance(rule, dict) or not isinstance(expr, str) or not expr.strip():
+            continue
+        local_vars = rule.get("variables")
+        updated = rewrite(expr, frozenset(local_vars if isinstance(local_vars, dict) else ()))
+        if updated != expr:
+            rule["expression"] = updated
+            count += 1
+
+    return count
+
+
 def rewrite_project_expression_identifiers(
     project_data: dict[str, Any],
     mapping: Mapping[str, str],
@@ -321,37 +355,15 @@ def rewrite_project_expression_identifiers(
     active_map = {k: v for k, v in mapping.items() if k and v and k != v}
     if not isinstance(project_data, dict) or not active_map:
         return 0
-
-    def _rewrite(expr: str, _loc: str) -> str | None:
-        updated = rewrite_root_identifiers(expr, active_map)
-        return updated if updated != expr else None
-
-    count = walk_expressions(project_data, _rewrite)
-
-    constraints = project_data.get("constraints")
-    if isinstance(constraints, list):
-        for constraint in constraints:
-            if not isinstance(constraint, dict):
-                continue
-            expr = constraint.get("expression")
-            if not isinstance(expr, str) or not expr.strip():
-                continue
-            local_vars = constraint.get("variables")
-            if isinstance(local_vars, dict) and local_vars:
-                eff_map = {k: v for k, v in active_map.items() if k not in local_vars}
-            else:
-                eff_map = active_map
-            if not eff_map:
-                continue
-            updated = rewrite_root_identifiers(expr, eff_map)
-            if updated != expr:
-                constraint["expression"] = updated
-                count += 1
-
-    return count
+    return rewrite_project_formulas(
+        project_data,
+        lambda expr, own: rewrite_root_identifiers(
+            expr, {k: v for k, v in active_map.items() if k not in own}
+        ),
+    )
 
 
-def find_symbol_usages_in_project(  # noqa: C901
+def find_symbol_usages_in_project(
     project_data: dict[str, Any],
     symbol: str,
 ) -> list[tuple[str, str]]:
@@ -367,34 +379,9 @@ def find_symbol_usages_in_project(  # noqa: C901
     raw_sym = symbol.strip()
     clean_sym = raw_sym.replace("-", "_")
 
-    component_ids: set[str] = set()
-    known_roots: set[str] = set()
-    raw_params = project_data.get("parameters")
-    if isinstance(raw_params, dict):
-        for key in raw_params:
-            k = str(key)
-            known_roots.add(k)
-            known_roots.add(k.replace("-", "_"))
-    raw_components = project_data.get("components")
-    if isinstance(raw_components, list):
-        for comp in raw_components:
-            if isinstance(comp, dict) and comp.get("id"):
-                cid = str(comp["id"])
-                clean_cid = cid.replace("-", "_")
-                component_ids.add(cid)
-                component_ids.add(clean_cid)
-                known_roots.add(cid)
-                known_roots.add(clean_cid)
-    is_component = raw_sym in component_ids or clean_sym in component_ids
-
     def _references_symbol(expr: str) -> bool:
-        for s in evaluator.extract_symbols(expr):
-            root = s.split(".", 1)[0]
-            if root in (clean_sym, raw_sym):
-                return True
-            if is_component and root.startswith(f"{clean_sym}_") and root not in known_roots:
-                return True
-        return False
+        roots = {name.split(".", 1)[0] for name in evaluator.extract_symbols(expr)}
+        return not roots.isdisjoint((clean_sym, raw_sym))
 
     usages: list[tuple[str, str]] = []
 
@@ -405,22 +392,21 @@ def find_symbol_usages_in_project(  # noqa: C901
 
     walk_expressions(project_data, _inspect)
 
-    constraints = project_data.get("constraints")
-    if isinstance(constraints, list):
-        for constraint in constraints:
-            if not isinstance(constraint, dict):
-                continue
-            expr = constraint.get("expression")
-            if not isinstance(expr, str) or not expr.strip():
-                continue
-            if ExpressionEvaluator.is_expression(expr):
-                continue
-            local_vars = constraint.get("variables")
-            if isinstance(local_vars, dict) and (raw_sym in local_vars or clean_sym in local_vars):
-                continue
-            if _references_symbol(expr):
-                name_tag = constraint.get("name") or constraint.get("id") or "constraint"
-                usages.append((f"constraints -> {name_tag} -> expression", expr))
+    from setuav_studio.model.constraint import constraint_records
+
+    for constraint in constraint_records(project_data):
+        rule = constraint.get("parameters")
+        expr = rule.get("expression") if isinstance(rule, dict) else None
+        if not isinstance(rule, dict) or not isinstance(expr, str) or not expr.strip():
+            continue
+        if ExpressionEvaluator.is_expression(expr):
+            continue
+        local_vars = rule.get("variables")
+        if isinstance(local_vars, dict) and (raw_sym in local_vars or clean_sym in local_vars):
+            continue
+        if _references_symbol(expr):
+            name_tag = constraint.get("name") or constraint.get("id") or "constraint"
+            usages.append((f"constraints -> {name_tag} -> expression", expr))
 
     return usages
 

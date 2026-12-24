@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from typing import Any, cast
 
 from setuav_studio.model.mass import (
@@ -11,10 +11,10 @@ from setuav_studio.model.mass import (
     MassProperties,
     Vector3,
 )
+from setuav_studio.model.mirror import PLANES, mirror_plane
 from setuav_studio.utilities.transform import (
     Matrix3,
     euler_to_matrix,
-    inverse_rotate_vector,
     resolve_world_transform,
     rotate_vector,
     transpose_matrix,
@@ -114,36 +114,39 @@ def _mirrored_pair_local_inertia(
     inertia_local: InertiaTensor,
     mass_kg: float,
     world_rot_deg: tuple[float, float, float],
-    frame_rot_deg: tuple[float, float, float],
-    y_in_frame_m: float,
+    plane: str,
+    distance_m: float,
 ) -> InertiaTensor:
     """Return the combined inertia tensor of a mirrored pair expressed in the local frame.
 
     The component's declared or envelope ``inertia_local`` covers a single side scaled to
     ``mass_kg`` (so each half of mass ``mass_kg / 2`` has half that intrinsic inertia about
-    its own half-CG). Reflecting across the mirror frame's XZ plane cancels ``Ixy`` and
-    ``Iyz`` in the mirror frame, and the symmetric ``±y_in_frame_m`` separation adds the
-    exact parallel-axis (Steiner) contribution ``mass_kg * y_in_frame_m**2`` to ``Ixx``
-    and ``Izz``.
+    its own half-CG). Reflecting across the vehicle's ``plane`` cancels the products of
+    inertia with the axis normal to it, and the halves' ``±distance_m`` from the plane add
+    the exact parallel-axis (Steiner) contribution ``mass_kg * distance_m**2`` to the
+    moments about the two axes in the plane.
     """
     r_world = euler_to_matrix(*world_rot_deg)
-    r_frame = euler_to_matrix(*frame_rot_deg)
-    r_frame_t = transpose_matrix(r_frame)
-    r_rel = _matmul(r_frame_t, r_world)
-    r_rel_t = transpose_matrix(r_rel)
+    r_world_t = transpose_matrix(r_world)
 
     local_mat = cast(Matrix3x3, inertia_local.as_matrix())
-    in_frame = _matmul(_matmul(r_rel, local_mat), r_rel_t)
+    in_vehicle = _matmul(_matmul(r_world, local_mat), r_world_t)
 
-    # Average with XZ-plane reflection S = diag(1, -1, 1): keeps xx, yy, zz, xz; zeroes xy, yz.
-    # Add Steiner term m * y^2 for the two half-masses at ±y_in_frame_m.
-    steiner = mass_kg * (y_in_frame_m * y_in_frame_m)
-    pair_frame: Matrix3x3 = (
-        (in_frame[0][0] + steiner, 0.0, in_frame[0][2]),
-        (0.0, in_frame[1][1], 0.0),
-        (in_frame[2][0], 0.0, in_frame[2][2] + steiner),
+    normal = PLANES[plane]
+    steiner = mass_kg * (distance_m * distance_m)
+    pair_vehicle = cast(
+        Matrix3x3,
+        tuple(
+            tuple(
+                (in_vehicle[i][i] + (steiner if i != normal else 0.0))
+                if i == j
+                else (0.0 if normal in (i, j) else in_vehicle[i][j])
+                for j in range(3)
+            )
+            for i in range(3)
+        ),
     )
-    pair_local = _matmul(_matmul(r_rel_t, pair_frame), r_rel)
+    pair_local = _matmul(_matmul(r_world_t, pair_vehicle), r_world)
     return InertiaTensor.from_matrix(pair_local)
 
 
@@ -244,22 +247,16 @@ def resolve_component_intrinsic_mass_properties(
     rx, ry, rz = rotate_vector(cg_local_mm, world_rot_deg)
     cg_body_mm = (world_pos_mm[0] + rx, world_pos_mm[1] + ry, world_pos_mm[2] + rz)
 
-    mirror_frame = resolve_mirror_frame(comp, by_id)
-    if mirror_frame is not None:
-        # The mass covers both halves; the mirrored half is reflected in the XZ
-        # plane of the frame the surface is attached in, so the pair's CG lies in
-        # that plane and the ±y_frame separation contributes m·y_frame² to Ixx/Izz.
-        frame_pos_mm, frame_rot_deg = mirror_frame
-        offset = tuple(cg_body_mm[i] - frame_pos_mm[i] for i in range(3))
-        in_frame = inverse_rotate_vector((offset[0], offset[1], offset[2]), frame_rot_deg)
-        mx, my, mz = rotate_vector((in_frame[0], 0.0, in_frame[2]), frame_rot_deg)
-        cg_body_mm = (frame_pos_mm[0] + mx, frame_pos_mm[1] + my, frame_pos_mm[2] + mz)
+    plane = resolve_mirror_plane(comp, by_id)
+    if plane is not None:
+        # The mass covers both halves; the mirrored half is reflected across the
+        # vehicle's plane, so the pair's CG lies in it and the halves' distance d
+        # from it contributes m·d² to the moments about the axes in it.
+        normal = PLANES[plane]
+        distance_mm = cg_body_mm[normal]
+        cg_body_mm = cast(Vector3, tuple(0.0 if i == normal else cg_body_mm[i] for i in range(3)))
         inertia_local = _mirrored_pair_local_inertia(
-            inertia_local,
-            mass_kg,
-            world_rot_deg,
-            frame_rot_deg,
-            in_frame[1] / 1000.0,
+            inertia_local, mass_kg, world_rot_deg, plane, distance_mm / 1000.0
         )
 
     cg_body_m: Vector3 = (
@@ -499,59 +496,17 @@ def resolve_aircraft_mass_properties(
     )
 
 
-def is_mirrored_component(
-    component: dict[str, Any],
-    by_id: dict[str, dict[str, Any]],
-) -> bool:
-    """Return whether the component has a mirrored half.
-
-    A component is mirrored by its own geometry or top-level ``parameters.mirror``;
-    a control surface follows the lifting surface it attaches to unless its Symmetry Mode
-    is None (Single).
-    """
-    return resolve_mirror_frame(component, by_id) is not None
-
-
-def resolve_mirror_frame(
-    component: dict[str, Any],
-    by_id: dict[str, dict[str, Any]],
-) -> tuple[tuple[float, float, float], tuple[float, float, float]] | None:
-    """World position and rotation of the frame a mirrored component is reflected in.
-
-    None when the component has no mirrored half.
-    """
-    mirrored = component
-    if not _geometry_mirror(component):
-        if component.get("type") != "org.setuav.core:control-surface":
+def resolve_mirror_plane(
+    component: Mapping[str, Any],
+    by_id: Mapping[str, Mapping[str, Any]],
+) -> str | None:
+    """The plane of the vehicle the component's mirrored half is reflected across;
+    None when it has none (``setuav_studio.model.mirror``). A control surface whose
+    Symmetry Mode is None (Single) has none, though its lifting surface mirrors."""
+    if component.get("type") == "org.setuav.core:control-surface":
+        parameters = component.get("parameters")
+        geometry = parameters.get("geometry") if isinstance(parameters, Mapping) else None
+        mode = geometry.get("symmetry_mode") if isinstance(geometry, Mapping) else None
+        if str(mode or "auto").lower() == "none":
             return None
-        geometry = component.get("parameters", {}).get("geometry", {})
-        if str(geometry.get("symmetry_mode") or "auto").lower() == "none":
-            return None
-        surface = by_id.get(str(component.get("attach_to") or ""))
-        if surface is None or not _geometry_mirror(surface):
-            return None
-        mirrored = surface
-    seen = {str(mirrored.get("id") or "")}
-    while True:
-        parent_id = str(mirrored.get("attach_to") or "")
-        if not parent_id or parent_id in seen:
-            break
-        parent = by_id.get(parent_id)
-        if parent is None or not _geometry_mirror(parent):
-            break
-        seen.add(parent_id)
-        mirrored = parent
-    frame_id = str(mirrored.get("attach_to") or "")
-    if frame_id not in by_id:
-        return (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
-    return resolve_world_transform(frame_id, by_id)
-
-
-def _geometry_mirror(component: dict[str, Any]) -> bool:
-    parameters = component.get("parameters")
-    if not isinstance(parameters, dict):
-        return False
-    geometry = parameters.get("geometry")
-    if isinstance(geometry, dict) and bool(geometry.get("mirror")):
-        return True
-    return bool(parameters.get("mirror"))
+    return mirror_plane(component, by_id)

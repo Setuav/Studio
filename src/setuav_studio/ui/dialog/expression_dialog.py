@@ -40,13 +40,10 @@ from setuav_studio.ui.widget.window_frame import (
     set_dialog_body,
     size_tool_dialog,
 )
+from setuav_studio.units import get_unit_manager
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
-
-# Indexed sub-elements a component exposes as ``<kind>_<index>_<property>``, with the
-# folder they are listed under.
-_INDEXED_ELEMENTS = {"profile": "Profiles", "section": "Sections"}
 
 MATH_FUNCTIONS: list[tuple[str, str, str]] = [
     ("sqrt(x)", "sqrt(", "Square root: sqrt(16) -> 4"),
@@ -101,7 +98,8 @@ class ExpressionLineEdit(QLineEdit):
             raw_cid = comp["id"]
             clean_cid = comp.get("symbol") or raw_cid.replace("-", "_")
             prop_entries = comp.get("properties", [])
-            props = [p["key"] for p in prop_entries]
+            # Each as it is written after the component: ``span``, ``sections[0].span``.
+            props = [str(p["expression"]).split(".", 1)[-1] for p in prop_entries]
 
             self._component_props[raw_cid] = props
             self._component_props[clean_cid] = props
@@ -157,7 +155,7 @@ class ExpressionLineEdit(QLineEdit):
         text = self.text()
         cursor_pos = self.cursorPosition()
         left_text = text[:cursor_pos]
-        match = re.search(r"([A-Za-z_0-9\-\.]+)$", left_text)
+        match = re.search(r"([A-Za-z_0-9\-\.\[\]]+)$", left_text)
         if not match:
             return "", cursor_pos, cursor_pos
         token = match.group(1)
@@ -168,7 +166,7 @@ class ExpressionLineEdit(QLineEdit):
         token, start_pos, end_pos = self._get_current_token()
         text = self.text()
 
-        # If user was typing e.g. main_wing.profile_0.chord or main-wing.something
+        # If user was typing e.g. main_wing.sections[0].span or main-wing.something
         if "." in token:
             parts = token.split(".")
             clean_parts = [p.replace("-", "_") for p in parts[:-1]]
@@ -190,54 +188,28 @@ class ExpressionLineEdit(QLineEdit):
             self._completer.setCompletionPrefix(token)
             return
 
-        parts = token.split(".")
-        if len(parts) == 2:
-            comp_part, prop_prefix = parts[0], parts[1]
-            comp_clean = comp_part.replace("-", "_")
-            props = self._component_props.get(comp_part) or self._component_props.get(comp_clean)
-            child_map = self._child_subparts.get(comp_part) or self._child_subparts.get(
-                comp_clean, {}
-            )
-            if props or child_map:
-                clean_props = []
-                seen: set[str] = set()
-                for alias in child_map:
-                    if alias not in seen:
-                        clean_props.append(alias)
-                        seen.add(alias)
-                for p in props or ():
-                    kind, index, *_rest = [*p.split("_", 2), ""]
-                    if kind in _INDEXED_ELEMENTS and index.isdigit():
-                        element = f"{kind}_{index}"
-                        if element not in seen:
-                            clean_props.append(element)
-                            seen.add(element)
-                    elif p not in seen:
-                        clean_props.append(p)
-                        seen.add(p)
-                self._update_completer_model(clean_props)
-                self._completer.setCompletionPrefix(prop_prefix)
-                return
-        elif len(parts) == 3:
-            comp_part, sec_part, prop_prefix = parts[0], parts[1], parts[2]
-            comp_clean = comp_part.replace("-", "_")
-            child_map = self._child_subparts.get(comp_part) or self._child_subparts.get(
-                comp_clean, {}
-            )
-            if sec_part in child_map:
-                self._update_completer_model(child_map[sec_part])
-                self._completer.setCompletionPrefix(prop_prefix)
-                return
-            props = self._component_props.get(comp_part) or self._component_props.get(comp_clean)
-            if props:
-                prefix_match = f"{sec_part}_"
-                sec_subprops = [p[len(prefix_match) :] for p in props if p.startswith(prefix_match)]
-                self._update_completer_model(sec_subprops)
-                self._completer.setCompletionPrefix(prop_prefix)
-                return
-
+        *path, prefix = token.split(".")
+        names = self._names_under(path)
+        if names:
+            self._update_completer_model(names)
+            self._completer.setCompletionPrefix(prefix)
+            return
         self._update_completer_model(self._all_symbols)
         self._completer.setCompletionPrefix(token)
+
+    def _names_under(self, path: list[str]) -> list[str]:
+        """The names that may follow ``path``, such as the columns of a section's row
+        after ``["main_wing", "sections[0]"]``."""
+        head, *rest = path
+        clean = head.replace("-", "_")
+        props = self._component_props.get(head) or self._component_props.get(clean) or []
+        children = self._child_subparts.get(head) or self._child_subparts.get(clean, {})
+        if rest and rest[0] in children:
+            props, children, rest = children[rest[0]], {}, rest[1:]
+        start = "".join(f"{part}." for part in rest)
+        names = [] if rest else list(children)
+        names += [p[len(start) :].split(".", 1)[0] for p in props if p.startswith(start)]
+        return list(dict.fromkeys(names))
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         popup = self._completer.popup() if self._completer else None
@@ -287,7 +259,10 @@ class ExpressionLineEdit(QLineEdit):
 
 
 class AdvancedExpressionDialog(QDialog):
-    """Rich equation editor dialog with component parameter autocomplete, variable inserter, and live preview."""
+    """Rich equation editor dialog with component parameter autocomplete, variable inserter, and live preview.
+
+    It takes and gives a formula as the editors show formulas, with formula symbols.
+    """
 
     def __init__(
         self,
@@ -322,11 +297,11 @@ class AdvancedExpressionDialog(QDialog):
         input_layout = QVBoxLayout(input_group)
 
         self.expr_edit = ExpressionLineEdit(self)
-        self.expr_edit.setText(self._symbol_map.to_display(initial_expression))
+        self.expr_edit.setText(initial_expression)
         placeholder = (
-            "e.g. main_wing.planform_area >= 0.25 and main_wing.aspect_ratio <= 10.0"
+            "e.g. main_wing.area >= 25 and main_wing.aspect_ratio <= 10.0"
             if self._is_constraint
-            else "e.g. =2 * main_wing.planform_area + root_chord / 2"
+            else "e.g. =2 * main_wing.root_chord + main_wing.tip_chord / 2"
         )
         self.expr_edit.setPlaceholderText(placeholder)
         self.expr_edit.textChanged.connect(self._on_expression_changed)
@@ -353,7 +328,7 @@ class AdvancedExpressionDialog(QDialog):
 
         self.tabs = QTabWidget(self)
 
-        # Tab 1: Component Properties Tree (e.g. main_wing.planform_area)
+        # Tab 1: Component Properties Tree (e.g. main_wing.area)
         self.comp_tree = QTreeWidget(self)
         self.comp_tree.setHeaderLabels(["Component / Property", "Value (Base)", "Expression Tag"])
         self.comp_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
@@ -448,57 +423,8 @@ class AdvancedExpressionDialog(QDialog):
             else:
                 top_level_comps.append(comp)
 
-        def _build_comp_item(comp: dict[str, Any]) -> QTreeWidgetItem:
-            cid = comp.get("symbol") or comp["id"]
-            cname = comp["name"]
-            ctype = comp["type"]
-
-            item_title = f"{cname} ({cid})"
-            parent_item = QTreeWidgetItem([item_title, "", ""])
-
-            # Indexed sub-elements (profile_0_chord, section_1_span) are grouped under a
-            # folder per kind and an item per index.
-            folders: dict[str, QTreeWidgetItem] = {}
-            element_items: dict[str, QTreeWidgetItem] = {}
-
-            for prop in comp.get("properties", []):
-                pkey = prop["key"]
-                pval = prop["value"]
-                val_str = f"{pval:.4g}" if isinstance(pval, (int, float)) else str(pval)
-                expr_tag = prop["expression"]
-
-                kind, index, subprop = [*pkey.split("_", 2), "", ""][:3]
-                if kind in _INDEXED_ELEMENTS and index.isdigit() and subprop:
-                    if kind not in folders:
-                        folder_label = (
-                            "Cross Sections"
-                            if kind == "section" and "fuselage" in ctype
-                            else _INDEXED_ELEMENTS[kind]
-                        )
-                        folders[kind] = QTreeWidgetItem([folder_label, "", ""])
-                        parent_item.addChild(folders[kind])
-                    element_key = f"{kind}_{index}"
-                    if element_key not in element_items:
-                        element_item = QTreeWidgetItem([f"{kind.title()} {index}", "", ""])
-                        folders[kind].addChild(element_item)
-                        element_items[element_key] = element_item
-
-                    sub_tag = f"{cid}.{element_key}.{subprop}"
-                    child_item = QTreeWidgetItem([subprop, val_str, sub_tag])
-                    child_item.setData(0, Qt.ItemDataRole.UserRole, sub_tag)
-                    element_items[element_key].addChild(child_item)
-                else:
-                    child_item = QTreeWidgetItem([pkey, val_str, expr_tag])
-                    child_item.setData(0, Qt.ItemDataRole.UserRole, expr_tag)
-                    parent_item.addChild(child_item)
-
-            parent_item.setExpanded(True)
-            for folder in folders.values():
-                folder.setExpanded(False)
-            return parent_item
-
         for comp in top_level_comps:
-            item = _build_comp_item(comp)
+            item = _component_tree_item(comp)
             tree_items[comp["id"]] = item
             if comp.get("raw_id"):
                 tree_items[comp["raw_id"]] = item
@@ -507,7 +433,7 @@ class AdvancedExpressionDialog(QDialog):
         for comp in child_comps:
             p_id = comp.get("parent_id", "")
             parent_item = tree_items.get(p_id) or tree_items.get(p_id.replace("-", "_"))
-            item = _build_comp_item(comp)
+            item = _component_tree_item(comp)
             if parent_item is not None:
                 parent_item.addChild(item)
             else:
@@ -523,7 +449,7 @@ class AdvancedExpressionDialog(QDialog):
             item_name.setFlags(item_name.flags() & ~Qt.ItemFlag.ItemIsEditable)
 
             val = c["value"]
-            val_str = f"{val:.4g}" if isinstance(val, (int, float)) else str(val)
+            val_str = get_unit_manager().format_result(val)
             item_val = QTableWidgetItem(val_str)
             item_val.setFlags(item_val.flags() & ~Qt.ItemFlag.ItemIsEditable)
 
@@ -574,18 +500,10 @@ class AdvancedExpressionDialog(QDialog):
             self._insert_text(insert_txt)
 
     def _resolve_symbol_value(self, sym: str) -> Any:
-        if "." in sym:
-            parts = sym.split(".")
-            curr: Any = self._context
-            for p in parts:
-                if isinstance(curr, dict) and p in curr:
-                    curr = curr[p]
-                elif hasattr(curr, p):
-                    curr = getattr(curr, p)
-                else:
-                    return None
-            return curr
-        return self._context.get(sym)
+        try:
+            return self._evaluator.evaluate(sym, self._context)
+        except ExpressionEvaluationError:
+            return None
 
     def _on_expression_changed(self) -> None:
         raw_expr = self.expr_edit.text().strip()
@@ -601,18 +519,13 @@ class AdvancedExpressionDialog(QDialog):
             val = self._evaluator.evaluate(storage_eval_expr, self._context)
             used_symbols = self._evaluator.extract_symbols(eval_expr)
 
-            dotted_prefixes = {sym.rsplit(".", 1)[0] for sym in used_symbols if "." in sym}
             breakdowns: list[str] = []
             for sym in sorted(used_symbols):
-                if sym in dotted_prefixes:
+                if any(other.startswith((f"{sym}.", f"{sym}[")) for other in used_symbols):
                     continue
                 sym_val = self._resolve_symbol_value(self._symbol_map.to_storage(sym))
                 if sym_val is not None:
-                    sym_str = (
-                        f"{sym_val:.4g}"
-                        if isinstance(sym_val, (int, float)) and not isinstance(sym_val, bool)
-                        else html.escape(str(sym_val))
-                    )
+                    sym_str = html.escape(get_unit_manager().format_result(sym_val))
                     breakdowns.append(f"<b>{html.escape(sym)}</b> = {sym_str}")
 
             if breakdowns:
@@ -642,8 +555,35 @@ class AdvancedExpressionDialog(QDialog):
             self.breakdown_label.setText("")
 
     def get_expression(self) -> str:
-        """Return the cleaned canonical expression string (using stable component IDs)."""
-        return self._symbol_map.to_storage(self.expr_edit.text().strip())
+        """The formula as written, with formula symbols."""
+        return self.expr_edit.text().strip()
+
+
+def _component_tree_item(comp: dict[str, Any]) -> QTreeWidgetItem:
+    """The tree item of a component and its properties: the cells of a table
+    (``sections[0].span``) in a folder per table with an item per row."""
+    symbol = comp.get("symbol") or comp["id"]
+    top = QTreeWidgetItem([f"{comp['name']} ({symbol})", "", ""])
+    held: dict[tuple[int, str], QTreeWidgetItem] = {}
+
+    def child(item: QTreeWidgetItem, title: str) -> QTreeWidgetItem:
+        key = (id(item), title)
+        if key not in held:
+            held[key] = QTreeWidgetItem([title, "", ""])
+            item.addChild(held[key])
+        return held[key]
+
+    for prop in comp.get("properties", []):
+        holder, name, expression = top, prop["key"], prop["expression"]
+        *rows, name = re.split(r"(?<=\])\.", name)
+        for row in rows:
+            table = row.partition("[")[0].replace("_", " ").title()
+            holder = child(child(holder, table), row)
+        item = QTreeWidgetItem([name, get_unit_manager().format_result(prop["value"]), expression])
+        item.setData(0, Qt.ItemDataRole.UserRole, expression)
+        holder.addChild(item)
+    top.setExpanded(True)
+    return top
 
 
 def _fit_name_column(header: QHeaderView, resize_to_contents: Callable[[int], None]) -> None:

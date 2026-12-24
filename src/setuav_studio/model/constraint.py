@@ -12,6 +12,19 @@ from typing import Any
 from setuav_studio.model.expression import ExpressionEvaluationError, ExpressionEvaluator
 from setuav_studio.units import get_unit_manager
 
+#: The record type of a design constraint: a rule about the whole project.
+CONSTRAINT_TYPE = "org.setuav.core:constraint"
+
+
+def constraint_records(project_data: dict[str, Any]) -> list[dict[str, Any]]:
+    """The project's constraints, its records of :data:`CONSTRAINT_TYPE`."""
+    records = project_data.get("records")
+    return [
+        r
+        for r in (records if isinstance(records, list) else ())
+        if isinstance(r, dict) and r.get("type") == CONSTRAINT_TYPE
+    ]
+
 
 def parse_path_segments(path: str) -> list[str | int]:
     """Parse a dot/bracket notation path into list of key/index segments."""
@@ -67,6 +80,16 @@ class ConstraintResult:
     enabled: bool = True
     error: str | None = None
     resolved_values: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def problem_severity(self) -> str | None:
+        """How severe a problem the constraint is: its own severity when violated, an
+        error when it cannot be evaluated, None when it holds or is disabled."""
+        if self.passed or not self.enabled:
+            return None
+        if self.error:
+            return "error"
+        return self.severity if self.severity in ("error", "info") else "warning"
 
 
 _CMP_SYMBOLS: dict[type[ast.cmpop], str] = {
@@ -235,9 +258,13 @@ class ConstraintChecker:
         project_data: dict[str, Any],
         api: Any | None = None,
     ) -> dict[str, Any]:
-        """Build evaluation context containing resolved parameters and component values."""
+        """The evaluation context with resolved parameters and component values: the one
+        ``api`` shares for its own project, else built for ``project_data``."""
         from setuav_studio.model.symbol import build_evaluation_context
 
+        project = api.project if api is not None else None
+        if api is not None and project is not None and project.data is project_data:
+            return api.formula_scope()
         return build_evaluation_context(project_data, api=api)
 
     def check_constraint(
@@ -247,14 +274,16 @@ class ConstraintChecker:
         context: dict[str, Any] | None = None,
         api: Any | None = None,
     ) -> ConstraintResult:
-        """Evaluate a single constraint against the project context."""
+        """Evaluate a single constraint record against the project context."""
         cid = str(constraint.get("id") or "")
         name = str(constraint.get("name") or cid)
-        expr = str(constraint.get("expression") or "").strip()
-        severity = str(constraint.get("severity") or "warning")
-        message = str(constraint.get("message") or "")
-        description = str(constraint.get("description") or "")
-        enabled = constraint.get("enabled", True)
+        rule = constraint.get("parameters")
+        rule = rule if isinstance(rule, dict) else {}
+        expr = str(rule.get("expression") or "").strip()
+        severity = str(rule.get("severity") or "warning")
+        message = str(rule.get("message") or "")
+        description = str(rule.get("description") or "")
+        enabled = rule.get("enabled", True)
 
         if not enabled:
             return ConstraintResult(
@@ -285,7 +314,7 @@ class ConstraintChecker:
             context if context is not None else self.extract_context(project_data, api=api)
         )
 
-        var_mappings = constraint.get("variables")
+        var_mappings = rule.get("variables")
         resolved_values: dict[str, Any] = {}
 
         def _to_display(text: str) -> str:
@@ -334,13 +363,14 @@ class ConstraintChecker:
             )
         except ExpressionEvaluationError as exc:
             err_detail = str(exc)
+            res_msg = f"Evaluation error: {err_detail}"
             return ConstraintResult(
                 id=cid,
                 name=name,
                 expression=expr,
                 passed=False,
                 severity=severity,
-                message=message or f"Evaluation error: {err_detail}",
+                message=f"{message} ({res_msg})" if message else res_msg,
                 detail=err_detail,
                 description=description,
                 enabled=True,
@@ -354,13 +384,8 @@ class ConstraintChecker:
         api: Any | None = None,
     ) -> list[ConstraintResult]:
         """Evaluate all constraints defined in project."""
-        constraints = project_data.get("constraints", [])
-        if not isinstance(constraints, list):
+        constraints = constraint_records(project_data)
+        if not constraints:
             return []
-
         context = self.extract_context(project_data, api=api)
-        results: list[ConstraintResult] = []
-        for c in constraints:
-            if isinstance(c, dict):
-                results.append(self.check_constraint(c, project_data, context, api=api))
-        return results
+        return [self.check_constraint(c, project_data, context, api=api) for c in constraints]

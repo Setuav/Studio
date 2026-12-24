@@ -24,6 +24,31 @@ class MainTests(unittest.TestCase):
         window.action_manager.bind_plugin_manager(PluginManager(api))
         self.assertTrue(window.action_manager.plugin_manager_action.isEnabled())
 
+    def test_an_error_of_a_button_is_logged_and_shown(self) -> None:
+        import sys
+
+        from PySide6.QtWidgets import QPushButton
+
+        from setuav_studio.__main__ import _report_uncaught_errors
+        from setuav_studio.ui.dialog.log import install_log_buffer, log_buffer_entries
+
+        def failing() -> None:
+            raise ValueError("no such part\nsecond line")
+
+        install_log_buffer()
+        shown: list[str] = []
+        self.addCleanup(setattr, sys, "excepthook", sys.excepthook)
+        _report_uncaught_errors(shown.append)
+        button = QPushButton()
+        self.addCleanup(button.deleteLater)
+        button.clicked.connect(failing)
+        button.click()
+
+        self.assertEqual(shown, ["Unexpected error: ValueError: no such part (see the log)"])
+        entry = log_buffer_entries()[-1]
+        self.assertEqual(entry.level, "ERROR")
+        self.assertIn("in failing", entry.message)
+
     def test_opening_a_project_offers_its_missing_plugins(self) -> None:
         import tempfile
         from pathlib import Path
@@ -153,7 +178,7 @@ class MainTests(unittest.TestCase):
         from setuav_studio.project import ProjectDocument
         from setuav_studio.ui.shell import apply_runtime_validation
 
-        valid = ProjectDocument(path=Path("/tmp/x.json"), kind="json", data={})
+        valid = ProjectDocument(path=Path("/tmp/x.suav"), data={})
         issues = [
             SimpleNamespace(path="$.components[0].id", message="Duplicate ID 'a'"),
             SimpleNamespace(path="$.components[1].id", message="Duplicate ID 'a'"),
@@ -175,14 +200,14 @@ class MainTests(unittest.TestCase):
         )
         self.assertTrue(valid.read_only)
 
-        ro2 = ProjectDocument(path=Path("/tmp/y.json"), kind="json", data={})
+        ro2 = ProjectDocument(path=Path("/tmp/y.suav"), data={})
         self.assertEqual(
             apply_runtime_validation(ro2, issues, "strict", interactive=False),
             "read_only",
         )
         self.assertTrue(ro2.read_only)
 
-        ok = ProjectDocument(path=Path("/tmp/z.json"), kind="json", data={})
+        ok = ProjectDocument(path=Path("/tmp/z.suav"), data={})
         self.assertEqual(
             apply_runtime_validation(ok, issues, "unexpected", interactive=True),
             "open",
@@ -226,6 +251,7 @@ class MainTests(unittest.TestCase):
                 side_effect=lambda _v: events.append("configure_logging"),
             ),
             patch.object(main_mod, "_install_qt_message_handler"),
+            patch.object(main_mod, "_report_uncaught_errors"),
             patch.object(main_mod, "_configure_opengl"),
             patch("setuav_studio.ui.dialog.log.install_log_buffer"),
             patch("PySide6.QtWidgets.QApplication", _FakeApp),

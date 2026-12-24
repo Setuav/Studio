@@ -193,7 +193,7 @@ def test_studio_api_attach_undo_redo() -> None:
     api = StudioAPI()
     box = _placed("box_1", 100.0, 30.0)
     cyl = _placed("cyl_1", 150.0, 35.0)
-    proj = ProjectDocument(Path("test.json"), "json", {"components": [box, cyl]})
+    proj = ProjectDocument(Path("test.suav"), {"components": [box, cyl]})
     api._host.set_project(proj)
     w_pos_before, _ = resolve_world_transform("cyl_1", components_by_id(proj))
 
@@ -210,3 +210,10 @@ def test_studio_api_attach_undo_redo() -> None:
     assert cyl["attach_to"] == "box_1"
     w_pos_redo, _ = resolve_world_transform("cyl_1", components_by_id(proj))
     assert w_pos_redo == pytest.approx(w_pos_before, abs=1e-3)
+
+
+def test_an_anchor_offset_is_zero_along_an_axis_it_does_not_keep() -> None:
+    from setuav_studio.utilities.transform import anchor_offset
+
+    assert anchor_offset({"offset": {"x": 5.0}}) == {"x": 5.0, "y": 0.0, "z": 0.0}
+    assert anchor_offset({}) == {"x": 0.0, "y": 0.0, "z": 0.0}

@@ -8,6 +8,9 @@ configuration parameters whenever global parameters or configurations change.
 from __future__ import annotations
 
 import math
+import re
+from collections.abc import Callable, Iterator
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -16,9 +19,11 @@ from setuav_studio.model.expression import (
     ExpressionEvaluator,
     get_expression,
 )
+from setuav_studio.model.formula_units import FormulaUnits
 from setuav_studio.model.scope import build_universal_scope_with_diagnostics
 
 if TYPE_CHECKING:
+    from setuav_studio.api.contributions import ParameterField
     from setuav_studio.project.document import ProjectDocument
 
 CIRCULAR_DEPENDENCY_MESSAGE = "Circular dependency: expression value does not converge"
@@ -31,11 +36,15 @@ def recompute_project_expressions(
 ) -> list[dict[str, str]]:
     """Re-evaluate all mathematical formulas stored in the project.
 
-    Evaluates against the project's current parameter and component scope and
-    stores the results in the value fields. Fields whose expression fails keep
-    their last valid value; fields on a non-converging dependency cycle are
-    restored to their value before this recompute. Both are reported as
-    diagnostics, which are also stored on ``project.expression_diagnostics``.
+    Evaluates against the project's current parameter and component scope. The
+    value of a formula on a field of a component, a record or an analysis goes in
+    as the field puts a typed one, each time: a whole number's rounded, checked,
+    through ``apply`` when it changes other data with it, and the component checked
+    by its type; one refused leaves the item as it was. A formula elsewhere stores
+    its value. Fields whose expression fails or is refused keep their last value;
+    items with fields on a non-converging dependency cycle are put back as they were
+    before this recompute. Both are reported as diagnostics, which are also stored
+    on ``project.expression_diagnostics``.
     """
     if project is None:
         return []
@@ -43,31 +52,24 @@ def recompute_project_expressions(
     derive_fn = getattr(api, "derive_components", None) if api is not None else None
     last_derive_failures: list[str] = []
 
-    def _run_derive(*, report_errors: bool = False) -> None:
+    def _run_derive() -> None:
         nonlocal last_derive_failures
         if callable(derive_fn):
-            res = derive_fn(project, report_errors=report_errors)
+            res = derive_fn(project, report_errors=False)
             last_derive_failures = res if isinstance(res, list) else []
 
-    _run_derive(report_errors=False)
+    _run_derive()
 
     evaluator = ExpressionEvaluator()
-    originals: dict[tuple[int, str], Any] = {}
+    originals = _Originals()
     passes = 0
     while True:
-        scope, parameter_diagnostics = build_universal_scope_with_diagnostics(project.data, api=api)
-        current = _Pass(
-            evaluator=evaluator,
-            scope=scope,
-            diagnostics=list(parameter_diagnostics),
-            originals=originals,
-        )
-        current.visit_project(project.data)
+        current = _sweep(project.data, api, evaluator, originals)
         passes += 1
         # A dependency chain over N expression fields settles within N passes.
         if not current.changed or passes > current.evaluated:
             break
-        _run_derive(report_errors=False)
+        _run_derive()
 
     if current.changed:
         # A multi-step cycle can advance only a subset of its fields on any
@@ -78,17 +80,8 @@ def recompute_project_expressions(
         }
         extra_passes = 0
         while extra_passes < current.evaluated:
-            _run_derive(report_errors=False)
-            scope, parameter_diagnostics = build_universal_scope_with_diagnostics(
-                project.data, api=api
-            )
-            probe = _Pass(
-                evaluator=evaluator,
-                scope=scope,
-                diagnostics=list(parameter_diagnostics),
-                originals=originals,
-            )
-            probe.visit_project(project.data)
+            _run_derive()
+            probe = _sweep(project.data, api, evaluator, originals)
             extra_passes += 1
             before = len(cyclic)
             for changed in probe.changed:
@@ -96,20 +89,146 @@ def recompute_project_expressions(
             if len(cyclic) == before:
                 break
 
-        for field_key, changed in cyclic.items():
-            original = originals[field_key]
-            if original is _MISSING:
-                changed.node.pop(changed.key, None)
-            else:
-                changed.node[changed.key] = original
+        for changed in cyclic.values():
+            originals.roll_back(changed)
             current.diagnostics.append(changed.diagnostic(CIRCULAR_DEPENDENCY_MESSAGE))
-        _run_derive(report_errors=False)
+        _run_derive()
+
+    if api is not None:
+        current.diagnostics.extend(_range_diagnostics(project.data, api))
 
     if last_derive_failures and api is not None and callable(getattr(api, "show_status", None)):
         api.show_status("Cannot update " + "; ".join(last_derive_failures), "error", 8000)
 
     project.expression_diagnostics = list(current.diagnostics)
     return current.diagnostics
+
+
+def _sweep(
+    data: dict[str, Any], api: Any, evaluator: ExpressionEvaluator, originals: _Originals
+) -> _Pass:
+    """One pass: every formula evaluated and its value put in, fields first."""
+    scope, parameter_diagnostics = build_universal_scope_with_diagnostics(data, api=api)
+    sweep = _Pass(
+        evaluator=evaluator,
+        scope=scope,
+        diagnostics=list(parameter_diagnostics),
+        originals=originals,
+        units=FormulaUnits(scope, data),
+    )
+    components = {str(c.get("id")): c for c in data.get("components") or () if isinstance(c, dict)}
+    for owner in _owners(data, api):
+        sweep.put_in_fields(owner, components)
+    sweep.visit_project(data)
+    sweep.check_units_of_rules(data)
+    return sweep
+
+
+@dataclass
+class _Owner:
+    """A component, record or analysis with its fields: ``item_id`` and ``prefix``
+    name it in diagnostics, ``refusal`` is its component type's."""
+
+    item: dict[str, Any]
+    item_id: str
+    prefix: str
+    fields: tuple[Any, ...]
+    refusal: Callable[[Any, Any, Any], str | None] | None = None
+
+
+def _owners(data: dict[str, Any], api: Any) -> list[_Owner]:
+    """The components, records and analyses of ``data`` with the fields ``api`` has
+    for them."""
+    if not callable(getattr(api, "fields", None)):
+        return []
+    owners: list[_Owner] = []
+    for component in data.get("components") or ():
+        if not isinstance(component, dict):
+            continue
+        contribution = api.get_component_type(str(component.get("type") or ""))
+        check = getattr(contribution, "check", None)
+        owners.append(
+            _Owner(
+                component,
+                str(component.get("id") or ""),
+                "",
+                tuple(api.fields(component)),
+                contribution.refusal if check is not None else None,
+            )
+        )
+    for record in data.get("records") or ():
+        if isinstance(record, dict):
+            owners.append(
+                _Owner(record, str(record.get("id") or ""), "", tuple(api.fields(record)))
+            )
+    configs = data.get("solver_configs")
+    for config_id, config in configs.items() if isinstance(configs, dict) else ():
+        if not isinstance(config, dict):
+            continue
+        solver = api.get_solver_class(str(config.get("solver_id") or ""))
+        fields = tuple(solver.PARAMETER_FIELDS) if solver is not None else ()
+        owners.append(_Owner(config, "", f"solver_configs.{config_id}.", fields))
+    return owners
+
+
+def _places(owner: _Owner) -> Iterator[ParameterField]:
+    """The fields of ``owner`` and the cells of its tables, but those of rows it does
+    not keep, which hold no formula."""
+    for spec in owner.fields:
+        if spec.container(spec.base(owner.item)) is not None:
+            yield from spec.with_cells(owner.item)
+
+
+def _shown_path(owner: _Owner, field: ParameterField) -> str:
+    """Where ``field`` keeps its value, as diagnostics name it, rows in brackets."""
+    path = re.sub(r"\.(\d+)(?=\.|$)", r"[\1]", ".".join(field.location))
+    return owner.prefix + (f"parameters.{path}" if field.in_parameters else path)
+
+
+def _range_diagnostics(data: dict[str, Any], api: Any) -> list[dict[str, str]]:
+    """Warn when a formula's evaluated result falls outside its field's declared bounds."""
+    diagnostics: list[dict[str, str]] = []
+    for owner in _owners(data, api):
+        for spec in _places(owner):
+            if spec.min_value is None and spec.max_value is None:
+                continue
+            node = spec.container(spec.base(owner.item))
+            if not isinstance(node, dict):
+                continue
+            leaf = spec.location[-1]
+            expr = get_expression(node, leaf)
+            val = node.get(leaf)
+            if expr is None or isinstance(val, bool) or not isinstance(val, (int, float)):
+                continue
+            error = spec.range_error(val)
+            if error is not None:
+                diagnostics.append(
+                    {
+                        "component_id": owner.item_id,
+                        "path": _shown_path(owner, spec),
+                        "expression": expr,
+                        "message": error,
+                        "severity": "warning",
+                    }
+                )
+    return diagnostics
+
+
+def _same(a: Any, b: Any) -> bool:
+    """Whether ``a`` and ``b`` hold the same data, numbers within rounding."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(a[key], b[key]) for key in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b, strict=True))
+    numbers = (int, float)
+    if (
+        isinstance(a, numbers)
+        and isinstance(b, numbers)
+        and not isinstance(a, bool)
+        and not isinstance(b, bool)
+    ):
+        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
+    return type(a) is type(b) and a == b
 
 
 @dataclass
@@ -119,6 +238,9 @@ class _Field:
     component_id: str
     path: str
     expression: str
+    # The component, record or analysis a field's formula put its value in; None
+    # for a formula that stores its value.
+    item: dict[str, Any] | None = None
 
     def diagnostic(self, message: str) -> dict[str, str]:
         return {
@@ -130,15 +252,121 @@ class _Field:
 
 
 @dataclass
+class _Originals:
+    """What the formulas changed was before this recompute: a stored value, or a
+    whole item a field's formula changed."""
+
+    values: dict[tuple[int, str], Any] = field(default_factory=dict)
+    items: dict[int, dict[str, Any]] = field(default_factory=dict)
+
+    def roll_back(self, changed: _Field) -> None:
+        from setuav_studio.api.undo import restore
+
+        if changed.item is not None:
+            restore(changed.item, self.items[id(changed.item)])
+            return
+        original = self.values[(id(changed.node), changed.key)]
+        if original is _MISSING:
+            changed.node.pop(changed.key, None)
+        else:
+            changed.node[changed.key] = original
+
+
+@dataclass
 class _Pass:
     """One evaluation sweep over every stored expression in the project."""
 
     evaluator: ExpressionEvaluator
     scope: dict[str, Any]
     diagnostics: list[dict[str, str]]
-    originals: dict[tuple[int, str], Any]
+    originals: _Originals
+    units: FormulaUnits
     evaluated: int = 0
     changed: list[_Field] = field(default_factory=list)
+    # The formulas a field put in, by node and key, not visited again.
+    handled: set[tuple[int, str]] = field(default_factory=set)
+
+    def put_in_fields(self, owner: _Owner, components: dict[str, Any]) -> None:
+        """Put each formula's value on a field of ``owner`` in as the field puts a
+        typed one; a value it or the item's type refuses leaves the item as it was."""
+        from setuav_studio.api.undo import restore
+
+        for spec in _places(owner):
+            node = spec.container(spec.base(owner.item))
+            leaf = spec.location[-1]
+            expr = get_expression(node, leaf) if isinstance(node, dict) else None
+            if node is None or expr is None:
+                continue
+            self.handled.add((id(node), leaf))
+            self.evaluated += 1
+            entry = _Field(node, leaf, owner.item_id, _shown_path(owner, spec), expr, owner.item)
+            if spec.readonly or not spec.takes_formula:
+                self.diagnostics.append(entry.diagnostic(f"{spec.label} does not take a formula"))
+                continue
+            try:
+                number = _evaluate_numeric_expression(self.evaluator, expr, self.scope)
+                value = spec.check(
+                    round(number) if spec.field_type is int else number, limits=False
+                )
+            except (ExpressionEvaluationError, ValueError) as exc:
+                self.diagnostics.append(entry.diagnostic(str(exc)))
+                continue
+            self.check_units(entry, spec.quantity)
+            if spec.apply is None and leaf in node and _same(node[leaf], value):
+                # Put in at its path, the value it holds changes nothing.
+                continue
+            before = deepcopy(owner.item)
+            try:
+                spec.put(owner.item, spec.base(owner.item), value, expr, components)
+                if _same(owner.item, before):
+                    # A value put in again changes nothing but rounding.
+                    restore(owner.item, before)
+                    continue
+                error = (
+                    owner.refusal(owner.item, before, components)
+                    if owner.refusal is not None
+                    else None
+                )
+            except ValueError as exc:
+                error = str(exc)
+            if error is not None:
+                restore(owner.item, before)
+                self.diagnostics.append(entry.diagnostic(error))
+            else:
+                self.originals.items.setdefault(id(owner.item), before)
+                self.changed.append(entry)
+
+    def check_units(self, entry: _Field, quantity: str | None = None) -> None:
+        """Warn when the units of a formula do not agree, or its value, one of
+        ``quantity``, is kept in another."""
+        message = self.units.problem(entry.expression, quantity)
+        if message is not None:
+            self.diagnostics.append({**entry.diagnostic(message), "severity": "warning"})
+
+    def check_units_of_rules(self, data: dict[str, Any]) -> None:
+        """Check the units of the parameters' formulas and of the constraints."""
+        from setuav_studio.model.constraint import constraint_records
+
+        parameters = data.get("parameters")
+        failed = {diagnostic["path"] for diagnostic in self.diagnostics}
+        for name, entry in parameters.items() if isinstance(parameters, dict) else ():
+            formula = entry.get("value") if isinstance(entry, dict) else entry
+            path = f"parameters.{name}"
+            if (
+                isinstance(formula, str)
+                and ExpressionEvaluator.is_expression(formula)
+                and path not in failed
+            ):
+                quantity = entry.get("quantity") if isinstance(entry, dict) else None
+                self.check_units(_Field(data, name, "", path, formula), quantity)
+        for record in constraint_records(data):
+            rule = record.get("parameters")
+            if isinstance(rule, dict) and rule.get("enabled", True):
+                expression = str(rule.get("expression") or "")
+                record_id = str(record.get("id") or "")
+                self.check_units(
+                    _Field(rule, "expression", record_id, "parameters.expression", expression)
+                )
 
     def visit_project(self, data: dict[str, Any]) -> None:
         components = data.get("components", [])
@@ -152,6 +380,13 @@ class _Pass:
             for ext_name, ext_val in extensions.items():
                 if isinstance(ext_val, dict):
                     self.visit_tree(ext_val, "", f"extensions.{ext_name}")
+
+        records = data.get("records", [])
+        if isinstance(records, list):
+            for record in records:
+                params = record.get("parameters") if isinstance(record, dict) else None
+                if isinstance(params, dict):
+                    self.visit_tree(params, str(record.get("id") or ""), "parameters")
 
         solver_configs = data.get("solver_configs", {})
         if isinstance(solver_configs, dict):
@@ -219,7 +454,7 @@ class _Pass:
 
         for key in keys:
             expr = get_expression(node, key)
-            if expr is None:
+            if expr is None or (id(node), key) in self.handled:
                 continue
             self.evaluated += 1
             entry = _Field(
@@ -234,8 +469,9 @@ class _Pass:
             except ExpressionEvaluationError as exc:
                 self.diagnostics.append(entry.diagnostic(str(exc)))
                 continue
+            self.check_units(entry)
             if node.get(key) != value:
-                self.originals.setdefault((id(node), key), node.get(key, _MISSING))
+                self.originals.values.setdefault((id(node), key), node.get(key, _MISSING))
                 node[key] = value
                 self.changed.append(entry)
 

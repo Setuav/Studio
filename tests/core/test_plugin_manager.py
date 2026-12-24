@@ -382,28 +382,22 @@ def test_plugin_toggle_refreshes_open_project_derivers_issues_and_editor() -> No
 
         def activate(self, api: StudioAPI) -> None:
             api.register_component_type(
-                ComponentTypeContribution(id="org.test:gadget", name="Gadget")
+                ComponentTypeContribution(
+                    id="org.test:gadget",
+                    name="Gadget",
+                    derive=lambda comp, _by_id: comp.__setitem__("mass", 77.0),
+                )
             )
             api.ui.register_component_editor(
                 "org.test:gadget", lambda comp: _CustomEditor(str(comp["id"]))
             )
-            api.register_component_deriver(
-                "org.test:gadget",
-                lambda comp, _by_id: comp.__setitem__("mass", 77.0),
-            )
-
-        def deactivate(self, api: StudioAPI) -> None:
-            api.unregister_component_deriver("org.test:gadget")
-            api.unregister_component_type("org.test:gadget")
-            api.ui.unregister_component_editor("org.test:gadget")
 
     api = StudioAPI()
     StudioUI(api)
     manager = PluginManager(api)
     comp = {"id": "g1", "name": "Gadget 1", "type": "org.test:gadget", "mass": 0.0}
     project = ProjectDocument(
-        Path("live_toggle.json"),
-        "json",
+        Path("live_toggle.suav"),
         {
             "plugins": [{"id": "org.test.gadget", "version": "^1.0.0"}],
             "components": [comp],
@@ -522,8 +516,11 @@ class _RegisteringPlugin:
     def activate(self, api: StudioAPI) -> None:
         from setuav_studio.api import ComponentTypeContribution
 
-        api.register_component_type(ComponentTypeContribution(id="org.test:part", name="Part"))
-        api.register_component_deriver("org.test:part", lambda component, project: None)
+        api.register_component_type(
+            ComponentTypeContribution(
+                id="org.test:part", name="Part", derive=lambda component, project: None
+            )
+        )
         api.register_solver("org.test.solver", object)
         api.subscribe("org.test.event", self.heard.append)
         api.on_project_content_changed(self.heard.append)
@@ -882,3 +879,130 @@ def test_a_plugin_that_failed_to_start_is_not_shown_as_disabled() -> None:
     assert manager.status("org.test.failing") == "failed"
     assert manager.status("org.test.ok") == "disabled"
     assert [issue.source for issue in issues] == ["org.test.failing"]
+
+
+def test_a_plugins_icons_load_before_it_activates_and_go_with_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests._common import get_qapp, studio_api_with_ui
+
+    get_qapp()
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    project = _plugin_project(tmp_path / "iconic", plugin_id="org.test.iconic")
+    package = project / "src" / "iconic"
+    (package / "icons").mkdir()
+    (package / "icons" / "test_iconic.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>',
+        "utf-8",
+    )
+    (package / "__init__.py").write_text(
+        "from setuav_studio.ui.style.icons import get_icon\n"
+        "class Plugin:\n"
+        "    id = 'org.test.iconic'\n"
+        "    icons = 'icons'\n"
+        "    def activate(self, api):\n"
+        "        self.drawn = not get_icon('test_iconic').isNull()\n",
+        "utf-8",
+    )
+    manager = PluginManager(studio_api_with_ui())
+    manager.add_development_folder(project)
+
+    assert manager.discover() == []
+    plugin: Any = manager._plugins["org.test.iconic"]
+    assert plugin.drawn, "usable while it activates"
+    manager.deactivate("org.test.iconic")
+    from setuav_studio.ui.style.icons import get_icon
+
+    with pytest.raises(ValueError, match="test_iconic"):
+        get_icon("test_iconic")
+
+
+def test_deactivating_plugin_with_tree_provider_does_not_notify_mid_teardown() -> None:
+    """Ö2-1: removing a project_tree_provider during release must not call still-registered derivers."""
+    from setuav_studio.project import ProjectDocument
+
+    api = StudioAPI()
+    api._host.set_project(ProjectDocument(Path("p.suav"), {"components": []}))
+    called_after_deactivate: list[bool] = []
+
+    class _Plugin:
+        id = "org.test.tree"
+        deactivated = False
+
+        def activate(self, api: StudioAPI) -> None:
+            api.register_project_deriver("org.test.tree.d", self._derive)
+            api.register_project_tree_provider("org.test.tree.t", lambda _p: ())
+
+        def _derive(self, _project: Any) -> None:
+            if self.deactivated:
+                called_after_deactivate.append(True)
+
+        def deactivate(self, _api: StudioAPI) -> None:
+            self.deactivated = True
+
+    manager = PluginManager(api)
+    manager.activate(_Plugin())
+    manager.deactivate("org.test.tree")
+
+    assert called_after_deactivate == []
+
+
+def test_release_registrations_completes_cleanup_when_one_release_raises() -> None:
+    """Ö2-2: an exception in one release callback must not abort remaining cleanup or leave plugin active."""
+    api = StudioAPI()
+    ran: list[str] = []
+
+    class _Plugin:
+        id = "org.test.failing-release"
+
+        def activate(self, api: StudioAPI) -> None:
+            api._tracked(lambda: ran.append("first"))
+            api._tracked(lambda: (_ for _ in ()).throw(RuntimeError("release boom")))
+            api._tracked(lambda: ran.append("third"))
+
+    manager = PluginManager(api)
+    manager.activate(_Plugin())
+
+    with pytest.raises(RuntimeError, match="release boom"):
+        manager.deactivate("org.test.failing-release")
+
+    assert ran == ["third", "first"]
+    assert not manager.is_active("org.test.failing-release")
+
+
+def test_a_discovery_limited_to_some_plugins_leaves_the_settings_as_they_are(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from setuav_studio.settings import load_settings, save_settings
+
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    save_settings({"plugins/disabled": ["org.setuav.studio.airframe_design"]})
+    api = StudioAPI()
+    manager = PluginManager(api)
+
+    issues = manager.discover(only=["org.setuav.studio.airframe_design", "org.test.absent"])
+
+    assert set(manager._plugins) == {"org.setuav.studio.airframe_design"}, (
+        "the listed one, though disabled in the settings, and no other"
+    )
+    assert [(i.source, i.message) for i in issues] == [
+        ("org.test.absent", "No such plugin is installed")
+    ]
+    assert load_settings()["plugins/disabled"] == ["org.setuav.studio.airframe_design"]
+
+
+def test_a_limited_discovery_leaves_the_marks_of_crashed_loads_for_studio(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from setuav_studio.plugin.manager import _MARKER_PREFIX
+    from setuav_studio.settings import app_data_dir, load_settings
+
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    app_data_dir().mkdir(parents=True, exist_ok=True)
+    marker = app_data_dir() / f"{_MARKER_PREFIX}999999"
+    marker.write_text("org.test.crashed", "utf-8")
+
+    PluginManager(StudioAPI()).discover(only=["org.setuav.studio.airframe_design"])
+
+    assert marker.is_file(), "Studio's next start handles it"
+    assert "plugins/disabled" not in load_settings()

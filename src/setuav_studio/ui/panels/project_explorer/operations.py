@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QTreeWidgetItem, QWidget
 
+from setuav_studio.project.scripts import is_registered, name_of
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.panels.project_explorer.style import (
     format_component_name,
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
         StudioAPI,
     )
     from setuav_studio.ui.panels.project_explorer.tree import ProjectExplorer
+
+_FILES_LEAVE = "Its files leave the project file when it is saved; this is not undone."
 
 
 def delete_component_with_confirmation(
@@ -32,8 +35,8 @@ def delete_component_with_confirmation(
     project = api.project
     if project is None:
         return False
-    if project.read_only:
-        api.show_status("This project is read-only", "warning", 3000)
+    if not api.can_edit_project:
+        api.show_status(api.edit_refusal, "warning", 3000)
         return False
     element_id = str(element.get("id") or "")
     if not element_id:
@@ -94,8 +97,7 @@ class ProjectExplorerOperations:
         self._api = api
 
     def can_edit_project(self) -> bool:
-        project = self._api.project
-        return project is not None and not project.read_only
+        return self._api.can_edit_project
 
     def find_component(self, component_id: str) -> dict[str, Any] | None:
         project = self._api.project
@@ -114,13 +116,17 @@ class ProjectExplorerOperations:
         title: str,
         details: list[str],
         parent: QWidget | None = None,
+        *,
+        undoable: bool = True,
     ) -> bool:
-        detail_text = "\n\n" + "\n".join(details) if details else ""
+        if undoable:
+            details = [*details, "\nThis action can be undone."]
+        detail_text = "\n\n" + "\n".join(details).lstrip() if details else ""
         widget = parent or self._tree
         answer = MessageDialog.question(
             widget,
             "Delete Project Item",
-            f'Delete "{title}"?{detail_text}\n\nThis action can be undone.',
+            f'Delete "{title}"?{detail_text}',
             MessageDialog.StandardButton.Yes | MessageDialog.StandardButton.Cancel,
             MessageDialog.StandardButton.Cancel,
             button_labels={MessageDialog.StandardButton.Yes: "Delete"},
@@ -133,15 +139,10 @@ class ProjectExplorerOperations:
         if item in self._tree._virtual_items:
             self.delete_virtual_item(item)
             return
-        if item in (
-            self._tree._vehicle_item,
-            self._tree._parameters_group_item,
-            self._tree._constraints_group_item,
-            self._tree._analysis_group_item,
-        ):
+        if item in (self._tree._vehicle_item, *self._tree._group_items()):
             return
         if not self.can_edit_project():
-            self._api.show_status("This project is read-only", "warning", 3000)
+            self._api.show_status(self._api.edit_refusal, "warning", 3000)
             return
 
         element = self._tree._element_map.get(item)
@@ -155,6 +156,12 @@ class ProjectExplorerOperations:
             self.delete_constraint_item(element)
         elif kind == "analysis_config":
             self.delete_analysis_config_item(element)
+        elif kind == "output":
+            self.delete_output_item(element)
+        elif kind == "script":
+            self.delete_script_item(element)
+        elif kind == "output_result":
+            self.delete_output_result_item(element)
         elif kind in ("analysis_table", "analysis_plot"):
             return
         else:
@@ -167,7 +174,7 @@ class ProjectExplorerOperations:
         if contribution is None or contribution.delete is None:
             return
         if not self.can_edit_project():
-            self._api.show_status("This project is read-only", "warning", 3000)
+            self._api.show_status(self._api.edit_refusal, "warning", 3000)
             return
         confirmed = self.confirm_delete(contribution.title, [])
         if confirmed:
@@ -191,12 +198,8 @@ class ProjectExplorerOperations:
         if not self.confirm_delete(f"Parameter '{param_name}'", details):
             return
 
-        def _apply_param_del() -> None:
-            pdata = self._api.project.data if self._api.project else {}
-            pdata.get("parameters", {}).pop(param_name, None)
-
         self._api.set_selection(None)
-        self._api.edit_project(f"Delete parameter '{param_name}'", _apply_param_del)
+        self._api.remove_parameter(param_name)
         self._api.show_status(f'Deleted parameter "{param_name}"', "success", 3000)
 
     def delete_constraint_item(self, element: dict[str, Any]) -> None:
@@ -205,13 +208,8 @@ class ProjectExplorerOperations:
         if not self.confirm_delete(f"Constraint '{cname}'", []):
             return
 
-        def _apply_c_del() -> None:
-            pdata = self._api.project.data if self._api.project else {}
-            constraints = pdata.get("constraints", [])
-            pdata["constraints"] = [c for c in constraints if c.get("id") != cid]
-
         self._api.set_selection(None)
-        self._api.edit_project(f"Delete constraint '{cname}'", _apply_c_del)
+        self._api.remove_record(cid)
         self._api.show_status(f'Deleted constraint "{cname}"', "success", 3000)
 
     def delete_component_item(self, element: dict[str, Any]) -> None:
@@ -252,21 +250,98 @@ class ProjectExplorerOperations:
         if not self.can_edit_project():
             self.restore_item_text(item, old_name)
             return
-        if not new_name:
-            self.restore_item_text(item, old_name)
-            self._api.show_status("Name cannot be empty", "warning", 3000)
-            return
         if new_name == old_name:
             self.restore_item_text(item, new_name)
             return
-        project = self._api.project
-        if project is not None:
-            config = project.get_solver_config(config_id)
-            if config is not None:
-                config.name = new_name
-                self._api.add_solver_config(config)
-                self._api.notify_project_content_changed()
-                self._api.show_status(f'Renamed analysis to "{new_name}"', "success", 3000)
+        try:
+            self._api.rename_analysis(config_id, new_name)
+        except (KeyError, ValueError) as exc:
+            self.restore_item_text(item, old_name)
+            self._api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
+            return
+        self._api.show_status(f'Renamed analysis to "{new_name}"', "success", 3000)
+
+    def delete_output_item(self, element: dict[str, Any]) -> None:
+        output_id = str(element["output_id"])
+        name = str(element.get("name") or "Output")
+        if not self.confirm_delete(f"Output '{name}'", [_FILES_LEAVE], undoable=False):
+            return
+        self._api.remove_output(output_id)
+        self._api.set_selection(None)
+        self._api.show_status(f"Deleted output '{name}'", "info", 3000)
+
+    def delete_output_result_item(self, element: dict[str, Any]) -> None:
+        output_id, result_id = str(element["output_id"]), str(element["result_id"])
+        name = str(element["name"])
+        if output_id in self._api.running_outputs():
+            self._api.show_status("The output is being made", "warning", 3000)
+            return
+        others = []
+        for result in self._api.output_results_from(output_id, result_id)[1:]:
+            solver = self._api.get_solver_class(result.solver_id)
+            others.append((solver.LABEL if solver is not None else "") or result.solver_id)
+        details = [f"Made from it, and deleted too: {', '.join(others)}."] if others else []
+        if not self.confirm_delete(name, [*details, _FILES_LEAVE], undoable=False):
+            return
+        self._api.remove_output_result(output_id, result_id)
+        self._api.set_selection(None)
+        self._api.show_status(f"Deleted '{name}'", "info", 3000)
+
+    def rename_output_item(self, item: QTreeWidgetItem, element: dict[str, Any]) -> None:
+        old_name = str(element.get("name") or "Output").strip()
+        new_name = item.text(0).strip()
+        if not self.can_edit_project() or new_name == old_name:
+            self.restore_item_text(item, old_name if new_name != old_name else new_name)
+            return
+        try:
+            self._api.rename_output(str(element["output_id"]), new_name)
+        except (KeyError, ValueError) as exc:
+            self.restore_item_text(item, old_name)
+            self._api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
+            return
+        self._api.show_status(f'Renamed output to "{new_name}"', "success", 3000)
+
+    def new_script(self) -> None:
+        from setuav_studio.ui.panels.project_explorer.dialog_actions import new_script_action
+
+        new_script_action(self._api)
+
+    def save_script_as(self, script: str) -> None:
+        from setuav_studio.ui.panels.project_explorer.dialog_actions import save_script_as_action
+
+        save_script_as_action(self._api, script, self._tree)
+
+    def duplicate_script(self, script: str) -> None:
+        name = self._api.free_script_name(name_of(script))
+        self._select_script(self._api.add_script(name, self._api.script_text(script)))
+
+    def _select_script(self, script: str) -> None:
+        self._api.set_selection({"kind": "script", "id": script, "name": name_of(script)})
+
+    def delete_script_item(self, element: dict[str, Any]) -> None:
+        script, name = str(element["id"]), str(element["name"])
+        registered = is_registered(script)
+        title = f"What {name} saved" if registered else f"Script '{name}'"
+        details = ["This is not undone."]
+        if not registered:
+            details.insert(0, "What it saved in the project goes with it.")
+        if not self.confirm_delete(title, details, undoable=False):
+            return
+        self._api.set_selection(None)
+        self._api.remove_script(script)
+        self._api.show_status(f"Deleted {title[0].lower()}{title[1:]}", "info", 3000)
+
+    def rename_script_item(self, item: QTreeWidgetItem, element: dict[str, Any]) -> None:
+        old_name, new_name = str(element["name"]), item.text(0).strip()
+        self.restore_item_text(item, old_name)
+        if new_name in (old_name, old_name.removesuffix(".py")) or not self.can_edit_project():
+            return
+        try:
+            script = self._api.rename_script(str(element["id"]), new_name)
+        except ValueError as exc:
+            self._api.show_status(str(exc), "warning", 3000)
+            return
+        self._select_script(script)
 
     def rename_item(self, item: QTreeWidgetItem, column: int) -> None:
         if column != 0:
@@ -284,6 +359,12 @@ class ProjectExplorerOperations:
         if element.get("kind") == "analysis_config":
             self.rename_analysis_config_item(item, element)
             return
+        if element.get("kind") == "output":
+            self.rename_output_item(item, element)
+            return
+        if element.get("kind") == "script":
+            self.rename_script_item(item, element)
+            return
 
         element_id = str(element.get("id") or "")
         old_name = str(element.get("name") or "").strip()
@@ -292,20 +373,15 @@ class ProjectExplorerOperations:
         if not self.can_edit_project():
             self.restore_item_text(item, old_label)
             return
-        if not new_name:
-            self.restore_item_text(item, old_label)
-            self._api.show_status("Name cannot be empty", "warning", 3000)
-            return
         if new_name == old_name:
             self.restore_item_text(item, new_name)
             return
-
-        def change() -> None:
-            fresh_element = self.find_component(element_id)
-            if fresh_element is not None:
-                fresh_element["name"] = new_name
-
-        self._api.edit_project(f"Rename {old_label} to {new_name}", change)
+        try:
+            self._api.rename_component(element_id, new_name)
+        except (KeyError, ValueError) as exc:
+            self.restore_item_text(item, old_label)
+            self._api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
+            return
         fresh_element = self.find_component(element_id)
         if fresh_element is not None:
             self._api.set_selection(fresh_element)
@@ -379,17 +455,9 @@ class ProjectExplorerOperations:
     def delete_plot_action(self, element: dict[str, Any]) -> None:
         result_id = str(element.get("result_id") or "")
         plot_id = str(element.get("plot_id") or "")
-        result = self._api.get_solver_result(result_id)
-        if result is None or plot_id not in result.plots:
+        try:
+            self._api.remove_plot(result_id, plot_id)
+        except KeyError as exc:
+            self._api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
             return
-        plot = result.plots[plot_id]
-        plot_title = plot.title or plot_id
-
-        def _apply() -> None:
-            if plot_id in result.plots:
-                del result.plots[plot_id]
-            if self._api.project is not None:
-                self._api.project.add_solver_result(result)
-
-        self._api.edit_project(f"Delete plot '{plot_title}'", _apply)
         self._api.set_selection(None)

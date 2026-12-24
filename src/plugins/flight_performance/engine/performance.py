@@ -8,60 +8,45 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-import numpy.typing as npt
 
 from plugins.electrical_propulsion.powertrain import Powertrain, PowertrainPoint
 from setuav_studio.model.atmosphere import G0
 
 
 @dataclass(frozen=True)
-class DragPolar:
-    """Parabolic drag polar ``CD = CD0 + k * CL²``."""
-
-    cd0: float
-    k_induced: float
-
-    @property
-    def max_lift_to_drag(self) -> float:
-        return 1.0 / (2.0 * math.sqrt(self.cd0 * self.k_induced))
-
-    @property
-    def cl_at_max_lift_to_drag(self) -> float:
-        return math.sqrt(self.cd0 / self.k_induced)
-
-
-@dataclass(frozen=True)
 class AerodynamicModel:
-    """Untrimmed aircraft aerodynamics used for level-flight performance.
+    """Aerodynamics of the balanced aircraft used for level-flight performance.
 
-    ``polar_cl`` / ``polar_cd`` hold the converged pre-stall polar sorted by CL. The
-    drag coefficient follows the fitted parabolic polar when one fits the data, and
-    the tabulated polar otherwise.
+    ``polar_cl`` rises to the stall; ``polar_cd`` and ``polar_elevator`` (deg) hold the
+    drag coefficient and the elevator angle that balances the aircraft at each of its
+    values. With a ``trim_obstacle``, the reason no such angle can be found, the elevator
+    is at 0.
     """
 
     area_m2: float
-    cl_max: float
     polar_cl: np.ndarray
     polar_cd: np.ndarray
-    drag_polar: DragPolar | None
+    polar_elevator: np.ndarray
+    trim_obstacle: str | None = None
     # Limits of the polar the user should know about, as sentences.
     notes: tuple[str, ...] = ()
 
     def drag_coefficient(self, cl: np.ndarray) -> np.ndarray:
-        if self.drag_polar is not None:
-            return self.drag_polar.cd0 + self.drag_polar.k_induced * cl**2
         return np.interp(cl, self.polar_cl, self.polar_cd)
+
+    def elevator(self, cl: np.ndarray) -> np.ndarray:
+        return np.interp(cl, self.polar_cl, self.polar_elevator)
+
+    @property
+    def cl_max(self) -> float:
+        return float(self.polar_cl[-1])
 
     @property
     def max_lift_to_drag(self) -> float:
-        if self.drag_polar is not None:
-            return self.drag_polar.max_lift_to_drag
         return float(np.max(self.polar_cl / self.polar_cd))
 
     @property
     def cl_at_max_lift_to_drag(self) -> float:
-        if self.drag_polar is not None:
-            return self.drag_polar.cl_at_max_lift_to_drag
         return float(self.polar_cl[int(np.argmax(self.polar_cl / self.polar_cd))])
 
 
@@ -83,6 +68,7 @@ class PerformanceEnvelope:
 
     velocities: np.ndarray
     lift_coefficient: np.ndarray
+    elevator_deg: np.ndarray
     drag: np.ndarray
     power_required: np.ndarray
     stall_speed: float
@@ -98,8 +84,8 @@ class PerformanceEnvelope:
 def aerobuildup_cl_max(polar_points: Sequence[Any]) -> tuple[float, float, bool]:
     """Return (CLmax, alpha at CLmax, stall confirmed) of a converged polar.
 
-    A peak is confirmed only when the polar after it contains a meaningful CL
-    decrease; otherwise the sweep has not reached stall.
+    The stall is the first meaningful CL decrease after a positive CL; without one the
+    sweep has not reached it. Lift that rises again far past the stall does not count.
     """
     points = [
         point
@@ -108,12 +94,13 @@ def aerobuildup_cl_max(polar_points: Sequence[Any]) -> tuple[float, float, bool]
     ]
     if not points:
         return 0.0, 0.0, False
-    peak_index = max(range(len(points)), key=lambda index: points[index].cl)
-    peak = points[peak_index]
-    post_peak = [point.cl for point in points[peak_index + 1 :]]
-    drop_threshold = max(abs(peak.cl) * 0.02, 0.01)
-    confirmed = bool(post_peak and min(post_peak) <= peak.cl - drop_threshold)
-    return float(peak.cl), float(peak.alpha), confirmed
+    peak = points[0]
+    for point in points[1:]:
+        if point.cl > peak.cl:
+            peak = point
+        elif peak.cl > 0.0 and point.cl <= peak.cl - max(peak.cl * 0.02, 0.01):
+            return float(peak.cl), float(peak.alpha), True
+    return float(peak.cl), float(peak.alpha), False
 
 
 def stall_speed(mass_kg: float, area_m2: float, cl_max: float, rho: float) -> float:
@@ -124,33 +111,6 @@ def stall_speed(mass_kg: float, area_m2: float, cl_max: float, rho: float) -> fl
             f"(got m={mass_kg}, S={area_m2}, CLmax={cl_max}, rho={rho})."
         )
     return math.sqrt(2.0 * mass_kg * G0 / (rho * area_m2 * cl_max))
-
-
-def fit_drag_polar(cl_values: npt.ArrayLike, cd_values: npt.ArrayLike) -> DragPolar | None:
-    """Fit ``CD = CD0 + k CL²`` to a pre-stall polar.
-
-    Returns ``None`` when the samples do not determine a physical parabolic polar
-    (fewer than three valid points, non-positive coefficients or a poor fit).
-    """
-    cl_arr = np.asarray(cl_values, dtype=float)
-    cd_arr = np.asarray(cd_values, dtype=float)
-    if cl_arr.shape != cd_arr.shape:
-        raise ValueError("Drag polar fit needs as many CD values as CL values.")
-    valid = np.isfinite(cl_arr) & np.isfinite(cd_arr) & (cd_arr > 0.0)
-    x = cl_arr[valid] ** 2
-    y = cd_arr[valid]
-    if len(x) < 3 or float(np.ptp(x)) <= 1e-12:
-        return None
-    a_mat = np.vstack([np.ones_like(x), x]).T
-    coeffs, _, _, _ = np.linalg.lstsq(a_mat, y, rcond=None)
-    cd0, k_induced = float(coeffs[0]), float(coeffs[1])
-    if not (cd0 > 0.0 and k_induced > 0.0):
-        return None
-    residual = float(np.sum((y - a_mat @ coeffs) ** 2))
-    total = float(np.sum((y - float(np.mean(y))) ** 2))
-    if total > 1e-12 and 1.0 - residual / total < 0.80:
-        return None
-    return DragPolar(cd0=cd0, k_induced=k_induced)
 
 
 def max_level_speed(
@@ -301,6 +261,11 @@ def level_flight_envelope(
     weight_n = mass_kg * G0
     dynamic_force = 0.5 * rho * velocities**2 * aero.area_m2
     cl = weight_n / dynamic_force
+    if cl.min() < aero.polar_cl[0]:
+        raise ValueError(
+            f"The polar starts at CL = {aero.polar_cl[0]:.3f}, above the {cl.min():.3f} of level "
+            "flight at the highest speed; decrease Polar AoA Min or Max Speed."
+        )
     drag = dynamic_force * aero.drag_coefficient(cl)
     power_required = drag * velocities
     v_stall = stall_speed(mass_kg, aero.area_m2, aero.cl_max, rho)
@@ -338,6 +303,7 @@ def level_flight_envelope(
     return PerformanceEnvelope(
         velocities=velocities,
         lift_coefficient=cl,
+        elevator_deg=aero.elevator(cl),
         drag=drag,
         power_required=power_required,
         stall_speed=v_stall,
@@ -402,12 +368,10 @@ def _propulsion_sweep(
 
 __all__ = [
     "AerodynamicModel",
-    "DragPolar",
     "PerformanceEnvelope",
     "PropulsionSweep",
     "aerobuildup_cl_max",
     "feasible_throttle_range",
-    "fit_drag_polar",
     "level_flight_envelope",
     "max_level_speed",
     "stall_speed",

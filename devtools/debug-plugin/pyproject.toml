@@ -4,12 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "setuav-debug-plugin"
-version = "0.1.0"
-description = "A Setuav Studio plugin that tries every part of the plugin API: debug primitives, probes, an inspector panel and a mock analysis"
+version = "0.2.0"
+description = "A Setuav Studio plugin that tries every part of the plugin API: debug primitives, markers, probes, an inspector panel, mock analyses, sample outputs and a demo script"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
-dependencies = ["setuav-studio>=0.4.0.dev0,<0.5"]
+dependencies = ["setuav-studio>=0.4.0rc2,<0.5"]
 
 [project.urls]
 Repository = "https://github.com/Setuav/Studio"

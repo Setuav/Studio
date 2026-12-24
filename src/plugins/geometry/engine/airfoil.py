@@ -679,6 +679,21 @@ def database_airfoil_names() -> tuple[str, ...]:
     return _database_airfoil_index()[0]
 
 
+@cache
+def database_airfoil_titles() -> dict[str, str]:
+    """What each airfoil of :func:`database_airfoil_names` is: a preset's description, or
+    the first line of its file, such as ``EPPLER 423 AIRFOIL``."""
+    names, exact, _ = _database_airfoil_index()
+    titles: dict[str, str] = {}
+    for name in names:
+        if name in PRESET_AIRFOILS:
+            titles[name] = PRESET_AIRFOILS[name]["description"]
+            continue
+        with exact[name.lower()].open(encoding="utf-8", errors="replace") as file:
+            titles[name] = " ".join(file.readline().split()) or name
+    return titles
+
+
 def load_database_airfoil(name: str) -> dict[str, Any] | None:
     """Load a bundled database .dat airfoil by name (case- and separator-insensitive)."""
     cleaned = name.strip()

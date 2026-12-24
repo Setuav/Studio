@@ -45,6 +45,11 @@ class StudioPlugin(Protocol):
     cannot see: viewport layers, scene objects, open windows, threads, and
     anything registered after ``activate`` returned.
 
+    An optional ``icons`` names a folder of SVG icons, relative to the module
+    that defines the plugin, such as ``"assets/icons"``. With a user interface
+    Studio registers each under its file name before ``activate`` runs, so the
+    plugin's contributions can use them, and removes them on deactivation.
+
     @ingroup lifecycle
     """
 

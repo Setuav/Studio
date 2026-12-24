@@ -80,4 +80,6 @@ saved with the project.
     aerodynamic model had to split. Read them before you use the numbers.
 
 Values with a physical quantity follow the display units chosen in **Edit →
-Settings → Units**.
+Settings → Units**. **Precision** there sets how many significant digits results
+show: 4, 5, 6 or all of them. It changes only what is shown: a result is kept,
+and exported to CSV, with every digit.

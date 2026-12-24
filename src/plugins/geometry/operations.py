@@ -1,0 +1,120 @@
+"""Operations on a lifting surface's sections: splitting one, and loading an airfoil
+from a file. They are neither field nor row edits. And the airfoils a script searches."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from setuav_studio.api import CatalogContribution, OperationContribution, ParameterField
+from setuav_studio.operations import INVALID_VALUE, NOT_FOUND, OperationError, api_errors
+
+from .components.lifting_surface import check_lifting_surface
+from .engine.airfoil import database_airfoil_titles, parse_airfoil_dat
+from .engine.lifting_surface_layout import split_section
+
+if TYPE_CHECKING:
+    from setuav_studio.operations import Session
+
+_LIFTING_SURFACE_TYPE = "org.setuav.core:lifting-surface"
+
+_WING = ParameterField(
+    key="component", label="Lifting Surface", field_type=str, default="", allow_formula=False
+)
+_INDEX = ParameterField(
+    key="index", label="Section", field_type=int, default=0, min_value=0, allow_formula=False
+)
+_STATION = ParameterField(
+    key="station",
+    label="Station",
+    field_type=str,
+    default="tip",
+    options=(("root", "Root"), ("tip", "Tip")),
+    allow_formula=False,
+)
+_PATH = ParameterField(key="path", label="File", field_type=str, default="", allow_formula=False)
+
+
+def _wing(session: Session, name: str) -> dict[str, Any]:
+    item = session.names.component(name)
+    component = session.require_project().get_component(item.id)
+    if component is None or component.get("type") != _LIFTING_SURFACE_TYPE:
+        raise OperationError(INVALID_VALUE, f"{item.name} is not a lifting surface")
+    return component
+
+
+def _sections(wing: dict[str, Any]) -> list[dict[str, Any]]:
+    return wing["parameters"]["geometry"]["sections"]
+
+
+def _section_index(wing: dict[str, Any], index: int) -> int:
+    if index >= len(_sections(wing)):
+        raise OperationError(
+            INVALID_VALUE, f"{wing.get('name') or wing['id']} has no section {index}"
+        )
+    return index
+
+
+def _split(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
+    """Split the section as one edit, refused when the wing cannot be laid out from it."""
+    wing = _wing(session, inputs["component"])
+    index = _section_index(wing, inputs["index"])
+
+    def split(component: dict[str, Any]) -> None:
+        geometry = component["parameters"]["geometry"]
+        split_section(geometry["root"], geometry["sections"], index)
+
+    trial = deepcopy(wing)
+    components = {str(c["id"]): c for c in session.require_project().data["components"]}
+    with api_errors():
+        split(trial)
+        check_lifting_surface(trial, components)
+    session.api.edit_component(wing, f"Split section {index}", lambda: split(wing))
+    return {"sections": len(_sections(wing))}
+
+
+def _load_airfoil(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
+    wing = _wing(session, inputs["component"])
+    index = _section_index(wing, inputs["index"])
+    path = Path(inputs["path"]).expanduser()
+    try:
+        name, points = parse_airfoil_dat(path.read_text(encoding="utf-8", errors="replace"))
+    except FileNotFoundError as error:
+        raise OperationError(NOT_FOUND, f"No airfoil file at {path}") from error
+    except (OSError, ValueError) as error:
+        raise OperationError(INVALID_VALUE, f"{path.name}: {error}") from error
+    airfoil = {
+        "type": "coordinates",
+        "name": name or path.stem,
+        "points": [list(point) for point in points],
+    }
+    with api_errors():
+        session.api.set_field(wing, f"sections[{index}].{inputs['station']}_airfoil", airfoil)
+    return {"name": airfoil["name"], "points": len(points)}
+
+
+OPERATIONS = (
+    OperationContribution(
+        "lifting_surface.split_section",
+        "Split Section",
+        "Split section `index` (0 at the root) of the lifting surface `component` into two "
+        "halves meeting at its mean chord; returns how many sections it has.",
+        _split,
+        inputs=(_WING, _INDEX),
+        mutates=True,
+    ),
+    OperationContribution(
+        "lifting_surface.load_airfoil",
+        "Load Airfoil",
+        "Make the airfoil at the `station` (root or tip) of section `index` of the lifting "
+        "surface `component` the one in the coordinates file at `path` (Selig or Lednicer "
+        ".dat); returns its name and how many points it has.",
+        _load_airfoil,
+        inputs=(_WING, _INDEX, _STATION, _PATH),
+        mutates=True,
+    ),
+)
+
+# ``setuav_studio.catalog.airfoils``; an airfoil field takes the name of one.
+AIRFOILS = CatalogContribution("airfoils", database_airfoil_titles, None, named=False)

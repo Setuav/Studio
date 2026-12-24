@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
-
 from setuav_studio.api import Component, ParameterField
+from setuav_studio.scene import PlanePrimitive, Point3D, SceneObject
 
 from .common import (
     DEBUG_LAYER,
@@ -14,9 +13,6 @@ from .common import (
     register_renderer,
     rotate_vector,
 )
-
-if TYPE_CHECKING:
-    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_PLANE = "org.setuav.debug:plane"
 
@@ -29,6 +25,7 @@ class PlaneComponent(Component):
     width = ParameterField(
         label="Width",
         unit="mm",
+        quantity="length",
         field_type=float,
         default=200.0,
         min_value=1.0,
@@ -39,6 +36,7 @@ class PlaneComponent(Component):
     length = ParameterField(
         label="Length / Height",
         unit="mm",
+        quantity="length",
         field_type=float,
         default=200.0,
         min_value=1.0,
@@ -66,24 +64,9 @@ class PlaneComponent(Component):
     )
 
 
-def create_plane_component(comp_id: str, name: str) -> PlaneComponent:
-    """Create data schema for a Plane debug component."""
-    return PlaneComponent(id=comp_id, name=name, mass=5.0)
-
-
-def add_plane_to_viewport(
-    viewport: StudioViewport,
-    comp_id: str,
-    name: str,
-    params: dict[str, Any] | PlaneComponent,
-    px: float,
-    py: float,
-    pz: float,
-    rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    envelope: dict[str, Any] | None = None,
-) -> None:
-    """Add or update a plane primitive in the 3D viewport."""
-    plane = params if isinstance(params, PlaneComponent) else PlaneComponent(params)
+def plane_scene_object(plane: PlaneComponent, position: Point3D, rotation: Point3D) -> SceneObject:
+    """The scene object of a plane primitive, placed at ``position``."""
+    px, py, pz = position
     w = float(plane.width)
     length = float(plane.length)
     axis = str(plane.axis).upper()
@@ -96,20 +79,18 @@ def add_plane_to_viewport(
     else:
         base_normal = (0.0, 0.0, 1.0)
     normal = rotate_vector(base_normal, rotation)
-    viewport.add_plane(
-        comp_id,
-        component_id=comp_id,
-        center=(px, py, pz),
-        normal=normal,
-        width=w,
-        height=length,
-        name=name,
+    return SceneObject(
+        object_id=plane.id,
+        component_id=plane.id,
         layer=DEBUG_LAYER,
-        color=color,
-        envelope=envelope,
+        name=plane.name,
+        primitives=[
+            PlanePrimitive(center=(px, py, pz), normal=normal, width=w, height=length, color=color)
+        ],
+        envelope=plane.raw_data.get("envelope"),
     )
 
 
-register_renderer(TYPE_DEBUG_PLANE, add_plane_to_viewport)
+register_renderer(PlaneComponent, plane_scene_object)
 # A plane is a zero-thickness surface without volume, so it has no envelope.
-register_envelope(TYPE_DEBUG_PLANE, no_envelope)
+register_envelope(PlaneComponent, no_envelope)

@@ -22,11 +22,12 @@ The analysis reads three things from the project:
 - **Mass**: the total mass of the vehicle components, as shown in
   [Mass and Balance](../modeling/mass-balance.md), plus **Payload**. The analysis stops
   with an error when the mass is zero.
-- **Aerodynamics**: an AeroBuildup alpha sweep of the aircraft, run with the
+- **Aerodynamics**: AeroBuildup alpha sweeps of the aircraft, run with the
   engine of the [Aerodynamics](aerodynamics.md) plugin at **Polar Airspeed**
-  and **Altitude**, from **Polar AoA Min** to **Polar AoA Max**. The aircraft
-  needs at least one
-  [lifting surface](../modeling/lifting-surface.md).
+  and **Altitude**, from **Polar AoA Min** to **Polar AoA Max**, at the elevator
+  angles that balance it. The aircraft needs at least one
+  [lifting surface](../modeling/lifting-surface.md), and an elevator, elevon or
+  ruddervator to be balanced.
 - **Powertrain**: every propulsor and battery of the project, combined as in
   the [Propulsion Analyses](propulsion.md). All propulsors run at the same
   throttle from battery packs in parallel on one bus. When the project has no
@@ -69,9 +70,9 @@ The analysis reads three things from the project:
 | \(q\) | Pa | Dynamic pressure, \(q = \tfrac{1}{2}\rho V^2\) |
 | \(C_L\) | — | Lift coefficient |
 | \(C_D\) | — | Drag coefficient |
-| \(C_{L,\max}\) | — | Maximum lift coefficient of the polar |
-| \(C_{D0}\) | — | Zero-lift drag coefficient of the fitted polar |
-| \(k\) | — | Induced drag factor of the fitted polar |
+| \(C_{L,\max}\) | — | Maximum lift coefficient of the balanced aircraft |
+| \(C_m\) | — | Pitching moment coefficient about the center of gravity |
+| \(\delta_e\) | ° | Elevator angle, trailing edge down positive, added to the **Deflection Angle** of the control surface |
 | \(D\) | N | Drag |
 | \(P_\text{req}\) | W | Power required |
 | \(T_\text{av}\) | N | Thrust available |
@@ -92,30 +93,52 @@ temperature you enter:
 \rho = \frac{p}{R\,T}
 \]
 
+### Elevator angle
+
+In level flight the pitching moment about the center of gravity is zero. The
+analysis finds the elevator angle that makes it so at each lift coefficient:
+
+\[
+C_m(C_L,\ \delta_e) = 0
+\]
+
+The moment comes from the model that also gives the
+[static margin](aerodynamics.md#stability): the lifting surfaces by vortex
+lattice, which has the wing's downwash on the tail, plus the fuselages, booms
+and pods by AeroBuildup. It is computed at five elevator angles from −25° to
+25° and four angles of attack, and interpolated linearly between them.
+
+25° up or down is the limit. Where the aircraft needs more, the elevator stays
+at the limit and the analysis warns of it in **Problems**.
+
+The aircraft is not balanced, and \(\delta_e = 0\), when it has no elevator,
+elevon or ruddervator, or when its components have no mass and so no center of
+gravity. **Problems** says which.
+
 ### Aerodynamic polar
 
-The AeroBuildup sweep gives \(C_L\) and \(C_D\) at each angle of attack. Only
-converged points are used.
+AeroBuildup sweeps give \(C_L\) and \(C_D\) at each angle of attack, one sweep
+at each of a few elevator angles at most 4° apart that span the ones needed.
+Only converged points up to the stall of a sweep are used: the highest \(C_L\)
+before the first drop of at least \(\max(0.02\,C_L,\ 0.01)\). If the sweep at
+\(\delta_e = 0\) has no such drop, it has not reached stall, and the analysis
+stops with an error that asks you to increase **Polar AoA Max**.
 
-- \(C_{L,\max}\) is the highest \(C_L\) of the sweep. It counts only when a
-  later point in the sweep drops at least \(\max(0.02\,|C_{L,\max}|,\ 0.01)\)
-  below it. Otherwise the sweep has not reached stall, and the analysis stops
-  with an error that asks you to increase **Polar AoA Max**.
-- The points up to the angle of \(C_{L,\max}\) form the pre-stall polar.
+An elevon turned far up delays the stall, so the other sweeps go to at least 10°
+past the stall angle at \(\delta_e = 0\). Where the lift still never drops, that
+stall angle is taken.
+
+- \(C_D(C_L)\) of the balanced aircraft is interpolated linearly between the
+  computed points, at the \(\delta_e\) that \(C_L\) needs.
+- \(C_{L,\max}\) is the lift coefficient that reaches the highest \(C_L\) at its
+  own \(\delta_e\), and no more than the highest \(C_L\) at \(\delta_e = 0\).
 - \(S\) is the reference area the coefficients are normalized with: the
   planform area of the main wing. See
   [Reference values](aerodynamics.md#reference-values).
 
-A parabolic drag polar is fitted to the pre-stall points by least squares:
-
-\[
-C_D = C_{D0} + k\,C_L^2
-\]
-
-The fit is rejected when it has fewer than three valid points, when
-\(C_{D0} \le 0\) or \(k \le 0\), or when its coefficient of determination is
-below 0.80. Then \(C_D\) is interpolated linearly in the pre-stall polar
-instead. Outside the polar's \(C_L\) range the end value is used.
+When level flight at the highest speed needs a lower \(C_L\) than the sweep
+starts at, the analysis stops with an error that asks you to decrease **Polar
+AoA Min** or **Max Speed**.
 
 ### Stall speed and sweep
 
@@ -192,15 +215,14 @@ Both are 0 at infeasible points.
 | Speed | How it is found |
 |---|---|
 | Stall Speed | \(V_\text{stall}\) above. |
-| Best L/D Speed | \(\sqrt{2W / (\rho\,S\,C_L^*)}\), with \(C_L^* = \sqrt{C_{D0}/k}\) for the fitted polar, or the \(C_L\) of the highest \(C_L/C_D\) in the pre-stall polar. |
+| Best L/D Speed | \(\sqrt{2W / (\rho\,S\,C_L^*)}\), with \(C_L^*\) the \(C_L\) of the highest \(C_L/C_D\) of the balanced polar. |
 | Min Power Speed | Swept airspeed with the lowest \(P_\text{req}\). |
 | Best Endurance Speed | Feasible airspeed with the lowest \(P_\text{bat}\). |
 | Best Range Speed | Feasible airspeed with the highest range. |
 | Best Climb Speed | Feasible airspeed with the highest rate of climb. |
 | Max Level Speed | Airspeed where \(T_\text{av}\) falls below \(D\), interpolated linearly after the last feasible point with \(T_\text{av} \ge D\). |
 
-With the fitted polar, \((L/D)_\max = 1 / \left(2\sqrt{C_{D0}\,k}\right)\).
-Otherwise it is the highest \(C_L/C_D\) of the pre-stall polar.
+\((L/D)_\max\) is the highest \(C_L/C_D\) of the balanced polar.
 
 ## Results
 
@@ -213,6 +235,7 @@ The **Envelope** table has one row per swept airspeed. The columns from
 |---|---|---|
 | Airspeed | m/s | Swept airspeed \(V\). |
 | CL | — | Lift coefficient \(C_L\) in level flight. |
+| Elevator | ° | Elevator angle \(\delta_e\) that balances the aircraft. Left out when it is not balanced; see [Elevator angle](#elevator-angle). |
 | Drag | N | Drag \(D\). |
 | Power Required | W | \(P_\text{req} = D\,V\). |
 | Thrust Available | N | \(T_\text{av}\), thrust at the top of the usable throttle range. |
@@ -255,8 +278,6 @@ airspeeds that are not feasible are shaded.
 | Stall Speed | m/s | Always |
 | Best L/D Speed | m/s | Always |
 | Min Power Speed | m/s | Always |
-| Zero-Lift Drag CD0 | — | When the parabolic fit is accepted |
-| Induced Drag k | — | When the parabolic fit is accepted |
 | Battery Open-Circuit Voltage | V | With a powertrain; bus open-circuit voltage at **Battery State of Charge** |
 | Max Level Speed | m/s | With a powertrain |
 | Max Speed Within Sweep | — | With a powertrain; false when the sweep ends before thrust falls below drag, so **Max Level Speed** is only the last feasible airspeed |
@@ -272,8 +293,12 @@ airspeeds that are not feasible are shaded.
 
 - Flight is steady, level, and unaccelerated: lift equals weight and thrust
   equals drag. The thrust line is taken along the flight path.
-- The polar is untrimmed and is computed once, at **Polar Airspeed**. Its
-  Reynolds numbers do not change with the swept airspeed.
+- The polar is computed once, at **Polar Airspeed**. Its Reynolds numbers do not
+  change with the swept airspeed.
+- The elevator balances the aerodynamic moment only. The moment of the thrust and
+  the slipstream over the tail are left out, and **Payload** does not move the
+  center of gravity.
+- The vortex lattice is inviscid, so a real elevator needs a somewhat larger angle.
 - The mass is constant during the flight.
 - The characteristic speeds from the sweep are swept airspeeds, so their
   precision is the **Speed Step**. Only **Stall Speed**, **Best L/D Speed**,

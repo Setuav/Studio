@@ -36,13 +36,13 @@ class ToolbarManager:
     def setup_standard_actions(
         self,
         new_project_action: QAction,
-        open_folder_action: QAction,
+        open_action: QAction,
         save_action: QAction,
         undo_action: QAction,
         redo_action: QAction,
     ) -> None:
         self.standard_toolbar.addAction(new_project_action)
-        self.standard_toolbar.addAction(open_folder_action)
+        self.standard_toolbar.addAction(open_action)
         self.standard_toolbar.addAction(save_action)
         self.standard_toolbar.addSeparator()
         self.standard_toolbar.addAction(undo_action)

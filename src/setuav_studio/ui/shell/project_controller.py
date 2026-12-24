@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import shiboken6
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog
 
 from setuav_studio.api.events import StudioEvents
@@ -18,9 +19,11 @@ from setuav_studio.project import (
     save_project,
 )
 from setuav_studio.project.validation import validate_project
+from setuav_studio.settings import load_settings, remove_settings, save_settings
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.settings.settings_pages import StudioSettings
 
+from .recovery import RecoveryFile, left_over, read_recovery
 from .validation import (
     _append_entity_changes,
     _items_by_id,
@@ -34,6 +37,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_RECOVERY_INTERVAL_MS = 2 * 60 * 1000
+
 
 class ProjectController:
     """Manages project file operations, document lifecycle, and unsaved changes."""
@@ -46,13 +51,17 @@ class ProjectController:
         # Whether the status bar shows that the open project lacks plugins.
         self._showing_degraded = False
         api.subscribe(StudioEvents.PLUGINS_CHANGED, self._on_plugins_changed)
+        self._recovery = RecoveryFile()
+        self._recovery_timer = QTimer(window)
+        self._recovery_timer.timeout.connect(self.update_recovery)
+        self._recovery_timer.start(_RECOVERY_INTERVAL_MS)
 
     def new_project(self) -> bool:
         path, _ = QFileDialog.getSaveFileName(
             self._window,
             "New Setuav Project",
             "Untitled.suav",
-            "Setuav Archive (*.suav)",
+            "Setuav Project (*.suav)",
         )
         if not path or not self.confirm_project_close():
             return False
@@ -68,23 +77,12 @@ class ProjectController:
         return self.activate_project(doc, confirm_close=False)
 
     def open_project_dialog(self) -> None:
-        file_filter = (
-            "Setuav Projects (*.suav project.json);;"
-            "Setuav Archive (*.suav);;"
-            "Project JSON (project.json);;"
-            "All Files (*)"
-        )
         path, _ = QFileDialog.getOpenFileName(
             self._window,
             "Open Setuav Project",
             "",
-            file_filter,
+            "Setuav Project (*.suav);;All Files (*)",
         )
-        if path:
-            self.open_project(path)
-
-    def open_project_folder(self) -> None:
-        path = QFileDialog.getExistingDirectory(self._window, "Open Setuav Project Folder")
         if path:
             self.open_project(path)
 
@@ -106,6 +104,49 @@ class ProjectController:
         recent = self.recent_projects()
         if recent:
             return bool(self.open_project(recent[0]))
+        return False
+
+    def update_recovery(self) -> None:
+        """Keep the project's unsaved changes for after a crash; drop what was kept
+        when it has none."""
+        project = self.project
+        if project is not None and project.modified and not project.read_only:
+            self._recovery.keep(project)
+        else:
+            self._recovery.clear()
+
+    def offer_recovery(self) -> bool:
+        """Offer to go on with the unsaved project of a Studio that crashed; return
+        whether one was opened."""
+        recover = MessageDialog.StandardButton.Yes
+        delete = MessageDialog.StandardButton.Discard
+        later = MessageDialog.StandardButton.Cancel
+        for path in left_over():
+            kept_at = datetime.fromtimestamp(path.stat().st_mtime)
+            try:
+                project = read_recovery(path)
+            except ProjectOpenError as exc:
+                unread = path.replace(path.with_suffix(".bad"))
+                MessageDialog.critical(
+                    self._window, "Cannot Recover Project", f"{exc}\n\nIt is kept as {unread}."
+                )
+                continue
+            answer = MessageDialog.question(
+                self._window,
+                "Recover Project",
+                f"Studio did not close normally. Recover the unsaved changes of "
+                f"'{project.name}' from {kept_at:%Y-%m-%d %H:%M}?",
+                buttons=recover | delete | later,
+                default_button=recover,
+                button_labels={recover: "Recover", delete: "Delete", later: "Later"},
+            )
+            if answer == delete:
+                path.unlink()
+            elif answer == recover and self.activate_project(project, confirm_close=False):
+                self._host.mark_project_changed()
+                self.update_recovery()
+                path.unlink()
+                return True
         return False
 
     def activate_project(self, project: ProjectDocument, *, confirm_close: bool = True) -> bool:
@@ -135,11 +176,12 @@ class ProjectController:
         project.plugin_issues = self._host.check_project_requirements(project.data)
         self._host.set_project(project)
         if not project.untitled:
-            self.add_recent_project(project.location)
+            self.add_recent_project(project.path)
         self.update_window_title()
+        self.update_recovery()
         self._window.action_manager.update_actions()
 
-        if project.read_only:
+        if project.read_only and validation_issues:
             self._api.show_status(
                 f"Project opened read-only: {len(validation_issues)} validation issue(s)",
                 "warning",
@@ -205,7 +247,8 @@ class ProjectController:
             MessageDialog.critical(self._window, "Cannot Save Project", str(exc))
             return False
         self._host.mark_project_saved()
-        self.add_recent_project(self.project.location)
+        self.update_recovery()
+        self.add_recent_project(self.project.path)
         self.update_window_title()
         self._api.show_status("Project saved", "success", 3000)
         return True
@@ -213,12 +256,12 @@ class ProjectController:
     def save_project_as(self) -> bool:
         if self.project is None:
             return False
-        initial_path = str(self.project.location)
+        initial_path = str(self.project.path)
         path, _ = QFileDialog.getSaveFileName(
             self._window,
             "Save Setuav Project As",
             initial_path,
-            "Setuav Archive (*.suav);;Project JSON (project.json)",
+            "Setuav Project (*.suav)",
         )
         if not path:
             return False
@@ -231,7 +274,8 @@ class ProjectController:
             return False
         self.project.untitled = False
         self._host.mark_project_saved()
-        self.add_recent_project(self.project.location)
+        self.update_recovery()
+        self.add_recent_project(self.project.path)
         self.update_window_title()
         return True
 
@@ -241,53 +285,28 @@ class ProjectController:
 
         changes: list[str] = []
         disk_data: dict[str, Any] = {}
-        if not self.project.untitled and self.project.location.exists():
+        if not self.project.untitled and self.project.path.exists():
             try:
-                disk_data = open_project(self.project.location, recompute=False).data
+                disk_data = open_project(self.project.path, recompute=False).data
             except ProjectOpenError as exc:
                 logger.warning("Saved project could not be read for comparison: %s", exc)
                 return changes
 
         curr_data = self.project.data
-        _append_entity_changes(
-            changes,
-            _items_by_id(disk_data, "components"),
-            _items_by_id(curr_data, "components"),
-            "Component",
-            include_deleted=True,
-        )
-        self.append_unsaved_plugin_entries(changes, disk_data, curr_data)
-        return changes
-
-    @staticmethod
-    def append_unsaved_plugin_entries(
-        changes: list[str],
-        disk_data: dict[str, Any],
-        curr_data: dict[str, Any],
-    ) -> None:
-        """Inspect all extension namespaces for unsaved analytical entries."""
-        disk_plugins = disk_data.get("extensions") or {}
-        curr_plugins = curr_data.get("extensions") or {}
-        if not isinstance(disk_plugins, dict) or not isinstance(curr_plugins, dict):
-            return
-        for namespace, curr_val in curr_plugins.items():
-            if not isinstance(curr_val, dict):
-                continue
-            disk_val = (
-                disk_plugins.get(namespace, {})
-                if isinstance(disk_plugins.get(namespace), dict)
-                else {}
+        for key, entity_name in (
+            ("components", "Component"),
+            ("records", "Record"),
+            ("parameters", "Parameter"),
+            ("solver_configs", "Analysis"),
+            ("solver_results", "Analysis Result"),
+            ("outputs", "Output"),
+            ("scripts", "Script"),
+            ("script_results", "Script Result"),
+        ):
+            _append_entity_changes(
+                changes, _items_by_id(disk_data, key), _items_by_id(curr_data, key), entity_name
             )
-            for list_key in ("analysis_runs", "results", "entries"):
-                curr_list = curr_val.get(list_key, [])
-                disk_list = disk_val.get(list_key, []) if isinstance(disk_val, dict) else []
-                if isinstance(curr_list, list) and isinstance(disk_list, list):
-                    disk_ids = {e.get("id") for e in disk_list if isinstance(e, dict)}
-                    for e in curr_list:
-                        if isinstance(e, dict) and e.get("id") and e.get("id") not in disk_ids:
-                            title = e.get("name") or e.get("id")
-                            short_ns = namespace.split(".")[-1].replace("_", " ").title()
-                            changes.append(f"Unsaved {short_ns} entry: {title}")
+        return changes
 
     def confirm_project_close(self) -> bool:
         if self.project is None or not self.project.modified:
@@ -335,27 +354,27 @@ class ProjectController:
         self._window.setWindowTitle(f"{name}{modified} — Setuav Studio")
 
     def recent_projects(self) -> list[str]:
-        value = QSettings().value("recent_projects", [])
+        value = load_settings().get("recent_projects", [])
         if isinstance(value, str):
-            return [value]
+            return [value] if value else []
         if not isinstance(value, list):
             return []
-        return [str(path) for path in value]
+        return [path for path in value if isinstance(path, str) and path]
 
     def add_recent_project(self, path: Path) -> None:
         path_text = str(path)
         recent = [item for item in self.recent_projects() if item != path_text]
         recent.insert(0, path_text)
         limit = StudioSettings.load().recent_project_limit
-        QSettings().setValue("recent_projects", recent[:limit])
+        save_settings({"recent_projects": recent[:limit]})
         self._window.action_manager.update_recent_menu()
 
     def clear_recent_projects(self) -> None:
-        QSettings().remove("recent_projects")
+        remove_settings("recent_projects")
         self._window.action_manager.update_recent_menu()
 
     def trim_recent_projects(self, limit: int) -> None:
-        QSettings().setValue("recent_projects", self.recent_projects()[:limit])
+        save_settings({"recent_projects": self.recent_projects()[:limit]})
 
 
 __all__ = ["ProjectController"]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -11,16 +12,17 @@ from unittest.mock import PropertyMock, patch
 import numpy as np
 from pythrust.battery import BatteryNetwork
 
+from plugins.aerodynamics.engine.aerosandbox_analysis import MAX_ELEVATOR_DEG
+from plugins.aerodynamics.engine.aerosandbox_engine import AeroSandboxEngine
 from plugins.aerodynamics.engine.base import AeroAnalysisError
+from plugins.electrical_propulsion.battery import battery_pack
 from plugins.electrical_propulsion.chemistry import chemistry_profile
-from plugins.electrical_propulsion.models.battery import battery_pack
 from plugins.electrical_propulsion.powertrain import Powertrain, propulsion_unit
+from plugins.flight_performance.engine.aerodynamics import aerobuildup_model
 from plugins.flight_performance.engine.performance import (
     AerodynamicModel,
-    DragPolar,
     aerobuildup_cl_max,
     feasible_throttle_range,
-    fit_drag_polar,
     level_flight_envelope,
     max_level_speed,
     stall_speed,
@@ -32,6 +34,7 @@ from plugins.flight_performance.solver import (
     SOLVER_ID_FLIGHT_PERFORMANCE,
     FlightPerformanceSolver,
 )
+from plugins.geometry.engine.airfoil import load_database_airfoil
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument, open_project
@@ -87,13 +90,12 @@ def _throttle_for_thrust(powertrain: Powertrain, airspeed_mps: float, thrust_n: 
 
 
 def _aero() -> AerodynamicModel:
-    cl = np.linspace(-0.2, 1.25, 12)
+    cl = np.linspace(0.0, 1.25, 126)
     return AerodynamicModel(
         area_m2=0.6,
-        cl_max=1.25,
         polar_cl=cl,
         polar_cd=0.03 + 0.045 * cl**2,
-        drag_polar=DragPolar(cd0=0.03, k_induced=0.045),
+        polar_elevator=-4.0 * cl,
     )
 
 
@@ -119,14 +121,23 @@ class LevelFlightComputationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "positive mass"):
             stall_speed(0.0, 0.5, 1.2, 1.225)
 
-    def test_drag_polar_fit_and_rejection(self) -> None:
-        cl = [0.0, 0.4, 0.8, 1.2]
-        polar = fit_drag_polar(cl, [0.02 + 0.04 * c**2 for c in cl])
-        assert polar is not None
-        self.assertAlmostEqual(polar.cd0, 0.02, places=6)
-        self.assertAlmostEqual(polar.k_induced, 0.04, places=6)
-        self.assertAlmostEqual(polar.max_lift_to_drag, 1.0 / (2.0 * np.sqrt(0.02 * 0.04)))
-        self.assertIsNone(fit_drag_polar([0.0, 0.4, 0.8], [0.02, -0.01, 0.03]))
+    def test_speeds_below_the_polar_are_rejected_by_name(self) -> None:
+        aero = _aero()
+        aero = replace(
+            aero,
+            polar_cl=aero.polar_cl[30:],
+            polar_cd=aero.polar_cd[30:],
+            polar_elevator=aero.polar_elevator[30:],
+        )
+        with self.assertRaisesRegex(ValueError, "Polar AoA Min"):
+            level_flight_envelope(
+                mass_kg=2.0,
+                rho=1.225,
+                aero=aero,
+                velocities=np.arange(9.0, 30.0, 1.0),
+                powertrain=None,
+                reserve_soc=0.2,
+            )
 
     def test_cl_max_requires_a_post_peak_drop(self) -> None:
         points = [
@@ -137,6 +148,14 @@ class LevelFlightComputationTests(unittest.TestCase):
         ]
         self.assertEqual(aerobuildup_cl_max(points), (1.5, 16.0, True))
         self.assertFalse(aerobuildup_cl_max(points[:3])[2])
+
+    def test_lift_that_rises_again_past_the_stall_is_not_the_cl_max(self) -> None:
+        lifts = [-0.4, -0.5, 0.2, 0.87, 0.84, 0.9]
+        points = [
+            SimpleNamespace(alpha=5.0 * index, cl=cl, converged=True)
+            for index, cl in enumerate(lifts)
+        ]
+        self.assertEqual(aerobuildup_cl_max(points), (0.87, 15.0, True))
 
     def test_max_level_speed_interpolates_thrust_crossing(self) -> None:
         speed, bounded = max_level_speed(
@@ -223,7 +242,9 @@ class LevelFlightComputationTests(unittest.TestCase):
         self.assertAlmostEqual(
             envelope.best_lift_to_drag_speed,
             float(np.sqrt(2.0 * 2.5 * 9.80665 / (1.225 * 0.6 * np.sqrt(0.03 / 0.045)))),
+            delta=0.05,
         )
+        np.testing.assert_allclose(envelope.elevator_deg, -4.0 * envelope.lift_coefficient)
 
     def test_envelope_without_powertrain_is_aerodynamic_only(self) -> None:
         envelope = level_flight_envelope(
@@ -259,6 +280,7 @@ class FlightPerformanceSolverTests(unittest.TestCase):
             table.data["velocity"][0], 1.15 * float(summary["stall_speed"]), places=1
         )
         self.assertIn("range", table.data)
+        self.assertIn("elevator", table.data)
         self.assertEqual(
             set(result.plots),
             {"power_curves", "thrust_curves", "climb", "endurance", "range", "battery_load"},
@@ -266,8 +288,6 @@ class FlightPerformanceSolverTests(unittest.TestCase):
 
     def test_wing_area_is_the_aerodynamic_reference_area(self) -> None:
         """Lift and drag coefficients are scaled by the area they were normalised with."""
-        from plugins.aerodynamics.engine.aerosandbox_engine import AeroSandboxEngine
-
         project = open_project(TEST_PROJECT_PATH)
         result = FlightPerformanceSolver(_config(), project).run()
 
@@ -291,6 +311,84 @@ class FlightPerformanceSolverTests(unittest.TestCase):
         self.assertNotIn("max_range", result.summary)
         self.assertNotIn("range", result.tables["level_flight"].data)
         self.assertEqual(set(result.plots), {"power_curves", "thrust_curves"})
+
+    def test_an_aircraft_without_elevator_is_warned_of(self) -> None:
+        project = _project_without_propulsion()
+        project.data["components"] = [
+            c for c in project.data["components"] if c["id"] != "ruddervator"
+        ]
+        result = FlightPerformanceSolver(_config(), project).run()
+
+        self.assertEqual(len(result.warnings), 1)
+        self.assertIn("no elevator", result.warnings[0])
+        self.assertNotIn("elevator", result.tables["level_flight"].data)
+
+    def test_an_aircraft_no_elevator_angle_balances_is_warned_of(self) -> None:
+        """The fixture's CG lies behind its neutral point; a heavy nose brings it ahead."""
+        project = _project_without_propulsion()
+        tail_heavy = FlightPerformanceSolver(_config(), project).run()
+        self.assertEqual(len(tail_heavy.warnings), 1)
+        self.assertIn(f"±{MAX_ELEVATOR_DEG:g}°", tail_heavy.warnings[0])
+
+        fuselage = next(c for c in project.data["components"] if c["name"] == "Fuselage")
+        fuselage["local_cg_mm"] = {"x": 225.0, "y": 0.0, "z": 0.0}
+        balanced = FlightPerformanceSolver(_config(), project).run()
+        self.assertEqual(balanced.warnings, [])
+        elevator = balanced.tables["level_flight"].data["elevator"]
+        self.assertLess(max(map(abs, elevator)), MAX_ELEVATOR_DEG)
+        # Slower flight takes more nose-up elevator in a stable aircraft.
+        self.assertLess(elevator[0], elevator[-1])
+
+    def test_a_flying_wing_far_from_balance_still_gets_a_stall_speed(self) -> None:
+        """The lift of a wing with its elevon far up never drops: the aircraft stalls before."""
+        components = [
+            {
+                "id": "wing-1",
+                "type": "org.setuav.core:lifting-surface",
+                "mirror": "XZ",
+                "mass": 1500.0,
+                "local_cg_mm": {"x": 30.0, "y": 0.0, "z": 0.0},
+                "parameters": {
+                    "geometry": {
+                        "profiles": [
+                            {
+                                "position": {"x": 0, "y": y, "z": 0},
+                                "chord": 230,
+                                "airfoil": load_database_airfoil("mh45"),
+                            }
+                            for y in (0, 625)
+                        ],
+                    }
+                },
+            },
+            {
+                "id": "elevon-1",
+                "type": "org.setuav.core:control-surface",
+                "attach_to": "wing-1",
+                "parameters": {
+                    "geometry": {
+                        "type": "elevon",
+                        "sizing_mode": "ratio",
+                        "eta_start": 0.4,
+                        "eta_end": 0.95,
+                        "chord_fraction": 0.3,
+                        "symmetry_mode": "auto",
+                    }
+                },
+            },
+        ]
+        model = aerobuildup_model(
+            components,
+            velocity=15.0,
+            altitude=0.0,
+            alpha_min=-8.0,
+            alpha_max=20.0,
+            alpha_step=2.0,
+        )
+        self.assertIsNone(model.trim_obstacle)
+        self.assertLess(model.polar_elevator[-1], -10.0)
+        self.assertGreater(model.polar_cl[-1], 0.4)
+        self.assertLess(model.polar_cl[-1], 1.0)
 
     def test_polar_must_reach_stall(self) -> None:
         solver = FlightPerformanceSolver(_config(alpha_max=4.0), _project_without_propulsion())
@@ -355,7 +453,7 @@ class FlightPerformancePluginTests(unittest.TestCase):
         (button,) = buttons
         assert button.enabled_when is not None
 
-        api._host.set_project(ProjectDocument(Path("empty.json"), "json", {"components": []}))
+        api._host.set_project(ProjectDocument(Path("empty.suav"), {"components": []}))
         self.assertFalse(button.enabled_when())
         self.assertEqual(
             FlightPerformanceSolver.unmet_requirement(api.project),  # type: ignore[arg-type]

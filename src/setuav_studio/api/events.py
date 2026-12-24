@@ -12,6 +12,7 @@ class StudioEvents(StrEnum):
     PROJECT_CONTENT_CHANGED = "project.content_changed"
     PROJECT_MODIFIED = "project.modified"
     PLUGINS_CHANGED = "plugins.changed"
+    PROBLEMS_CHANGED = "problems.changed"
 
     # Selection
     SELECTION_CHANGED = "selection.changed"
@@ -25,6 +26,13 @@ class StudioEvents(StrEnum):
 
     # Analysis & Results
     ANALYSIS_PLOT_ACTION = "analysis.plot_action"
+
+    # Scripts: the id of the one that started, None once it ended
+    SCRIPT_RUN_CHANGED = "script.run_changed"
+    # The id of the script the user asks to run
+    SCRIPT_RUN_ASKED = "script.run_asked"
+    # The id of the script the user asks to open in VS Code
+    SCRIPT_VSCODE_ASKED = "script.vscode_asked"
 
     # Tasks / Background Jobs
     TASK_STARTED = "task.started"

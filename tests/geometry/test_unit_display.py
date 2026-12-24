@@ -6,8 +6,12 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+import shiboken6
+
+from plugins.geometry.plugin import AirframeDesignPlugin
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.project import ProjectDocument
+from setuav_studio.testing import activate
 from setuav_studio.units import get_unit_manager
 from tests._common import get_qapp, studio_api_with_ui
 
@@ -76,14 +80,16 @@ class UnitDisplayTests(unittest.TestCase):
     def test_fuselage_section_list(self) -> None:
         from plugins.geometry.ui.editors.fuselage import FuselageEditor
 
-        api = StudioAPI()
+        # An editor's subscriptions end with it only when Studio has a user interface.
+        api = studio_api_with_ui()
+        plugin = AirframeDesignPlugin()
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
         fuselage = _fuselage()
-        api._host.set_project(
-            ProjectDocument(Path("test.json"), "json", {"components": [fuselage]})
-        )
+        api._host.set_project(ProjectDocument(Path("test.suav"), {"components": [fuselage]}))
 
         editor = FuselageEditor(api, fuselage)
-        self.addCleanup(editor.deleteLater)
+        self.addCleanup(shiboken6.delete, editor)
         texts = [
             item.text()
             for column in range(editor.sections_table.columnCount())
@@ -108,9 +114,7 @@ class UnitDisplayTests(unittest.TestCase):
                 ],
             },
         }
-        api._host.set_project(
-            ProjectDocument(Path("test.json"), "json", {"components": [component]})
-        )
+        api._host.set_project(ProjectDocument(Path("test.suav"), {"components": [component]}))
         editor = EnvelopeEditor(api, component)
         self.addCleanup(editor.deleteLater)
         item = editor.sections_table.item(0, 0)
@@ -167,7 +171,7 @@ class UnitDisplayTests(unittest.TestCase):
             "name": "Root Fairing",
             "type": "org.setuav.core:root-fairing",
             "attach_to": "main-wing",
-            "parameters": {"geometry": new_root_fairing_geometry("blend")},
+            "parameters": {"geometry": new_root_fairing_geometry("fairing")},
         }
         wl: dict[str, Any] = {
             "id": "wl-1",
@@ -177,8 +181,11 @@ class UnitDisplayTests(unittest.TestCase):
             "parameters": {"geometry": new_tip_cap_geometry("winglet")},
         }
         api = studio_api_with_ui()
+        plugin = AirframeDesignPlugin()
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
         api._host.set_project(
-            ProjectDocument(Path("test.json"), "json", {"components": [fuselage, wing, cs, rf, wl]})
+            ProjectDocument(Path("test.suav"), {"components": [fuselage, wing, cs, rf, wl]})
         )
 
         before = len(api._event_subscribers.get(StudioEvents.UNITS_CHANGED, []))

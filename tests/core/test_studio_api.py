@@ -155,7 +155,7 @@ def test_component_type_registration_and_lookups() -> None:
     assert studio_api.get_component_type_label("org.test:sensor") == "Updated Sensor"
 
     # Unregistration
-    studio_api.unregister_component_type("org.test:sensor")
+    studio_api._remove_component_type("org.test:sensor")
     assert studio_api.get_component_type("org.test:sensor") is None
     assert studio_api.get_component_type_label("org.test:sensor") == "Sensor"
 
@@ -200,9 +200,11 @@ def test_native_editors_leave_the_ones_a_plugin_registered_first() -> None:
     assert studio_api.ui.has_kind_editor("constraint")
 
 
-def test_component_icon_registration() -> None:
+def test_a_component_shows_its_types_icon() -> None:
     studio_api = studio_api_with_ui()
-    studio_api.ui.register_component_icon("org.test:sensor", "camera")
+    studio_api.register_component_type(
+        ComponentTypeContribution("org.test:sensor", "Sensor", icon="camera")
+    )
 
     icon = studio_api.ui.get_component_icon({"type": "org.test:sensor", "kind": "component"})
     assert not icon.isNull()
@@ -210,10 +212,6 @@ def test_component_icon_registration() -> None:
     # Fallback to default component icon
     default_icon = studio_api.ui.get_component_icon({"type": "unknown:item", "kind": "component"})
     assert not default_icon.isNull()
-
-    # Reject duplicate icon registration when override=False
-    with pytest.raises(ValueError):
-        studio_api.ui.register_component_icon("org.test:sensor", "camera", override=False)
 
 
 # ==============================================================================
@@ -263,6 +261,67 @@ def test_listener_errors_propagate_and_deleted_objects_are_dropped() -> None:
         studio_api.set_selection({"id": "wing"})
 
 
+def _studio_with_a_failing_listener() -> tuple[StudioAPI, list[Any]]:
+    """A Studio whose first content listener raises, and what the next one was told."""
+    studio_api = StudioAPI()
+    project = ProjectDocument(Path("p.suav"), {"components": [], "parameters": {"span": 1.0}})
+    studio_api._host.set_project(project)
+    told: list[Any] = []
+
+    def failing(_project: Any) -> None:
+        raise ValueError("listener bug")
+
+    studio_api.on_project_content_changed(failing)
+    studio_api.on_project_content_changed(lambda p: told.append(p.data["parameters"]["span"]))
+    return studio_api, told
+
+
+def test_a_failing_listener_keeps_no_other_from_a_change_nor_the_change_from_undo() -> None:
+    studio_api, told = _studio_with_a_failing_listener()
+    project = studio_api.project
+    assert project is not None
+    events: list[Any] = []
+    studio_api.subscribe(StudioEvents.PROJECT_CONTENT_CHANGED, events.append)
+
+    with pytest.raises(ValueError, match="listener bug"):
+        studio_api.edit_project("Span", lambda: project.data["parameters"].update(span=2.0))
+    assert told == [2.0]
+    assert events == [project]
+    # The edit was made: it is unsaved, and can be undone and redone.
+    assert project.modified
+    stack = studio_api._host.undo_stack
+    with pytest.raises(ValueError, match="listener bug"):
+        stack.undo()
+    assert told == [2.0, 1.0]
+    assert not project.modified
+    with pytest.raises(ValueError, match="listener bug"):
+        stack.redo()
+    assert told == [2.0, 1.0, 2.0]
+    assert (stack.can_undo, stack.can_redo) == (True, False)
+
+
+def test_a_failing_listener_leaves_no_group_half_undone() -> None:
+    studio_api, _told = _studio_with_a_failing_listener()
+    project = studio_api.project
+    assert project is not None
+    parameters = project.data["parameters"]
+
+    # A transaction whose step raised is taken back whole.
+    with pytest.raises(ValueError, match="listener bug"), studio_api.transaction("Size"):
+        studio_api.edit_project("Span", lambda: parameters.update(span=2.0))
+    assert parameters == {"span": 1.0}
+    assert not studio_api._host.undo_stack.can_undo
+
+    studio_api.begin_macro("Size")
+    for key in ("span", "chord"):
+        with pytest.raises(ValueError, match="listener bug"):
+            studio_api.edit_project(key, lambda key=key: parameters.update({key: 3.0}))
+    studio_api.end_macro()
+    with pytest.raises(ValueError, match="listener bug"):
+        studio_api._host.undo_stack.undo()
+    assert parameters == {"span": 1.0}
+
+
 def test_selection_changed_dispatch() -> None:
     studio_api = StudioAPI()
     selections: list[Any] = []
@@ -293,8 +352,7 @@ def test_selection_changed_dispatch() -> None:
 def test_studio_api_project_edits_undo_redo() -> None:
     studio_api = StudioAPI()
     project = ProjectDocument(
-        Path("test.json"),
-        "json",
+        Path("test.suav"),
         {
             "components": [
                 {
@@ -351,8 +409,7 @@ def test_studio_api_project_edits_undo_redo() -> None:
 def test_component_edit_undo_redo_survives_project_list_replacement() -> None:
     studio_api = StudioAPI()
     project = ProjectDocument(
-        Path("test.json"),
-        "json",
+        Path("test.suav"),
         {
             "components": [
                 {"id": "c1", "name": "Wing", "type": "x", "mass": 100.0},
@@ -380,11 +437,31 @@ def test_component_edit_undo_redo_survives_project_list_replacement() -> None:
     assert _component(project, "c1")["mass"] == 200.0
 
 
+def test_an_undone_edit_keeps_the_components_that_hold_their_place() -> None:
+    studio_api = StudioAPI()
+    components = [{"id": "a", "type": "x", "mass": 1.0}, {"id": "b", "type": "x", "mass": 2.0}]
+    project = ProjectDocument(Path("test.suav"), {"components": components})
+    studio_api._host.set_project(project)
+    a, b = components
+
+    studio_api.edit_component(a, "Edit mass", lambda: a.update(mass=5.0))
+    studio_api.undo()
+    assert project.data["components"][0] is a and a["mass"] == 1.0
+
+    def swap_and_fail() -> None:
+        project.data["components"].reverse()
+        raise ValueError("refused")
+
+    with pytest.raises(ValueError, match="refused"):
+        studio_api.edit_project("Swap", swap_and_fail)
+    assert project.data["components"] == [a, b]
+    assert project.data["components"][0] is a and a == {"id": "a", "type": "x", "mass": 1.0}
+
+
 def test_studio_api_extension_edits_undo_redo() -> None:
     studio_api = StudioAPI()
     project = ProjectDocument(
-        Path("test.json"),
-        "json",
+        Path("test.suav"),
         {
             "components": [{"id": "c1", "name": "Part", "extensions": {}}],
             "extensions": {},
@@ -425,8 +502,7 @@ def test_studio_api_extension_edits_undo_redo() -> None:
 def test_studio_api_attach_component_undo_redo() -> None:
     studio_api = StudioAPI()
     project = ProjectDocument(
-        Path("test.json"),
-        "json",
+        Path("test.suav"),
         {
             "components": [
                 {
@@ -461,8 +537,7 @@ def _deletion_project(studio_api: StudioAPI) -> ProjectDocument:
         ComponentTypeContribution(id="org.test:flap", name="Flap", subpart=True)
     )
     project = ProjectDocument(
-        Path("test.json"),
-        "json",
+        Path("test.suav"),
         {
             "components": [
                 {"id": "wing", "transform": {"position": {"x": 500.0, "y": 0.0, "z": 50.0}}},
@@ -553,9 +628,9 @@ def test_component_menu_providers() -> None:
     with pytest.raises(ValueError):
         studio_api.register_component_menu_provider("org.test.menu", provider)
 
-    assert studio_api.component_menu_items({"id": "w", "type": "org.test:wing"}) == (add,)
+    assert studio_api.component_menu_items({"id": "w", "type": "org.test:wing"}) == ((add,),)
     assert studio_api.component_menu_items({"id": "b", "type": "org.test:battery"}) == ()
-    studio_api.unregister_component_menu_provider("org.test.menu")
+    studio_api._remove_component_menu_provider("org.test.menu")
     assert studio_api.component_menu_items({"id": "w", "type": "org.test:wing"}) == ()
 
 
@@ -574,6 +649,12 @@ def test_component_menu_items_take_a_callback_or_children() -> None:
     )
     with pytest.raises(ValueError):
         ComponentMenuItemContribution(title="Too deep", children=(nested,))
+    with pytest.raises(ValueError, match="adds is a command"):
+        ComponentMenuItemContribution(
+            title="Add",
+            adds=True,
+            children=(ComponentMenuItemContribution(title="Child", callback=lambda: None),),
+        )
 
 
 # ==============================================================================
@@ -596,13 +677,13 @@ def test_panel_and_toolbar_contributions_registration() -> None:
     assert len(registered_panels) == 1
     assert registered_panels[0].id == "test.panel"
 
-    studio_api.ui.unregister_panel("test.panel")
+    studio_api.ui._remove_panel("test.panel")
     assert removed_panels == ["test.panel"]
 
     # Toolbar registration
     item = ToolbarContribution(id="test.action", title="Test Action", command="test:run")
     studio_api.ui.register_toolbar_item(item)
-    studio_api.ui.unregister_toolbar_item("test.action")
+    studio_api.ui._remove_toolbar_item("test.action")
 
     # Toolbar validation rejects conflicting actions
     with pytest.raises(ValueError):
@@ -622,18 +703,18 @@ def test_action_tool_and_settings_page_contributions() -> None:
 
     action = ActionContribution(menu="Tools/Analysis", title="Do Action", callback=lambda: None)
     studio_api.ui.register_action(action)
-    studio_api.ui.unregister_action(action.menu, action.title)
+    studio_api.ui._remove_action(action.menu, action.title)
 
     tool = ToolContribution(title="Sample Tool", callback=lambda: None)
     studio_api.ui.register_tool(tool)
-    studio_api.ui.unregister_tool(tool)
+    studio_api.ui._remove_action("Tools", tool.title)
 
     settings = SettingsPageContribution(
         id="org.test:settings", title="Plugin Settings", factory=QWidget
     )
     studio_api.ui.register_settings_page(settings)
     assert studio_api.ui._host.settings_pages() == (settings,)
-    studio_api.ui.unregister_settings_page("org.test:settings")
+    studio_api.ui._remove_settings_page("org.test:settings")
     assert studio_api.ui._host.settings_pages() == ()
 
 
@@ -641,7 +722,7 @@ def test_project_property_is_canonical_and_readonly() -> None:
     studio_api = StudioAPI()
     assert studio_api.project is None
 
-    project = ProjectDocument(Path("test.json"), "json", {"components": []})
+    project = ProjectDocument(Path("test.suav"), {"components": []})
     studio_api._host.set_project(project)
     assert studio_api.project is project
     with pytest.raises(AttributeError):
@@ -655,9 +736,13 @@ def test_components_derive_after_the_component_they_attach_to() -> None:
         {"id": "wing", "type": "test:part", "attach_to": "body"},
         {"id": "body", "type": "test:part"},
     ]
-    studio._host.set_project(ProjectDocument(Path("test.json"), "json", {"components": components}))
+    studio._host.set_project(ProjectDocument(Path("test.suav"), {"components": components}))
     derived: list[str] = []
-    studio.register_component_deriver("test:part", lambda c, _all: derived.append(str(c["id"])))
+    studio.register_component_type(
+        ComponentTypeContribution(
+            "test:part", "Part", derive=lambda c, _all: derived.append(str(c["id"]))
+        )
+    )
 
     studio.derive_components()
 
@@ -670,7 +755,7 @@ def test_a_component_that_cannot_be_derived_is_reported_and_the_rest_still_deriv
         {"id": "a", "name": "Wing", "type": "test:part"},
         {"id": "b", "type": "test:part"},
     ]
-    studio._host.set_project(ProjectDocument(Path("test.json"), "json", {"components": components}))
+    studio._host.set_project(ProjectDocument(Path("test.suav"), {"components": components}))
     messages: list[tuple[str, str]] = []
     studio._host.bind_status_handler(
         lambda message, level, _timeout: messages.append((message, level))
@@ -682,7 +767,7 @@ def test_a_component_that_cannot_be_derived_is_reported_and_the_rest_still_deriv
             raise ValueError("span must be positive")
         derived.append(str(component["id"]))
 
-    studio.register_component_deriver("test:part", derive)
+    studio.register_component_type(ComponentTypeContribution("test:part", "Part", derive=derive))
     studio.derive_components()
 
     assert derived == ["b"]
@@ -693,7 +778,7 @@ def test_new_analyses_with_a_taken_name_are_numbered() -> None:
     from setuav_studio.solver import SolverConfig
 
     studio_api = StudioAPI()
-    project = ProjectDocument(Path("analyses.json"), "json", {"components": []})
+    project = ProjectDocument(Path("analyses.suav"), {"components": []})
     studio_api._host.set_project(project)
 
     for _ in range(3):
@@ -712,10 +797,12 @@ def test_solver_icons_follow_their_registration() -> None:
     assert not hasattr(studio_api, "solvers")
     studio_api.register_solver("demo", object, icon="demo_icon")
     assert studio_api.get_solver_class("demo") is object
-    assert studio_api.solver_icon("demo") == "demo_icon"
-    studio_api.unregister_solver("demo")
+    assert studio_api.solver_icon("demo") == studio_api.output_icon("demo") == "demo_icon"
+    studio_api.register_solver("demo", object, icon="demo_icon", output_icon="made")
+    assert (studio_api.solver_icon("demo"), studio_api.output_icon("demo")) == ("demo_icon", "made")
+    studio_api._remove_solver("demo")
     assert studio_api.get_solver_class("demo") is None
-    assert studio_api.solver_icon("demo") == "chart--line"
+    assert studio_api.solver_icon("demo") == studio_api.output_icon("demo") == "chart--line"
 
 
 def test_studio_api_not_retained_by_unit_manager_after_deletion() -> None:
@@ -741,9 +828,7 @@ def test_modified_state_stays_dirty_across_undo_when_solver_results_change() -> 
     from setuav_studio.solver import SolverConfig, SolverResult, SolverStatus
 
     studio_api = StudioAPI()
-    project = ProjectDocument(
-        Path("mod.json"), "json", {"parameters": {"k": 1.0}, "components": []}
-    )
+    project = ProjectDocument(Path("mod.suav"), {"parameters": {"k": 1.0}, "components": []})
     studio_api._host.set_project(project)
 
     events: list[bool] = []
@@ -781,9 +866,8 @@ def test_undo_clears_deleted_selection_and_properties_panel_editor() -> None:
 
     studio_api = studio_api_with_ui()
     project = ProjectDocument(
-        Path("sel.json"),
-        "json",
-        {"parameters": {}, "constraints": [], "components": []},
+        Path("sel.suav"),
+        {"parameters": {}, "records": [], "components": []},
     )
     studio_api._host.set_project(project)
     panel = PropertiesPanel(studio_api)
@@ -808,11 +892,16 @@ def test_undo_clears_deleted_selection_and_properties_panel_editor() -> None:
     assert studio_api.current_selection is None
 
     # 3. Add constraint, select it, then undo -> selection clears cleanly.
-    constraint = {"id": "c1", "name": "Rule", "expression": "1 > 0", "enabled": True}
+    constraint = {
+        "id": "c1",
+        "type": "org.setuav.core:constraint",
+        "name": "Rule",
+        "parameters": {"expression": "1 > 0", "enabled": True},
+    }
     studio_api.edit_project(
-        "Add constraint", lambda: project.data["constraints"].append(constraint)
+        "Add constraint", lambda: project.data.setdefault("records", []).append(constraint)
     )
-    studio_api.set_selection({"kind": "constraint", **constraint})
+    studio_api.set_selection({"kind": "constraint", "id": "c1"})
     assert studio_api.current_selection is not None
     studio_api.undo()
     assert studio_api.current_selection is None
@@ -836,7 +925,7 @@ def test_project_content_changed_event_and_destroyed_hook_cleanup() -> None:
 
     studio_api = StudioAPI()
     ui = StudioUI(studio_api)
-    project = ProjectDocument(Path("ev.json"), "json", {"parameters": {"k": 1.0}, "components": []})
+    project = ProjectDocument(Path("ev.suav"), {"parameters": {"k": 1.0}, "components": []})
     studio_api._host.set_project(project)
 
     receiver = _Receiver()
@@ -872,7 +961,7 @@ def test_project_content_changed_event_and_destroyed_hook_cleanup() -> None:
 def test_a_widget_going_away_stops_hearing_project_changes() -> None:
     get_qapp()
     studio_api = studio_api_with_ui()
-    studio_api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
+    studio_api._host.set_project(ProjectDocument(Path("p.suav"), {"components": []}))
     heard: list[str] = []
 
     class _Listener(QWidget):
@@ -953,3 +1042,26 @@ def test_undo_stack_groups_macros_and_tracks_the_saved_state() -> None:
     stack.undo()
     stack.redo()
     assert values == []
+
+
+def test_a_transaction_that_raises_undoes_what_it_did() -> None:
+    project = ProjectDocument(Path("t.suav"), {"parameters": {"k": 1.0}, "components": []})
+    studio_api = StudioAPI()
+    studio_api._host.set_project(project)
+    studio_api.edit_project("Before", lambda: project.data["parameters"].update(k=2.0))
+
+    with pytest.raises(RuntimeError, match="halfway"), studio_api.transaction("Two edits"):
+        studio_api.edit_project("One", lambda: project.data["parameters"].update(k=3.0))
+        studio_api.edit_project("Two", lambda: project.data["parameters"].update(j=4.0))
+        raise RuntimeError("halfway")
+
+    assert project.data["parameters"] == {"k": 2.0}
+    assert studio_api.undo_text == "Before", "nothing of it is left to undo"
+
+    with studio_api.transaction("Outer"):
+        studio_api.edit_project("Kept", lambda: project.data["parameters"].update(k=5.0))
+        with pytest.raises(ValueError), studio_api.transaction("Inner"):
+            studio_api.edit_project("Lost", lambda: project.data["parameters"].update(k=6.0))
+            raise ValueError("inner")
+    assert project.data["parameters"] == {"k": 5.0}, "an inner group rolls back alone"
+    assert studio_api.undo_text == "Outer"

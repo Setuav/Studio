@@ -6,17 +6,19 @@ from copy import deepcopy
 from typing import Any
 
 import pytest
+import shiboken6
 from PySide6.QtCore import Qt
 
-from plugins.electrical_propulsion.creation import new_battery
-from plugins.electrical_propulsion.models.battery import (
+from plugins.electrical_propulsion.battery import (
     PACK_FORMAT_CYLINDRICAL,
     PACK_FORMAT_NONE,
     PACK_FORMAT_POUCH,
-    BatteryModel,
     battery_geometry,
 )
+from plugins.electrical_propulsion.components import Battery
+from plugins.electrical_propulsion.creation import new_battery
 from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin, _derive_battery_mass
+from plugins.electrical_propulsion.scene_objects import _battery_primitives
 from plugins.electrical_propulsion.shapes import (
     _LIION_CELL,
     _LIPO_WRAP,
@@ -24,14 +26,24 @@ from plugins.electrical_propulsion.shapes import (
     battery_shapes,
 )
 from plugins.electrical_propulsion.ui.editors.battery import BatteryEditor
-from plugins.electrical_propulsion.ui.scene_controller import _battery_primitives
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.appearance import hex_to_rgb
 from setuav_studio.project import open_project
 from setuav_studio.scene import LoftPrimitive, TrianglesPrimitive
+from setuav_studio.testing import activate
 from tests._common import TEST_PROJECT_PATH, get_qapp
 
 Point = tuple[float, float, float]
+
+
+def _battery() -> dict[str, Any]:
+    return {
+        **new_battery(None, None),
+        "kind": "component",
+        "id": "bat-1",
+        "name": "Main Battery",
+        "type": "org.setuav.core:battery",
+    }
 
 
 def _points(shapes: list[Any] | tuple[Shape, ...]) -> list[Point]:
@@ -45,7 +57,7 @@ def _points(shapes: list[Any] | tuple[Shape, ...]) -> list[Point]:
 
 
 def _params(**changes: Any) -> dict[str, Any]:
-    return {**BatteryModel.default_parameters(), **changes}
+    return {**Battery.default_parameters(), **changes}
 
 
 def test_pouch_and_cylindrical_defaults_scale_from_cells() -> None:
@@ -124,7 +136,7 @@ def test_cylindrical_battery_shapes_form_series_by_parallel_cell_matrix() -> Non
 
 
 def test_battery_deriver_syncs_envelope_and_scene_primitives() -> None:
-    battery = new_battery("bat-1", "Main Battery")
+    battery = _battery()
     battery["transform"]["position"] = {"x": 200.0, "y": 0.0, "z": -10.0}
     battery["parameters"]["pack_length"] = 135.0
     battery["parameters"]["pack_width"] = 44.0
@@ -144,11 +156,29 @@ def test_battery_deriver_syncs_envelope_and_scene_primitives() -> None:
     assert 0.5 * (min(zs) + max(zs)) == pytest.approx(-10.0)
 
 
+def test_propulsion_scene_objects_reports_battery_value_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from plugins.electrical_propulsion import scene_objects
+
+    battery = _battery()
+    doc = SimpleNamespace(data={"components": [battery]})
+
+    def _boom(_comp: dict[str, object], _by_id: dict[str, dict[str, object]]) -> tuple[()]:
+        raise ValueError("bad battery shape")
+
+    monkeypatch.setattr(scene_objects, "_battery_primitives", _boom)
+    with pytest.raises(ValueError, match="bad battery shape"):
+        scene_objects.propulsion_scene_objects(doc)
+
+
 def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> None:
     get_qapp()
     api = StudioAPI()
     plugin = ElectricalPropulsionPlugin()
-    plugin.activate(api)
+    manager = activate(plugin, api)
     try:
         project = open_project(TEST_PROJECT_PATH)
         api._host.set_project(project)
@@ -181,7 +211,9 @@ def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> N
             len_item = editor._label_item(editor.geometry_table, "pack_length")
             len_item.setCheckState(Qt.CheckState.Checked)
             assert battery["parameters"]["pack_length"] is not None
-            editor._on_param_changed(editor.geometry_table, "pack_length", 160.0)
+            cell = editor._property_cell(editor.geometry_table, "pack_length")
+            assert cell is not None and not cell.isReadOnly()
+            cell.setValue(160.0)
             assert battery["parameters"]["pack_length"] == pytest.approx(160.0)
             assert battery["envelope"]["size_mm"]["x"] == pytest.approx(160.0)
 
@@ -189,28 +221,33 @@ def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> N
             assert battery["parameters"]["pack_length"] is None
 
             # Switching chemistry to Li-Ion switches Auto format to cylindrical rows.
-            editor._on_chemistry_changed("Li-Ion")
+            api.set_field(battery, "chemistry", "Li-Ion")
             assert rows() == [
                 "pack_format",
                 "cell_size",
                 "cell_diameter",
                 "cell_height",
                 "cell_spacing",
+                "pack_length",
+                "pack_width",
+                "pack_height",
             ]
+            length = editor._property_cell(editor.geometry_table, "pack_length")
+            assert length is not None and length.isReadOnly(), "the cells make it"
 
             # Picking a standard cell size (18650 / 21700 / 26650) updates dimensions immediately.
-            editor._on_cell_size_changed("26650")
+            api.set_field(battery, "cell_size", "26650")
             geom_26650 = battery_geometry(battery["parameters"])
             assert geom_26650.cell_diameter_mm == pytest.approx(26.5)
             assert geom_26650.cell_height_mm == pytest.approx(65.5)
 
-            editor._on_cell_size_changed("18650")
+            api.set_field(battery, "cell_size", "18650")
             geom_18650 = battery_geometry(battery["parameters"])
             assert geom_18650.cell_diameter_mm == pytest.approx(18.2)
             assert geom_18650.cell_height_mm == pytest.approx(65.2)
 
             # Explicit None hides dimension rows.
-            editor._on_pack_format_changed(PACK_FORMAT_NONE)
+            api.set_field(battery, "pack_format", PACK_FORMAT_NONE)
             assert rows() == ["pack_format"]
 
             api.undo()
@@ -220,8 +257,11 @@ def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> N
                 "cell_diameter",
                 "cell_height",
                 "cell_spacing",
+                "pack_length",
+                "pack_width",
+                "pack_height",
             ]
         finally:
-            editor.deleteLater()
+            shiboken6.delete(editor)
     finally:
-        plugin.deactivate(api)
+        manager.deactivate(plugin.id)

@@ -5,10 +5,11 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from plugins.electrical_propulsion.battery import battery_pack
+from plugins.electrical_propulsion.components import Battery, Propulsor
 from plugins.electrical_propulsion.creation import PropulsionCreationController
-from plugins.electrical_propulsion.models import BatteryModel, PropulsorModel
-from plugins.electrical_propulsion.models.battery import BATTERY_OVERRIDES, battery_pack
-from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE
+from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
+from plugins.electrical_propulsion.propulsor import PROPULSOR_TYPE
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.project import ProjectDocument
 from tests._common import get_qapp
@@ -26,13 +27,14 @@ class PropulsionCreationTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.api = StudioAPI()
+        plugin = ElectricalPropulsionPlugin()
+        plugin.activate(self.api)
         self.statuses: list[tuple[str, str, int]] = []
         self.api._host.bind_status_handler(
             lambda message, level, timeout: self.statuses.append((message, level, timeout))
         )
         self.project = ProjectDocument(
-            Path("propulsion-creation.json"),
-            "json",
+            Path("propulsion-creation.suav"),
             {"components": []},
         )
         self.api._host.set_project(self.project)
@@ -61,11 +63,10 @@ class PropulsionCreationTests(unittest.TestCase):
 
         (propulsor,) = self.project.data["components"]
         params = propulsor["parameters"]
-        self.assertEqual(set(params), {f.key for f in PropulsorModel.get_scalar_fields()})
+        self.assertEqual(set(params), {f.key for f in Propulsor.get_fields()})
         self.assertEqual(propulsor["type"], PROPULSOR_TYPE)
         self.assertEqual(propulsor["name"], "Propulsor")
-        self.assertEqual(params["symmetry"], "auto")
-        self.assertIs(params["mirror"], False)
+        self.assertNotIn("mirror", propulsor)
         self.assertEqual(params["motor_type"], "none")
         self.assertIs(params["motor_x_mount"], False)
         self.assertEqual(params["thrust_direction"], "-x")
@@ -74,8 +75,6 @@ class PropulsionCreationTests(unittest.TestCase):
         self.assertEqual(params["mirror_rotation"], "counter")
         self.assertIs(params["show_arrows"], True)
         chosen = {
-            "symmetry",
-            "mirror",
             "motor_type",
             "motor_x_mount",
             "thrust_direction",
@@ -117,9 +116,9 @@ class PropulsionCreationTests(unittest.TestCase):
         (battery,) = self.project.data["components"]
         params = battery["parameters"]
 
-        self.assertEqual(set(params), {f.key for f in BatteryModel.get_fields()})
+        self.assertEqual(params, Battery.default_parameters())
         self.assertEqual(params["chemistry"], "LiPo")
-        self.assertTrue(all(params[key] is None for key in BATTERY_OVERRIDES))
+        self.assertTrue(all(params[f.key] is None for f in Battery.get_fields() if f.optional))
         pack = battery_pack(params)
         self.assertEqual(battery["mass"], pack.mass_g)
         self.assertEqual(

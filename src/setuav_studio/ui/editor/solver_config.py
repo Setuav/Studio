@@ -8,20 +8,18 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QTableWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from setuav_studio.api import StudioEvents
-from setuav_studio.model.expression import set_expression
 from setuav_studio.solver.base import SolverConfig
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import group_title_style
 from setuav_studio.ui.widget.button import button_bar
-from setuav_studio.ui.widget.section import SectionTitle
-from setuav_studio.ui.widget.table import PropertyTableMixin
+from setuav_studio.ui.widget.section import SectionTitle, add_section
+from setuav_studio.ui.widget.table import PropertyTableMixin, set_field_from_cell
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -79,32 +77,8 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         if not self._loading:
             self._load_data()
 
-    def _create_section(
-        self,
-        title: str,
-        icon_name: str | None = None,
-        action_widget: QWidget | None = None,
-    ) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title)
-
-        if action_widget is not None:
-            header.add_action(action_widget)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "settings--services")
+        layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -115,14 +89,14 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.general_table)
 
     def _create_parameters_section(self) -> None:
-        layout = self._create_section("Analysis Parameters", "settings--adjust")
+        layout = add_section(self._content_layout, "Analysis Parameters")
         self._parameter_groups = self._group_holder(layout)
         # The table of each parameter group, by group title ("" when ungrouped).
         self.parameter_tables: dict[str, QTableWidget] = {}
         self._parameter_layout: list[tuple[str, list[str]]] = []
 
     def _create_results_section(self) -> None:
-        layout = self._create_section("Results Summary", "report")
+        layout = add_section(self._content_layout, "Results Summary")
         self._result_groups = self._group_holder(layout)
         # The table of each summary group, by group title ("" when ungrouped).
         self.result_tables: dict[str, QTableWidget] = {}
@@ -226,12 +200,8 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
                     )
                     self._parameter_layout = layout
                 for group, group_fields in field_groups.items():
-                    self.bind_parametric_properties(
-                        self.parameter_tables[group],
-                        config.parameters,
-                        group_fields,
-                        on_changed=self._on_schema_parameter_changed,
-                        api=self._api,
+                    self.bind_item_fields(
+                        self.parameter_tables[group], config, group_fields, self._api
                     )
             else:
                 if self._parameter_layout != [("", ["empty"])]:
@@ -314,12 +284,11 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             return
 
         if key == "name":
-            clean_name = val_text.strip()
-            if not clean_name:
+            try:
+                self._api.rename_analysis(config.config_id, val_text)
+            except ValueError as exc:
+                self._api.show_status(str(exc), "warning", 3000)
                 self._load_data()
-            elif clean_name != config.name:
-                config.name = clean_name
-                self._api.add_solver_config(config)
 
     def _solver_label(self, config: SolverConfig) -> str:
         solver_cls = self._api.get_solver_class(config.solver_id)
@@ -353,6 +322,5 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         config = self._get_config()
         if config is None:
             return
-        config.parameters[key] = new_val
-        set_expression(config.parameters, key, expression)
-        self._api.add_solver_config(config)
+        if not set_field_from_cell(self._api, config, key, new_val, expression):
+            self._load_data()

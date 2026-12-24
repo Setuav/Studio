@@ -6,9 +6,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from plugins.electrical_propulsion.battery import BATTERY_TYPE, battery_pack
 from plugins.electrical_propulsion.database import get_propeller_entry
-from plugins.electrical_propulsion.models.battery import battery_pack
-from plugins.electrical_propulsion.models.propulsor import (
+from plugins.electrical_propulsion.propulsor import (
     PROPULSOR_TYPE,
     has_motor,
     has_propeller,
@@ -22,8 +22,6 @@ if TYPE_CHECKING:
     from pythrust.propulsion import PropulsionUnit
     from pythrust.propulsion.models import OperatingPoint
 
-BATTERY_TYPE = "org.setuav.core:battery"
-
 
 class PowertrainError(RuntimeError):
     """Raised when the vehicle's powertrain cannot be analysed."""
@@ -31,10 +29,12 @@ class PowertrainError(RuntimeError):
 
 @dataclass(frozen=True)
 class PowertrainMembers:
-    """The vehicle's propulsors and the battery packs that feed them."""
+    """The vehicle's propulsors, with the units each stands for (2 when mirrored),
+    and the battery packs that feed them."""
 
     propulsors: tuple[dict[str, Any], ...]
     batteries: tuple[dict[str, Any], ...]
+    propulsor_units: tuple[int, ...]
 
 
 def find_powertrain_members(components: list[dict[str, Any]]) -> PowertrainMembers | None:
@@ -43,7 +43,12 @@ def find_powertrain_members(components: list[dict[str, Any]]) -> PowertrainMembe
     batteries = tuple(c for c in components if c.get("type") == BATTERY_TYPE)
     if not propulsors and not batteries:
         return None
-    return PowertrainMembers(propulsors=propulsors, batteries=batteries)
+    by_id = {str(c["id"]): c for c in components if c.get("id")}
+    return PowertrainMembers(
+        propulsors=propulsors,
+        batteries=batteries,
+        propulsor_units=tuple(propulsor_unit_count(p, by_id) for p in propulsors),
+    )
 
 
 @dataclass(frozen=True)
@@ -165,8 +170,8 @@ def build_powertrain(members: PowertrainMembers, *, state_of_charge: float) -> P
         network_state=NetworkState.uniform(len(network.packs), soc=state_of_charge),
         units=tuple(
             _unit(propulsor)
-            for propulsor in members.propulsors
-            for _ in range(propulsor_unit_count(propulsor["parameters"]))
+            for propulsor, count in zip(members.propulsors, members.propulsor_units, strict=True)
+            for _ in range(count)
         ),
     )
 
@@ -212,7 +217,6 @@ def _unit(propulsor: dict[str, Any]) -> PropulsionUnit:
 
 
 __all__ = [
-    "BATTERY_TYPE",
     "Powertrain",
     "PowertrainError",
     "PowertrainMembers",

@@ -6,59 +6,138 @@ from typing import Any
 
 from setuav_studio.project import ProjectDocument
 from setuav_studio.signal import Signal
+from setuav_studio.utilities.listeners import run_all
 
 _ABSENT = object()
+
+
+Path = tuple[str | int, ...]
 
 
 def compute_dict_diff(
     before: dict[str, Any],
     after: dict[str, Any],
-    path: tuple[str, ...] = (),
-) -> list[tuple[tuple[str, ...], Any, Any]]:
-    """Compute granular field-level diffs between two nested dictionaries.
-
-    Returns list of (path_tuple, old_value, new_value).
-    """
-    diffs: list[tuple[tuple[str, ...], Any, Any]] = []
-
-    # Check keys present in before
-    for k, v_before in before.items():
-        if k not in after:
-            diffs.append(((*path, k), deepcopy(v_before), _ABSENT))
+    path: Path = (),
+) -> list[tuple[Path, Any, Any]]:
+    """The changes from ``before`` to ``after``, value by value, as (path, old value,
+    new value): a path steps through dictionaries by key and through lists by
+    index when their items stay in place."""
+    diffs: list[tuple[Path, Any, Any]] = []
+    for key, old in before.items():
+        if key not in after:
+            diffs.append(((*path, key), deepcopy(old), _ABSENT))
         else:
-            v_after = after[k]
-            if v_before != v_after:
-                if isinstance(v_before, dict) and isinstance(v_after, dict):
-                    diffs.extend(compute_dict_diff(v_before, v_after, (*path, k)))
-                else:
-                    diffs.append(((*path, k), deepcopy(v_before), deepcopy(v_after)))
-
-    # Check keys added in after
-    for k, v_after in after.items():
-        if k not in before:
-            diffs.append(((*path, k), _ABSENT, deepcopy(v_after)))
-
+            diffs.extend(_value_diff(old, after[key], (*path, key)))
+    for key, new in after.items():
+        if key not in before:
+            diffs.append(((*path, key), _ABSENT, deepcopy(new)))
     return diffs
 
 
-def apply_diff(target: dict[str, Any], path: tuple[str, ...], value: Any) -> None:
-    """Apply a single diff to a target dictionary along path."""
-    curr: Any = target
-    for key in path[:-1]:
-        if not isinstance(curr, dict):
-            return
-        if key not in curr or not isinstance(curr[key], dict):
-            curr[key] = {}
-        curr = curr[key]
+def _value_diff(old: Any, new: Any, path: Path) -> list[tuple[Path, Any, Any]]:
+    if old == new:
+        return []
+    if isinstance(old, dict) and isinstance(new, dict):
+        return compute_dict_diff(old, new, path)
+    if isinstance(old, list) and isinstance(new, list) and _in_place(old, new):
+        diffs: list[tuple[Path, Any, Any]] = []
+        for index, (old_item, new_item) in enumerate(zip(old, new, strict=True)):
+            diffs.extend(_value_diff(old_item, new_item, (*path, index)))
+        return diffs
+    return [(path, deepcopy(old), deepcopy(new))]
 
-    if not isinstance(curr, dict) or not path:
+
+def _item_id(item: Any) -> Any:
+    return item.get("id") if isinstance(item, dict) else None
+
+
+def _in_place(old: list[Any], new: list[Any]) -> bool:
+    """Whether the items of ``new`` are those of ``old`` at the same places: as many,
+    with the same ids, where they have them."""
+    return len(old) == len(new) and all(
+        _item_id(a) == _item_id(b) for a, b in zip(old, new, strict=True)
+    )
+
+
+def apply_diff(target: dict[str, Any], path: Path, value: Any) -> None:
+    """Put ``value`` at ``path`` in ``target``, creating the dictionaries on the way;
+    remove what is there when ``value`` is the absent marker."""
+    if not path:
         return
+    node: Any = target
+    for step in path[:-1]:
+        if isinstance(node, list) and isinstance(step, int) and 0 <= step < len(node):
+            node = node[step]
+        elif isinstance(node, dict):
+            if not isinstance(node.get(step), (dict, list)):
+                node[step] = {}
+            node = node[step]
+        else:
+            return
+    last = path[-1]
+    new = deepcopy(value) if isinstance(value, (dict, list)) else value
+    if isinstance(node, dict):
+        if value is _ABSENT:
+            node.pop(last, None)
+        else:
+            node[last] = new
+    elif isinstance(node, list) and isinstance(last, int) and 0 <= last < len(node):
+        node[last] = new
 
-    last_key = path[-1]
-    if value is _ABSENT:
-        curr.pop(last_key, None)
-    else:
-        curr[last_key] = deepcopy(value) if isinstance(value, (dict, list)) else value
+
+def changes_as_json(before: dict[str, Any], after: dict[str, Any]) -> list[list[Any]]:
+    """The changes from ``before`` to ``after`` for :func:`apply_json_changes`, also in
+    another process: each a path and the new value, none for what is removed."""
+    return [
+        [list(path)] if new is _ABSENT else [list(path), new]
+        for path, _, new in compute_dict_diff(before, after)
+    ]
+
+
+def apply_json_changes(target: dict[str, Any], changes: list[list[Any]]) -> None:
+    """Make in ``target`` the changes :func:`changes_as_json` gave."""
+    for path, *new in changes:
+        apply_diff(target, tuple(path), new[0] if new else _ABSENT)
+
+
+def restore(target: dict[str, Any], before: dict[str, Any]) -> None:
+    """Put ``target`` back as ``before``, a copy taken earlier, in place and in its
+    order: the dicts and lists in it stay the same objects, so what holds them sees
+    the old data."""
+    for key in [k for k in target if k not in before]:
+        del target[key]
+    for key, value in before.items():
+        if key not in target or not _restore_in_place(target[key], value):
+            target[key] = deepcopy(value)
+    if list(target) != list(before):
+        for key in before:
+            target[key] = target.pop(key)
+
+
+def _restore_in_place(current: Any, value: Any) -> bool:
+    """Put ``current`` back as ``value`` in place; False when it cannot be, being
+    of another kind or a different plain value. An item of a list with an id goes
+    back as the item that has the id now."""
+    if isinstance(current, dict) and isinstance(value, dict):
+        restore(current, value)
+        return True
+    if isinstance(current, list) and isinstance(value, list):
+        by_id = {_item_id(item): item for item in current if _item_id(item) is not None}
+        restored: list[Any] = []
+        for index, item in enumerate(value):
+            key = _item_id(item)
+            if key is not None:
+                mate = by_id.pop(key, None)
+            elif index < len(current) and _item_id(current[index]) is None:
+                mate = current[index]
+            else:
+                mate = None
+            restored.append(
+                mate if mate is not None and _restore_in_place(mate, item) else deepcopy(item)
+            )
+        current[:] = restored
+        return True
+    return type(current) is type(value) and current == value
 
 
 class UndoCommand:
@@ -82,12 +161,10 @@ class _MacroCommand(UndoCommand):
         self.children: list[UndoCommand] = []
 
     def undo(self) -> None:
-        for child in reversed(self.children):
-            child.undo()
+        run_all([child.undo for child in reversed(self.children)])
 
     def redo(self) -> None:
-        for child in self.children:
-            child.redo()
+        run_all([child.redo for child in self.children])
 
 
 class UndoStack:
@@ -95,6 +172,8 @@ class UndoStack:
 
     ``changed`` is emitted after every change to what can be undone or redone;
     ``clean_changed`` with the new state when the stack becomes clean or not.
+    A command raises when a listener of its change does, with the change made: the
+    stack keeps the step, and the error goes on.
     """
 
     def __init__(self) -> None:
@@ -108,11 +187,13 @@ class UndoStack:
 
     def push(self, command: UndoCommand) -> None:
         """Apply ``command`` and record it, dropping the steps that were undone."""
-        command.redo()
-        if self._macro is not None:
-            self._macro.children.append(command)
-            return
-        self._record(command)
+        try:
+            command.redo()
+        finally:
+            if self._macro is not None:
+                self._macro.children.append(command)
+            else:
+                self._record(command)
 
     def begin_macro(self, text: str) -> None:
         """Group the steps pushed until the matching :meth:`end_macro` into one."""
@@ -131,21 +212,39 @@ class UndoStack:
         if macro is not None and macro.children:
             self._record(macro)
 
+    def checkpoint(self) -> int:
+        """A mark in the open group, for :meth:`rollback`."""
+        if self._macro is None:
+            raise RuntimeError("checkpoint() without an open macro")
+        return len(self._macro.children)
+
+    def rollback(self, mark: int) -> None:
+        """Undo and forget the steps the open group took since ``mark``."""
+        if self._macro is None:
+            raise RuntimeError("rollback() without an open macro")
+        taken = self._macro.children[mark:]
+        del self._macro.children[mark:]
+        run_all([command.undo for command in reversed(taken)])
+
     def undo(self) -> None:
         if not self.can_undo:
             return
         was_clean = self.is_clean
         self._index -= 1
-        self._commands[self._index].undo()
-        self._notify(was_clean)
+        try:
+            self._commands[self._index].undo()
+        finally:
+            self._notify(was_clean)
 
     def redo(self) -> None:
         if not self.can_redo:
             return
         was_clean = self.is_clean
-        self._commands[self._index].redo()
-        self._index += 1
-        self._notify(was_clean)
+        try:
+            self._commands[self._index].redo()
+        finally:
+            self._index += 1
+            self._notify(was_clean)
 
     def clear(self) -> None:
         """Forget every step; the empty stack is clean.
@@ -205,67 +304,11 @@ class UndoStack:
         self.changed.emit()
 
 
-class _ComponentEditCommand(UndoCommand):
-    def __init__(
-        self,
-        component: dict[str, Any],
-        diffs: list[tuple[tuple[str, ...], Any, Any]],
-        description: str,
-        changed: Callable[[], None],
-        source: dict[str, Any] | None = None,
-        *,
-        project: ProjectDocument | None = None,
-        before_id: str | None = None,
-        after_id: str | None = None,
-    ) -> None:
-        super().__init__(description)
-        self._component = component
-        self._diffs = diffs
-        self._changed = changed
-        self._source = source
-        self._project = project
-        comp_id = str(component.get("id") or "")
-        self._before_id = before_id if before_id is not None else comp_id
-        self._after_id = after_id if after_id is not None else comp_id
-        self._applied = False
-
-    def undo(self) -> None:
-        self._apply_diffs(forward=False)
-        self._changed()
-
-    def redo(self) -> None:
-        if not self._applied:
-            self._applied = True
-            self._changed()
-            return
-        self._apply_diffs(forward=True)
-        self._changed()
-
-    def _resolve_live_component(self, forward: bool) -> dict[str, Any]:
-        lookup_id = self._before_id if forward else self._after_id
-        if self._project is not None and lookup_id:
-            live = self._project.get_component(lookup_id)
-            if live is not None:
-                return live
-        return self._component
-
-    def _apply_diffs(self, forward: bool) -> None:
-        items = self._diffs if forward else list(reversed(self._diffs))
-        targets: list[dict[str, Any]] = [self._resolve_live_component(forward)]
-        for extra in (self._component, self._source):
-            if extra is not None and all(extra is not existing for existing in targets):
-                targets.append(extra)
-        for path, old_val, new_val in items:
-            val = new_val if forward else old_val
-            for target in targets:
-                apply_diff(target, path, val)
-
-
 class _ProjectEditCommand(UndoCommand):
     def __init__(
         self,
         project: ProjectDocument,
-        diffs: list[tuple[tuple[str, ...], Any, Any]],
+        diffs: list[tuple[Path, Any, Any]],
         description: str,
         changed: Callable[[], None],
     ) -> None:
@@ -299,8 +342,9 @@ class _ProjectEditCommand(UndoCommand):
 __all__ = [
     "UndoCommand",
     "UndoStack",
-    "_ComponentEditCommand",
     "_ProjectEditCommand",
     "apply_diff",
+    "apply_json_changes",
+    "changes_as_json",
     "compute_dict_diff",
 ]

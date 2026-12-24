@@ -248,7 +248,7 @@ def _check_value_type(
 
 
 def build_tip_cap_loft(
-    comp_id: str,
+    owner_id: str,
     loft_id: str,
     tip_profile: dict[str, Any],
     *,
@@ -319,7 +319,7 @@ def build_tip_cap_loft(
 
     return LoftGeometry(
         component_id=loft_id,
-        owner_id=comp_id,
+        owner_id=owner_id,
         feature_wire="chords",
         sections=tuple(cap_sections),
         interpolation="linear",
@@ -329,7 +329,7 @@ def build_tip_cap_loft(
 
 
 def build_raked_tip_loft(
-    comp_id: str,
+    owner_id: str,
     loft_id: str,
     tip_profile: dict[str, Any],
     *,
@@ -403,7 +403,7 @@ def build_raked_tip_loft(
 
     return LoftGeometry(
         component_id=loft_id,
-        owner_id=comp_id,
+        owner_id=owner_id,
         feature_wire="ends",
         sections=tuple(sections),
         interpolation="linear",
@@ -616,7 +616,7 @@ def compute_winglet_aero_stations(
 
 
 def build_winglet_loft(
-    comp_id: str,
+    owner_id: str,
     tip_profile: dict[str, Any],
     winglet: WingletParameters,
     *,
@@ -798,7 +798,7 @@ def build_winglet_loft(
 
     return LoftGeometry(
         component_id=loft_id,
-        owner_id=comp_id,
+        owner_id=owner_id,
         feature_wire="ends",
         feature_rails=STRUCTURED_AIRFOIL_FEATURE_RAILS,
         sections=tuple(sections),
@@ -809,7 +809,7 @@ def build_winglet_loft(
 
 
 def build_winglet_tip_cap_loft(
-    comp_id: str,
+    owner_id: str,
     tip_profile: dict[str, Any],
     winglet: WingletParameters,
     *,
@@ -938,7 +938,7 @@ def build_winglet_tip_cap_loft(
 
     return LoftGeometry(
         component_id=loft_id,
-        owner_id=comp_id,
+        owner_id=owner_id,
         feature_wire="chords",
         sections=tuple(cap_sections),
         interpolation="linear",

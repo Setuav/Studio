@@ -22,7 +22,7 @@ install.
 uv run --locked setuav-studio
 ```
 
-To open a project directly, pass its folder, `project.json`, or `.suav` path:
+To open a project directly, pass the path of its `.suav` file:
 
 ```bash
 uv run --locked setuav-studio path/to/project.suav

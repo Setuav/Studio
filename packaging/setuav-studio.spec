@@ -2,6 +2,7 @@
 
 import sys
 import tomllib
+from importlib.util import find_spec
 from pathlib import Path
 
 from PyInstaller.utils.hooks import (
@@ -34,12 +35,23 @@ PACKAGE_DATA = [
     *collect_data_files("aerosandbox"),
     *collect_data_files("neuralfoil", subdir="nn_weights_and_biases"),
     *collect_data_files("pythrust", subdir="data"),
+    # The grammar and the standard library's stubs scripts are completed with.
+    *collect_data_files("jedi"),
+    *collect_data_files("parso"),
 ]
 CASADI_RUNTIME_LIBRARIES = [
     binary
     for binary in collect_dynamic_libs("casadi")
     if "casadi_interpolant_" in Path(binary[0]).name
     or "casadi_linsol_lsqr" in Path(binary[0]).name
+]
+# The standard library, for users' scripts.
+SCRIPT_MODULES = [
+    name
+    for name in sorted(sys.stdlib_module_names)
+    if not name.startswith("_")
+    and name not in {"antigravity", "idlelib", "test", "this", "tkinter", "turtle", "turtledemo"}
+    and find_spec(name) is not None
 ]
 
 
@@ -49,7 +61,13 @@ analysis = Analysis(
     # uv installs plugins; setuav_studio.plugin.environment finds it there.
     binaries=[*CASADI_RUNTIME_LIBRARIES, (find_uv_bin(), "setuav_studio/plugin/bin")],
     datas=PACKAGE_DATA,
-    hiddenimports=collect_submodules("plugins"),
+    hiddenimports=[
+        *collect_submodules("plugins"),
+        # What the processes of scripts run, and what the scripts themselves import.
+        *collect_submodules("setuav_studio"),
+        "matplotlib.backends.backend_qtagg",
+        *SCRIPT_MODULES,
+    ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

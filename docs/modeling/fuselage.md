@@ -24,6 +24,10 @@ The **Segments** table has one row per segment.
 | Sections | Number of sections in the segment. Read-only. |
 | Method | **Smooth** lofts a smooth surface through the sections. **Ruled** joins neighbouring sections with straight lines. |
 
+A smooth surface is drawn as the CAD engine builds it. Between its sections it can
+swell a little past them, so the fuselage's width or height can be slightly more
+than that of its widest section.
+
 The buttons under the table add a segment after the selected one, duplicate,
 move up, move down, delete the selected segment, and open **Scale fuselage…**
 (also available via **Scale…** in the fuselage's right-click menu)
@@ -101,7 +105,7 @@ Dimensions must not be negative. Each corner radius is limited so that it fits
 on the edges next to it.
 
 For the first and last sections of a segment, **Edge Fillet** rounds the flat end
-edge with a rolling-ball fillet. When an end section uses the **Point** profile
+edge with a rolling-ball fillet, up to what fits in the section. When an end section uses the **Point** profile
 on a **Smooth** loft, **End Condition** switches between **Free (Sharp)** (conical
 tip) and **Point Tangent (Dome)** (G1 tangent to the transverse plane for a
 rounded nose or tail dome), with **Tangent Weight** controlling fullness.

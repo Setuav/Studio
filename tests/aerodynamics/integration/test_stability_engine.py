@@ -1,60 +1,22 @@
-"""Unit tests for linear stability, control effectiveness, and elevator trim engine."""
+"""Unit tests for linear stability and the elevator angle that balances the aircraft."""
 
 from __future__ import annotations
 
-import math
 import unittest
-from unittest.mock import patch
 
+import numpy as np
+
+from plugins.aerodynamics.engine.aerosandbox_analysis import MAX_ELEVATOR_DEG
 from plugins.aerodynamics.engine.aerosandbox_engine import AeroSandboxEngine
 from plugins.aerodynamics.engine.base import (
     AnalysisMethod,
     FlightCondition,
 )
-from plugins.aerodynamics.engine.stability_engine import (
-    StabilityAnalysisEngine,
-)
-from plugins.aerodynamics.engine.stability_models import (
-    ControlEffectiveness,
-    ElevatorTrim,
-    StabilityDerivatives,
-)
+from plugins.aerodynamics.engine.stability_models import StabilityDerivatives
 
 
 class TestStabilityModels(unittest.TestCase):
     """Test Stability models serialization and calculation logic."""
-
-    def test_control_effectiveness_serialization(self) -> None:
-        ctrl = ControlEffectiveness(
-            control_tag="elevator",
-            c_m_delta=-0.015,
-            c_L_delta=0.008,
-            c_D_delta=0.001,
-        )
-        d = ctrl.to_dict()
-        self.assertEqual(d["control_tag"], "elevator")
-        self.assertAlmostEqual(d["c_m_delta"], -0.015)
-
-        restored = ControlEffectiveness.from_dict(d)
-        self.assertEqual(restored.control_tag, "elevator")
-        self.assertAlmostEqual(restored.c_m_delta, -0.015)
-
-    def test_elevator_trim_serialization(self) -> None:
-        trim = ElevatorTrim(
-            alpha_ref=2.0,
-            cm_0=0.05,
-            cm_alpha=-0.02,
-            cm_delta_e=-0.015,
-            delta_e_trim=0.667,
-            alpha_trim_neutral=2.5,
-            cl_trim=0.45,
-        )
-        d = trim.to_dict()
-        self.assertAlmostEqual(d["delta_e_trim"], 0.667)
-
-        restored = ElevatorTrim.from_dict(d)
-        self.assertAlmostEqual(restored.alpha_ref, 2.0)
-        self.assertAlmostEqual(restored.delta_e_trim, 0.667)
 
     def test_stability_derivatives_serialization(self) -> None:
         sd = StabilityDerivatives(
@@ -76,103 +38,18 @@ class TestStabilityModels(unittest.TestCase):
             is_roll_damped=True,
             is_yaw_stable=True,
             is_yaw_damped=True,
-            controls={
-                "elevator": ControlEffectiveness(control_tag="elevator", c_m_delta=-0.015),
-            },
-            elevator_trim=ElevatorTrim(alpha_ref=2.0, delta_e_trim=0.5),
-            trim_valid=True,
         )
         d = sd.to_dict()
         self.assertAlmostEqual(d["static_margin"], 25.0)
         self.assertTrue(d["is_pitch_stable"])
-        self.assertIn("elevator", d["controls"])
 
         restored = StabilityDerivatives.from_dict(d)
         self.assertAlmostEqual(restored.c_m_alpha_rad, -1.2)
         self.assertAlmostEqual(restored.static_margin, 25.0)
-        self.assertIsNotNone(restored.elevator_trim)
-        self.assertTrue(restored.trim_valid)
-
-    def test_invalid_trim_diagnostics_serialization(self) -> None:
-        sd = StabilityDerivatives(
-            trim_valid=False,
-            trim_invalid_reasons=(
-                "CG is unavailable from the mass-balance model",
-                "elevator control authority is unavailable",
-            ),
-        )
-        restored = StabilityDerivatives.from_dict(sd.to_dict())
-        self.assertFalse(restored.trim_valid)
-        self.assertIsNone(restored.elevator_trim)
-        self.assertEqual(restored.trim_invalid_reasons, sd.trim_invalid_reasons)
-
-    def test_trim_validation_rejects_bad_inputs_and_insufficient_authority(self) -> None:
-        trim, reasons = StabilityAnalysisEngine._validated_elevator_trim(
-            cg_source="aerodynamic_reference",
-            cg_xyz=(math.nan, 0.0, 0.0),
-            alpha_ref=2.0,
-            cl_ref=0.4,
-            cm_ref=0.05,
-            cm_alpha_per_deg=0.0,
-            elevator=ControlEffectiveness(control_tag="elevator", c_m_delta=0.0),
-        )
-        self.assertIsNone(trim)
-        self.assertIn("CG is unavailable from the mass-balance model", reasons)
-        self.assertTrue(any("non-finite" in reason for reason in reasons))
-        self.assertTrue(any("Cm_alpha" in reason for reason in reasons))
-        self.assertTrue(any("Cm_delta_e" in reason for reason in reasons))
-
-    def test_trim_validation_rejects_unreachable_deflection(self) -> None:
-        trim, reasons = StabilityAnalysisEngine._validated_elevator_trim(
-            cg_source="mass_balance",
-            cg_xyz=(0.1, 0.0, 0.0),
-            alpha_ref=2.0,
-            cl_ref=0.4,
-            cm_ref=0.2,
-            cm_alpha_per_deg=-0.02,
-            elevator=ControlEffectiveness(
-                control_tag="elevator",
-                c_m_delta=-0.002,
-                c_L_delta=0.01,
-            ),
-        )
-        self.assertIsNone(trim)
-        self.assertEqual(reasons, ("required elevator deflection exceeds ±45°",))
-
-    def test_trim_accounts_for_baseline_elevator_deflection(self) -> None:
-        # Exact linear model:
-        #   Cm(alpha, delta_e) = 0.05 - 0.02 * alpha - 0.01 * delta_e
-        #   CL(alpha, delta_e) = 0.20 + 0.08 * alpha + 0.01 * delta_e
-        # At alpha_ref = 4.0 deg, base_delta_e = 2.0 deg:
-        #   Cm_ref = 0.05 - 0.08 - 0.02 = -0.05
-        #   CL_ref = 0.20 + 0.32 + 0.02 = 0.54
-        # Expected:
-        #   cm_0 = 0.05, delta_e_trim = -3.0 deg, alpha_trim_neutral = 2.5 deg, cl_trim = 0.49
-        trim, reasons = StabilityAnalysisEngine._validated_elevator_trim(
-            cg_source="mass_balance",
-            cg_xyz=(0.1, 0.0, 0.0),
-            alpha_ref=4.0,
-            cl_ref=0.54,
-            cm_ref=-0.05,
-            cm_alpha_per_deg=-0.02,
-            elevator=ControlEffectiveness(
-                control_tag="elevator",
-                c_m_delta=-0.01,
-                c_L_delta=0.01,
-            ),
-            base_delta_e=2.0,
-        )
-        self.assertEqual(reasons, ())
-        self.assertIsNotNone(trim)
-        assert trim is not None
-        self.assertAlmostEqual(trim.cm_0, 0.05, places=9)
-        self.assertAlmostEqual(trim.delta_e_trim, -3.0, places=9)
-        self.assertAlmostEqual(trim.alpha_trim_neutral, 2.5, places=9)
-        self.assertAlmostEqual(trim.cl_trim, 0.49, places=9)
 
 
 class TestStabilityAnalysisEngine(unittest.TestCase):
-    """Test full 6-DoF stability and trim analysis engine."""
+    """Test the stability derivatives and the elevator trim of one aircraft."""
 
     def setUp(self) -> None:
         self.engine = AeroSandboxEngine()
@@ -181,9 +58,9 @@ class TestStabilityAnalysisEngine(unittest.TestCase):
                 "id": "wing-1",
                 "name": "Main Wing",
                 "type": "org.setuav.core:lifting-surface",
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "profiles": [
                             {
                                 "position": {"x": 0, "y": 0, "z": 0},
@@ -205,9 +82,9 @@ class TestStabilityAnalysisEngine(unittest.TestCase):
                 "id": "htail-1",
                 "name": "Horizontal Tail",
                 "type": "org.setuav.core:lifting-surface",
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "profiles": [
                             {
                                 "position": {"x": 500, "y": 0, "z": 50},
@@ -231,7 +108,6 @@ class TestStabilityAnalysisEngine(unittest.TestCase):
                 "type": "org.setuav.core:lifting-surface",
                 "parameters": {
                     "geometry": {
-                        "mirror": False,
                         "profiles": [
                             {
                                 "position": {"x": 480, "y": 0, "z": 0},
@@ -333,40 +209,68 @@ class TestStabilityAnalysisEngine(unittest.TestCase):
         self.assertTrue(sd.is_roll_damped)
         self.assertTrue(sd.is_yaw_damped)
 
-        # 4. Control effectiveness
-        self.assertIn("elevator", sd.controls)
-        elev_eff = sd.controls["elevator"]
-        self.assertLess(
-            elev_eff.c_m_delta, 0.0
-        )  # Downward deflection produces negative pitch moment
+    def test_the_wing_takes_lift_from_the_tail_whatever_the_method(self) -> None:
+        """AeroBuildup alone leaves the wing's downwash out and gives too much margin."""
+        condition = FlightCondition(velocity=20.0, alpha=2.0, sweep_steps=1)
+        margins = []
+        for method in (AnalysisMethod.AERO_BUILDUP, AnalysisMethod.VLM):
+            stability = self.engine.analyze(
+                self.components, condition, method=method
+            ).stability_derivatives
+            assert stability is not None
+            margins.append(stability.static_margin)
+        self.assertAlmostEqual(margins[0], margins[1], places=9)
 
-        # 5. Elevator trim
-        self.assertIsNotNone(sd.elevator_trim)
-        assert sd.elevator_trim is not None
-        self.assertTrue(sd.trim_valid)
-        self.assertEqual(sd.trim_invalid_reasons, ())
-        self.assertTrue(math.isfinite(sd.elevator_trim.delta_e_trim))
-        self.assertTrue(math.isfinite(sd.elevator_trim.alpha_trim_neutral))
+        reference = self.engine.analyze(
+            self.components,
+            FlightCondition(velocity=20.0, sweep_min=0.0, sweep_max=4.0, sweep_steps=2),
+            method=AnalysisMethod.AERO_BUILDUP,
+            include_stability=False,
+        )
+        low, high = reference.polar_points
+        without_downwash = -(high.cm - low.cm) / (high.cl - low.cl) * 100.0
+        self.assertLess(margins[0], without_downwash - 2.0)
 
-    def test_trim_is_suppressed_without_mass_balance_cg(self) -> None:
-        cond = FlightCondition(velocity=20.0, alpha=2.0, beta=0.0)
-        with patch.object(
-            self.engine,
-            "_resolve_mass_cg",
-            return_value=(None, "aerodynamic_reference"),
-        ):
-            result = self.engine.analyze(
+    def test_the_trim_angle_leaves_no_pitching_moment(self) -> None:
+        (elevator,) = self._elevator([0.5])
+        self.assertLess(abs(elevator), MAX_ELEVATOR_DEG)
+        lifts, moments = [], []
+        for alpha in (0.0, 10.0):
+            stability_run = self.engine.analyze(
                 self.components,
-                cond,
-                method=AnalysisMethod.AERO_BUILDUP,
+                FlightCondition(
+                    velocity=20.0,
+                    alpha=alpha,
+                    sweep_steps=1,
+                    control_deflections={"elevator": float(elevator)},
+                ),
+                method=AnalysisMethod.VLM,
+                include_stability=False,
             )
+            lifts.append(stability_run.polar_points[0].cl)
+            moments.append(stability_run.polar_points[0].cm)
+        self.assertLess(lifts[0], 0.5)
+        self.assertGreater(lifts[1], 0.5)
+        # A degree of this elevator is worth about 0.03.
+        self.assertAlmostEqual(float(np.interp(0.5, lifts, moments)), 0.0, delta=0.01)
 
-        sd = result.stability_derivatives
-        self.assertIsNotNone(sd)
-        assert sd is not None
-        self.assertIsNone(sd.elevator_trim)
-        self.assertFalse(sd.trim_valid)
-        self.assertIn("CG is unavailable from the mass-balance model", sd.trim_invalid_reasons)
+    def test_an_elevator_too_weak_stays_at_its_limit(self) -> None:
+        """The mass far ahead of the wing asks for more than the tail can give."""
+        self.components[0]["local_cg_mm"] = {"x": -400.0, "y": 0.0, "z": 0.0}
+        self.assertEqual(self._elevator([0.9]).tolist(), [-MAX_ELEVATOR_DEG])
+
+    def test_what_keeps_the_elevator_from_balancing_is_named(self) -> None:
+        self.assertIsNone(self.engine.trim_obstacle(self.components))
+        without_elevator = [c for c in self.components if c["id"] != "elevator-1"]
+        self.assertIn("no elevator", self.engine.trim_obstacle(without_elevator) or "")
+        for component in self.components:
+            component["mass"] = 0.0
+        self.assertIn("no mass", self.engine.trim_obstacle(self.components) or "")
+
+    def _elevator(self, cl: list[float]) -> np.ndarray:
+        return self.engine.elevator_to_trim(
+            self.components, np.array(cl), velocity=20.0, altitude=0.0
+        )
 
 
 if __name__ == "__main__":

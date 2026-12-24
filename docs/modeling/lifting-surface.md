@@ -25,7 +25,12 @@ into it in [Control Surface](control-surface.md).
 |---|---|---|
 | Name | — | Name of the component. |
 | Type | — | Component type. Read-only. |
-| Symmetry | — | **Single** builds one panel along +Y; **Bilateral** adds the mirror image on the −Y side. Use **Single** for a fin. A V-tail is a bilateral surface with a large dihedral; use the **Ruddervator** control surface function on it. |
+
+Whether the surface has a mirrored half is set under **Symmetry** in the
+Transform tab (see [Mirroring](placement.md#mirroring)). A surface mirrored
+across XZ has a left and a right half; use **Single** for a fin. A V-tail is a
+surface mirrored across XZ with a large dihedral; use the **Ruddervator**
+control surface function on it.
 
 ## Sections
 
@@ -111,7 +116,7 @@ codes and file formats.
 Select **Whole Surface** (the default row when opening a lifting surface) to
 edit whole-surface planform, angles, and airfoil shaping.
 
-For a bilateral surface, Position Y in the Transform tab moves both panels away
+For a surface mirrored across XZ, Position Y in the Transform tab moves both panels away
 from the plane of symmetry. The gap between them counts toward the span and the
 area (see below).
 
@@ -122,13 +127,13 @@ values are editable; the others are calculated and read-only.
 | Parameter | Unit | Description |
 |---|---|---|
 | Planform Area | dm² | Area \(S\). See below. |
-| Span | mm | Span \(b\). Tip to tip for a mirrored surface. |
+| Span | mm | Span \(b\). Tip to tip for a surface mirrored across XZ. |
 | Aspect Ratio | — | \(b^2 / S\). |
 | Taper Ratio | — | Tip chord divided by root chord. |
 | Root Chord | mm | Chord \(c_r\) of the root profile. |
 | Tip Chord | mm | Chord \(c_t\) of the last tip profile. |
 | Average Chord | mm | Panel area divided by \(b_p\): \(S_p / b_p\). |
-| MAC | mm | Mean aerodynamic chord: the area-weighted mean of the section MACs, each \(\tfrac{2}{3}\left(c_0 + c_1 - \dfrac{c_0 c_1}{c_0 + c_1}\right)\) for a section from chord \(c_0\) to \(c_1\). On a mirrored surface the centre strip counts with chord \(c_r\). |
+| MAC | mm | Mean aerodynamic chord: the area-weighted mean of the section MACs, each \(\tfrac{2}{3}\left(c_0 + c_1 - \dfrac{c_0 c_1}{c_0 + c_1}\right)\) for a section from chord \(c_0\) to \(c_1\). On a surface mirrored across XZ the centre strip counts with chord \(c_r\). |
 
 The area adds up every section, so a surface with several sections has its
 real area, not that of one straight-tapered panel from the root chord to the
@@ -139,7 +144,7 @@ the component:
 | Surface | Span | Area |
 |---|---|---|
 | Single | \(b = b_p\) | \(S = S_p\) |
-| Mirrored | \(b = 2(b_p + \lvert y_0 \rvert)\) | \(S = 2 S_p + 2\lvert y_0 \rvert c_r\) |
+| Mirrored across XZ | \(b = 2(b_p + \lvert y_0 \rvert)\) | \(S = 2 S_p + 2\lvert y_0 \rvert c_r\) |
 
 When Planform Area, Aspect Ratio, Average Chord, or MAC is a driver, the
 sections change until the surface itself has that value.
@@ -232,21 +237,26 @@ and **Scaling** sections):
 Projects saved with a wing **End Caps** setting or a **Winglet** component open
 with a Tip Cap in their place; save them to keep the new layout.
 
-**Root Extension** bridges the inboard root of a lifting surface into the
-parent body or across the centerline. Its **General** section holds **Name**,
-**Type**, **Lifting Surface**, and **Shape**:
+**Root Extension** bridges the inboard root of a lifting surface to where it
+closes. A surface mirrored across XZ closes on that plane, where it meets its
+mirrored half. Any other surface, such as a single vertical fin, closes inside
+the fuselage, boom, or pod it is attached to: the extension runs inward along
+the surface's span until its whole closing section is inside the body, so it
+meets a sloped or curved body without a gap. Such a surface attached to no
+body gets no extension. Its **General** section holds **Name**, **Type**,
+**Lifting Surface**, and **Shape**:
 
 | Shape | Description |
 |---|---|
-| Straight | Extrudes the root profile straight inboard to the symmetry plane. |
-| Continuous | Linearly continues the inboard section's sweep, dihedral, taper, and twist to the symmetry plane. |
+| Straight | Extrudes the root profile straight inboard to where it closes. |
+| Continuous | Linearly continues the inboard section's sweep, dihedral, taper, and twist to where it closes. |
 | Blend | Parametric fairing flaring the leading edge, trailing edge, and thickness smoothly into the body with G1 tangent continuity at the wing root. The default. |
 
 Straight (**Root Extension** section):
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
-| Direction | — | Horizontal | **Horizontal** extrudes flat in the XY plane; **Follow Dihedral** extrudes along the inboard panel's dihedral plane. |
+| Direction | — | Horizontal | For a surface mirrored across XZ: **Horizontal** extrudes flat in the XY plane; **Follow Dihedral** extrudes along the inboard panel's dihedral plane. Any other surface extrudes along its span. |
 
 Continuous has no extra parameters.
 
@@ -254,7 +264,7 @@ Blend (**Root Extension**, **Leading Edge**, **Trailing Edge**, and **Root Profi
 
 | Section | Parameter | Unit | Default | Description |
 |---|---|---|---|---|
-| **Root Extension** | Span | mm | 50 | Inboard span over which the blend flares into the body. Range 0 to 2000. |
+| **Root Extension** | Span | mm | 50 | Inboard span, from where the extension closes, over which the blend flares into the body; 0 flares over all of it. Range 0 to 2000. |
 | **Leading Edge** | Extension | × | 0.30 | Leading-edge chordwise flare at the body as a fraction of root chord. Range 0 to 3. |
 | **Leading Edge** | Takeoff Angle | ° | 80 | Departure angle of the leading-edge blend curve from the body. Range 0 to 90. |
 | **Leading Edge** | Fullness | — | 0.72 | Curve fullness of the cubic-Bézier flare (0 = straight, 1 = fullest). Range 0 to 1. |
@@ -288,7 +298,7 @@ A new part is selected after it is created. Its name gets a number, such as
 | Attached to | The first fuselage in the project, or Vehicle when there is none |
 | Position | 0, 0, 0: the root leading edge is at the origin of the frame it is attached to |
 | Mass | 250 g |
-| Symmetry / Mirror | Bilateral (Mirror XZ) |
+| Symmetry | Mirror XZ, or the plane of the component it is attached to when that one is mirrored |
 | Sections | One section: span 500 mm, dihedral 0°, twist 0° |
 | Chords | Root 220 mm, tip 110 mm |
 | Airfoil | NACA 2412 at the root and the tip |

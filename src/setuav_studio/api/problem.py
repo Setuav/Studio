@@ -14,6 +14,7 @@ class Problem:
     message: str
     severity: str = "warning"  # "error" | "warning" | "info"
     source: str = "System"  # "Constraint" | "Plugin" | "System" | "Geometry" etc.
+    target: str | None = None  # Component or record id this problem concerns.
 
 
 __all__ = ["Problem"]

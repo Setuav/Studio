@@ -16,7 +16,7 @@ from setuav_studio.solver.results import SolverResult
 
 def test_run_analysis_reports_a_project_without_configurations() -> None:
     api = StudioAPI()
-    api._host.set_project(ProjectDocument(Path("empty.json"), "json", {"components": []}))
+    api._host.set_project(ProjectDocument(Path("empty.suav"), {"components": []}))
     statuses: list[tuple[str, str]] = []
     api._host.bind_status_handler(lambda message, level, _ms: statuses.append((message, level)))
 
@@ -38,7 +38,7 @@ class _NeedsAWing(AbstractSolver):
 
 def test_run_analysis_refuses_an_analysis_the_design_cannot_run() -> None:
     api = StudioAPI()
-    api._host.set_project(ProjectDocument(Path("empty.json"), "json", {"components": []}))
+    api._host.set_project(ProjectDocument(Path("empty.suav"), {"components": []}))
     statuses: list[tuple[str, str]] = []
     api._host.bind_status_handler(lambda message, level, _ms: statuses.append((message, level)))
     api.register_solver("needs-a-wing", _NeedsAWing)
@@ -54,3 +54,36 @@ def test_run_analysis_refuses_an_analysis_the_design_cannot_run() -> None:
         "Analysis 'Polar' cannot run. Add a lifting surface to the design first.",
         "warning",
     )
+
+
+def test_run_analysis_does_not_overwrite_failure_status_with_skipped_cancelled() -> None:
+    """Ö8-3: a skipped downstream step must not overwrite the upstream failure error."""
+    from typing import ClassVar
+
+    class _Fail(AbstractSolver):
+        def run(self) -> SolverResult:
+            raise RuntimeError("engine missing")
+
+    class _After(AbstractSolver):
+        INPUTS: ClassVar[dict[str, str]] = {"prev": "fail"}
+
+        def run(self) -> SolverResult:
+            raise AssertionError("downstream must be skipped")
+
+    api = StudioAPI()
+    api._host.set_project(ProjectDocument(Path("chain.suav"), {"components": []}))
+    statuses: list[tuple[str, str]] = []
+    api._host.bind_status_handler(lambda message, level, _ms: statuses.append((message, level)))
+    api.register_solver("fail", _Fail)
+    api.register_solver("after", _After)
+    first = SolverConfig(solver_id="fail", name="Build")
+    second = SolverConfig(solver_id="after", name="Split", inputs={"prev": first.config_id})
+    api.add_solver_config(first)
+    api.add_solver_config(second)
+
+    run_analysis(api, second.config_id)
+    for _ in range(20):
+        if api.tasks.wait_for_done(5) and not api.tasks.active_tasks:
+            break
+
+    assert statuses[-1] == ("Analysis 'Build' failed: engine missing", "error")

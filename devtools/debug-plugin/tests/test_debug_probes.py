@@ -7,13 +7,13 @@ from typing import Any
 
 import pytest
 from setuav_debug import DebugPlugin
-from setuav_debug.components import TYPE_DEBUG_BOX, create_box_component
+from setuav_debug.components import TYPE_DEBUG_BOX, BoxComponent, new_primitive
 from setuav_debug.probe import (
     ANCHOR_ABOVE_BOX,
-    LOG_RESULT_ID,
     PLUGIN_ID,
     PROBE_FINISHED,
     PROBE_KIND,
+    PROBE_LOG_KIND,
     STEPS_SETTING,
     probe_log,
     record_probe,
@@ -37,7 +37,7 @@ def api(tmp_path: Path) -> StudioAPI:
 
 
 def _add_box(api: StudioAPI, component_id: str = "box") -> dict[str, Any]:
-    box = create_box_component(component_id, "Box").raw_data
+    box = {"id": component_id, "name": "Box", **new_primitive(BoxComponent, 50.0)}
     api.edit_project("Add box", lambda: api.project.data["components"].append(box))  # type: ignore[union-attr]
     return box
 
@@ -85,7 +85,8 @@ def test_trees_and_menus_offer_the_probes(api: StudioAPI) -> None:
         "id": "debug.probe:box",
         "component_id": "box",
     }
-    (menu,) = api.component_menu_items(box)
+    ((add_marker, menu),) = api.component_menu_items(box)
+    assert add_marker.title == "Marker" and add_marker.adds
     assert [item.title for item in menu.children] == [
         "Report a Problem",
         "Clear Problems",
@@ -94,7 +95,9 @@ def test_trees_and_menus_offer_the_probes(api: StudioAPI) -> None:
     ]
 
     menu.children[0].callback()  # type: ignore[misc]
-    assert [p.message for p in api.plugin_problems()] == ["Reported on Box by the debug plugin"]
+    (problem,) = api.plugin_problems()
+    assert problem.message == "Reported on Box by the debug plugin"
+    assert problem.target == "box", "it marks the box in the project tree"
     menu.children[1].callback()  # type: ignore[misc]
     assert api.plugin_problems() == []
 
@@ -112,7 +115,7 @@ def test_a_component_attaches_above_a_box(api: StudioAPI) -> None:
     activate(DebugPlugin(), api)
     box = _add_box(api)
     box["transform"] = {"position": {"x": 100.0, "y": 0.0, "z": 50.0}}
-    marker = create_box_component("marker", "Marker").raw_data
+    marker = {"id": "marker", "name": "Marker", **new_primitive(BoxComponent, 50.0)}
     marker["attach_to"] = "box"
     marker["anchor"] = {"type": ANCHOR_ABOVE_BOX}
     assert api.project is not None
@@ -162,21 +165,17 @@ def test_a_process_probe_runs_the_plugins_module_on_its_own(api: StudioAPI) -> N
     assert entry["detail"].startswith("Python ")
 
 
-def test_the_probe_log_is_shown_through_a_result_provider(api: StudioAPI) -> None:
-    manager = activate(DebugPlugin(), api)
-    assert api.get_solver_result(LOG_RESULT_ID) is None
+def test_the_probe_log_node_lists_the_probes_recorded(api: StudioAPI) -> None:
+    activate(DebugPlugin(), api)
+    assert api.project is not None
+    assert api.project_tree_nodes(api.project) == ()
 
     record_probe(api, "Manual", "by hand")
 
-    result = api.get_solver_result(LOG_RESULT_ID)
-    assert result is not None
-    assert result.tables["probes"].get_column("name") == ["Manual"]
-    assert api.get_solver_results() == {}, "the log is no analysis result"
-    assert api.project is not None
     (debug_node,) = api.project_tree_nodes(api.project)
-    assert debug_node.children[0].selection["result_id"] == LOG_RESULT_ID
-    manager.deactivate(PLUGIN_ID)
-    assert api.get_solver_result(LOG_RESULT_ID) is None
+    assert debug_node.children[0].selection == {"kind": PROBE_LOG_KIND, "id": "debug.probe_log"}
+    assert [p["name"] for p in probe_log(api.project)] == ["Manual"]
+    assert api.get_solver_results() == {}, "the log is no analysis result"
 
 
 def test_probes_saved_as_names_become_records() -> None:
@@ -213,9 +212,29 @@ def test_the_probe_page_and_the_settings_page(tmp_path: Path) -> None:
     assert [p["name"] for p in probe_log(api.project)] == ["Manual"]
     assert PLUGIN_ID + ".settings" in api.ui._settings_pages
 
+    log: Any = api.ui.create_component_editor({"kind": PROBE_LOG_KIND, "id": "debug.probe_log"})
+    assert log is not None and log.table.rowCount() == 1
+    assert log.table.item(0, 0).text() == "Manual"
+    page.findChild(QPushButton, "debugProbeRecord").click()
+    assert log.table.rowCount() == 2, "it follows the probes recorded"
+    log.deleteLater()
+
     settings = DebugSettingsPage()
     settings.steps.setValue(7)
     apply_debug_settings(settings)
     assert load_settings()[STEPS_SETTING] == 7
     page.deleteLater()
     settings.deleteLater()
+
+
+def test_the_primitives_are_drawn_through_a_scene_provider(api: StudioAPI) -> None:
+    from setuav_debug.components import DEBUG_LAYER, debug_scene_objects
+
+    activate(DebugPlugin(), api)
+    box = _add_box(api)
+    box["transform"] = {"position": {"x": 10.0, "y": 0.0, "z": 0.0}}
+
+    (obj,) = debug_scene_objects(api.project)
+
+    assert (obj.object_id, obj.layer) == ("box", DEBUG_LAYER)
+    assert DEBUG_LAYER in api._scene_providers

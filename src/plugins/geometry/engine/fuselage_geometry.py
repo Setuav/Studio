@@ -1,18 +1,20 @@
-import itertools
+import functools
+import json
 import math
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
+from setuav_studio.scene.kept import kept_shape
+
+from .body_loft import BodyRows, loft_body, point_tangent_weight
 from .data import LoftGeometry, Section
-from .end_fillet import apply_rolling_end_fillets, sample_segment_rings
+from .end_fillet import round_ends
 from .polygon_profile import new_polygon_profile, sync_polygon_vertices
-from .transforms import number_field, section_transform, transform_point
-
-SECTION_SAMPLES = 128
 
 
+@kept_shape("id", "parameters")
 def build_fuselage_geometry(
     component: dict[str, Any],
     _controls: list[dict[str, Any]] | None = None,
@@ -26,121 +28,72 @@ def build_fuselage_geometry(
         return ()
 
     component_id = str(component["id"])
-    lofts: list[LoftGeometry] = []
-    for segment in segments:
-        if not isinstance(segment, dict):
-            continue
-        values = segment.get("sections")
-        if not isinstance(values, list):
-            continue
-        built = [
-            (value, section)
-            for value in values
-            if isinstance(value, dict) and (section := _build_section(value)) is not None
-        ]
-        if len(built) < 2:
-            continue
-        sections = tuple(section for _val, section in built)
-        loft = segment.get("loft")
-        loft = loft if isinstance(loft, dict) else {}
-        interp = "linear" if loft.get("method") == "ruled" else "smooth"
-        front_r = _section_fillet_radius(built[0][0])
-        rear_r = _section_fillet_radius(built[-1][0])
-        start_cond = loft.get("start_condition")
-        end_cond = loft.get("end_condition")
-        final_sections, final_interp, final_spacing = apply_rolling_end_fillets(
-            sections,
-            interp,
-            front_radius=front_r,
-            rear_radius=rear_r,
-            start_condition=start_cond if isinstance(start_cond, dict) else None,
-            end_condition=end_cond if isinstance(end_cond, dict) else None,
-            station_spacing=10.0,
+    return tuple(
+        LoftGeometry(
+            component_id=component_id,
+            owner_id=component_id,
+            sections=tuple(
+                Section(tuple(map(tuple, row)), is_station=index in rows.stations)
+                for index, row in enumerate(rows.points.tolist())
+            ),
+            interpolation="linear",
+            station_spacing=10.0 if rows.straight else 0.0,
         )
-        lofts.append(
-            LoftGeometry(
-                component_id=component_id,
-                owner_id=component_id,
-                sections=final_sections,
-                interpolation=final_interp,
-                station_spacing=final_spacing,
-            )
-        )
-    return tuple(lofts)
+        for segment in segments
+        if isinstance(segment, dict) and (rows := _segment_rows(segment)) is not None
+    )
+
+
+def _segment_rows(segment: dict[str, Any]) -> BodyRows | None:
+    """The skin of a segment with its ends rounded; None with fewer than two sections."""
+    sections = _profiled_sections(segment)
+    if len(sections) < 2:
+        return None
+    rows = loft_body(sections, _loft_settings(segment))
+    front, rear = (_section_fillet_radius(section) for section in (sections[0], sections[-1]))
+    return round_ends(rows, front, rear) if front > 0.0 or rear > 0.0 else rows
+
+
+def _profiled_sections(segment: dict[str, Any]) -> list[dict[str, Any]]:
+    sections = segment.get("sections")
+    if not isinstance(sections, list):
+        return []
+    return [
+        section
+        for section in sections
+        if isinstance(section, dict) and isinstance(section.get("profile"), dict)
+    ]
+
+
+def _loft_settings(segment: dict[str, Any]) -> dict[str, Any]:
+    loft = segment.get("loft")
+    return loft if isinstance(loft, dict) else {}
 
 
 def sample_fuselage_segment_loft(
     segment: dict[str, Any],
-    *,
-    station_spacing: float = 10.0,
-) -> tuple[NDArray[np.float64], list[int], bool, bool] | None:
-    """Evaluate smooth/filleted intermediate 3D rings for one fuselage/pod segment.
+) -> tuple[NDArray[np.float64], tuple[int, ...], bool, bool] | None:
+    """The rows of points along a fuselage or pod segment that curves between its sections.
 
-    Returns ``(rings_mm, station_indices, has_front_curve, has_rear_curve)`` when smooth
-    lofting, ``point_tangent`` end conditions, or rolling end fillets curve the segment,
-    or ``None`` for linear/ruled segments that need no intermediate stations.
+    Returns ``(rows_mm, station_indices, has_front_curve, has_rear_curve)``, or None for a
+    segment straight from section to section.
     """
-    values = segment.get("sections")
-    if not isinstance(values, list):
+    rows = _segment_rows(segment)
+    if rows is None:
         return None
-    built = [
-        (value, section)
-        for value in values
-        if isinstance(value, dict) and (section := _build_section(value)) is not None
-    ]
-    if len(built) < 2:
+    sections = _profiled_sections(segment)
+    loft = _loft_settings(segment)
+    smooth = loft.get("method") != "ruled"
+
+    def curves(section: dict[str, Any], condition: str) -> bool:
+        domed = smooth and point_tangent_weight(loft.get(condition)) is not None
+        return domed or _section_fillet_radius(section) > 0.0
+
+    front_curve = curves(sections[0], "start_condition")
+    rear_curve = curves(sections[-1], "end_condition")
+    if not (front_curve or rear_curve or (smooth and len(sections) > 2)):
         return None
-
-    sections = tuple(section for _val, section in built)
-    loft = segment.get("loft")
-    loft = loft if isinstance(loft, dict) else {}
-    interp = "linear" if loft.get("method") == "ruled" else "smooth"
-    front_r = _section_fillet_radius(built[0][0])
-    rear_r = _section_fillet_radius(built[-1][0])
-    start_cond = loft.get("start_condition")
-    end_cond = loft.get("end_condition")
-    start_cond_d = start_cond if isinstance(start_cond, dict) else None
-    end_cond_d = end_cond if isinstance(end_cond, dict) else None
-
-    has_start_pt = (
-        interp == "smooth"
-        and start_cond_d is not None
-        and str(start_cond_d.get("type") or "").lower() == "point_tangent"
-    )
-    has_end_pt = (
-        interp == "smooth"
-        and end_cond_d is not None
-        and str(end_cond_d.get("type") or "").lower() == "point_tangent"
-    )
-    has_front_curve = front_r > 1e-4 or has_start_pt
-    has_rear_curve = rear_r > 1e-4 or has_end_pt
-
-    if not ((interp == "smooth" and len(built) > 2) or has_front_curve or has_rear_curve):
-        return None
-
-    final_sections, final_interp, final_spacing = apply_rolling_end_fillets(
-        sections,
-        interp,
-        front_radius=front_r,
-        rear_radius=rear_r,
-        start_condition=start_cond_d,
-        end_condition=end_cond_d,
-        station_spacing=station_spacing,
-    )
-    if final_spacing <= 0.0:
-        rings = np.asarray([sec.points for sec in final_sections], dtype=np.float64)
-        station_indices = [idx for idx, sec in enumerate(final_sections) if sec.is_station]
-        return rings, station_indices, has_front_curve, has_rear_curve
-
-    if final_interp != "smooth" or len(final_sections) <= 2:
-        return None
-
-    rings, _s, _st_s, _ctrl, _params, _sigma, station_indices = sample_segment_rings(
-        final_sections,
-        "smooth",
-        final_spacing,
-    )
-    return rings, station_indices, has_front_curve, has_rear_curve
+    return rows.points, rows.stations, front_curve, rear_curve
 
 
 def _section_fillet_radius(section: dict[str, Any]) -> float:
@@ -152,339 +105,6 @@ def _section_fillet_radius(section: dict[str, Any]) -> float:
     except (TypeError, ValueError):
         return 0.0
     return val if math.isfinite(val) and val > 0.0 else 0.0
-
-
-def _build_section(value: object) -> Section | None:
-    section = value if isinstance(value, dict) else None
-    if section is None:
-        return None
-    profile = section.get("profile")
-    if not isinstance(profile, dict):
-        return None
-    points_2d = sample_profile(profile)
-    matrix = section_transform(section)
-    return Section(tuple(transform_point(matrix, (0.0, y, z)) for y, z in points_2d))
-
-
-def sample_profile(profile: dict[str, Any]) -> tuple[tuple[float, float], ...]:
-    """Sample a fuselage profile outline in the section's (y, z) plane.
-
-    Raises ``ValueError`` for an unknown profile type or a polygon with fewer than
-    three vertices.
-    """
-    profile_type = profile.get("type")
-    if profile_type == "point":
-        return ((0.0, 0.0),) * SECTION_SAMPLES
-    if profile_type == "circle":
-        radius = number_field(profile, "diameter") * 0.5
-        return _ellipse(radius, radius)
-    if profile_type == "ellipse":
-        return _ellipse(
-            number_field(profile, "width") * 0.5,
-            number_field(profile, "height") * 0.5,
-        )
-    if profile_type == "super_ellipse":
-        half_width = number_field(profile, "width") * 0.5
-        half_height = number_field(profile, "height") * 0.5
-        top_n, bottom_n = _super_ellipse_exponents(profile)
-        return _super_ellipse(half_width, half_height, top_n, bottom_n)
-
-    vertices: list[tuple[float, float, float]]
-    if profile_type == "rectangle":
-        half_width = number_field(profile, "width") * 0.5
-        half_height = number_field(profile, "height") * 0.5
-        radius = number_field(profile, "corner_radius")
-        vertices = [
-            (half_width, -half_height, radius),
-            (half_width, half_height, radius),
-            (-half_width, half_height, radius),
-            (-half_width, -half_height, radius),
-        ]
-    elif profile_type == "trapezoid":
-        top = number_field(profile, "top_width") * 0.5
-        bottom = number_field(profile, "bottom_width") * 0.5
-        half_height = number_field(profile, "height") * 0.5
-        radius = number_field(profile, "corner_radius")
-        vertices = [
-            (bottom, -half_height, radius),
-            (top, half_height, radius),
-            (-top, half_height, radius),
-            (-bottom, -half_height, radius),
-        ]
-    elif profile_type == "triangle":
-        half_width = number_field(profile, "base_width") * 0.5
-        half_height = number_field(profile, "height") * 0.5
-        radius = number_field(profile, "corner_radius")
-        if profile.get("orientation") == "down":
-            vertices = [
-                (half_width, half_height, radius),
-                (-half_width, half_height, radius),
-                (0.0, -half_height, radius),
-            ]
-        else:
-            vertices = [
-                (half_width, -half_height, radius),
-                (0.0, half_height, radius),
-                (-half_width, -half_height, radius),
-            ]
-    elif profile_type == "polygon":
-        raw_vertices = profile.get("vertices")
-        if not isinstance(raw_vertices, list) or not all(
-            isinstance(vertex, dict) for vertex in raw_vertices
-        ):
-            raise ValueError("Polygon profile 'vertices' must be a list of vertex objects")
-        if len(raw_vertices) < 3:
-            raise ValueError(f"Polygon profile needs at least 3 vertices, got {len(raw_vertices)}")
-        vertices = [
-            (
-                number_field(vertex, "y"),
-                number_field(vertex, "z"),
-                max(0.0, number_field(vertex, "radius")),
-            )
-            for vertex in raw_vertices
-        ]
-    else:
-        raise ValueError(f"Unknown fuselage profile type {profile_type!r}")
-
-    outline = _rounded_outline(vertices)
-    return _perimeter_samples(outline)
-
-
-def _ellipse(radius_y: float, radius_z: float) -> tuple[tuple[float, float], ...]:
-    return tuple(
-        (
-            radius_y * math.cos(2.0 * math.pi * index / SECTION_SAMPLES),
-            radius_z * math.sin(2.0 * math.pi * index / SECTION_SAMPLES),
-        )
-        for index in range(SECTION_SAMPLES)
-    )
-
-
-def _super_ellipse_exponents(profile: dict[str, Any]) -> tuple[float, float]:
-    """Resolve ``(top_n, bottom_n)`` super-ellipse exponents, validating positivity."""
-    raw_n = profile.get("n")
-    n = 2.0 if raw_n is None else number_field(profile, "n")
-    raw_top = profile.get("top_n")
-    raw_bot = profile.get("bottom_n")
-    top_n = n if raw_top is None else number_field(profile, "top_n")
-    bottom_n = n if raw_bot is None else number_field(profile, "bottom_n")
-    if top_n <= 0.0 or bottom_n <= 0.0:
-        raise ValueError(
-            f"Super-ellipse exponents must be positive, got top_n={top_n!r}, bottom_n={bottom_n!r}"
-        )
-    return top_n, bottom_n
-
-
-def _sample_super_ellipse_quadrant(
-    radius_y: float,
-    radius_z: float,
-    exponent: float,
-    segments: int,
-) -> list[tuple[float, float]]:
-    """Sample positive first-quadrant ``(y/a)^n + (z/b)^n = 1`` arc-length uniformly."""
-    half_dense = 64
-    inv_n = 1.0 / exponent
-    diag = 0.5**inv_n
-
-    dense: list[tuple[float, float]] = []
-    for i in range(half_dense + 1):
-        u = diag * (i / half_dense)
-        y = radius_y * (max(1.0 - (u**exponent), 0.0) ** inv_n)
-        z = radius_z * u
-        dense.append((y, z))
-    for i in range(1, half_dense + 1):
-        u = diag * (1.0 - i / half_dense)
-        y = radius_y * u
-        z = radius_z * (max(1.0 - (u**exponent), 0.0) ** inv_n)
-        dense.append((y, z))
-    dense[0] = (radius_y, 0.0)
-    dense[-1] = (0.0, radius_z)
-
-    cum = [0.0]
-    for prev, curr in itertools.pairwise(dense):
-        cum.append(cum[-1] + math.hypot(curr[0] - prev[0], curr[1] - prev[1]))
-    total_len = cum[-1]
-    if total_len <= 1e-12:
-        return [(0.0, 0.0)] * (segments + 1)
-
-    out: list[tuple[float, float]] = [(radius_y, 0.0)]
-    cursor = 0
-    last_idx = len(dense) - 1
-    for k in range(1, segments):
-        target = total_len * (k / segments)
-        while cursor + 1 < last_idx and cum[cursor + 1] < target:
-            cursor += 1
-        seg_len = max(cum[cursor + 1] - cum[cursor], 1e-15)
-        t = max(0.0, min(1.0, (target - cum[cursor]) / seg_len))
-        p0, p1 = dense[cursor], dense[cursor + 1]
-        out.append((p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1])))
-    out.append((0.0, radius_z))
-    return out
-
-
-def _super_ellipse(
-    radius_y: float,
-    radius_z: float,
-    top_n: float,
-    bottom_n: float,
-) -> tuple[tuple[float, float], ...]:
-    """Sample a symmetric or top/bottom asymmetric super-ellipse CCW from ``(+a, 0)``."""
-    if radius_y <= 0.0 and radius_z <= 0.0:
-        return ((0.0, 0.0),) * SECTION_SAMPLES
-    if abs(top_n - 2.0) <= 1e-9 and abs(bottom_n - 2.0) <= 1e-9:
-        return _ellipse(radius_y, radius_z)
-
-    q_segs = SECTION_SAMPLES // 4
-    q_top = _sample_super_ellipse_quadrant(radius_y, radius_z, top_n, q_segs)
-    q_bot = _sample_super_ellipse_quadrant(radius_y, radius_z, bottom_n, q_segs)
-    points: list[tuple[float, float]] = []
-    # Quadrant 1: +Y -> +Z (top_n)
-    points.extend(q_top[:-1])
-    # Quadrant 2: +Z -> -Y (top_n)
-    points.extend((-y, z) for y, z in reversed(q_top[1:]))
-    # Quadrant 3: -Y -> -Z (bottom_n)
-    points.extend((-y, -z) for y, z in q_bot[:-1])
-    # Quadrant 4: -Z -> +Y (bottom_n)
-    points.extend((y, -z) for y, z in reversed(q_bot[1:]))
-    return tuple(points)
-
-
-def _rounded_outline(
-    vertices: list[tuple[float, float, float]],
-) -> list[tuple[float, float]]:
-    if _signed_area(vertices) < 0:
-        vertices = list(reversed(vertices))
-    outline: list[tuple[float, float]] = []
-    count = len(vertices)
-    for index, (y, z, requested_radius) in enumerate(vertices):
-        previous = vertices[index - 1]
-        following = vertices[(index + 1) % count]
-        incoming = _unit(previous[0] - y, previous[1] - z)
-        outgoing = _unit(following[0] - y, following[1] - z)
-        edge_in = math.hypot(previous[0] - y, previous[1] - z)
-        edge_out = math.hypot(following[0] - y, following[1] - z)
-        dot = max(-1.0, min(1.0, incoming[0] * outgoing[0] + incoming[1] * outgoing[1]))
-        angle = math.acos(dot)
-        cross = incoming[0] * outgoing[1] - incoming[1] * outgoing[0]
-        if requested_radius <= 0 or angle < 1e-6 or cross >= 0:
-            outline.append((y, z))
-            continue
-        tangent = min(
-            requested_radius / max(math.tan(angle * 0.5), 1e-9),
-            edge_in * 0.49,
-            edge_out * 0.49,
-        )
-        radius = tangent * math.tan(angle * 0.5)
-        bisector = _unit(incoming[0] + outgoing[0], incoming[1] + outgoing[1])
-        centre_distance = radius / max(math.sin(angle * 0.5), 1e-9)
-        centre = (y + bisector[0] * centre_distance, z + bisector[1] * centre_distance)
-        tangent_in = (y + incoming[0] * tangent, z + incoming[1] * tangent)
-        tangent_out = (y + outgoing[0] * tangent, z + outgoing[1] * tangent)
-        start = math.atan2(tangent_in[1] - centre[1], tangent_in[0] - centre[0])
-        end = math.atan2(tangent_out[1] - centre[1], tangent_out[0] - centre[0])
-        while end <= start:
-            end += 2.0 * math.pi
-        for step in range(9):
-            angle_at_step = start + (end - start) * step / 8
-            outline.append(
-                (
-                    centre[0] + radius * math.cos(angle_at_step),
-                    centre[1] + radius * math.sin(angle_at_step),
-                )
-            )
-    return outline
-
-
-def _perimeter_samples(outline: list[tuple[float, float]]) -> tuple[tuple[float, float], ...]:
-    """Sample a counter-clockwise outline at equal arc lengths.
-
-    Sampling starts where the ray from the outline's centroid along +y meets the
-    outline, so every section type starts at the same side as the ellipse samples.
-    """
-    centre = _centroid(outline)
-    perimeter = sum(
-        math.dist(start, end) for start, end in zip(outline, outline[1:] + outline[:1], strict=True)
-    )
-    if perimeter < 1e-9:
-        return (centre,) * SECTION_SAMPLES
-
-    start_index, start_point = _ray_hit(outline, centre)
-    loop = [start_point, *outline[start_index + 1 :], *outline[: start_index + 1], start_point]
-    lengths = [0.0]
-    for first, second in itertools.pairwise(loop):
-        lengths.append(lengths[-1] + math.dist(first, second))
-
-    result: list[tuple[float, float]] = []
-    segment = 0
-    for index in range(SECTION_SAMPLES):
-        target = perimeter * index / SECTION_SAMPLES
-        while lengths[segment + 1] < target:
-            segment += 1
-        span = lengths[segment + 1] - lengths[segment]
-        fraction = 0.0 if span < 1e-12 else (target - lengths[segment]) / span
-        first, second = loop[segment], loop[segment + 1]
-        result.append(
-            (
-                first[0] + (second[0] - first[0]) * fraction,
-                first[1] + (second[1] - first[1]) * fraction,
-            )
-        )
-    return tuple(result)
-
-
-def _centroid(outline: list[tuple[float, float]]) -> tuple[float, float]:
-    """Area centroid of a closed outline, or its vertex mean when it encloses no area."""
-    area = 0.0
-    sum_y = 0.0
-    sum_z = 0.0
-    for start, end in zip(outline, outline[1:] + outline[:1], strict=True):
-        cross = _cross2(start, end)
-        area += cross
-        sum_y += (start[0] + end[0]) * cross
-        sum_z += (start[1] + end[1]) * cross
-    if abs(area) < 1e-12:
-        count = len(outline)
-        return (sum(y for y, _ in outline) / count, sum(z for _, z in outline) / count)
-    return (sum_y / (3.0 * area), sum_z / (3.0 * area))
-
-
-def _ray_hit(
-    outline: list[tuple[float, float]], centre: tuple[float, float]
-) -> tuple[int, tuple[float, float]]:
-    """Return the edge index and point where the +y ray from ``centre`` leaves the outline."""
-    best: tuple[float, int, tuple[float, float]] | None = None
-    for index, (start, end) in enumerate(zip(outline, outline[1:] + outline[:1], strict=True)):
-        relative = (start[0] - centre[0], start[1] - centre[1])
-        segment = (end[0] - start[0], end[1] - start[1])
-        denominator = segment[1]
-        if abs(denominator) < 1e-12:
-            continue
-        fraction = -relative[1] / denominator
-        if not -1e-9 <= fraction <= 1.0 + 1e-9:
-            continue
-        distance = relative[0] + segment[0] * fraction
-        if distance >= -1e-9 and (best is None or distance < best[0]):
-            point = (start[0] + segment[0] * fraction, start[1] + segment[1] * fraction)
-            best = (distance, index, point)
-    if best is None:
-        return len(outline) - 1, outline[-1]
-    return best[1], best[2]
-
-
-def _signed_area(vertices: list[tuple[float, float, float]]) -> float:
-    return 0.5 * sum(
-        start[0] * end[1] - end[0] * start[1]
-        for start, end in zip(vertices, vertices[1:] + vertices[:1], strict=True)
-    )
-
-
-def _unit(y: float, z: float) -> tuple[float, float]:
-    length = math.hypot(y, z)
-    return (y / length, z / length) if length > 1e-9 else (0.0, 0.0)
-
-
-def _cross2(left: tuple[float, float], right: tuple[float, float]) -> float:
-    return left[0] * right[1] - left[1] * right[0]
 
 
 FUSELAGE_PROFILE_TYPES: tuple[str, ...] = (
@@ -669,6 +289,22 @@ def fuselage_extents(component: dict[str, Any]) -> tuple[float, float, float, fl
     return (0.0, 0.0, 0.0, 0.0)
 
 
+def fuselage_size(component: dict[str, Any]) -> tuple[float, float, float]:
+    """The fuselage's length, width and height: those of its loft, as
+    ``fuselage_extents`` measures them; kept for a geometry measured before."""
+    parameters = component.get("parameters")
+    geometry = parameters.get("geometry") if isinstance(parameters, dict) else None
+    return _loft_size(json.dumps(geometry if isinstance(geometry, dict) else {}, sort_keys=True))
+
+
+@functools.lru_cache(maxsize=64)
+def _loft_size(geometry: str) -> tuple[float, float, float]:
+    length, width, height, _min_x = fuselage_extents(
+        {"id": "fuselage", "parameters": {"geometry": json.loads(geometry)}}
+    )
+    return length, width, height
+
+
 def _format_scale_factor(factor: float) -> str:
     return f"{factor:.6g}"
 
@@ -803,8 +439,11 @@ def scale_fuselage_geometry(
     """Scale all segments, sections, positions, profiles, and radii of a fuselage in place.
 
     Circles scaled non-uniformly (``scale_y != scale_z``) are converted to ellipses so
-    the requested width and height scaling is preserved exactly. Existing expressions
-    on scaled fields are wrapped with the scale factor.
+    the requested width and height scaling is preserved exactly. An end fillet, which
+    rounds the end along the length and across the section, scales by the cube root
+    of the three factors, so that scaling along each axis in turn scales it as much
+    as scaling them together. Existing expressions on scaled fields are wrapped with
+    the scale factor.
     """
     eff_radius = min(scale_y, scale_z) if scale_radius is None else scale_radius
     for label, factor in (("scale_x", scale_x), ("scale_y", scale_y), ("scale_z", scale_z)):
@@ -832,6 +471,7 @@ def scale_fuselage_geometry(
     if not all_sections:
         return False
 
+    fillet_scale = (scale_x * scale_y * scale_z) ** (1.0 / 3.0)
     if anchor_x is None:
         xs = [
             float(pos.get("x") or 0.0)
@@ -852,6 +492,6 @@ def scale_fuselage_geometry(
             _scale_profile(profile, scale_y, scale_z, eff_radius)
 
         if "fillet_radius" in section:
-            _scale_numeric_field(section, "fillet_radius", min(scale_x, eff_radius))
+            _scale_numeric_field(section, "fillet_radius", fillet_scale)
 
     return True

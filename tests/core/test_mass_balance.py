@@ -14,7 +14,7 @@ from setuav_studio.utilities.mass_balance import (
     resolve_component_intrinsic_mass_properties,
     resolve_component_local_cg,
 )
-from tests._common import TEST_PROJECT_PATH
+from tests._common import TEST_PROJECT_DIR
 
 
 def test_parallel_axis_theorem() -> None:
@@ -114,7 +114,7 @@ def test_control_surface_on_mirrored_wing_is_symmetric() -> None:
             "type": "org.setuav.core:lifting-surface",
             "mass": 200.0,
             "transform": {"position": {"x": 100.0, "y": 0.0, "z": 0.0}},
-            "parameters": {"geometry": {"mirror": mirror}},
+            **({"mirror": "XZ"} if mirror else {}),
         }
 
     aileron = {
@@ -167,7 +167,7 @@ class MirroredMassTests(unittest.TestCase):
     """A mirrored part's CG lies in the plane it is mirrored in."""
 
     def _components(self) -> list[dict]:
-        return json.loads((TEST_PROJECT_PATH / "project.json").read_text(encoding="utf-8"))[
+        return json.loads((TEST_PROJECT_DIR / "project.json").read_text(encoding="utf-8"))[
             "components"
         ]
 
@@ -181,12 +181,29 @@ class MirroredMassTests(unittest.TestCase):
         single = resolve_component_intrinsic_mass_properties("aileron", components)
         self.assertGreater(single.cg_body_m[1], 0.1)
 
-    def test_mirror_plane_follows_the_attach_frame(self) -> None:
+    def test_the_mirror_plane_is_the_vehicles(self) -> None:
         components = self._components()
         fuselage = next(c for c in components if c["id"] == "fuselage")
         fuselage.setdefault("transform", {}).setdefault("position", {})["y"] = 20.0
         wing = resolve_component_intrinsic_mass_properties("main-wing", components)
-        self.assertAlmostEqual(wing.cg_body_m[1], 0.020, places=9)
+        self.assertAlmostEqual(wing.cg_body_m[1], 0.0, places=9)
+
+    def test_a_pair_mirrored_across_xy_lies_in_it(self) -> None:
+        pod = {
+            "id": "pod-1",
+            "type": "org.setuav.core:pod",
+            "mass": 1000.0,
+            "transform": {"position": {"x": 150.0, "y": 300.0, "z": -200.0}},
+            "mirror": "XY",
+        }
+        props = resolve_component_intrinsic_mass_properties("pod-1", [pod])
+        self.assertAlmostEqual(props.cg_body_m[0], 0.15, places=9)
+        self.assertAlmostEqual(props.cg_body_m[1], 0.3, places=9)
+        self.assertAlmostEqual(props.cg_body_m[2], 0.0, places=9)
+        # The halves 0.2 m above and below it add m·z² about X and Y.
+        self.assertAlmostEqual(props.inertia_local_kg_m2.ixx, 0.04, places=9)
+        self.assertAlmostEqual(props.inertia_local_kg_m2.iyy, 0.04, places=9)
+        self.assertAlmostEqual(props.inertia_local_kg_m2.izz, 0.0, places=9)
 
     def test_mirrored_twin_components_add_parallel_axis_inertia(self) -> None:
         unit_inertia = {
@@ -205,7 +222,7 @@ class MirroredMassTests(unittest.TestCase):
                     "type": "org.setuav.core:boom",
                     "mass": 500.0,
                     "transform": {"position": {"x": 200.0, "y": 400.0, "z": 50.0}},
-                    "parameters": {"geometry": {"mirror": True}},
+                    "mirror": "XZ",
                     "envelope": {"unit_inertia": unit_inertia},
                 },
                 0.5,
@@ -218,7 +235,7 @@ class MirroredMassTests(unittest.TestCase):
                     "type": "org.setuav.core:pod",
                     "mass": 600.0,
                     "transform": {"position": {"x": 150.0, "y": 300.0, "z": -20.0}},
-                    "parameters": {"geometry": {"mirror": True}},
+                    "mirror": "XZ",
                     "envelope": {"unit_inertia": unit_inertia},
                 },
                 0.6,
@@ -231,7 +248,7 @@ class MirroredMassTests(unittest.TestCase):
                     "type": "org.setuav.core:propulsor",
                     "mass": 800.0,
                     "transform": {"position": {"x": 100.0, "y": 500.0, "z": 0.0}},
-                    "parameters": {"mirror": True},
+                    "mirror": "XZ",
                     "envelope": {"unit_inertia": unit_inertia},
                 },
                 0.8,
@@ -268,7 +285,8 @@ class MirroredMassTests(unittest.TestCase):
                 self.assertAlmostEqual(props.inertia_local_kg_m2.iyz, 0.0, places=9)
 
     def test_mirrored_inertia_in_rolled_attach_frame(self) -> None:
-        # Attach frame rolled 90 deg around X: its local Y axis aligns with world +Z.
+        # Attach frame rolled 90 deg around X: its local Y axis aligns with world +Z
+        # and its local Z axis with world -Y.
         parent = {
             "id": "frame",
             "type": "org.setuav.core:fuselage",
@@ -283,24 +301,23 @@ class MirroredMassTests(unittest.TestCase):
             "type": "org.setuav.core:boom",
             "attach_to": "frame",
             "mass": 2000.0,  # 2.0 kg
-            "transform": {"position": {"x": 0.0, "y": 500.0, "z": 0.0}},
-            "parameters": {"geometry": {"mirror": True}},
+            "transform": {"position": {"x": 0.0, "y": 0.0, "z": -500.0}},
+            "mirror": "XZ",
         }
         props = resolve_component_intrinsic_mass_properties("boom-rolled", [parent, boom])
         aircraft = resolve_aircraft_mass_properties([parent, boom])
-        # In the boom's local frame (aligned with the rolled frame), masses are at local y = ±0.5 m:
-        # Ixx = 0.5, Iyy = 0.0, Izz = 0.5.
+        # The two 1 kg halves sit at world y = ±0.5 m, the boom's local z = ∓0.5 m:
+        # in its local frame Ixx = 0.5, Iyy = 0.5, Izz = 0.0.
         self.assertAlmostEqual(props.inertia_local_kg_m2.ixx, 0.5, places=9)
-        self.assertAlmostEqual(props.inertia_local_kg_m2.iyy, 0.0, places=9)
-        self.assertAlmostEqual(props.inertia_local_kg_m2.izz, 0.5, places=9)
-        # In world/body coordinates, the two 1 kg halves sit at z = ±0.5 m:
-        # Ixx = m * z^2 = 0.5, Iyy = m * z^2 = 0.5, Izz = 0.0.
+        self.assertAlmostEqual(props.inertia_local_kg_m2.iyy, 0.5, places=9)
+        self.assertAlmostEqual(props.inertia_local_kg_m2.izz, 0.0, places=9)
+        # In world/body coordinates: Ixx = m * y^2 = 0.5, Iyy = 0.0, Izz = m * y^2 = 0.5.
         self.assertAlmostEqual(aircraft.cg_body_m[0], 0.0, places=9)
         self.assertAlmostEqual(aircraft.cg_body_m[1], 0.0, places=9)
         self.assertAlmostEqual(aircraft.cg_body_m[2], 0.0, places=9)
         self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.ixx, 0.5, places=9)
-        self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.iyy, 0.5, places=9)
-        self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.izz, 0.0, places=9)
+        self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.iyy, 0.0, places=9)
+        self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.izz, 0.5, places=9)
         self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.ixy, 0.0, places=9)
         self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.ixz, 0.0, places=9)
         self.assertAlmostEqual(aircraft.inertia_cg_kg_m2.iyz, 0.0, places=9)

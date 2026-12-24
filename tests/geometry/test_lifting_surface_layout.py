@@ -8,12 +8,10 @@ from copy import deepcopy
 from typing import Any
 
 from plugins.geometry.engine.lifting_surface_layout import (
-    append_section,
-    apply_wing_formulas,
     build_profiles,
-    delete_section,
     derive_profiles,
     layout_planform,
+    next_section,
     set_overall_angle,
     set_planform,
     split_section,
@@ -196,13 +194,10 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
         # The extra washout follows the span: 3/7 inboard, 4/7 outboard.
         self.assertAlmostEqual(geometry["sections"][0]["twist"], -1.0 - 3.0 * 3.0 / 7.0)
 
-    def test_wing_formulas_reach_the_profiles(self) -> None:
+    def test_planform_values_reach_the_profiles(self) -> None:
         geometry = _geometry()
-        planform = geometry["planform"]
-        planform["span"] = 1000.0
-        set_expression(planform, "span", "SPAN")
-        planform["dihedral"] = 4.0
-        set_expression(planform, "dihedral", "DIH")
+        set_planform(geometry, {"span": 1000.0}, symmetric=False, y_offset=0.0)
+        set_overall_angle(geometry, "dihedral", 4.0)
 
         derive_profiles(geometry, symmetric=False, y_offset=0.0)
 
@@ -211,47 +206,36 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
         self.assertAlmostEqual(tip["z"], 1000.0 * math.tan(math.radians(4.0)))
 
         # Deriving again changes nothing.
-        before = [dict(s) for s in geometry["sections"]]
+        before = deepcopy(geometry["sections"])
         derive_profiles(geometry, symmetric=False, y_offset=0.0)
-        for got, want in zip(geometry["sections"], before, strict=True):
-            self.assertAlmostEqual(got["span"], want["span"])
-            self.assertAlmostEqual(got["dihedral"], want["dihedral"])
+        self.assertEqual(geometry["sections"], before)
 
-    def test_a_wing_formula_may_not_override_a_section_formula(self) -> None:
+    def test_a_wing_value_may_not_override_a_section_formula(self) -> None:
         geometry = _geometry()
         set_expression(geometry["sections"][0], "span", "INNER")
-        geometry["planform"]["span"] = 1400.0
-        set_expression(geometry["planform"], "span", "SPAN")
 
         with self.assertRaisesRegex(
-            ValueError, "wing span formula would change the section 1 span formula"
+            ValueError, "wing span would change the section 1 span formula"
         ):
-            apply_wing_formulas(geometry, symmetric=False, y_offset=0.0)
+            set_planform(geometry, {"span": 1400.0}, symmetric=False, y_offset=0.0)
 
-    def test_a_layout_that_cannot_be_derived_is_left_unchanged(self) -> None:
         geometry = _geometry()
-        geometry["profiles"] = []
-        set_expression(geometry["sections"][1], "sweep", "OUTER")
-        geometry["planform"]["sweep"] = 30.0
-        set_expression(geometry["planform"], "sweep", "SWEEP")
-        geometry["planform"]["span"] = 2000.0
-        set_expression(geometry["planform"], "span", "SPAN")
-        before = deepcopy(geometry)
-
-        with self.assertRaisesRegex(ValueError, "section 2 sweep formula"):
-            derive_profiles(geometry, symmetric=False, y_offset=0.0)
-
-        self.assertEqual(geometry, before)
+        section = geometry["sections"][1]
+        section["area"] = 1.0
+        set_expression(section, "area", "AREA")
+        with self.assertRaisesRegex(
+            ValueError, "wing span would change the section 2 area formula"
+        ):
+            set_planform(geometry, {"span": 1400.0}, symmetric=False, y_offset=0.0)
 
     def test_a_saved_wing_keeps_its_fields_in_a_fixed_order(self) -> None:
-        import json
         import tempfile
         from pathlib import Path
 
         from plugins.geometry.plugin import AirframeDesignPlugin
         from setuav_studio.api import StudioAPI
         from setuav_studio.project import open_project, save_project
-        from tests._common import TEST_PROJECT_PATH, get_qapp
+        from tests._common import TEST_PROJECT_PATH, get_qapp, read_archive
 
         get_qapp()
         api = StudioAPI()
@@ -271,16 +255,15 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
 
         api.edit_component(wing, "Edit wing", edit)
         with tempfile.TemporaryDirectory() as folder:
-            target = Path(folder) / "project.json"
+            target = Path(folder) / "plane.suav"
             save_project(doc, target)
-            saved = json.loads(target.read_text(encoding="utf-8"))
+            saved = read_archive(target)
 
         stored = next(c for c in saved["components"] if c["id"] == "main-wing")
         stored_geometry = stored["parameters"]["geometry"]
         self.assertEqual(
             list(stored_geometry),
             [
-                "mirror",
                 "sweep_location",
                 "twist_location",
                 "section_align",
@@ -303,28 +286,25 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
             list(stored_geometry["profiles"][0]), ["position", "chord", "rotation", "airfoil"]
         )
 
-    def test_formulas_reach_profiles_and_sections_by_index(self) -> None:
-        from plugins.geometry.models import LiftingSurfaceModel
+    def test_formulas_reach_sections_and_profiles_by_row(self) -> None:
+        from plugins.geometry.components import LiftingSurface
 
         geometry = _geometry()
         geometry["profiles"] = build_profiles(geometry["root"], geometry["sections"], 0.25, "xz")
-        wing = LiftingSurfaceModel({"id": "wing", "parameters": {"geometry": geometry}})
+        wing = LiftingSurface({"id": "wing", "parameters": {"geometry": geometry}})
 
         # A profile is a station; a section runs between two of them.
-        self.assertAlmostEqual(wing.profile_1.y, 300.0)
-        self.assertEqual(wing.profile_2.chord, 120.0)
-        self.assertEqual(wing.section_1.span, 400.0)
-        self.assertEqual(wing.section_1.root_chord, 200.0)
-        self.assertEqual(wing.section_1.tip_chord, 120.0)
-        self.assertEqual(wing.section_0.root_airfoil, "NACA 2412")
+        self.assertAlmostEqual(wing.profiles[1].y, 300.0)
+        self.assertEqual(wing.profiles[2].chord, 120.0)
+        self.assertEqual(wing.sections[1].span, 400.0)
+        self.assertEqual(wing.sections[1].root_chord, 200.0)
+        self.assertEqual(wing.sections[1].tip_chord, 120.0)
+        self.assertEqual(wing.sections[0].root_airfoil, "2412")
+        self.assertEqual((len(wing.profiles), len(wing.sections)), (3, 2))
+        with self.assertRaisesRegex(AttributeError, "Sections row 1 has no 'chord'"):
+            _ = wing.sections[0].chord
 
-        exposed = wing.get_exposed_properties()
-        self.assertEqual(exposed["profile_2_chord"], 120.0)
-        self.assertEqual(exposed["section_1_sweep"], 15.0)
-        self.assertNotIn("profile_3_chord", exposed)
-        self.assertNotIn("section_2_span", exposed)
-
-    def test_split_append_and_delete_sections(self) -> None:
+    def test_split_and_append_sections(self) -> None:
         geometry = _geometry()
         root, sections = geometry["root"], geometry["sections"]
 
@@ -333,16 +313,9 @@ class LiftingSurfaceLayoutTests(unittest.TestCase):
         self.assertEqual(sections[1]["tip"], {"chord": 160.0, "airfoil": "0012"})
         self.assertEqual([s["twist"] for s in sections], [-1.0, -1.0, -1.0])
 
-        append_section(sections)
+        sections.append(next_section(sections, len(sections)))
         self.assertAlmostEqual(sections[-1]["span"], 160.0)
         self.assertAlmostEqual(sections[-1]["tip"]["chord"], 84.0)
-
-        delete_section(sections, 0)
-        self.assertEqual(len(sections), 3)
-        for _ in range(2):
-            delete_section(sections, 0)
-        with self.assertRaisesRegex(ValueError, "at least one section"):
-            delete_section(sections, 0)
 
     def test_splitting_a_section_with_a_span_formula_is_refused(self) -> None:
         geometry = _geometry()
@@ -410,7 +383,7 @@ class SectionDriverTests(unittest.TestCase):
         geometry = self._geometry()
         section = geometry["sections"][0]
         set_section_drivers(geometry, 0, ["root_chord", "area", "tip_chord"])
-        set_section_value(geometry, 0, "area", 15.0, None)
+        set_section_value(geometry, 0, "area", 15.0)
         self.assertAlmostEqual(geometry["root"]["chord"], self.ROOT_CHORD)
         self.assertAlmostEqual(section["tip"]["chord"], 100.0)
         self.assertAlmostEqual(section["span"], 1000.0)
@@ -418,7 +391,7 @@ class SectionDriverTests(unittest.TestCase):
 
         # Unchecking root_chord lets taper_ratio + tip_chord + span derive root_chord.
         set_section_drivers(geometry, 0, ["span", "tip_chord", "taper_ratio"])
-        set_section_value(geometry, 0, "taper_ratio", 0.4, None)
+        set_section_value(geometry, 0, "taper_ratio", 0.4)
         self.assertAlmostEqual(section["span"], 1000.0)
         self.assertAlmostEqual(section["tip"]["chord"], 100.0)
         self.assertAlmostEqual(geometry["root"]["chord"], 250.0)
@@ -426,10 +399,10 @@ class SectionDriverTests(unittest.TestCase):
         # An area this small would need a negative tip chord.
         with self.assertRaises(ValueError):
             set_section_drivers(geometry, 0, ["root_chord", "area", "span"])
-            set_section_value(geometry, 0, "area", 0.5, None)
+            set_section_value(geometry, 0, "area", 0.5)
         # Only drivers are edited, and dependent triplets are rejected.
         with self.assertRaises(ValueError):
-            set_section_value(geometry, 0, "aspect_ratio", 9.0, None)
+            set_section_value(geometry, 0, "aspect_ratio", 9.0)
         with self.assertRaises(ValueError):
             set_section_drivers(geometry, 0, ["root_chord", "tip_chord", "taper_ratio"])
         with self.assertRaises(ValueError):
@@ -438,7 +411,6 @@ class SectionDriverTests(unittest.TestCase):
 
     def test_section_formulas_drive_the_section_and_drop_with_their_driver(self) -> None:
         from plugins.geometry.engine.lifting_surface_layout import (
-            apply_wing_formulas,
             section_drivers,
             set_section_drivers,
             set_section_value,
@@ -454,11 +426,12 @@ class SectionDriverTests(unittest.TestCase):
 
         set_expression(section, "span", "=500")
         set_section_drivers(geometry, 0, ["span", "root_chord", "taper_ratio"])
-        set_section_value(geometry, 0, "taper_ratio", 0.25, "=0.25")
+        set_section_value(geometry, 0, "taper_ratio", 0.25)
         self.assertAlmostEqual(section["tip"]["chord"], 50.0)
-        # The evaluated formula carries into the tip chord.
-        section["taper_ratio"] = 0.75
-        apply_wing_formulas(geometry, symmetric=True, y_offset=0.0)
+        # A taper ratio set again carries into the tip chord; formulas stay.
+        section["taper_ratio"] = 0.25
+        set_expression(section, "taper_ratio", "=0.25")
+        set_section_value(geometry, 0, "taper_ratio", 0.75)
         self.assertAlmostEqual(section["tip"]["chord"], 150.0)
         self.assertEqual(get_expression(section, "span"), "=500")
         # Neither the taper formula nor the span formula outlives its driver.
@@ -469,31 +442,30 @@ class SectionDriverTests(unittest.TestCase):
 
     def test_section_root_chord_driver_updates_root_and_shared_kink(self) -> None:
         from plugins.geometry.engine.lifting_surface_layout import (
-            append_section,
+            next_section,
             set_section_drivers,
             set_section_value,
         )
-        from setuav_studio.model.expression import get_expression
 
         geometry = self._geometry()
-        append_section(geometry["sections"])
+        geometry["sections"].append(next_section(geometry["sections"], 1))
 
         # Section 1 root_chord driver edits geometry["root"]["chord"].
-        set_section_value(geometry, 0, "root_chord", 240.0, "=base_c")
+        set_section_value(geometry, 0, "root_chord", 240.0)
         self.assertAlmostEqual(geometry["root"]["chord"], 240.0)
-        self.assertEqual(get_expression(geometry["root"], "chord"), "=base_c")
 
         # Section 2 root_chord driver edits the shared Section 1 tip chord.
-        set_section_value(geometry, 1, "root_chord", 130.0, "=kink_c")
+        set_section_value(geometry, 1, "root_chord", 130.0)
         self.assertAlmostEqual(geometry["sections"][0]["tip"]["chord"], 130.0)
-        self.assertEqual(get_expression(geometry["sections"][0]["tip"], "chord"), "=kink_c")
 
         # Non-positive chord is rejected.
         with self.assertRaisesRegex(ValueError, "must be positive"):
-            set_section_value(geometry, 0, "root_chord", 0.0, None)
+            set_section_value(geometry, 0, "root_chord", 0.0)
 
         # If Section 1 has a formula driving its tip chord, editing Section 2 root chord is refused.
         set_section_drivers(geometry, 0, ["span", "root_chord", "taper_ratio"])
-        set_section_value(geometry, 0, "taper_ratio", 0.5, "=0.5")
+        set_section_value(geometry, 0, "taper_ratio", 0.5)
+        geometry["sections"][0]["taper_ratio"] = 0.5
+        set_expression(geometry["sections"][0], "taper_ratio", "=0.5")
         with self.assertRaisesRegex(ValueError, "Section 1 taper ratio formula drives"):
-            set_section_value(geometry, 1, "root_chord", 140.0, None)
+            set_section_value(geometry, 1, "root_chord", 140.0)

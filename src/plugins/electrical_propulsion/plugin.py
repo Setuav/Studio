@@ -4,19 +4,23 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from plugins.electrical_propulsion.creation import (
-    PropulsionCreationController,
-)
-from plugins.electrical_propulsion.models import BatteryModel, PropulsorModel
-from plugins.electrical_propulsion.models.battery import (
+from plugins.electrical_propulsion.battery import (
+    BATTERY_TYPE,
     PACK_FORMAT_NONE,
     battery_geometry,
     battery_pack,
 )
-from plugins.electrical_propulsion.models.propulsor import (
+from plugins.electrical_propulsion.components import Battery, Propulsor
+from plugins.electrical_propulsion.components.battery import check_battery
+from plugins.electrical_propulsion.components.propulsor import check_propulsor
+from plugins.electrical_propulsion.creation import (
+    PropulsionCreationController,
+    new_battery,
+    new_propulsor,
+)
+from plugins.electrical_propulsion.propulsor import (
     MOTOR_SELECTION_KIND,
     MOTOR_TYPE_NONE,
     MOTOR_TYPE_OPEN_BELL,
@@ -28,9 +32,8 @@ from plugins.electrical_propulsion.models.propulsor import (
     orientation_for_thrust,
     propulsor_mass,
     propulsor_part_nodes,
-    resolve_propulsor_symmetry,
+    propulsor_unit_count,
 )
-from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 from plugins.electrical_propulsion.shapes import propulsor_mounting_offset
 from plugins.electrical_propulsion.solver import (
     SOLVER_ID_AIRSPEED_SWEEP,
@@ -45,16 +48,14 @@ from setuav_studio.api import (
     ComponentTreeNodeContribution,
     ComponentTypeContribution,
     ParameterField,
+    SceneContribution,
     StudioAPI,
     StudioPlugin,
     ToolContribution,
 )
 from setuav_studio.model.expression import set_expression
 from setuav_studio.utilities.envelope import resolve_envelope_definition
-from setuav_studio.utilities.transform import euler_to_matrix, rotate_vector
-
-if TYPE_CHECKING:
-    from plugins.electrical_propulsion.ui.scene_controller import PropulsionSceneController
+from setuav_studio.utilities.transform import anchor_offset, euler_to_matrix, rotate_vector
 
 _ANALYSIS_TOOLBAR_PREFIX = "propulsion.add-"
 _ANALYSIS_KEYS = ("throttle-sweep", "airspeed-sweep", "operating-point")
@@ -64,7 +65,9 @@ _ANALYSIS_ICONS = {
     "operating-point": "propulsion_operating_point",
 }
 _TREE_PROVIDER_ID = "org.setuav.studio.electrical_propulsion.propulsor-parts"
-_FUSELAGE_END_ANCHORS = frozenset({"fuselage_nose", "fuselage_tail"})
+# A body's end anchors, nose and tail, on which a propulsor's mounting face sits flush.
+_BODY_TAIL_ANCHORS = frozenset({"fuselage_tail", "pod_tail"})
+_BODY_END_ANCHORS = frozenset({"fuselage_nose", "pod_nose"}) | _BODY_TAIL_ANCHORS
 _BOOM_STATION_ANCHOR = "boom_station"
 _BOOM_END_PLACEMENT_OPTIONS = (
     ("on_boom", "Over / Under Boom"),
@@ -86,6 +89,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
     """Integrates propulsors (a motor and its propeller) and battery packs."""
 
     id = "org.setuav.studio.electrical_propulsion"
+    icons = "assets/icons"
     name = "Electrical Propulsion"
     version = "0.3.0"
     author = "Setuav Team"
@@ -93,43 +97,68 @@ class ElectricalPropulsionPlugin(StudioPlugin):
 
     def __init__(self) -> None:
         super().__init__()
-        self._scene_controller: PropulsionSceneController | None = None
 
     def activate(self, api: StudioAPI) -> None:
         component_types = (
             ComponentTypeContribution(
                 id=PROPULSOR_TYPE,
                 name="Propulsor",
+                create=new_propulsor,
                 icon="propulsion_propulsor",
-                model=PropulsorModel,
+                model=Propulsor,
+                # A propulsor's fuselage-end and boom mount alignment and mass
+                # follow from its parameters, including parameters given by formulas.
+                derive=lambda comp, comps: _derive_propulsor(api, comp, comps),
                 category="Propulsion",
                 derived_mass=True,
                 can_be_attach_target=False,
+                mirrors=True,
                 on_anchor_changed=_on_propulsor_anchor_changed,
                 anchor_fields=_propulsor_anchor_fields,
+                check=check_propulsor,
             ),
             ComponentTypeContribution(
                 id=BATTERY_TYPE,
                 name="Battery",
+                create=new_battery,
                 icon="propulsion_battery",
-                model=BatteryModel,
+                model=Battery,
+                derive=_derive_battery_mass,
                 category="Electrical",
+                check=check_battery,
                 derived_mass=True,
                 can_be_attach_target=False,
             ),
         )
         for ct in component_types:
             api.register_component_type(ct)
-        # A propulsor's fuselage-end and boom mount alignment, symmetry and mass follow from
-        # its parameters, including parameters given by formulas.
-        api.register_component_deriver(
-            PROPULSOR_TYPE, lambda comp, comps: _derive_propulsor(api, comp, comps)
+        from plugins.electrical_propulsion.upgrade import (
+            upgrade_battery_energy,
+            upgrade_propulsor_mirror_planes,
         )
-        api.register_component_deriver(BATTERY_TYPE, _derive_battery_mass)
+
+        api.register_project_upgrades(
+            self.id, (upgrade_propulsor_mirror_planes, upgrade_battery_energy)
+        )
+        from plugins.electrical_propulsion.operations import CATALOGS, OPERATIONS
+
+        for operation in OPERATIONS:
+            api.register_operation(operation)
+        for catalog in CATALOGS:
+            api.register_catalog(catalog)
         api.derive_components()
 
         # A propulsor's motor and propeller are nodes beneath it with pages of their own.
         api.register_component_tree_provider(_TREE_PROVIDER_ID, _propulsor_part_tree_nodes)
+        from plugins.electrical_propulsion.scene_objects import (
+            PROPULSION_LAYER,
+            PROPULSION_LAYER_NAME,
+            propulsion_scene_objects,
+        )
+
+        api.register_scene_provider(
+            SceneContribution(PROPULSION_LAYER, PROPULSION_LAYER_NAME, propulsion_scene_objects)
+        )
 
         api.register_solver(
             SOLVER_ID_THROTTLE_SWEEP, ThrottleSweepSolver, icon="propulsion_throttle_sweep"
@@ -151,12 +180,9 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             PropulsorMotorEditor,
             PropulsorPropellerEditor,
         )
-        from plugins.electrical_propulsion.ui.scene_controller import PropulsionSceneController
         from setuav_studio.api import ToolbarContribution
         from setuav_studio.solver.launch import analysis_available
-        from setuav_studio.ui.style.icons import register_plugin_icons
 
-        register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
         for contribution in PropulsionCreationController(api).contributions():
             api.ui.register_toolbar_item(contribution)
 
@@ -188,30 +214,27 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             (
                 ThrottleSweepSolver,
                 SOLVER_ID_THROTTLE_SWEEP,
-                "Throttle Sweep",
                 "Add Throttle Sweep Analysis",
             ),
             (
                 AirspeedSweepSolver,
                 SOLVER_ID_AIRSPEED_SWEEP,
-                "Airspeed Sweep",
                 "Add Airspeed Sweep Analysis",
             ),
             (
                 OperatingPointSolver,
                 SOLVER_ID_OPERATING_POINT,
-                "Operating Point",
                 "Add Propulsion Operating Point Analysis",
             ),
         )
-        for index, (key, (solver_cls, solver_id, name, title)) in enumerate(
+        for index, (key, (solver_cls, solver_id, title)) in enumerate(
             zip(_ANALYSIS_KEYS, analyses, strict=True)
         ):
             api.ui.register_toolbar_item(
                 ToolbarContribution(
                     id=f"{_ANALYSIS_TOOLBAR_PREFIX}{key}",
                     title=title,
-                    callback=lambda s=solver_cls, i=solver_id, n=name: _add_analysis(api, s, i, n),
+                    callback=lambda i=solver_id: _add_analysis(api, i),
                     icon=_ANALYSIS_ICONS[key],
                     enabled_when=lambda solver_cls=solver_cls: analysis_available(api, solver_cls),
                     group="analysis",
@@ -219,34 +242,14 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 )
             )
 
-        # Viewport 3D Propeller Scene Synchronization
-        self._scene_controller = PropulsionSceneController(api)
-        api.on_project_changed(self._scene_controller.on_project_changed)
-        api.on_project_content_changed(self._scene_controller.on_project_content_changed)
-        if api.project is not None:
-            self._scene_controller.sync(api.project)
 
-    def deactivate(self, api: StudioAPI) -> None:
-        """Remove the propeller scene; Studio undoes the registrations."""
-        if self._scene_controller is not None:
-            self._scene_controller.dispose()
-            self._scene_controller = None
-
-
-def _add_analysis(api: StudioAPI, solver_cls: Any, solver_id: str, name: str) -> None:
-    """Add an analysis of ``solver_cls`` with its default parameters to the project."""
-    from setuav_studio.solver import SolverConfig
-
+def _add_analysis(api: StudioAPI, solver_id: str) -> None:
+    """Add an analysis of ``solver_id`` with its default parameters to the project."""
     if api.project is None:
         api.show_status("Open or create a project first.", "warning", 3000)
         return
-    config = SolverConfig(
-        solver_id=solver_id,
-        name=name,
-        parameters=solver_cls.default_parameters(),
-    )
-    api.add_solver_config(config)
-    api.show_status(f"Added {name} configuration.", "success", 3000)
+    config = api.add_analysis(solver_id)
+    api.show_status(f"Added {config.name} configuration.", "success", 3000)
 
 
 def _propulsor_part_tree_nodes(
@@ -274,12 +277,12 @@ def _selected_propulsor(api: StudioAPI, selection: dict[str, Any]) -> dict[str, 
 
 
 def _on_propulsor_anchor_changed(component: dict[str, Any], anchor_id: str | None) -> None:
-    """Orient a propulsor forward on the fuselage nose (puller) or aft on the tail
+    """Orient a propulsor forward on a fuselage or pod nose (puller) or aft on its tail
     (pusher), and upward on a boom, keeping its configuration there."""
     params = component.get("parameters")
-    if anchor_id in _FUSELAGE_END_ANCHORS:
+    if anchor_id in _BODY_END_ANCHORS:
         thrust = "-x"
-        mode = PROPULSION_MODE_PUSHER if anchor_id == "fuselage_tail" else PROPULSION_MODE_PULLER
+        mode = PROPULSION_MODE_PUSHER if anchor_id in _BODY_TAIL_ANCHORS else PROPULSION_MODE_PULLER
     elif anchor_id == _BOOM_STATION_ANCHOR:
         thrust = "+z"
         mode = (
@@ -306,30 +309,18 @@ def _on_propulsor_anchor_changed(component: dict[str, Any], anchor_id: str | Non
         set_expression(rot, axis, None)
 
 
-def _anchor_offset_xyz(anchor: Mapping[str, Any]) -> tuple[float, float, float]:
-    raw = anchor.get("offset")
-    if isinstance(raw, Mapping):
-        return (
-            float(raw.get("x", 0.0)),
-            float(raw.get("y", 0.0)),
-            float(raw.get("z", 0.0)),
-        )
-    if isinstance(raw, (list, tuple)) and len(raw) >= 3:
-        return (float(raw[0]), float(raw[1]), float(raw[2]))
-    return (0.0, 0.0, 0.0)
-
-
-def _align_fuselage_end_mount(
+def _align_body_end_mount(
     api: StudioAPI,
     component: dict[str, Any],
     components: Mapping[str, Any],
 ) -> None:
-    """Shift a fuselage-nose/tail propulsor so its motor mounting face sits flush on the surface."""
+    """Shift a propulsor on a fuselage or pod nose or tail so its motor mounting face sits
+    flush on the surface."""
     anchor = component.get("anchor")
     if not isinstance(anchor, Mapping):
         return
     anchor_id = str(anchor.get("type") or "")
-    if anchor_id not in _FUSELAGE_END_ANCHORS:
+    if anchor_id not in _BODY_END_ANCHORS:
         return
     contrib = api.attachment_anchor(anchor_id)
     if contrib is None:
@@ -517,10 +508,10 @@ def _seat_mounting_face(
         tf["position"] = pos
 
     ax, ay, az = _motor_axis(component)
-    ox, oy, oz = _anchor_offset_xyz(anchor)
-    nx = round(face[0] + ox - mount_offset * ax, 3)
-    ny = round(face[1] + oy - mount_offset * ay, 3)
-    nz = round(face[2] + oz - mount_offset * az, 3)
+    offset = anchor_offset(anchor)
+    nx = round(face[0] + float(offset["x"]) - mount_offset * ax, 3)
+    ny = round(face[1] + float(offset["y"]) - mount_offset * ay, 3)
+    nz = round(face[2] + float(offset["z"]) - mount_offset * az, 3)
     if pos.get("x") != nx or pos.get("y") != ny or pos.get("z") != nz:
         pos["x"] = nx
         pos["y"] = ny
@@ -533,8 +524,8 @@ def _derive_propulsor(
     component: dict[str, Any],
     components: Mapping[str, Any],
 ) -> None:
-    """Align fuselage-end and boom mounts, sync symmetry, and derive propulsor mass."""
-    _align_fuselage_end_mount(api, component, components)
+    """Align fuselage-end and boom mounts, and derive propulsor mass."""
+    _align_body_end_mount(api, component, components)
     _align_boom_mount(api, component, components)
     _derive_propulsor_mass(component, components)
 
@@ -543,9 +534,9 @@ def _derive_propulsor_mass(
     component: dict[str, Any],
     components: Mapping[str, Any],
 ) -> None:
-    """Sync follow-parent symmetry, then set the propulsor's mass (2× when mirrored)."""
-    resolve_propulsor_symmetry(component, components)
-    component["mass"] = propulsor_mass(component["parameters"])
+    """Set the propulsor's mass (2× when mirrored)."""
+    units = propulsor_unit_count(component, components)
+    component["mass"] = propulsor_mass(component["parameters"], units)
 
 
 def _derive_battery_mass(component: dict[str, Any], _components: Mapping[str, Any]) -> None:

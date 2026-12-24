@@ -3,7 +3,7 @@
 Each probe uses one thing a plugin can do, so trying them in Studio, or in a
 script, shows whether it works: tree and menu contributions, an attachment
 anchor, a project deriver and upgrader, problems, a background task with
-progress, a process of its own, events and a result provider.
+progress, a process of its own and events.
 """
 
 from __future__ import annotations
@@ -24,11 +24,10 @@ from setuav_studio.api import (
 )
 from setuav_studio.plugin import module_command
 from setuav_studio.settings import load_settings
-from setuav_studio.solver import SolverConfig, SolverResult, SolverStatus
-from setuav_studio.solver.results import TableColumn, TableDefinition
 from setuav_studio.utilities.transform import resolve_world_transform
 
 from .components import TYPE_DEBUG_BOX, BoxComponent
+from .marker import marker_menu_item, marker_nodes
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -36,7 +35,7 @@ if TYPE_CHECKING:
 
 PLUGIN_ID = "org.setuav.studio.debug"
 PROBE_KIND = "debug.probe"
-LOG_RESULT_ID = f"{PLUGIN_ID}.log"
+PROBE_LOG_KIND = "debug.probe_log"
 PROBE_FINISHED = f"{PLUGIN_ID}.probe_finished"
 ANCHOR_ABOVE_BOX = "debug.above_box"
 STEPS_SETTING = "debug/probe_steps"
@@ -77,7 +76,7 @@ def record_probe(api: StudioAPI, name: str, detail: str = "") -> None:
 
 
 def upgrade_probe_log(data: dict[str, Any]) -> bool:
-    """Project upgrader: probes saved as plain names become records."""
+    """Version 1: probes saved as plain names are records; return whether any were."""
     extension = _extension(data)
     probes = extension.get("probes") if extension is not None else None
     if not isinstance(probes, list) or not any(isinstance(p, str) for p in probes):
@@ -98,20 +97,27 @@ def derive_summary(project: ProjectDocument) -> None:
         extension["summary"] = {"primitives": count}
 
 
-def component_nodes(component: dict[str, Any]) -> tuple[ComponentTreeNodeContribution, ...]:
-    """Component tree provider: a Probe node under every debug primitive."""
-    if not is_debug_component(component):
-        return ()
-    node_id = f"debug.probe:{component['id']}"
-    return (
-        ComponentTreeNodeContribution(
-            id=node_id,
-            title="Probe",
-            selection={"kind": PROBE_KIND, "id": node_id, "component_id": component["id"]},
-            icon="debug_panel",
-            tooltip="Try the plugin API on this component",
-        ),
-    )
+def component_nodes(
+    api: StudioAPI,
+) -> Callable[[dict[str, Any]], tuple[ComponentTreeNodeContribution, ...]]:
+    """Component tree provider: the markers and a Probe node under every debug primitive."""
+
+    def nodes(component: dict[str, Any]) -> tuple[ComponentTreeNodeContribution, ...]:
+        if not is_debug_component(component):
+            return ()
+        node_id = f"debug.probe:{component['id']}"
+        return (
+            *marker_nodes(api, component["id"]),
+            ComponentTreeNodeContribution(
+                id=node_id,
+                title="Probe",
+                selection={"kind": PROBE_KIND, "id": node_id, "component_id": component["id"]},
+                icon="debug_panel",
+                tooltip="Try the plugin API on this component",
+            ),
+        )
+
+    return nodes
 
 
 def project_nodes(project: ProjectDocument) -> tuple[ProjectTreeNodeContribution, ...]:
@@ -123,14 +129,9 @@ def project_nodes(project: ProjectDocument) -> tuple[ProjectTreeNodeContribution
     if probe_log(project):
         children = (
             ProjectTreeNodeContribution(
-                id=f"{LOG_RESULT_ID}.node",
+                id="debug.probe_log",
                 title="Probe Log",
-                selection={
-                    "kind": "analysis_tables_group",
-                    "id": f"{LOG_RESULT_ID}:tables",
-                    "result_id": LOG_RESULT_ID,
-                    "name": "Probe Log",
-                },
+                selection={"kind": PROBE_LOG_KIND, "id": "debug.probe_log"},
                 icon="debug_panel",
             ),
         )
@@ -148,13 +149,15 @@ def project_nodes(project: ProjectDocument) -> tuple[ProjectTreeNodeContribution
 def menu_provider(
     api: StudioAPI,
 ) -> Callable[[dict[str, Any]], tuple[ComponentMenuItemContribution, ...]]:
-    """Component menu provider: the probes under Debug in a primitive's context menu."""
+    """Component menu provider: a marker to add and the probes under Debug in a
+    primitive's context menu."""
 
     def items(component: dict[str, Any]) -> tuple[ComponentMenuItemContribution, ...]:
         if not is_debug_component(component):
             return ()
         component_id = str(component["id"])
         return (
+            marker_menu_item(api, component_id),
             ComponentMenuItemContribution(
                 title="Debug",
                 icon="debug_panel",
@@ -200,7 +203,8 @@ ABOVE_BOX_ANCHOR = AttachmentAnchorContribution(
 
 
 def report_problem(api: StudioAPI, component_id: str) -> None:
-    """Report a warning on ``component_id`` in the Problems list."""
+    """Report a warning on ``component_id`` in the Problems list, which marks it in the
+    project tree."""
     component = api.project.get_component(component_id) if api.project is not None else None
     name = component.get("name", component_id) if component is not None else component_id
     api.set_problems(
@@ -212,6 +216,7 @@ def report_problem(api: StudioAPI, component_id: str) -> None:
                 message=f"Reported on {name} by the debug plugin",
                 severity="warning",
                 source="Plugin",
+                target=component_id,
             )
         ],
     )
@@ -277,28 +282,3 @@ def _failed(api: StudioAPI) -> Callable[[Exception], None]:
         api.show_status(f"Debug probe failed: {error}", "error", 8000)
 
     return failed
-
-
-def log_result(project: ProjectDocument | None) -> SolverResult | None:
-    """The probe log as a result for Studio's result views; it is no analysis's."""
-    probes = probe_log(project)
-    if not probes:
-        return None
-    table = TableDefinition(
-        id="probes",
-        title="Probes",
-        columns=[
-            TableColumn(key="name", label="Probe"),
-            TableColumn(key="detail", label="Detail"),
-            TableColumn(key="at", label="At"),
-        ],
-        data={key: [str(p.get(key, "")) for p in probes] for key in ("name", "detail", "at")},
-    )
-    return SolverResult(
-        solver_id=PLUGIN_ID,
-        config=SolverConfig(solver_id=PLUGIN_ID, name="Probe Log", config_id=LOG_RESULT_ID),
-        id=LOG_RESULT_ID,
-        name="Probe Log",
-        status=SolverStatus.COMPLETED,
-        tables={"probes": table},
-    )

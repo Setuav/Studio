@@ -40,6 +40,22 @@ def test_an_icon_another_plugin_registered_since_stays(tmp_path: Path) -> None:
         get_icon("test_shared")
 
 
+def test_unregistering_shadowing_plugin_restores_previous_icon(tmp_path: Path) -> None:
+    get_qapp()
+    for plugin in ("first", "second"):
+        (tmp_path / plugin).mkdir()
+        (tmp_path / plugin / "test_restore.svg").write_text(_SVG)
+    register_plugin_icons("org.test.first", tmp_path / "first")
+    register_plugin_icons("org.test.second", tmp_path / "second")
+
+    unregister_plugin_icons("org.test.second")
+    assert not get_icon("test_restore").isNull()
+
+    unregister_plugin_icons("org.test.first")
+    with pytest.raises(ValueError, match="test_restore"):
+        get_icon("test_restore")
+
+
 def test_a_folder_without_svg_icons_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match=r"org\.test\.empty"):
         register_plugin_icons("org.test.empty", tmp_path)

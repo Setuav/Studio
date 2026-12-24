@@ -10,9 +10,10 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from PySide6.QtWidgets import QDialog
+import shiboken6
+from PySide6.QtWidgets import QComboBox, QDialog
 
-from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE, propulsor_mass
+from plugins.electrical_propulsion.propulsor import PROPULSOR_TYPE, propulsor_mass
 from plugins.electrical_propulsion.ui.editors import BatteryEditor, PropulsorEditor
 from plugins.electrical_propulsion.ui.editors.propulsor import (
     PropulsorMotorEditor,
@@ -21,6 +22,7 @@ from plugins.electrical_propulsion.ui.editors.propulsor import (
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument, open_project
+from setuav_studio.testing import activate
 from setuav_studio.units import get_unit_manager
 from tests._common import TEST_PROJECT_PATH, get_qapp, studio_api_with_ui
 
@@ -61,15 +63,40 @@ class _RecordingToken:
 def _api_with_fixture() -> tuple[StudioAPI, ProjectDocument]:
     """An API with a user interface, the fixture project and the mass derivers the
     plugin registers."""
+    from plugins.electrical_propulsion.battery import BATTERY_TYPE
+    from plugins.electrical_propulsion.components import Battery, Propulsor
+    from plugins.electrical_propulsion.components.battery import check_battery
+    from plugins.electrical_propulsion.components.propulsor import check_propulsor
+    from plugins.electrical_propulsion.operations import CATALOGS, OPERATIONS
     from plugins.electrical_propulsion.plugin import (
         _derive_battery_mass,
         _derive_propulsor_mass,
     )
-    from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
+    from setuav_studio.api import ComponentTypeContribution
 
     api = studio_api_with_ui()
-    api.register_component_deriver(PROPULSOR_TYPE, _derive_propulsor_mass)
-    api.register_component_deriver(BATTERY_TYPE, _derive_battery_mass)
+    api.register_component_type(
+        ComponentTypeContribution(
+            PROPULSOR_TYPE,
+            PROPULSOR_TYPE,
+            derive=_derive_propulsor_mass,
+            model=Propulsor,
+            check=check_propulsor,
+        )
+    )
+    api.register_component_type(
+        ComponentTypeContribution(
+            BATTERY_TYPE,
+            BATTERY_TYPE,
+            derive=_derive_battery_mass,
+            model=Battery,
+            check=check_battery,
+        )
+    )
+    for operation in OPERATIONS:
+        api.register_operation(operation)
+    for catalog in CATALOGS:
+        api.register_catalog(catalog)
     doc = open_project(TEST_PROJECT_PATH)
     api._host.set_project(doc)
     return api, doc
@@ -132,7 +159,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         return api, propulsor
 
     def _page(self, page: Any) -> Any:
-        self.addCleanup(page.deleteLater)
+        self.addCleanup(shiboken6.delete, page)
         return page
 
     def test_propulsor_page_sums_up_its_motor_and_propeller(self) -> None:
@@ -182,7 +209,13 @@ class TestElectricalPropulsion(unittest.TestCase):
         from plugins.electrical_propulsion.creation import new_propulsor
 
         api, _propulsor = self._propulsor()
-        empty = new_propulsor("propulsor-2", "Propulsor 2")
+        empty = {
+            **new_propulsor(None, None),
+            "kind": "component",
+            "id": "propulsor-2",
+            "name": "Propulsor 2",
+            "type": "org.setuav.core:propulsor",
+        }
         assert api.project is not None
         api.project.data["components"].append(empty)
         motor = self._page(PropulsorMotorEditor(api, empty))
@@ -233,7 +266,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(params["motor_kv"], float(motor.kv))
         self.assertEqual(params["motor_model"], motor.name)
         self.assertEqual(params["motor_mass"], float(motor.weight_g))
-        self.assertEqual(propulsor["mass"], propulsor_mass(params))
+        self.assertEqual(propulsor["mass"], propulsor_mass(params, 1))
         self.assertEqual(params["propeller_catalog_id"], "APC_13x6.5E")
         self.assertEqual(params["propeller_diameter"], 330.2)
         # The propeller mass is the user's and stays as entered.
@@ -249,6 +282,29 @@ class TestElectricalPropulsion(unittest.TestCase):
         assert kv_cell is not None
         self.assertEqual(kv_cell.line_edit.text(), "900")
 
+    def test_catalog_search_and_pick_operations(self) -> None:
+        from setuav_studio.operations import OperationError, Session
+
+        api, propulsor = self._propulsor()
+        session = Session(api)
+        found = session.run("catalog.search", catalog="motors", query="sunnysky x2814")
+        self.assertTrue(found)
+        self.assertTrue(all("sunnysky" in m["manufacturer"].lower() for m in found))
+        propellers = session.run("catalog.search", catalog="propellers", query="APC 13x6.5E")
+        self.assertIn("APC_13x6.5E", [p["id"] for p in propellers])
+        self.assertEqual(len(session.run("catalog.search", catalog="motors")), 500, "the most")
+        with self.assertRaisesRegex(OperationError, "No catalog 'wheels'"):
+            session.run("catalog.search", catalog="wheels")
+
+        target = f"#{propulsor['id']}"
+        motor = found[-1]["id"]
+        picked = session.run("propulsor.pick", record=target, path="motor", entry=motor)
+        self.assertEqual(propulsor["parameters"]["motor_model"], picked["motor_model"])
+        with self.assertRaisesRegex(OperationError, "No motor"):
+            session.run("propulsor.pick", record=target, path="motor", entry="no-such-motor")
+        with self.assertRaisesRegex(OperationError, "No propeller"):
+            session.run("propulsor.pick", record=target, path="propeller", entry=motor)
+
     def test_propeller_mass_sums_into_the_component_mass(self) -> None:
         api, propulsor = self._propulsor()
         page = self._page(PropulsorPropellerEditor(api, propulsor))
@@ -262,7 +318,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(propulsor["mass"], 136.0)
 
     def test_battery_counts_outside_the_model_range_are_reported(self) -> None:
-        from plugins.electrical_propulsion.models.battery import battery_pack
+        from plugins.electrical_propulsion.battery import battery_pack
 
         api, _doc = _api_with_fixture()
         assert api.project is not None
@@ -275,6 +331,27 @@ class TestElectricalPropulsion(unittest.TestCase):
                 battery_pack({**parameters, key: value})
         self.assertEqual(battery_pack({**parameters, "parallel_count": 64}).parallel, 64)
 
+    def test_a_battery_of_an_unknown_chemistry_opens_and_is_set_right(self) -> None:
+        api, _doc = _api_with_fixture()
+        assert api.project is not None
+        battery = next(
+            c for c in api.project.data["components"] if c["type"] == "org.setuav.core:battery"
+        )
+        battery["parameters"].update({"chemistry": "NiMH-old", "pack_format": "hexagonal"})
+
+        keys = [f.key for f in api.component_fields(battery)]
+        self.assertIn("chemistry", keys)
+        self.assertNotIn("charge_voltage", keys, "the chemistry decides its range")
+        self.assertNotIn("pack_length", keys, "the pack format decides it")
+        editor = self._page(BatteryEditor(api, battery))
+        self.assertIsNotNone(editor)
+
+        api.set_field(battery, "chemistry", "LiPo")
+        api.set_field(battery, "pack_format", "pouch")
+        keys = [f.key for f in api.component_fields(battery)]
+        self.assertIn("charge_voltage", keys)
+        self.assertIn("pack_length", keys)
+
     def test_battery_editor_survives_a_formula_count_of_zero(self) -> None:
         api, _doc = _api_with_fixture()
         assert api.project is not None
@@ -283,13 +360,18 @@ class TestElectricalPropulsion(unittest.TestCase):
         )
         battery["parameters"]["parallel_count"] = 0
         statuses: list[str] = []
-        with patch.object(
-            api, "show_status", side_effect=lambda message, *a: statuses.append(message)
-        ):
-            editor = self._page(BatteryEditor(api, battery))
-        self.assertTrue(any("Parallel Count (P)" in message for message in statuses))
+        editor = self._page(BatteryEditor(api, battery))
         cell = editor._property_cell(editor.config_table, "parallel_count")
         self.assertIsNotNone(cell)
+        row = next(
+            r
+            for r in range(editor.pack_table.rowCount())
+            if editor._property_key(editor.pack_table, r) == "capacity"
+        )
+        unreadable = editor.pack_table.item(row, 1)
+        assert unreadable is not None
+        self.assertEqual(unreadable.text(), "Cannot be read")
+        self.assertIn("Parallel Count (P)", unreadable.toolTip())
 
         # Toggling an override checkbox while configuration is invalid must report, not crash.
         from PySide6.QtCore import Qt
@@ -350,13 +432,13 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(propulsor["mass"], 108.0 + 45.0)
 
     def test_propulsor_and_battery_masses_are_marked_derived(self) -> None:
+        from plugins.electrical_propulsion.battery import BATTERY_TYPE
         from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
-        from plugins.electrical_propulsion.powertrain import BATTERY_TYPE
 
         api = StudioAPI()
         plugin = ElectricalPropulsionPlugin()
-        plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
 
         for type_id in (PROPULSOR_TYPE, BATTERY_TYPE):
             component_type = api.get_component_type(type_id)
@@ -370,8 +452,8 @@ class TestElectricalPropulsion(unittest.TestCase):
         api = studio_api_with_ui()
         api._host.set_project(open_project(TEST_PROJECT_PATH))
         plugin = ElectricalPropulsionPlugin()
-        plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
         explorer = self._page(ProjectExplorer(api))
         explorer.set_project(api.project)
 
@@ -382,7 +464,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         editor = api.ui.create_component_editor(explorer._element_map[motor_item])
         self.assertIsInstance(editor, PropulsorMotorEditor)
         assert editor is not None
-        editor.deleteLater()
+        shiboken6.delete(editor)
 
     def _battery_editor(self) -> tuple[StudioAPI, dict[str, Any], BatteryEditor]:
         api, doc = _api_with_fixture()
@@ -393,10 +475,33 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.addCleanup(editor.deleteLater)
         return api, battery_comp, editor
 
+    def test_enabling_the_plugin_again_with_the_explorer_open(self) -> None:
+        """Its tree nodes draw its icons as soon as it registers them."""
+        from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
+        from plugins.geometry import AirframeDesignPlugin
+        from setuav_studio.plugin import PluginManager
+        from setuav_studio.ui.panels.project_explorer.tree import ProjectExplorer
+
+        api = studio_api_with_ui()
+        api._host.set_project(open_project(TEST_PROJECT_PATH))
+        manager = PluginManager(api)
+        manager.activate(AirframeDesignPlugin())
+        manager.activate(ElectricalPropulsionPlugin())
+        explorer = self._page(ProjectExplorer(api))
+        explorer.set_project(api.project)
+        manager.set_enabled("org.setuav.studio.electrical_propulsion", False)
+
+        manager.set_enabled("org.setuav.studio.electrical_propulsion", True)
+        explorer.set_project(api.project)
+
+        self.assertIn("propulsor-cruise:motor", explorer._item_map)
+        manager.deactivate("org.setuav.studio.electrical_propulsion")
+        manager.deactivate("org.setuav.studio.airframe_design")
+
     def test_battery_editor(self) -> None:
         from PySide6.QtCore import Qt
 
-        from plugins.electrical_propulsion.models.battery import BATTERY_OVERRIDES, battery_pack
+        from plugins.electrical_propulsion.battery import battery_pack
 
         api, battery_comp, editor = self._battery_editor()
         opened = deepcopy(battery_comp)
@@ -406,7 +511,7 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(battery_comp, opened)
         self.assertFalse(api.can_undo)
         self.assertEqual(editor._property_value(editor.general_table, "chemistry"), "LiPo")
-        for key in BATTERY_OVERRIDES:
+        for key in ("charge_voltage", "cell_resistance", "c_rate", "pack_mass"):
             label = editor._label_item(editor.cell_table, key)
             self.assertEqual(label.checkState(), Qt.CheckState.Unchecked)
             cell = editor._property_cell(editor.cell_table, key)
@@ -504,7 +609,13 @@ class TestElectricalPropulsion(unittest.TestCase):
 
         editor._label_item(editor.cell_table, "c_rate").setCheckState(Qt.CheckState.Checked)
         self.assertEqual(params["c_rate"], chemistry_profile("LiPo").c_rate)
-        editor._on_chemistry_changed("Li-Ion")
+        rows = editor.general_table
+        chemistry = rows.cellWidget(
+            next(r for r in range(rows.rowCount()) if editor._property_key(rows, r) == "chemistry"),
+            1,
+        )
+        assert isinstance(chemistry, QComboBox)
+        chemistry.setCurrentIndex(chemistry.findData("Li-Ion"))
         li_ion = chemistry_profile("Li-Ion")
         self.assertEqual(params["chemistry"], "Li-Ion")
         self.assertIsNone(params["c_rate"])
@@ -518,19 +629,42 @@ class TestElectricalPropulsion(unittest.TestCase):
             api.undo()
         self.assertEqual(battery_comp, opened)
 
+    def test_battery_fields_override_and_follow_the_chemistry(self) -> None:
+        from plugins.electrical_propulsion.chemistry import chemistry_profile
+
+        api, battery, _editor = self._battery_editor()
+        params = battery["parameters"]
+        lipo = chemistry_profile("LiPo")
+        self.assertEqual(api.get_field(battery, "c_rate"), lipo.c_rate)
+        api.set_field(battery, "c_rate", 40.0)
+        self.assertEqual(params["c_rate"], 40.0)
+        with self.assertRaisesRegex(ValueError, "Charge Voltage"):
+            api.set_field(battery, "charge_voltage", lipo.max_charge_voltage_v + 1.0)
+        with self.assertRaisesRegex(ValueError, "not set directly"):
+            api.set_field(battery, "energy", 100.0)
+        api.set_field(battery, "c_rate", None)
+        self.assertEqual(api.get_field(battery, "c_rate"), lipo.c_rate)
+
+        api.set_field(battery, "manufacturer", "Tattu")
+        self.assertEqual(battery["manufacturer"], "Tattu")
+        api.set_field(battery, "pack_mass", 900.0)
+        api.set_field(battery, "chemistry", "Li-Ion")
+        self.assertIsNone(params["pack_mass"])
+
     def test_battery_model_derives_the_pack_from_its_chemistry(self) -> None:
-        from plugins.electrical_propulsion.models import BatteryModel
+        from plugins.electrical_propulsion.battery import battery_pack
+        from plugins.electrical_propulsion.components import Battery
 
         doc = open_project(TEST_PROJECT_PATH)
         battery_comp = next(
             c for c in doc.data["components"] if c.get("type") == "org.setuav.core:battery"
         )
         self.assertTrue(
-            set(battery_comp["parameters"]).issubset({f.key for f in BatteryModel.get_fields()})
+            set(battery_comp["parameters"]).issubset({f.key for f in Battery.get_fields()})
         )
 
-        model = BatteryModel(deepcopy(battery_comp))
-        pack = model.pack
+        battery: Any = Battery(deepcopy(battery_comp))
+        pack = battery_pack(battery_comp["parameters"])
         profile = pack.profile
         self.assertEqual(profile.chemistry, "LiPo")
         self.assertAlmostEqual(pack.capacity_mah, 6000.0)
@@ -543,10 +677,10 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertAlmostEqual(pack.energy_wh, pack.curves.mean_ocv_v * 6.0 * 3)
         self.assertAlmostEqual(pack.mass_g, 3 * profile.pack_mass_per_cell_g(6.0))
         self.assertEqual(pack.mass_g, battery_comp["mass"])
-        props = model.get_exposed_properties()
-        self.assertEqual(props["chemistry"], "LiPo")
-        self.assertAlmostEqual(props["capacity"], pack.capacity_mah)
-        self.assertAlmostEqual(props["pack_mass"], pack.mass_g)
+        self.assertEqual(battery.chemistry, "LiPo")
+        self.assertAlmostEqual(battery.capacity, pack.capacity_mah)
+        self.assertAlmostEqual(battery.energy, pack.energy_wh)
+        self.assertAlmostEqual(battery.pack_mass, pack.mass_g)
 
         rate_map = pack.rate_map()
         self.assertEqual((rate_map.series, rate_map.parallel), (3, 1))
@@ -595,8 +729,8 @@ class TestElectricalPropulsion(unittest.TestCase):
 
         api, buttons, statuses = self._api_with_toolbar()
         plugin = ElectricalPropulsionPlugin()
-        plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
 
         self._press(buttons, "Add Airspeed Sweep Analysis")
         self.assertEqual(api.get_solver_configs(), {})
@@ -606,11 +740,10 @@ class TestElectricalPropulsion(unittest.TestCase):
         expected = [
             ("Throttle Sweep", SOLVER_ID_THROTTLE_SWEEP, ThrottleSweepSolver),
             ("Airspeed Sweep", SOLVER_ID_AIRSPEED_SWEEP, AirspeedSweepSolver),
-            ("Operating Point", SOLVER_ID_OPERATING_POINT, OperatingPointSolver),
+            ("Propulsion Operating Point", SOLVER_ID_OPERATING_POINT, OperatingPointSolver),
         ]
-        button_titles = {"Operating Point": "Add Propulsion Operating Point Analysis"}
         for name, solver_id, solver_cls in expected:
-            self._press(buttons, button_titles.get(name, f"Add {name} Analysis"))
+            self._press(buttons, f"Add {name} Analysis")
             config = api.get_current_solver_config()
             assert config is not None
             self.assertEqual(config.solver_id, solver_id)
@@ -625,8 +758,8 @@ class TestElectricalPropulsion(unittest.TestCase):
 
         api, buttons, _statuses = self._api_with_toolbar()
         plugin = ElectricalPropulsionPlugin()
-        plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
         api._host.set_project(open_project(TEST_PROJECT_PATH))
         self._press(buttons, "Add Airspeed Sweep Analysis")
 
@@ -1039,8 +1172,8 @@ class TestElectricalPropulsion(unittest.TestCase):
 
         api, buttons, _statuses = self._api_with_toolbar()
         plugin = ElectricalPropulsionPlugin()
-        plugin.activate(api)
-        self.addCleanup(plugin.deactivate, api)
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
         titles = (
             "Add Throttle Sweep Analysis",
             "Add Airspeed Sweep Analysis",
@@ -1076,9 +1209,9 @@ class TestElectricalPropulsion(unittest.TestCase):
             build_powertrain,
             find_powertrain_members,
         )
-        from plugins.electrical_propulsion.ui.scene_controller import (
+        from plugins.electrical_propulsion.scene_objects import (
             PROPULSION_LAYER,
-            PropulsionSceneController,
+            propulsion_scene_objects,
         )
         from plugins.geometry import AirframeDesignPlugin
         from plugins.geometry.engine.anchor import new_pod_station_anchor
@@ -1087,55 +1220,23 @@ class TestElectricalPropulsion(unittest.TestCase):
             resolve_component_intrinsic_mass_properties,
         )
 
-        class _FakeViewport:
-            def __init__(self) -> None:
-                self.layers: set[str] = set()
-                self.objects: dict[str, Any] = {}
-
-            def has_layer(self, layer: str) -> bool:
-                return layer in self.layers
-
-            def add_layer(self, layer: str, name: str = "", visible: bool = True) -> None:
-                self.layers.add(layer)
-
-            def remove_layer(self, layer: str) -> None:
-                self.layers.discard(layer)
-                self.clear(layer=layer)
-
-            def add_object(self, obj: Any) -> None:
-                self.objects[obj.object_id] = obj
-
-            def remove(self, object_id: str) -> None:
-                self.objects.pop(object_id, None)
-
-            def clear(self, layer: str | None = None) -> None:
-                if layer is None:
-                    self.objects.clear()
-                else:
-                    for key in [k for k, o in self.objects.items() if o.layer == layer]:
-                        del self.objects[key]
-
-            def object_ids(self, layer: str | None = None) -> list[str]:
-                return [k for k, o in self.objects.items() if layer is None or o.layer == layer]
-
         api = studio_api_with_ui()
-        viewport = _FakeViewport()
-        api.ui._host.bind_viewport(viewport)  # type: ignore[arg-type]
         airframe = AirframeDesignPlugin()
         prop_plugin = ElectricalPropulsionPlugin()
-        airframe.activate(api)
-        prop_plugin.activate(api)
-        self.addCleanup(prop_plugin.deactivate, api)
-        self.addCleanup(airframe.deactivate, api)
+        manager = PluginManager(api)
+        manager.activate(airframe)
+        manager.activate(prop_plugin)
+        self.addCleanup(manager.deactivate, airframe.id)
+        self.addCleanup(manager.deactivate, prop_plugin.id)
 
         doc = open_project(TEST_PROJECT_PATH)
         api._host.set_project(doc)
 
-        # Legacy propulsor without 'symmetry' stays single (mirror=False).
+        # The fixture's propulsor, on the fuselage, is single.
         propulsor = next(c for c in doc.data["components"] if c.get("type") == PROPULSOR_TYPE)
         single_mass = float(propulsor["mass"])
         self.assertGreater(single_mass, 0.0)
-        self.assertFalse(bool(propulsor["parameters"].get("mirror")))
+        self.assertIsNone(api.mirror_plane(propulsor))
 
         members_single = find_powertrain_members(doc.data["components"])
         assert members_single is not None
@@ -1143,30 +1244,28 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(len(pt_single.units), 1)
         op_single = pt_single.solve(rho=1.225, airspeed_mps=15.0, throttle=0.8)
 
-        # Add a bilateral wing pod and attach the propulsor with symmetry='auto' (Follow Parent).
+        # Add a pod on the mirrored wing and attach the propulsor to it.
         assert airframe._creation_controller is not None
         airframe._creation_controller.add_pod()
         pod = doc.get_component("pod")
         assert pod is not None
-        self.assertIs(pod["parameters"]["geometry"]["mirror"], True)
+        self.assertEqual(api.mirror_plane(pod), "XZ")
 
         propulsor["attach_to"] = pod["id"]
         propulsor["anchor"] = new_pod_station_anchor(fraction=0.0)
         propulsor["transform"]["rotation"] = {"roll": 0.0, "pitch": 0.0, "yaw": 5.0}
-        propulsor["parameters"]["symmetry"] = "auto"
         api.derive_components()
 
-        # 1. Symmetry resolves to mirrored (2 units) and doubles mass with CG on Y=0 symmetry plane.
-        self.assertIs(propulsor["parameters"]["mirror"], True)
+        # 1. It mirrors with the pod (2 units) and doubles mass with CG on Y=0 symmetry plane.
+        self.assertEqual(api.mirror_plane(propulsor), "XZ")
         self.assertAlmostEqual(float(propulsor["mass"]), 2.0 * single_mass, places=4)
         mass_props = resolve_component_intrinsic_mass_properties(propulsor, doc)
         self.assertAlmostEqual(mass_props.mass_kg, 2.0 * single_mass / 1000.0, places=6)
         self.assertAlmostEqual(mass_props.cg_body_m[1], 0.0, places=5)
 
         # 2. 3D scene draws 2 symmetric propeller disks at +Y and -Y with reflected yaw normals.
-        scene = PropulsionSceneController(api)
-        scene.sync(doc)
-        obj = viewport.objects[propulsor["id"]]
+        objects = {obj.object_id: obj for obj in propulsion_scene_objects(doc)}
+        obj = objects[propulsor["id"]]
         self.assertEqual(obj.layer, PROPULSION_LAYER)
         rings = [p for p in obj.primitives if isinstance(p, RingPrimitive)]
         self.assertEqual(len(rings), 2)
@@ -1186,33 +1285,36 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertGreater(op_twin.thrust_n, 1.7 * op_single.thrust_n)
         self.assertGreater(op_twin.battery_current_a, 1.7 * op_single.battery_current_a)
 
-        # 4. Switching Symmetry in PropulsorEditor to Single drops back to 1 disk & 1× mass.
-        editor = self._page(PropulsorEditor(api, propulsor))
-        editor._on_symmetry_changed("single")
-        self.assertIs(propulsor["parameters"]["mirror"], False)
+        # 4. A single wing makes it single: 1 disk & 1× mass, and no Mirror Spin.
+        wing = doc.get_component(str(pod["attach_to"]))
+        assert wing is not None
+        api.set_field(wing, "mirror", "")
+        self.assertIsNone(api.mirror_plane(propulsor))
         self.assertAlmostEqual(float(propulsor["mass"]), single_mass, places=4)
-        scene.sync(doc)
+        editor = self._page(PropulsorEditor(api, propulsor))
+        spin = editor._property_cell_widget("mirror_rotation")
+        assert spin is not None
+        self.assertFalse(spin.isEnabled())
+        objects = {obj.object_id: obj for obj in propulsion_scene_objects(doc)}
         rings_after = [
-            p for p in viewport.objects[propulsor["id"]].primitives if isinstance(p, RingPrimitive)
+            p for p in objects[propulsor["id"]].primitives if isinstance(p, RingPrimitive)
         ]
         self.assertEqual(len(rings_after), 1)
 
     def test_propulsor_motor_editor_follows_live_component_after_project_list_replacement(
         self,
     ) -> None:
-        from plugins.electrical_propulsion.models.propulsor import PROPULSOR_TYPE
+        from plugins.electrical_propulsion.propulsor import PROPULSOR_TYPE
         from plugins.electrical_propulsion.ui.editors.propulsor import PropulsorMotorEditor
 
-        api = StudioAPI()
-        doc = open_project(TEST_PROJECT_PATH)
-        api._host.set_project(doc)
+        api, doc = _api_with_fixture()
         propulsor = next(c for c in doc.data["components"] if c.get("type") == PROPULSOR_TYPE)
         prop_id = str(propulsor["id"])
         original_mass = float(propulsor["parameters"]["motor_mass"])
 
         editor = self._page(PropulsorMotorEditor(api, propulsor))
         # Edit motor_mass through undo stack.
-        editor._on_param_changed(editor.motor_table, "motor_mass", original_mass + 25.0)
+        editor._set_field("motor_mass", original_mass + 25.0)
         self.assertEqual(
             editor._property_numeric(editor.motor_table, "motor_mass"), original_mass + 25.0
         )

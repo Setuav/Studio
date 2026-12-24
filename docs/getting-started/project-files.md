@@ -1,25 +1,42 @@
 # Project Files
 
-Setuav Studio supports three project forms:
+A Setuav project is one `.suav` file: a zip archive holding the project's
+`project.json` and the files Studio keeps with it, such as the files of its
+outputs. An output's files are written into the project file as soon as they
+are made, while the rest of the project waits for **Save**; saving drops the
+files of outputs you deleted.
 
-- a project folder;
-- a `project.json` file;
-- a portable `.suav` archive.
+Use **File → New Project** to create an empty project, **Open Project** to
+open one, **File → Save** to write the current project, and **Save As** to
+write a copy at another location. A `.suav` file can also be opened by
+passing its path on the command line.
 
-Use **File → New Project** to create an empty `.suav` archive, **Open
-Project** to open a `.suav` archive or `project.json` file, or **Open Project
-Folder** to open an existing project folder. **File → Save** writes
-the current project, while **Save As** creates a copy in another format or
-location. A `project.json`, `.suav` file, or project folder can also be opened
-by passing its path on the command line.
+Studio opens no project folder or bare `project.json`. To open one saved by
+an older Studio, zip its `project.json` into a file named `<project>.suav`.
+
+## After a crash
+
+While a project has unsaved changes, Studio writes them every 2 minutes to a
+recovery file among its own data; your project file is not touched. The recovery
+file goes when you save or close the project. When Studio starts after a crash, it
+offers to **Recover** the changes, to **Delete** them, or to ask again **Later**.
+A recovered project is unsaved until you save it. The files of an output made in a
+project that was never saved are not recovered; make the output again.
 
 ## Project format version
 
-Every project file records its format version, such as `1.0`, and the Studio
+Every project file records its format version, such as `1.1`, and the Studio
 version that saved it. Studio opens files of its own major format version.
 
 | File | Result |
 |---|---|
 | Same major, same or older minor | Opens normally. |
 | Same major, newer minor | Opens with a warning: data this Studio does not know may be lost when you save. |
-| Other major, or no format version | Does not open; the message names the format and the Studio that saved it. |
+| Other major | Does not open; the message names the format and the Studio that saved it. |
+| No format version | Does not open; the message lists the settings in it that are no longer used. |
+
+Studio and each plugin also keep the version of their own data in the file.
+Opening a project brings older data up to date step by step, and the file itself
+changes when you save. Data of a plugin that is not installed stays as it is until
+the plugin is there. A project saved with a newer Studio or plugin than yours opens
+read-only, with a message that names what to update.

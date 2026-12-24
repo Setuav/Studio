@@ -4,6 +4,10 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import QWidget
 
+from setuav_studio.project.scripts import NEW_SCRIPT, name_of
+from setuav_studio.ui.dialog.message import MessageDialog
+from setuav_studio.ui.dialog.scripts import ask_script_file
+
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
 
@@ -14,23 +18,8 @@ def add_parameter_action(
     is_constant: bool = False,
     parent: QWidget | None = None,
 ) -> None:
-    data = api.project.data if api.project else {}
-    raw = data.get("parameters", {}) if isinstance(data, dict) else {}
-    prefix = "const_" if is_constant else "param_"
-    idx = 1
-    while f"{prefix}{idx}" in raw:
-        idx += 1
-    param_name = f"{prefix}{idx}"
-
-    def _apply() -> None:
-        pdata = api.project.data if api.project else {}
-        pdata.setdefault("parameters", {})[param_name] = 0.0
-
-    action_name = "constant" if is_constant else "parameter"
-    api.edit_project(f"Add {action_name} '{param_name}'", _apply)
-    api.set_selection(
-        {"kind": "parameter", "id": f"param_{param_name}", "key": param_name, "value": 0.0}
-    )
+    name = api.add_parameter("const" if is_constant else "param")
+    api.set_selection({"kind": "parameter", "id": f"param_{name}", "key": name, "value": 0.0})
 
 
 def add_constraint_action(
@@ -38,29 +27,51 @@ def add_constraint_action(
     tree: QWidget | None = None,
     parent: QWidget | None = None,
 ) -> None:
-    data = api.project.data if api.project else {}
-    raw = data.get("constraints", []) if isinstance(data, dict) else []
+    from setuav_studio.model.constraint import CONSTRAINT_TYPE
+
+    names = {str(r.get("name") or "") for r in api.records(type_id=CONSTRAINT_TYPE)}
     idx = 1
-    existing_ids = {str(c.get("id")) for c in raw if isinstance(c, dict)}
-    while f"c_{idx}" in existing_ids:
+    while f"Constraint {idx}" in names:
         idx += 1
-    cid = f"c_{idx}"
-    cname = f"Constraint {idx}"
-    new_constraint = {
-        "id": cid,
-        "name": cname,
-        "expression": "total_mass > 0",
-        "severity": "warning",
-        "enabled": True,
-        "description": "",
-    }
+    record = api.add_record(
+        CONSTRAINT_TYPE,
+        name=f"Constraint {idx}",
+        id=f"c_{idx}",
+        parameters={
+            "expression": "total_mass > 0",
+            "severity": "warning",
+            "enabled": True,
+            "description": "",
+        },
+    )
+    api.set_selection({"kind": "constraint", "id": record["id"], "name": record["name"]})
 
-    def _apply() -> None:
-        pdata = api.project.data if api.project else {}
-        pdata.setdefault("constraints", []).append(new_constraint)
 
-    api.edit_project(f"Add constraint '{cname}'", _apply)
-    api.set_selection({"kind": "constraint", "id": cid, "name": cname, **new_constraint})
+def new_script_action(api: StudioAPI) -> None:
+    """Add a script to the project, and open it."""
+    script = api.add_script(api.free_script_name("script"), NEW_SCRIPT)
+    api.set_selection({"kind": "script", "id": script, "name": name_of(script)})
+
+
+def selected_script(api: StudioAPI) -> str | None:
+    """The id of the selected script, one that is there."""
+    selection = api.current_selection
+    if not isinstance(selection, dict) or selection.get("kind") != "script":
+        return None
+    return str(selection["id"]) if api.has_script(str(selection["id"])) else None
+
+
+def save_script_as_action(api: StudioAPI, script: str, parent: QWidget | None = None) -> None:
+    """Save the code of ``script`` in a file the user chooses."""
+    file = ask_script_file(parent, "Save Script As", name_of(script))
+    if file is None:
+        return
+    try:
+        file.write_text(api.script_text(script), encoding="utf-8", newline="\n")
+    except OSError as error:
+        MessageDialog.warning(parent, "Save Script As", str(error))
+        return
+    api.show_status(f"Saved {file}", "success", 3000)
 
 
 def toggle_constraint(
@@ -68,16 +79,9 @@ def toggle_constraint(
     _tree: QWidget,
     element: dict[str, Any],
 ) -> None:
-    cid = str(element.get("id") or "")
-
-    def _apply() -> None:
-        pdata = api.project.data if api.project else {}
-        for c in pdata.get("constraints", []):
-            if c.get("id") == cid:
-                c["enabled"] = not c.get("enabled", True)
-                break
-
-    api.edit_project("Toggle constraint", _apply)
+    record = api.project.get_record(str(element.get("id") or "")) if api.project else None
+    if record is not None:
+        api.set_field(record, "enabled", not api.get_field(record, "enabled"))
 
 
 def add_plot_action(
@@ -109,60 +113,22 @@ def add_plot_action(
         return None
 
     table_id = str(element.get("table_id") or "")
-    if not table_id or table_id not in result.tables:
-        table_id = next(iter(result.tables.keys()))
-
-    table = result.tables[table_id]
-    if not table.columns:
+    try:
+        plot_id = api.add_plot(result.id, table_id if table_id in result.tables else None)
+    except (KeyError, ValueError) as exc:
+        api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
         return None
 
-    # Determine X column and Y column
-    x_col = table.columns[0].key
-    x_label = table.columns[0].label
-    y_col = table.columns[1].key if len(table.columns) > 1 else table.columns[0].key
-    y_label = table.columns[1].label if len(table.columns) > 1 else table.columns[0].label
-
-    existing_y_cols = {
-        s.y_column for p in result.plots.values() if p.table_id == table_id for s in p.series
-    }
-    for col in table.columns[1:]:
-        if col.key not in existing_y_cols:
-            y_col = col.key
-            y_label = col.label
-            break
-
-    base_id = f"{table_id}_plot"
-    idx = len(result.plots) + 1
-    while f"{base_id}_{idx}" in result.plots:
-        idx += 1
-    plot_id = f"{base_id}_{idx}"
-    title = f"{y_label} vs {x_label}"
-
-    from setuav_studio.solver.results import PlotDefinition, PlotSeriesDef
-
-    new_plot: PlotDefinition | None = None
-
-    def _apply() -> None:
-        nonlocal new_plot
-        new_plot = result.add_plot(
-            plot_id=plot_id,
-            table_id=table_id,
-            x_column=x_col,
-            series=[PlotSeriesDef(y_column=y_col, label=f"{y_label} Curve")],
-            title=title,
-        )
-        project.add_solver_result(result)
-
-    api.edit_project(f"Add plot '{title}'", _apply)
-
-    plot_payload = {
-        "kind": "analysis_plot",
-        "id": f"{result.id}:plot:{plot_id}",
-        "result_id": result.id,
-        "plot_id": plot_id,
-        "config_id": config_id or result.config.config_id,
-        "name": title,
-    }
-    api.set_selection(plot_payload)
-
+    fresh = api.get_solver_result(result.id)
+    new_plot = fresh.plots[plot_id] if fresh is not None else None
+    api.set_selection(
+        {
+            "kind": "analysis_plot",
+            "id": f"{result.id}:plot:{plot_id}",
+            "result_id": result.id,
+            "plot_id": plot_id,
+            "config_id": config_id or result.config.config_id,
+            "name": new_plot.title if new_plot is not None else plot_id,
+        }
+    )
     return new_plot

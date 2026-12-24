@@ -28,7 +28,6 @@ from plugins.geometry.engine.airfoil import (
     preset_airfoil_spec,
     sample_airfoil_points,
 )
-from plugins.geometry.models import LiftingSurfaceProfileModel
 from plugins.geometry.ui.editors.lifting_surface.sections_section import _AirfoilCell
 from setuav_studio.project import open_project
 from tests._common import TEST_PROJECT_PATH, cell_widget, get_qapp
@@ -251,18 +250,6 @@ class AirfoilTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing airfoil spec"):
             sample_airfoil_points(None)
 
-    def test_profile_model_reads_canonical_twist_and_airfoil_label(self) -> None:
-        profile = LiftingSurfaceProfileModel(
-            {"chord": 200.0, "rotation": {"x": 4.0, "y": -2.0, "z": 0.0}, "airfoil": "0012"}
-        )
-        self.assertEqual(profile.twist, -2.0)
-        self.assertEqual(profile.airfoil, "NACA 0012")
-        self.assertEqual(LiftingSurfaceProfileModel({"airfoil": "4418"}).twist, 0.0)
-        self.assertEqual(
-            LiftingSurfaceProfileModel({"airfoil": _CUSTOM_COORDINATES}).airfoil,
-            "My Custom Foil",
-        )
-
     def _wing_editor(self) -> tuple[Any, Any, dict[str, Any]]:
         """The fixture wing's editor with a second section, section 2 selected."""
         from plugins.geometry.plugin import AirframeDesignPlugin
@@ -442,7 +429,7 @@ class AirfoilTests(unittest.TestCase):
         cell = self._airfoil_cell(editor, 1)
         self.assertIsNotNone(cell.line_edit.completer())
         self._enter(cell, "sd7037")
-        stored = geometry["sections"][1]["tip"]["airfoil"]
+        stored = deepcopy(geometry["sections"][1]["tip"]["airfoil"])
         self.assertIsInstance(stored, dict)
         self.assertEqual(stored["type"], "coordinates")
         self.assertEqual(stored["name"].lower(), "sd7037")

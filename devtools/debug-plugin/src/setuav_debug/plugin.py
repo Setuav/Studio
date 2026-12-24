@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api import (
+    Component,
     ComponentTypeContribution,
+    SceneContribution,
     StudioAPI,
     ToolbarContribution,
     ToolbarMenuItemContribution,
@@ -17,15 +18,6 @@ from setuav_studio.api import (
 
 from .components import (
     DEBUG_LAYER,
-    TYPE_DEBUG_ARROW,
-    TYPE_DEBUG_BOX,
-    TYPE_DEBUG_CYLINDER,
-    TYPE_DEBUG_LINE,
-    TYPE_DEBUG_LOFT,
-    TYPE_DEBUG_PLANE,
-    TYPE_DEBUG_POINT,
-    TYPE_DEBUG_RING,
-    TYPE_DEBUG_TRIANGLE,
     ArrowComponent,
     BoxComponent,
     CylinderComponent,
@@ -37,102 +29,94 @@ from .components import (
     TriangleComponent,
     add_debug_component,
     clear_debug_components,
-    create_arrow_component,
-    create_box_component,
-    create_cylinder_component,
-    create_line_component,
-    create_loft_component,
-    create_plane_component,
-    create_point_component,
-    create_ring_component,
-    create_triangle_component,
-    debug_envelope_types,
-    sync_debug_components_to_viewport,
+    debug_scene_objects,
+    new_primitive,
     sync_debug_envelope,
 )
+from .demo import add_demo_script
+from .marker import (
+    MARKER_KIND,
+    MARKERS,
+    PICK_MARKER,
+    marker_scene_objects,
+    marker_type,
+)
+from .outputs import MAKE_FILES, OUTPUT_SOLVERS, start_output
 from .probe import (
     ABOVE_BOX_ANCHOR,
-    LOG_RESULT_ID,
     PROBE_KIND,
+    PROBE_LOG_KIND,
     component_nodes,
     derive_summary,
-    log_result,
     menu_provider,
     project_nodes,
     upgrade_probe_log,
 )
-from .solver import SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver
+from .solver import (
+    SOLVER_ID_MOCK_FLIGHT,
+    SOLVER_ID_MOCK_GENERATOR,
+    MockFlightSolver,
+    MockGeneratorSolver,
+)
 
 if TYPE_CHECKING:
+    from setuav_studio.scene import SceneObject
     from setuav_studio.ui.viewport import StudioViewport
 
 logger = logging.getLogger(__name__)
 
 TOOLBAR_ADD_PRIMITIVE_ID = "debug.toolbar.add_primitive"
 TOOLBAR_MOCK_ANALYSIS_ID = "debug.toolbar.mock_analysis"
+TOOLBAR_SAMPLE_OUTPUT_ID = "debug.toolbar.sample_output"
 PANEL_ID_DEBUG = "debug:panel"
 
-_MODELS: dict[str, Any] = {
-    TYPE_DEBUG_BOX: BoxComponent,
-    TYPE_DEBUG_CYLINDER: CylinderComponent,
-    TYPE_DEBUG_RING: RingComponent,
-    TYPE_DEBUG_PLANE: PlaneComponent,
-    TYPE_DEBUG_LINE: LineComponent,
-    TYPE_DEBUG_TRIANGLE: TriangleComponent,
-    TYPE_DEBUG_LOFT: LoftComponent,
-    TYPE_DEBUG_POINT: PointComponent,
-    TYPE_DEBUG_ARROW: ArrowComponent,
-}
-
-# The arrow's icon comes from api.ui.register_component_icon instead.
-_NAMES_AND_ICONS: dict[str, tuple[str, str | None]] = {
-    TYPE_DEBUG_BOX: ("Box", "cube"),
-    TYPE_DEBUG_CYLINDER: ("Cylinder", "data--base"),
-    TYPE_DEBUG_RING: ("Ring", "circle-dash"),
-    TYPE_DEBUG_PLANE: ("Plane", "checkbox"),
-    TYPE_DEBUG_LINE: ("Line", "move"),
-    TYPE_DEBUG_TRIANGLE: ("Triangle", "draw"),
-    TYPE_DEBUG_LOFT: ("Loft", "plane"),
-    TYPE_DEBUG_POINT: ("Point", "hexagon--outline"),
-    TYPE_DEBUG_ARROW: ("Arrow", None),
-}
+# The primitives: model, name, icon and mass of a new one in g, in the toolbar's order.
+_PRIMITIVES: tuple[tuple[type[Component], str, str, float], ...] = (
+    (BoxComponent, "Box", "cube", 50.0),
+    (CylinderComponent, "Cylinder", "data--base", 40.0),
+    (RingComponent, "Ring", "circle-dash", 10.0),
+    (PlaneComponent, "Plane", "checkbox", 5.0),
+    (LineComponent, "Line", "move", 1.0),
+    (TriangleComponent, "Triangle", "draw", 3.0),
+    (LoftComponent, "Loft", "plane", 150.0),
+    (PointComponent, "Point", "hexagon--outline", 5.0),
+    (ArrowComponent, "Arrow", "location--current", 5.0),
+)
 
 
 class DebugPlugin:
     """Uses every part of Studio's plugin API, to try and measure them."""
 
     id = "org.setuav.studio.debug"
+    icons = "assets/icons"
     name = "Debug"
-    version = "0.1.0"
+    version = "0.2.0"
 
     def __init__(self) -> None:
         self._api: StudioAPI | None = None
-        self._component_type_ids: list[str] = []
 
     def activate(self, api: StudioAPI) -> None:
-        """Register the primitives, the mock analysis and the probes; with a user
-        interface also the editors, panel, toolbar, probe page and settings page."""
+        """Register the primitives, the markers, the mock analysis and the probes; with a user
+        interface also the panel, toolbar, probe page and settings page."""
         self._api = api
-        if api.has_ui:
-            # First: the tree providers below redraw an open project's tree
-            # with these icons.
-            from setuav_studio.ui.style.icons import register_plugin_icons
-
-            register_plugin_icons(self.id, Path(__file__).parent / "assets" / "icons")
         self._register_component_types(api)
-        api.register_solver(SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver)
-        for type_id in debug_envelope_types():
-            api.register_component_deriver(type_id, _derive_envelope)
-        api.register_project_deriver(f"{self.id}.summary", derive_summary)
-        api.register_project_upgrader(f"{self.id}.probe-log", upgrade_probe_log)
-        api.register_attachment_anchor(ABOVE_BOX_ANCHOR)
-        api.register_component_tree_provider(self.id, component_nodes)
-        api.register_component_menu_provider(self.id, menu_provider(api))
-        api.register_result_provider(
-            f"{self.id}.log",
-            lambda result_id: log_result(api.project) if result_id == LOG_RESULT_ID else None,
+        api.register_record_type(
+            marker_type(tuple(model.COMPONENT_TYPE for model, *_ in _PRIMITIVES))
         )
+        api.register_operation(PICK_MARKER)
+        api.register_catalog(MARKERS)
+        api.register_solver(SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver)
+        api.register_solver(SOLVER_ID_MOCK_FLIGHT, MockFlightSolver)
+        for solver_id, solver in OUTPUT_SOLVERS.items():
+            api.register_solver(solver_id, solver, icon="document--export")
+        api.register_operation(MAKE_FILES)
+        api.register_project_deriver(f"{self.id}.summary", derive_summary)
+        api.register_project_upgrades(self.id, [upgrade_probe_log])
+        api.register_attachment_anchor(ABOVE_BOX_ANCHOR)
+        api.register_component_tree_provider(self.id, component_nodes(api))
+        api.register_component_menu_provider(self.id, menu_provider(api))
         # Last: registering it redraws an open project's tree.
+        api.register_scene_provider(SceneContribution(DEBUG_LAYER, "Debug", _scene_objects))
         api.register_project_tree_provider(self.id, project_nodes)
         api.derive_components()
         if api.has_ui:
@@ -140,17 +124,18 @@ class DebugPlugin:
         logger.info("DebugPlugin activated")
 
     def _activate_ui(self, api: StudioAPI) -> None:
-        from setuav_studio.ui.api import SettingsPageContribution
+        from setuav_studio.ui.api import SettingsPageContribution, ToolContribution
 
-        from .editors import editor_factory
-        from .probe_page import DebugSettingsPage, ProbePage, apply_debug_settings
+        from .marker_page import MarkerPage
+        from .probe_page import DebugSettingsPage, ProbeLogPage, ProbePage, apply_debug_settings
 
         self._register_panel(api)
-        for type_id, model in _MODELS.items():
-            api.ui.register_component_editor(type_id, editor_factory(api, model))
-        api.ui.register_component_icon(TYPE_DEBUG_ARROW, "location--current")
+        api.ui.register_kind_editor(MARKER_KIND, lambda selection: MarkerPage(api, selection))
+        api.ui.register_kind_icon(MARKER_KIND, "location--current")
         api.ui.register_kind_editor(PROBE_KIND, lambda selection: ProbePage(api, selection))
         api.ui.register_kind_icon(PROBE_KIND, "debug_panel")
+        api.ui.register_kind_editor(PROBE_LOG_KIND, lambda selection: ProbeLogPage(api, selection))
+        api.ui.register_kind_icon(PROBE_LOG_KIND, "debug_panel")
         api.ui.register_settings_page(
             SettingsPageContribution(
                 id=f"{self.id}.settings",
@@ -160,46 +145,41 @@ class DebugPlugin:
                 apply=apply_debug_settings,
             )
         )
+        api.ui.register_tool(
+            ToolContribution(
+                title="Add Demo Script",
+                callback=lambda: add_demo_script(api),
+                group="Debug",
+                icon="script_new",
+            )
+        )
         self._register_toolbar_tools(api)
-        api.on_project_changed(self._on_project_changed)
-        api.on_project_content_changed(self._on_project_content_changed)
-        if api.project is not None:
-            self._sync_viewport(api.project)
 
     def deactivate(self, api: StudioAPI) -> None:
-        """Remove the debug layer from the viewport; Studio undoes the registrations."""
-        if api.has_ui and api.ui.viewport is not None:
-            api.ui.viewport.remove_layer(DEBUG_LAYER)
+        """Drop the reference; Studio undoes the registrations."""
         self._api = None
         logger.info("DebugPlugin deactivated")
 
     def _register_component_types(self, api: StudioAPI) -> None:
         """Register the primitive component types with their models."""
-        self._component_type_ids = list(_MODELS)
-        for type_id, model in _MODELS.items():
-            name, icon = _NAMES_AND_ICONS[type_id]
+        for model, name, icon, mass in _PRIMITIVES:
             api.register_component_type(
                 ComponentTypeContribution(
-                    id=type_id, name=name, icon=icon, model=model, category="Debug"
+                    id=model.COMPONENT_TYPE,
+                    name=name,
+                    icon=icon,
+                    model=model,
+                    derive=_derive_envelope,
+                    category="Debug",
+                    create=lambda _project, _target, model=model, mass=mass: new_primitive(
+                        model, mass
+                    ),
                 )
             )
 
     # ------------------------------------------------------------------
     # Project & Viewport Synchronization
     # ------------------------------------------------------------------
-
-    def _on_project_changed(self, project: Any) -> None:
-        self._sync_viewport(project)
-
-    def _on_project_content_changed(self, project: Any) -> None:
-        self._sync_viewport(project)
-
-    def _sync_viewport(self, project: Any) -> None:
-        vp = self._get_viewport()
-        if vp is not None:
-            if not vp.has_layer(DEBUG_LAYER):
-                vp.add_layer(DEBUG_LAYER, name="Debug")
-            sync_debug_components_to_viewport(vp, project)
 
     def _get_viewport(self) -> StudioViewport | None:
         """Get the StudioViewport instance, showing the panel if necessary."""
@@ -211,11 +191,11 @@ class DebugPlugin:
             vp = self._api.ui.viewport
         return vp
 
-    def _add_component(self, factory_fn: Any, base_id: str, base_name: str) -> None:
+    def _add_component(self, type_id: str) -> None:
         """Add a primitive component to the active project and frame viewport."""
         if self._api is None:
             return
-        comp = add_debug_component(self._api, factory_fn, base_id, base_name)
+        comp = add_debug_component(self._api, type_id)
         if comp is not None:
             vp = self._get_viewport()
             if vp is not None:
@@ -228,54 +208,13 @@ class DebugPlugin:
     def _register_toolbar_tools(self, api: StudioAPI) -> None:
         """Register debug component tools to the toolbar."""
         menu_items = (
-            ToolbarMenuItemContribution(
-                title="Box",
-                callback=lambda: self._add_component(create_box_component, "box", "Box"),
-                icon="cube",
-            ),
-            ToolbarMenuItemContribution(
-                title="Cylinder",
-                callback=lambda: self._add_component(
-                    create_cylinder_component, "cylinder", "Cylinder"
-                ),
-                icon="data--base",
-            ),
-            ToolbarMenuItemContribution(
-                title="Ring",
-                callback=lambda: self._add_component(create_ring_component, "ring", "Ring"),
-                icon="circle-dash",
-            ),
-            ToolbarMenuItemContribution(
-                title="Plane",
-                callback=lambda: self._add_component(create_plane_component, "plane", "Plane"),
-                icon="checkbox",
-            ),
-            ToolbarMenuItemContribution(
-                title="Line",
-                callback=lambda: self._add_component(create_line_component, "line", "Line"),
-                icon="move",
-            ),
-            ToolbarMenuItemContribution(
-                title="Triangle",
-                callback=lambda: self._add_component(
-                    create_triangle_component, "triangle", "Triangle"
-                ),
-                icon="draw",
-            ),
-            ToolbarMenuItemContribution(
-                title="Loft",
-                callback=lambda: self._add_component(create_loft_component, "loft", "Loft"),
-                icon="plane",
-            ),
-            ToolbarMenuItemContribution(
-                title="Point",
-                callback=lambda: self._add_component(create_point_component, "point", "Point"),
-                icon="hexagon--outline",
-            ),
-            ToolbarMenuItemContribution(
-                title="Arrow",
-                callback=lambda: self._add_component(create_arrow_component, "arrow", "Arrow"),
-                icon="location--current",
+            *(
+                ToolbarMenuItemContribution(
+                    title=name,
+                    callback=lambda type_id=model.COMPONENT_TYPE: self._add_component(type_id),
+                    icon=icon,
+                )
+                for model, name, icon, _mass in _PRIMITIVES
             ),
             ToolbarMenuItemContribution(
                 title="Clear All",
@@ -299,10 +238,42 @@ class DebugPlugin:
             ToolbarContribution(
                 id=TOOLBAR_MOCK_ANALYSIS_ID,
                 title="Add Mock Analysis",
-                callback=self._add_mock_analysis_config,
+                menu_items=(
+                    ToolbarMenuItemContribution(
+                        title="Mock Analysis",
+                        callback=self._add_mock_analysis,
+                        icon="chart--line",
+                    ),
+                    ToolbarMenuItemContribution(
+                        title="Mock Flight",
+                        callback=self._add_mock_flight,
+                        icon="chart--line",
+                    ),
+                ),
                 icon="chart--line",
                 group="debug",
                 order=20,
+            )
+        )
+        api.ui.register_toolbar_item(
+            ToolbarContribution(
+                id=TOOLBAR_SAMPLE_OUTPUT_ID,
+                title="Sample Output",
+                menu_items=(
+                    ToolbarMenuItemContribution(
+                        title="Make Output",
+                        callback=lambda: start_output(api),
+                        icon="document--export",
+                    ),
+                    ToolbarMenuItemContribution(
+                        title="Make Output That Fails",
+                        callback=lambda: start_output(api, fail=True),
+                        icon="document--export",
+                    ),
+                ),
+                icon="document--export",
+                group="debug",
+                order=30,
             )
         )
 
@@ -341,22 +312,40 @@ class DebugPlugin:
     # Mock analysis
     # ------------------------------------------------------------------
 
-    def _add_mock_analysis_config(self) -> None:
-        """Add a configurable mock analysis to the active project."""
-        if self._api is None or self._api.project is None:
-            if self._api is not None:
-                self._api.show_status("Open or create a project first.", "warning", 3000)
+    def _add_mock_analysis(self) -> None:
+        """Add a mock analysis to the active project."""
+        if self._has_project():
+            self._require_api().add_analysis(SOLVER_ID_MOCK_GENERATOR)
+
+    def _add_mock_flight(self) -> None:
+        """Add a mock flight on the result of the project's last mock analysis, one
+        added with it if there is none."""
+        if not self._has_project():
             return
+        api = self._require_api()
+        with api.transaction("Add Mock Flight"):
+            assert api.project is not None
+            data = [
+                config
+                for config in api.project.solver_configs.values()
+                if config.solver_id == SOLVER_ID_MOCK_GENERATOR
+            ] or [api.add_analysis(SOLVER_ID_MOCK_GENERATOR)]
+            flight = api.add_analysis(SOLVER_ID_MOCK_FLIGHT)
+            api.set_analysis_inputs(flight.config_id, {"data": data[-1].config_id})
 
-        from setuav_studio.solver import SolverConfig
+    def _require_api(self) -> StudioAPI:
+        assert self._api is not None, "the plugin is active"
+        return self._api
 
-        config = SolverConfig(
-            solver_id=SOLVER_ID_MOCK_GENERATOR,
-            name="Mock",
-            parameters=MockGeneratorSolver.default_parameters(),
-        )
-        self._api.add_solver_config(config)
-        self._api.show_status("Added Mock configuration.", "success", 3000)
+    def _has_project(self) -> bool:
+        api = self._require_api()
+        if api.project is None:
+            api.show_status("Open or create a project first.", "warning", 3000)
+        return api.project is not None
+
+
+def _scene_objects(project: Any) -> list[SceneObject]:
+    return [*debug_scene_objects(project), *marker_scene_objects(project)]
 
 
 def _derive_envelope(component: dict[str, Any], _components: Mapping[str, dict[str, Any]]) -> None:

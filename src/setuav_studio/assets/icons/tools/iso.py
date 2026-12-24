@@ -1224,6 +1224,69 @@ def icon_run_analysis():
     return sc
 
 
+def icon_outputs():
+    """A written sheet with an arrow carrying it out: the files a run made."""
+    sc = Scene(fit=22.0)
+    sheet = [(-1.0, -1.25), (0.55, -1.25), (0.55, 0.75), (0.05, 1.25), (-1.0, 1.25)]
+    glyph_slab(sc, sheet, -0.12, 0.12, "x")
+    glyph_slab(sc, [(0.05, 1.25), (0.05, 0.75), (0.55, 0.75)], 0.12, 0.16, "m", 1, 2)
+    for v, u1 in ((0.75, -0.2), (0.35, 0.25), (-0.05, 0.25)):
+        glyph_slab(sc, bar(-0.7, v, u1, v, 0.16), 0.12, 0.15, "c", 1, 2)
+    arrow = [
+        (-0.3, -0.66),
+        (0.6, -0.66),
+        (0.6, -1.0),
+        (1.35, -0.45),
+        (0.6, 0.1),
+        (0.6, -0.24),
+        (-0.3, -0.24),
+    ]
+    glyph_slab(sc, arrow, 0.3, 0.62, "o", 2, 3)
+    return sc
+
+
+def icon_scripts():
+    """A sheet with the angle brackets of code in front of it, in Python's colors."""
+    sc = Scene(fit=22.0)
+    sheet = [(-0.85, -1.25), (0.85, -1.25), (0.85, 0.7), (0.3, 1.25), (-0.85, 1.25)]
+    glyph_slab(sc, sheet, -0.12, 0.12, "x")
+    glyph_slab(sc, [(0.3, 1.25), (0.3, 0.7), (0.85, 0.7)], 0.12, 0.16, "m", 1, 2)
+    for side, color in ((-1, "f"), (1, "w")):
+        bracket = [
+            (0.2, 0.42),
+            (0.66, 0.42),
+            (1.2, -0.3),
+            (0.66, -1.02),
+            (0.2, -1.02),
+            (0.74, -0.3),
+        ]
+        glyph_slab(sc, [(side * u, v) for u, v in bracket], 0.3, 0.6, color, 2, 3)
+    return sc
+
+
+def icon_script_new():
+    sc = icon_scripts()
+    sc.badge = "+"
+    return sc
+
+
+def icon_script_run():
+    """The script with the play triangle of the other runs in front of it."""
+    sc = icon_scripts()
+    glyph_slab(sc, [(0.0, -1.2), (1.2, -0.45), (0.0, 0.3)], 0.65, 0.95, "e", 4, 5)
+    return sc
+
+
+def icon_script_save():
+    """The script with a disk in front of it."""
+    sc = icon_scripts()
+    disk = [(-0.05, -1.2), (1.2, -1.2), (1.2, -0.15), (0.95, 0.1), (-0.05, 0.1)]
+    glyph_slab(sc, disk, 0.65, 0.9, "b50", 4, 5)
+    glyph_slab(sc, rect(0.2, -1.2, 0.95, -0.6), 0.9, 0.94, "x", 6, 7)
+    glyph_slab(sc, rect(0.25, -0.25, 0.75, 0.1), 0.9, 0.94, "m", 6, 7)
+    return sc
+
+
 def icon_manufacturing_add_feature():
     sc = icon_manufacturing()
     sc.badge = "+"

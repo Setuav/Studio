@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from setuav_studio.api import Component, ParameterField, TableParameterField
+from setuav_studio.scene import LoftPrimitive, SceneObject
 from setuav_studio.utilities.envelope import compute_loft_envelope
 
 from .common import (
@@ -15,9 +17,6 @@ from .common import (
     register_renderer,
     rotate_vector,
 )
-
-if TYPE_CHECKING:
-    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_LOFT = "org.setuav.debug:loft"
 
@@ -111,6 +110,7 @@ class LoftComponent(Component):
                 key="offset",
                 label="Offset",
                 unit="mm",
+                quantity="length",
                 field_type=float,
                 default=0.0,
                 decimals=1,
@@ -120,6 +120,7 @@ class LoftComponent(Component):
                 key="chord",
                 label="Chord",
                 unit="mm",
+                quantity="length",
                 field_type=float,
                 default=150.0,
                 min_value=1.0,
@@ -143,12 +144,25 @@ class LoftComponent(Component):
         ),
         min_rows=2,
         tooltip="Parametric airfoil stations defining the loft",
+        new_row=lambda rows, index: new_station(rows, index),
     )
 
 
-def create_loft_component(comp_id: str, name: str) -> LoftComponent:
-    """Create data schema for a Loft debug component."""
-    return LoftComponent(id=comp_id, name=name, mass=150.0)
+def new_station(rows: Sequence[Mapping[str, Any]], index: int) -> dict[str, Any]:
+    """A station added at ``index``: halfway between its neighbours, or past the last one
+    by the last spacing (100 mm for the first, 10 mm at least)."""
+    station: dict[str, Any] = {"offset": 0.0, "chord": 150.0, "twist": 0.0}
+    raw = [row.get("offset") for row in rows]
+    offsets = [float(o) for o in raw if isinstance(o, (int, float))]
+    if not offsets or len(offsets) != len(raw):
+        return station
+    if index < len(offsets):
+        before = offsets[index - 1] if index > 0 else offsets[0] - 100.0
+        station["offset"] = (before + offsets[index]) / 2.0
+        return station
+    spacing = offsets[-1] - offsets[-2] if len(offsets) > 1 else 100.0
+    station["offset"] = offsets[-1] + max(spacing, 10.0)
+    return station
 
 
 def loft_section_loops(loft: LoftComponent) -> list[tuple[Point3D, ...]]:
@@ -157,9 +171,9 @@ def loft_section_loops(loft: LoftComponent) -> list[tuple[Point3D, ...]]:
     dih_rad = math.radians(float(loft.dihedral))
     loops: list[tuple[Point3D, ...]] = []
     for station in loft.stations:
-        offset = float(station["offset"])
-        chord = float(station["chord"])
-        twist = float(station["twist"])
+        offset = float(station.offset)
+        chord = float(station.chord)
+        twist = float(station.twist)
         st_x = offset * math.sin(sweep_rad)
         st_y = offset * math.cos(dih_rad)
         st_z = offset * math.sin(dih_rad)
@@ -178,22 +192,12 @@ def loft_section_loops(loft: LoftComponent) -> list[tuple[Point3D, ...]]:
     return loops
 
 
-def add_loft_to_viewport(
-    viewport: StudioViewport,
-    comp_id: str,
-    name: str,
-    params: dict[str, Any] | LoftComponent,
-    px: float,
-    py: float,
-    pz: float,
-    rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    _envelope: dict[str, Any] | None = None,
-) -> None:
-    """Add or update a loft primitive in the 3D viewport.
+def loft_scene_object(loft: LoftComponent, position: Point3D, rotation: Point3D) -> SceneObject:
+    """The scene object of a loft primitive, placed at ``position``.
 
     The viewport derives the loft's display envelope from its world-space sections.
     """
-    loft = params if isinstance(params, LoftComponent) else LoftComponent(params)
+    px, py, pz = position
     sec_loops = [
         tuple(
             (px + rx, py + ry, pz + rz)
@@ -201,26 +205,25 @@ def add_loft_to_viewport(
         )
         for loop in loft_section_loops(loft)
     ]
-    viewport.add_loft(
-        comp_id,
-        component_id=comp_id,
-        sections=sec_loops,
-        name=name,
+    return SceneObject(
+        object_id=loft.id,
+        component_id=loft.id,
         layer=DEBUG_LAYER,
-        color=parse_color_rgba(loft.color),
+        name=loft.name,
+        primitives=[LoftPrimitive(sections=tuple(sec_loops), color=parse_color_rgba(loft.color))],
     )
 
 
-def loft_envelope(params: dict[str, Any]) -> dict[str, Any] | None:
+def loft_envelope(loft: LoftComponent) -> dict[str, Any] | None:
     """Exact envelope of the closed loft through the station airfoils.
 
     A loft with fewer than two stations has no volume and so no envelope.
     """
-    loops = loft_section_loops(LoftComponent(params))
+    loops = loft_section_loops(loft)
     if len(loops) < 2:
         return None
     return compute_loft_envelope(loops)
 
 
-register_renderer(TYPE_DEBUG_LOFT, add_loft_to_viewport)
-register_envelope(TYPE_DEBUG_LOFT, loft_envelope)
+register_renderer(LoftComponent, loft_scene_object)
+register_envelope(LoftComponent, loft_envelope)

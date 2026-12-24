@@ -6,7 +6,12 @@ import math
 
 from setuav_studio.settings import load_settings, save_settings
 from setuav_studio.signal import Signal
-from setuav_studio.units.format import format_engineering_value
+from setuav_studio.units.format import (
+    DEFAULT_RESULT_DIGITS,
+    RESULT_DIGITS,
+    format_engineering_value,
+    format_significant,
+)
 from setuav_studio.units.presets import PRESETS
 from setuav_studio.units.quantities import (
     QUANTITIES,
@@ -32,18 +37,21 @@ def convert_value(
 
 
 class UnitManager:
-    """Central singleton managing application-wide display units and conversions.
+    """Central singleton managing application-wide display units and conversions, and
+    the digits computed values are shown with.
 
-    ``units_changed`` is emitted when the display units are saved.
+    ``units_changed`` is emitted when they are saved.
     """
 
     _SETTINGS_PREFIX = "units/"
     _PRESET_KEY = "units/active_preset"
+    _RESULT_DIGITS_KEY = "units/result_digits"
 
     def __init__(self) -> None:
         self.units_changed = Signal()
         self._display_units: dict[str, str] = {}
         self._active_preset: str = "si"
+        self._result_digits = DEFAULT_RESULT_DIGITS
         self._load_from_settings()
 
     def _load_from_settings(self) -> None:
@@ -57,12 +65,33 @@ class UnitManager:
             resolved = q_def.resolve_unit(saved_unit)
             self._display_units[q_id] = resolved.id if resolved is not None else fallback
 
+        digits = settings.get(self._RESULT_DIGITS_KEY)
+        self._result_digits = digits if digits in RESULT_DIGITS else DEFAULT_RESULT_DIGITS
+
     def save_to_settings(self) -> None:
-        values = {self._PRESET_KEY: self._active_preset}
+        values: dict[str, str | int] = {
+            self._PRESET_KEY: self._active_preset,
+            self._RESULT_DIGITS_KEY: self._result_digits,
+        }
         for q_id, unit_id in self._display_units.items():
             values[f"{self._SETTINGS_PREFIX}{q_id}"] = unit_id
         save_settings(values)
         self.units_changed.emit()
+
+    @property
+    def result_digits(self) -> int:
+        """The significant digits computed values are shown with, one of ``RESULT_DIGITS``."""
+        return self._result_digits
+
+    @result_digits.setter
+    def result_digits(self, digits: int) -> None:
+        if digits not in RESULT_DIGITS:
+            raise ValueError(f"Results show one of {RESULT_DIGITS} digits, not {digits}")
+        self._result_digits = digits
+
+    def format_result(self, value: object) -> str:
+        """A computed value, already in the unit it is shown in, with the user's digits."""
+        return format_significant(value, self._result_digits)
 
     def get_active_preset(self) -> str:
         return self._active_preset

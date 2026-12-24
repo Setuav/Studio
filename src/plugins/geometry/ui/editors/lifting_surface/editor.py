@@ -2,32 +2,26 @@
 
 from __future__ import annotations
 
-import weakref
-from collections.abc import Callable
-from copy import deepcopy
+from collections.abc import Sequence
 from typing import Any
 
 from PySide6.QtGui import QCloseEvent, QHideEvent
 from PySide6.QtWidgets import (
     QScrollArea,
-    QSizePolicy,
-    QTableWidget,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
+from shiboken6 import isValid
 
-from setuav_studio.api import StudioAPI, StudioEvents
-from setuav_studio.ui.widget.button import set_native_button
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.api import ParameterField, StudioAPI, StudioEvents
+from setuav_studio.operations import OperationError, Session
 from setuav_studio.ui.widget.spinbox import (
     NoWheelComboBox,
 )
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
-from ....engine.airfoil import airfoil_label
-from ....engine.lifting_surface_layout import derive_profiles
 from .general_section import GeneralSectionMixin
+from .planform_driver_table import DriverPlanformTable
 from .planform_section import PlanformSectionMixin
 from .sections_section import SectionsSectionMixin
 
@@ -52,7 +46,6 @@ class LiftingSurfaceEditor(
         self._component = component
         self._section_index = -1
         self._loading = False
-        self._suppress_content_reload = False
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -93,28 +86,23 @@ class LiftingSurfaceEditor(
 
         self._api.subscribe(StudioEvents.UNITS_CHANGED, self._on_units_changed)
 
-        self_ref = weakref.ref(self)
-
-        def _on_content_changed(_project: Any = None) -> None:
-            editor = self_ref()
-            if editor is not None:
-                editor._on_project_content_changed()
-
-        self._api.on_project_content_changed(_on_content_changed)
+        self._api.on_project_content_changed(self._on_project_content_changed)
         self.destroyed.connect(
-            lambda _obj=None, a=self._api, fn=_on_content_changed: (
+            lambda _obj=None, a=self._api, fn=self._on_project_content_changed: (
                 a.remove_project_content_listener(fn)
             )
         )
 
         self._load_component()
 
-    def _on_project_content_changed(self) -> None:
-        if self._loading or self._suppress_content_reload:
+    def _on_project_content_changed(self, _project: object = None) -> None:
+        if self._loading:
             return
         self._load_component(preserve_selection=True)
 
     def _on_units_changed(self, _payload: object = None) -> None:
+        if not isValid(self.sections_table):
+            return
         self._populate_sections()
         if self._section_index >= 0:
             self._load_section(self._section_index)
@@ -130,40 +118,6 @@ class LiftingSurfaceEditor(
     # -------------------------------------------------------------------------
     # UI Sections Creation
     # -------------------------------------------------------------------------
-
-    def _create_section(
-        self,
-        title: str,
-        icon_name: str | None = None,
-        *,
-        parent_layout: QVBoxLayout | None = None,
-    ) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title)
-
-        layout.addWidget(header)
-        target = parent_layout if parent_layout is not None else self._content_layout
-        target.addWidget(section)
-        return layout
-
-    @staticmethod
-    def _action_button(
-        icon_name: str,
-        tooltip: str,
-        callback: Callable[[], None],
-    ) -> QToolButton:
-        button = QToolButton()
-        set_native_button(button, icon_name)
-        button.setToolTip(tooltip)
-        button.setFixedSize(24, 24)
-        button.setAutoRaise(True)
-        button.clicked.connect(callback)
-        return button
 
     # -------------------------------------------------------------------------
     # Loading & Populating Data
@@ -198,56 +152,43 @@ class LiftingSurfaceEditor(
         self._show_detail_for_row(target_row)
 
     # -------------------------------------------------------------------------
-    # Helpers & Edit Component Transaction
+    # Helpers
     # -------------------------------------------------------------------------
 
-    def _edit_component(self, description: str, change_fn: Callable[[], None]) -> None:
-        self._suppress_content_reload = True
-        try:
-            self._api.edit_component(self._component, description, change_fn)
-        finally:
-            self._suppress_content_reload = False
-
-    def _edit_layout(self, description: str, change: Callable[[dict[str, Any]], None]) -> None:
-        """Apply ``change`` to the wing geometry as one edit.
-
-        The change is tried on a copy first; when the wing cannot be built from the
-        result, the status bar says why and the wing stays as it was.
-        """
-        trial = deepcopy(self._geometry())
-        try:
-            change(trial)
-            derive_profiles(trial, symmetric=self._is_symmetric(), y_offset=self._y_offset())
-        except ValueError as exc:
-            self._api.show_status(f"{description}: {exc}", "error", 6000)
-            return
-        self._edit_component(description, lambda: change(self._geometry()))
-
-    def _parameters(self) -> dict[str, Any]:
-        params = self._component.get("parameters")
-        if not isinstance(params, dict):
-            params = {}
-            self._component["parameters"] = params
-        return params
-
     def _geometry(self) -> dict[str, Any]:
-        geom = self._parameters().get("geometry")
-        if not isinstance(geom, dict):
-            geom = {}
-            self._parameters()["geometry"] = geom
-        return geom
+        return self._component["parameters"]["geometry"]
 
-    def _profiles(self) -> list[dict[str, Any]]:
-        """The profile stations derived from the wing's sections."""
-        return self._geometry()["profiles"]
+    def _set_field(self, key: str, value: Any) -> None:
+        """Set the field ``key``; the status bar says why when it is refused."""
+        try:
+            self._api.set_field(self._component, key, value)
+        except ValueError as error:
+            self._api.show_status(str(error), "error", 6000)
+            self._load_component(preserve_selection=True)
 
-    @staticmethod
-    def _format_airfoil_label(value: object) -> str:
-        return airfoil_label(value)
+    def _run_operation(self, operation_id: str, **inputs: Any) -> None:
+        """Run the operation ``operation_id`` on the lifting surface; the status bar says
+        why when it fails."""
+        try:
+            Session(self._api).run(operation_id, component=f"#{self._component['id']}", **inputs)
+        except OperationError as error:
+            self._api.show_status(str(error), "error", 6000)
 
-    @staticmethod
-    def _clear_property_values(table: QTableWidget) -> None:
-        for row in range(table.rowCount()):
-            item = table.item(row, 1)
-            if item is not None:
-                item.setText("")
+    def _show_driver_table(
+        self,
+        table: DriverPlanformTable,
+        fields: Sequence[ParameterField],
+        drivers: list[str],
+        prefix: str = "",
+    ) -> None:
+        """Show ``fields`` in a driver table, named there without ``prefix``, with the
+        formulas of the drivers."""
+        values: dict[str, float] = {}
+        formulas: dict[str, str] = {}
+        for field in fields:
+            key = field.key.removeprefix(prefix)
+            values[key] = self._api.get_field(self._component, field.key)
+            formula = self._api.field_formula(self._component, field.key)
+            if formula is not None:
+                formulas[key] = formula
+        table.set_parameters(values, active_drivers=drivers, expressions=formulas)

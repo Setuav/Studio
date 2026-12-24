@@ -7,8 +7,8 @@ from typing import Any
 import pytest
 from pythrust.battery import BatteryState
 
+from plugins.electrical_propulsion.battery import battery_pack
 from plugins.electrical_propulsion.chemistry import CHEMISTRIES, chemistry_profile
-from plugins.electrical_propulsion.models.battery import battery_pack
 
 
 def _params(chemistry: str = "LiPo", **values: Any) -> dict[str, Any]:
@@ -108,6 +108,14 @@ def test_overrides_replace_the_derived_values() -> None:
     assert defaults.charge_voltage_v == defaults.profile.charge_voltage_v
     assert defaults.mass_g != 700.0
     assert pack.energy_wh > defaults.energy_wh
+
+
+def test_a_value_not_kept_follows_the_cells_as_one_kept_unset_does() -> None:
+    params = _params()
+    for key in ("charge_voltage", "cell_resistance", "c_rate", "pack_mass"):
+        params.pop(key, None)
+
+    assert battery_pack(params) == battery_pack(_params())
 
 
 def test_unknown_chemistry_is_rejected() -> None:

@@ -32,6 +32,7 @@ from plugins.geometry.ui.editors.fuselage.scale_dialog import ScaleFuselageDialo
 from setuav_studio.api import Problem, StudioAPI
 from setuav_studio.plugin import PluginManager
 from setuav_studio.task.manager import TaskStatus
+from setuav_studio.ui.api import StudioUI
 from setuav_studio.ui.dialog.about import AboutDialog
 from setuav_studio.ui.dialog.expression_dialog import AdvancedExpressionDialog
 from setuav_studio.ui.dialog.log import LogEntry, LogWindow, log_signal
@@ -48,7 +49,6 @@ from setuav_studio.ui.widget.window_frame import (
     DialogTitleBar,
 )
 from tests._common import get_qapp
-from tests.geometry.test_fuselage import _build_fuselage_component
 
 
 class _Plugin:
@@ -141,7 +141,7 @@ class DialogFrameTests(unittest.TestCase):
             "logs": lambda: LogWindow(),
             "task manager": lambda: TaskManagerDialog(self.api),
             "airfoil analysis": lambda: AirfoilAnalysisToolWindow(self.api),
-            "scale fuselage": lambda: ScaleFuselageDialog(_build_fuselage_component()),
+            "scale fuselage": lambda: ScaleFuselageDialog("Fuselage", (600.0, 120.0, 100.0)),
             "component catalog": lambda: ComponentCatalogDialog("all"),
         }
         for name, make in dialogs.items():
@@ -181,7 +181,7 @@ class DialogFrameTests(unittest.TestCase):
                 default_button=MessageDialog.StandardButton.Save,
             ),
             "screenshot": lambda: ScreenshotDialog(),
-            "scale fuselage": lambda: ScaleFuselageDialog(_build_fuselage_component()),
+            "scale fuselage": lambda: ScaleFuselageDialog("Fuselage", (600.0, 120.0, 100.0)),
             "install plugin": lambda: InstallPluginDialog(),
         }
         for kind, dialogs in (("tool", tools), ("prompt", prompts)):
@@ -279,6 +279,7 @@ class DialogFrameTests(unittest.TestCase):
         self._assert_headers_fit(table.horizontalHeader())
 
     def test_task_manager_headers_fit_their_labels(self) -> None:
+        StudioUI(self.api)
         gate = threading.Event()
         self.addCleanup(gate.set)
         done = self.api.tasks.submit(name="Finished Task", target=lambda _token: 1)

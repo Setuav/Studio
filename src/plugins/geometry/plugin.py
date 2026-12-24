@@ -1,39 +1,49 @@
 from collections.abc import Callable, Mapping
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import Any, ClassVar
 
 from setuav_studio.api import (
     ComponentTypeContribution,
+    SceneContribution,
     StudioAPI,
 )
 
+from .components import (
+    Boom,
+    ControlSurface,
+    Fuselage,
+    LiftingSurface,
+    Pod,
+    RootFairing,
+    TipCap,
+)
+from .components.boom import check_boom
+from .components.control_surface import check_control_surface
+from .components.lifting_surface import check_lifting_surface
+from .components.root_fairing import check_root_fairing
+from .components.sections import check_section_profiles
+from .components.tip_cap import check_tip_cap
 from .creation import AirframeCreationController
-
-if TYPE_CHECKING:
-    from .ui.scene_controller import AirframeSceneController
 
 
 class AirframeDesignPlugin:
     id = "org.setuav.studio.airframe_design"
+    icons = "assets/icons"
     provides: ClassVar[dict[str, str]] = {"org.setuav.core": "1.0.0"}
 
     def __init__(self) -> None:
         self._api: StudioAPI | None = None
-        self._scene_controller: AirframeSceneController | None = None
         self._creation_controller: AirframeCreationController | None = None
 
     def activate(self, api: StudioAPI) -> None:
-        if api.has_ui:
-            from setuav_studio.ui.style.icons import register_plugin_icons
-
-            register_plugin_icons(
-                "org.setuav.studio.airframe_design", Path(__file__).parent / "assets" / "icons"
-            )
         self._api = api
-        from .upgrade import upgrade_polygon_profiles, upgrade_tip_caps
+        from .upgrade import upgrade_to_1, upgrade_to_2, upgrade_to_3
 
-        api.register_project_upgrader(_TIP_CAP_TYPE, upgrade_tip_caps)
-        api.register_project_upgrader(_POLYGON_PROFILE_UPGRADE, upgrade_polygon_profiles)
+        api.register_project_upgrades(self.id, (upgrade_to_1, upgrade_to_2, upgrade_to_3))
+        from .operations import AIRFOILS, OPERATIONS
+
+        for operation in OPERATIONS:
+            api.register_operation(operation)
+        api.register_catalog(AIRFOILS)
         self._creation_controller = AirframeCreationController(api)
         if api.has_ui:
             for contribution in self._creation_controller.contributions():
@@ -44,15 +54,7 @@ class AirframeDesignPlugin:
         )
 
         # Component Types (models, icons)
-        from .models import (
-            BoomModel,
-            ControlSurfaceModel,
-            FuselageModel,
-            LiftingSurfaceModel,
-            PodModel,
-            RootFairingModel,
-            TipCapModel,
-        )
+        from . import creators
 
         structural_targets = (
             _FUSELAGE_TYPE,
@@ -63,67 +65,91 @@ class AirframeDesignPlugin:
         component_types = (
             ComponentTypeContribution(
                 id=_FUSELAGE_TYPE,
+                create=creators.new_fuselage,
+                derive=_derive_fuselage,
                 name="Fuselage",
                 icon="geometry_add_fuselage",
-                model=FuselageModel,
+                model=Fuselage,
                 category="Airframe Design",
                 attachable_targets=(),
+                check=check_section_profiles,
             ),
             ComponentTypeContribution(
                 id=_LIFTING_SURFACE_TYPE,
+                create=creators.new_lifting_surface,
+                derive=_derive_lifting_surface,
                 name="Lifting Surface",
                 icon="geometry_add_lifting_surface",
-                model=LiftingSurfaceModel,
+                model=LiftingSurface,
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_lifting_surface,
+                mirrors=True,
+                check=check_lifting_surface,
             ),
             ComponentTypeContribution(
                 id=_CONTROL_SURFACE_TYPE,
+                create=creators.new_control_surface,
+                derive=_derive_control_surface,
                 name="Control Surface",
                 icon="geometry_add_control_surface",
-                model=ControlSurfaceModel,
+                model=ControlSurface,
                 category="Airframe Design",
                 subpart=True,
                 describe=_describe_control_surface,
+                check=check_control_surface,
             ),
             ComponentTypeContribution(
                 id=_ROOT_FAIRING_TYPE,
+                create=creators.new_root_fairing,
+                derive=_derive_wing_geometry_subpart,
                 name="Root Extension",
                 icon="geometry_add_root_fairing",
-                model=RootFairingModel,
+                model=RootFairing,
                 category="Airframe Design",
                 subpart=True,
                 parameters_only=True,
                 describe=_describe_root_fairing,
+                check=check_root_fairing,
             ),
             ComponentTypeContribution(
                 id=_TIP_CAP_TYPE,
+                create=creators.new_tip_cap,
+                derive=_derive_wing_geometry_subpart,
                 name="Tip Cap",
                 icon="geometry_add_winglet",
-                model=TipCapModel,
+                model=TipCap,
                 category="Airframe Design",
                 subpart=True,
                 parameters_only=True,
                 describe=_describe_tip_cap,
+                check=check_tip_cap,
             ),
             ComponentTypeContribution(
                 id=_BOOM_TYPE,
+                create=creators.new_boom,
+                derive=_derive_envelope,
                 name="Boom",
                 icon="geometry_add_boom",
-                model=BoomModel,
+                model=Boom,
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_boom,
+                mirrors=True,
+                check=check_boom,
             ),
             ComponentTypeContribution(
                 id=_POD_TYPE,
+                create=creators.new_pod,
+                derive=_derive_pod,
                 name="Pod",
                 icon="geometry_add_pod",
-                model=PodModel,
+                model=Pod,
                 category="Airframe Design",
                 attachable_targets=structural_targets,
                 describe=_describe_pod,
+                mirrors=True,
+                check=check_section_profiles,
             ),
         )
         for contrib in component_types:
@@ -147,39 +173,33 @@ class AirframeDesignPlugin:
             _POD_TYPE: build_pod_geometry,
         }
 
-        # Central Viewport Synchronization
-        if api.has_ui:
-            from .ui.scene_controller import AirframeSceneController
-
-            self._scene_controller = AirframeSceneController(api, providers)
-            api.on_project_changed(self._scene_controller.on_project_changed)
-            api.on_project_content_changed(self._scene_controller.on_project_content_changed)
-            if api.project is not None:
-                self._scene_controller.sync(api.project)
-
         # Attachment anchors contributed to core's Transform editor
         from .engine.anchor import airframe_anchor_contributions
 
         for anchor_contrib in airframe_anchor_contributions():
             api.register_attachment_anchor(anchor_contrib)
 
-        # Data derived from each geometry component's parameters
-        api.register_component_deriver(_FUSELAGE_TYPE, _derive_fuselage)
-        api.register_component_deriver(_LIFTING_SURFACE_TYPE, _derive_lifting_surface)
-        api.register_component_deriver(_CONTROL_SURFACE_TYPE, _derive_control_surface)
-        api.register_component_deriver(_ROOT_FAIRING_TYPE, _derive_wing_geometry_subpart)
-        api.register_component_deriver(_TIP_CAP_TYPE, _derive_wing_geometry_subpart)
-        api.register_component_deriver(_BOOM_TYPE, _derive_boom)
-        api.register_component_deriver(_POD_TYPE, _derive_pod)
         api.derive_components()
 
+        # The airframe's layer of the 3D Viewer, which Studio keeps up to date.
+        from .engine.scene_objects import (
+            GEOMETRY_LAYER,
+            GEOMETRY_LAYER_NAME,
+            airframe_scene_objects,
+        )
+
+        api.register_scene_provider(
+            SceneContribution(
+                GEOMETRY_LAYER,
+                GEOMETRY_LAYER_NAME,
+                lambda project: airframe_scene_objects(project, providers),
+            )
+        )
+
     def deactivate(self, api: StudioAPI) -> None:
-        """Remove the airframe scene; Studio undoes the registrations."""
+        """Drop the references; Studio undoes the registrations."""
         self._creation_controller = None
         self._api = None
-        if self._scene_controller is not None:
-            self._scene_controller.dispose()
-            self._scene_controller = None
 
 
 def _editors() -> dict[str, Callable[[StudioAPI, dict[str, Any]], Any]]:
@@ -203,9 +223,16 @@ def _editors() -> dict[str, Callable[[StudioAPI, dict[str, Any]], Any]]:
     }
 
 
+def _describe_mirrored(name: str, component: dict[str, Any]) -> str:
+    """``name``, with the plane the component mirrors across when it sets one."""
+    from setuav_studio.model.mirror import own_plane
+
+    plane = own_plane(component)
+    return f"{name} (Mirror {plane})" if plane is not None else name
+
+
 def _describe_lifting_surface(component: dict[str, Any]) -> str:
-    bilateral = component["parameters"]["geometry"].get("mirror") is True
-    return "Lifting Surface (Bilateral)" if bilateral else "Lifting Surface"
+    return _describe_mirrored("Lifting Surface", component)
 
 
 def _describe_control_surface(component: dict[str, Any]) -> str:
@@ -214,12 +241,10 @@ def _describe_control_surface(component: dict[str, Any]) -> str:
 
 
 def _describe_root_fairing(component: dict[str, Any]) -> str:
-    from .engine.lifting_surface_root_fairing import normalize_root_fairing_type
+    from .engine.lifting_surface_root_fairing import root_fairing_type
 
     try:
-        kind = normalize_root_fairing_type(
-            component["parameters"]["geometry"].get("type", "fairing")
-        )
+        kind = root_fairing_type(component["parameters"]["geometry"])
     except ValueError:
         kind = "fairing"
     labels = {
@@ -236,13 +261,11 @@ def _describe_tip_cap(component: dict[str, Any]) -> str:
 
 
 def _describe_boom(component: dict[str, Any]) -> str:
-    bilateral = component["parameters"]["geometry"].get("mirror") is True
-    return "Boom (Bilateral)" if bilateral else "Boom"
+    return _describe_mirrored("Boom", component)
 
 
 def _describe_pod(component: dict[str, Any]) -> str:
-    bilateral = component["parameters"]["geometry"].get("mirror") is True
-    return "Pod (Bilateral)" if bilateral else "Pod"
+    return _describe_mirrored("Pod", component)
 
 
 _FUSELAGE_TYPE = "org.setuav.core:fuselage"
@@ -252,17 +275,6 @@ _ROOT_FAIRING_TYPE = "org.setuav.core:root-fairing"
 _TIP_CAP_TYPE = "org.setuav.core:tip-cap"
 _BOOM_TYPE = "org.setuav.core:boom"
 _POD_TYPE = "org.setuav.core:pod"
-# The project upgrader id of the polygon profiles given by their vertices.
-_POLYGON_PROFILE_UPGRADE = "org.setuav.core:polygon-profile"
-_GEOMETRY_TYPES = (
-    _FUSELAGE_TYPE,
-    _LIFTING_SURFACE_TYPE,
-    _CONTROL_SURFACE_TYPE,
-    _ROOT_FAIRING_TYPE,
-    _TIP_CAP_TYPE,
-    _BOOM_TYPE,
-    _POD_TYPE,
-)
 
 
 def _derive_envelope(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:
@@ -287,20 +299,8 @@ def _derive_fuselage(component: dict[str, Any], components: Mapping[str, dict[st
     _derive_envelope(component, components)
 
 
-def _derive_boom(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:
-    """Sync follow-parent symmetry, then derive the boom envelope."""
-    from .engine.anchor import resolve_symmetry
-
-    resolve_symmetry(component, components)
-    _derive_envelope(component, components)
-
-
 def _derive_pod(component: dict[str, Any], components: Mapping[str, dict[str, Any]]) -> None:
-    """Sync follow-parent symmetry, rebuild the polygon profiles, then derive the pod
-    envelope."""
-    from .engine.anchor import resolve_symmetry
-
-    resolve_symmetry(component, components)
+    """Rebuild the polygon profiles, then derive the pod envelope."""
     _sync_polygon_profiles(component)
     _derive_envelope(component, components)
 
@@ -324,6 +324,7 @@ def _sync_lifting_surface_envelope(
     surface: dict[str, Any],
     components: Mapping[str, dict[str, Any]],
 ) -> None:
+    from .engine.anchor import spans_both_sides
     from .engine.envelope import sync_component_envelope
     from .engine.lifting_surface_root_fairing import resolve_parent_body
 
@@ -336,6 +337,7 @@ def _sync_lifting_surface_envelope(
         root_fairing=root_fairing,
         tip_cap=tip_cap,
         parent_body=dict(body) if body is not None else None,
+        symmetric=spans_both_sides(surface, components),
     )
 
 
@@ -343,12 +345,12 @@ def _derive_lifting_surface(
     component: dict[str, Any], components: Mapping[str, dict[str, Any]]
 ) -> None:
     """Build the profiles from the wing's sections, then derive its envelope."""
-    from .engine.anchor import effective_wing_y_offset
+    from .engine.anchor import effective_wing_y_offset, spans_both_sides
     from .engine.lifting_surface_layout import derive_profiles
 
     geometry = component["parameters"]["geometry"]
     y_offset = effective_wing_y_offset(component, components)
-    derive_profiles(geometry, symmetric=geometry.get("mirror") is True, y_offset=y_offset)
+    derive_profiles(geometry, symmetric=spans_both_sides(component, components), y_offset=y_offset)
     _sync_lifting_surface_envelope(component, components)
 
 

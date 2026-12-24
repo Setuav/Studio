@@ -3,39 +3,13 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
-from itertools import pairwise
+from collections.abc import Callable, Mapping, Sequence
+from functools import cached_property
 
-from setuav_studio.scene.primitives import (
-    BoxPrimitive,
-    CylinderPrimitive,
-    LoftPrimitive,
-    PlanePrimitive,
-    Point3D,
-    RingPrimitive,
-    TrianglesPrimitive,
-    VisualPrimitive,
-    ortho_basis,
-)
+import numpy as np
+
+from setuav_studio.scene.primitives import Point3D, RingPrimitive, VisualPrimitive
 from setuav_studio.scene.scene_object import SceneObject
-from setuav_studio.scene.tessellation import centroid, tessellated_loops
-from setuav_studio.scene.types import LoftGeometry, Section
-
-
-def _dot(left: Point3D, right: Point3D) -> float:
-    return left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
-
-
-def _cross(left: Point3D, right: Point3D) -> Point3D:
-    return (
-        left[1] * right[2] - left[2] * right[1],
-        left[2] * right[0] - left[0] * right[2],
-        left[0] * right[1] - left[1] * right[0],
-    )
-
-
-def _subtract(left: Point3D, right: Point3D) -> Point3D:
-    return (left[0] - right[0], left[1] - right[1], left[2] - right[2])
 
 
 def _box_corners(
@@ -74,189 +48,92 @@ def _box_corners(
     return [(cx + x, cy + y, cz + z) for x, y, z in raw_corners]
 
 
-def _ray_triangle_intersection(
-    origin: Point3D,
-    direction: Point3D,
-    triangle: tuple[Point3D, Point3D, Point3D],
-) -> float | None:
-    first, second, third = triangle
-    edge1 = _subtract(second, first)
-    edge2 = _subtract(third, first)
-    cross = _cross(direction, edge2)
-    determinant = _dot(edge1, cross)
-    if abs(determinant) < 1e-9:
+def _ring_distance(ring: RingPrimitive, origin: Point3D, direction: Point3D) -> float | None:
+    """How far along the ray it meets the disc ``ring`` outlines."""
+    length = math.sqrt(sum(value * value for value in ring.normal))
+    if length <= 1e-9:
         return None
-    inverse = 1.0 / determinant
-    offset = _subtract(origin, first)
-    u = _dot(offset, cross) * inverse
-    if u < 0.0 or u > 1.0:
+    normal = [value / length for value in ring.normal]
+    slope = sum(n * d for n, d in zip(normal, direction, strict=True))
+    if abs(slope) <= 1e-9:
         return None
-    perpendicular = _cross(offset, edge1)
-    v = _dot(direction, perpendicular) * inverse
-    if v < 0.0 or u + v > 1.0:
-        return None
-    distance = _dot(edge2, perpendicular) * inverse
-    return distance if distance >= 0.0 else None
+    distance = sum(n * (c - o) for n, c, o in zip(normal, ring.center, origin, strict=True)) / slope
+    hit = [o + distance * d for o, d in zip(origin, direction, strict=True)]
+    return distance if distance >= 0.0 and math.dist(hit, ring.center) <= ring.radius else None
 
 
-def _loft_cap_hit_distance(
-    loft: LoftGeometry,
-    loops: list[tuple[Point3D, ...]],
-    origin: Point3D,
-    direction: Point3D,
-    current_best: float | None,
-) -> float | None:
-    if not loft.closed_ends:
-        return None
-    best = current_best
-    found = False
-    for loop, flip in ((loops[0], True), (loops[-1], False)):
-        centre = centroid(loop)
-        for index, point in enumerate(loop):
-            following = loop[(index + 1) % len(loop)]
-            triangle = (centre, following, point) if flip else (centre, point, following)
-            distance = _ray_triangle_intersection(origin, direction, triangle)
-            if distance is not None and (best is None or distance < best):
-                best = distance
-                found = True
-    return best if found else None
+class PickMesh:
+    """What a ray meets of a scene object: the surface it is drawn with, given as the
+    vertices of :func:`build_primitive_solid_vertices` in float32 bytes, and the discs
+    of its rings."""
 
+    def __init__(self, solid_vertices: bytes, primitives: Sequence[VisualPrimitive]) -> None:
+        # Position, normal and color of each corner, three corners to a triangle.
+        vertices = np.frombuffer(solid_vertices, dtype=np.float32).reshape(-1, 9)[:, :3]
+        self._corners = vertices.astype(np.float64).reshape(-1, 3, 3)
+        if len(vertices):
+            # A margin for the rounding of a ray along a face of the box.
+            self._low = np.array([vertices[:, axis].min() for axis in range(3)]) - 1e-3
+            self._high = np.array([vertices[:, axis].max() for axis in range(3)]) + 1e-3
+        self._rings = [prim for prim in primitives if isinstance(prim, RingPrimitive)]
 
-def _ray_primitive_intersection(  # noqa: C901
-    origin: Point3D,
-    direction: Point3D,
-    prim: VisualPrimitive,
-) -> float | None:
-    best: float | None = None
+    @cached_property
+    def _triangles(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The first corner of each triangle and the edges from it to the others."""
+        first = self._corners[:, 0]
+        return first, self._corners[:, 1] - first, self._corners[:, 2] - first
 
-    if isinstance(prim, BoxPrimitive):
-        c = _box_corners(prim.center, prim.size, prim.rotation)
-        faces = (
-            (c[0], c[1], c[2], c[3]),
-            (c[4], c[7], c[6], c[5]),
-            (c[0], c[4], c[5], c[1]),
-            (c[2], c[6], c[7], c[3]),
-            (c[0], c[3], c[7], c[4]),
-            (c[1], c[5], c[6], c[2]),
-        )
-        for p0, p1, p2, p3 in faces:
-            for tri in ((p0, p1, p2), (p0, p2, p3)):
-                d = _ray_triangle_intersection(origin, direction, tri)
-                if d is not None and (best is None or d < best):
-                    best = d
+    def distance(self, origin: Point3D, direction: Point3D) -> float | None:
+        """How far along the ray it first meets the object; None when it misses."""
+        distances = [_ring_distance(ring, origin, direction) for ring in self._rings]
+        distances.append(self._surface_distance(np.array(origin), np.array(direction)))
+        return min((value for value in distances if value is not None), default=None)
 
-    elif isinstance(prim, CylinderPrimitive):
-        p1, p2 = prim.start, prim.end
-        axis = (p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2])
-        axis_len = math.sqrt(sum(a * a for a in axis))
-        if axis_len > 1e-6:
-            u, v = ortho_basis(axis)
-            r = prim.radius
-            segs = prim.segments
-            ring1: list[Point3D] = []
-            ring2: list[Point3D] = []
-            for i in range(segs):
-                angle = 2.0 * math.pi * i / segs
-                cos_a, sin_a = math.cos(angle), math.sin(angle)
-                offset = (
-                    r * (cos_a * u[0] + sin_a * v[0]),
-                    r * (cos_a * u[1] + sin_a * v[1]),
-                    r * (cos_a * u[2] + sin_a * v[2]),
-                )
-                ring1.append((p1[0] + offset[0], p1[1] + offset[1], p1[2] + offset[2]))
-                ring2.append((p2[0] + offset[0], p2[1] + offset[1], p2[2] + offset[2]))
+    def _surface_distance(self, origin: np.ndarray, direction: np.ndarray) -> float | None:
+        if not len(self._corners) or not self._meets_box(origin, direction):
+            return None
+        first, edge1, edge2 = self._triangles
+        across = np.cross(direction, edge2)
+        determinant = np.einsum("ij,ij->i", edge1, across)
+        # A ray in the plane of a triangle does not cross it.
+        crossed = np.abs(determinant) >= 1e-9
+        first, edge1, edge2, across = (part[crossed] for part in (first, edge1, edge2, across))
+        inverse = 1.0 / determinant[crossed]
+        offset = origin - first
+        u = np.einsum("ij,ij->i", offset, across) * inverse
+        perpendicular = np.cross(offset, edge1)
+        v = (perpendicular @ direction) * inverse
+        distance = np.einsum("ij,ij->i", edge2, perpendicular) * inverse
+        hits = distance[(u >= 0.0) & (v >= 0.0) & (u + v <= 1.0) & (distance >= 0.0)]
+        return float(hits.min()) if len(hits) else None
 
-            for i in range(segs):
-                nxt = (i + 1) % segs
-                for tri in (
-                    (ring1[i], ring1[nxt], ring2[i]),
-                    (ring1[nxt], ring2[nxt], ring2[i]),
-                    (p1, ring1[nxt], ring1[i]),
-                    (p2, ring2[i], ring2[nxt]),
-                ):
-                    d = _ray_triangle_intersection(origin, direction, tri)
-                    if d is not None and (best is None or d < best):
-                        best = d
-
-    elif isinstance(prim, PlanePrimitive):
-        cx, cy, cz = prim.center
-        u, v = ortho_basis(prim.normal)
-        hw, hh = prim.width * 0.5, prim.height * 0.5
-        p0 = (cx - hw * u[0] - hh * v[0], cy - hw * u[1] - hh * v[1], cz - hw * u[2] - hh * v[2])
-        p1 = (cx + hw * u[0] - hh * v[0], cy + hw * u[1] - hh * v[1], cz + hw * u[2] - hh * v[2])
-        p2 = (cx + hw * u[0] + hh * v[0], cy + hw * u[1] + hh * v[1], cz + hw * u[2] + hh * v[2])
-        p3 = (cx - hw * u[0] + hh * v[0], cy - hw * u[1] + hh * v[1], cz - hw * u[2] + hh * v[2])
-        for tri in ((p0, p1, p2), (p0, p2, p3)):
-            d = _ray_triangle_intersection(origin, direction, tri)
-            if d is not None and (best is None or d < best):
-                best = d
-
-    elif isinstance(prim, TrianglesPrimitive):
-        for tri in prim.triangles:
-            d = _ray_triangle_intersection(origin, direction, tri)
-            if d is not None and (best is None or d < best):
-                best = d
-
-    elif isinstance(prim, RingPrimitive):
-        n_len = math.sqrt(sum(c * c for c in prim.normal))
-        if n_len > 1e-9:
-            normal = (prim.normal[0] / n_len, prim.normal[1] / n_len, prim.normal[2] / n_len)
-            denom = _dot(normal, direction)
-            if abs(denom) > 1e-9:
-                offset = _subtract(prim.center, origin)
-                t = _dot(offset, normal) / denom
-                if t >= 0.0:
-                    hit_pt = (
-                        origin[0] + t * direction[0],
-                        origin[1] + t * direction[1],
-                        origin[2] + t * direction[2],
-                    )
-                    dist_sq = sum((hit_pt[i] - prim.center[i]) ** 2 for i in range(3))
-                    if dist_sq <= prim.radius * prim.radius:
-                        best = t
-
-    elif isinstance(prim, LoftPrimitive):
-        if prim.sections and len(prim.sections) >= 2:
-            loft = LoftGeometry(
-                component_id="primitive:loft",
-                sections=tuple(Section(pts) for pts in prim.sections),
-                interpolation=prim.interpolation,
-                station_spacing=prim.station_spacing,
-                closed_ends=prim.closed_ends,
-            )
-            loops = tessellated_loops(loft)
-            if loops:
-                for current, following in pairwise(loops):
-                    for index in range(len(current)):
-                        next_index = (index + 1) % len(current)
-                        tri1 = (current[index], current[next_index], following[index])
-                        tri2 = (current[next_index], following[next_index], following[index])
-                        for tri in (tri1, tri2):
-                            d = _ray_triangle_intersection(origin, direction, tri)
-                            if d is not None and (best is None or d < best):
-                                best = d
-                cap_d = _loft_cap_hit_distance(loft, loops, origin, direction, best)
-                if cap_d is not None and (best is None or cap_d < best):
-                    best = cap_d
-
-    return best
+    def _meets_box(self, origin: np.ndarray, direction: np.ndarray) -> bool:
+        # Along an axis the ray does not move on, it is between the box's faces or misses.
+        moving = np.abs(direction) > 1e-12
+        still = ~moving
+        if np.any((origin[still] < self._low[still]) | (origin[still] > self._high[still])):
+            return False
+        to_low = (self._low[moving] - origin[moving]) / direction[moving]
+        to_high = (self._high[moving] - origin[moving]) / direction[moving]
+        leaves = np.maximum(to_low, to_high).min()
+        return bool(leaves >= max(0.0, np.minimum(to_low, to_high).max()))
 
 
 def hit_test_scene(
     scene_objects: Mapping[str, SceneObject],
+    pick_mesh: Callable[[str, SceneObject], PickMesh],
     origin: Point3D,
     direction: Point3D,
 ) -> str | None:
     """The component of the nearest visible scene object the ray hits; objects
-    that draw no component are not picked."""
+    that draw no component are not picked. ``pick_mesh`` gives an object's mesh."""
     best_distance: float | None = None
     best_id: str | None = None
-    for obj in scene_objects.values():
+    for object_id, obj in scene_objects.items():
         if not obj.visible or obj.component_id is None:
             continue
-        for prim in obj.primitives:
-            distance = _ray_primitive_intersection(origin, direction, prim)
-            if distance is not None and (best_distance is None or distance < best_distance):
-                best_distance = distance
-                best_id = obj.component_id
+        distance = pick_mesh(object_id, obj).distance(origin, direction)
+        if distance is not None and (best_distance is None or distance < best_distance):
+            best_distance = distance
+            best_id = obj.component_id
     return best_id

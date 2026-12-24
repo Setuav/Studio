@@ -10,7 +10,6 @@ from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QImage,
     QMatrix4x4,
-    QPainter,
     QPalette,
     QSurfaceFormat,
     QVector3D,
@@ -26,6 +25,7 @@ from PySide6.QtOpenGL import (
     QOpenGLVertexArrayObject,
 )
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
+from PySide6.QtWidgets import QLabel, QVBoxLayout
 
 from setuav_studio.model.appearance import DEFAULT_COMPONENT_COLOR, hex_to_rgb
 from setuav_studio.scene.primitives import Point3D, VisualPrimitive
@@ -39,6 +39,7 @@ from .constants import (
     WIRE_FULL,
 )
 from .mesh import (
+    PickMesh,
     build_envelope_wire_vertices,
     build_primitive_annotation_vertices,
     build_primitive_highlight_vertices,
@@ -72,10 +73,11 @@ _GL_DEPTH_BUFFER_BIT = 0x00000100
 _GL_DEPTH_TEST = 0x0B71
 _GL_LEQUAL = 0x0203
 _GL_LESS = 0x0201
+# Lines are drawn this many pixels' width towards the camera (see _line_depth_bias).
+_LINE_DEPTH_BIAS_PX = 0.6
 _GL_FLOAT = 0x1406
 _FLOAT_SIZE = 4
 _GL_LINES = 0x0001
-_GL_POLYGON_OFFSET_FILL = 0x8037
 _GL_TRIANGLES = 0x0004
 _GL_BLEND = 0x0BE2
 _GL_SRC_ALPHA = 0x0302
@@ -127,6 +129,7 @@ in vec3 vColor[];
 uniform vec2 viewportSize;
 uniform float lineWidth;
 uniform float feather;
+uniform float depthBias;
 
 out float gDist;
 out vec3 gColor;
@@ -170,8 +173,10 @@ void main() {
 
     vec4 q0 = p0;
     q0.xy -= ndcCap * p0.w;
+    q0.z -= depthBias;
     vec4 q1 = p1;
     q1.xy += ndcCap * p1.w;
+    q1.z -= depthBias;
 
     vec2 off0 = ndcPerp * q0.w;
     vec2 off1 = ndcPerp * q1.w;
@@ -361,6 +366,7 @@ class _AALineShader:
     line_width: int
     feather: int
     alpha: int
+    depth_bias: int
 
     @classmethod
     def from_program(cls, program: QOpenGLShaderProgram) -> _AALineShader:
@@ -371,6 +377,7 @@ class _AALineShader:
             line_width=program.uniformLocation("lineWidth"),
             feather=program.uniformLocation("feather"),
             alpha=program.uniformLocation("alpha"),
+            depth_bias=program.uniformLocation("depthBias"),
         )
 
 
@@ -419,6 +426,19 @@ class OpenGLViewer(QOpenGLWidget):
         self.setFormat(surface_format)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._initialization_error: str | None = None
+        # Says why there is no 3D view. A widget of its own, as what cannot draw the
+        # scene with OpenGL cannot be relied on to draw a text with it.
+        self._error_label = QLabel(self)
+        self._error_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._error_label.setWordWrap(True)
+        self._error_label.setMargin(24)
+        self._error_label.setAutoFillBackground(True)
+        self._error_label.setBackgroundRole(QPalette.ColorRole.Base)
+        self._error_label.setForegroundRole(QPalette.ColorRole.Text)
+        self._error_label.hide()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._error_label)
         self._mesh_dirty = True
 
         self._gl: _GLResources | None = None
@@ -464,6 +484,8 @@ class OpenGLViewer(QOpenGLWidget):
         self._mesh_cache: dict[
             tuple[str, str], tuple[tuple[VisualPrimitive, ...], Hashable, bytes]
         ] = {}
+        # What the mouse picks of each scene object, made when it is first looked for.
+        self._pick_meshes: dict[str, PickMesh] = {}
         self._grid_z: float | None = None
         self._show_solid = True
         self._show_wireframe = True
@@ -547,7 +569,7 @@ class OpenGLViewer(QOpenGLWidget):
             self._gl = None
             self._initialization_error = str(exc)
             logger.exception("Geometry OpenGL viewer initialization failed")
-            QTimer.singleShot(0, self.update)
+        QTimer.singleShot(0, self._show_initialization_error)
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -557,22 +579,15 @@ class OpenGLViewer(QOpenGLWidget):
         if self.isVisible() and not self.isValid() and self._initialization_error is None:
             self._initialization_error = "OpenGL context could not be created"
             logger.error("Geometry OpenGL viewer context is invalid")
-            self.update()
+            self._show_initialization_error()
 
-    def paintEvent(self, event) -> None:
-        if self._initialization_error is None:
-            super().paintEvent(event)
-            return
-        painter = QPainter(self)
-        painter.fillRect(self.rect(), self.palette().color(QPalette.ColorRole.Base))
-        painter.setPen(self.palette().color(QPalette.ColorRole.Text))
-        painter.drawText(
-            self.rect().adjusted(24, 24, -24, -24),
-            Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+    def _show_initialization_error(self) -> None:
+        self._error_label.setText(
             "3D viewer could not be initialized.\n"
             f"{self._initialization_error}\n\n"
-            "OpenGL 3.3 or newer is required.",
+            "OpenGL 3.3 or newer is required."
         )
+        self._error_label.setVisible(self._initialization_error is not None)
 
     def resizeGL(self, width: int, height: int) -> None:
         if self._gl is not None:
@@ -596,25 +611,16 @@ class OpenGLViewer(QOpenGLWidget):
         gl.functions.glClear(_GL_COLOR_BUFFER_BIT | _GL_DEPTH_BUFFER_BIT)
         mvp = self._projection() * self._view()
 
-        lines_overlay = (
-            self._highlight_count > 0
-            or self._section_ring_count > 0
-            or self._envelope_count > 0
-            or (self._show_wireframe and self._primitive_wire_count > 0)
-            or self._primitive_annotation_count > 0
-        )
         dpr = max(1.0, float(self.devicePixelRatioF()))
         vp_size = (max(1.0, self.width() * dpr), max(1.0, self.height() * dpr))
         self._draw_grid(gl, mvp, vp_size, dpr)
-        self._draw_solid_mesh(gl, mvp, lines_overlay)
+        self._draw_solid_mesh(gl, mvp)
         self._draw_wire_mesh(gl, mvp, vp_size, dpr)
         self._draw_on_top_lines(gl, mvp, vp_size, dpr)
 
-    def _draw_solid_mesh(self, gl: _GLResources, mvp: QMatrix4x4, lines_overlay: bool) -> None:
+    def _draw_solid_mesh(self, gl: _GLResources, mvp: QMatrix4x4) -> None:
         if self._show_solid and self._primitive_solid_count > 0:
-            self._draw_solid_batch(
-                gl, self._primitive_solid_vao, self._primitive_solid_count, mvp, lines_overlay
-            )
+            self._draw_solid_batch(gl, self._primitive_solid_vao, self._primitive_solid_count, mvp)
 
     def _draw_solid_batch(
         self,
@@ -622,13 +628,9 @@ class OpenGLViewer(QOpenGLWidget):
         vao: QOpenGLVertexArrayObject,
         count: int,
         mvp: QMatrix4x4,
-        lines_overlay: bool,
     ) -> None:
         functions = gl.functions
         shader = gl.solid
-        if lines_overlay:
-            functions.glEnable(_GL_POLYGON_OFFSET_FILL)
-            functions.glPolygonOffset(1.5, 2.0)
         shader.program.bind()
         shader.program.setUniformValue(shader.mvp, mvp)
         shader.program.setUniformValue(shader.view, self._view())
@@ -648,8 +650,6 @@ class OpenGLViewer(QOpenGLWidget):
             functions.glDepthMask(True)
             functions.glColorMask(True, True, True, True)
             functions.glDisable(_GL_BLEND)
-        if lines_overlay:
-            functions.glDisable(_GL_POLYGON_OFFSET_FILL)
 
     def _draw_aa_line_batch(
         self,
@@ -683,6 +683,7 @@ class OpenGLViewer(QOpenGLWidget):
         program.bind()
         program.setUniformValue(shader.mvp, mvp)
         functions.glUniform2f(shader.viewport_size, vp_size[0], vp_size[1])
+        functions.glUniform1f(shader.depth_bias, self._line_depth_bias(vp_size[1]))
         functions.glEnable(_GL_BLEND)
         functions.glBlendFuncSeparate(
             _GL_SRC_ALPHA, _GL_ONE_MINUS_SRC_ALPHA, _GL_ONE, _GL_ONE_MINUS_SRC_ALPHA
@@ -755,6 +756,7 @@ class OpenGLViewer(QOpenGLWidget):
         program.bind()
         program.setUniformValue(shader.mvp, mvp)
         functions.glUniform2f(shader.viewport_size, vp_size[0], vp_size[1])
+        functions.glUniform1f(shader.depth_bias, self._line_depth_bias(vp_size[1]))
         functions.glEnable(_GL_BLEND)
         functions.glBlendFuncSeparate(
             _GL_SRC_ALPHA, _GL_ONE_MINUS_SRC_ALPHA, _GL_ONE, _GL_ONE_MINUS_SRC_ALPHA
@@ -788,6 +790,7 @@ class OpenGLViewer(QOpenGLWidget):
         program.bind()
         program.setUniformValue(shader.mvp, mvp)
         functions.glUniform2f(shader.viewport_size, vp_size[0], vp_size[1])
+        functions.glUniform1f(shader.depth_bias, self._line_depth_bias(vp_size[1]))
         functions.glDisable(_GL_DEPTH_TEST)
         functions.glEnable(_GL_BLEND)
         functions.glBlendFuncSeparate(
@@ -1123,7 +1126,9 @@ class OpenGLViewer(QOpenGLWidget):
             self._distance *= zoom_factor
             self._distance = max(10.0, min(100_000.0, self._distance))
         else:
+            # Draws again only when another component is under the mouse.
             self._pick_hover(current)
+            return
         self.update()
 
     def wheelEvent(self, event) -> None:
@@ -1138,18 +1143,21 @@ class OpenGLViewer(QOpenGLWidget):
             self._update_gpu_meshes()
         super().leaveEvent(event)
 
+    def _component_at(self, point: QPoint) -> str | None:
+        return hit_test_scene(self._scene_objects, self._pick_mesh, *self._screen_ray(point))
+
+    def _pick_mesh(self, obj_id: str, obj: SceneObject) -> PickMesh:
+        mesh = self._pick_meshes.get(obj_id)
+        if mesh is None:
+            mesh = PickMesh(self._solid_vertices(obj_id, obj), obj.primitives)
+            self._pick_meshes[obj_id] = mesh
+        return mesh
+
     def _pick(self, point: QPoint) -> None:
-        component_id = None
-        if self._primitive_solid_count > 0 or self._scene_objects:
-            origin, direction = self._screen_ray(point)
-            component_id = hit_test_scene(self._scene_objects, origin, direction)
-        self.componentPicked.emit(component_id)
+        self.componentPicked.emit(self._component_at(point))
 
     def _pick_hover(self, point: QPoint) -> None:
-        component_id = None
-        if self._primitive_solid_count > 0 or self._scene_objects:
-            origin, direction = self._screen_ray(point)
-            component_id = hit_test_scene(self._scene_objects, origin, direction)
+        component_id = self._component_at(point)
         if self._hovered_component_id != component_id:
             self._hovered_component_id = component_id
             self._update_gpu_meshes()
@@ -1193,13 +1201,27 @@ class OpenGLViewer(QOpenGLWidget):
         self._mesh_cache[(kind, obj_id)] = (source, params, values)
         return values
 
+    def _solid_vertices(self, obj_id: str, obj: SceneObject) -> bytes:
+        """The surface ``obj`` is drawn with."""
+        body_color = None if obj.own_colors else self._body_color(obj.component_id)
+        return self._object_vertices(
+            "solid",
+            obj_id,
+            obj.primitives,
+            (self._face_style, body_color),
+            lambda: build_primitive_solid_vertices(
+                obj.primitives, face_style=self._face_style, body_color=body_color
+            ),
+        )
+
     def _build_highlight_vertices(self) -> list[bytes]:
-        from setuav_studio.ui.style.theme import chart_color, tokens
+        from setuav_studio.ui.style.theme import tokens
 
         tok = tokens()
         highlight_values: list[bytes] = []
         if self._selected_component_id and self._scene_objects:
-            sel_color = _color_rgb(chart_color("orange"))
+            # Selected as Carbon marks a selected or focused control: its accent.
+            sel_color = _color_rgb(tok["accent"])
             for obj_id, obj in self._scene_objects.items():
                 if obj.component_id == self._selected_component_id:
                     highlight_values.append(
@@ -1271,7 +1293,7 @@ class OpenGLViewer(QOpenGLWidget):
             ring_values = build_section_ring_vertices(
                 self._scene_objects, component_id, segment_index, section_index, color=wire_col
             )
-        envelope_color = (0.15, 1.0, 0.25)
+        envelope_color = _color_rgb(chart_color("green"))
         envelope_values = build_envelope_wire_vertices(
             self._scene_objects, self._selected_envelope_component_id, envelope_color
         )
@@ -1302,18 +1324,7 @@ class OpenGLViewer(QOpenGLWidget):
                     bool(self._hovered_component_id)
                     and obj.component_id == self._hovered_component_id
                 )
-                body_color = None if obj.own_colors else self._body_color(obj.component_id)
-                primitive_solid_values.append(
-                    self._object_vertices(
-                        "solid",
-                        obj_id,
-                        prims,
-                        (self._face_style, body_color),
-                        lambda prims=prims, body_color=body_color: build_primitive_solid_vertices(
-                            prims, face_style=self._face_style, body_color=body_color
-                        ),
-                    )
-                )
+                primitive_solid_values.append(self._solid_vertices(obj_id, obj))
 
                 # Skip wireframe and annotations for selected or hovered objects; their visual is rendered by _highlight_vbo
                 if is_sel or is_hov:
@@ -1506,6 +1517,24 @@ class OpenGLViewer(QOpenGLWidget):
         matrix.lookAt(self._eye_position(), self._target, QVector3D(0.0, 0.0, 1.0))
         return matrix
 
+    def _depth_range(self) -> tuple[float, float]:
+        """The near and far planes: the near one as far out as the view allows, so
+        the depth buffer resolves surfaces a fraction of a millimetre apart."""
+        if self._orthographic:
+            return -100_000.0, 100_000.0
+        return max(1.0, 0.02 * self._distance), max(100_000.0, 100.0 * self._distance)
+
+    def _line_depth_bias(self, height_px: float) -> float:
+        """How far lines are drawn towards the camera, in clip-space depth: a fraction
+        of a pixel's width at their depth. Lines on a surface stay over it, lines
+        under it stay hidden; the same at every depth, so one value for the frame."""
+        near, far = self._depth_range()
+        tan_half = math.tan(math.radians(45.0) * 0.5)
+        if self._orthographic:
+            half_height = max(self._distance * tan_half, 1.0)
+            return 4.0 * _LINE_DEPTH_BIAS_PX * half_height / ((far - near) * height_px)
+        return 4.0 * _LINE_DEPTH_BIAS_PX * far * near * tan_half / ((far - near) * height_px)
+
     def _projection(self, aspect_override: float | None = None) -> QMatrix4x4:
         matrix = QMatrix4x4()
         aspect = (
@@ -1517,16 +1546,10 @@ class OpenGLViewer(QOpenGLWidget):
                 1.0,
             )
             half_width = half_height * aspect
-            matrix.ortho(
-                -half_width,
-                half_width,
-                -half_height,
-                half_height,
-                -100_000.0,
-                100_000.0,
-            )
+            near, far = self._depth_range()
+            matrix.ortho(-half_width, half_width, -half_height, half_height, near, far)
         else:
-            matrix.perspective(45.0, aspect, 1.0, 100_000.0)
+            matrix.perspective(45.0, aspect, *self._depth_range())
         return matrix
 
     def capture_screenshot(
@@ -1582,16 +1605,9 @@ class OpenGLViewer(QOpenGLWidget):
             aspect = width / max(1, height)
             mvp = self._projection(aspect_override=aspect) * self._view()
 
-            lines_overlay = (
-                self._highlight_count > 0
-                or self._section_ring_count > 0
-                or self._envelope_count > 0
-                or (self._show_wireframe and self._primitive_wire_count > 0)
-                or self._primitive_annotation_count > 0
-            )
             vp_size = (float(max(1, width)), float(max(1, height)))
             self._draw_grid(gl, mvp, vp_size, 1.0)
-            self._draw_solid_mesh(gl, mvp, lines_overlay)
+            self._draw_solid_mesh(gl, mvp)
             self._draw_wire_mesh(gl, mvp, vp_size, 1.0)
             self._draw_on_top_lines(gl, mvp, vp_size, 1.0)
 
@@ -1701,6 +1717,7 @@ class OpenGLViewer(QOpenGLWidget):
             for key, entry in self._mesh_cache.items()
             if key[0].startswith("overlay_") or key[1] in self._scene_objects
         }
+        self._pick_meshes.clear()
         self._grid_z = None
         self._mesh_dirty = True
         if not had_objects and self._scene_objects:

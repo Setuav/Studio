@@ -8,9 +8,9 @@ from typing import ClassVar
 import pytest
 from PySide6.QtWidgets import QApplication, QTableWidget
 
-from setuav_studio.api import StudioAPI
+from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.project import ProjectDocument, create_project, open_project, save_project
-from setuav_studio.solver.base import SolverConfig, SolverStatus
+from setuav_studio.solver.base import AbstractSolver, SolverConfig, SolverStatus
 from setuav_studio.solver.results import (
     PlotDefinition,
     PlotSeriesDef,
@@ -67,7 +67,7 @@ def test_solver_config_serialization_roundtrip() -> None:
 
 
 def test_solver_config_shares_no_parameters_with_project_data() -> None:
-    project = ProjectDocument(Path("config.json"), "json", {"components": []})
+    project = ProjectDocument(Path("config.suav"), {"components": []})
     config = SolverConfig(
         solver_id="org.setuav.vlm",
         parameters={"alpha": 3.5, "_expressions": {"alpha": "=a"}},
@@ -250,7 +250,7 @@ def test_project_solver_configs_and_results_lifecycle(tmp_path: Path) -> None:
 
 def test_studio_api_solver_config_selection_events() -> None:
     studio_api = StudioAPI()
-    project = ProjectDocument(Path("test.json"), "json", {"components": []})
+    project = ProjectDocument(Path("test.suav"), {"components": []})
     studio_api._host.set_project(project)
 
     config = SolverConfig(solver_id="vlm", name="Test Config")
@@ -305,7 +305,17 @@ def test_solver_config_property_editor(tmp_path: Path) -> None:
 def test_solver_config_editor_edits_the_live_config_not_the_result_copy(
     tmp_path: Path,
 ) -> None:
+    class _Sweep(AbstractSolver):
+        PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
+            ParameterField(key="alpha", label="Alpha", default=0.0),
+            ParameterField(key="speed", label="Speed", default=20.0),
+        ]
+
+        def run(self) -> SolverResult:
+            raise NotImplementedError
+
     studio_api = StudioAPI()
+    studio_api.register_solver("vlm_solver", _Sweep)
     project = create_project(tmp_path / "live_vs_snapshot.suav")
     studio_api._host.set_project(project)
 
@@ -350,7 +360,7 @@ def test_solver_config_editor_refreshes_summary_units_when_units_change() -> Non
     units.set_active_preset("si")
     try:
         studio_api = StudioAPI()
-        studio_api._host.set_project(ProjectDocument(Path("sc.json"), "json", {"components": []}))
+        studio_api._host.set_project(ProjectDocument(Path("sc.suav"), {"components": []}))
         config = SolverConfig(solver_id="org.setuav.aero", name="Aero Run 1")
         studio_api.add_solver_config(config)
         result = SolverResult(
@@ -390,7 +400,7 @@ def test_analysis_table_and_plot_editors_reflect_active_display_units() -> None:
     units.set_active_preset("si")
     try:
         studio_api = StudioAPI()
-        studio_api._host.set_project(ProjectDocument(Path("at.json"), "json", {"components": []}))
+        studio_api._host.set_project(ProjectDocument(Path("at.suav"), {"components": []}))
         config = SolverConfig(solver_id="org.setuav.aero", name="Sweep")
         studio_api.add_solver_config(config)
         result = SolverResult(
@@ -552,6 +562,7 @@ def test_chart_draws_right_axis_series_and_shades_invalid_ranges() -> None:
             PlotSeriesDef(y_column="current", axis="right"),
         ],
         valid_column="ok",
+        x_label="Airspeed",
     )
     restored = PlotDefinition.from_dict(plot.to_dict())
     assert restored == plot
@@ -564,6 +575,7 @@ def test_chart_draws_right_axis_series_and_shades_invalid_ranges() -> None:
 
     vertical_axes = chart.axes(Qt.Orientation.Vertical)
     assert {axis.titleText() for axis in vertical_axes} == {"Power [W]", "Current [A]"}
+    assert [axis.titleText() for axis in chart.axes(Qt.Orientation.Horizontal)] == ["Airspeed"]
     lines = {s.name(): s for s in chart.series() if isinstance(s, QLineSeries)}
     sides = {
         name: {
@@ -591,7 +603,7 @@ def test_chart_draws_right_axis_series_and_shades_invalid_ranges() -> None:
 
 
 def test_results_belong_to_their_own_configuration() -> None:
-    project = ProjectDocument(Path("results.json"), "json", {"components": []})
+    project = ProjectDocument(Path("results.suav"), {"components": []})
     first = SolverConfig(solver_id="org.setuav.aero", name="Cruise")
     second = SolverConfig(solver_id="org.setuav.aero", name="Climb")
     project.add_solver_result(SolverResult(solver_id="org.setuav.aero", config=first))
@@ -604,7 +616,7 @@ def test_results_belong_to_their_own_configuration() -> None:
 
 def test_solver_config_edits_are_undoable() -> None:
     api = StudioAPI()
-    project = ProjectDocument(Path("configs.json"), "json", {"components": []})
+    project = ProjectDocument(Path("configs.suav"), {"components": []})
     api._host.set_project(project)
     config = SolverConfig(solver_id="org.setuav.aero", name="Cruise")
 
@@ -643,7 +655,7 @@ def _result(config: SolverConfig, result_id: str) -> SolverResult:
 
 def test_a_result_does_not_outlive_its_analysis() -> None:
     api = StudioAPI()
-    project = ProjectDocument(Path("results.json"), "json", {"components": []})
+    project = ProjectDocument(Path("results.suav"), {"components": []})
     api._host.set_project(project)
     config = SolverConfig(solver_id="org.setuav.aero", name="Cruise")
     api.add_solver_config(config)
@@ -676,40 +688,12 @@ def test_opening_a_project_drops_results_without_their_analysis() -> None:
         },
     }
     api = StudioAPI()
-    project = ProjectDocument(Path("old.json"), "json", data)
+    project = ProjectDocument(Path("old.suav"), data)
 
     api._host.set_project(project)
 
     assert list(project.solver_results) == ["kept"]
     assert project.modified, "saving stores the project without it"
-
-
-def test_a_result_provider_shows_results_that_are_no_analysis() -> None:
-    from setuav_studio.plugin import PluginManager
-
-    bom = _result(SolverConfig(solver_id="org.test.parts", name="Parts"), "org.test.bom")
-
-    class _Parts:
-        id = "org.test.parts"
-
-        def activate(self, api: StudioAPI) -> None:
-            api.register_result_provider(
-                self.id, lambda result_id: bom if result_id == bom.id else None
-            )
-
-    api = StudioAPI()
-    api._host.set_project(ProjectDocument(Path("parts.json"), "json", {"components": []}))
-    manager = PluginManager(api)
-    manager.activate(_Parts())
-
-    assert api.get_solver_result("org.test.bom") is bom
-    assert api.get_solver_result("other") is None
-    assert api.get_solver_results() == {}, "the project keeps only analysis results"
-    with pytest.raises(ValueError, match="already registered"):
-        api.register_result_provider("org.test.parts", lambda _id: None)
-
-    manager.deactivate("org.test.parts")
-    assert api.get_solver_result("org.test.bom") is None
 
 
 def test_summary_and_table_display_unit_conversion() -> None:
@@ -758,7 +742,7 @@ def test_summary_and_table_display_unit_conversion() -> None:
 
 def test_analysis_plot_editor_updates_default_label_when_y_column_changes() -> None:
     api = StudioAPI()
-    project = ProjectDocument(Path("plot.json"), "json", {"components": []})
+    project = ProjectDocument(Path("plot.suav"), {"components": []})
     api._host.set_project(project)
 
     table = TableDefinition(
@@ -808,8 +792,10 @@ def test_analysis_plot_editor_updates_default_label_when_y_column_changes() -> N
             cd_idx = y_combo.findData("cd")
             assert cd_idx >= 0
             y_combo.setCurrentIndex(cd_idx)
-            assert plot.series[idx].y_column == "cd"
-            assert plot.series[idx].label == expected_label
+            live = api.get_solver_result(result.id)
+            assert live is not None, "the project keeps the edited result"
+            assert live.plots["polar"].series[idx].y_column == "cd"
+            assert live.plots["polar"].series[idx].label == expected_label
     finally:
         editor.deleteLater()
 
@@ -818,7 +804,7 @@ def test_analysis_plot_edits_are_undoable() -> None:
     from PySide6.QtWidgets import QLineEdit
 
     api = StudioAPI()
-    project = ProjectDocument(Path("plot.json"), "json", {"components": []})
+    project = ProjectDocument(Path("plot.suav"), {"components": []})
     api._host.set_project(project)
     table = TableDefinition(
         id="sweep",
@@ -945,7 +931,7 @@ def test_analysis_table_editor_updates_headers_on_units_changed(tmp_path: Path) 
     units.set_active_preset("si")
     try:
         api = StudioAPI()
-        project = create_project(tmp_path / "project.json")
+        project = create_project(tmp_path / "plane.suav")
         api._host.set_project(project)
         table = TableDefinition(
             id="sweep",
@@ -980,14 +966,17 @@ def test_analysis_table_editor_updates_headers_on_units_changed(tmp_path: Path) 
         units.units_changed.emit()
 
 
-def test_summary_text_keeps_the_solvers_precision_in_the_display_unit() -> None:
+def test_summary_text_has_the_digits_the_user_set() -> None:
     from setuav_studio.units import get_unit_manager
 
     units = get_unit_manager()
     units.set_active_preset("si")
     try:
-        mass = SummaryItem("mass", 1763.1, "Flight Mass", "g", "mass")
+        mass = SummaryItem("mass", 1763.1234, "Flight Mass", "g", "mass")
         assert mass.display_text() == "1763.1 g"
+        units.result_digits = 6
+        assert mass.display_text() == "1763.12 g"
+        units.result_digits = 5
         units.set_display_unit("mass", "kg")
         assert mass.display_text() == "1.7631 kg"
         assert SummaryItem("ld", 12.5).display_text() == "12.5"
@@ -995,6 +984,7 @@ def test_summary_text_keeps_the_solvers_precision_in_the_display_unit() -> None:
         assert SummaryItem("feasible", False).display_text() == "No"
     finally:
         units.set_active_preset("si")
+        units.result_digits = 5
 
 
 def test_solver_config_editor_names_the_analysis_type_and_shows_every_result() -> None:
@@ -1007,7 +997,7 @@ def test_solver_config_editor_names_the_analysis_type_and_shows_every_result() -
             raise NotImplementedError
 
     studio_api = StudioAPI()
-    studio_api._host.set_project(ProjectDocument(Path("sc.json"), "json", {"components": []}))
+    studio_api._host.set_project(ProjectDocument(Path("sc.suav"), {"components": []}))
     studio_api.register_solver("org.example.readable", _LabelledSolver)
     config = SolverConfig(solver_id="org.example.readable", name="Run")
     studio_api.add_solver_config(config)
@@ -1084,7 +1074,7 @@ def test_solver_config_editor_shows_a_titled_table_per_group() -> None:
             raise NotImplementedError
 
     studio_api = StudioAPI()
-    studio_api._host.set_project(ProjectDocument(Path("sc.json"), "json", {"components": []}))
+    studio_api._host.set_project(ProjectDocument(Path("sc.suav"), {"components": []}))
     studio_api.register_solver("org.example.grouped", _GroupedSolver)
     config = SolverConfig(
         solver_id="org.example.grouped",
@@ -1182,7 +1172,7 @@ def test_result_views_opens_plots_group_in_single_grid_tab_and_tables_stacked_ve
     from setuav_studio.ui.shell.view_area import ViewArea
 
     get_qapp()
-    project = ProjectDocument(Path("group_views.json"), "json", {"components": []})
+    project = ProjectDocument(Path("group_views.suav"), {"components": []})
     api = StudioAPI()
     api._host.set_project(project)
 

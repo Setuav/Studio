@@ -100,7 +100,7 @@ class TestDebugMockSolver(unittest.TestCase):
             parameters={"duration": 0.0, "rows": 10, "columns": 2},
         )
         solver = MockGeneratorSolver(config)
-        with self.assertRaisesRegex(ValueError, r"'columns' = 2 is outside \[4, 64\]"):
+        with self.assertRaisesRegex(ValueError, r"is at least 4, not 2"):
             solver.check_parameter_ranges()
 
     def test_mock_solver_odd_columns_pairwise_wrapping(self) -> None:
@@ -202,7 +202,7 @@ class TestDebugMockSolver(unittest.TestCase):
         )
 
         # Test adding mock analysis config
-        plugin._add_mock_analysis_config()
+        plugin._add_mock_analysis()
         configs = self.api.get_solver_configs()
         self.assertEqual(len(configs), 1)
         cfg = next(iter(configs.values()))

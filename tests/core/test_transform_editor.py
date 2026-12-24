@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from copy import deepcopy
 from typing import Any
 
 from PySide6.QtWidgets import QComboBox
@@ -143,7 +144,18 @@ class TransformEditorTests(unittest.TestCase):
         self.assertFalse(editor.position_spins["y"]._has_error)
         self.assertEqual(editor.rotation_spins["roll"].value(), 0.0)
 
-    def test_clamped_rotation_updates_cell_even_when_already_at_limit(self) -> None:
+    def test_opening_the_editor_leaves_the_component_as_it_is(self) -> None:
+        component = self.project.get_component("propulsor-cruise")
+        assert component is not None
+        component.pop("transform", None)
+        before = deepcopy(component)
+
+        _component, editor = self._editor("propulsor-cruise")
+
+        self.assertEqual(component, before)
+        self.assertEqual(editor.position_spins["x"].value(), 0.0)
+
+    def test_rotation_outside_its_limits_is_rejected(self) -> None:
         propulsor, editor = self._editor("propulsor-cruise")
         editor.rotation_spins["pitch"].setValue(360.0)
         self.assertEqual(propulsor["transform"]["rotation"]["pitch"], 360.0)
@@ -153,7 +165,7 @@ class TransformEditorTests(unittest.TestCase):
         pitch_cell.line_edit.setText("500")
         pitch_cell._on_return_pressed()
         self.assertEqual(propulsor["transform"]["rotation"]["pitch"], 360.0)
-        self.assertEqual(pitch_cell.value(), 360.0)
+        self.assertTrue(pitch_cell._has_error)
 
 
 if __name__ == "__main__":

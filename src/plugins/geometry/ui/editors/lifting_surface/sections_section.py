@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import weakref
 from collections.abc import Callable
-from copy import deepcopy
-from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
@@ -22,33 +19,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.model.expression import get_expression, set_expression
+from setuav_studio.operations import OperationError, Session
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.carbon import TextRole
 from setuav_studio.ui.style.theme import set_text_style
-from setuav_studio.ui.widget.button import set_native_button
-from setuav_studio.ui.widget.section import SectionTitle
-from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
+from setuav_studio.ui.widget.button import action_button, set_native_button
+from setuav_studio.ui.widget.section import SectionTitle, add_section
+from setuav_studio.ui.widget.table import ExpressionPropertyCell, set_field_from_cell
 
-from ....engine.airfoil import (
-    database_airfoil_names,
-    parse_airfoil_dat,
-    resolve_airfoil_input,
-)
+from ....components import LiftingSurface
+from ....engine.airfoil import airfoil_label, database_airfoil_names
 from ....engine.lifting_surface_layout import (
     SECTION_DEPENDENT_GROUPS,
     SECTION_PARAM_KEYS,
     SECTION_PARAM_LABELS,
     SECTION_PARAM_UNITS,
-    append_section,
-    delete_section,
-    layout_planform,
-    section_drivers,
-    section_parameters,
-    section_root,
-    set_section_drivers,
-    set_section_value,
-    split_section,
 )
 from .airfoil_popup import pick_airfoil
 from .host import LiftingSurfaceEditorHost
@@ -58,21 +43,19 @@ from .planform_driver_table import DriverPlanformTable
 WHOLE_SURFACE_ROW = 0
 WHOLE_SURFACE_LABEL = "Whole Surface"
 
-# The selected section's angle rows: key and label.
-_SECTION_ANGLES = {"sweep": "Sweep", "dihedral": "Dihedral", "twist": "Twist"}
+_SECTION_ANGLES = tuple(c for c in LiftingSurface.sections.columns if c.quantity == "angle")
+_AIRFOIL_SHAPING = (
+    LiftingSurface.section_align,
+    LiftingSurface.te_thickness,
+    LiftingSurface.thickness_scale,
+    LiftingSurface.camber_scale,
+)
+_STATIONS = ("root", "tip")
 
 _AIRFOIL_TOOLTIP = (
     "Type a NACA 4- or 5-digit code (e.g. 2412), a database airfoil name "
     "(e.g. sd7037, clarky, mh32), or load a .dat file"
 )
-
-
-# Value range of each airfoil shaping field, as its cell shows it.
-_SHAPING_RANGES = {
-    "te_thickness": (0.0, 0.05),
-    "thickness_scale": (0.1, 3.0),
-    "camber_scale": (0.0, 3.0),
-}
 
 
 class _AirfoilCell(QWidget):
@@ -153,7 +136,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
 
     def _create_sections_selector(self) -> None:
         """Master selector table listing Whole Surface and every section, plus actions."""
-        layout = self._create_section("Sections", "draw")
+        layout = add_section(self._content_layout, "Sections")
 
         self.sections_table = self._table(["Item", "Span", "Root", "Tip"])
         self.sections_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -169,13 +152,13 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         section_actions.setContentsMargins(0, 2, 0, 2)
         section_actions.setSpacing(4)
 
-        self.split_section_button = self._action_button(
+        self.split_section_button = action_button(
             "split", "Split selected section into two panels", self._split_section
         )
-        self.insert_section_button = self._action_button(
+        self.insert_section_button = action_button(
             "add", "Insert new connected section at tip", self._insert_section
         )
-        self.delete_section_button = self._action_button(
+        self.delete_section_button = action_button(
             "remove", "Delete selected section", self._delete_section
         )
 
@@ -189,10 +172,8 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         layout.addLayout(section_actions)
 
     def _create_section_detail(self, parent_layout: QVBoxLayout) -> None:
-        """Selected section detail: 3-driver planform, angles with references, and airfoils."""
-        selected_layout = self._create_section(
-            "Section 1", "settings--adjust", parent_layout=parent_layout
-        )
+        """Selected section detail: 3-driver planform, angles, and airfoils."""
+        selected_layout = add_section(parent_layout, "Section 1")
         title_item = selected_layout.itemAt(0)
         title = title_item.widget() if title_item is not None else None
         assert isinstance(title, SectionTitle)
@@ -211,15 +192,14 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
             dependent_groups=SECTION_DEPENDENT_GROUPS,
         )
         selected_layout.addWidget(self.section_planform_table)
-        self.section_angles_table = self._property_table(list(_SECTION_ANGLES.items()))
+        self.section_angles_table = self._property_table(
+            [(column.key, column.label) for column in _SECTION_ANGLES]
+        )
         selected_layout.addWidget(self.section_angles_table)
 
         # Both root and tip airfoils stay visible for every section.
         self.section_airfoil_table = self._property_table(
-            [
-                ("root_airfoil", "Root Airfoil"),
-                ("tip_airfoil", "Tip Airfoil"),
-            ]
+            [(f"{station}_airfoil", f"{station.capitalize()} Airfoil") for station in _STATIONS]
         )
         self.section_airfoil_table.cellClicked.connect(self._on_section_property_cell_clicked)
         self._airfoil_cells: list[_AirfoilCell] = []
@@ -235,17 +215,11 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
             self._airfoil_cells.append(cell)
         selected_layout.addWidget(self.section_airfoil_table)
 
-    def _create_airfoil_shaping_section(self, parent_layout: QVBoxLayout | None = None) -> None:
+    def _create_airfoil_shaping_section(self, parent_layout: QVBoxLayout) -> None:
         """Airfoil Shaping: TE blunting, thickness/camber scalers, and dihedral section alignment."""
-        layout = self._create_section("Airfoil Shaping", "ruler", parent_layout=parent_layout)
-
+        layout = add_section(parent_layout, "Airfoil Shaping")
         self.airfoil_shaping_table = self._property_table(
-            [
-                ("section_align", "Section Alignment"),
-                ("te_thickness", "TE Thickness"),
-                ("thickness_scale", "Thickness Scale"),
-                ("camber_scale", "Camber Scale"),
-            ]
+            [(f.key, f.label) for f in _AIRFOIL_SHAPING]
         )
         layout.addWidget(self.airfoil_shaping_table)
 
@@ -268,16 +242,6 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
             self.sections_table.selectRow(row)
             self._show_detail_for_row(row)
 
-    def _section_angle_changed(self, index: int, key: str) -> Callable[[str], None]:
-        editor_ref = weakref.ref(self)
-
-        def on_changed(text: str) -> None:
-            editor = editor_ref()
-            if editor is not None:
-                editor._on_section_angle_changed(index, key, text)
-
-        return on_changed
-
     def _populate_sections(self) -> None:
         was_loading = self._loading
         self._loading = True
@@ -285,33 +249,20 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
             from setuav_studio.units import get_unit_manager
 
             um = get_unit_manager()
-            geometry = self._geometry()
             sections = self._get_sections()
             self.sections_table.setHorizontalHeaderLabels(["Item", "Span", "Root", "Tip"])
-            whole = layout_planform(
-                geometry, symmetric=self._is_symmetric(), y_offset=self._y_offset()
-            )
-            rows: list[tuple[str, str, str, str]] = [
-                (
-                    WHOLE_SURFACE_LABEL,
-                    um.format_value(whole["span"], "mm", 1),
-                    um.format_value(whole["root_chord"], "mm", 1),
-                    um.format_value(whole["tip_chord"], "mm", 1),
-                )
-            ]
-            for idx, section in enumerate(sections):
-                root_chord = float(section_root(geometry["root"], sections, idx)["chord"])
-                rows.append(
-                    (
-                        f"Section {idx + 1}",
-                        um.format_value(float(section["span"]), "mm", 1),
-                        um.format_value(root_chord, "mm", 1),
-                        um.format_value(float(section["tip"]["chord"]), "mm", 1),
-                    )
-                )
+
+            def row(label: str, prefix: str) -> list[str]:
+                return [label] + [
+                    um.format_value(self._api.get_field(self._component, prefix + key), "mm", 1)
+                    for key in ("span", "root_chord", "tip_chord")
+                ]
+
+            rows = [row(WHOLE_SURFACE_LABEL, "")]
+            rows += [row(f"Section {idx + 1}", f"sections[{idx}].") for idx in range(len(sections))]
 
             self.sections_table.setRowCount(len(rows))
-            for row, cells in enumerate(rows):
+            for index, cells in enumerate(rows):
                 for column, text in enumerate(cells):
                     item = QTableWidgetItem(text)
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -320,7 +271,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
                         if column == 0
                         else Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
                     )
-                    self.sections_table.setItem(row, column, item)
+                    self.sections_table.setItem(index, column, item)
 
             self._fit_table_height(self.sections_table, len(rows))
             target_row = (
@@ -385,54 +336,40 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         if self._section_index < 0:
             return
         comp_id = str(self._component["id"])
-        key = self._property_key(self.section_airfoil_table, row)
         # The root profile is station i, the tip profile station i + 1.
-        station = self._section_index + (1 if key.startswith("tip_") else 0)
+        station = self._section_index + (1 if _STATIONS[row] == "tip" else 0)
         self._api.set_section_selection((comp_id, 0, station))
 
-    def _section_profile(self, index: int, key: str) -> dict[str, Any]:
-        """The root or tip profile (chord and airfoil) of section ``index``."""
-        geometry = self._geometry()
-        if key.startswith("root_"):
-            return section_root(geometry["root"], geometry["sections"], index)
-        return geometry["sections"][index]["tip"]
+    def _airfoil_key(self, row: int) -> str:
+        """The field of the selected section's airfoil in airfoil table ``row``."""
+        return f"sections[{self._section_index}].{_STATIONS[row]}_airfoil"
 
     def _load_section(self, idx: int) -> None:
-        sections = self._get_sections()
-        if not (0 <= idx < len(sections)):
+        if not (0 <= idx < len(self._get_sections())):
             return
 
         was_loading = self._loading
         self._loading = True
         try:
-            geometry = self._geometry()
-            section = sections[idx]
+            prefix = f"sections[{idx}]."
             self.section_title.label.setText(f"Section {idx + 1}")
-            root_profile = section_root(geometry["root"], sections, idx)
-            root_chord = float(root_profile["chord"])
-
-            expressions = {
-                "span": get_expression(section, "span"),
-                "root_chord": get_expression(root_profile, "chord"),
-                "tip_chord": get_expression(section["tip"], "chord"),
-                **{key: get_expression(section, key) for key in SECTION_PARAM_KEYS[3:]},
-            }
-            self.section_planform_table.set_parameters(
-                section_parameters(root_chord, section),
-                active_drivers=section_drivers(section),
-                expressions={key: expr for key, expr in expressions.items() if expr},
+            self._show_driver_table(
+                self.section_planform_table,
+                [
+                    cell
+                    for cell in self._api.row_fields(self._component, "sections", idx)
+                    if cell.key.removeprefix(prefix) in SECTION_PARAM_KEYS
+                ],
+                self._api.get_field(self._component, prefix + "drivers"),
+                prefix,
             )
-
-            for key, label in _SECTION_ANGLES.items():
-                self._set_property_expression(
-                    self.section_angles_table,
-                    key,
-                    get_expression(section, key) or float(section[key]),
-                    raw_callback=True,
-                    on_changed=self._section_angle_changed(idx, key),
-                    label=f"Section {idx + 1} {label}",
-                    unit="deg",
-                )
+            self.bind_item_fields(
+                self.section_angles_table,
+                self._component,
+                _SECTION_ANGLES,
+                self._api,
+                prefix=prefix,
+            )
 
             root_airfoil_item = self.section_airfoil_table.item(0, 0)
             if root_airfoil_item is not None:
@@ -440,209 +377,106 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
                     f"Shared with Section {idx} tip airfoil" if idx > 0 else ""
                 )
             for row, cell in enumerate(self._airfoil_cells):
-                key = self._property_key(self.section_airfoil_table, row)
-                airfoil = self._section_profile(idx, key)["airfoil"]
-                cell.set_airfoil(self._format_airfoil_label(airfoil))
-            self.section_airfoil_table.setRowHidden(0, False)
+                cell.set_airfoil(
+                    airfoil_label(self._api.get_field(self._component, self._airfoil_key(row)))
+                )
             self._fit_table_height(self.section_airfoil_table, 2)
         finally:
             self._loading = was_loading
 
     def _load_airfoil_shaping(self) -> None:
-        geom = self._geometry()
-        shaping = geom.get("airfoil_shaping")
-        if not isinstance(shaping, dict):
-            shaping = {}
-
-        self._set_property_combo(
+        self.bind_item_fields(
             self.airfoil_shaping_table,
-            "section_align",
-            str(geom.get("section_align", "xz")).lower(),
-            [
-                ("xz", "Planform Parallel"),
-                ("normal", "Dihedral Normal"),
-            ],
-            self._on_section_align_changed,
-        )
-        self._set_property_spinbox(
-            self.airfoil_shaping_table,
-            "te_thickness",
-            float(shaping.get("te_thickness", 0.0)),
-            min_val=0.0,
-            max_val=0.05,
-            step=0.002,
-            decimals=4,
-            suffix=" t/c",
-            target_data=shaping,
-            raw_callback=True,
-            api=self._api,
-            on_changed=lambda text: self._on_airfoil_shaping_spinbox_changed("te_thickness", text),
-        )
-        self._set_property_spinbox(
-            self.airfoil_shaping_table,
-            "thickness_scale",
-            float(shaping.get("thickness_scale", 1.0)),
-            min_val=0.1,
-            max_val=3.0,
-            step=0.05,
-            decimals=3,
-            suffix="x",
-            target_data=shaping,
-            raw_callback=True,
-            api=self._api,
-            on_changed=lambda text: self._on_airfoil_shaping_spinbox_changed(
-                "thickness_scale", text
-            ),
-        )
-        self._set_property_spinbox(
-            self.airfoil_shaping_table,
-            "camber_scale",
-            float(shaping.get("camber_scale", 1.0)),
-            min_val=0.0,
-            max_val=3.0,
-            step=0.05,
-            decimals=3,
-            suffix="x",
-            target_data=shaping,
-            raw_callback=True,
-            api=self._api,
-            on_changed=lambda text: self._on_airfoil_shaping_spinbox_changed("camber_scale", text),
+            self._component,
+            _AIRFOIL_SHAPING,
+            self._api,
         )
 
     # -------------------------------------------------------------------------
-    # Section Mutations
+    # Section Edits
     # -------------------------------------------------------------------------
 
-    def _on_section_angle_changed(self, index: int, key: str, text: str) -> None:
-        """Store a number or formula typed into the selected section's angles."""
-        if self._loading:
-            return
-        label = f"Section {index + 1} {_SECTION_ANGLES[key]}"
-        parsed = evaluate_table_cell_input(
-            text, self._api, cell=self._property_cell(self.section_angles_table, key), label=label
-        )
-        if parsed is None:
-            return
-        value, expression = parsed
-
-        def change(geometry: dict[str, Any]) -> None:
-            section = geometry["sections"][index]
-            set_expression(section, key, expression)
-            section[key] = value
-
-        self._edit_layout(f"Change {label.lower()}", change)
-        self._refresh_sections(index)
-
-    def _on_section_driver_changed(self, key: str, value: float, expression: str | None) -> None:
-        """Store a number or formula typed into one of the selected section's drivers."""
-        index = self._section_index
-        if self._loading or not (0 <= index < len(self._get_sections())):
-            return
-        self._edit_layout(
-            f"Change section {index + 1} {SECTION_PARAM_LABELS[key].lower()}",
-            lambda geometry: set_section_value(geometry, index, key, value, expression),
-        )
-        self._refresh_sections(index)
+    def _on_section_driver_changed(
+        self, key: str, value: float, formula: str | None, cell: ExpressionPropertyCell
+    ) -> None:
+        """Set a number or formula typed into one of the selected section's drivers."""
+        if not self._loading and self._section_index >= 0:
+            set_field_from_cell(
+                self._api,
+                self._component,
+                f"sections[{self._section_index}].{key}",
+                value,
+                formula,
+                cell=cell,
+            )
 
     def _on_section_drivers_changed(self, drivers: list[str]) -> None:
         """Make the checked values the selected section's drivers once there are three."""
-        index = self._section_index
-        if self._loading or not (0 <= index < len(self._get_sections())):
-            return
-        if len(drivers) != 3:
-            # Fewer than three drivers do not set the section yet; stored drivers wait.
-            return
-        self._edit_layout(
-            f"Change section {index + 1} drivers",
-            lambda geometry: set_section_drivers(geometry, index, drivers),
-        )
-        self._refresh_sections(index)
-
-    def _refresh_sections(self, index: int) -> None:
-        """Show the master table, the selected detail panel and the whole planform after an edit."""
-        sections = self._get_sections()
-        if index < 0 or not sections:
-            self._section_index = -1
-        else:
-            self._section_index = min(index, len(sections) - 1)
-        self._populate_sections()
-        self._refresh_planform_table()
-        target_row = WHOLE_SURFACE_ROW if self._section_index < 0 else self._section_index + 1
-        self._show_detail_for_row(target_row)
+        # Fewer than three drivers do not set the section yet; the table waits for the third.
+        if not self._loading and self._section_index >= 0 and len(drivers) == 3:
+            self._set_field(f"sections[{self._section_index}].drivers", drivers)
 
     def _split_section(self) -> None:
-        idx = self._section_index
-        if idx < 0:
-            return
-        self._edit_layout(
-            "Split wing section",
-            lambda geometry: split_section(geometry["root"], geometry["sections"], idx),
-        )
-        self._refresh_sections(idx)
+        if self._section_index >= 0:
+            self._run_operation("lifting_surface.split_section", index=self._section_index)
 
     def _insert_section(self) -> None:
-        self._edit_layout(
-            "Insert wing section", lambda geometry: append_section(geometry["sections"])
-        )
-        self._refresh_sections(len(self._get_sections()) - 1)
+        # The section added at the tip is selected once the editor reloads.
+        self._section_index = len(self._get_sections())
+        self._edit_rows(lambda: self._api.add_row(self._component, "sections"))
 
     def _delete_section(self) -> None:
-        idx = self._section_index
-        if idx < 0:
-            return
-        self._edit_layout(
-            "Delete wing section", lambda geometry: delete_section(geometry["sections"], idx)
-        )
-        self._refresh_sections(idx)
+        index = self._section_index
+        if index >= 0:
+            self._edit_rows(lambda: self._api.remove_row(self._component, "sections", index))
+
+    def _edit_rows(self, edit: Callable[[], object]) -> None:
+        try:
+            edit()
+        except ValueError as error:
+            self._api.show_status(str(error), "error", 6000)
 
     def _on_airfoil_code_entered(self, row: int, text: str) -> None:
-        """Store a NACA code or bundled database airfoil typed into an airfoil cell."""
-        idx = self._section_index
-        if self._loading or not (0 <= idx < len(self._get_sections())):
+        """Set a NACA code or database airfoil typed into an airfoil cell."""
+        if self._loading or self._section_index < 0:
             return
-        key = self._property_key(self.section_airfoil_table, row)
+        key = self._airfoil_key(row)
         cell = self._airfoil_cells[row]
-        current = self._section_profile(idx, key)["airfoil"]
         typed = text.strip()
-        if typed == self._format_airfoil_label(current):
+        if typed == airfoil_label(self._api.get_field(self._component, key)):
             cell.clear_error()
             return
         try:
-            spec = resolve_airfoil_input(typed)
-        except ValueError as exc:
-            station = "root" if key.startswith("root_") else "tip"
-            msg = f"Invalid section {idx + 1} {station} airfoil: {exc}"
-            cell.set_error(msg)
-            self._api.show_status(msg, "error")
-            return
-        if spec == current:
-            cell.set_airfoil(self._format_airfoil_label(current))
-            return
-        self._set_section_airfoil(row, spec)
+            self._set_airfoil(row, typed)
+        except ValueError as error:
+            message = f"Invalid section {self._section_index + 1} {_STATIONS[row]} airfoil: {error}"
+            cell.set_error(message)
+            self._api.show_status(message, "error")
 
     def _browse_airfoil_database(self, row: int) -> None:
         """Open the searchable airfoil database popover for a root/tip airfoil cell."""
-        idx = self._section_index
-        if not (0 <= idx < len(self._get_sections())):
+        if self._section_index < 0:
             return
         self._handle_section_property_selection(row)
-        key = self._property_key(self.section_airfoil_table, row)
-        station = "Root" if key.startswith("root_") else "Tip"
+        key = self._airfoil_key(row)
         cell = self._airfoil_cells[row]
-        current = self._section_profile(idx, key)["airfoil"]
+        current = self._api.get_field(self._component, key)
         chosen = pick_airfoil(
-            self._format_airfoil_label(current),
+            airfoil_label(current),
             cell.select_button,
-            f"Select {station} Airfoil",
+            f"Select {_STATIONS[row].capitalize()} Airfoil",
             self,
         )
         if chosen is None or chosen == current:
             return
-        self._set_section_airfoil(row, chosen)
+        try:
+            self._set_airfoil(row, chosen)
+        except ValueError as error:
+            self._api.show_status(str(error), "error")
 
     def _load_airfoil_dat(self, row: int) -> None:
         """Load an airfoil cell's airfoil from a .dat coordinates file."""
-        if not (0 <= self._section_index < len(self._get_sections())):
+        if self._section_index < 0:
             return
         self._handle_section_property_selection(row)
         file_path, _ = QFileDialog.getOpenFileName(
@@ -653,69 +487,23 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         )
         if not file_path:
             return
-        path = Path(file_path)
         try:
-            name, points = parse_airfoil_dat(path.read_text(encoding="utf-8", errors="replace"))
-        except (OSError, ValueError) as error:
+            Session(self._api).run(
+                "lifting_surface.load_airfoil",
+                component=f"#{self._component['id']}",
+                index=self._section_index,
+                station=_STATIONS[row],
+                path=file_path,
+            )
+        except OperationError as error:
             MessageDialog.critical(self, "Airfoil Import", str(error))
             return
-        self._set_section_airfoil(
-            row,
-            {
-                "type": "coordinates",
-                "name": name or path.stem,
-                "points": [list(point) for point in points],
-            },
-        )
-
-    def _set_section_airfoil(self, row: int, airfoil: str | dict[str, Any]) -> None:
-        """Set the root or tip airfoil of the selected section as one edit."""
-        idx = self._section_index
-        is_root = self._property_key(self.section_airfoil_table, row).startswith("root_")
-
-        def change(geometry: dict[str, Any]) -> None:
-            profile = (
-                section_root(geometry["root"], geometry["sections"], idx)
-                if is_root
-                else geometry["sections"][idx]["tip"]
-            )
-            profile["airfoil"] = deepcopy(airfoil)
-
-        station = "root" if is_root else "tip"
-        self._edit_layout(f"Change section {idx + 1} {station} airfoil", change)
-        self._refresh_sections(idx)
         self._handle_section_property_selection(row)
 
-    def _on_section_align_changed(self, value: str) -> None:
-        if self._loading:
-            return
-        geom = self._geometry()
+    def _set_airfoil(self, row: int, airfoil: str | dict[str, Any]) -> None:
+        """Set the airfoil in airfoil table ``row`` and show its station in the viewport.
 
-        def change() -> None:
-            geom["section_align"] = value
-
-        self._edit_component("Change section alignment", change)
-
-    def _on_airfoil_shaping_spinbox_changed(self, key: str, text: str) -> None:
-        if self._loading:
-            return
-        min_val, max_val = _SHAPING_RANGES[key]
-        parsed = evaluate_table_cell_input(
-            text,
-            self._api,
-            cell=self._property_cell(self.airfoil_shaping_table, key),
-            label=key,
-            min_val=min_val,
-            max_val=max_val,
-        )
-        if parsed is None:
-            return
-        value, expression = parsed
-        geom = self._geometry()
-        shaping = geom.setdefault("airfoil_shaping", {})
-
-        def change() -> None:
-            shaping[key] = value
-            set_expression(shaping, key, expression)
-
-        self._edit_component(f"Change {key}", change)
+        @throws ValueError When the airfoil is refused.
+        """
+        self._api.set_field(self._component, self._airfoil_key(row), airfoil)
+        self._handle_section_property_selection(row)

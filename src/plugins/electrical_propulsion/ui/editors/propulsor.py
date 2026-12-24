@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import weakref
+from collections.abc import Collection
 from typing import Any
 
 from PySide6.QtGui import QColor
@@ -12,37 +12,25 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QTableWidget,
     QVBoxLayout,
     QWidget,
 )
+from shiboken6 import isValid
 
-from plugins.electrical_propulsion.models.propulsor import (
-    MIRROR_ROTATION_OPTIONS,
-    PROPULSION_MODE_OPTIONS,
-    PROPULSOR_SYMMETRY_OPTIONS,
-    ROTATION_DIRECTION_OPTIONS,
-    THRUST_DIRECTION_OPTIONS,
-    PropulsorModel,
+from plugins.electrical_propulsion.components import Propulsor
+from plugins.electrical_propulsion.propulsor import (
+    MOTOR_TYPE_DIMENSIONS,
     has_motor,
     has_propeller,
-    is_propulsor_mirrored,
-    mirror_rotation,
-    motor_geometry_keys,
     motor_type,
-    motor_type_parameters,
-    orientation_for_thrust,
-    propulsion_mode,
-    rotation_direction,
     show_arrows,
-    thrust_direction,
 )
 from plugins.electrical_propulsion.shapes import DEFAULT_PROPELLER_COLOR, default_motor_colors
 from plugins.electrical_propulsion.ui.catalog_dialog import ComponentCatalogDialog
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.model.appearance import is_hex_color
-from setuav_studio.model.expression import set_expression
+from setuav_studio.operations import OperationError, Session
 from setuav_studio.ui.widget.button import (
     button_bar,
     set_button_role,
@@ -50,10 +38,35 @@ from setuav_studio.ui.widget.button import (
     set_swatch_button,
 )
 from setuav_studio.ui.widget.color_popup import pick_color
-from setuav_studio.ui.widget.section import SectionTitle
-from setuav_studio.ui.widget.table import PropertyTableMixin
+from setuav_studio.ui.widget.section import add_section
+from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
-_FIELDS = {field.key: field for field in PropulsorModel.get_scalar_fields()}
+_ASSEMBLY = (
+    Propulsor.thrust_direction,
+    Propulsor.propulsion_mode,
+    Propulsor.rotation_direction,
+    Propulsor.mirror_rotation,
+)
+_MOTOR = (
+    Propulsor.motor_manufacturer,
+    Propulsor.motor_model,
+    Propulsor.motor_kv,
+    Propulsor.motor_resistance,
+    Propulsor.motor_no_load_current,
+    Propulsor.motor_max_current,
+    Propulsor.motor_mass,
+)
+_MOTOR_GEOMETRY = {
+    "motor_type",
+    *(key for dimensions in MOTOR_TYPE_DIMENSIONS.values() for key in dimensions),
+}
+_PROPELLER = (
+    Propulsor.propeller_catalog_id,
+    Propulsor.propeller_diameter,
+    Propulsor.propeller_pitch,
+    Propulsor.propeller_blade_count,
+    Propulsor.propeller_mass,
+)
 _NOT_SELECTED = "Not selected: pick one from the catalog"
 
 
@@ -81,22 +94,15 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
     def _finish(self) -> None:
         self._content_layout.addStretch()
         self._load()
-        self_ref = weakref.ref(self)
-
-        def _on_content_changed(_project: Any = None) -> None:
-            editor = self_ref()
-            if editor is not None:
-                editor._on_project_content_changed()
-
-        self._api.on_project_content_changed(_on_content_changed)
+        self._api.on_project_content_changed(self._on_project_content_changed)
         self.destroyed.connect(
-            lambda _obj=None, a=self._api, fn=_on_content_changed: (
+            lambda _obj=None, a=self._api, fn=self._on_project_content_changed: (
                 a.remove_project_content_listener(fn)
             )
         )
 
     def _on_project_content_changed(self, _project: Any = None) -> None:
-        if self._loading:
+        if self._loading or not isValid(self):
             return
         comp_id = str(self._component.get("id") or "")
         if comp_id and self._api.project is not None:
@@ -112,17 +118,10 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
     def _create_section(
         self,
         title: str,
-        icon_name: str,
         rows: list[tuple[str, str]],
         on_catalog: Any | None = None,
     ) -> QTableWidget:
-        section = QWidget()
-        section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-        header = SectionTitle(title)
-        layout.addWidget(header)
+        layout = add_section(self._content_layout, title)
         table = self._property_table(rows)
         layout.addWidget(table)
         if on_catalog is not None:
@@ -130,40 +129,28 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
             set_button_role(button, "primary")
             button.clicked.connect(on_catalog)
             layout.addWidget(button_bar(button))
-        self._content_layout.addWidget(section)
         return table
 
-    def _load_number(self, table: QTableWidget, key: str, *, editable: bool) -> None:
-        field: ParameterField = _FIELDS[key]
-        value = self._component["parameters"][key]
-        self._set_property_spinbox(
-            table,
-            key,
-            "" if value is None else value,
-            min_val=field.min_value if field.min_value is not None else -1e6,
-            max_val=field.max_value if field.max_value is not None else 1e6,
-            step=1.0 if field.field_type is int else 0.1,
-            decimals=field.decimals,
-            quantity=field.quantity,
-            unit=field.unit,
-            target_data=self._component["parameters"],
-            on_changed=lambda v, k=key, t=table: self._on_param_changed(t, k, v),
-            read_only=not editable,
-        )
+    def _fields(self, keys: Collection[str]) -> list[ParameterField]:
+        """The propulsor's fields out of ``keys`` as they are now."""
+        return [f for f in self._api.component_fields(self._component) if f.key in keys]
 
-    def _on_param_changed(self, table: QTableWidget, key: str, value: Any) -> None:
-        if self._loading:
-            return
-        cell = self._property_cell(table, key)
-        expr_to_store = cell.stored_expression() if cell is not None else None
-        number = float(value)
+    def _pick(self, part: str, entry: str) -> None:
+        """Make the catalog's ``entry`` the propulsor's motor or propeller; the status bar
+        says why when it fails."""
+        record = f"#{self._component['id']}"
+        try:
+            Session(self._api).run("propulsor.pick", record=record, path=part, entry=entry)
+        except OperationError as error:
+            self._api.show_status(str(error), "error", 6000)
 
-        def apply_edit() -> None:
-            params = self._component["parameters"]
-            set_expression(params, key, expr_to_store)
-            params[key] = int(number) if _FIELDS[key].field_type is int else number
-
-        self._api.edit_component(self._component, f"Set {key}", apply_edit)
+    def _set_field(self, key: str, value: Any) -> None:
+        """Set the field ``key``; the status bar says why when it is refused."""
+        try:
+            self._api.set_field(self._component, key, value)
+        except ValueError as error:
+            self._api.show_status(str(error), "error", 6000)
+            self._load()
 
     def _add_color_row(
         self,
@@ -217,14 +204,9 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
         set_swatch_button(swatch_btn, color)
         default_btn.setEnabled(is_hex_color(raw))
 
-    def _set_color_param(self, param_key: str, color: str | None, label: str) -> None:
-        if self._loading:
-            return
-
-        def apply_edit() -> None:
-            self._component["parameters"][param_key] = color
-
-        self._api.edit_component(self._component, f"Set {label}", apply_edit)
+    def _set_color_param(self, param_key: str, color: str | None, _label: str) -> None:
+        if not self._loading:
+            self._set_field(param_key, color)
 
 
 class PropulsorEditor(_PropulsorPage):
@@ -235,7 +217,6 @@ class PropulsorEditor(_PropulsorPage):
         super().__init__(api, component)
         self.general_table = self._create_section(
             "General",
-            "information",
             [
                 ("name", "Name"),
                 ("type", "Type"),
@@ -244,14 +225,8 @@ class PropulsorEditor(_PropulsorPage):
         self.general_table.cellChanged.connect(self._update_name)
         self.assembly_table = self._create_section(
             "Assembly",
-            "propulsion_propulsor",
             [
-                ("thrust_direction", "Thrust Direction"),
-                ("propulsion_mode", "Configuration"),
-                ("rotation_direction", "Rotation"),
-                ("symmetry", "Symmetry"),
-                ("mirror_rotation", "Mirror Spin"),
-                ("show_arrows", "Show Arrows"),
+                *((f.key, f.label) for f in (*_ASSEMBLY, Propulsor.show_arrows)),
                 ("mass", "Mass [Motor + Propeller]"),
                 ("motor", "Motor"),
                 ("propeller", "Propeller"),
@@ -284,55 +259,10 @@ class PropulsorEditor(_PropulsorPage):
             self._set_property_value(
                 self.general_table, "type", str(component["type"]), editable=False
             )
-            self._set_property_combo(
-                self.assembly_table,
-                "thrust_direction",
-                thrust_direction(params),
-                list(THRUST_DIRECTION_OPTIONS),
-                self._on_thrust_direction_changed,
-            )
-            self._set_property_combo(
-                self.assembly_table,
-                "propulsion_mode",
-                propulsion_mode(params),
-                list(PROPULSION_MODE_OPTIONS),
-                self._on_propulsion_mode_changed,
-            )
-            self._set_property_combo(
-                self.assembly_table,
-                "rotation_direction",
-                rotation_direction(params),
-                list(ROTATION_DIRECTION_OPTIONS),
-                self._on_rotation_direction_changed,
-            )
-            raw_sym = params.get("symmetry")
-            sym_val = (
-                str(raw_sym)
-                if raw_sym is not None
-                else ("bilateral" if is_propulsor_mirrored(params) else "single")
-            )
-            self._set_property_combo(
-                self.assembly_table,
-                "symmetry",
-                sym_val,
-                list(PROPULSOR_SYMMETRY_OPTIONS),
-                self._on_symmetry_changed,
-            )
-            self._set_property_combo(
-                self.assembly_table,
-                "mirror_rotation",
-                mirror_rotation(params),
-                list(MIRROR_ROTATION_OPTIONS),
-                self._on_mirror_rotation_changed,
-            )
-            mirror_row = next(
-                r
-                for r in range(self.assembly_table.rowCount())
-                if self._property_key(self.assembly_table, r) == "mirror_rotation"
-            )
-            mirror_widget = self.assembly_table.cellWidget(mirror_row, 1)
+            self.bind_item_fields(self.assembly_table, component, _ASSEMBLY, self._api)
+            mirror_widget = self._property_cell_widget("mirror_rotation")
             if mirror_widget is not None:
-                mirror_widget.setEnabled(is_propulsor_mirrored(params))
+                mirror_widget.setEnabled(self._api.mirror_plane(component) is not None)
             self.show_arrows_checkbox.setChecked(show_arrows(params))
             self._set_property_spinbox(
                 self.assembly_table,
@@ -358,119 +288,38 @@ class PropulsorEditor(_PropulsorPage):
             return
         if self._property_key(self.general_table, row) != "name":
             return
-        name = self._property_text(self.general_table, row).strip()
-        if not name:
+        if not rename_from_cell(
+            self._api, self._component, self._property_text(self.general_table, row)
+        ):
             self._load()
-            return
-        if name == str(self._component.get("name") or ""):
-            return
 
-        def apply_edit() -> None:
-            self._component["name"] = name
-
-        self._api.edit_component(self._component, "Edit name", apply_edit)
-
-    def _on_symmetry_changed(self, symmetry: str) -> None:
-        if self._loading:
-            return
-
-        def apply_edit() -> None:
-            self._component["parameters"]["symmetry"] = symmetry
-
-        self._api.edit_component(self._component, "Change propulsor symmetry", apply_edit)
-
-    def _apply_orientation(self, direction: str, mode: str) -> None:
-        roll, pitch, yaw = orientation_for_thrust(direction, mode)
-        tf = self._component.setdefault("transform", {})
-        if not isinstance(tf, dict):
-            tf = {}
-            self._component["transform"] = tf
-        rot = tf.setdefault("rotation", {})
-        if not isinstance(rot, dict):
-            rot = {}
-            tf["rotation"] = rot
-        for axis, angle in (("roll", roll), ("pitch", pitch), ("yaw", yaw)):
-            rot[axis] = angle
-            set_expression(rot, axis, None)
-
-    def _on_thrust_direction_changed(self, direction: str) -> None:
-        if self._loading:
-            return
-
-        def apply_edit() -> None:
-            params = self._component["parameters"]
-            params["thrust_direction"] = direction
-            self._apply_orientation(direction, propulsion_mode(params))
-
-        self._api.edit_component(self._component, f"Set thrust direction '{direction}'", apply_edit)
-
-    def _on_propulsion_mode_changed(self, mode: str) -> None:
-        if self._loading:
-            return
-
-        def apply_edit() -> None:
-            params = self._component["parameters"]
-            params["propulsion_mode"] = mode
-            self._apply_orientation(thrust_direction(params), mode)
-
-        self._api.edit_component(self._component, f"Set propulsor mode '{mode}'", apply_edit)
-
-    def _on_rotation_direction_changed(self, direction: str) -> None:
-        if self._loading:
-            return
-
-        def apply_edit() -> None:
-            self._component["parameters"]["rotation_direction"] = direction
-
-        self._api.edit_component(
-            self._component, f"Set propulsor rotation '{direction}'", apply_edit
+    def _property_cell_widget(self, key: str) -> QWidget | None:
+        row = next(
+            r
+            for r in range(self.assembly_table.rowCount())
+            if self._property_key(self.assembly_table, r) == key
         )
-
-    def _on_mirror_rotation_changed(self, mode: str) -> None:
-        if self._loading:
-            return
-
-        def apply_edit() -> None:
-            self._component["parameters"]["mirror_rotation"] = mode
-
-        self._api.edit_component(self._component, f"Set mirror spin '{mode}'", apply_edit)
+        return self.assembly_table.cellWidget(row, 1)
 
     def _on_show_arrows_changed(self, checked: bool) -> None:
-        if self._loading:
-            return
-
-        def apply_edit() -> None:
-            self._component["parameters"]["show_arrows"] = bool(checked)
-
-        self._api.edit_component(self._component, "Toggle propulsor arrows", apply_edit)
+        if not self._loading:
+            self._set_field("show_arrows", bool(checked))
 
 
 class PropulsorMotorEditor(_PropulsorPage):
     """The propulsor's motor: picked from the catalog, with an editable mass, and its
     geometry, which the catalog does not have."""
 
-    _KEYS = (
-        "motor_manufacturer",
-        "motor_model",
-        "motor_kv",
-        "motor_resistance",
-        "motor_no_load_current",
-        "motor_max_current",
-        "motor_mass",
-    )
-
     def __init__(self, api: StudioAPI, component: dict[str, Any]) -> None:
         super().__init__(api, component)
         self.motor_table = self._create_section(
             "Motor",
-            "propulsion_motor",
-            [(key, _FIELDS[key].label) for key in self._KEYS],
+            [(f.key, f.label) for f in _MOTOR],
             self._open_catalog,
         )
-        self.geometry_table = self._create_section("Geometry", "propulsion_motor", [])
+        self.geometry_table = self._create_section("Geometry", [])
         self.appearance_table = self._create_section(
             "Appearance",
-            "view_colored",
             [
                 ("motor_color", "Body Color"),
                 ("motor_accent_color", "Top Color"),
@@ -496,13 +345,8 @@ class PropulsorMotorEditor(_PropulsorPage):
         self._loading = True
         try:
             params = self._component["parameters"]
-            self.bind_parametric_properties(
-                self.geometry_table,
-                params,
-                [_FIELDS[key] for key in ("motor_type", *motor_geometry_keys(params))],
-                on_changed=self._on_geometry_changed,
-                api=self._api,
-            )
+            geometry = self._fields(_MOTOR_GEOMETRY)
+            self.show_item_fields(self.geometry_table, self._component, geometry, self._api)
             body_default, top_default = default_motor_colors(motor_type(params))
             self._refresh_color_row(
                 self.body_color_button,
@@ -529,74 +373,30 @@ class PropulsorMotorEditor(_PropulsorPage):
                 str(params["motor_model"]) if picked else _NOT_SELECTED,
                 editable=False,
             )
-            for key in self._KEYS[2:]:
-                self._load_number(self.motor_table, key, editable=picked and key == "motor_mass")
+            values = self._fields({f.key for f in _MOTOR[2:]})
+            self.bind_item_fields(self.motor_table, self._component, values, self._api)
         finally:
             self._loading = False
-
-    def _on_geometry_changed(self, key: str, value: Any, expression: str | None) -> None:
-        if self._loading:
-            return
-
-        def apply_edit() -> None:
-            params = self._component["parameters"]
-            if key == "motor_type":
-                # Another type has other dimensions; it starts from its own.
-                dimensions = motor_type_parameters(str(value))
-                for name in dimensions:
-                    set_expression(params, name, None)
-                params.update(dimensions)
-                return
-            set_expression(params, key, expression)
-            params[key] = value
-
-        self._api.edit_component(self._component, f"Set {_FIELDS[key].label}", apply_edit)
 
     def _open_catalog(self) -> None:
         dialog = ComponentCatalogDialog(component_type="motor", parent=self.window())
         if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selected_motor:
             return
-        motor = dialog.selected_motor
-
-        def apply_edit() -> None:
-            params = self._component["parameters"]
-            for key in self._KEYS:
-                set_expression(params, key, None)
-            params.update(
-                motor_manufacturer=motor.manufacturer or None,
-                motor_model=motor.name,
-                motor_kv=float(motor.kv),
-                motor_resistance=float(motor.resistance),
-                motor_no_load_current=float(motor.io),
-                motor_max_current=float(motor.max_current),
-                motor_mass=float(motor.weight_g),
-            )
-
-        self._api.edit_component(self._component, f"Pick motor '{motor.name}'", apply_edit)
+        self._pick("motor", dialog.selected_motor.id)
 
 
 class PropulsorPropellerEditor(_PropulsorPage):
     """The propulsor's propeller: picked from the catalog, with a mass entered by hand."""
 
-    _KEYS = (
-        "propeller_catalog_id",
-        "propeller_diameter",
-        "propeller_pitch",
-        "propeller_blade_count",
-        "propeller_mass",
-    )
-
     def __init__(self, api: StudioAPI, component: dict[str, Any]) -> None:
         super().__init__(api, component)
         self.propeller_table = self._create_section(
             "Propeller",
-            "propulsion_propeller",
-            [(key, _FIELDS[key].label) for key in self._KEYS],
+            [(f.key, f.label) for f in _PROPELLER],
             self._open_catalog,
         )
         self.appearance_table = self._create_section(
             "Appearance",
-            "view_colored",
             [("propeller_color", "Color")],
         )
         self.color_button, self.default_color_button = self._add_color_row(
@@ -619,10 +419,8 @@ class PropulsorPropellerEditor(_PropulsorPage):
                 str(params["propeller_catalog_id"]) if picked else _NOT_SELECTED,
                 editable=False,
             )
-            for key in self._KEYS[1:]:
-                self._load_number(
-                    self.propeller_table, key, editable=picked and key == "propeller_mass"
-                )
+            values = self._fields({f.key for f in _PROPELLER[1:]})
+            self.bind_item_fields(self.propeller_table, self._component, values, self._api)
             self._refresh_color_row(
                 self.color_button,
                 self.default_color_button,
@@ -636,22 +434,7 @@ class PropulsorPropellerEditor(_PropulsorPage):
         dialog = ComponentCatalogDialog(component_type="propeller", parent=self.window())
         if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selected_propeller:
             return
-        propeller = dialog.selected_propeller
-
-        def apply_edit() -> None:
-            params = self._component["parameters"]
-            for key in self._KEYS[:-1]:
-                set_expression(params, key, None)
-            params.update(
-                propeller_catalog_id=propeller.metadata.id,
-                propeller_diameter=round(propeller.diameter_m * 1000.0, 1),
-                propeller_pitch=round(propeller.pitch_m * 1000.0, 1),
-                propeller_blade_count=int(propeller.metadata.blade_count),
-            )
-
-        self._api.edit_component(
-            self._component, f"Pick propeller '{propeller.metadata.id}'", apply_edit
-        )
+        self._pick("propeller", dialog.selected_propeller.metadata.id)
 
 
 __all__ = [

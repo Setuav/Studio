@@ -1,4 +1,4 @@
-"""Mock analysis solver for generating multi-unit synthetic engineering data."""
+"""Mock analyses: one that makes data of many units, and one that takes its result."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from setuav_studio.solver.results import (
 from setuav_studio.task.types import TaskCancelledError
 
 SOLVER_ID_MOCK_GENERATOR = "debug.mock_generator"
+SOLVER_ID_MOCK_FLIGHT = "debug.mock_flight"
 
 # Canonical channels with unique physical quantities and base units
 CHANNEL_PALETTE: list[dict[str, Any]] = [
@@ -26,7 +27,7 @@ CHANNEL_PALETTE: list[dict[str, Any]] = [
         "key": "time",
         "label": "Time",
         "unit": "s",
-        "quantity_id": None,
+        "quantity_id": "duration",
         "base": 0.0,
         "scale": 1.0,
         "waveform": "linear",
@@ -255,7 +256,21 @@ def resolve_channel_definitions(col_count: int) -> list[dict[str, Any]]:
 class MockGeneratorSolver(AbstractSolver):
     """Solver generating configurable multi-unit engineering data for testing and debug."""
 
+    LABEL = "Mock Analysis"
+
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
+        ParameterField(
+            key="ending",
+            label="Ends With",
+            field_type=str,
+            default="result",
+            options=(
+                ("result", "A Result"),
+                ("warning", "A Result and a Warning"),
+                ("error", "An Error"),
+            ),
+            tooltip="How the analysis ends, to see how Studio shows it.",
+        ),
         ParameterField(
             key="duration",
             label="Duration",
@@ -288,12 +303,8 @@ class MockGeneratorSolver(AbstractSolver):
     def __init__(self, config: SolverConfig) -> None:
         super().__init__(config)
 
-    def run(self) -> SolverResult:
-        """Execute mock generation simulating long-running analysis and pairwise plotting."""
-        duration = float(self.config.parameters["duration"])
-        rows = int(self.config.parameters["rows"])
-        columns = int(self.config.parameters["columns"])
-
+    def _take(self, duration: float) -> None:
+        """Take ``duration`` seconds, reporting progress, as a long analysis does."""
         # 1. Initial cancellation check
         if self.is_cancel_requested:
             self.status = SolverStatus.CANCELLED
@@ -318,6 +329,17 @@ class MockGeneratorSolver(AbstractSolver):
         if self.is_cancel_requested:
             self.status = SolverStatus.CANCELLED
             raise TaskCancelledError("Solver cancelled after execution.")
+
+    def run(self) -> SolverResult:
+        """Execute mock generation simulating long-running analysis and pairwise plotting."""
+        duration = float(self.config.parameters["duration"])
+        rows = int(self.config.parameters["rows"])
+        columns = int(self.config.parameters["columns"])
+        self._take(duration)
+
+        ending = self.config.parameters.get("ending", "result")
+        if ending == "error":
+            raise ValueError("The mock analysis was set to end with an error")
 
         # 3. Generate data columns with distinct units
         channels = resolve_channel_definitions(columns)
@@ -393,7 +415,11 @@ class MockGeneratorSolver(AbstractSolver):
                 key="columns_generated", label="Columns Generated", value=len(channels)
             ),
             "run_duration": SummaryItem(
-                key="run_duration", label="Target Duration", value=duration, unit="s"
+                key="run_duration",
+                label="Target Duration",
+                value=duration,
+                unit="s",
+                quantity_id="duration",
             ),
         }
 
@@ -406,4 +432,69 @@ class MockGeneratorSolver(AbstractSolver):
             summary=summary,
             tables={"mock_data": table},
             plots=plots,
+            warnings=["The mock analysis was set to warn"] if ending == "warning" else [],
+        )
+
+
+class MockFlightSolver(AbstractSolver):
+    """A flight at the airspeeds of a mock analysis's result: how far it goes."""
+
+    LABEL = "Mock Flight"
+    INPUTS: ClassVar[dict[str, str]] = {"data": SOLVER_ID_MOCK_GENERATOR}
+    PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
+        ParameterField(
+            key="flight_time",
+            label="Flight Time",
+            unit="min",
+            quantity="duration",
+            default=30.0,
+            min_value=0.0,
+            exclusive_min=True,
+            max_value=6000.0,
+            decimals=1,
+            tooltip="The time in which the airspeeds of the data are flown.",
+        ),
+    ]
+
+    def run(self) -> SolverResult:
+        minutes = float(self.config.parameters["flight_time"])
+        airspeeds = self.inputs["data"].tables["mock_data"].data["airspeed"]
+        leg = minutes / len(airspeeds)
+        times = [round(leg * (n + 1), 4) for n in range(len(airspeeds))]
+        distances: list[float] = []
+        for airspeed in airspeeds:
+            flown = distances[-1] if distances else 0.0
+            distances.append(round(flown + airspeed * leg * 60 / 1000, 4))
+        return SolverResult(
+            solver_id=self.config.solver_id,
+            config=self.config,
+            name=self.config.name,
+            summary={
+                "endurance": SummaryItem(
+                    "endurance", minutes, "Flight Time", unit="min", quantity_id="duration"
+                ),
+                "range": SummaryItem(
+                    "range", distances[-1], "Distance", unit="km", quantity_id="distance"
+                ),
+            },
+            tables={
+                "flight": TableDefinition(
+                    "flight",
+                    title="Flight",
+                    columns=[
+                        TableColumn("time", "Time", unit="min", quantity_id="duration"),
+                        TableColumn("distance", "Distance", unit="km", quantity_id="distance"),
+                    ],
+                    data={"time": times, "distance": distances},
+                )
+            },
+            plots={
+                "distance": PlotDefinition(
+                    id="distance",
+                    title="Distance Flown",
+                    table_id="flight",
+                    x_column="time",
+                    series=[PlotSeriesDef(y_column="distance", label="Distance")],
+                )
+            },
         )

@@ -7,8 +7,11 @@ import tempfile
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
+
+from .outputs import ARCHIVE_FOLDER, OutputFiles, kept_result_ids
+from .scripts import SCRIPT
 
 if TYPE_CHECKING:
     from setuav_studio.solver.base import SolverConfig
@@ -29,48 +32,69 @@ class ProjectSaveError(Exception):
 class ProjectDocument:
     """Represent the open Setuav project exposed to plugins.
 
-    `data` contains the JSON-compatible project model. Plugins should mutate it
+    A project is a ``.suav`` file at `path`: a zip archive holding its
+    ``project.json``. `data` contains the JSON-compatible project model. Plugins should mutate it
     through `StudioAPI.edit_project`, `StudioAPI.edit_component`, or their
     extension helpers so undo/redo and modified-state tracking remain correct.
     """
 
     path: Path
-    kind: Literal["folder", "json", "archive"]
     data: dict[str, Any]
     modified: bool = field(default=False, compare=False)
     plugin_issues: list[str] = field(default_factory=list, compare=False)
     read_only: bool = field(default=False, compare=False)
     untitled: bool = field(default=False, compare=False)
     expression_diagnostics: list[dict[str, str]] = field(default_factory=list, compare=False)
-    # Set when the file comes from a newer minor project format.
+    # Set when the file comes from a newer minor project format, or holds data of a
+    # later version than Studio or a plugin reads.
     format_warning: str | None = field(default=None, compare=False)
     # Deserialized solver results by id, kept in step with data["solver_results"].
     _solver_results_cache: dict[str, SolverResult] = field(
         default_factory=dict, init=False, compare=False, repr=False
     )
-
-    @property
-    def location(self) -> Path:
-        if self.kind == "folder":
-            return self.path.parent
-        return self.path
+    _output_files: OutputFiles | None = field(default=None, init=False, compare=False, repr=False)
 
     @property
     def name(self) -> str:
-        """The project's name: its archive's file name, or the name of its folder."""
-        if self.kind == "archive":
-            return self.path.stem
-        return self.path.parent.name
+        """The project's name: its file's name without ``.suav``."""
+        return self.path.stem
+
+    @property
+    def output_files(self) -> OutputFiles:
+        """The files of the project's outputs; see :mod:`setuav_studio.project.outputs`."""
+        if self._output_files is None:
+            self._output_files = OutputFiles(self)
+        return self._output_files
+
+    def close_output_files(self) -> None:
+        """Remove the local copies of the output files; the project is closed."""
+        if self._output_files is not None:
+            self._output_files.close()
+            self._output_files = None
 
     @property
     def degraded(self) -> bool:
         return bool(self.plugin_issues)
 
+    def refuse_newer_data(self, owner_id: str) -> None:
+        """Make the project read-only: ``owner_id``, Studio or a plugin, reads no data
+        as new as the project's."""
+        built_in = owner_id.startswith("org.setuav.studio")
+        owner = "Setuav Studio" if built_in else f"plugin {owner_id}"
+        warning = (
+            f"{self.path.name} was saved with a newer {owner} and is open read-only. "
+            f"Update {owner} to edit it."
+        )
+        self.read_only = True
+        if self.format_warning is None:
+            self.format_warning = warning
+        elif warning not in self.format_warning:
+            self.format_warning += f" {warning}"
+
     def snapshot(self) -> ProjectDocument:
         """Return a detached read-only deep copy safe to read from background threads."""
         return ProjectDocument(
             path=self.path,
-            kind=self.kind,
             data=deepcopy(self.data),
             modified=self.modified,
             plugin_issues=list(self.plugin_issues),
@@ -107,6 +131,10 @@ class ProjectDocument:
 
     def add_solver_result(self, result: SolverResult) -> None:
         """Add or update a SolverResult in the project data."""
+        if result.solver_id == SCRIPT:
+            self.data.setdefault("script_results", {})[result.id] = result.to_dict()
+            self.modified = True
+            return
         self._solver_results_cache[result.id] = result
         if "solver_results" not in self.data or not isinstance(self.data["solver_results"], dict):
             self.data["solver_results"] = {}
@@ -134,8 +162,20 @@ class ProjectDocument:
         return [r for r in self.solver_results.values() if r.config.config_id == config_id]
 
     def get_solver_result(self, result_id: str) -> SolverResult | None:
-        """Retrieve a specific SolverResult by ID."""
-        return self.solver_results.get(result_id)
+        """Retrieve a specific SolverResult by ID, of an analysis or of a script."""
+        return self.solver_results.get(result_id) or self.script_results.get(result_id)
+
+    @property
+    def script_results(self) -> dict[str, SolverResult]:
+        """What scripts saved, by result id; see :mod:`setuav_studio.project.scripts`."""
+        from setuav_studio.solver.results import SolverResult
+
+        kept = self.data.get("script_results")
+        return (
+            {str(key): SolverResult.from_dict(result) for key, result in kept.items()}
+            if isinstance(kept, dict)
+            else {}
+        )
 
     def remove_solver_result(self, result_id: str) -> bool:
         """Remove a SolverResult by ID if present."""
@@ -194,6 +234,16 @@ class ProjectDocument:
             self.data["solver_configs"] = {}
             self.modified = True
 
+    @property
+    def records(self) -> list[dict[str, Any]]:
+        """The project's records, in order; plugins' data about components or the project."""
+        records = self.data.get("records")
+        return [r for r in records if isinstance(r, dict)] if isinstance(records, list) else []
+
+    def get_record(self, record_id: str) -> dict[str, Any] | None:
+        """Find a record by its ID."""
+        return next((r for r in self.records if r.get("id") == record_id), None)
+
     def get_component(self, comp_id: str) -> dict[str, Any] | None:
         """Find a component by its ID."""
         components = self.data.get("components")
@@ -218,7 +268,27 @@ class ProjectDocument:
 #: Version of the project file layout as (major, minor). Raise the minor when fields
 #: are only added, so older Studios still open the file; raise the major when the
 #: layout changes otherwise. Studio opens files of its own major only.
-PROJECT_FORMAT_VERSION = (1, 0)
+PROJECT_FORMAT_VERSION = (1, 1)
+
+
+#: What a project file holds, by its top-level keys.
+_PROJECT_KEYS = frozenset(
+    {
+        "format_version",
+        "studio_version",
+        "data_versions",
+        "plugins",
+        "components",
+        "records",
+        "parameters",
+        "solver_configs",
+        "solver_results",
+        "outputs",
+        "scripts",
+        "script_results",
+        "extensions",
+    }
+)
 
 
 def _format_text(version: tuple[int, int]) -> str:
@@ -237,6 +307,13 @@ def _check_format_version(data: dict[str, Any], path: Path) -> str | None:
     written_by = data.get("studio_version")
     by = f" by Setuav Studio {written_by}" if written_by else ""
     current = _format_text(PROJECT_FORMAT_VERSION)
+    if found is None:
+        unused = sorted(key for key in set(data) - _PROJECT_KEYS if not key.startswith("$"))
+        settings = f" These settings in it are no longer used: {', '.join(unused)}."
+        raise ProjectOpenError(
+            f"{path.name} has no project format version, so Studio does not open it."
+            + (settings if unused else "")
+        )
     parts = found.split(".") if isinstance(found, str) else []
     if len(parts) != 2 or not all(part.isdigit() for part in parts):
         raise ProjectOpenError(
@@ -262,6 +339,15 @@ def _check_format_version(data: dict[str, Any], path: Path) -> str | None:
     return None
 
 
+def _check_data_versions(data: dict[str, Any], path: Path) -> None:
+    """Raise for a file whose ``data_versions`` are not whole numbers by plugin."""
+    versions = data.get("data_versions", {})
+    if not isinstance(versions, dict) or not all(
+        type(version) is int and version >= 0 for version in versions.values()
+    ):
+        raise ProjectOpenError(f"{path.name} has no valid data versions ({versions!r}).")
+
+
 def create_project(path: str | Path) -> ProjectDocument:
     """Create a new, empty project document at ``path``.
 
@@ -269,23 +355,18 @@ def create_project(path: str | Path) -> ProjectDocument:
     until the caller saves it.
     """
     selected_path = Path(path).expanduser().resolve()
-    if selected_path.suffix.lower() == ".suav":
-        kind: Literal["json", "archive"] = "archive"
-    elif selected_path.name == "project.json":
-        kind = "json"
-    else:
-        raise ProjectSaveError("Expected a project.json or a .suav file")
+    if selected_path.suffix.lower() != ".suav":
+        raise ProjectSaveError(f"A project is a .suav file; {selected_path.name} is not")
 
     return ProjectDocument(
         path=selected_path,
-        kind=kind,
         data={
             "format_version": _format_text(PROJECT_FORMAT_VERSION),
             "studio_version": _studio_version(),
+            "data_versions": {},
             "plugins": [],
             "components": [],
             "parameters": {},
-            "constraints": [],
             "solver_configs": {},
             "solver_results": {},
             "extensions": {},
@@ -303,16 +384,14 @@ def open_project(
     selected_path = Path(path).expanduser().resolve()
     logger.info("Opening project: %s", selected_path)
 
-    if selected_path.is_dir():
-        project_file = selected_path / "project.json"
-        doc = ProjectDocument(project_file, "folder", _read_json_file(project_file))
-    elif selected_path.name == "project.json":
-        doc = ProjectDocument(selected_path, "json", _read_json_file(selected_path))
-    elif selected_path.suffix.lower() == ".suav":
-        doc = ProjectDocument(selected_path, "archive", _read_suav(selected_path))
-    else:
-        raise ProjectOpenError("Expected a project folder, project.json, or .suav file")
+    if selected_path.suffix.lower() != ".suav":
+        raise ProjectOpenError(
+            f"Setuav Studio opens .suav projects; {selected_path.name} is not one. "
+            "A project.json opens once zipped into a .suav file."
+        )
+    doc = ProjectDocument(selected_path, _read_suav(selected_path))
     doc.format_warning = _check_format_version(doc.data, selected_path)
+    _check_data_versions(doc.data, selected_path)
 
     if recompute:
         # Evaluate all parametric expressions to hydrate runtime numeric caches
@@ -373,34 +452,15 @@ def save_project(
         error_msgs = "; ".join(e.message for e in errors[:5])
         raise ProjectSaveError(f"Cannot save invalid project: {error_msgs}")
 
+    if target.suffix.lower() != ".suav":
+        raise ProjectSaveError(f"A project is a .suav file; {target.name} is not")
     try:
-        if target.suffix.lower() == ".suav":
-            _write_suav(project, target, data=save_data)
-            project.path = target
-            project.kind = "archive"
-        elif target.name == "project.json":
-            _write_json_file(target, save_data)
-            project.path = target
-            if path is not None or project.kind != "folder":
-                project.kind = "json"
-        else:
-            raise ProjectSaveError("Expected project.json or a .suav file")
-    except ProjectSaveError:
-        raise
+        _write_suav(project, target, data=save_data)
+        project.path = target
     except OSError as exc:
         raise ProjectSaveError(f"Cannot save project: {target}") from exc
 
     project.modified = False
-
-
-def _read_json_file(path: Path) -> dict[str, Any]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise ProjectOpenError(f"Project file not found: {path}") from exc
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        raise ProjectOpenError(f"Cannot read project file: {path}") from exc
-    return _require_object(data)
 
 
 def _read_suav(path: Path) -> dict[str, Any]:
@@ -416,25 +476,14 @@ def _read_suav(path: Path) -> dict[str, Any]:
     return _require_object(data)
 
 
-def _write_json_file(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary_file:
-            json.dump(data, temporary_file, ensure_ascii=False, indent=2, default=_json_default)
-            temporary_file.write("\n")
-            temporary_path = Path(temporary_file.name)
-        os.replace(temporary_path, path)
-    finally:
-        if temporary_path is not None and temporary_path.exists():
-            temporary_path.unlink()
+def write_project_json(archive: ZipFile, data: dict[str, Any]) -> None:
+    """Write project ``data`` into ``archive``, a ``.suav`` file, as its project.json."""
+    archive.writestr("project.json", project_json(data, indent=2) + "\n")
+
+
+def project_json(data: dict[str, Any], indent: int | None = None) -> str:
+    """``data``, of a project, as JSON."""
+    return json.dumps(data, ensure_ascii=False, indent=indent, default=_json_default)
 
 
 def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | None = None) -> None:
@@ -451,46 +500,28 @@ def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | N
             temporary_path = Path(temporary_file.name)
 
         with ZipFile(temporary_path, "w", compression=ZIP_DEFLATED) as destination:
-            _copy_project_files_to_archive(
-                project,
-                destination,
-                exclude_paths={target.resolve(), temporary_path.resolve()},
-            )
-            destination.writestr(
-                "project.json",
-                json.dumps(payload, ensure_ascii=False, indent=2, default=_json_default) + "\n",
-            )
+            _copy_project_files_to_archive(project, destination)
+            write_project_json(destination, payload)
         os.replace(temporary_path, target)
+        project.output_files.saved()
     finally:
         if temporary_path is not None and temporary_path.exists():
             temporary_path.unlink()
 
 
-def _copy_project_files_to_archive(
-    project: ProjectDocument,
-    destination: ZipFile,
-    *,
-    exclude_paths: set[Path] | None = None,
-) -> None:
-    if project.kind == "archive" and project.path.exists():
-        with ZipFile(project.path) as source:
-            for info in source.infolist():
-                if info.filename != "project.json":
-                    destination.writestr(info, source.read(info.filename))
+def _copy_project_files_to_archive(project: ProjectDocument, destination: ZipFile) -> None:
+    """Write the files the project keeps besides its project.json into
+    ``destination``; output files only of results an output still holds."""
+    kept = kept_result_ids(project.data)
+    # An untitled project has no file of its own yet.
+    if project.untitled or not project.path.exists():
+        project.output_files.write_into(destination, None, kept)
         return
-
-    if project.kind != "folder":
-        return
-
-    excluded = exclude_paths or set()
-    root = project.path.parent
-    for source_path in root.rglob("*"):
-        if (
-            source_path.is_file()
-            and source_path != project.path
-            and source_path.resolve() not in excluded
-        ):
-            destination.write(source_path, source_path.relative_to(root).as_posix())
+    with ZipFile(project.path) as source:
+        for info in source.infolist():
+            if info.filename != "project.json" and info.filename.split("/")[0] != ARCHIVE_FOLDER:
+                destination.writestr(info, source.read(info.filename))
+        project.output_files.write_into(destination, source, kept)
 
 
 def _require_object(data: Any) -> dict[str, Any]:

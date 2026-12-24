@@ -45,7 +45,7 @@ class FormulaToolsTests(unittest.TestCase):
     def test_new_constraint_checks_without_error(self) -> None:
         add_constraint_action(self.api)
 
-        constraint = self.project.data["constraints"][-1]
+        constraint = self.project.data["records"][-1]
         result = ConstraintChecker().check_constraint(constraint, self.project.data)
         self.assertIsNone(result.error)
         self.assertTrue(result.passed)
@@ -95,6 +95,35 @@ class FormulaToolsTests(unittest.TestCase):
         labels = [label for _insert, label in cell.line_edit._build_completion_items()]
         self.assertTrue(any(label.endswith("[Lifting Surface]") for label in labels))
         self.assertFalse(any("org.setuav" in label for label in labels))
+
+    def test_formula_cells_and_constraints_share_one_scope_per_change(self) -> None:
+        from unittest.mock import patch
+
+        from setuav_studio.project import ProjectDocument
+        from setuav_studio.ui.widget.table import ExpressionPropertyCell
+
+        def set_payload(grams: float) -> None:
+            self.project.data.setdefault("parameters", {})["payload"] = grams
+
+        self.api.edit_project("Payload", lambda: set_payload(100.0))
+        cells = [ExpressionPropertyCell("=payload * 2", api=self.api) for _ in range(3)]
+        for cell in cells:
+            self.addCleanup(cell.deleteLater)
+        add_constraint_action(self.api)
+
+        built = ProjectDocument.get_scope
+        with patch.object(ProjectDocument, "get_scope", autospec=True, side_effect=built) as scopes:
+            self.api.edit_project("Payload", lambda: set_payload(150.0))
+            shown = [cell.line_edit.text() for cell in cells]
+            ConstraintChecker().check_all(self.project.data, api=self.api)
+        self.assertEqual(shown, ["300.0"] * 3)
+        self.assertEqual(scopes.call_count, 1)
+
+        # The scope is of the project as it is now, after an undo and in another project.
+        self.api._host.undo_stack.undo()
+        self.assertEqual([cell.line_edit.text() for cell in cells], ["200.0"] * 3)
+        self.api._host.set_project(open_project(TEST_PROJECT_PATH))
+        self.assertNotIn("payload", self.api.formula_scope())
 
 
 if __name__ == "__main__":

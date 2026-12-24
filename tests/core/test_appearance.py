@@ -12,7 +12,7 @@ from setuav_studio.project import create_project
 from setuav_studio.scene.primitives import BoxPrimitive, RingPrimitive
 from setuav_studio.ui.viewport import FACE_COLORED, FACE_MONOCHROME
 from setuav_studio.ui.viewport.primitives_mesh import build_primitive_solid_vertices
-from tests._common import get_qapp, studio_api_with_ui
+from tests._common import get_qapp, register_fixture_component_types, studio_api_with_ui
 from tests.core.test_viewport import MockRenderer
 
 
@@ -26,6 +26,25 @@ class ComponentColorModelTests(unittest.TestCase):
         self.assertEqual(component_color(wing, components), "#3366CC")
         with self.assertRaises(ValueError):
             component_color({"id": "bad", "color": "red"}, components)
+
+    def test_a_subpart_without_a_color_takes_its_owners(self) -> None:
+        cap = "org.setuav.core:tip-cap"
+        components = {
+            "wing": {"id": "wing", "color": "#3366CC"},
+            "cap": {"id": "cap", "type": cap, "attach_to": "wing"},
+            "red-cap": {"id": "red-cap", "type": cap, "attach_to": "wing", "color": "#FF0000"},
+            "winglet": {"id": "winglet", "type": cap, "attach_to": "cap"},
+            "motor": {"id": "motor", "type": "propulsor", "attach_to": "wing"},
+        }
+
+        def color(component_id: str) -> str:
+            return component_color(components[component_id], components, {cap})
+
+        self.assertEqual(color("cap"), "#3366CC")
+        self.assertEqual(color("red-cap"), "#FF0000")
+        self.assertEqual(color("winglet"), "#3366CC")
+        # Only a subpart follows the component it attaches to.
+        self.assertEqual(color("motor"), DEFAULT_COMPONENT_COLOR)
 
 
 class SurfaceColorTests(unittest.TestCase):
@@ -59,6 +78,25 @@ class SurfaceColorTests(unittest.TestCase):
             )
             api.set_component_color("wing", "#FF8800")
             self.assertEqual(renderer.component_colors["wing"], hex_to_rgb("#FF8800"))
+
+    def test_viewport_paints_a_tip_cap_without_a_color_in_its_wings(self) -> None:
+        get_qapp()
+        from setuav_studio.ui.viewport import StudioViewport
+
+        api = studio_api_with_ui()
+        register_fixture_component_types(api)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            project = create_project(Path(tmpdir) / "plane.suav")
+            project.data["components"] = [
+                {"id": "wing", "color": "#102030"},
+                {"id": "cap", "type": "org.setuav.core:tip-cap", "attach_to": "wing"},
+            ]
+            api._host.set_project(project)
+            renderer = MockRenderer()
+            StudioViewport(api=api, renderer=renderer)
+
+            self.assertEqual(renderer.component_colors["cap"], hex_to_rgb("#102030"))
+            self.assertEqual(api.component_color("cap"), "#102030")
 
 
 class TransformTabColorTests(unittest.TestCase):

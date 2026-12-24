@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMenu
 from setuav_studio.api import ActionContribution
 from setuav_studio.ui.dialog.about import AboutDialog
 from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
+from setuav_studio.ui.dialog.scripts import ManageScriptsDialog, RunScriptDialog
 from setuav_studio.ui.settings.settings_pages import SettingsDialog, StudioSettings
 from setuav_studio.ui.shell.command_palette import CommandPaletteDialog
 from setuav_studio.ui.style import carbon
@@ -51,16 +52,6 @@ class ActionManager:
         self.open_action.setShortcut(QKeySequence.StandardKey.Open)
         self.open_action.triggered.connect(self._window.project_controller.open_project_dialog)
 
-        self.open_project_action = self.open_action
-        self.open_folder_action = self.open_action
-
-        self.open_directory_action = self.file_menu.addAction(
-            get_icon("project_folder"), "Open Project Folder…"
-        )
-        self.open_directory_action.triggered.connect(
-            self._window.project_controller.open_project_folder
-        )
-
         self.recent_menu = QMenu("Open Recent", self.file_menu)
         self.recent_menu.setIcon(get_icon("recently-viewed"))
         self.file_menu.addMenu(self.recent_menu)
@@ -101,7 +92,6 @@ class ActionManager:
             {
                 "core.project.new": self.new_project_action,
                 "core.project.open": self.open_action,
-                "core.project.open-folder": self.open_directory_action,
                 "core.project.save": self.save_action,
                 "core.project.save-as": self.save_as_action,
                 "core.edit.undo": self.undo_action,
@@ -147,6 +137,15 @@ class ActionManager:
         self.plugin_manager_action.setShortcut("Ctrl+P")
         self.plugin_manager_action.setEnabled(False)
         self.command_actions["core.plugins.manage"] = self.plugin_manager_action
+        self.tools_menu.addSeparator()
+        self.run_script_action = self.tools_menu.addAction(
+            get_icon("play"), "Run Script…", self.open_run_script
+        )
+        self.command_actions["core.scripts.run"] = self.run_script_action
+        self.manage_scripts_action = self.tools_menu.addAction(
+            get_icon("script"), "Manage Scripts…", self.open_manage_scripts
+        )
+        self.command_actions["core.scripts.manage"] = self.manage_scripts_action
 
         # Help Menu
         self.help_menu = menu_bar.addMenu("&Help")
@@ -163,7 +162,6 @@ class ActionManager:
     def update_all_icons(self) -> None:
         self.new_project_action.setIcon(get_icon("file_new"))
         self.open_action.setIcon(get_icon("document"))
-        self.open_directory_action.setIcon(get_icon("project_folder"))
         self.recent_menu.setIcon(get_icon("recently-viewed"))
         self.save_action.setIcon(get_icon("save"))
         self.save_as_action.setIcon(get_icon("save_as"))
@@ -174,6 +172,8 @@ class ActionManager:
         self.command_palette_action.setIcon(get_icon("command_palette"))
         self.task_manager_action.setIcon(get_icon("task_manager"))
         self.plugin_manager_action.setIcon(get_icon("plugin_manager"))
+        self.run_script_action.setIcon(get_icon("play"))
+        self.manage_scripts_action.setIcon(get_icon("script"))
         self.about_action.setIcon(get_icon("information"))
         self._window.status_manager.log_button.setIcon(get_icon("log"))
         self._window.status_manager.tasks_button.setIcon(get_icon("task_manager"))
@@ -257,11 +257,12 @@ class ActionManager:
     def sync_undo_actions(self) -> None:
         """Enable and name Undo and Redo after the steps they take."""
         stack = self._host.undo_stack
+        idle = self._api.running_script is None
         if shiboken6.isValid(self.undo_action):
-            self.undo_action.setEnabled(stack.can_undo)
+            self.undo_action.setEnabled(stack.can_undo and idle)
             self.undo_action.setText(f"Undo {stack.undo_text}" if stack.undo_text else "Undo")
         if shiboken6.isValid(self.redo_action):
-            self.redo_action.setEnabled(stack.can_redo)
+            self.redo_action.setEnabled(stack.can_redo and idle)
             self.redo_action.setText(f"Redo {stack.redo_text}" if stack.redo_text else "Redo")
 
     def update_recent_menu(self) -> None:
@@ -310,6 +311,24 @@ class ActionManager:
 
     def open_task_manager(self) -> None:
         self._window.status_manager.open_task_manager_window()
+
+    def open_run_script(self) -> None:
+        """Run one of the registered scripts, chosen from their table."""
+        dialog = RunScriptDialog(self._api, self._window)
+        script = dialog.script() if dialog.exec() == QDialog.DialogCode.Accepted else None
+        dialog.deleteLater()
+        if script is not None:
+            self._window.script_views.run(script)
+
+    def open_manage_scripts(self) -> None:
+        """Show the registered scripts, and open the one to edit."""
+        dialog = ManageScriptsDialog(self._api, self._window)
+        script = dialog.script() if dialog.exec() == QDialog.DialogCode.Accepted else None
+        dialog.deleteLater()
+        # Without a project nothing else tells of one that was removed.
+        self._window.script_views.sync()
+        if script is not None:
+            self._window.script_views.edit(script)
 
     def bind_plugin_manager(self, manager: PluginManager) -> None:
         self.plugin_manager = manager

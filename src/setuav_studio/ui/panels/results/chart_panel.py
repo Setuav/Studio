@@ -288,7 +288,9 @@ class AnalysisChartPanel(QWidget):
 
         # Setup X Axis
         x_col_def = table.get_column_def(x_col)
-        x_title = x_col_def.header_text(use_display_units=True) if x_col_def else x_col
+        x_title = plot.x_label or (
+            x_col_def.header_text(use_display_units=True) if x_col_def else x_col
+        )
         axis_x = self._chart_widget.create_axis(title=x_title)
 
         palette = ["#2196F3", "#4CAF50", "#FF9800", "#E91E63", "#9C27B0", "#00BCD4"]

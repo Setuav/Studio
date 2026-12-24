@@ -7,7 +7,11 @@ from setuav_studio.ui.dialog.message import MessageDialog
 
 
 def _items_by_id(data: dict[str, Any], key: str) -> dict[object, dict[str, Any]]:
-    return {item.get("id"): item for item in data.get(key, []) if isinstance(item, dict)}
+    """The items project ``data`` keeps under ``key``, by id; parameters by name."""
+    items = data.get(key) or []
+    if isinstance(items, dict):
+        return {k: v if isinstance(v, dict) else {"value": v} for k, v in items.items()}
+    return {item.get("id"): item for item in items if isinstance(item, dict)}
 
 
 def _append_entity_changes(
@@ -15,8 +19,6 @@ def _append_entity_changes(
     disk_items: dict[object, dict[str, Any]],
     current_items: dict[object, dict[str, Any]],
     entity_name: str,
-    *,
-    include_deleted: bool = False,
 ) -> None:
     for item_id, item in current_items.items():
         name = item.get("name") or item_id
@@ -24,10 +26,9 @@ def _append_entity_changes(
             changes.append(f"New {entity_name}: {name}")
         elif disk_items[item_id] != item:
             changes.append(f"Modified {entity_name}: {name}")
-    if include_deleted:
-        for item_id, item in disk_items.items():
-            if item_id not in current_items:
-                changes.append(f"Deleted {entity_name}: {item.get('name') or item_id}")
+    for item_id, item in disk_items.items():
+        if item_id not in current_items:
+            changes.append(f"Deleted {entity_name}: {item.get('name') or item_id}")
 
 
 def apply_runtime_validation(

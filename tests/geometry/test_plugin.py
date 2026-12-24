@@ -29,6 +29,8 @@ _ANCHORS = (
     "fuselage_tail",
     "boom_station",
     "between_booms",
+    "pod_nose",
+    "pod_tail",
     "pod_station",
     "between_pods",
 )
@@ -78,7 +80,7 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
         self.assertTrue(rf_contrib.parameters_only)
         self.assertTrue(tc_contrib.parameters_only)
         self.assertFalse(cs_contrib.parameters_only)
-        self.assertIn("org.setuav.core:tip-cap", api._project_upgraders)
+        self.assertIn(AirframeDesignPlugin.id, api._project_upgrades)
         for anchor_id in _ANCHORS:
             self.assertIsNotNone(api.attachment_anchor(anchor_id))
 
@@ -91,7 +93,7 @@ class AirframeDesignPluginLifecycleTests(unittest.TestCase):
             self.assertNotIn(type_id, ui._component_editors)
             self.assertIsNone(api.get_component_type(type_id))
         self.assertEqual(api.subpart_types, frozenset())
-        self.assertNotIn("org.setuav.core:tip-cap", api._project_upgraders)
+        self.assertNotIn(AirframeDesignPlugin.id, api._project_upgrades)
         for anchor_id in _ANCHORS:
             self.assertIsNone(api.attachment_anchor(anchor_id))
 

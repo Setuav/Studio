@@ -1,4 +1,4 @@
-"""Shared utilities, transforms, color parsing, and base editor for debug components."""
+"""Shared utilities, transforms and color parsing for debug components."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from setuav_studio.api import Component
+from setuav_studio.scene import Point3D, SceneObject
 from setuav_studio.utilities.transform import (
     resolve_world_transform,
     rotate_vector,
@@ -13,24 +15,21 @@ from setuav_studio.utilities.transform import (
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
-    from setuav_studio.ui.viewport import StudioViewport
 
 __all__ = [
     "DEBUG_LAYER",
     "add_debug_component",
     "clear_debug_components",
     "compute_debug_envelope",
-    "debug_envelope_types",
-    "generate_unique_identity",
+    "debug_scene_objects",
+    "new_primitive",
     "no_envelope",
     "parse_color_rgba",
     "register_envelope",
     "register_renderer",
     "resolve_world_transform",
     "rotate_vector",
-    "sync_debug_components_to_viewport",
     "sync_debug_envelope",
-    "update_component_in_viewport",
 ]
 
 DEBUG_LAYER = "debug"
@@ -48,75 +47,27 @@ def parse_color_rgba(text: str) -> tuple[float, float, float, float]:
     )
 
 
-def _comp_as_dict(item: Any) -> dict[str, Any] | None:
-    """Return dictionary representation of a component whether it is a dict or a model object."""
-    if isinstance(item, dict):
-        return item
-    raw = getattr(item, "raw_data", None)
-    if isinstance(raw, dict):
-        return raw
-    to_dict = getattr(item, "to_dict", None)
-    if callable(to_dict):
-        res = to_dict()
-        if isinstance(res, dict):
-            return res
-    return None
+# By component type, the model of a debug primitive and the function drawing one at its
+# position and rotation in the world, or deriving its envelope in its own frame.
+_RENDERERS: dict[str, tuple[type[Component], Callable[..., SceneObject]]] = {}
+_ENVELOPES: dict[str, tuple[type[Component], Callable[..., dict[str, Any] | None]]] = {}
 
 
-_RENDERERS: dict[
-    str,
-    Callable[
-        [
-            StudioViewport,
-            str,
-            str,
-            dict[str, Any],
-            float,
-            float,
-            float,
-            tuple[float, float, float],
-            dict[str, Any] | None,
-        ],
-        None,
-    ],
-] = {}
-
-
-def register_renderer(
-    component_type: str,
-    fn: Callable[
-        [
-            StudioViewport,
-            str,
-            str,
-            dict[str, Any],
-            float,
-            float,
-            float,
-            tuple[float, float, float],
-            dict[str, Any] | None,
-        ],
-        None,
-    ],
+def register_renderer[C: Component](
+    model: type[C], draw: Callable[[C, Point3D, Point3D], SceneObject]
 ) -> None:
-    """Register a renderer function for a specific debug component type."""
-    _RENDERERS[component_type] = fn
+    """Register the function drawing the primitives of ``model`` as scene objects."""
+    _RENDERERS[model.COMPONENT_TYPE] = (model, draw)
 
 
-EnvelopeFunction = Callable[[dict[str, Any]], dict[str, Any] | None]
-
-_ENVELOPES: dict[str, EnvelopeFunction] = {}
-
-
-def register_envelope(component_type: str, fn: EnvelopeFunction) -> None:
-    """Register the function deriving a debug component's envelope from its parameters.
-
-    The envelope is expressed in the component's own frame.
-    """
-    _ENVELOPES[component_type] = fn
+def register_envelope[C: Component](
+    model: type[C], envelope: Callable[[C], dict[str, Any] | None]
+) -> None:
+    """Register the function deriving the envelope of the primitives of ``model``."""
+    _ENVELOPES[model.COMPONENT_TYPE] = (model, envelope)
 
 
-def no_envelope(_params: dict[str, Any]) -> None:
+def no_envelope(_component: Component) -> None:
     """Envelope function of a primitive that has no volume, and therefore no envelope."""
     return None
 
@@ -124,11 +75,10 @@ def no_envelope(_params: dict[str, Any]) -> None:
 def compute_debug_envelope(component: dict[str, Any]) -> dict[str, Any] | None:
     """Return the exact envelope of a debug primitive, or None when it has no volume."""
     ctype = str(component.get("type") or "")
-    fn = _ENVELOPES.get(ctype)
-    if fn is None:
+    if ctype not in _ENVELOPES:
         raise ValueError(f"No envelope function registered for component type {ctype!r}")
-    params = component.get("parameters")
-    return fn(dict(params) if isinstance(params, dict) else {})
+    model, envelope = _ENVELOPES[ctype]
+    return envelope(model(component))
 
 
 def sync_debug_envelope(component: dict[str, Any]) -> bool:
@@ -144,145 +94,45 @@ def sync_debug_envelope(component: dict[str, Any]) -> bool:
     return True
 
 
-def debug_envelope_types() -> tuple[str, ...]:
-    """Component types whose envelope derives from their parameters."""
-    return tuple(_ENVELOPES)
+def debug_scene_objects(project: Any) -> list[SceneObject]:
+    """The scene objects of the project's debug primitives, at their world placement."""
+    components = [c for c in project.data.get("components", []) if isinstance(c, dict)]
+    by_id = {str(c["id"]): c for c in components if c.get("id")}
+    objects: list[SceneObject] = []
+    for component in components:
+        registered = _RENDERERS.get(str(component.get("type", "")))
+        if registered is None or not component.get("id"):
+            continue
+        model, draw = registered
+        position, rotation = resolve_world_transform(str(component["id"]), by_id)
+        objects.append(draw(model(component), position, rotation))
+    return objects
 
 
-def update_component_in_viewport(
-    viewport: StudioViewport,
-    component: dict[str, Any],
-    project: Any = None,
-) -> None:
-    """Update or add a single debug component in the 3D viewport."""
-    comp_dict = _comp_as_dict(component)
-    if comp_dict is None or viewport is None:
-        return
-    comp_id = str(comp_dict["id"])
-    if not comp_id:
-        return
-    name = str(comp_dict.get("name") or comp_id)
-    raw_params = comp_dict.get("parameters")
-    params: dict[str, Any] = dict(raw_params) if isinstance(raw_params, dict) else {}
-
-    from setuav_studio.project.document import ProjectDocument
-
-    comps_by_id: dict[str, dict[str, Any]] = {}
-    project_data = project.data if isinstance(project, ProjectDocument) else project
-    if isinstance(project_data, dict):
-        comps = project_data.get("components", [])
-        if isinstance(comps, list):
-            comps_by_id = {
-                str(d["id"]): d
-                for c in comps
-                for d in [_comp_as_dict(c)]
-                if d is not None and d.get("id")
-            }
-    if comp_id not in comps_by_id:
-        comps_by_id[comp_id] = comp_dict
-
-    world_pos, world_rot = resolve_world_transform(comp_id, comps_by_id)
-    px, py, pz = world_pos
-    envelope = comp_dict.get("envelope")
-    ctype = str(comp_dict.get("type", ""))
-
-    renderer = _RENDERERS.get(ctype)
-    if renderer is not None:
-        renderer(viewport, comp_id, name, params, px, py, pz, world_rot, envelope)
-
-    # Re-render the components attached to this one, which move with it
-    if comps_by_id:
-        for other_id, other_comp in comps_by_id.items():
-            if other_id != comp_id and str(other_comp.get("attach_to") or "") == comp_id:
-                update_component_in_viewport(viewport, other_comp, project)
+def new_primitive(model: type[Component], mass: float) -> dict[str, Any]:
+    """A new primitive of ``model``; Studio gives it its id and name."""
+    component = {
+        "type": model.COMPONENT_TYPE,
+        "mass": mass,
+        "transform": {
+            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+            "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
+        },
+        "parameters": model.default_parameters(),
+    }
+    sync_debug_envelope(component)
+    return component
 
 
-def sync_debug_components_to_viewport(viewport: StudioViewport, project: Any) -> None:
-    """Synchronize all debug components in the project with the viewport."""
-    if viewport is None:
-        return
-    from setuav_studio.project.document import ProjectDocument
-
-    project_data = project.data if isinstance(project, ProjectDocument) else project
-    if not isinstance(project_data, dict):
-        viewport.clear(layer=DEBUG_LAYER)
-        return
-
-    comps = project_data.get("components", [])
-    if not isinstance(comps, list):
-        viewport.clear(layer=DEBUG_LAYER)
-        return
-
-    debug_components: list[dict[str, Any]] = []
-    for c in comps:
-        d = _comp_as_dict(c)
-        if d is not None and (
-            str(d.get("type", "")).startswith("org.setuav.debug:")
-            or str(d.get("type", "")) in _RENDERERS
-        ):
-            debug_components.append(d)
-
-    active_ids = {str(c.get("id")) for c in debug_components}
-    existing_ids = set(viewport.object_ids(layer=DEBUG_LAYER))
-
-    for oid in existing_ids - active_ids:
-        viewport.remove(oid)
-
-    for comp in debug_components:
-        update_component_in_viewport(viewport, comp, project)
-
-
-def generate_unique_identity(api: StudioAPI, base_id: str, base_name: str) -> tuple[str, str]:
-    """Generate a collision-free ID and human-friendly display name."""
-    project = api.project
-    if project is None or not isinstance(project.data.get("components"), list):
-        return f"{base_id}-1", f"{base_name} 1"
-    existing_ids = {str(c.get("id")) for c in project.data["components"] if isinstance(c, dict)}
-    existing_names = {str(c.get("name")) for c in project.data["components"] if isinstance(c, dict)}
-    idx = 1
-    while f"{base_id}-{idx}" in existing_ids or f"{base_name} {idx}" in existing_names:
-        idx += 1
-    return f"{base_id}-{idx}", f"{base_name} {idx}"
-
-
-def add_debug_component(
-    api: StudioAPI,
-    factory_fn: Callable[[str, str], Any],
-    base_id: str,
-    base_name: str,
-) -> Any | None:
-    """Create and append a debug component into the active project with undo support."""
+def add_debug_component(api: StudioAPI, type_id: str) -> dict[str, Any] | None:
+    """Add a primitive of ``type_id`` to the active project as one undo step and select it."""
     project = api.project
     if project is None or project.read_only:
         api.show_status("Cannot add component to read-only project", "warning")
         return None
-
-    comp_id, name = generate_unique_identity(api, base_id, base_name)
-    comp = factory_fn(comp_id, name)
-    raw = comp.raw_data if hasattr(comp, "raw_data") and isinstance(comp.raw_data, dict) else comp
-    sync_debug_envelope(raw)
-
-    def change() -> None:
-        comps = project.data.setdefault("components", [])
-        if isinstance(comps, list):
-            comps.append(raw)
-
-    api.edit_project(f"Add {name}", change)
-    created = next(
-        (
-            item
-            for item in project.data.get("components", [])
-            if isinstance(item, dict) and item.get("id") == comp_id
-        ),
-        raw,
-    )
-    # Render component directly into viewport
-    vp = api.ui.viewport
-    if vp is not None:
-        update_component_in_viewport(vp, created, project)
-
+    created = api.add_component(type_id)
     api.set_selection(created)
-    api.show_status(f"Added {name}", "success", 3000)
+    api.show_status(f"Added {created['name']}", "success", 3000)
     return created
 
 
@@ -295,7 +145,7 @@ def clear_debug_components(api: StudioAPI) -> None:
     if not isinstance(comps, list):
         return
     debug_ids = {
-        c.get("id")
+        str(c["id"])
         for c in comps
         if isinstance(c, dict) and str(c.get("type", "")).startswith("org.setuav.debug:")
     }
@@ -303,19 +153,7 @@ def clear_debug_components(api: StudioAPI) -> None:
         api.show_status("No debug components to clear", "info", 2000)
         return
 
-    def change() -> None:
-        project.data["components"] = [
-            c
-            for c in comps
-            if isinstance(c, dict) and not str(c.get("type", "")).startswith("org.setuav.debug:")
-        ]
-
     count = len(debug_ids)
-    api.edit_project("Clear Debug Primitives", change)
-    # Clear viewport layer directly
-    vp = api.ui.viewport
-    if vp is not None:
-        vp.clear(layer=DEBUG_LAYER)
-
+    api.delete_components(debug_ids, "Clear Debug Primitives")
     api.set_selection(None)
     api.show_status(f"Removed {count} debug component(s)", "info", 3000)

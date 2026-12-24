@@ -6,6 +6,8 @@ from PySide6.QtCore import QPoint
 from PySide6.QtGui import QColor, QCursor, QIcon
 from PySide6.QtWidgets import QMenu, QTreeWidgetItem
 
+from setuav_studio.api.events import StudioEvents
+from setuav_studio.ui.panels.project_explorer.dialog_actions import selected_script
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.color_popup import pick_color
 
@@ -62,24 +64,34 @@ class ProjectExplorerContextMenu:
             self.open_constraint_element_menu(item, element, position, can_edit)
             return
 
-        if element and element.get("kind") == "analysis_plots_group":
-            self.open_analysis_plots_group_menu(item, element, position)
+        if item is self._tree._scripts_group_item:
+            self.open_scripts_group_menu(position, can_edit)
             return
 
-        if element and element.get("kind") == "analysis_tables_group":
-            self.open_analysis_tables_group_menu(item, element, position)
+        if element and element.get("kind") == "script":
+            self.open_script_menu(item, element, position, can_edit)
             return
 
         if element and element.get("kind") == "analysis_config":
             self.open_analysis_config_menu(item, element, position, can_edit)
             return
 
-        if element and element.get("kind") == "analysis_table":
-            self.open_analysis_table_menu(item, element, position)
+        if element and element.get("kind") == "output":
+            self.open_output_menu(item, position, can_edit)
             return
 
-        if element and element.get("kind") == "analysis_plot":
-            self.open_analysis_plot_menu(item, element, position)
+        if element and element.get("kind") == "output_result":
+            self.open_output_result_menu(item, element, position, can_edit)
+            return
+
+        results = {
+            "analysis_plots_group": self.open_analysis_plots_group_menu,
+            "analysis_tables_group": self.open_analysis_tables_group_menu,
+            "analysis_table": self.open_analysis_table_menu,
+            "analysis_plot": self.open_analysis_plot_menu,
+        }
+        if element and element.get("kind") in results:
+            results[element["kind"]](item, element, position)
             return
 
         if element is None or element.get("kind") == "vehicle":
@@ -166,7 +178,10 @@ class ProjectExplorerContextMenu:
         return contrib is None or not contrib.parameters_only
 
     def default_context_menu(self, item: QTreeWidgetItem, can_edit: bool) -> QMenu:
-        """Standard 3-section component menu: actions, appearance (if applicable), management."""
+        """Standard 3-section component menu: actions, appearance (if applicable), management.
+
+        The actions start with one Add submenu of what the plugins can add to the
+        component, each plugin's apart, then the plugins' other commands."""
         menu = QMenu(self._tree)
         menu.setToolTipsVisible(True)
         element = self._tree._element_map.get(item)
@@ -176,10 +191,23 @@ class ProjectExplorerContextMenu:
             else None
         )
         if component is not None:
-            contributions = self._api.component_menu_items(component)
-            for contribution in contributions:
-                self._add_contributed_item(menu, contribution)
-            if contributions:
+            groups = self._api.component_menu_items(component)
+            additions = [[entry for entry in group if entry.adds] for group in groups]
+            additions = [group for group in additions if group]
+            if additions:
+                add_menu = menu.addMenu(get_icon("add"), "Add")
+                add_menu.setToolTipsVisible(True)
+                for index, group in enumerate(additions):
+                    if index:
+                        add_menu.addSeparator()
+                    for entry in group:
+                        self._add_contributed_item(add_menu, entry)
+                add_menu.setEnabled(any(entry.enabled for group in additions for entry in group))
+            for group in groups:
+                for entry in group:
+                    if not entry.adds:
+                        self._add_contributed_item(menu, entry)
+            if groups:
                 menu.addSeparator()
 
             if self._supports_custom_color(component):
@@ -277,6 +305,61 @@ class ProjectExplorerContextMenu:
         elif chosen is del_act:
             self._ops.delete_item(item)
 
+    def open_scripts_group_menu(self, position: QPoint, can_edit: bool) -> None:
+        """The toolbar's script commands, for the selected script."""
+        script = selected_script(self._api)
+        menu = QMenu(self._tree)
+        new_act = menu.addAction(get_icon("script"), "New Script")
+        new_act.setEnabled(can_edit)
+        run_act = menu.addAction(get_icon("play"), "Run Script")
+        run_act.setEnabled(can_edit and script is not None)
+        save_act = menu.addAction(get_icon("save_as"), "Save Script As…")
+        save_act.setEnabled(script is not None)
+        chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
+        if chosen is new_act:
+            self._ops.new_script()
+        elif chosen is run_act:
+            self._api.publish(StudioEvents.SCRIPT_RUN_ASKED, script)
+        elif chosen is save_act and script is not None:
+            self._ops.save_script_as(script)
+
+    def open_script_menu(
+        self,
+        item: QTreeWidgetItem,
+        element: dict[str, Any],
+        position: QPoint,
+        can_edit: bool,
+    ) -> None:
+        script = str(element["id"])
+        there, own = not element["missing"], script in self._api.scripts()
+        menu = QMenu(self._tree)
+        run_act = menu.addAction(get_icon("play"), "Run Script")
+        run_act.setEnabled(can_edit and there)
+        save_act = menu.addAction(get_icon("save_as"), "Save Script As…")
+        save_act.setEnabled(there)
+        menu.addSeparator()
+        vscode_act = menu.addAction(get_icon("launch"), "Open in VS Code")
+        rename_act = menu.addAction(get_icon("edit"), "Rename")
+        duplicate_act = menu.addAction(get_icon("copy"), "Duplicate")
+        for action in (vscode_act, rename_act, duplicate_act):
+            action.setEnabled(can_edit and own)
+        menu.addSeparator()
+        delete_act = menu.addAction(get_icon("remove"), "Delete")
+        delete_act.setEnabled(can_edit)
+        chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
+        if chosen is run_act:
+            self._api.publish(StudioEvents.SCRIPT_RUN_ASKED, script)
+        elif chosen is save_act:
+            self._ops.save_script_as(script)
+        elif chosen is vscode_act:
+            self._api.publish(StudioEvents.SCRIPT_VSCODE_ASKED, script)
+        elif chosen is rename_act:
+            self._tree.editItem(item, 0)
+        elif chosen is duplicate_act:
+            self._ops.duplicate_script(script)
+        elif chosen is delete_act:
+            self._ops.delete_item(item)
+
     def open_analysis_plots_group_menu(
         self,
         item: QTreeWidgetItem,
@@ -313,6 +396,41 @@ class ProjectExplorerContextMenu:
         elif chosen is add_plot_act:
             self._ops.add_plot_action(elem)
 
+    def open_output_result_menu(
+        self, item: QTreeWidgetItem, element: dict[str, Any], position: QPoint, can_edit: bool
+    ) -> None:
+        """Open all of an output step's tables, which sit right under it, or delete it."""
+        menu = QMenu(self._tree)
+        open_all_act = None
+        if item.childCount():
+            open_all_act = menu.addAction(get_icon("table"), "Open All Tables")
+            menu.addSeparator()
+        delete_act = menu.addAction(get_icon("remove"), "Delete")
+        delete_act.setEnabled(can_edit)
+        chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
+        if chosen is delete_act:
+            self._ops.delete_item(item)
+        elif chosen is not None and chosen is open_all_act:
+            self._api.set_selection(
+                {
+                    "kind": "analysis_tables_group",
+                    "result_id": element["result_id"],
+                    "output_id": element["output_id"],
+                }
+            )
+
+    def open_output_menu(self, item: QTreeWidgetItem, position: QPoint, can_edit: bool) -> None:
+        menu = QMenu(self._tree)
+        rename_act = menu.addAction(get_icon("edit"), "Rename")
+        delete_act = menu.addAction(get_icon("remove"), "Delete")
+        rename_act.setEnabled(can_edit)
+        delete_act.setEnabled(can_edit)
+        chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
+        if chosen is rename_act:
+            self._tree.editItem(item, 0)
+        elif chosen is delete_act:
+            self._ops.delete_item(item)
+
     def open_analysis_table_menu(
         self,
         _item: QTreeWidgetItem,
@@ -321,8 +439,10 @@ class ProjectExplorerContextMenu:
     ) -> None:
         menu = QMenu(self._tree)
         open_act = menu.addAction(get_icon("data-table"), "Open Table")
-        menu.addSeparator()
-        add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
+        add_plot_act = None
+        if not element.get("output_id"):
+            menu.addSeparator()
+            add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_act:
             self._api.set_selection(element)

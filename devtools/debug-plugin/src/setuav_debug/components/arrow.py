@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
-
 from setuav_studio.api import Component, ParameterField
-from setuav_studio.scene import Point3D
+from setuav_studio.scene import LineSegmentsPrimitive, Point3D, SceneObject
 
 from .common import (
     DEBUG_LAYER,
@@ -15,9 +13,6 @@ from .common import (
     register_renderer,
     rotate_vector,
 )
-
-if TYPE_CHECKING:
-    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_ARROW = "org.setuav.debug:arrow"
 
@@ -30,6 +25,7 @@ class ArrowComponent(Component):
     length = ParameterField(
         label="Length",
         unit="mm",
+        quantity="length",
         field_type=float,
         default=150.0,
         min_value=1.0,
@@ -58,24 +54,9 @@ class ArrowComponent(Component):
     )
 
 
-def create_arrow_component(comp_id: str, name: str) -> ArrowComponent:
-    """Create data schema for an Arrow debug component."""
-    return ArrowComponent(id=comp_id, name=name, mass=5.0)
-
-
-def add_arrow_to_viewport(
-    viewport: StudioViewport,
-    comp_id: str,
-    name: str,
-    params: dict[str, Any] | ArrowComponent,
-    px: float,
-    py: float,
-    pz: float,
-    rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    envelope: dict[str, Any] | None = None,
-) -> None:
-    """Add or update an arrow primitive in the 3D viewport."""
-    arrow = params if isinstance(params, ArrowComponent) else ArrowComponent(params)
+def arrow_scene_object(arrow: ArrowComponent, position: Point3D, rotation: Point3D) -> SceneObject:
+    """The scene object of an arrow primitive, placed at ``position``."""
+    px, py, pz = position
     length = float(arrow.length)
     axis = str(arrow.axis)
     color = parse_color_rgba(arrow.color)
@@ -94,17 +75,16 @@ def add_arrow_to_viewport(
         rdir = rotate_vector(bdir, rotation)
         arrows.append(((px, py, pz), (px + rdir[0], py + rdir[1], pz + rdir[2])))
 
-    viewport.add_arrows(
-        comp_id,
-        component_id=comp_id,
-        arrows=arrows,
-        name=name,
+    return SceneObject(
+        object_id=arrow.id,
+        component_id=arrow.id,
         layer=DEBUG_LAYER,
-        color=color,
-        envelope=envelope,
+        name=arrow.name,
+        primitives=[LineSegmentsPrimitive(lines=tuple(arrows), color=color)],
+        envelope=arrow.raw_data.get("envelope"),
     )
 
 
-register_renderer(TYPE_DEBUG_ARROW, add_arrow_to_viewport)
+register_renderer(ArrowComponent, arrow_scene_object)
 # Arrows are line segments without volume, so they have no envelope.
-register_envelope(TYPE_DEBUG_ARROW, no_envelope)
+register_envelope(ArrowComponent, no_envelope)

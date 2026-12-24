@@ -4,7 +4,7 @@ import logging
 import os
 import re
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from contextlib import contextmanager
 from importlib import metadata
 from pathlib import Path
@@ -64,6 +64,8 @@ class PluginManager:
         self._discovering: bool = False
         # Whether discovery only lists the plugins, importing none.
         self._surveying: bool = False
+        # The plugins a discovery is limited to, whatever the settings say.
+        self._only: frozenset[str] | None = None
         api._host.bind_project_requirement_checker(self.check_project_requirements)
         api._host.bind_project_plugin_recorder(self.project_plugins)
 
@@ -169,13 +171,16 @@ class PluginManager:
             raise ValueError(
                 f"Cannot activate {plugin.id}: requires active plugin(s): {', '.join(missing)}"
             )
-        was_disabled = plugin.id in self._disabled_plugins
+        # A discovery limited to some plugins activates them without enabling them.
+        was_disabled = self._only is None and plugin.id in self._disabled_plugins
         self._candidates[plugin.id] = plugin
-        self._disabled_plugins.discard(plugin.id)
+        if was_disabled:
+            self._disabled_plugins.discard(plugin.id)
         logger.info("Activating plugin: %s", plugin.id)
         host = self._api._host
         try:
             with _loading(plugin.id), host.registering_for(plugin.id):
+                self._load_icons(plugin)
                 plugin.activate(cast(Any, self._api))
         except Exception:
             # Leave nothing of a plugin that failed halfway.
@@ -214,14 +219,29 @@ class PluginManager:
             if callable(deactivate):
                 deactivate(self._api)
         finally:
-            self._api._host.release_registrations(plugin_id)
-            self._plugins.pop(plugin_id, None)
-            self._disabled_plugins.add(plugin_id)
-            self._save_disabled_plugins()
-            for provided_id in self._plugin_providers.pop(plugin_id, {}):
-                self._providers.pop(provided_id, None)
-            if self._api.project is not None:
-                self._api._host.refresh_after_plugin_change()
+            try:
+                self._api._host.release_registrations(plugin_id)
+            finally:
+                self._plugins.pop(plugin_id, None)
+                self._disabled_plugins.add(plugin_id)
+                self._save_disabled_plugins()
+                for provided_id in self._plugin_providers.pop(plugin_id, {}):
+                    self._providers.pop(provided_id, None)
+                if self._api.project is not None:
+                    self._api._host.refresh_after_plugin_change()
+
+    def _load_icons(self, plugin: StudioPlugin) -> None:
+        """Register the SVG icons in the folder the plugin's ``icons`` names, relative
+        to its module, so that everything it registers can use them; with a user
+        interface only. Deactivation removes them."""
+        folder = getattr(plugin, "icons", None)
+        if not folder or self._api._ui is None:
+            return
+        module = sys.modules.get(type(plugin).__module__)
+        module_file = getattr(module, "__file__", None)
+        if not module_file:
+            raise ValueError(f"Cannot find the module of plugin {plugin.id} to load its icons")
+        self._api._ui._load_plugin_icons(plugin.id, Path(module_file).parent / str(folder))
 
     def _dependents(self, plugin_id: str, among: Iterable[str]) -> list[str]:
         """The active plugins in ``among`` that require ``plugin_id`` or what it provides."""
@@ -233,28 +253,42 @@ class PluginManager:
             and any(dep in owned_ids for dep in _plugin_requires(self._plugins[other_id]))
         )
 
-    def discover(self) -> list[PluginLoadIssue]:
+    def discover(self, only: Collection[str] | None = None) -> list[PluginLoadIssue]:
         """Find the plugins and activate the ones that are enabled and compatible.
 
         Built-in plugins come first, then the development folders, then the
         installed packages' entry points; when two share an ``id`` the first
-        one found is used.
+        one found is used. With ``only``, the plugins it names are the enabled
+        ones for this discovery, whatever the settings say, which it leaves as
+        they are: a script loads the plugins it was written for.
         """
         logger.info("Discovering plugins")
-        issues = [
-            PluginLoadIssue(
-                plugin_id,
-                "Setuav Studio closed while loading or activating it last time, so it "
-                "is disabled; enable it again to retry",
-            )
-            for plugin_id in self._disable_plugins_that_crashed()
-        ]
-        candidates = self._find(issues)
-        self._discovering = True
+        self._only = frozenset(only) if only is not None else None
         try:
-            self._activate_candidates(candidates, issues)
+            # A limited discovery leaves the marks of crashed loads for Studio.
+            crashed = self._disable_plugins_that_crashed() if self._only is None else []
+            issues = [
+                PluginLoadIssue(
+                    plugin_id,
+                    "Setuav Studio closed while loading or activating it last time, so it "
+                    "is disabled; enable it again to retry",
+                )
+                for plugin_id in crashed
+            ]
+            candidates = self._find(issues)
+            self._discovering = True
+            try:
+                self._activate_candidates(candidates, issues)
+            finally:
+                self._discovering = False
+            if self._only is not None:
+                found = set(self._candidates) | set(self._plugins)
+                issues += [
+                    PluginLoadIssue(plugin_id, "No such plugin is installed")
+                    for plugin_id in sorted(self._only - found)
+                ]
         finally:
-            self._discovering = False
+            self._only = None
         self._load_issues = issues
         if self._api.project is not None:
             self._api._host.refresh_after_plugin_change()
@@ -317,7 +351,7 @@ class PluginManager:
                 issues.append(
                     f"Incompatible plugin: {plugin_id} {installed} (requires {requested})"
                 )
-        for plugin_id in sorted(_extension_ids(data) - listed):
+        for plugin_id in sorted(_extension_ids(data) - listed - {"org.setuav.core"}):
             if plugin_id not in self._plugins and plugin_id not in self._providers:
                 issues.append(self._absence(plugin_id))
         return issues
@@ -402,6 +436,11 @@ class PluginManager:
                 owner = self._api._owner("component_type", str(component.get("type")))
                 if owner is not None:
                     used.add(owner)
+        for record in data.get("records") or ():
+            if isinstance(record, dict):
+                owner = self._api._owner("record_type", str(record.get("type")))
+                if owner is not None:
+                    used.add(owner)
         configs = data.get("solver_configs")
         for config in configs.values() if isinstance(configs, dict) else ():
             if isinstance(config, dict):
@@ -450,7 +489,7 @@ class PluginManager:
     def _load(self, name: str, entry_point: metadata.EntryPoint) -> object:
         """Import the plugin behind ``entry_point``; a disabled one, or any while
         surveying, is left unimported."""
-        if self._surveying or name in self._disabled_plugins:
+        if self._surveying or self._is_off(name):
             return _NotLoaded(name, entry_point)
         with _loading(name):
             return entry_point.load()
@@ -464,7 +503,7 @@ class PluginManager:
         ordered, dep_errors = _order_plugins_by_dependencies(
             pending,
             already_active=set(self._plugins) | set(self._providers),
-            disabled_ids=self._disabled_plugins,
+            disabled_ids={pid for pid in self._candidates if self._is_off(pid)},
         )
         for plugin_id, message in sorted(dep_errors.items()):
             logger.warning("Cannot activate plugin %s: %s", plugin_id, message)
@@ -503,12 +542,19 @@ class PluginManager:
                 issues.append(PluginLoadIssue(plugin_id, reason))
                 continue
             self._incompatible.pop(plugin_id, None)
-            if plugin_id in self._disabled_plugins:
+            if self._is_off(plugin_id):
                 self._candidates.setdefault(plugin_id, plugin)
                 continue
             self._candidates[plugin_id] = plugin
             pending.append(plugin)
         return pending
+
+    def _is_off(self, plugin_id: str) -> bool:
+        """Whether discovery leaves ``plugin_id`` inactive: disabled in the settings,
+        or not among the plugins a discovery is limited to."""
+        if self._only is not None:
+            return plugin_id not in self._only
+        return plugin_id in self._disabled_plugins
 
     def _disable_plugins_that_crashed(self) -> list[str]:
         """Disable the plugins whose loading or activation a process that has
@@ -548,9 +594,10 @@ class PluginManager:
     @staticmethod
     def _load_development_folders() -> list[Path]:
         stored = load_settings().get(_DEVELOPMENT_FOLDERS_KEY, [])
+        items = [stored] if isinstance(stored, str) else stored
         folders: list[Path] = []
-        if isinstance(stored, list):
-            for item in stored:
+        if isinstance(items, list):
+            for item in items:
                 if isinstance(item, str) and item:
                     path = Path(item).resolve()
                     if path not in folders:
@@ -648,13 +695,18 @@ class PluginManager:
 
 
 def _extension_ids(data: dict[str, Any]) -> set[str]:
-    """The ids under which project ``data`` or its components hold extension data."""
+    """The plugin ids under which project ``data`` holds data: its and its components'
+    extensions, and its records, whose types are named ``<plugin id>:<name>``."""
     ids: set[str] = set()
     holders = [data, *(c for c in data.get("components") or () if isinstance(c, dict))]
     for holder in holders:
         extensions = holder.get("extensions")
         if isinstance(extensions, dict):
             ids.update(str(key) for key, value in extensions.items() if value)
+    for record in data.get("records") or ():
+        record_type = str(record.get("type", "")) if isinstance(record, dict) else ""
+        if ":" in record_type:
+            ids.add(record_type.split(":", 1)[0])
     return ids
 
 

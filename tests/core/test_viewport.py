@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import struct
 import unittest
+from array import array
+from dataclasses import replace
 from typing import Any, cast
 
-from PySide6.QtCore import QSettings, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -14,11 +17,24 @@ from setuav_studio.scene.primitives import (
     LineSegmentsPrimitive,
     LoftPrimitive,
     PlanePrimitive,
+    Point3D,
     RingPrimitive,
     TrianglesPrimitive,
+    VisualPrimitive,
 )
 from setuav_studio.ui.viewport import StudioViewport
+from setuav_studio.ui.viewport.mesh import PickMesh, build_primitive_solid_vertices
 from tests._common import studio_api_with_ui
+
+
+def _pick_mesh(_object_id: str, obj: SceneObject) -> PickMesh:
+    vertices = array("f", build_primitive_solid_vertices(obj.primitives)).tobytes()
+    return PickMesh(vertices, obj.primitives)
+
+
+def _distance(primitive: VisualPrimitive, origin: Point3D, direction: Point3D) -> float | None:
+    obj = SceneObject(object_id="one", component_id="one", primitives=[primitive])
+    return _pick_mesh("one", obj).distance(origin, direction)
 
 
 class MockRenderer(QWidget):
@@ -122,28 +138,11 @@ class TestStudioViewport(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls._app = QApplication.instance() or QApplication([])
 
-    @staticmethod
-    def _clear_viewport_settings() -> None:
-        settings = QSettings()
-        for key in (
-            "studio_viewport_orthographic",
-            "studio_viewport_show_solid",
-            "studio_viewport_show_wireframe",
-            "studio_viewport_wire_mode",
-            "studio_viewport_show_grid",
-            "studio_viewport_face_style",
-        ):
-            settings.remove(key)
-
     def setUp(self) -> None:
-        self._clear_viewport_settings()
+        # Each test has a settings file of its own (tests/conftest.py).
         self.viewport = StudioViewport()
         self.mock_renderer = MockRenderer()
         self.viewport.attach_renderer(self.mock_renderer)
-
-    def tearDown(self) -> None:
-        self._clear_viewport_settings()
-        super().tearDown()
 
     def test_initial_state(self) -> None:
         self.assertEqual(self.viewport.layers(), ["default", "mass"])
@@ -523,6 +522,23 @@ class TestStudioViewport(unittest.TestCase):
         self.assertGreater(distance[1], distance[0])
         viewer.deleteLater()
 
+    def test_a_viewer_without_opengl_says_so_in_a_label(self) -> None:
+        """The message does not need the OpenGL it says is missing."""
+        from unittest.mock import patch
+
+        from setuav_studio.ui.viewport import widget
+
+        viewer = widget.OpenGLViewer()
+        self.addCleanup(viewer.deleteLater)
+        with (
+            patch.object(widget, "QOpenGLFunctions_3_3_Core", side_effect=RuntimeError("no 3.3")),
+            self.assertLogs(widget.logger, "ERROR"),
+        ):
+            viewer.initializeGL()
+        QApplication.processEvents()
+        self.assertFalse(viewer._error_label.isHidden())
+        self.assertIn("no 3.3", viewer._error_label.text())
+
     def test_equal_primitives_reuse_their_vertices(self) -> None:
         """Rebuilt scene objects with the same primitives are not tessellated again."""
         from setuav_studio.ui.viewport.widget import OpenGLViewer
@@ -612,9 +628,13 @@ class TestStudioViewport(unittest.TestCase):
             ),
             "marker": SceneObject(object_id="marker", component_id=None, primitives=[box]),
         }
-        hit = hit_test_scene({"wing:mirror": objects["wing:mirror"]}, (0, 0, 50), (0, 0, -1))
+        hit = hit_test_scene(
+            {"wing:mirror": objects["wing:mirror"]}, _pick_mesh, (0, 0, 50), (0, 0, -1)
+        )
         self.assertEqual(hit, "wing")
-        self.assertIsNone(hit_test_scene({"marker": objects["marker"]}, (0, 0, 50), (0, 0, -1)))
+        self.assertIsNone(
+            hit_test_scene({"marker": objects["marker"]}, _pick_mesh, (0, 0, 50), (0, 0, -1))
+        )
         self.assertTrue(build_envelope_wire_vertices(objects, "aileron-1"))
         self.assertEqual(
             build_envelope_wire_vertices(objects, "aileron-1"),
@@ -795,37 +815,23 @@ class TestStudioViewport(unittest.TestCase):
         self.assertIs(api.ui.viewport, self.viewport)
 
     def test_viewport_settings_persistence(self) -> None:
-        from PySide6.QtCore import QSettings
+        from setuav_studio.settings import load_settings
 
-        settings = QSettings()
         self.viewport.set_orthographic(False)
-        self.assertFalse(self.viewport.is_orthographic())
-        self.assertEqual(settings.value("studio_viewport_orthographic"), False)
-
         self.viewport.set_show_grid(False)
-        self.assertFalse(self.viewport.is_show_grid())
-        self.assertEqual(settings.value("studio_viewport_show_grid"), False)
-
         self.viewport.set_show_solid(False)
-        self.assertFalse(self.viewport.is_show_solid())
-        self.assertEqual(settings.value("studio_viewport_show_solid"), False)
-
         self.viewport.set_wire_mode("full")
-        self.assertEqual(self.viewport.wire_mode(), "full")
-        self.assertEqual(settings.value("studio_viewport_wire_mode"), "full")
-
         self.viewport.set_face_style("monochrome")
-        self.assertEqual(self.viewport.face_style(), "monochrome")
-        self.assertEqual(settings.value("studio_viewport_face_style"), "monochrome")
 
-        for key in (
-            "studio_viewport_orthographic",
-            "studio_viewport_show_grid",
-            "studio_viewport_show_solid",
-            "studio_viewport_wire_mode",
-            "studio_viewport_face_style",
-        ):
-            settings.remove(key)
+        stored = load_settings()
+        assert stored["studio_viewport_orthographic"] is False
+        assert stored["studio_viewport_show_grid"] is False
+        assert stored["studio_viewport_show_solid"] is False
+        assert stored["studio_viewport_wire_mode"] == "full"
+        assert stored["studio_viewport_face_style"] == "monochrome"
+        again = StudioViewport()
+        assert not again.is_orthographic() and not again.is_show_grid()
+        assert again.wire_mode() == "full" and again.face_style() == "monochrome"
 
     def test_primitive_mesh_generation_display_modes(self) -> None:
         from setuav_studio.ui.viewport.mesh import (
@@ -926,28 +932,36 @@ class TestStudioViewport(unittest.TestCase):
         viewer.set_selected_component("test.box")
         hl = b"".join(viewer._build_highlight_vertices())
         self.assertEqual(len(hl) // 4, 12 * 2 * 6)  # 12 line edges * 2 endpoints * 6 floats
+        # Drawn in the theme's accent, as Carbon marks what is selected.
+        from PySide6.QtGui import QColor
+
+        from setuav_studio.ui.style.theme import accent_color
+
+        accent = QColor(accent_color())
+        red, green, blue = struct.unpack_from("3f", hl, 3 * 4)
+        self.assertAlmostEqual(red, accent.redF(), places=5)
+        self.assertAlmostEqual(green, accent.greenF(), places=5)
+        self.assertAlmostEqual(blue, accent.blueF(), places=5)
 
         # Deselect
         viewer.set_selected_component(None)
         self.assertEqual(len(viewer._build_highlight_vertices()), 0)
         viewer.deleteLater()
 
-    def test_ray_primitive_intersection(self) -> None:
-        from setuav_studio.ui.viewport.mesh import _ray_primitive_intersection
-
+    def test_a_ray_meets_each_kind_of_primitive(self) -> None:
         # 1. BoxPrimitive
         box = BoxPrimitive(
             center=(0.0, 0.0, 0.0),
             size=(20.0, 20.0, 20.0),
         )
         # Ray from z=100 looking down (-z)
-        dist = _ray_primitive_intersection((0.0, 0.0, 100.0), (0.0, 0.0, -1.0), box)
+        dist = _distance(box, (0.0, 0.0, 100.0), (0.0, 0.0, -1.0))
         self.assertIsNotNone(dist)
         assert dist is not None
         self.assertAlmostEqual(dist, 90.0)  # hits top face at z=10
 
         # Ray missing box
-        miss = _ray_primitive_intersection((50.0, 50.0, 100.0), (0.0, 0.0, -1.0), box)
+        miss = _distance(box, (50.0, 50.0, 100.0), (0.0, 0.0, -1.0))
         self.assertIsNone(miss)
 
         # 2. CylinderPrimitive
@@ -957,13 +971,13 @@ class TestStudioViewport(unittest.TestCase):
             radius=10.0,
         )
         # Ray hitting top cap at z=50 from z=100
-        dist_cyl = _ray_primitive_intersection((0.0, 0.0, 100.0), (0.0, 0.0, -1.0), cyl)
+        dist_cyl = _distance(cyl, (0.0, 0.0, 100.0), (0.0, 0.0, -1.0))
         self.assertIsNotNone(dist_cyl)
         assert dist_cyl is not None
         self.assertAlmostEqual(dist_cyl, 50.0)
 
         # Ray hitting cylinder side wall from x=50, y=0, z=25 looking towards -x
-        dist_side = _ray_primitive_intersection((50.0, 0.0, 25.0), (-1.0, 0.0, 0.0), cyl)
+        dist_side = _distance(cyl, (50.0, 0.0, 25.0), (-1.0, 0.0, 0.0))
         self.assertIsNotNone(dist_side)
         assert dist_side is not None
         self.assertAlmostEqual(dist_side, 40.0)  # hits at x=10
@@ -975,7 +989,7 @@ class TestStudioViewport(unittest.TestCase):
             width=20.0,
             height=20.0,
         )
-        dist_plane = _ray_primitive_intersection((0.0, 0.0, 50.0), (0.0, 0.0, -1.0), plane)
+        dist_plane = _distance(plane, (0.0, 0.0, 50.0), (0.0, 0.0, -1.0))
         self.assertIsNotNone(dist_plane)
         assert dist_plane is not None
         self.assertAlmostEqual(dist_plane, 50.0)
@@ -986,23 +1000,42 @@ class TestStudioViewport(unittest.TestCase):
             normal=(0.0, 0.0, 1.0),
             radius=15.0,
         )
-        dist_ring = _ray_primitive_intersection((5.0, 0.0, 50.0), (0.0, 0.0, -1.0), ring)
+        dist_ring = _distance(ring, (5.0, 0.0, 50.0), (0.0, 0.0, -1.0))
         self.assertIsNotNone(dist_ring)
         assert dist_ring is not None
         self.assertAlmostEqual(dist_ring, 50.0)
 
         # Ring miss (outside radius)
-        miss_ring = _ray_primitive_intersection((30.0, 0.0, 50.0), (0.0, 0.0, -1.0), ring)
+        miss_ring = _distance(ring, (30.0, 0.0, 50.0), (0.0, 0.0, -1.0))
         self.assertIsNone(miss_ring)
 
         # 5. TrianglesPrimitive
         tri = TrianglesPrimitive(
             triangles=(((-10.0, -10.0, 0.0), (10.0, -10.0, 0.0), (0.0, 10.0, 0.0)),)
         )
-        dist_tri = _ray_primitive_intersection((0.0, 0.0, 50.0), (0.0, 0.0, -1.0), tri)
+        dist_tri = _distance(tri, (0.0, 0.0, 50.0), (0.0, 0.0, -1.0))
         self.assertIsNotNone(dist_tri)
         assert dist_tri is not None
         self.assertAlmostEqual(dist_tri, 50.0)
+
+        # 6. LoftPrimitive: the smooth surface between its sections, and its closed ends
+        square = ((0.0, -1.0, -1.0), (0.0, 1.0, -1.0), (0.0, 1.0, 1.0), (0.0, -1.0, 1.0))
+        loft = LoftPrimitive(
+            sections=tuple(
+                tuple((x, y * half, z * half) for _x, y, z in square)
+                for x, half in ((0.0, 10.0), (100.0, 40.0), (200.0, 10.0))
+            )
+        )
+        top = _distance(loft, (50.0, 3.0, 100.0), (0.0, 0.0, -1.0))
+        assert top is not None
+        self.assertLess(top, 100.0 - 25.0 - 1.0)  # straight sides would be 25 high there
+        end = _distance(loft, (-50.0, 3.0, 2.0), (1.0, 0.0, 0.0))
+        assert end is not None
+        self.assertAlmostEqual(end, 50.0, places=4)
+        self.assertIsNone(_distance(loft, (300.0, 0.0, 100.0), (0.0, 0.0, -1.0)))
+
+        # 7. A line or a shape without a surface is not met.
+        self.assertIsNone(_distance(replace(box, solid=False), (0.0, 0.0, 100.0), (0.0, 0.0, -1.0)))
 
     def test_hit_test_scene_ordering_and_visibility(self) -> None:
         from setuav_studio.ui.viewport.mesh import hit_test_scene
@@ -1020,20 +1053,20 @@ class TestStudioViewport(unittest.TestCase):
         scene_objs = {"box.near": box_near, "box.far": box_far}
 
         # Ray from z=100 pointing down - hits box_near first
-        hit = hit_test_scene(scene_objs, (0.0, 0.0, 100.0), (0.0, 0.0, -1.0))
+        hit = hit_test_scene(scene_objs, _pick_mesh, (0.0, 0.0, 100.0), (0.0, 0.0, -1.0))
         self.assertEqual(hit, "box.near")
 
         # Ray from z=-100 pointing up - hits box_far first
-        hit_up = hit_test_scene(scene_objs, (0.0, 0.0, -100.0), (0.0, 0.0, 1.0))
+        hit_up = hit_test_scene(scene_objs, _pick_mesh, (0.0, 0.0, -100.0), (0.0, 0.0, 1.0))
         self.assertEqual(hit_up, "box.far")
 
         # When near box is hidden, hits box_far
         box_near.visible = False
-        hit_hidden = hit_test_scene(scene_objs, (0.0, 0.0, 100.0), (0.0, 0.0, -1.0))
+        hit_hidden = hit_test_scene(scene_objs, _pick_mesh, (0.0, 0.0, 100.0), (0.0, 0.0, -1.0))
         self.assertEqual(hit_hidden, "box.far")
 
         # Ray completely missing
-        hit_miss = hit_test_scene(scene_objs, (500.0, 500.0, 100.0), (0.0, 0.0, -1.0))
+        hit_miss = hit_test_scene(scene_objs, _pick_mesh, (500.0, 500.0, 100.0), (0.0, 0.0, -1.0))
         self.assertIsNone(hit_miss)
 
     def test_opengl_viewer_primitive_picking(self) -> None:
@@ -1078,6 +1111,63 @@ class TestStudioViewport(unittest.TestCase):
         viewer._pick_hover(QPoint(10, 10))
         self.assertIsNone(viewer._hovered_component_id)
 
+        # The moved box is picked where it is drawn now.
+        moved = replace(
+            box_obj, primitives=[BoxPrimitive((0.0, 0.0, 5000.0), (200.0, 200.0, 200.0))]
+        )
+        viewer.set_scene_objects({"comp:debug_box": moved})
+        viewer._pick_hover(QPoint(400, 300))
+        self.assertIsNone(viewer._hovered_component_id)
+
+        viewer.deleteLater()
+
+    def test_hovering_builds_no_surface_and_draws_only_a_change(self) -> None:
+        from unittest.mock import patch
+
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent, QVector3D
+
+        from setuav_studio.ui.viewport import widget
+
+        viewer = widget.OpenGLViewer()
+        viewer.resize(800, 600)
+        box = BoxPrimitive(center=(0.0, 0.0, 0.0), size=(200.0, 200.0, 200.0))
+        viewer.set_scene_objects(
+            {"box": SceneObject(object_id="box", component_id="box", primitives=[box])}
+        )
+        viewer._target = QVector3D(0.0, 0.0, 0.0)
+
+        def move(x: float, y: float) -> None:
+            position = QPointF(x, y)
+            none = Qt.MouseButton.NoButton
+            viewer.mouseMoveEvent(
+                QMouseEvent(
+                    QEvent.Type.MouseMove,
+                    position,
+                    position,
+                    none,
+                    none,
+                    Qt.KeyboardModifier.NoModifier,
+                )
+            )
+
+        with (
+            patch.object(viewer, "update") as update,
+            patch.object(
+                widget,
+                "build_primitive_solid_vertices",
+                side_effect=widget.build_primitive_solid_vertices,
+            ) as build,
+        ):
+            move(400.0, 300.0)
+            self.assertEqual(viewer._hovered_component_id, "box")
+            self.assertEqual(update.call_count, 1)
+            move(402.0, 300.0)
+            move(404.0, 301.0)
+            self.assertEqual(update.call_count, 1)
+            self.assertEqual(build.call_count, 1)
+            move(10.0, 10.0)
+            self.assertEqual(update.call_count, 2)
         viewer.deleteLater()
 
     def test_primitive_envelope_wire_vertices(self) -> None:
@@ -1177,7 +1267,7 @@ class TestStudioViewport(unittest.TestCase):
         self.assertEqual(highlight_pts, solid_pts)
 
     def test_rotated_box_corners_preserve_center_y(self) -> None:
-        from setuav_studio.ui.viewport.raycast import _box_corners, _ray_primitive_intersection
+        from setuav_studio.ui.viewport.raycast import _box_corners
 
         center = (10.0, 50.0, -5.0)
         corners = _box_corners(center, (20.0, 10.0, 6.0), (15.0, 20.0, 45.0))
@@ -1187,7 +1277,7 @@ class TestStudioViewport(unittest.TestCase):
             self.assertAlmostEqual(mean[axis], center[axis], places=6)
 
         box = BoxPrimitive(center=center, size=(20.0, 10.0, 6.0), rotation=(15.0, 20.0, 45.0))
-        hit = _ray_primitive_intersection((10.0, 50.0, 50.0), (0.0, 0.0, -1.0), box)
+        hit = _distance(box, (10.0, 50.0, 50.0), (0.0, 0.0, -1.0))
         self.assertIsNotNone(hit)
 
     def test_loft_surface_smooth_normals_and_crease_split(self) -> None:
@@ -1242,9 +1332,9 @@ class TestStudioViewport(unittest.TestCase):
         self.assertEqual(api._project_content_listeners, [])
 
         # Setting a new project after viewport destruction must not invoke deleted listeners.
-        api._host.set_project(ProjectDocument(Path("p.json"), "json", {"components": []}))
+        api._host.set_project(ProjectDocument(Path("p.suav"), {"components": []}))
 
-    def test_component_cg_marker_follows_mirror_frame_and_propulsor_symmetry(self) -> None:
+    def test_component_cg_marker_lies_in_the_mirror_plane(self) -> None:
         from setuav_studio.scene.cg_marker import build_component_cg_primitives
         from setuav_studio.scene.primitives import BoxPrimitive, LineSegmentsPrimitive
 
@@ -1261,7 +1351,7 @@ class TestStudioViewport(unittest.TestCase):
                 "mass": 200.0,
                 "transform": {"position": {"x": 100.0, "y": 0.0, "z": 0.0}},
                 "local_cg_mm": {"x": 50.0, "y": 250.0, "z": 0.0},
-                "parameters": {"geometry": {"mirror": True}},
+                "mirror": "XZ",
             },
             {
                 "id": "twin-motor",
@@ -1269,7 +1359,7 @@ class TestStudioViewport(unittest.TestCase):
                 "attach_to": "fuselage",
                 "mass": 0.0,
                 "transform": {"position": {"x": 80.0, "y": 300.0, "z": 0.0}},
-                "parameters": {"mirror": True},
+                "mirror": "XZ",
             },
         ]
 
@@ -1278,9 +1368,9 @@ class TestStudioViewport(unittest.TestCase):
             p for p in wing_prims if isinstance(p, BoxPrimitive) and p.size == (3.5, 3.5, 3.5)
         ]
         self.assertEqual(len(gold_dots), 1)
-        # Wing mirrored in fuselage frame at y=20 mm must place combined CG at y=20, not y=0.
+        # A wing mirrored across XZ has its combined CG in the vehicle's XZ plane.
         self.assertAlmostEqual(gold_dots[0].center[0], 150.0, places=5)
-        self.assertAlmostEqual(gold_dots[0].center[1], 20.0, places=5)
+        self.assertAlmostEqual(gold_dots[0].center[1], 0.0, places=5)
         # Non-zero half-span offset (250 mm) must also draw the faint mirror tie-line.
         tie_lines = [
             p
@@ -1291,14 +1381,14 @@ class TestStudioViewport(unittest.TestCase):
         ]
         self.assertEqual(len(tie_lines), 1)
 
-        # Bilateral propulsor with parameters.mirror=True and mass=0 must also center on fuselage y=20.
+        # A mirrored propulsor of no mass centers in the plane too.
         prop_prims = build_component_cg_primitives("twin-motor", components, set())
         prop_dots = [
             p for p in prop_prims if isinstance(p, BoxPrimitive) and p.size == (3.5, 3.5, 3.5)
         ]
         self.assertEqual(len(prop_dots), 1)
         self.assertAlmostEqual(prop_dots[0].center[0], 80.0, places=5)
-        self.assertAlmostEqual(prop_dots[0].center[1], 20.0, places=5)
+        self.assertAlmostEqual(prop_dots[0].center[1], 0.0, places=5)
 
     def test_triangle_and_line_primitive_envelopes_center_on_geometry_bounds(self) -> None:
         from setuav_studio.ui.viewport.envelope_mesh import build_envelope_wire_vertices

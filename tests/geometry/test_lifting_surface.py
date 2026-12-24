@@ -24,11 +24,12 @@ from plugins.geometry.engine.lifting_surface_tips import (
     WingletParameters,
     build_winglet_loft,
     build_winglet_tip_cap_loft,
+    compute_winglet_projected_dimensions,
     winglet_parameters,
     winglet_sweep_angles,
 )
 from plugins.geometry.engine.scene import build_project_geometry
-from plugins.geometry.ui.scene_controller import _collect_primitives
+from plugins.geometry.engine.scene_objects import _collect_primitives
 from setuav_studio.model.expression import get_expression
 from setuav_studio.project import ProjectDocument, open_project
 from setuav_studio.testing import activate
@@ -99,8 +100,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_bilateral_mirror_reflects_wing_geometry(self) -> None:
         project = ProjectDocument(
-            Path("project.json"),
-            "json",
+            Path("project.suav"),
             {
                 "components": [
                     {
@@ -108,7 +108,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                         "id": "wing-left",
                         "type": "org.setuav.core:lifting-surface",
                         "transform": {"position": {"x": 10}},
-                        "parameters": {"geometry": {"mirror": True}},
+                        "mirror": "XZ",
+                        "parameters": {"geometry": {}},
                     },
                 ]
             },
@@ -160,6 +161,105 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         return cell_widget(
             editor.section_planform_table, SECTION_PARAM_KEYS.index(key), 1, ExpressionPropertyCell
         )
+
+    def test_a_wing_formula_follows_its_input_and_one_refused_leaves_the_wing(self) -> None:
+        api, _editor, wing = self._fixture_wing_editor()
+        project = api.project
+        assert project is not None
+        geometry = wing["parameters"]["geometry"]
+        project.data["parameters"] = {"b": 1200.0}
+        api.set_field(wing, "span", formula="= b")
+
+        api.edit_project("Widen", lambda: project.data["parameters"].update(b=1400.0))
+        self.assertAlmostEqual(api.get_field(wing, "span"), 1400.0)
+        api.undo()
+        self.assertAlmostEqual(api.get_field(wing, "span"), 1200.0)
+
+        # A section span with a formula of its own holds: the wing span that would
+        # change it is refused, and the whole wing is left as it was.
+        span = geometry["sections"][0]["span"]
+        api.set_field(wing, "sections[0].span", formula=f"= {span}")
+        sections = deepcopy(geometry["sections"])
+        api.edit_project("Widen", lambda: project.data["parameters"].update(b=1600.0))
+
+        self.assertEqual(geometry["sections"], sections)
+        self.assertAlmostEqual(api.get_field(wing, "span"), 1200.0)
+        self.assertIn(
+            "would change the section 1 span formula",
+            " ".join(d["message"] for d in api.expression_diagnostics),
+        )
+
+    def test_wing_fields_set_its_drivers_and_measure_the_rest(self) -> None:
+        from setuav_studio.operations import OperationError, Session
+
+        api, editor, wing = self._fixture_wing_editor()
+        geometry = wing["parameters"]["geometry"]
+        self.assertEqual(
+            api.get_field(wing, "planform_drivers"), ["span", "root_chord", "tip_chord"]
+        )
+
+        api.set_field(wing, "span", 1200.0)
+        self.assertAlmostEqual(api.get_field(wing, "span"), 1200.0)
+        with self.assertRaisesRegex(ValueError, "not set directly"):
+            api.set_field(wing, "area", 30.0)
+        with self.assertRaisesRegex(ValueError, "Unknown airfoil"):
+            api.set_field(wing, "sections[0].tip_airfoil", "nonsense")
+        api.set_field(wing, "sections[0].tip_airfoil", "2412")
+        self.assertEqual(geometry["sections"][0]["tip"]["airfoil"], "2412")
+
+        # A section's value formula is kept where its value is.
+        api.set_field(wing, "sections[0].span", formula="=500")
+        self.assertEqual(get_expression(geometry["sections"][0], "span"), "=500")
+        self.assertAlmostEqual(api.get_field(wing, "sections[0].span"), 500.0)
+
+        # Splitting a section with a formula is refused, and changes nothing.
+        session = Session(api)
+        before = deepcopy(geometry)
+        with self.assertRaisesRegex(OperationError, "formula"):
+            session.run("lifting_surface.split_section", component="#main-wing", index=0)
+        self.assertEqual(geometry, before)
+        api.set_field(wing, "sections[0].span", 500.0)
+
+        self.assertEqual(
+            session.run("row.add", table="#main-wing.sections"),
+            {"table": "main_wing.sections", "index": 1},
+        )
+        self.assertEqual(editor.sections_table.rowCount(), 3)
+        self.assertEqual(editor._section_index, -1)
+        session.run("lifting_surface.split_section", component="#main-wing", index=1)
+        self.assertEqual(len(geometry["sections"]), 3)
+        self.assertAlmostEqual(
+            api.get_field(wing, "sections[2].root_chord"), geometry["sections"][1]["tip"]["chord"]
+        )
+        with self.assertRaisesRegex(OperationError, "no section 3"):
+            session.run("lifting_surface.split_section", component="#main-wing", index=3)
+        session.run("row.remove", table="#main-wing.sections", index=2)
+        api.undo()
+        self.assertEqual(len(geometry["sections"]), 3)
+
+        # An airfoil is loaded from a coordinates file.
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dat = Path(tmp) / "foil.dat"
+            dat.write_text("Foil\n1.0 0.0\n0.5 0.05\n0.0 0.0\n0.5 -0.05\n1.0 0.0\n", "utf-8")
+            loaded = session.run(
+                "lifting_surface.load_airfoil",
+                component="#main-wing",
+                index=1,
+                station="root",
+                path=str(dat),
+            )
+            self.assertEqual(loaded, {"name": "Foil", "points": 5})
+            self.assertEqual(geometry["sections"][0]["tip"]["airfoil"]["name"], "Foil")
+            with self.assertRaisesRegex(OperationError, "No airfoil file"):
+                session.run(
+                    "lifting_surface.load_airfoil",
+                    component="#main-wing",
+                    index=0,
+                    station="tip",
+                    path=str(Path(tmp) / "missing.dat"),
+                )
 
     def test_sections_table_lists_whole_surface_and_sections_in_display_units(self) -> None:
         from setuav_studio.units import get_unit_manager
@@ -420,10 +520,10 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # Overall angles: a number changes the sections, a formula is kept on the planform.
         self.assertEqual(editor.angles_table.rowCount(), 5)
-        editor._on_angle_changed("dihedral", "3.0")
+        self._type_into(editor._property_cell(editor.angles_table, "dihedral"), "3.0")
         tip = geometry["profiles"][-1]["position"]
         self.assertAlmostEqual(tip["z"], tip["y"] * math.tan(math.radians(3.0)))
-        editor._on_angle_changed("twist", "=-2")
+        self._type_into(editor._property_cell(editor.angles_table, "twist"), "=-2")
         self.assertEqual(get_expression(geometry["planform"], "twist"), "=-2")
         self.assertAlmostEqual(geometry["profiles"][-1]["rotation"]["y"], -2.0)
 
@@ -459,18 +559,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         editor.select_whole_surface()
         self.assertIsNone(api.current_section_selection)
 
-        # General holds Name, Type, and Symmetry.
-        self.assertEqual(editor.general_table.rowCount(), 3)
-        mirror_combo = cell_widget(editor.general_table, 2, 1, QComboBox)
-        self.assertIsNotNone(mirror_combo)
-        self.assertEqual(mirror_combo.currentData(), "true")
-        self.assertEqual(mirror_combo.currentText(), "Bilateral")
-        editor._update_mirror(False)
-        self.assertNotIn("mirror", wing_comp["parameters"]["geometry"])
-        self.assertFalse(editor._is_symmetric())
-        editor._update_mirror(True)
-        self.assertTrue(wing_comp["parameters"]["geometry"]["mirror"])
-        self.assertTrue(editor._is_symmetric())
+        # General holds Name and Type; Symmetry is the Transform tab's.
+        self.assertEqual(editor.general_table.rowCount(), 2)
 
         # A section's tip chord is the next station's chord.
         editor.sections_table.selectRow(1)
@@ -573,7 +663,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         }
 
         scene_geom = build_project_geometry(
-            ProjectDocument(Path("mock.json"), "json", mock_project), providers
+            ProjectDocument(Path("mock.suav"), mock_project), providers
         )
         wing_lofts = [loft for loft in scene_geom.lofts if loft.component_id == "wing"]
         self.assertEqual(len(wing_lofts), 1)
@@ -683,9 +773,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "id": "wing",
             "attach_to": "fuse",
             "transform": {"position": {"x": 200.0, "y": 60.0, "z": 0.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {"position": {"x": 0, "y": 0, "z": 0}, "chord": 150.0, "airfoil": "0012"},
                         {
@@ -704,7 +794,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # Without a Root Fairing child node, zero heuristic stubs are attached to the fuselage.
         bare = build_project_geometry(
-            ProjectDocument(Path("mock.json"), "json", {"components": [fuselage, wing]}), providers
+            ProjectDocument(Path("mock.suav"), {"components": [fuselage, wing]}), providers
         )
         self.assertEqual(
             [loft for loft in bare.lofts if loft.owner_id == "fuse" and not loft.closed_ends],
@@ -719,16 +809,17 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "type": "org.setuav.core:root-fairing",
             "attach_to": "wing",
             "parameters": {
-                "geometry": new_root_fairing_geometry("carry_through", {"direction": "horizontal"})
+                "geometry": new_root_fairing_geometry("straight", {"direction": "horizontal"})
             },
         }
         with_ct = build_project_geometry(
-            ProjectDocument(Path("mock.json"), "json", {"components": [fuselage, wing, fairing]}),
+            ProjectDocument(Path("mock.suav"), {"components": [fuselage, wing, fairing]}),
             providers,
         )
         rf_lofts = [loft for loft in with_ct.lofts if loft.component_id.endswith(":wing-rf")]
         self.assertEqual(len(rf_lofts), 2)
-        self.assertTrue(all(loft.owner_id == "wing" for loft in rf_lofts))
+        # The root extension is its own scene object: clicked and colored on its own.
+        self.assertTrue(all(loft.owner_id == "wing-rf" for loft in rf_lofts))
         ys = [p[1] for loft in rf_lofts for sec in loft.sections for p in sec.points]
         self.assertAlmostEqual(min(ys), -60.0, places=2)
         self.assertAlmostEqual(max(ys), 60.0, places=2)
@@ -751,9 +842,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         winglet_lofts = [
             loft for loft in scene_geom.lofts if loft.component_id.endswith(":main-wing-winglet")
         ]
-        # Mirrored main wing emits both starboard and port winglet lofts owned by main-wing.
+        # Mirrored main wing emits both starboard and port winglet lofts, owned by the winglet.
         self.assertEqual(len(winglet_lofts), 2)
-        self.assertTrue(all(loft.owner_id == "main-wing" for loft in winglet_lofts))
+        self.assertTrue(all(loft.owner_id == "main-wing-winglet" for loft in winglet_lofts))
 
     def test_root_fairing_blend_cuts_controls_inside_blend_and_dihedral_carry_through(
         self,
@@ -808,9 +899,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "type": "org.setuav.core:lifting-surface",
             "attach_to": "fuselage",
             "transform": {"position": {"x": 0.0, "y": 130.0, "z": 0.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -852,22 +943,29 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "parameters": {
                 "geometry": {
                     **new_root_fairing_geometry("fairing"),
-                    "le": {"extension": 0.35, "angle_deg": 45.0, "fullness": 0.60},
-                    "te": {"extension": 0.30, "angle_deg": 45.0, "fullness": 0.60},
+                    "le": {
+                        "extension": 0.35,
+                        "angle_deg": 45.0,
+                        "fullness": 0.60,
+                        "z_offset": -8.0,
+                    },
+                    "te": {
+                        "extension": 0.30,
+                        "angle_deg": 45.0,
+                        "fullness": 0.60,
+                        "z_offset": -8.0,
+                    },
                     "thickness_scale": 1.35,
-                    "z_offset": -8.0,
                 }
             },
         }
         providers = {"org.setuav.core:lifting-surface": build_lifting_surface_geometry}
         bare_scene = build_project_geometry(
-            ProjectDocument(Path("m.json"), "json", {"components": [fuselage, wing, flap]}),
+            ProjectDocument(Path("m.suav"), {"components": [fuselage, wing, flap]}),
             providers,
         )
         blended_scene = build_project_geometry(
-            ProjectDocument(
-                Path("m.json"), "json", {"components": [fuselage, wing, flap, fairing]}
-            ),
+            ProjectDocument(Path("m.suav"), {"components": [fuselage, wing, flap, fairing]}),
             providers,
         )
 
@@ -906,9 +1004,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                 "position": {"x": 500.0, "y": 40.0, "z": 50.0},
                 "rotation": {"roll": 45.0, "pitch": 0.0, "yaw": 0.0},
             },
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {"position": {"x": 0, "y": 0, "z": 0}, "chord": 140.0, "airfoil": "0012"},
                         {"position": {"x": 20, "y": 200, "z": 0}, "chord": 90.0, "airfoil": "0012"},
@@ -927,9 +1025,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             },
         }
         v_scene = build_project_geometry(
-            ProjectDocument(
-                Path("v.json"), "json", {"components": [fuselage, vtail, vtail_straight]}
-            ),
+            ProjectDocument(Path("v.suav"), {"components": [fuselage, vtail, vtail_straight]}),
             providers,
         )
         v_rf_stbd = next(
@@ -950,7 +1046,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "parameters": {"geometry": new_root_fairing_geometry("continue_wing")},
         }
         vc_scene = build_project_geometry(
-            ProjectDocument(Path("vc.json"), "json", {"components": [fuselage, vtail, vtail_cont]}),
+            ProjectDocument(Path("vc.suav"), {"components": [fuselage, vtail, vtail_cont]}),
             providers,
         )
         vc_rf = next(
@@ -980,9 +1076,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "name": "Main Wing",
             "type": "org.setuav.core:lifting-surface",
             "transform": {"position": {"x": 0.0, "y": 150.0, "z": 0.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1020,7 +1116,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         providers = {"org.setuav.core:lifting-surface": build_lifting_surface_geometry}
 
         bare_scene = build_project_geometry(
-            ProjectDocument(Path("bare.json"), "json", {"components": [wing, flap]}), providers
+            ProjectDocument(Path("bare.suav"), {"components": [wing, flap]}), providers
         )
         bare_flap = next(
             loft
@@ -1048,7 +1144,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             },
         }
         faired_scene = build_project_geometry(
-            ProjectDocument(Path("short.json"), "json", {"components": [wing, flap, fairing]}),
+            ProjectDocument(Path("short.suav"), {"components": [wing, flap, fairing]}),
             providers,
         )
         rf_loft = next(
@@ -1109,7 +1205,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         }
         tapered_scene = build_project_geometry(
             ProjectDocument(
-                Path("tapered.json"), "json", {"components": [tapered_fuse, tapered_wing, fairing]}
+                Path("tapered.suav"), {"components": [tapered_fuse, tapered_wing, fairing]}
             ),
             providers,
         )
@@ -1174,9 +1270,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "type": "org.setuav.core:lifting-surface",
             "attach_to": "fuselage",
             "transform": {"position": {"x": 210.0, "y": 80.0, "z": 30.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1210,7 +1306,8 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         profiles = wing["parameters"]["geometry"]["profiles"]
         comp_mat = transform_matrix(wing["transform"])
         blend = root_blend_parameters(fairing_geom)
-        plan = _resolve_fairing_planform(fuselage, profiles, blend, comp_mat, 0.25)
+        # Mirrored across XZ, it closes on that plane, 80 mm in along -Y.
+        plan = _resolve_fairing_planform(profiles, blend, comp_mat, 0.25, 80.0, (0.0, -1.0, 0.0))
 
         # 1. Explicit blend_span = 45 mm on y_root = 80 mm starts both LE and TE at y = 35 mm.
         self.assertAlmostEqual(plan.le.y_wall, 35.0, delta=1e-4)
@@ -1225,7 +1322,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # 3. CAD/aero stations are un-yawed, strictly monotonic in Y from Y=0 to attachment.y.
         stations = compute_root_transition_stations(
-            wing, profiles, fairing, parent_body=fuselage, wing_world_matrix=comp_mat
+            wing, profiles, fairing, mirror=True, parent_body=fuselage, wing_world_matrix=comp_mat
         )
         self.assertGreaterEqual(len(stations), 14)
         ys = [float(s["position"]["y"]) for s in stations]
@@ -1246,25 +1343,154 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         }
         pitched_fairing = {**fairing, "parameters": {"geometry": pitched_geom}}
         pitched_stations = compute_root_transition_stations(
-            wing, profiles, pitched_fairing, parent_body=fuselage, wing_world_matrix=comp_mat
+            wing,
+            profiles,
+            pitched_fairing,
+            mirror=True,
+            parent_body=fuselage,
+            wing_world_matrix=comp_mat,
         )
         self.assertGreater(float(pitched_stations[0]["rotation"]["y"]), 1.5)
         self.assertAlmostEqual(float(pitched_stations[-1]["rotation"]["y"]), 0.0, delta=1e-4)
 
-        # 5. Legacy top-level z_offset remains backward-compatible and blend_span=0 spans full root.
-        legacy_blend = root_blend_parameters(
+        # 5. A blend_span of 0 spans the full root.
+        full_blend = root_blend_parameters(
             {
                 "type": "fairing",
                 "le": {"extension": 0.15, "angle_deg": 75.0, "fullness": 0.75},
                 "te": {"extension": 0.20, "angle_deg": 90.0, "fullness": 0.65},
                 "thickness_scale": 1.0,
-                "z_offset": -5.0,
             }
         )
-        self.assertAlmostEqual(legacy_blend.le.z_offset, -5.0)
-        self.assertAlmostEqual(legacy_blend.te.z_offset, -5.0)
-        legacy_plan = _resolve_fairing_planform(fuselage, profiles, legacy_blend, comp_mat, 0.25)
-        self.assertAlmostEqual(legacy_plan.le.y_wall, 0.0, delta=1e-4)
+        full_plan = _resolve_fairing_planform(
+            profiles, full_blend, comp_mat, 0.25, 80.0, (0.0, -1.0, 0.0)
+        )
+        self.assertAlmostEqual(full_plan.le.y_wall, 0.0, delta=1e-4)
+        with self.assertRaisesRegex(ValueError, "unknown keys \\['z_offset'\\]"):
+            root_blend_parameters({"type": "fairing", **asdict(full_blend), "z_offset": -5.0})
+
+    def test_a_single_surface_root_extension_closes_inside_its_sloped_body(self) -> None:
+        """A fin's root extension reaches down its span until its closing section is all
+        inside the tapering, rising tail cone, and the seat depth more."""
+        from plugins.geometry.engine.lifting_surface_root_fairing import (
+            ROOT_SEAT_DEPTH_MM,
+            compute_root_transition_stations,
+            new_root_fairing_geometry,
+        )
+        from plugins.geometry.engine.transforms import transform_matrix
+
+        # A cone from radius 60 at the nose to 20 at x = 800, its axis rising to z = 30.
+        def radius(x: float) -> float:
+            return 60.0 - 40.0 * x / 800.0
+
+        def axis_z(x: float) -> float:
+            return 30.0 * x / 800.0
+
+        fuselage = {
+            "kind": "component",
+            "id": "fuselage",
+            "name": "Fuselage",
+            "type": "org.setuav.core:fuselage",
+            "parameters": {
+                "geometry": {
+                    "segments": [
+                        {
+                            "loft": {"method": "ruled"},
+                            "sections": [
+                                {
+                                    "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                                    "profile": {"type": "circle", "diameter": 120.0},
+                                },
+                                {
+                                    "position": {"x": 800.0, "y": 0.0, "z": 30.0},
+                                    "profile": {"type": "circle", "diameter": 40.0},
+                                },
+                            ],
+                        }
+                    ]
+                }
+            },
+        }
+        # A fin rolled up, its root about 17 mm above the cone.
+        fin = {
+            "kind": "component",
+            "id": "fin",
+            "name": "Fin",
+            "type": "org.setuav.core:lifting-surface",
+            "attach_to": "fuselage",
+            "transform": {
+                "position": {"x": 520.0, "y": 0.0, "z": 70.0},
+                "rotation": {"roll": 90.0, "pitch": 0.0, "yaw": 0.0},
+            },
+            "parameters": {
+                "geometry": {
+                    "profiles": [
+                        {
+                            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+                            "chord": 160.0,
+                            "airfoil": "0010",
+                        },
+                        {
+                            "position": {"x": 60.0, "y": 220.0, "z": 0.0},
+                            "chord": 90.0,
+                            "airfoil": "0010",
+                        },
+                    ]
+                }
+            },
+        }
+        profiles = fin["parameters"]["geometry"]["profiles"]
+        providers = {
+            "org.setuav.core:fuselage": build_fuselage_geometry,
+            "org.setuav.core:lifting-surface": build_lifting_surface_geometry,
+        }
+        for mode in ("straight", "continue_wing", "fairing"):
+            with self.subTest(mode=mode):
+                fairing = {
+                    "kind": "component",
+                    "id": "fin-root",
+                    "name": "Root Extension",
+                    "type": "org.setuav.core:root-fairing",
+                    "attach_to": "fin",
+                    "parameters": {"geometry": new_root_fairing_geometry(mode)},
+                }
+                stations = compute_root_transition_stations(
+                    fin,
+                    profiles,
+                    fairing,
+                    mirror=False,
+                    parent_body=fuselage,
+                    wing_world_matrix=transform_matrix(fin["transform"]),
+                )
+                self.assertGreaterEqual(len(stations), 2)
+                self.assertLess(float(stations[0]["position"]["y"]), -17.0)
+
+                scene = build_project_geometry(
+                    ProjectDocument(Path("fin.suav"), {"components": [fuselage, fin, fairing]}),
+                    providers,
+                )
+                (extension,) = [loft for loft in scene.lofts if loft.component_id == "fin:fin-root"]
+                # How far inside the cone each point of the closing section is: the
+                # shallowest by the seat depth.
+                depths = [
+                    radius(x) - math.hypot(y, z - axis_z(x))
+                    for x, y, z in extension.sections[0].points
+                ]
+                self.assertGreater(min(depths), ROOT_SEAT_DEPTH_MM - 0.5)
+                self.assertLess(min(depths), ROOT_SEAT_DEPTH_MM + 1.5)
+
+        # A single surface attached to no body has nothing to reach.
+        free_fin = {**fin, "attach_to": None}
+        self.assertEqual(
+            compute_root_transition_stations(
+                free_fin,
+                profiles,
+                fairing,
+                mirror=False,
+                wing_world_matrix=transform_matrix(fin["transform"]),
+            ),
+            [],
+        )
 
     def test_twist_location_pivot_rotation(self) -> None:
         """Verify that section transform rotates exactly around the chosen twist_location chord fraction."""
@@ -1464,45 +1690,77 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
     def test_tip_cap_editor_switches_shapes(self) -> None:
         """The shape in General picks the parameters the Tip Cap editor shows and stores."""
         from plugins.geometry.engine.lifting_surface_tips import new_tip_cap_geometry
-        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
-        from setuav_studio.api import StudioAPI
 
         wing_comp = self._winglet_wing()
         cap = _tip_cap("main-wing", new_tip_cap_geometry("round"), "main-wing-tip-cap")
-        api = StudioAPI()
-        doc = ProjectDocument(
-            Path("/tmp/test_tip_caps.json"), "json", {"components": [wing_comp, cap]}
-        )
-        api._host.set_project(doc)
-        editor = TipCapEditor(api, cap)
-        self.addCleanup(editor.deleteLater)
-        geometry = cap["parameters"]["geometry"]
+        api, editor = self._tip_cap_editor([wing_comp, cap], cap)
+
+        def geometry() -> dict[str, Any]:
+            return cap["parameters"]["geometry"]
+
         self.assertIn("shape", self._table_rows(editor, editor.general_table))
-        self.assertEqual(set(self._table_rows(editor, editor.cap_table)), {"length", "offset_x"})
         self.assertEqual(
-            geometry, {"anchor": "wing_tip", "type": "round", **asdict(TIP_CAP_DEFAULTS)}
+            set(self._table_rows(editor, editor._tables["Cap"])), {"length", "offset_x"}
+        )
+        self.assertEqual(
+            geometry(), {"anchor": "wing_tip", "type": "round", **asdict(TIP_CAP_DEFAULTS)}
         )
 
-        length_row = self._table_rows(editor, editor.cap_table)["length"]
-        cell_widget(editor.cap_table, length_row, 1, ExpressionPropertyCell).setValue(35.0)
-        self.assertAlmostEqual(geometry["length"], 35.0)
+        length_row = self._table_rows(editor, editor._tables["Cap"])["length"]
+        cell_widget(editor._tables["Cap"], length_row, 1, ExpressionPropertyCell).setValue(35.0)
+        self.assertAlmostEqual(geometry()["length"], 35.0)
 
         # Round and sharp share their parameters, so switching keeps the edited length
-        editor._on_shape_changed("sharp")
+        self._choose(editor, editor.general_table, "shape", "sharp")
         self.assertEqual(
-            geometry, {"anchor": "wing_tip", "type": "sharp", "length": 35.0, "offset_x": 0.0}
+            geometry(), {"anchor": "wing_tip", "type": "sharp", "length": 35.0, "offset_x": 0.0}
         )
 
+        # A raked cap shows its own parameters
+        self._choose(editor, editor.general_table, "shape", "raked")
+        self.assertEqual(
+            set(self._table_rows(editor, editor._tables["Cap"])),
+            {"length", "tip_chord_ratio", "le_curvature"},
+        )
+        with self.assertRaisesRegex(ValueError, "Chord Ratio"):
+            api.set_field(cap, "tip_chord_ratio", 1.5)
+
         # A winglet shows the winglet sections in place of the cap's
-        editor._on_shape_changed("winglet")
-        self.assertEqual(winglet_parameters(geometry), WINGLET_DEFAULTS)
+        self._choose(editor, editor.general_table, "shape", "winglet")
+        self.assertEqual(winglet_parameters(geometry()), WINGLET_DEFAULTS)
         self.assertTrue(editor._sections["Cap"].isHidden())
         self.assertFalse(editor._sections["Geometry"].isHidden())
         lofts = build_lifting_surface_geometry(wing_comp, tip_cap=cap)
         self.assertEqual(lofts[-1].component_id, "main-wing:main-wing-tip-cap")
 
         api.undo()
-        self.assertEqual(geometry["type"], "sharp")
+        self.assertEqual(geometry()["type"], "raked")
+
+    def _tip_cap_editor(self, components: list[dict[str, Any]], cap: dict[str, Any]) -> Any:
+        """A Tip Cap editor of ``cap`` in a project of ``components``, with the
+        geometry plugin active; the editor goes before the plugin does."""
+        import shiboken6
+
+        from plugins.geometry import AirframeDesignPlugin
+        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
+        from setuav_studio.api import StudioAPI
+
+        api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        manager = activate(plugin, api)
+        self.addCleanup(manager.deactivate, plugin.id)
+        api._host.set_project(
+            ProjectDocument(Path("/tmp/test_tip_caps.suav"), {"components": components})
+        )
+        editor = TipCapEditor(api, cap)
+        self.addCleanup(shiboken6.delete, editor)
+        return api, editor
+
+    @staticmethod
+    def _choose(editor: Any, table: Any, key: str, data: str) -> None:
+        rows = {editor._property_key(table, row): row for row in range(table.rowCount())}
+        combo = cell_widget(table, rows[key], 1, QComboBox)
+        combo.setCurrentIndex(combo.findData(data))
 
     @staticmethod
     def _table_rows(editor: Any, table: Any) -> dict[str, int]:
@@ -1560,7 +1818,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         incoming_te_sweep_deg: float = 0.0,
     ) -> LoftGeometry | None:
         return build_winglet_loft(
-            comp_id="wing",
+            owner_id="wing",
             loft_id="wing:winglet",
             tip_profile=tip_profile,
             winglet=winglet,
@@ -1669,8 +1927,6 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_winglet_editor_shows_the_values_the_preview_draws(self) -> None:
         """Every winglet value TipCapEditor displays is the one the preview builds from."""
-        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
-        from setuav_studio.api import StudioAPI
         from setuav_studio.units import get_unit_manager
 
         winglet = WingletParameters(
@@ -1693,13 +1949,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         )
         wing_comp = self._winglet_wing()
         wl_comp = self._winglet_component(winglet)
-        api = StudioAPI()
-        doc = ProjectDocument(
-            Path("/tmp/test_winglet.json"), "json", {"components": [wing_comp, wl_comp]}
-        )
-        api._host.set_project(doc)
-        editor = TipCapEditor(api, wl_comp)
-        self.addCleanup(editor.deleteLater)
+        _api, editor = self._tip_cap_editor([wing_comp, wl_comp], wl_comp)
 
         all_rows: dict[str, tuple[Any, int]] = {}
         for tbl in editor.property_tables:
@@ -1720,7 +1970,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         }
         mt_tbl, mt_row = all_rows["match_wing_tangent"]
         displayed["match_wing_tangent"] = (
-            cell_widget(mt_tbl, mt_row, 1, QComboBox).currentData() == "true"
+            cell_widget(mt_tbl, mt_row, 1, QComboBox).currentData() == "True"
         )
         shown = WingletParameters(**displayed)
         self.assertEqual(shown, winglet_parameters(wl_comp["parameters"]["geometry"]))
@@ -1731,7 +1981,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         from_editor = self._winglet_loft(tip_profile, shown)
         assert from_editor is not None
         self.assertEqual(preview.component_id, "main-wing:main-wing-winglet")
-        self.assertEqual(preview.owner_id, "main-wing")
+        self.assertEqual(preview.owner_id, "main-wing-winglet")
         self.assertEqual(preview.sections, from_editor.sections)
 
         # Projected metrics display converts cleanly via read-only ExpressionPropertyCell
@@ -1750,8 +2000,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_root_fairing_and_winglet_creation_cardinality_and_editors(self) -> None:
         """Context menu creation requires body attachment for root fairing, enforces max 1, and editors undo cleanly."""
+        from plugins.geometry import AirframeDesignPlugin
+        from plugins.geometry.components import RootFairing, TipCap
         from plugins.geometry.creation import AirframeCreationController
-        from plugins.geometry.models import RootFairingModel, TipCapModel
         from plugins.geometry.ui.editors.root_fairing import RootFairingEditor
 
         fuselage = {
@@ -1781,15 +2032,17 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         wing_comp = self._winglet_wing()
         api = studio_api_with_ui()
         doc = ProjectDocument(
-            Path("/tmp/test_subparts.json"), "json", {"components": [fuselage, wing_comp]}
+            Path("/tmp/test_subparts.suav"), {"components": [fuselage, wing_comp]}
         )
         api._host.set_project(doc)
+        plugin = AirframeDesignPlugin()
+        manager = activate(plugin, api)
+        self.addCleanup(lambda: manager.deactivate(plugin.id))
 
         ctrl = AirframeCreationController(api)
-        # Detached wing cannot add Root Extension (grouped under the Add submenu).
-        detached_top = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
-        self.assertIn("Add", detached_top)
-        detached_add = {child.title: child for child in detached_top["Add"].children}
+        # Detached wing cannot add Root Extension (in the context menu's Add submenu).
+        detached_add = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
+        self.assertTrue(all(item.adds for item in detached_add.values()))
         self.assertFalse(detached_add["Root Extension"].enabled)
         ctrl.add_root_fairing("main-wing")
         self.assertEqual(len(doc.data["components"]), 2)
@@ -1806,8 +2059,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         ctrl.add_tip_cap("main-wing")
         self.assertEqual(len(doc.data["components"]), 4)
 
-        menu_top = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
-        menu_add = {child.title: child for child in menu_top["Add"].children}
+        menu_add = {item.title: item for item in ctrl.component_menu_items(wing_comp)}
         self.assertFalse(menu_add["Root Extension"].enabled)
         self.assertFalse(menu_add["Tip Cap"].enabled)
 
@@ -1823,17 +2075,14 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # PropertiesPanel renders parameters-only editor (no Transform/Envelope/Mass tabs) for
         # Root Fairing and Tip Cap, while keeping full tabs for Lifting Surface.
+        import shiboken6
         from PySide6.QtWidgets import QTabWidget
 
-        from plugins.geometry import AirframeDesignPlugin
         from plugins.geometry.ui.editors.tip_cap import TipCapEditor
         from setuav_studio.ui.panels.properties import PropertiesPanel
 
-        plugin = AirframeDesignPlugin()
-        manager = activate(plugin, api)
-        self.addCleanup(lambda: manager.deactivate(plugin.id))
         panel = PropertiesPanel(api)
-        self.addCleanup(panel.deleteLater)
+        self.addCleanup(shiboken6.delete, panel)
         panel.set_selection(wing_comp)
         self.assertIsInstance(panel._current_widget, QTabWidget)
         panel.set_selection(rf_comp)
@@ -1841,42 +2090,75 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         panel.set_selection(wl_comp)
         self.assertIsInstance(panel._current_widget, TipCapEditor)
 
-        rf_model = RootFairingModel(rf_comp)
-        self.assertEqual(rf_model.fairing_type, "fairing")
-        self.assertIn("le_extension", rf_model.get_exposed_properties())
-        self.assertNotIn("mass", rf_model.get_exposed_properties())
-        wl_model = TipCapModel(wl_comp)
-        self.assertEqual(wl_model.tip_type, "round")
-        self.assertIn("length", wl_model.get_exposed_properties())
-        self.assertNotIn("mass", wl_model.get_exposed_properties())
+        fairing: Any = RootFairing(rf_comp)
+        self.assertEqual(fairing.fairing_type, "fairing")
+        self.assertIn("le_extension", {f.key for f in RootFairing.fields_of(rf_comp)})
+        cap: Any = TipCap(wl_comp)
+        self.assertEqual(cap.shape, "round")
+        self.assertIn("length", {f.key for f in TipCap.fields_of(wl_comp)})
 
         # RootFairingEditor switches between fairing, straight, and continue_wing with undo/redo.
         editor = RootFairingEditor(api, rf_comp)
-        self.addCleanup(editor.deleteLater)
+        self.addCleanup(shiboken6.delete, editor)
         # The shape is the extension's main choice, in General.
         self.assertEqual(
             list(self._table_rows(editor, editor.general_table)),
             ["name", "type", "attach_to", "fairing_type"],
         )
-        editor._on_fairing_type_changed("straight")
+        self.assertEqual(
+            list(self._table_rows(editor, editor.le_table)),
+            ["le_extension", "le_angle_deg", "le_fullness", "le_z_offset"],
+        )
+        api.set_field(rf_comp, "te_z_offset", -4.0)
+        self.assertEqual(rf_comp["parameters"]["geometry"]["te"]["z_offset"], -4.0)
+        self._choose(editor, editor.general_table, "fairing_type", "straight")
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "straight")
         self.assertIn("direction", self._table_rows(editor, editor.properties_table))
-        editor._on_fairing_type_changed("continue_wing")
+        self._choose(editor, editor.properties_table, "direction", "follow_dihedral")
+        self.assertEqual(rf_comp["parameters"]["geometry"]["direction"], "follow_dihedral")
+        with self.assertRaisesRegex(KeyError, "blend_span"):
+            api.set_field(rf_comp, "blend_span", 10.0)
+        self._choose(editor, editor.general_table, "fairing_type", "continue_wing")
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "continue_wing")
         # A continuous extension has no fields of its own.
         self.assertTrue(editor._transition_section.isHidden())
         api.undo()
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "straight")
         api.undo()
+        api.undo()
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "fairing")
         api.redo()
         self.assertEqual(rf_comp["parameters"]["geometry"]["type"], "straight")
 
+    def test_tip_cap_fields_follow_its_shape_and_are_checked(self) -> None:
+        """A tip cap's fields are its shape's; a winglet's projected size is measured."""
+        from plugins.geometry.engine.lifting_surface_tips import new_tip_cap_geometry
+
+        wing_comp = self._winglet_wing()
+        cap = _tip_cap("main-wing", new_tip_cap_geometry("winglet"), "main-wing-tip-cap")
+        api, _editor = self._tip_cap_editor([wing_comp, cap], cap)
+        height, span = compute_winglet_projected_dimensions(WINGLET_DEFAULTS)
+        self.assertAlmostEqual(api.get_field(cap, "projected_height"), height)
+        self.assertAlmostEqual(api.get_field(cap, "projected_span"), span)
+        with self.assertRaisesRegex(ValueError, "Projected Height"):
+            api.set_field(cap, "projected_height", 10.0)
+        with self.assertRaisesRegex(KeyError, "le_sweep_root"):
+            api.set_field(cap, "le_sweep_root", 10.0)
+        api.set_field(cap, "match_wing_tangent", False)
+        api.set_field(cap, "le_sweep_root", 10.0)
+        self.assertEqual(cap["parameters"]["geometry"]["le_sweep_root"], 10.0)
+        with self.assertRaisesRegex(ValueError, "true or false"):
+            api.set_field(cap, "match_wing_tangent", "no")
+        api.set_field(cap, "shape", "round")
+        self.assertEqual(
+            cap["parameters"]["geometry"],
+            {"anchor": "wing_tip", "type": "round", **asdict(TIP_CAP_DEFAULTS)},
+        )
+        with self.assertRaisesRegex(KeyError, "winglet_height"):
+            api.set_field(cap, "winglet_height", 100.0)
+
     def test_winglet_match_wing_tangent(self) -> None:
         """Matched winglets continue the wing edges; unmatched ones use their root sweeps."""
-        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
-        from setuav_studio.api import StudioAPI
-
         winglet = replace(
             WINGLET_DEFAULTS,
             le_sweep_root=30.0,
@@ -1914,29 +2196,23 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # TipCapEditor hides the root sweeps while matching the wing tangent
         wing_comp = self._winglet_wing()
         wl_comp = self._winglet_component(winglet)
-        api = StudioAPI()
-        doc = ProjectDocument(
-            Path("/tmp/test_winglet.json"), "json", {"components": [wing_comp, wl_comp]}
-        )
-        api._host.set_project(doc)
-        editor = TipCapEditor(api, wl_comp)
-        self.addCleanup(editor.deleteLater)
-        self.assertNotIn("le_sweep_root", self._table_rows(editor, editor.le_table))
-        self.assertNotIn("te_sweep_root", self._table_rows(editor, editor.te_table))
+        _api, editor = self._tip_cap_editor([wing_comp, wl_comp], wl_comp)
+        self.assertNotIn("le_sweep_root", self._table_rows(editor, editor._tables["Leading Edge"]))
+        self.assertNotIn("te_sweep_root", self._table_rows(editor, editor._tables["Trailing Edge"]))
 
-        editor._on_match_wing_tangent_changed("false")
+        self._choose(editor, editor._tables["Geometry"], "match_wing_tangent", "False")
         self.assertFalse(wl_comp["parameters"]["geometry"]["match_wing_tangent"])
-        le_rows = self._table_rows(editor, editor.le_table)
-        te_rows = self._table_rows(editor, editor.te_table)
+        le_rows = self._table_rows(editor, editor._tables["Leading Edge"])
+        te_rows = self._table_rows(editor, editor._tables["Trailing Edge"])
         self.assertEqual(
             cell_widget(
-                editor.le_table, le_rows["le_sweep_root"], 1, ExpressionPropertyCell
+                editor._tables["Leading Edge"], le_rows["le_sweep_root"], 1, ExpressionPropertyCell
             ).value(),
             30.0,
         )
         self.assertEqual(
             cell_widget(
-                editor.te_table, te_rows["te_sweep_root"], 1, ExpressionPropertyCell
+                editor._tables["Trailing Edge"], te_rows["te_sweep_root"], 1, ExpressionPropertyCell
             ).value(),
             -10.0,
         )
@@ -2030,38 +2306,30 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         self.assertLessEqual(max(sharp_xs), max(base_xs) + 1.0)
 
     def test_tip_cap_editor_refreshes_on_undo_redo(self) -> None:
-        from plugins.geometry.ui.editors.tip_cap import TipCapEditor
-        from setuav_studio.api import StudioAPI
-
         wing_comp = self._winglet_wing()
         cap = _tip_cap("main-wing", {"type": "round", "length": 30.0, "offset_x": 0.0})
-        geometry = cap["parameters"]["geometry"]
-        api = StudioAPI()
-        doc = ProjectDocument(
-            Path("/tmp/test_undo_refresh.json"), "json", {"components": [wing_comp, cap]}
-        )
-        api._host.set_project(doc)
+        api, editor = self._tip_cap_editor([wing_comp, cap], cap)
 
-        editor = TipCapEditor(api, cap)
-        self.addCleanup(editor.deleteLater)
+        def geometry() -> dict[str, Any]:
+            return cap["parameters"]["geometry"]
 
-        length_row = self._table_rows(editor, editor.cap_table)["length"]
-        length_cell = cell_widget(editor.cap_table, length_row, 1, ExpressionPropertyCell)
+        length_row = self._table_rows(editor, editor._tables["Cap"])["length"]
+        length_cell = cell_widget(editor._tables["Cap"], length_row, 1, ExpressionPropertyCell)
         self.assertAlmostEqual(length_cell.value(), 30.0)
 
         length_cell.setValue(45.0)
-        self.assertAlmostEqual(geometry["length"], 45.0)
+        self.assertAlmostEqual(geometry()["length"], 45.0)
 
         api.undo()
         self.assertAlmostEqual(
-            cell_widget(editor.cap_table, length_row, 1, ExpressionPropertyCell).value(),
+            cell_widget(editor._tables["Cap"], length_row, 1, ExpressionPropertyCell).value(),
             30.0,
         )
 
         # Switch to a raked tip cap, verify its 3 fields, edit tip_chord_ratio with a formula.
-        editor._on_shape_changed("raked")
+        self._choose(editor, editor.general_table, "shape", "raked")
         self.assertEqual(
-            geometry,
+            geometry(),
             {
                 "anchor": "wing_tip",
                 "type": "raked",
@@ -2070,11 +2338,16 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                 "le_curvature": 0.75,
             },
         )
-        raked_rows = self._table_rows(editor, editor.cap_table)
+        raked_rows = self._table_rows(editor, editor._tables["Cap"])
         self.assertIn("tip_chord_ratio", raked_rows)
         self.assertIn("le_curvature", raked_rows)
-        editor._on_parameter_changed("tip_chord_ratio", 0.40, "= 0.25 + 0.15")
-        self.assertAlmostEqual(geometry["tip_chord_ratio"], 0.4)
+        ratio = cell_widget(
+            editor._tables["Cap"], raked_rows["tip_chord_ratio"], 1, ExpressionPropertyCell
+        )
+        ratio.line_edit.setText("= 0.25 + 0.15")
+        ratio._commit_line_edit(force=True)
+        self.assertAlmostEqual(geometry()["tip_chord_ratio"], 0.4)
+        self.assertEqual(api.field_formula(cap, "tip_chord_ratio"), "= 0.25 + 0.15")
 
     def test_wing_fuselage_root_fillet_bare_fairing_asymmetric_vtail_and_detached(self) -> None:
         """Wing-fuselage intersection fillet works for bare, blended, asymmetric, and V-tail wings."""
@@ -2145,9 +2418,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                     "position": {"x": 260.0, "y": 0.0, "z": z},
                     "rotation": {"roll": roll, "pitch": 0.0, "yaw": 0.0},
                 },
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "root_fillet": {
                             "upper_radius": upper_r,
                             "lower_radius": lower_r,
@@ -2172,7 +2445,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         #    the trimmed inboard wing loft AND fuselage gets a zero-crack trimmed SurfaceMeshGeometry.
         bare_wing = make_wing(upper_r=6.0, lower_r=14.0)
         bare_scene = build_project_geometry(
-            ProjectDocument(Path("bare.json"), "json", {"components": [fuselage, bare_wing]}),
+            ProjectDocument(Path("bare.suav"), {"components": [fuselage, bare_wing]}),
             providers,
             include_root_fillets=True,
         )
@@ -2246,9 +2519,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             },
         }
         blend_scene = build_project_geometry(
-            ProjectDocument(
-                Path("blend.json"), "json", {"components": [fuselage, offset_wing, fairing]}
-            ),
+            ProjectDocument(Path("blend.suav"), {"components": [fuselage, offset_wing, fairing]}),
             providers,
             include_root_fillets=True,
         )
@@ -2265,7 +2536,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # 3. One-sided fillet (upper=0, lower=12): upper mid-chord stays collapsed on intersection
         lower_only_wing = make_wing(upper_r=0.0, lower_r=12.0)
         lo_scene = build_project_geometry(
-            ProjectDocument(Path("lo.json"), "json", {"components": [fuselage, lower_only_wing]}),
+            ProjectDocument(Path("lo.suav"), {"components": [fuselage, lower_only_wing]}),
             providers,
             include_root_fillets=True,
         )
@@ -2286,7 +2557,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # 4. V-tail (45° dihedral) intersecting fuselage produces bilateral stitched fillets
         vtail = make_wing(z=5.0, roll=45.0, upper_r=6.0, lower_r=6.0)
         vt_scene = build_project_geometry(
-            ProjectDocument(Path("vt.json"), "json", {"components": [fuselage, vtail]}),
+            ProjectDocument(Path("vt.suav"), {"components": [fuselage, vtail]}),
             providers,
             include_root_fillets=True,
         )
@@ -2297,7 +2568,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         # 5. Detached parasol wing above fuselage produces no fillets and keeps fuselage uncut
         parasol = make_wing(z=200.0, upper_r=8.0, lower_r=8.0)
         par_scene = build_project_geometry(
-            ProjectDocument(Path("par.json"), "json", {"components": [fuselage, parasol]}),
+            ProjectDocument(Path("par.suav"), {"components": [fuselage, parasol]}),
             providers,
             include_root_fillets=True,
         )
@@ -2309,7 +2580,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
         # 6. Live viewport default (include_root_fillets=False) skips fillet & trim.
         default_scene = build_project_geometry(
-            ProjectDocument(Path("default.json"), "json", {"components": [fuselage, bare_wing]}),
+            ProjectDocument(Path("default.suav"), {"components": [fuselage, bare_wing]}),
             providers,
         )
         self.assertEqual(default_scene.meshes, ())
@@ -2320,6 +2591,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
 
     def test_added_control_surfaces_keep_unique_ids(self) -> None:
         from plugins.geometry.creation import AirframeCreationController
+        from plugins.geometry.creators import wing_geometry
         from plugins.geometry.plugin import AirframeDesignPlugin
         from setuav_studio.api import StudioAPI
 
@@ -2333,13 +2605,10 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "id": "main-wing",
             "name": "Main Wing",
             "type": "org.setuav.core:lifting-surface",
-            "parameters": {
-                "geometry": AirframeCreationController._wing_geometry(
-                    True, 500.0, 200.0, 120.0, "2412"
-                )
-            },
+            "mirror": "XZ",
+            "parameters": {"geometry": wing_geometry(500.0, 200.0, 120.0, "2412")},
         }
-        doc = ProjectDocument(Path("cs-ids.json"), "json", {"components": [wing]})
+        doc = ProjectDocument(Path("cs-ids.suav"), {"components": [wing]})
         api._host.set_project(doc)
         ctrl = AirframeCreationController(api)
 
@@ -2410,9 +2679,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             "type": "org.setuav.core:lifting-surface",
             "attach_to": "fuse-1",
             "transform": {"position": {"x": 200.0, "y": 70.0, "z": 10.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -2479,6 +2748,26 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
                 min_wing_x + 0.5,
                 msg=f"Leading-edge fillet collapsed rearward in mode={mode}",
             )
+            # The wing contact line rounds the leading edge as smoothly as the
+            # airfoil's own samples do: no point snaps onto the edge out of turn.
+            loop = curves["wing_loop"]
+            turns = [
+                _turning_degrees(loop[i - 1], loop[i], loop[(i + 1) % len(loop)])
+                for i in range(2, len(loop) - 1)
+            ]
+            self.assertLess(max(turns), 45.0, msg=f"Kinked wing contact line in mode={mode}")
+
+
+def _turning_degrees(
+    before: tuple[float, float, float],
+    at: tuple[float, float, float],
+    after: tuple[float, float, float],
+) -> float:
+    """How far a polyline turns at ``at``, in degrees."""
+    a = [p - q for p, q in zip(at, before, strict=True)]
+    b = [p - q for p, q in zip(after, at, strict=True)]
+    cos = sum(x * y for x, y in zip(a, b, strict=True)) / (math.hypot(*a) * math.hypot(*b))
+    return math.degrees(math.acos(max(-1.0, min(1.0, cos))))
 
 
 if __name__ == "__main__":

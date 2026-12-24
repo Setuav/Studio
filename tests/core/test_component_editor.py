@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -10,6 +11,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QTableWidget
 
 from setuav_studio.api import (
+    ComponentTypeContribution,
     ParameterField,
     StudioAPI,
     TableParameterField,
@@ -19,7 +21,19 @@ from setuav_studio.project import ProjectDocument
 from setuav_studio.ui.api import StudioUI
 from setuav_studio.ui.editor import BaseComponentEditor
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
-from tests._common import get_qapp, studio_api_with_ui
+from tests._common import get_qapp, model_of, studio_api_with_ui
+
+
+def _editor(
+    api: StudioAPI, component: dict[str, Any], fields: Sequence[ParameterField]
+) -> BaseComponentEditor:
+    """An editor for ``component``, whose type is registered with ``fields``."""
+    api.register_component_type(
+        ComponentTypeContribution(
+            id=component["type"], name="Test", model=model_of(lambda _component: tuple(fields))
+        )
+    )
+    return BaseComponentEditor(api, component)
 
 
 def _cell(table: QTableWidget, key: str) -> ExpressionPropertyCell:
@@ -36,8 +50,7 @@ class TestComponentEditor(unittest.TestCase):
     def test_base_component_editor_and_undo_redo(self) -> None:
         api = StudioAPI()
         doc = ProjectDocument(
-            path=Path("/tmp/test.json"),
-            kind="json",
+            path=Path("/tmp/test.suav"),
             data={
                 "components": [
                     {
@@ -65,7 +78,7 @@ class TestComponentEditor(unittest.TestCase):
             ),
         ]
 
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         # Check loaded values in general_table and parameters_table
@@ -101,8 +114,7 @@ class TestComponentEditor(unittest.TestCase):
 
         api = StudioAPI()
         doc = ProjectDocument(
-            path=Path("/tmp/test.json"),
-            kind="json",
+            path=Path("/tmp/test.suav"),
             data={
                 "components": [
                     {
@@ -148,8 +160,7 @@ class TestComponentEditor(unittest.TestCase):
 
         api = studio_api_with_ui()
         doc = ProjectDocument(
-            path=Path("/tmp/test.json"),
-            kind="json",
+            path=Path("/tmp/test.suav"),
             data={
                 "components": [
                     {
@@ -201,8 +212,7 @@ class TestComponentEditor(unittest.TestCase):
 
         api = studio_api_with_ui()
         doc = ProjectDocument(
-            path=Path("/tmp/test.json"),
-            kind="json",
+            path=Path("/tmp/test.suav"),
             data={"components": [{"id": "c1", "type": "test:comp", "name": "C", "parameters": {}}]},
         )
         api._host.set_project(doc)
@@ -258,8 +268,7 @@ class TestComponentEditor(unittest.TestCase):
     def test_on_expression_cell_changed_with_float_and_spinbox_callback(self) -> None:
         api = StudioAPI()
         doc = ProjectDocument(
-            path=Path("/tmp/test.json"),
-            kind="json",
+            path=Path("/tmp/test.suav"),
             data={
                 "components": [
                     {
@@ -275,7 +284,7 @@ class TestComponentEditor(unittest.TestCase):
         api._host.set_project(doc)
         comp = doc.data["components"][0]
         fields = [ParameterField(key="length", label="Length", unit="mm", default=100.0)]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         # Passing float or int should not raise AttributeError
@@ -290,8 +299,7 @@ class TestComponentEditor(unittest.TestCase):
         api = StudioAPI()
         api._host.bind_status_handler(lambda msg, lvl, ms: statuses.append((msg, lvl, ms)))
         doc = ProjectDocument(
-            path=Path("/tmp/test-order.json"),
-            kind="json",
+            path=Path("/tmp/test-order.suav"),
             data={
                 "parameters": {"base_mass": 50.0, "base_len": 100.0},
                 "components": [
@@ -308,7 +316,7 @@ class TestComponentEditor(unittest.TestCase):
         api._host.set_project(doc)
         comp = doc.data["components"][0]
         fields = [ParameterField(key="length", label="Length", unit="mm", default=100.0)]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         # Invalid expressions mark cells erroneous and persist nothing.
@@ -358,8 +366,7 @@ class TestComponentEditor(unittest.TestCase):
 
         api = StudioAPI()
         doc = ProjectDocument(
-            path=Path("/tmp/test-readonly.json"),
-            kind="json",
+            path=Path("/tmp/test-readonly.suav"),
             data={
                 "components": [
                     {
@@ -383,7 +390,7 @@ class TestComponentEditor(unittest.TestCase):
             ParameterField(key="length", label="Length", unit="mm", decimals=1, readonly=True),
             ParameterField(key="series", label="Series", field_type=str, readonly=True),
         ]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         # Numeric read-only values use the field decimals and the active display unit.
@@ -425,8 +432,7 @@ class TestComponentEditor(unittest.TestCase):
 
         api = StudioAPI()
         doc = ProjectDocument(
-            path=Path("/tmp/test-altitude.json"),
-            kind="json",
+            path=Path("/tmp/test-altitude.suav"),
             data={
                 "components": [
                     {"id": "c-1", "type": "test:c", "name": "C", "parameters": {"altitude": 1000.0}}
@@ -440,7 +446,7 @@ class TestComponentEditor(unittest.TestCase):
                 key="altitude", label="Altitude", unit="m", quantity="altitude", decimals=0
             )
         ]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
         cell = _cell(editor.parameters_table, "altitude")
         self.assertEqual(cell.line_edit.text(), "1000")
@@ -459,8 +465,7 @@ class TestComponentEditor(unittest.TestCase):
     def test_table_parameter_field_in_editor(self) -> None:
         api = StudioAPI()
         doc = ProjectDocument(
-            path=Path("/tmp/test_table.json"),
-            kind="json",
+            path=Path("/tmp/test_table.suav"),
             data={
                 "components": [
                     {
@@ -502,7 +507,7 @@ class TestComponentEditor(unittest.TestCase):
             ),
         ]
 
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         self.assertIn("sections", editor._table_widgets)
@@ -561,7 +566,7 @@ class TestComponentEditor(unittest.TestCase):
         editor._on_add_table_row("sections")
         self.assertEqual(len(comp["parameters"]["sections"]), 3)
         self.assertEqual(table.rowCount(), 4)  # 1 unit row + 3 data rows
-        self.assertEqual(comp["parameters"]["sections"][2]["offset"], 600.0)
+        self.assertEqual(comp["parameters"]["sections"][2]["offset"], 0.0, "the column default")
 
         # Test Remove Row
         editor._on_remove_table_row("sections")
@@ -577,8 +582,7 @@ class TestComponentEditor(unittest.TestCase):
 
         api = StudioAPI()
         doc = ProjectDocument(
-            path=Path("/tmp/test-focus.json"),
-            kind="json",
+            path=Path("/tmp/test-focus.suav"),
             data={
                 "components": [
                     {
@@ -595,7 +599,7 @@ class TestComponentEditor(unittest.TestCase):
         units = get_unit_manager()
         units.set_display_unit("length", "in")
         fields = [ParameterField(key="span", label="Span", unit="mm", decimals=2, default=100.0)]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         cell = _cell(editor.parameters_table, "span")
@@ -608,8 +612,7 @@ class TestComponentEditor(unittest.TestCase):
     def test_optional_parametric_field_can_be_cleared(self) -> None:
         api = StudioAPI()
         doc = ProjectDocument(
-            path=Path("/tmp/test-optional.json"),
-            kind="json",
+            path=Path("/tmp/test-optional.suav"),
             data={
                 "components": [
                     {
@@ -626,7 +629,7 @@ class TestComponentEditor(unittest.TestCase):
         fields = [
             ParameterField(key="limit", label="Limit", unit="mm", optional=True, default=None)
         ]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
 
         cell = _cell(editor.parameters_table, "limit")
@@ -635,11 +638,10 @@ class TestComponentEditor(unittest.TestCase):
         cell._on_return_pressed()
         self.assertIsNone(comp["parameters"]["limit"])
 
-    def test_base_component_editor_clamps_negative_mass(self) -> None:
+    def test_base_component_editor_rejects_negative_mass(self) -> None:
         api = StudioAPI()
         doc = ProjectDocument(
-            path=Path("/tmp/test-mass-clamp.json"),
-            kind="json",
+            path=Path("/tmp/test-mass-clamp.suav"),
             data={
                 "components": [
                     {"id": "pm-1", "type": "test:pm", "name": "PM", "mass": 25.0, "parameters": {}}
@@ -655,8 +657,27 @@ class TestComponentEditor(unittest.TestCase):
         cell._on_focus_in()
         cell.line_edit.setText("-50")
         cell._on_return_pressed()
-        self.assertEqual(comp["mass"], 0.0)
-        self.assertEqual(cell.value(), 0.0)
+        self.assertEqual(comp["mass"], 25.0)
+        self.assertTrue(cell._has_error)
+
+    def test_opening_the_editor_shows_a_missing_table_by_its_default_rows(self) -> None:
+        api = StudioAPI()
+        comp: dict[str, Any] = {"id": "loft-1", "type": "test:loft", "parameters": {}}
+        api._host.set_project(
+            ProjectDocument(path=Path("/tmp/t.suav"), data={"components": [comp]})
+        )
+        table = TableParameterField(
+            key="sections",
+            label="Stations",
+            columns=(ParameterField(key="offset", label="Offset", default=0.0),),
+            default=({"offset": 0.0}, {"offset": 50.0}),
+        )
+
+        editor = _editor(api, comp, [table])
+        self.addCleanup(editor.deleteLater)
+
+        self.assertEqual(comp, {"id": "loft-1", "type": "test:loft", "parameters": {}})
+        self.assertEqual(editor._table_widgets["sections"].rowCount(), 3)
 
     def test_table_parameter_field_converts_active_display_units(self) -> None:
         from setuav_studio.api import StudioEvents, TableParameterField
@@ -667,8 +688,7 @@ class TestComponentEditor(unittest.TestCase):
         try:
             api = StudioAPI()
             doc = ProjectDocument(
-                Path("/tmp/test-table-units.json"),
-                "json",
+                Path("/tmp/test-table-units.suav"),
                 {
                     "parameters": {"SPAN": 1016.0},
                     "components": [
@@ -699,7 +719,7 @@ class TestComponentEditor(unittest.TestCase):
                 )
             ]
             units.set_display_unit("length", "in")
-            editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+            editor = _editor(api, comp, fields)
             self.addCleanup(editor.deleteLater)
 
             table = editor._table_widgets["sections"]
@@ -737,6 +757,39 @@ class TestComponentEditor(unittest.TestCase):
         finally:
             units.set_active_preset("si")
 
+    def test_a_table_cell_outside_its_column_s_limits_is_rejected(self) -> None:
+        from setuav_studio.api import TableParameterField
+
+        api = StudioAPI()
+        comp = {
+            "id": "wing-l",
+            "type": "test:wing",
+            "name": "Wing",
+            "parameters": {"sections": [{"chord": 200.0}]},
+        }
+        api._host.set_project(
+            ProjectDocument(Path("/tmp/test-table-limits.suav"), {"components": [comp]})
+        )
+        fields = [
+            TableParameterField(
+                key="sections",
+                label="Stations",
+                columns=(ParameterField(key="chord", label="Chord", unit="mm", min_value=10.0),),
+            )
+        ]
+        editor = _editor(api, comp, fields)
+        self.addCleanup(editor.deleteLater)
+
+        table = editor._table_widgets["sections"]
+        cell = table.item(1, 1)
+        assert cell is not None
+        cell.setText("-5")
+
+        self.assertEqual(comp["parameters"]["sections"][0]["chord"], 200.0, "not clamped")
+        shown = table.item(1, 1)
+        assert shown is not None
+        self.assertEqual(shown.text(), "200.0")
+
     def test_table_delegate_assistant_and_component_symbol_storage(self) -> None:
         from PySide6.QtWidgets import QLineEdit, QStyleOptionViewItem
 
@@ -748,8 +801,7 @@ class TestComponentEditor(unittest.TestCase):
 
         api = StudioAPI()
         doc = ProjectDocument(
-            path=Path("/tmp/test-table-symbols.json"),
-            kind="json",
+            path=Path("/tmp/test-table-symbols.suav"),
             data={
                 "components": [
                     {
@@ -784,7 +836,7 @@ class TestComponentEditor(unittest.TestCase):
                 ),
             )
         ]
-        editor = BaseComponentEditor(api, comp, parameter_fields=fields)
+        editor = _editor(api, comp, fields)
         self.addCleanup(editor.deleteLater)
         table = editor._table_widgets["sections"]
 
@@ -817,8 +869,8 @@ class TestComponentEditor(unittest.TestCase):
         edit_widget.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.assertFalse(isValid(edit_widget))
-        self.assertEqual(adapter.get_expression(), "=wing_1.span / 4")
-        adapter.set_expression("=wing_1.span / 2")
+        self.assertEqual(adapter.get_expression(), "=main_wing.span / 4")
+        adapter.set_expression("=main_wing.span / 2")
         self.assertAlmostEqual(comp["parameters"]["sections"][1]["chord"], 500.0, places=6)
         self.assertEqual(
             get_expression(comp["parameters"]["sections"][1], "chord"), "=wing_1.span / 2"
@@ -847,8 +899,7 @@ class TestComponentEditor(unittest.TestCase):
         viewport = _ViewportStub()
         StudioUI(api)._host.bind_viewport(cast(Any, viewport))
         doc = ProjectDocument(
-            path=Path("/tmp/test-envelope-clear.json"),
-            kind="json",
+            path=Path("/tmp/test-envelope-clear.suav"),
             data={
                 "parameters": {"span": 1000.0},
                 "components": [

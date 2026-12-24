@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import math
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -181,7 +181,6 @@ def test_resolve_all_reports_failed_expression() -> None:
 def test_evaluate_component_parameters(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "test.json",
-        "json",
         {
             "parameters": {
                 "aspect_ratio": 8.0,
@@ -225,7 +224,6 @@ def test_evaluate_component_parameters(tmp_path: Path) -> None:
 def test_evaluate_component_extensions_and_solver_configs(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "test.json",
-        "json",
         {
             "parameters": {"rod": 8.0, "cruise": 18.0},
             "components": [
@@ -265,26 +263,32 @@ def test_evaluate_constraints() -> None:
             "wing_area": 2.0,
             "mtow": 50.0,
         },
-        "constraints": [
+        "records": [
             {
                 "id": "c1",
+                "type": "org.setuav.core:constraint",
                 "name": "Wing Loading Limit",
-                "expression": "mtow / wing_area <= 30",
-                "severity": "warning",
-                "enabled": True,
+                "parameters": {
+                    "expression": "mtow / wing_area <= 30",
+                    "severity": "warning",
+                    "enabled": True,
+                },
             },
             {
                 "id": "c2",
+                "type": "org.setuav.core:constraint",
                 "name": "Aspect Ratio Minimum",
-                "expression": "aspect_ratio >= 6.0",
-                "severity": "error",
-                "enabled": True,
+                "parameters": {
+                    "expression": "aspect_ratio >= 6.0",
+                    "severity": "error",
+                    "enabled": True,
+                },
             },
             {
                 "id": "c3",
+                "type": "org.setuav.core:constraint",
                 "name": "Disabled Rule",
-                "expression": "mtow < 10",
-                "enabled": False,
+                "parameters": {"expression": "mtow < 10", "enabled": False},
             },
         ],
     }
@@ -304,6 +308,29 @@ def test_evaluate_constraints() -> None:
     assert not results[2].enabled
 
 
+def test_a_constraint_on_an_undefined_mtow_is_an_error() -> None:
+    """A weight limit nobody set does not hold: ``mtow`` is a constant like any other."""
+    rule = {"expression": "total_mass <= mtow"}
+    data: dict[str, Any] = {
+        "components": [{"id": "battery", "type": "x", "mass": 900.0}],
+        "records": [
+            {"id": "plain", "type": "org.setuav.core:constraint", "parameters": rule},
+            {
+                "id": "with-message",
+                "type": "org.setuav.core:constraint",
+                "parameters": {**rule, "message": "Too heavy"},
+            },
+        ],
+    }
+    error = "Evaluation error: name 'mtow' is not defined"
+    results = ConstraintChecker().check_all(data)
+    assert [r.problem_severity for r in results] == ["error", "error"]
+    assert [r.message for r in results] == [error, f"Too heavy ({error})"]
+
+    data["parameters"] = {"mtow": 1000.0}
+    assert all(r.passed for r in ConstraintChecker().check_all(data))
+
+
 def test_violated_constraint() -> None:
     checker = ConstraintChecker()
     project_data = {
@@ -312,12 +339,12 @@ def test_violated_constraint() -> None:
             "wing_area": 2.0,
             "mtow": 80.0,
         },
-        "constraints": [
+        "records": [
             {
                 "id": "c1",
+                "type": "org.setuav.core:constraint",
                 "name": "Wing Loading Limit",
-                "expression": "mtow / wing_area <= 30",
-                "enabled": True,
+                "parameters": {"expression": "mtow / wing_area <= 30", "enabled": True},
             }
         ],
     }
@@ -328,7 +355,12 @@ def test_violated_constraint() -> None:
 
     # Simple variable comparison shows evaluated value and excess directly without clutter.
     mass_res = checker.check_constraint(
-        {"id": "c_mass", "name": "Mass", "expression": "total_mass < 1000"},
+        {
+            "id": "c_mass",
+            "type": "org.setuav.core:constraint",
+            "name": "Mass",
+            "parameters": {"expression": "total_mass < 1000"},
+        },
         {"parameters": {"total_mass": 1245.3}},
     )
     assert not mass_res.passed
@@ -337,7 +369,12 @@ def test_violated_constraint() -> None:
 
     # Passing comparison includes evaluated value and margin without leaking component reprs.
     pass_res = checker.check_constraint(
-        {"id": "c_mass", "name": "Mass", "expression": "total_mass < 1000"},
+        {
+            "id": "c_mass",
+            "type": "org.setuav.core:constraint",
+            "name": "Mass",
+            "parameters": {"expression": "total_mass < 1000"},
+        },
         {"parameters": {"total_mass": 850.0}},
     )
     assert pass_res.passed
@@ -349,9 +386,9 @@ def test_constraint_syntax_or_unknown_variable() -> None:
     checker = ConstraintChecker()
     bad_constraint = {
         "id": "bad",
+        "type": "org.setuav.core:constraint",
         "name": "Bad Expression",
-        "expression": "unknown_var > 10",
-        "enabled": True,
+        "parameters": {"expression": "unknown_var > 10", "enabled": True},
     }
     res = checker.check_constraint(bad_constraint, {"parameters": {}})
     assert not res.passed
@@ -365,9 +402,9 @@ def test_constraint_variables_map_to_project_numbers() -> None:
     def constraint(path: str) -> dict[str, object]:
         return {
             "id": "c",
+            "type": "org.setuav.core:constraint",
             "name": "Mass",
-            "expression": "m < 3",
-            "variables": {"m": path},
+            "parameters": {"expression": "m < 3", "variables": {"m": path}},
         }
 
     assert checker.check_constraint(constraint("limits.mass"), project_data).passed
@@ -451,7 +488,6 @@ def test_component_referencing_expression_evaluates_and_readers_use_stored_value
 
     proj = ProjectDocument(
         tmp_path / "component_ref.json",
-        "json",
         {
             "parameters": {"wing_mass_base": 400.0},
             "components": [
@@ -499,7 +535,6 @@ def test_recompute_invalid_expression_produces_diagnostic_and_preserves_value(
     get_qapp()
     proj = ProjectDocument(
         tmp_path / "invalid_expr.json",
-        "json",
         {
             "components": [
                 {
@@ -552,23 +587,21 @@ def test_recompute_invalid_expression_produces_diagnostic_and_preserves_value(
 def test_invalid_global_parameter_is_reported_not_raised(tmp_path: Path) -> None:
     from setuav_studio.api import StudioAPI
     from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
-    from tests._common import get_qapp
+    from tests._common import get_qapp, read_archive, write_archive
 
     get_qapp()
-    project_file = tmp_path / "project.json"
-    project_file.write_text(
-        json.dumps(
-            {
-                "format_version": "1.0",
-                "name": "Bad Global",
-                "parameters": {"bad": "= missing_global_var + 1", "k": 0.5},
-                "components": [
-                    {"id": "a", "type": "x", "mass": 3.0, "_expressions": {"mass": "= bad * 2"}},
-                    {"id": "b", "type": "x", "mass": 1.0, "_expressions": {"mass": "= k * 10"}},
-                ],
-            }
-        ),
-        encoding="utf-8",
+    project_file = tmp_path / "plane.suav"
+    write_archive(
+        project_file,
+        {
+            "format_version": "1.0",
+            "name": "Bad Global",
+            "parameters": {"bad": "= missing_global_var + 1", "k": 0.5},
+            "components": [
+                {"id": "a", "type": "x", "mass": 3.0, "_expressions": {"mass": "= bad * 2"}},
+                {"id": "b", "type": "x", "mass": 1.0, "_expressions": {"mass": "= k * 10"}},
+            ],
+        },
     )
     proj = open_project(project_file)
 
@@ -578,9 +611,7 @@ def test_invalid_global_parameter_is_reported_not_raised(tmp_path: Path) -> None
     assert proj.data["components"][1]["mass"] == 5.0
 
     save_project(proj)
-    assert json.loads(project_file.read_text(encoding="utf-8"))["parameters"]["bad"] == (
-        "= missing_global_var + 1"
-    )
+    assert read_archive(project_file)["parameters"]["bad"] == ("= missing_global_var + 1")
 
     api = StudioAPI()
     api._host.set_project(proj)
@@ -638,7 +669,6 @@ def test_single_expression_detection_and_scientific_notation(tmp_path: Path) -> 
 
     proj = ProjectDocument(
         tmp_path / "sci.json",
-        "json",
         {
             "parameters": {"k": 1.0},
             "components": [
@@ -691,7 +721,6 @@ def test_single_expression_detection_and_scientific_notation(tmp_path: Path) -> 
 def test_recompute_reports_component_expression_cycle(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "cycle.json",
-        "json",
         {
             "parameters": {},
             "components": [
@@ -714,7 +743,6 @@ def test_recompute_reports_component_expression_cycle(tmp_path: Path) -> None:
 def test_recompute_rolls_back_all_members_of_multi_step_cycle(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "cycle3.json",
-        "json",
         {
             "parameters": {},
             "components": [
@@ -738,7 +766,6 @@ def test_recompute_rolls_back_all_members_of_multi_step_cycle(tmp_path: Path) ->
 def test_recompute_settles_long_chain_within_one_component(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "chain.json",
-        "json",
         {
             "parameters": {},
             "components": [
@@ -746,30 +773,24 @@ def test_recompute_settles_long_chain_within_one_component(tmp_path: Path) -> No
                     "id": "a",
                     "type": "x",
                     "mass": 0.0,
-                    "transform": {
-                        "position": {
-                            "x": 0.0,
-                            "y": 0.0,
-                            "z": 1.0,
-                            "_expressions": {
-                                "x": "= a.transform.position.y + 1",
-                                "y": "= a.transform.position.z + 1",
-                            },
-                        }
+                    "parameters": {
+                        "u": 0.0,
+                        "v": 0.0,
+                        "w": 1.0,
+                        "_expressions": {"u": "= a.v + 1", "v": "= a.w + 1"},
                     },
                 }
             ],
         },
     )
     assert recompute_project_expressions(proj) == []
-    position = proj.data["components"][0]["transform"]["position"]
-    assert (position["x"], position["y"]) == (3.0, 2.0)
+    values = proj.data["components"][0]["parameters"]
+    assert (values["u"], values["v"]) == (3.0, 2.0)
 
 
 def test_recompute_rejects_non_finite_expression_without_false_cycle(tmp_path: Path) -> None:
     proj = ProjectDocument(
         tmp_path / "nonfinite.json",
-        "json",
         {
             "parameters": {},
             "components": [
@@ -800,16 +821,14 @@ def test_parameter_and_constraint_editors_follow_undo(tmp_path: Path) -> None:
     get_qapp()
     proj = ProjectDocument(
         tmp_path / "undo_editors.json",
-        "json",
         {
             "parameters": {"k": 10.0, "other": 20.0},
-            "constraints": [
+            "records": [
                 {
                     "id": "c1",
+                    "type": "org.setuav.core:constraint",
                     "name": "Min K",
-                    "expression": "k >= 5",
-                    "severity": "warning",
-                    "enabled": True,
+                    "parameters": {"expression": "k >= 5", "severity": "warning", "enabled": True},
                 }
             ],
             "components": [],
@@ -837,13 +856,13 @@ def test_parameter_and_constraint_editors_follow_undo(tmp_path: Path) -> None:
 
     const_editor = ConstraintPropertyEditor(api, {"id": "c1"})
     const_editor._on_expression_changed("k >= 15")
-    assert proj.data["constraints"][0]["expression"] == "k >= 15"
+    assert proj.data["records"][0]["parameters"]["expression"] == "k >= 15"
     status_item = const_editor.rule_table.item(1, 1)
     assert status_item is not None
     assert status_item.text() == "Violated"
     assert const_editor.status_detail_label.text() == "10.0, expected >= 15.0 (short by 5.0)"
     api.undo()
-    assert proj.data["constraints"][0]["expression"] == "k >= 5"
+    assert proj.data["records"][0]["parameters"]["expression"] == "k >= 5"
     status_item = const_editor.rule_table.item(1, 1)
     assert status_item is not None
     assert status_item.text() == "Passed"
@@ -863,7 +882,6 @@ def test_parameter_rename_updates_selection_and_follows_undo_redo(tmp_path: Path
     get_qapp()
     proj = ProjectDocument(
         tmp_path / "rename_param.json",
-        "json",
         {"parameters": {"k": 10.0}, "components": []},
     )
     api = studio_api_with_ui()
@@ -922,7 +940,6 @@ def test_parameter_stores_quantity_without_display_unit_and_formats_live(tmp_pat
     try:
         proj = ProjectDocument(
             tmp_path / "param_units.json",
-            "json",
             {
                 "parameters": {
                     "span": 254.0,
@@ -1038,7 +1055,6 @@ def test_expression_cell_shows_base_unit_badge_while_editing_formula(tmp_path: P
     try:
         proj = ProjectDocument(
             tmp_path / "formula_badge.json",
-            "json",
             {"parameters": {"span": {"value": 254.0, "quantity": "length"}}, "components": []},
         )
         api = StudioAPI()
@@ -1093,7 +1109,6 @@ def test_global_parameters_share_universal_scope_and_hyphen_aliases(tmp_path: Pa
     get_qapp()
     proj = ProjectDocument(
         tmp_path / "unified_scope.json",
-        "json",
         {
             "parameters": {
                 "wing-span": 2000.0,
@@ -1162,16 +1177,14 @@ def test_recompute_converges_with_component_derivers_and_detects_deriver_cycles(
     tmp_path: Path,
 ) -> None:
     from collections.abc import Mapping
-    from typing import Any
 
-    from setuav_studio.api import StudioAPI
+    from setuav_studio.api import ComponentTypeContribution, StudioAPI
 
     def _derive_pack_mass(comp: dict[str, Any], _by_id: Mapping[str, dict[str, Any]]) -> None:
         comp["mass"] = float(comp["parameters"]["cells"]) * 50.0
 
     proj = ProjectDocument(
         tmp_path / "deriver_converge.json",
-        "json",
         {
             "parameters": {"n_cells": 3.0},
             "components": [
@@ -1191,7 +1204,9 @@ def test_recompute_converges_with_component_derivers_and_detects_deriver_cycles(
         },
     )
     api = StudioAPI()
-    api.register_component_deriver("test:pack", _derive_pack_mass)
+    api.register_component_type(
+        ComponentTypeContribution("test:pack", "Pack", derive=_derive_pack_mass)
+    )
     api._host.set_project(proj)
 
     # Initial open converges: cells=3 -> derived pack.mass=150 -> ballast.mass=30.
@@ -1239,7 +1254,6 @@ def test_parameter_rename_rewrites_formulas_and_constraints_atomically(tmp_path:
 
     proj = ProjectDocument(
         tmp_path / "rename_refs.json",
-        "json",
         {
             "parameters": {
                 "wing_area": 32.0,
@@ -1253,12 +1267,12 @@ def test_parameter_rename_rewrites_formulas_and_constraints_atomically(tmp_path:
                     "_expressions": {"mass": "= wing_area * 10"},
                 }
             ],
-            "constraints": [
+            "records": [
                 {
                     "id": "c1",
+                    "type": "org.setuav.core:constraint",
                     "name": "Min Area",
-                    "expression": "wing_area >= 20",
-                    "enabled": True,
+                    "parameters": {"expression": "wing_area >= 20", "enabled": True},
                 }
             ],
         },
@@ -1275,7 +1289,7 @@ def test_parameter_rename_rewrites_formulas_and_constraints_atomically(tmp_path:
     assert "wing_area" not in proj.data["parameters"]
     assert proj.data["parameters"]["double_area"] == "= s_ref * 2"
     assert proj.data["components"][0]["_expressions"]["mass"] == "= s_ref * 10"
-    assert proj.data["constraints"][0]["expression"] == "s_ref >= 20"
+    assert proj.data["records"][0]["parameters"]["expression"] == "s_ref >= 20"
     assert api.expression_diagnostics == []
     assert math.isclose(proj.data["components"][0]["mass"], 320.0)
 
@@ -1284,7 +1298,7 @@ def test_parameter_rename_rewrites_formulas_and_constraints_atomically(tmp_path:
     assert "wing_area" in proj.data["parameters"]
     assert proj.data["parameters"]["double_area"] == "= wing_area * 2"
     assert proj.data["components"][0]["_expressions"]["mass"] == "= wing_area * 10"
-    assert proj.data["constraints"][0]["expression"] == "wing_area >= 20"
+    assert proj.data["records"][0]["parameters"]["expression"] == "wing_area >= 20"
     assert api.expression_diagnostics == []
     editor.deleteLater()
 
@@ -1297,6 +1311,7 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
         ConstraintExpressionCell,
         ConstraintPropertyEditor,
     )
+    from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
     from setuav_studio.ui.widget.table import ExpressionPropertyCell
     from tests._common import get_qapp
 
@@ -1309,7 +1324,6 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
 
     proj = ProjectDocument(
         tmp_path / "component_symbols.json",
-        "json",
         {
             "parameters": {"k": 2.0},
             "components": [
@@ -1344,12 +1358,12 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
                     "mass": 0.0,
                 },
             ],
-            "constraints": [
+            "records": [
                 {
                     "id": "c1",
+                    "type": "org.setuav.core:constraint",
                     "name": "Tail Mass",
-                    "expression": "lifting_surface_2.mass > 100",
-                    "enabled": True,
+                    "parameters": {"expression": "lifting_surface_2.mass > 100", "enabled": True},
                 }
             ],
         },
@@ -1363,7 +1377,7 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
     assert smap.id_to_symbol["comp_dup_2"] == "aileron_2"
     assert smap.id_to_symbol["comp_pi"] == "pi_2"
 
-    # User enters formula using display name 'v_tail'; cell stores canonical 'lifting_surface_2'.
+    # The cell takes and gives formulas as the editors show them, with 'v_tail'.
     emitted: list[str] = []
     cell = ExpressionPropertyCell(
         initial_value=0.0,
@@ -1374,17 +1388,20 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
     cell._on_focus_in()
     cell.line_edit.setText("= v_tail.mass * 2")
     cell._on_focus_out()
-    assert emitted == ["= lifting_surface_2.mass * 2"]
-    assert cell.stored_expression() == "= lifting_surface_2.mass * 2"
+    assert emitted == ["= v_tail.mass * 2"]
+    assert cell.stored_expression() == "= v_tail.mass * 2"
     assert math.isclose(cell.value(), 300.0)
     assert "v_tail.mass * 2" in cell.line_edit.toolTip()
+
+    # A formula typed with display names evaluates; it is handed on as typed.
+    assert evaluate_table_cell_input("= v_tail.mass * 2", api) == (300.0, "= v_tail.mass * 2")
 
     # Renaming 'V-Tail' -> 'Arka Kanat' never breaks the stored formula and updates UI live.
     api.edit_project(
         "Rename tail",
         lambda: proj.data["components"][0].update({"name": "Arka Kanat"}),
     )
-    assert cell.stored_expression() == "= lifting_surface_2.mass * 2"
+    assert cell.stored_expression() == "= arka_kanat.mass * 2"
     assert math.isclose(cell.value(), 300.0)
     assert "arka_kanat.mass * 2" in cell.line_edit.toolTip()
 
@@ -1396,19 +1413,24 @@ def test_component_formulas_store_stable_id_and_display_live_name(tmp_path: Path
     cell._on_focus_out()
     cell.deleteLater()
 
-    # AdvancedExpressionDialog shows display name, previews correctly, and returns canonical ID.
-    dlg = AdvancedExpressionDialog(api, initial_expression="= lifting_surface_2.mass * 2")
+    # AdvancedExpressionDialog takes and gives the formula as shown, and previews it.
+    dlg = AdvancedExpressionDialog(api, initial_expression="= arka_kanat.mass * 2")
     assert dlg.expr_edit.text() == "= arka_kanat.mass * 2"
     assert "300" in dlg.preview_label.text()
-    assert dlg.get_expression() == "= lifting_surface_2.mass * 2"
+    assert dlg.get_expression() == "= arka_kanat.mass * 2"
     dlg.deleteLater()
 
-    # ConstraintPropertyEditor displays live name while storing canonical ID.
+    # A constraint's rule reads with the live name and is kept with the canonical ID.
+    record = proj.get_record("c1")
+    assert record is not None
+    assert api.get_field(record, "expression") == "arka_kanat.mass > 100"
     const_editor = ConstraintPropertyEditor(api, {"id": "c1"})
     expr_cell = const_editor.rule_table.cellWidget(0, 1)
     assert isinstance(expr_cell, ConstraintExpressionCell)
     assert expr_cell.line_edit.text() == "arka_kanat.mass > 100"
-    assert expr_cell.text() == "lifting_surface_2.mass > 100"
+    expr_cell.line_edit.setText("arka_kanat.mass > 120")
+    expr_cell.line_edit.editingFinished.emit()
+    assert record["parameters"]["expression"] == "lifting_surface_2.mass > 120"
     const_editor.deleteLater()
 
     # Scope never exposes invalid component type strings as child aliases.
@@ -1465,21 +1487,25 @@ def test_find_symbol_usages_avoids_false_positives_and_checks_constraints() -> N
                 "name": "Tail",
                 "parameters": {
                     "area": 0.0,
-                    "_expressions": {"area": "= main_wing_planform_area * 0.2"},
+                    "_expressions": {"area": "= main_wing.area * 0.2"},
                 },
             },
         ],
-        "constraints": [
+        "records": [
             {
                 "id": "c-span",
+                "type": "org.setuav.core:constraint",
                 "name": "Max Span",
-                "expression": "span <= 2000",
+                "parameters": {"expression": "span <= 2000"},
             },
             {
                 "id": "c-shadow",
+                "type": "org.setuav.core:constraint",
                 "name": "Local Shadow",
-                "expression": "wing > 0",
-                "variables": {"wing": "components[0].parameters.span"},
+                "parameters": {
+                    "expression": "wing > 0",
+                    "variables": {"wing": "components[0].parameters.span"},
+                },
             },
         ],
     }
@@ -1494,12 +1520,11 @@ def test_find_symbol_usages_avoids_false_positives_and_checks_constraints() -> N
     # and must NOT match constraint 'c-shadow' where 'wing' is a local variable.
     assert find_symbol_usages_in_project(project_data, "wing") == []
 
-    # Deleting component 'main-wing' must match both dotted 'main_wing.span'
-    # and flat alias 'main_wing_planform_area'.
+    # Deleting component 'main-wing' must match the formulas that read it.
     wing_comp_usages = find_symbol_usages_in_project(project_data, "main-wing")
     assert {expr for _, expr in wing_comp_usages} == {
         "= main_wing.span / 5",
-        "= main_wing_planform_area * 0.2",
+        "= main_wing.area * 0.2",
     }
 
 
@@ -1536,10 +1561,10 @@ def test_subpart_symbols_and_indexed_paths_in_fx_metadata(tmp_path: Path) -> Non
         wing_cid = wing_id.replace("-", "_")
         wing_sym = by_id[wing_cid]["symbol"]
 
-        # Indexed wing profiles emit dotted expression paths (never invalid profile_0_chord).
+        # The cells of a wing's sections are listed as formulas write them.
         wing_exprs = {p["expression"] for p in by_id[wing_cid]["properties"]}
-        assert f"{wing_sym}.profile_0.chord" in wing_exprs
-        assert f"{wing_sym}.profile_0_chord" not in wing_exprs
+        assert f"{wing_sym}.sections[0].tip_chord" in wing_exprs
+        assert f"{wing_sym}.profiles[0].chord" in wing_exprs
 
         # Root Fairing & Winglet expose real geometry properties without bogus zero mass/transform fields.
         rf_meta = next(c for c in meta["components"] if c["type"] == "org.setuav.core:root-fairing")
@@ -1547,7 +1572,7 @@ def test_subpart_symbols_and_indexed_paths_in_fx_metadata(tmp_path: Path) -> Non
         assert "le_extension" in rf_keys
         assert "te_extension" in rf_keys
         assert "mass" not in rf_keys
-        assert "x" not in rf_keys
+        assert "position_x" not in rf_keys
         assert "root_extension" in rf_meta["child_aliases"]
         assert "extension" not in rf_meta["child_aliases"]
 
@@ -1564,7 +1589,7 @@ def test_subpart_symbols_and_indexed_paths_in_fx_metadata(tmp_path: Path) -> Non
         expected_chord = float(wing["parameters"]["geometry"]["profiles"][0]["chord"])
         assert math.isclose(
             evaluator.evaluate(
-                f"= root_extension.le_extension * {wing_sym}.profile_0.chord", scope
+                f"= root_extension.le_extension * {wing_sym}.profiles[0].chord", scope
             ),
             0.30 * expected_chord,
         )
@@ -1584,7 +1609,6 @@ def test_plugin_extension_aliases_and_project_deriver_feed_formulas(tmp_path: Pa
 
     proj = ProjectDocument(
         tmp_path / "plugin_ext_formula.json",
-        "json",
         {
             "parameters": {"density_scale": 1.0},
             "extensions": {
@@ -1666,4 +1690,4 @@ def test_plugin_extension_aliases_and_project_deriver_feed_formulas(tmp_path: Pa
         ext_exprs = {p["expression"]: p["value"] for p in by_id["print3d"]["properties"]}
         assert ext_exprs["print3d.summary.structural_mass"] == 140.0
     finally:
-        api.unregister_project_deriver("com.example.print3d.mass")
+        api._remove_project_deriver("com.example.print3d.mass")

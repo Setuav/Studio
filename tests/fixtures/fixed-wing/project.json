@@ -1060,7 +1060,6 @@
       },
       "parameters": {
         "geometry": {
-          "mirror": true,
           "sweep_location": 0.25,
           "twist_location": 0.25,
           "section_align": "normal",
@@ -3315,7 +3314,8 @@
             }
           }
         ]
-      }
+      },
+      "mirror": "XZ"
     },
     {
       "kind": "component",
@@ -3528,7 +3528,6 @@
       },
       "parameters": {
         "geometry": {
-          "mirror": true,
           "sweep_location": 0.25,
           "twist_location": 0.25,
           "section_align": "xz",
@@ -3715,7 +3714,8 @@
             }
           }
         ]
-      }
+      },
+      "mirror": "XZ"
     },
     {
       "kind": "component",
@@ -4170,48 +4170,6 @@
           "offset_x": 0.0
         }
       }
-    }
-  ],
-  "parameter_relations": [
-    {
-      "id": "wing-sizing",
-      "name": "Wing span from area and aspect ratio",
-      "inputs": {
-        "area": {
-          "project_parameter": "wing_area"
-        },
-        "ar": {
-          "project_parameter": "wing_aspect_ratio"
-        }
-      },
-      "output": {
-        "component": "main-wing",
-        "path": "/geometry/profiles/2/position/y"
-      },
-      "expression": "sqrt(area * ar) / 2"
-    }
-  ],
-  "driver_groups": [
-    {
-      "id": "wing-drivers",
-      "name": "Wing planform drivers",
-      "options": [
-        {
-          "name": "Area and aspect ratio",
-          "drivers": [
-            {
-              "project_parameter": "wing_area"
-            },
-            {
-              "project_parameter": "wing_aspect_ratio"
-            }
-          ],
-          "relations": [
-            "wing-sizing"
-          ]
-        }
-      ],
-      "selected": 0
     }
   ],
   "extensions": {

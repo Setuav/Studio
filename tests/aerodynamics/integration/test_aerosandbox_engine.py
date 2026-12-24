@@ -24,7 +24,7 @@ from plugins.aerodynamics.engine.base import (
 from plugins.aerodynamics.engine.stability_engine import (
     StabilityAnalysisEngine,
 )
-from tests._common import TEST_PROJECT_PATH
+from tests._common import TEST_PROJECT_DIR
 
 
 def _sample_components() -> list[dict]:
@@ -59,9 +59,9 @@ def _sample_components() -> list[dict]:
             "transform": {
                 "position": {"x": 200.0, "y": 0.0, "z": 50.0},
             },
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -171,11 +171,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                 settings=settings,
             )
         self.assertEqual(result.raw["stability_error"], "captured")
-
-        airplane = AeroSandboxEngine()._build_airplane(_sample_components())
-        solver = captured["solver_factory"](airplane, asb_operating_point())
-        self.assertEqual(solver.spanwise_resolution, 7)
-        self.assertEqual(solver.chordwise_resolution, 3)
+        for solver in (captured["pitch"]._solvers[0], captured["lateral"]):
+            self.assertEqual(solver.spanwise_resolution, 7)
+            self.assertEqual(solver.chordwise_resolution, 3)
 
     def test_geometry_conversion_to_airplane(self) -> None:
         engine = AeroSandboxEngine()
@@ -295,7 +293,7 @@ class AeroSandboxEngineTests(unittest.TestCase):
 
     def test_fixed_wing_fixture_matches_regression_snapshot(self) -> None:
         """Detect aerodynamic regressions against the pinned fixed-wing baseline."""
-        fixture_dir = TEST_PROJECT_PATH
+        fixture_dir = TEST_PROJECT_DIR
         proj_data = json.loads((fixture_dir / "project.json").read_text(encoding="utf-8"))
         golden = json.loads(
             (fixture_dir / "aerodynamics-reference.json").read_text(encoding="utf-8")
@@ -402,7 +400,7 @@ class AeroSandboxEngineTests(unittest.TestCase):
 
         from tests._aerosandbox_reference import build_fixed_wing_reference
 
-        fixture_dir = TEST_PROJECT_PATH
+        fixture_dir = TEST_PROJECT_DIR
         project = json.loads((fixture_dir / "project.json").read_text(encoding="utf-8"))
         components = project["components"]
         main_wing = next(component for component in components if component["id"] == "main-wing")
@@ -598,7 +596,7 @@ class AeroSandboxEngineTests(unittest.TestCase):
 
     def test_fixed_wing_fixture_geometry_contract(self) -> None:
         """Keep the project-to-AeroSandbox geometry contract explicit."""
-        fixture_path = TEST_PROJECT_PATH / "project.json"
+        fixture_path = TEST_PROJECT_DIR / "project.json"
         components = json.loads(fixture_path.read_text(encoding="utf-8"))["components"]
         airplane = AeroSandboxEngine()._build_airplane(components)
 
@@ -665,9 +663,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                 "id": "wing-1",
                 "name": "Main Wing",
                 "type": "org.setuav.core:lifting-surface",
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "profiles": [
                             {
                                 "position": {"x": 0, "y": 0, "z": 0},
@@ -740,9 +738,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                 "id": "wing-1",
                 "name": "Main Wing",
                 "type": "org.setuav.core:lifting-surface",
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "profiles": [
                             {
                                 "position": {"x": 0, "y": 0, "z": 0},
@@ -765,9 +763,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                 "name": "Horizontal Tail",
                 "type": "org.setuav.core:lifting-surface",
                 "transform": {"position": {"x": 800, "y": 0, "z": 50}},
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "profiles": [
                             {
                                 "position": {"x": 0, "y": 0, "z": 0},
@@ -828,9 +826,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                 "id": "wing-1",
                 "name": "Main Wing",
                 "type": "org.setuav.core:lifting-surface",
+                "mirror": "XZ",
                 "parameters": {
                     "geometry": {
-                        "mirror": True,
                         "profiles": [
                             {
                                 "position": {"x": 0, "y": 0, "z": 0},
@@ -908,6 +906,66 @@ class AeroSandboxEngineTests(unittest.TestCase):
             ],
         )
 
+    def test_a_deflection_built_into_the_airfoils_keeps_to_its_span(self) -> None:
+        """Two halves of a control surface together do what the whole surface does."""
+
+        def coefficients(surface_type: str, eta_start: float, eta_end: float) -> tuple:
+            components = [
+                {
+                    "id": "wing-1",
+                    "type": "org.setuav.core:lifting-surface",
+                    "mirror": "XZ",
+                    "parameters": {
+                        "geometry": {
+                            "profiles": [
+                                {
+                                    "position": {"x": 0, "y": y, "z": 0},
+                                    "chord": 200,
+                                    "airfoil": "0012",
+                                }
+                                for y in (0, 600)
+                            ],
+                        }
+                    },
+                },
+                {
+                    "id": "control-1",
+                    "type": "org.setuav.core:control-surface",
+                    "attach_to": "wing-1",
+                    "parameters": {
+                        "geometry": {
+                            "type": surface_type,
+                            "sizing_mode": "ratio",
+                            "eta_start": eta_start,
+                            "eta_end": eta_end,
+                            "chord_fraction": 0.3,
+                            "symmetry_mode": "auto",
+                        }
+                    },
+                },
+            ]
+            result = AeroSandboxEngine().analyze(
+                components,
+                FlightCondition(
+                    velocity=20.0,
+                    alpha=0.0,
+                    sweep_steps=1,
+                    control_deflections={surface_type: 5.0},
+                ),
+                method=AnalysisMethod.VLM,
+                include_stability=False,
+            )
+            point = result.polar_points[0]
+            return point.cl, point.cm, point.cl_roll
+
+        for surface_type in ("flap", "aileron"):
+            with self.subTest(surface_type=surface_type):
+                inner = np.array(coefficients(surface_type, 0.0, 0.5))
+                outer = np.array(coefficients(surface_type, 0.5, 1.0))
+                whole = np.array(coefficients(surface_type, 0.0, 1.0))
+                tolerance = 0.03 * float(np.abs(whole).max())
+                np.testing.assert_allclose(inner + outer, whole, rtol=0.0, atol=tolerance)
+
     def test_control_surface_right_left_symmetry_modes(self) -> None:
         """Auto, explicit symmetric/antisymmetric and one-sided modes are deterministic."""
 
@@ -917,9 +975,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                     "id": "wing-1",
                     "name": "Wing",
                     "type": "org.setuav.core:lifting-surface",
+                    "mirror": "XZ",
                     "parameters": {
                         "geometry": {
-                            "mirror": True,
                             "profiles": [
                                 {
                                     "position": {"x": 0, "y": 0, "z": 0},
@@ -984,9 +1042,9 @@ class AeroSandboxEngineTests(unittest.TestCase):
                     "name": name,
                     "type": "org.setuav.core:lifting-surface",
                     "transform": {"rotation": {"roll": roll}},
+                    "mirror": "XZ",
                     "parameters": {
                         "geometry": {
-                            "mirror": True,
                             "profiles": [
                                 {
                                     "position": {"x": 0, "y": 0, "z": 0},
@@ -1121,14 +1179,8 @@ class AeroSandboxEngineTests(unittest.TestCase):
         self.assertGreater(pt.cd, 0.0)
 
 
-def asb_operating_point() -> Any:
-    import aerosandbox as asb
-
-    return asb.OperatingPoint(velocity=20.0, alpha=2.0)
-
-
 def _fixture_components() -> list[dict]:
-    project = json.loads((TEST_PROJECT_PATH / "project.json").read_text(encoding="utf-8"))
+    project = json.loads((TEST_PROJECT_DIR / "project.json").read_text(encoding="utf-8"))
     return project["components"]
 
 
@@ -1242,9 +1294,9 @@ class AeroReferenceTests(unittest.TestCase):
             "id": "sym-wing",
             "name": "Symmetric Wing",
             "type": "org.setuav.core:lifting-surface",
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1286,10 +1338,10 @@ class MirroredSurfaceTests(unittest.TestCase):
         # Elevator on both halves, rudder opposite on the left half.
         self.assertEqual(_mirrored_deflections(tail), (8.0, 2.0))
 
-    def test_an_off_center_mirror_is_noted_for_aero_buildup(self) -> None:
+    def test_a_mirror_aerosandbox_cannot_make_is_noted_for_aero_buildup(self) -> None:
         components = _fixture_components()
-        fuselage = next(c for c in components if c["id"] == "fuselage")
-        fuselage.setdefault("transform", {})["rotation"] = {"roll": 5.0}
+        wing = next(c for c in components if c["id"] == "main-wing")
+        wing["mirror"] = "XY"
         condition = FlightCondition(velocity=25.0, alpha=2.0, sweep_steps=1)
 
         buildup = AeroSandboxEngine().analyze(
@@ -1371,11 +1423,11 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
             "name": "Tail Boom",
             "type": "org.setuav.core:boom",
             "transform": {"position": {"x": 250.0, "y": y_mm, "z": 30.0}},
+            **({"mirror": "XZ"} if mirror else {}),
             "parameters": {
                 "geometry": {
                     "length": 700.0,
                     "outer_diameter": 24.0,
-                    "mirror": mirror,
                 }
             },
         }
@@ -1386,9 +1438,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
             "name": "Wing Pod",
             "type": "org.setuav.core:pod",
             "transform": {"position": {"x": 180.0, "y": y_mm, "z": 20.0}},
+            **({"mirror": "XZ"} if mirror else {}),
             "parameters": {
                 "geometry": {
-                    "mirror": mirror,
                     "sections": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1483,9 +1535,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
                 "position": {"x": 400.0, "y": 0.0, "z": 0.0},
                 "rotation": {"roll": 90.0, "pitch": 0.0, "yaw": 0.0},
             },
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1539,9 +1591,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
                 "position": {"x": 0.0, "y": 100.0, "z": 0.0},
                 "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
             },
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1664,9 +1716,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
                 "position": {"x": 290.0, "y": 75.0, "z": 40.0},
                 "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
             },
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1847,9 +1899,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
             "name": "Main Wing",
             "type": "org.setuav.core:lifting-surface",
             "transform": {"position": {"x": 300.0, "y": 0.0, "z": 0.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -1983,9 +2035,9 @@ class BoomAndPodAerodynamicsTests(unittest.TestCase):
             "type": "org.setuav.core:lifting-surface",
             "attach_to": "fuse-1",
             "transform": {"position": {"x": 300.0, "y": 70.0, "z": 0.0}},
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},

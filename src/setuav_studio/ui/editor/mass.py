@@ -9,18 +9,20 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
     QScrollArea,
-    QSizePolicy,
     QTableWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from setuav_studio.api import StudioAPI, StudioEvents
-from setuav_studio.model.expression import get_expression, set_expression
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
-from setuav_studio.ui.widget.table import ExpressionPropertyCell, PropertyTableMixin
+from setuav_studio.ui.widget.table import (
+    ExpressionPropertyCell,
+    PropertyTableMixin,
+    set_field_from_cell,
+)
 from setuav_studio.units import get_unit_manager
 from setuav_studio.utilities.mass_balance import (
     get_component_subparts,
@@ -84,8 +86,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         root_layout.addWidget(scroll)
 
         self._create_mass_section(component_id)
-        component_type = api.get_component_type(str(component.get("type") or ""))
-        if component_type is not None and component_type.derived_mass:
+        if api.mass_fields(component)[0].readonly:
             self.mass_g.setReadOnly(True)
         self._create_cg_section()
         self._create_inertia_section()
@@ -104,24 +105,8 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
             self._component = comp
             self._load_component(comp)
 
-    def _create_section(self, title: str, icon_name: str) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title, section)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_mass_section(self, component_id: str) -> None:
-        layout = self._create_section("Mass", "scale")
+        layout = add_section(self._content_layout, "Mass")
         rows = [("component", "Component"), ("mass", "Mass")]
         if self._has_subparts:
             rows.append(("total_mass", "Total with Subparts"))
@@ -151,7 +136,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.mass_table)
 
     def _create_cg_section(self) -> None:
-        layout = self._create_section("Local Center of Gravity", "center--square")
+        layout = add_section(self._content_layout, "Local Center of Gravity")
         self.cg_table = QTableWidget(1, 3)
         self.cg_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
         self.cg_table.setVerticalHeaderLabels(["Position"])
@@ -190,7 +175,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.cg_table)
 
     def _create_inertia_section(self) -> None:
-        layout = self._create_section("Inertia Tensor", "cube")
+        layout = add_section(self._content_layout, "Inertia Tensor")
         moment_keys = ("ixx", "iyy", "izz")
         product_keys = ("ixy", "ixz", "iyz")
         self.inertia_moments_table = self._inertia_row_table(
@@ -288,18 +273,16 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         self._loading = True
         try:
             mass = _number(component.get("mass", 0.0))
-            _show(self.mass_g, mass, get_expression(component, "mass"))
+            _show(self.mass_g, mass, self._api.field_formula(component, "mass"))
 
             cg = resolve_component_local_cg(component)
-            declared_cg = component.get("local_cg_mm")
             for axis, value in zip(("x", "y", "z"), cg, strict=True):
-                _show(self.cg_spins[axis], value, get_expression(declared_cg, axis))
+                _show(self.cg_spins[axis], value, self._api.field_formula(component, f"cg_{axis}"))
 
             inertia_tensor = resolve_component_local_inertia(component, mass / 1000.0)
-            declared_inertia = component.get("inertia_kg_m2")
             for key, spin in self.inertia_spins.items():
                 value = float(getattr(inertia_tensor, key))
-                _show(spin, value, get_expression(declared_inertia, key))
+                _show(spin, value, self._api.field_formula(component, f"inertia_{key}"))
 
             if self._has_subparts and self._api.project is not None:
                 total = resolve_component_aggregate_mass_properties(
@@ -325,26 +308,13 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
             **{f"inertia.{key}": spin for key, spin in self.inertia_spins.items()},
         }
         cell = cells[field]
-        group, _, key = field.partition(".")
-        min_val = 0.0 if (group == "mass" or key in ("ixx", "iyy", "izz")) else None
-        parsed = evaluate_table_cell_input(
-            raw, self._api, cell=cell, label=cell.get_label(), min_val=min_val
-        )
+        parsed = evaluate_table_cell_input(raw, self._api, cell=cell, label=cell.get_label())
         if parsed is None:
             return
         value, expression = parsed
-
-        def change() -> None:
-            if group == "mass":
-                target, key_in_target = component, "mass"
-            else:
-                name = "local_cg_mm" if group == "cg" else "inertia_kg_m2"
-                target = component.setdefault(name, {})
-                key_in_target = key
-            target[key_in_target] = value
-            set_expression(target, key_in_target, expression)
-
-        self._api.edit_component(component, "Change component mass", change)
+        key = field.replace(".", "_")
+        if not set_field_from_cell(self._api, component, key, value, expression, cell=cell):
+            return
         self._load_component(component)
         viewport = self._api.ui.viewport
         if viewport is not None:
@@ -364,5 +334,5 @@ def _number(value: object) -> float:
 
 
 def _show(cell: ExpressionPropertyCell, value: float, expression: str | None) -> None:
-    """Show a stored formula, or the value when the field has none."""
+    """Show a formula, as the editors show it, or the value when the field has none."""
     cell.setText(expression if expression is not None else str(value))

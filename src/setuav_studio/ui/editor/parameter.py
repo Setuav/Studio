@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import math
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
     QScrollArea,
-    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -16,11 +14,10 @@ from setuav_studio.api.events import StudioEvents
 from setuav_studio.model.expression import (
     ExpressionEvaluator,
     normalize_equation_input,
-    rewrite_project_expression_identifiers,
 )
 from setuav_studio.model.parameter import ParameterResolution, ParameterResolver
 from setuav_studio.model.scope import build_project_base_scope
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin
 
 if TYPE_CHECKING:
@@ -106,37 +103,13 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
                     self._api.set_selection(self._selection_payload(params.get(candidate)))
                 return
 
-    def _create_section(
-        self,
-        title: str,
-        icon_name: str | None = None,
-        action_widget: QWidget | None = None,
-    ) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title)
-
-        if action_widget is not None:
-            header.add_action(action_widget)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_general_section(self) -> None:
         # General: the constant's name and its quantity, which decides its unit.
-        layout = self._create_section("General", "constant")
+        layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table([("name", "Name"), ("quantity", "Quantity")])
         self.general_table.cellChanged.connect(self._on_cell_changed)
         layout.addWidget(self.general_table)
-        value_layout = self._create_section("Value", "calculator")
+        value_layout = add_section(self._content_layout, "Value")
         self.value_table = self._property_table(
             [
                 ("value", "Value / Formula"),
@@ -174,10 +147,15 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
 
             um = get_unit_manager()
             self._set_property_value(self.general_table, "name", self._param_key)
+            formula = next(
+                (p["formula"] for p in self._api.parameters() if p["name"] == self._param_key),
+                None,
+            )
+            shown = formula if formula is not None else val_raw
             self._set_property_expression(
                 self.value_table,
                 "value",
-                str(val_raw) if val_raw is not None else "",
+                str(shown) if shown is not None else "",
                 quantity=self._current_quantity or None,
                 on_changed=self._on_value_expression_changed,
                 on_open_assistant=self._open_assistant,
@@ -217,33 +195,6 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
         base_scope = build_project_base_scope(data, api=self._api) if data is not None else None
         return self._resolver.resolve_all(params, base_scope=base_scope)
 
-    def _validated_value(self, new_val: Any, raw_params: dict[str, Any]) -> Any:
-        """Parse editor input and check that it resolves; raise ValueError otherwise."""
-        if isinstance(new_val, bool):
-            raise ValueError("Boolean value is not numeric")
-        if isinstance(new_val, (int, float)):
-            parsed: Any = new_val
-            if not math.isfinite(float(parsed)):
-                raise ValueError("Numeric value must be finite")
-        else:
-            parsed = str(new_val).strip()
-            if not ExpressionEvaluator.is_expression(parsed):
-                parsed = float(parsed)
-                if not math.isfinite(parsed):
-                    raise ValueError("Numeric value must be finite")
-            else:
-                data = self._get_project_data()
-                if data is not None:
-                    from setuav_studio.model.symbol import build_component_symbol_map
-
-                    parsed = build_component_symbol_map(data).to_storage(parsed)
-        error = self._parameter_error(
-            self._resolve_parameters({**raw_params, self._param_key: parsed})
-        )
-        if error is not None:
-            raise ValueError(error)
-        return parsed
-
     def _parameter_error(self, resolution: ParameterResolution) -> str | None:
         """Return the resolution error message for this editor's parameter, if any."""
         path = f"parameters.{self._param_key}"
@@ -267,69 +218,32 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
             self._load_data()
 
     def _on_value_expression_changed(self, new_val: Any) -> None:
-        if self._loading:
+        if self._loading or not self._get_project_data():
             return
-        data = self._get_project_data()
-        if not data:
-            return
-        raw_params: dict[str, Any] = data.setdefault("parameters", {})
         cell = self._property_cell(self.value_table, "value")
-
         try:
-            parsed = self._validated_value(new_val, raw_params)
+            if isinstance(new_val, (int, float)) and not isinstance(new_val, bool):
+                self._api.set_parameter(self._param_key, new_val)
+            elif ExpressionEvaluator.is_expression(str(new_val).strip()):
+                self._api.set_parameter(self._param_key, formula=str(new_val).strip())
+            else:
+                self._api.set_parameter(self._param_key, float(str(new_val).strip()))
         except ValueError as exc:
             msg = f"Invalid parameter value: {exc}"
             if cell is not None:
                 cell.set_error(msg)
-            if self._api is not None:
-                self._api.show_status(msg, "error")
+            self._api.show_status(msg, "error")
             return
-
         if cell is not None:
             cell.clear_error()
-
-        curr_entry = raw_params.get(self._param_key)
-        curr_val = curr_entry.get("value") if isinstance(curr_entry, dict) else curr_entry
-        if curr_val == parsed:
-            return
-
-        if self._current_quantity:
-            final_val: Any = {
-                "value": parsed,
-                "quantity": self._current_quantity,
-            }
-        else:
-            final_val = parsed
-
-        def _apply() -> None:
-            raw_params[self._param_key] = final_val
-
-        self._api.edit_project(f"Set parameter '{self._param_key}'", _apply)
         self._load_data()
 
     def _on_quantity_changed(self, new_quantity: str) -> None:
-        if self._loading:
+        if self._loading or not self._get_project_data():
             return
         new_q = new_quantity.strip()
-
-        data = self._get_project_data()
-        if not data:
-            return
-        raw_params = data.setdefault("parameters", {})
-        curr = raw_params.get(self._param_key, 0.0)
-        val = curr.get("value", curr) if isinstance(curr, dict) else curr
-
-        def _apply() -> None:
-            if new_q:
-                raw_params[self._param_key] = {
-                    "value": val,
-                    "quantity": new_q,
-                }
-            else:
-                raw_params[self._param_key] = val
-
         self._current_quantity = new_q
-        self._api.edit_project(f"Change quantity of '{self._param_key}'", _apply)
+        self._api.set_parameter_quantity(self._param_key, new_q or None)
         self._load_data()
 
     def _on_cell_changed(self, row: int, column: int) -> None:
@@ -341,7 +255,7 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
         if not data:
             return
 
-        raw_params: dict[str, Any] = data.setdefault("parameters", {})
+        raw_params: dict[str, Any] = data.get("parameters", {})
 
         if key == "name":
             clean_name = val_text.strip()
@@ -351,27 +265,18 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
                 self._load_data()
                 return
             if clean_name != self._param_key:
-                if clean_name in raw_params:
-                    self._api.show_status(
-                        f"Parameter '{clean_name}' already exists.", "warning", 3000
-                    )
+                old_key = self._param_key
+                # Renamed first: the edit's notification reloads this editor by it.
+                self._param_key = clean_name
+                try:
+                    self._api.rename_parameter(old_key, clean_name)
+                except ValueError as exc:
+                    self._param_key = old_key
+                    self._api.show_status(str(exc), "warning", 3000)
                     self._load_data()
                     return
-                old_key = self._param_key
                 if clean_name not in self._key_history:
                     self._key_history.append(clean_name)
-
-                def _apply() -> None:
-                    val = raw_params.pop(old_key, 0.0)
-                    raw_params[clean_name] = val
-                    rename_map = {
-                        old_key: clean_name,
-                        old_key.replace("-", "_"): clean_name.replace("-", "_"),
-                    }
-                    rewrite_project_expression_identifiers(data, rename_map)
-
-                self._param_key = clean_name
-                self._api.edit_project(f"Rename parameter '{old_key}' to '{clean_name}'", _apply)
                 sel = self._api.current_selection
                 if (
                     self._api is not None

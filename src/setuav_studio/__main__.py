@@ -1,6 +1,8 @@
 import argparse
 import logging
 import sys
+from collections.abc import Callable
+from types import TracebackType
 
 
 def _configure_logging(verbose: bool = False) -> None:
@@ -61,15 +63,34 @@ def _install_qt_message_handler() -> None:
     qInstallMessageHandler(_handler)
 
 
+def _report_uncaught_errors(show: Callable[[str], None]) -> None:
+    """Log an error nothing caught, such as one of a button's, with its traceback, and
+    ``show`` it in a line. Python and Qt only write it to the terminal, which someone
+    who starts Studio from the desktop does not see."""
+
+    def report(
+        error_type: type[BaseException], error: BaseException, trace: TracebackType | None
+    ) -> None:
+        if issubclass(error_type, KeyboardInterrupt):
+            sys.__excepthook__(error_type, error, trace)
+            return
+        text = f"Unexpected error: {error_type.__name__}: {error}"
+        logging.getLogger("setuav_studio").error(text, exc_info=(error_type, error, trace))
+        show(f"{text.splitlines()[0]} (see the log)")
+
+    sys.excepthook = report
+
+
 def _parse_arguments(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="setuav-studio",
-        epilog="Run 'setuav-studio plugin --help' to install and manage plugins.",
+        epilog="Run 'setuav-studio plugin --help' to install and manage plugins, and "
+        "'setuav-studio script --help' to run a script.",
     )
     parser.add_argument(
         "project",
         nargs="?",
-        help="project folder, project.json, or .suav file to open",
+        help=".suav project to open",
     )
     parser.add_argument(
         "--verbose",
@@ -110,6 +131,10 @@ def main() -> int:
         from setuav_studio.cli.plugin import main as plugin_main
 
         return plugin_main(sys.argv[2:])
+    if sys.argv[1:2] == ["script"]:
+        from setuav_studio.cli.script import main as script_main
+
+        return script_main(sys.argv[2:])
     if sys.argv[1:2] == ["--run-module"]:
         from setuav_studio.plugin.process import run_module
 
@@ -121,7 +146,7 @@ def main() -> int:
 
     from setuav_studio.api import StudioAPI
     from setuav_studio.plugin import PluginManager
-    from setuav_studio.settings import APPLICATION, ORGANIZATION
+    from setuav_studio.settings import APPLICATION, ORGANIZATION, take_settings_warning
     from setuav_studio.ui.dialog.log import install_log_buffer
     from setuav_studio.ui.settings.migration import migrate_core_settings
     from setuav_studio.ui.settings.settings_pages import StudioSettings
@@ -146,7 +171,10 @@ def main() -> int:
     apply_theme(app, settings.theme)
 
     api = StudioAPI()
+    _report_uncaught_errors(lambda text: api.show_status(text, level="error", timeout_ms=10000))
     window = MainWindow(api)
+    if settings_warning := take_settings_warning():
+        api.show_status(settings_warning, level="warning", timeout_ms=0)
 
     plugin_manager = PluginManager(api)
     window.action_manager.bind_plugin_manager(plugin_manager)
@@ -174,6 +202,8 @@ def main() -> int:
         window.layout_manager.restore_dock_layout()
         if arguments.smoke_test:
             QTimer.singleShot(100, app.quit)
+        elif window.project_controller.offer_recovery():
+            pass
         elif arguments.project:
             window.project_controller.open_project(arguments.project)
         elif settings.reopen_last_project:

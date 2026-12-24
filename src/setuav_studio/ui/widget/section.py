@@ -1,8 +1,8 @@
-"""The title of an editor section."""
+"""The sections of an editor and their titles."""
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
+from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from setuav_studio.ui.style.theme import SectionTitleStyle, section_title_style
 
@@ -37,4 +37,31 @@ class SectionTitle(QWidget):
         self._layout.addWidget(widget)
 
 
-__all__ = ["SectionTitle"]
+def add_section(
+    parent: QBoxLayout, title: str, *, action: QWidget | None = None, spacing: int = 3
+) -> QVBoxLayout:
+    """Add a section titled ``title`` to ``parent``, with ``action`` at the end of its
+    title row; return the layout its content goes in (see :func:`section_of`)."""
+    section = QWidget()
+    # Tables fix their own content height: spare vertical space goes below the sections,
+    # not between a title and its table.
+    section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+    layout = QVBoxLayout(section)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(spacing)
+    header = SectionTitle(title)
+    if action is not None:
+        header.add_action(action)
+    layout.addWidget(header)
+    parent.addWidget(section)
+    return layout
+
+
+def section_of(layout: QVBoxLayout) -> QWidget:
+    """The section ``add_section`` gave ``layout`` for, to show or hide it as a whole."""
+    section = layout.parentWidget()
+    assert section is not None
+    return section
+
+
+__all__ = ["SectionTitle", "add_section", "section_of"]

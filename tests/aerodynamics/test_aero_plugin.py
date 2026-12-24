@@ -99,8 +99,7 @@ def _trigger(item: ToolbarContribution) -> None:
 
 def _project(components: list[dict[str, Any]] | None = None) -> ProjectDocument:
     return ProjectDocument(
-        path=Path("aero-analysis.json"),
-        kind="json",
+        path=Path("aero-analysis.suav"),
         data={"name": "Aero Analysis", "components": list(components or [])},
     )
 
@@ -662,10 +661,10 @@ class AerodynamicsPluginTests(unittest.TestCase):
         self.assertEqual(table.columns[0].label, "Deflection δ (Left Elevon)")
         self.assertEqual(set(result.plots), {"cm_delta", "cl_delta", "roll_yaw_delta"})
         self.assertEqual(result.summary["control_surface"].value, "Left Elevon")
-        self.assertEqual(result.summary["cm_delta"].value, -0.015)
-        self.assertEqual(result.summary["cl_delta"].value, 0.01)
-        self.assertEqual(result.summary["cl_roll_delta"].value, 0.002)
-        self.assertEqual(result.summary["cn_delta"].value, -0.0005)
+        self.assertAlmostEqual(float(result.summary["cm_delta"].value), -0.015)
+        self.assertAlmostEqual(float(result.summary["cl_delta"].value), 0.01)
+        self.assertAlmostEqual(float(result.summary["cl_roll_delta"].value), 0.002)
+        self.assertAlmostEqual(float(result.summary["cn_delta"].value), -0.0005)
 
     def test_operating_point_solver_reports_single_state(self) -> None:
         point = _point(
@@ -696,9 +695,9 @@ class AerodynamicsPluginTests(unittest.TestCase):
         table = result.tables["operating_point_data"]
         self.assertEqual(table.row_count(), 1)
         self.assertEqual(table.get_column("cl"), [point.cl])
-        self.assertEqual(result.summary["lift"].value, round(100.0 * point.cl, 2))
+        self.assertAlmostEqual(float(result.summary["lift"].value), 100.0 * point.cl)
         self.assertEqual(result.summary["q_inf"].value, 245.0)
-        self.assertEqual(result.summary["reynolds"].value, "3.20e+05")
+        self.assertEqual(result.summary["reynolds"].value, 3.2e5)
 
     def test_control_analysis_needs_a_control_surface(self) -> None:
         aero_result = AeroResult(method=AnalysisMethod.VLM, engine_name="AeroSandbox")
@@ -725,9 +724,9 @@ class AerodynamicsPluginTests(unittest.TestCase):
             "id": "wing",
             "name": "Main Wing",
             "type": "org.setuav.core:lifting-surface",
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -831,8 +830,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
             "type": "org.setuav.core:lifting-surface",
         }
         project = ProjectDocument(
-            path=Path("test_comp.json"),
-            kind="json",
+            path=Path("test_comp.suav"),
             data={"components": [component]},
         )
         self.api._host.set_project(project)

@@ -7,10 +7,15 @@ import os
 import shutil
 import tempfile
 from collections.abc import Generator
+from typing import TYPE_CHECKING
 
 import pytest
+import shiboken6
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
+
+if TYPE_CHECKING:
+    from setuav_studio.ui.shell.view_area import ViewArea
 
 # Ensure headless environment variables are set before any Qt or Matplotlib imports
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -26,6 +31,9 @@ os.environ.setdefault(
 # configuration and independent between test runs.
 _SETTINGS_DIR = tempfile.mkdtemp(prefix="setuav-studio-test-settings-")
 atexit.register(shutil.rmtree, _SETTINGS_DIR, ignore_errors=True)
+# What a test module imports as it is collected, before the fixtures: the types of
+# scripts are of the plugins Studio loads, which its settings say.
+os.environ["SETUAV_STUDIO_DATA_DIR"] = _SETTINGS_DIR
 QSettings.setDefaultFormat(QSettings.Format.IniFormat)
 QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, _SETTINGS_DIR)
 
@@ -54,3 +62,14 @@ def qapp() -> Generator[QApplication, None, None]:
         app = QApplication([])
     assert isinstance(app, QApplication)
     yield app
+
+
+@pytest.fixture
+def view_area(qapp: QApplication) -> Generator[ViewArea, None, None]:
+    """A view area without a window. Qt deletes it, with its tabs: left to the garbage
+    collector, a tab bar is told of its tabs after its buttons are gone, and crashes."""
+    from setuav_studio.ui.shell.view_area import ViewArea
+
+    area = ViewArea()
+    yield area
+    shiboken6.delete(area)

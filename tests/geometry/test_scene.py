@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 from unittest import mock
 
 from PySide6.QtCore import Qt
 
 from plugins.geometry.engine.data import LoftGeometry
+from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
 from plugins.geometry.engine.lifting_surface_geometry import (
     build_lifting_surface_geometry,
 )
@@ -148,7 +149,7 @@ class GeometrySceneTests(unittest.TestCase):
 
     def test_3d_section_selection_highlight(self) -> None:
         """A selected wing section is ringed on the wing's scene object."""
-        from plugins.geometry.ui.scene_controller import _collect_primitives
+        from plugins.geometry.engine.scene_objects import _collect_primitives
         from setuav_studio.scene import SceneObject
         from setuav_studio.ui.viewport.mesh import build_section_ring_vertices
 
@@ -201,9 +202,9 @@ class GeometrySceneTests(unittest.TestCase):
             "kind": "component",
             "id": "wing-src",
             "type": "org.setuav.core:lifting-surface",
+            "mirror": "XZ",
             "parameters": {
                 "geometry": {
-                    "mirror": True,
                     "profiles": [
                         {
                             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -236,16 +237,15 @@ class GeometrySceneTests(unittest.TestCase):
             },
         }
         doc = ProjectDocument(
-            Path("/tmp/scene-bilateral.json"),
-            "json",
+            Path("/tmp/scene-bilateral.suav"),
             {"components": [wing, source_aileron]},
         )
         seen_calls: list[tuple[str, list[dict]]] = []
 
         def tracking_wing_provider(
-            component: dict, controls: list[dict]
+            component: dict, controls: list[dict] | None
         ) -> tuple[LoftGeometry, ...]:
-            seen_calls.append((str(component.get("id")), controls))
+            seen_calls.append((str(component.get("id")), controls or []))
             return build_lifting_surface_geometry(component, controls)
 
         scene_geom = build_project_geometry(
@@ -262,42 +262,6 @@ class GeometrySceneTests(unittest.TestCase):
             None,
         )
         self.assertIsNotNone(mirrored_aileron_loft)
-
-
-class _FakeViewport:
-    def __init__(self) -> None:
-        self.layers: set[str] = set()
-        self.objects: dict[str, Any] = {}
-        self.cleared: list[str | None] = []
-
-    def has_layer(self, layer: str) -> bool:
-        return layer in self.layers
-
-    def add_layer(self, layer: str, name: str = "", visible: bool = True) -> None:
-        self.layers.add(layer)
-
-    def clear(self, layer: str | None = None) -> None:
-        self.cleared.append(layer)
-        self.objects.clear()
-
-    def object_ids(self, layer: str | None = None) -> list[str]:
-        return list(self.objects)
-
-    def remove(self, object_id: str) -> None:
-        self.objects.pop(object_id, None)
-
-    def add_object(self, obj: Any) -> None:
-        self.objects[obj.object_id] = obj
-
-
-class _FakeApi:
-    def __init__(self, project: Any) -> None:
-        self.ui = SimpleNamespace(viewport=_FakeViewport())
-        self.project = project
-        self.statuses: list[tuple[str, str]] = []
-
-    def show_status(self, message: str, level: str = "info", timeout_ms: int = 5000) -> None:
-        self.statuses.append((message, level))
 
 
 def _fuselage_project(profile: dict[str, Any]) -> SimpleNamespace:
@@ -317,36 +281,39 @@ def _fuselage_project(profile: dict[str, Any]) -> SimpleNamespace:
     )
 
 
-class AirframeSceneControllerTests(unittest.TestCase):
-    def _controller(self, project: Any) -> tuple[Any, _FakeApi]:
+class AirframeSceneObjectsTests(unittest.TestCase):
+    def _objects(self, project: Any) -> list[Any]:
         from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
-        from plugins.geometry.ui.scene_controller import AirframeSceneController
+        from plugins.geometry.engine.scene_objects import airframe_scene_objects
 
-        api = _FakeApi(project)
-        controller = AirframeSceneController(
-            cast(Any, api), {"org.setuav.core:fuselage": build_fuselage_geometry}
+        return airframe_scene_objects(
+            project, {"org.setuav.core:fuselage": build_fuselage_geometry}
         )
-        return controller, api
 
     def test_valid_geometry_is_drawn(self) -> None:
-        controller, api = self._controller(_fuselage_project({"type": "circle", "diameter": 80.0}))
-        controller.sync()
-        self.assertIn("body", api.ui.viewport.objects)
-        self.assertEqual(api.statuses, [])
+        objects = self._objects(_fuselage_project({"type": "circle", "diameter": 80.0}))
+        self.assertEqual([obj.object_id for obj in objects], ["body"])
+        self.assertEqual(objects[0].layer, "geometry")
 
-    def test_invalid_geometry_clears_airframe_and_reports_error(self) -> None:
-        controller, api = self._controller(_fuselage_project({"type": "circle", "diameter": 80.0}))
-        controller.sync()
-        self.assertIn("body", api.ui.viewport.objects)
+    def test_a_tip_cap_is_clicked_as_its_own_component(self) -> None:
+        from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
+        from plugins.geometry.engine.scene_objects import airframe_scene_objects
 
-        api.project = _fuselage_project({"type": "hexagon"})
-        controller.sync()
+        objects = airframe_scene_objects(
+            open_project(TEST_PROJECT_PATH),
+            {
+                "org.setuav.core:fuselage": build_fuselage_geometry,
+                "org.setuav.core:lifting-surface": build_lifting_surface_geometry,
+            },
+        )
+        # The fixture's winglet, starboard and mirrored port, picks and colors as itself.
+        winglets = [obj for obj in objects if obj.object_id.endswith(":main-wing-winglet")]
+        self.assertEqual(len(winglets), 2)
+        self.assertEqual({obj.component_id for obj in winglets}, {"main-wing-winglet"})
 
-        self.assertEqual(api.ui.viewport.objects, {})
-        self.assertEqual(len(api.statuses), 1)
-        message, level = api.statuses[0]
-        self.assertEqual(level, "error")
-        self.assertIn("hexagon", message)
+    def test_invalid_geometry_raises_for_studio_to_report(self) -> None:
+        with self.assertRaisesRegex(ValueError, "hexagon"):
+            self._objects(_fuselage_project({"type": "hexagon"}))
 
 
 class NumberFieldTests(unittest.TestCase):
@@ -374,6 +341,34 @@ class NumberFieldTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_an_edit_builds_only_the_shapes_it_changes() -> None:
+    providers: dict[str, GeometryProvider] = {
+        "org.setuav.core:fuselage": build_fuselage_geometry,
+        "org.setuav.core:lifting-surface": build_lifting_surface_geometry,
+    }
+    project = open_project(TEST_PROJECT_PATH)
+    components = project.data["components"]
+    fuselage = next(c for c in components if c["type"] == "org.setuav.core:fuselage")
+    wing = next(c for c in components if c["type"] == "org.setuav.core:lifting-surface")
+
+    def lofts() -> dict[str, LoftGeometry]:
+        return {
+            loft.component_id: loft for loft in build_project_geometry(project, providers).lofts
+        }
+
+    before = lofts()
+    fuselage["mass"] = 987.0
+    wing["name"] = "Renamed"
+    renamed = lofts()
+    assert renamed.keys() == before.keys()
+    assert all(renamed[key] is loft for key, loft in before.items())
+
+    wing["parameters"]["geometry"]["profiles"][-1]["chord"] *= 0.9
+    changed = lofts()
+    assert changed[fuselage["id"]] is before[fuselage["id"]]
+    assert changed[wing["id"]] != before[wing["id"]]
 
 
 def test_mirrored_controls_follow_their_symmetry_mode() -> None:
@@ -417,12 +412,12 @@ def test_mirrored_control_surface_envelope_reflects_across_outermost_bilateral_a
             "position": {"x": 0.0, "y": 300.0, "z": 0.0},
             "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
         },
+        "mirror": "XZ",
         "parameters": {
             "geometry": {
                 "construction": "tube",
                 "length": 500.0,
                 "diameter": 12.0,
-                "mirror": True,
                 "symmetry": "bilateral",
             }
         },
@@ -435,9 +430,9 @@ def test_mirrored_control_surface_envelope_reflects_across_outermost_bilateral_a
             "position": {"x": 400.0, "y": 0.0, "z": 0.0},
             "rotation": {"roll": 90.0, "pitch": 0.0, "yaw": 0.0},
         },
+        "mirror": "XZ",
         "parameters": {
             "geometry": {
-                "mirror": True,
                 "sweep_location": 0.25,
                 "twist_location": 0.25,
                 "section_align": "xz",
@@ -470,7 +465,7 @@ def test_mirrored_control_surface_envelope_reflects_across_outermost_bilateral_a
     }
     sync_component_envelope(fin)
     sync_component_envelope(rudder, fin)
-    proj = ProjectDocument(Path("t.json"), "json", {"components": [boom, fin, rudder]})
+    proj = ProjectDocument(Path("t.suav"), {"components": [boom, fin, rudder]})
     geom = build_project_geometry(
         proj,
         {

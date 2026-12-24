@@ -1,4 +1,4 @@
-"""Tests for Boom (Tube / Lofted), Follow Parent symmetry, and Core Transform Attachment Anchors."""
+"""Tests for Boom (Tube / Lofted), mirroring with its parent, and Core Transform Attachment Anchors."""
 
 from __future__ import annotations
 
@@ -7,9 +7,12 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+import shiboken6
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox
 
+from plugins.electrical_propulsion.components import Battery, Propulsor
+from plugins.geometry.components import Boom
 from plugins.geometry.engine import (
     BOOM_DEFAULTS,
     boom_parameters,
@@ -22,7 +25,6 @@ from plugins.geometry.engine import (
     new_fuselage_tail_anchor,
     new_wing_surface_anchor,
 )
-from plugins.geometry.models import BoomModel
 from plugins.geometry.plugin import AirframeDesignPlugin
 from plugins.geometry.ui.editors.boom import BoomEditor
 from setuav_studio.api import StudioAPI
@@ -67,20 +69,8 @@ class BoomTests(unittest.TestCase):
         self.assertEqual(params.cross_section, "circle")
         self.assertAlmostEqual(params.aft_length, 500.0)
 
-        legacy = boom_parameters(
-            {
-                "length": 400.0,
-                "forward_length": 150.0,
-                "root_diameter": 24.0,
-                "tip_diameter": 16.0,
-                "aspect_ratio": 1.2,
-                "mirror": True,
-            }
-        )
+        legacy = boom_parameters({"root_diameter": 24.0, "tip_diameter": 16.0, "aspect_ratio": 1.2})
         self.assertEqual(legacy.construction, "lofted")
-        self.assertAlmostEqual(legacy.length, 550.0)
-        self.assertAlmostEqual(legacy.forward_extension, 150.0)
-        self.assertAlmostEqual(legacy.aft_length, 400.0)
 
         with self.assertRaises(ValueError):
             boom_parameters({"construction": "printed"})
@@ -98,10 +88,6 @@ class BoomTests(unittest.TestCase):
         self.assertEqual(boom_parameters({"diameter": 12.0}).inner_diameter, 0.0)
         boom_parameters({"construction": "lofted", "diameter": 8.0, "inner_diameter": 10.0})
         self.assertEqual(new_boom_geometry(diameter=20.0)["inner_diameter"], 18.0)
-        with self.assertRaises(ValueError):
-            boom_parameters({"symmetry": "invalid"})
-        with self.assertRaises(ValueError):
-            boom_parameters({"mirror": 1})
 
     def test_tube_round_square_and_lofted_boom_geometry(self) -> None:
         round_tube = self._boom_component(
@@ -110,7 +96,6 @@ class BoomTests(unittest.TestCase):
             length=600.0,
             forward_extension=150.0,
             diameter=16.0,
-            mirror=False,
         )
         rt_loft = build_boom_geometry(round_tube)[0]
         self.assertEqual(len(rt_loft.sections), 2)
@@ -129,7 +114,6 @@ class BoomTests(unittest.TestCase):
             length=500.0,
             forward_extension=0.0,
             diameter=15.0,
-            mirror=False,
         )
         sq_loft = build_boom_geometry(sq_tube)[0]
         self.assertAlmostEqual(
@@ -152,7 +136,6 @@ class BoomTests(unittest.TestCase):
             root_diameter=30.0,
             tip_diameter=20.0,
             aspect_ratio=1.5,
-            mirror=False,
         )
         l_loft = build_boom_geometry(lofted)[0]
         root_pts = l_loft.sections[0].points
@@ -173,21 +156,20 @@ class BoomTests(unittest.TestCase):
             length=500.0,
             forward_extension=100.0,
             diameter=24.0,
-            symmetry="bilateral",
-            mirror=True,
         )
+        comp["mirror"] = "XZ"
         env = compute_geometry_envelope(comp)
         self.assertIsNotNone(env)
         assert env is not None
         comp["envelope"] = env
 
         expected_vol = math.pi * (12.0**2) * 500.0
-        self.assertAlmostEqual(env["volume_mm3"], expected_vol, delta=50.0)
+        self.assertAlmostEqual(env["volume_mm3"], expected_vol, delta=0.001 * expected_vol)
         self.assertAlmostEqual(env["size_mm"]["x"], 500.0, delta=0.5)
         self.assertAlmostEqual(env["offset_mm"]["x"], 150.0, delta=0.5)
 
         scene = build_project_geometry(
-            ProjectDocument(Path("boom.json"), "json", {"components": [comp], "assemblies": []}),
+            ProjectDocument(Path("boom.suav"), {"components": [comp], "assemblies": []}),
             {"org.setuav.core:boom": build_boom_geometry},
         )
         self.assertEqual(len(scene.lofts), 2)
@@ -202,21 +184,16 @@ class BoomTests(unittest.TestCase):
             length=700.0,
             forward_extension=150.0,
             diameter=18.0,
-            symmetry="auto",
-            mirror=True,
         )
-        model = BoomModel(comp)
+        model: Any = Boom(comp)
         self.assertEqual(model.construction, "tube")
         self.assertEqual(model.cross_section, "square")
         self.assertEqual(model.length, 700.0)
         self.assertEqual(model.forward_extension, 150.0)
         self.assertEqual(model.aft_length, 550.0)
         self.assertEqual(model.diameter, 18.0)
-        props = model.get_exposed_properties()
-        self.assertEqual(props["diameter"], 18.0)
-        self.assertEqual(props["aft_length"], 550.0)
-        self.assertNotIn("wall_thickness", props)
-        self.assertEqual(props["inner_diameter"], 16.0)
+        self.assertNotIn("wall_thickness", {f.key for f in Boom.fields_of(comp)})
+        self.assertEqual(model.inner_diameter, 16.0)
 
     def test_boom_editor_tube_lofted_expressions_and_undo(self) -> None:
         api = StudioAPI()
@@ -228,8 +205,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("boom-editor.json"),
-                "json",
+                Path("boom-editor.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -247,7 +223,6 @@ class BoomTests(unittest.TestCase):
                 [editor._property_key(general, r) for r in range(general.rowCount())],
                 ["name", "type", "construction"],
             )
-            self.assertEqual(editor._property_key(editor.symmetry_table, 0), "symmetry")
 
             def geom_keys() -> list[str]:
                 keys: list[str] = []
@@ -262,20 +237,25 @@ class BoomTests(unittest.TestCase):
             self.assertIn("inner_diameter", geom_keys())
             self.assertNotIn("root_diameter", geom_keys())
 
-            length_cell = cell_widget(editor.geometry_table, 0, 1, ExpressionPropertyCell)
-            length_cell.setText("= 500 + 200")
-            editor._on_parameter_changed("length", 700.0, "= 500 + 200")
+            def type_into(table: Any, row: int, text: str) -> ExpressionPropertyCell:
+                cell = cell_widget(table, row, 1, ExpressionPropertyCell)
+                cell.line_edit.setText(text)
+                cell._commit_line_edit(force=True)
+                return cell
+
+            type_into(editor.geometry_table, 0, "= 500 + 200")
             self.assertAlmostEqual(boom["parameters"]["geometry"]["length"], 700.0)
             self.assertEqual(
                 get_expression(boom["parameters"]["geometry"], "length"), "= 500 + 200"
             )
 
-            # Forward extension > length is rejected with a warning.
-            editor._on_parameter_changed("forward_extension", 850.0, None)
+            # A forward extension longer than the boom is refused and its cell marked.
+            cell = type_into(editor.geometry_table, 1, "850")
             self.assertAlmostEqual(boom["parameters"]["geometry"]["forward_extension"], 0.0)
-            self.assertTrue(any(level == "warning" for _, level, _ in statuses))
+            self.assertTrue(cell._has_error)
+            self.assertTrue(any(level == "error" for _, level, _ in statuses))
 
-            editor._on_parameter_changed("construction", "lofted", None)
+            api.set_field(boom, "construction", "lofted")
             self.assertIn("root_diameter", geom_keys())
             self.assertIn("tip_diameter", geom_keys())
             self.assertNotIn("diameter", geom_keys())
@@ -284,6 +264,41 @@ class BoomTests(unittest.TestCase):
             api.undo()
             self.assertEqual(boom["parameters"]["geometry"]["construction"], "tube")
             self.assertIn("diameter", geom_keys())
+            shiboken6.delete(editor)
+        finally:
+            manager.deactivate(plugin.id)
+
+    def test_boom_fields_are_set_through_the_api_and_checked_as_a_whole(self) -> None:
+        api = StudioAPI()
+        plugin = AirframeDesignPlugin()
+        manager = activate(plugin, api)
+        try:
+            project = ProjectDocument(
+                Path("boom-fields.suav"), {"components": [], "assemblies": []}
+            )
+            api._host.set_project(project)
+            assert plugin._creation_controller is not None
+            plugin._creation_controller.add_lifting_surface()
+            plugin._creation_controller.add_boom()
+            boom = project.get_component("boom")
+            assert boom is not None
+            geometry = boom["parameters"]["geometry"]
+
+            api.set_field(boom, "length", 800.0)
+            api.set_field(boom, "forward_extension", 200.0)
+            self.assertAlmostEqual(api.get_field(boom, "aft_length"), 600.0)
+            with self.assertRaisesRegex(ValueError, "not set directly"):
+                api.set_field(boom, "aft_length", 100.0)
+            with self.assertRaisesRegex(ValueError, "inner_diameter"):
+                api.set_field(boom, "inner_diameter", geometry["diameter"])
+            with self.assertRaisesRegex(ValueError, "forward_extension"):
+                api.set_field(boom, "length", 100.0)
+            self.assertAlmostEqual(geometry["length"], 800.0)
+
+            api.set_field(boom, "construction", "lofted")
+            keys = [f.key for f in api.fields(boom)]
+            self.assertIn("root_diameter", keys)
+            self.assertNotIn("inner_diameter", keys)
         finally:
             manager.deactivate(plugin.id)
 
@@ -293,8 +308,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("transform-anchor.json"),
-                "json",
+                Path("transform-anchor.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -309,8 +323,9 @@ class BoomTests(unittest.TestCase):
 
             self.assertEqual(boom.get("attach_to"), wing["id"])
             self.assertEqual(boom.get("anchor", {}).get("type"), "wing_surface")
-            self.assertEqual(boom["parameters"]["geometry"]["symmetry"], "auto")
-            self.assertIs(boom["parameters"]["geometry"]["mirror"], True)
+            # It mirrors with the wing.
+            self.assertNotIn("mirror", boom)
+            self.assertEqual(api.mirror_plane(boom), "XZ")
 
             base_pos = dict(boom["transform"]["position"])
             self.assertAlmostEqual(base_pos["y"], 175.0, delta=1.0)
@@ -341,8 +356,8 @@ class BoomTests(unittest.TestCase):
 
             # Editing Offset X/Z shifts transform.position relative to anchor base!
             pos_before_offset = dict(boom["transform"]["position"])
-            tf_editor._on_transform_changed("position", "x", "= -25")
-            tf_editor._on_transform_changed("position", "z", "-4")
+            tf_editor._on_transform_changed("offset", "x", "= -25")
+            tf_editor._on_transform_changed("offset", "z", "-4")
             self.assertAlmostEqual(boom["anchor"]["offset"]["x"], -25.0)
             self.assertEqual(get_expression(boom["anchor"]["offset"], "x"), "= -25")
             self.assertAlmostEqual(
@@ -361,9 +376,9 @@ class BoomTests(unittest.TestCase):
                 boom["transform"]["position"]["x"], resolved_before["x"], delta=0.05
             )
 
-            # Re-attaching to fuselage updates Follow Parent symmetry to Single (mirror=False).
+            # Re-attached to the fuselage it is single, as the fuselage is.
             tf_editor._on_attach_to_changed("fuselage")
-            self.assertIs(boom["parameters"]["geometry"]["mirror"], False)
+            self.assertIsNone(api.mirror_plane(boom))
             fuselage_anchor_ids = [
                 a.id for a in api.attachment_anchors_for("org.setuav.core:fuselage")
             ]
@@ -416,8 +431,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("tail-boom.json"),
-                "json",
+                Path("tail-boom.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -430,7 +444,7 @@ class BoomTests(unittest.TestCase):
             self.assertEqual(boom.get("attach_to"), "fuselage")
             self.assertEqual(boom.get("anchor"), new_fuselage_tail_anchor(offset=(-50.0, 0.0, 0.0)))
             self.assertAlmostEqual(boom["transform"]["position"]["x"], 550.0, delta=0.5)
-            self.assertIs(boom["parameters"]["geometry"]["mirror"], False)
+            self.assertIsNone(api.mirror_plane(boom))
         finally:
             manager.deactivate(plugin.id)
 
@@ -440,8 +454,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("between-booms.json"),
-                "json",
+                Path("between-booms.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -518,8 +531,7 @@ class BoomTests(unittest.TestCase):
         manager.activate(prop)
         try:
             project = ProjectDocument(
-                Path("attach-rules.json"),
-                "json",
+                Path("attach-rules.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -538,7 +550,7 @@ class BoomTests(unittest.TestCase):
                         "type": "org.setuav.core:propulsor",
                         "mass": 120.0,
                         "transform": {"position": {"x": 0, "y": 0, "z": 0}, "rotation": {}},
-                        "parameters": {},
+                        "parameters": Propulsor.default_parameters(),
                     },
                     {
                         "kind": "component",
@@ -547,7 +559,7 @@ class BoomTests(unittest.TestCase):
                         "type": "org.setuav.core:battery",
                         "mass": 400.0,
                         "transform": {"position": {"x": 0, "y": 0, "z": 0}, "rotation": {}},
-                        "parameters": {},
+                        "parameters": Battery.default_parameters(),
                     },
                     {
                         "kind": "component",
@@ -591,8 +603,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("anchor-formula.json"),
-                "json",
+                Path("anchor-formula.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -612,7 +623,7 @@ class BoomTests(unittest.TestCase):
             self.assertIn("boom.anchor.eta", exprs)
             self.assertIn("boom.anchor.chord_fraction", exprs)
             self.assertIn("boom.anchor.span_position", exprs)
-            self.assertIn("boom.anchor.offset.x", exprs)
+            self.assertIn("boom.offset_x", exprs)
 
             # Bind pod's Span Fraction to =boom.anchor.eta via TransformEditor and change boom's eta.
             pod_tf = TransformEditor(api, pod)
@@ -649,8 +660,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("between-pods.json"),
-                "json",
+                Path("between-pods.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -665,11 +675,11 @@ class BoomTests(unittest.TestCase):
             vtail = project.get_component("lifting-surface-2")
             assert boom is not None and pod is not None and vtail is not None
 
-            # Attach pod to boom tail via boom_station (inherits mirror=True via symmetry='auto').
+            # Attach pod to boom tail via boom_station: it mirrors with the boom.
             pod["attach_to"] = boom["id"]
             pod["anchor"] = new_boom_station_anchor(fraction=1.0)
             api.derive_components()
-            self.assertIs(pod["parameters"]["geometry"]["mirror"], True)
+            self.assertEqual(api.mirror_plane(pod), "XZ")
             boom_y = float(boom["transform"]["position"]["y"])
             self.assertAlmostEqual(boom_y, 175.0, delta=1.0)
 
@@ -721,13 +731,13 @@ class BoomTests(unittest.TestCase):
             expected_area_dm2 = 0.5 * (root_chord + tip_chord) * expected_span / 10000.0
 
             editor = LiftingSurfaceEditor(api, vtail)
-            self.assertAlmostEqual(editor._y_offset(), 0.0, delta=0.1)
             self.assertAlmostEqual(
                 editor.planform_table._current_values["span"], expected_span, delta=1.0
             )
             self.assertAlmostEqual(
                 editor.planform_table._current_values["area"], expected_area_dm2, delta=0.1
             )
+            shiboken6.delete(editor)
 
             scope = project.get_scope(api=api)
             vtail_model = scope["lifting_surface_2"]
@@ -754,8 +764,7 @@ class BoomTests(unittest.TestCase):
         manager = activate(plugin, api)
         try:
             project = ProjectDocument(
-                Path("mirror-anchors.json"),
-                "json",
+                Path("mirror-anchors.suav"),
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
@@ -777,21 +786,21 @@ class BoomTests(unittest.TestCase):
                 combo = cell_widget(ed.reference_table, 2, 1, QComboBox)
                 return {str(combo.itemData(i)) for i in range(combo.count())}
 
-            # Bilateral boom & pod expose Between Booms / Between Pods.
-            self.assertIs(boom["parameters"]["geometry"]["mirror"], True)
+            # A mirrored boom & pod expose Between Booms / Between Pods.
+            self.assertEqual(api.mirror_plane(boom), "XZ")
             self.assertIn("between_booms", anchor_options_for(boom["id"]))
             self.assertIn("boom_station", anchor_options_for(boom["id"]))
 
-            self.assertIs(pod["parameters"]["geometry"]["mirror"], True)
+            self.assertEqual(api.mirror_plane(pod), "XZ")
             self.assertIn("between_pods", anchor_options_for(pod["id"]))
             self.assertIn("pod_station", anchor_options_for(pod["id"]))
 
-            # Single (unmirrored) boom & pod hide Between Booms / Between Pods.
-            boom["parameters"]["geometry"]["symmetry"] = "single"
-            pod["parameters"]["geometry"]["symmetry"] = "single"
-            api.derive_components()
-            self.assertIs(boom["parameters"]["geometry"]["mirror"], False)
-            self.assertIs(pod["parameters"]["geometry"]["mirror"], False)
+            # Single boom & pod, on a single wing, hide Between Booms / Between Pods.
+            wing = project.get_component("lifting-surface")
+            assert wing is not None
+            api.set_field(wing, "mirror", "")
+            self.assertIsNone(api.mirror_plane(boom))
+            self.assertIsNone(api.mirror_plane(pod))
 
             boom_opts = anchor_options_for(boom["id"])
             self.assertIn("boom_station", boom_opts)

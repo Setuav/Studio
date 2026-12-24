@@ -7,7 +7,7 @@ that sets the same thing as a driver, the box cannot be checked. Column 1 holds 
 cell (number or formula) for a driver, a read-only one for a value
 calculated from the drivers, so every value and unit lines up.
 
-The table reports an edited driver as its value and formula; the editor applies it.
+The table reports an edited driver as its value, formula and cell; the editor sets it.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ class DriverPlanformTable(QTableWidget):
     def __init__(
         self,
         active_drivers: list[str],
-        on_driver_changed: Callable[[str, float, str | None], None],
+        on_driver_changed: Callable[[str, float, str | None, ExpressionPropertyCell], None],
         on_drivers_changed: Callable[[list[str]], None],
         api: Any,
         parent: QWidget | None = None,
@@ -225,17 +225,14 @@ class DriverPlanformTable(QTableWidget):
         if not clean:
             return
 
-        row = self._keys.index(edited_key)
-        cell = self.cellWidget(row, 1)
+        cell = self.cellWidget(self._keys.index(edited_key), 1)
+        assert isinstance(cell, ExpressionPropertyCell)
         parsed = evaluate_table_cell_input(
-            clean,
-            self._api,
-            cell=cell if isinstance(cell, ExpressionPropertyCell) else None,
-            label=self._labels[edited_key],
+            clean, self._api, cell=cell, label=self._labels[edited_key]
         )
         if parsed is None:
             return
 
         # The cell hands over typed numbers already converted to base units.
         num_val, expr_to_store = parsed
-        self._on_driver_changed(edited_key, num_val, expr_to_store)
+        self._on_driver_changed(edited_key, num_val, expr_to_store, cell)

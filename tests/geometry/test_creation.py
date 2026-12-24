@@ -5,10 +5,13 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+import shiboken6
+
 from plugins.geometry.creation import AirframeCreationController
-from setuav_studio.api import StudioAPI, ToolbarContribution, ToolbarMenuItemContribution
+from plugins.geometry.plugin import AirframeDesignPlugin
+from setuav_studio.api import ToolbarContribution, ToolbarMenuItemContribution
 from setuav_studio.project import ProjectDocument
-from tests._common import get_qapp, table_item
+from tests._common import get_qapp, studio_api_with_ui, table_item
 
 
 def _enabled(contribution: ToolbarContribution | ToolbarMenuItemContribution) -> bool:
@@ -22,14 +25,16 @@ class GeometryCreationTests(unittest.TestCase):
         cls.app = get_qapp()
 
     def setUp(self) -> None:
-        self.api = StudioAPI()
+        self.api = studio_api_with_ui()
+        plugin = AirframeDesignPlugin()
+        plugin.activate(self.api)
+        self.addCleanup(plugin.deactivate, self.api)
         self.statuses: list[tuple[str, str, int]] = []
         self.api._host.bind_status_handler(
             lambda message, level, timeout: self.statuses.append((message, level, timeout))
         )
         self.project = ProjectDocument(
-            Path("geometry-creation.json"),
-            "json",
+            Path("geometry-creation.suav"),
             {"components": [], "assemblies": []},
         )
         self.api._host.set_project(self.project)
@@ -67,6 +72,7 @@ class GeometryCreationTests(unittest.TestCase):
         )
         self.assertNotIn("attach_to", fuse)
         editor = FuselageEditor(self.api, fuse)
+        self.addCleanup(shiboken6.delete, editor)
         self.assertEqual(editor.sections_table.rowCount(), 3)
         self.assertEqual(table_item(editor.segments_table, 0, 1).text(), "3")
 
@@ -102,7 +108,7 @@ class GeometryCreationTests(unittest.TestCase):
         for comp in wings:
             self._assert_valid_physical_contract(comp)
             self.assertEqual(comp["envelope"]["shape"], "box")
-            self.assertIs(comp["parameters"]["geometry"]["mirror"], True)
+            self.assertEqual(comp["mirror"], "XZ")
             # A lifting surface is mounted on the fuselage.
             self.assertEqual(comp["attach_to"], "fuselage")
 

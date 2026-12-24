@@ -5,6 +5,8 @@ from __future__ import annotations
 import weakref
 from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -15,13 +17,15 @@ from PySide6.QtWidgets import QWidget
 
 from setuav_studio.api.contributions import (
     ActionContribution,
+    SceneContribution,
     ToolbarContribution,
     ToolContribution,
 )
+from setuav_studio.scene.scene_object import SceneObject
 from setuav_studio.ui.contributions import PanelContribution, SettingsPageContribution
 from setuav_studio.ui.dispatch import UiThreadDispatcher
 from setuav_studio.ui.style.icons import get_icon
-from setuav_studio.utilities.listeners import dispatch_listeners
+from setuav_studio.utilities.listeners import dispatch_listeners, run_all
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -86,7 +90,6 @@ class StudioUI:
         self._settings_pages: dict[str, SettingsPageContribution] = {}
         self._component_editors: dict[str, EditorFactory] = {}
         self._kind_editors: dict[str, EditorFactory] = {}
-        self._component_icons: dict[str, str | Path | QIcon] = {}
         self._kind_icons: dict[str, str | Path | QIcon] = {}
         self._destroyed_hooks: dict[tuple[str, int, int], Callable[[], None]] = {}
         self._viewport: StudioViewport | None = None
@@ -116,10 +119,10 @@ class StudioUI:
         else:
             self._pending_panels.append(contribution)
         self._track(
-            ("panel", contribution.id), contribution, lambda: self.unregister_panel(contribution.id)
+            ("panel", contribution.id), contribution, lambda: self._remove_panel(contribution.id)
         )
 
-    def unregister_panel(self, panel_id: str) -> None:
+    def _remove_panel(self, panel_id: str) -> None:
         """Unregister a previously contributed panel by ID."""
         self._pending_panels = [p for p in self._pending_panels if p.id != panel_id]
         if self._unregister_panel is not None:
@@ -139,10 +142,10 @@ class StudioUI:
         self._track(
             ("toolbar", contribution.id),
             contribution,
-            lambda: self.unregister_toolbar_item(contribution.id),
+            lambda: self._remove_toolbar_item(contribution.id),
         )
 
-    def unregister_toolbar_item(self, contribution_id: str) -> None:
+    def _remove_toolbar_item(self, contribution_id: str) -> None:
         """Unregister a previously contributed toolbar action by ID."""
         self._pending_toolbar_items = [
             item for item in self._pending_toolbar_items if item.id != contribution_id
@@ -164,10 +167,10 @@ class StudioUI:
         self._track(
             ("action", contribution.menu, contribution.title),
             contribution,
-            lambda: self.unregister_action(contribution.menu, contribution.title),
+            lambda: self._remove_action(contribution.menu, contribution.title),
         )
 
-    def unregister_action(self, menu: str, title: str) -> None:
+    def _remove_action(self, menu: str, title: str) -> None:
         """Unregister a contributed menu action by menu path and title."""
         self._pending_actions = [
             a for a in self._pending_actions if not (a.menu == menu and a.title == title)
@@ -188,25 +191,21 @@ class StudioUI:
             )
         )
 
-    def unregister_tool(self, contribution: ToolContribution) -> None:
-        """Unregister a Tools-menu command previously registered with register_tool."""
-        menu_path = f"Tools/{contribution.group}" if contribution.group else "Tools"
-        self.unregister_action(menu_path, contribution.title)
-
     def register_settings_page(self, contribution: SettingsPageContribution) -> None:
         """Register a category to the application Settings dialog.
 
-        Plugins may register pages during ``activate`` and remove them during
-        ``deactivate``. Pages are created lazily when the dialog is opened.
+        Plugins may register pages during ``activate``; Studio removes them
+        automatically when the plugin is deactivated. Pages are created lazily
+        when the dialog is opened.
         """
         if contribution.id in self._settings_pages:
             raise ValueError(f"A settings page is already registered for: {contribution.id}")
         self._settings_pages[contribution.id] = contribution
         self._api._track_entry(
-            self._settings_pages, contribution.id, contribution, self.unregister_settings_page
+            self._settings_pages, contribution.id, contribution, self._remove_settings_page
         )
 
-    def unregister_settings_page(self, page_id: str) -> None:
+    def _remove_settings_page(self, page_id: str) -> None:
         """Unregister a plugin settings page by ID."""
         self._settings_pages.pop(page_id, None)
 
@@ -222,10 +221,10 @@ class StudioUI:
             raise ValueError(f"A component editor is already registered for: {component_type}")
         self._component_editors[component_type] = factory
         self._api._track_entry(
-            self._component_editors, component_type, factory, self.unregister_component_editor
+            self._component_editors, component_type, factory, self._remove_component_editor
         )
 
-    def unregister_component_editor(self, component_type: str) -> None:
+    def _remove_component_editor(self, component_type: str) -> None:
         """Unregister the editor factory registered for a component type."""
         self._component_editors.pop(component_type, None)
 
@@ -243,10 +242,10 @@ class StudioUI:
             )
         self._kind_editors[component_kind] = factory
         self._api._track_entry(
-            self._kind_editors, component_kind, factory, self.unregister_kind_editor
+            self._kind_editors, component_kind, factory, self._remove_kind_editor
         )
 
-    def unregister_kind_editor(self, component_kind: str) -> None:
+    def _remove_kind_editor(self, component_kind: str) -> None:
         """Unregister the fallback editor registered for a component kind."""
         self._kind_editors.pop(component_kind, None)
 
@@ -260,7 +259,18 @@ class StudioUI:
 
     def create_component_editor(self, component: dict[str, Any]) -> QWidget | None:
         """The editor of ``component``: its type's, else its kind's, else one of its
-        model's parameter fields; None when it has none of these."""
+        model's parameter fields; None when it has none of these. One whose values
+        cannot be read gets a message saying why instead, its fields unable to set
+        it right."""
+        if (reason := self._api.unreadable(component)) is not None:
+            from PySide6.QtCore import Qt
+            from PySide6.QtWidgets import QLabel
+
+            name = component.get("name") or component.get("id") or "This item"
+            label = QLabel(f"{name}\n\nIts values cannot be read:\n{reason}")
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            label.setWordWrap(True)
+            return label
         component_type = component.get("type")
         factory = (
             self._component_editors.get(component_type) if isinstance(component_type, str) else None
@@ -272,39 +282,11 @@ class StudioUI:
         if factory is not None:
             return factory(component)
 
-        model_cls = (
-            self._api._component_models.get(component_type)
-            if isinstance(component_type, str)
-            else None
-        )
-        from setuav_studio.model.component import Component
+        if self._api.component_fields(component):
+            from setuav_studio.ui.editor.component import BaseComponentEditor
 
-        if isinstance(model_cls, type) and issubclass(model_cls, Component):
-            fields = model_cls.get_fields()
-            if fields:
-                from setuav_studio.ui.editor.component import BaseComponentEditor
-
-                return BaseComponentEditor(self._api, component, fields)
+            return BaseComponentEditor(self._api, component)
         return None
-
-    def register_component_icon(
-        self,
-        component_type: str,
-        icon: str | Path | QIcon,
-        *,
-        override: bool = True,
-    ) -> None:
-        """Register an icon for one fully qualified component type, over its type's own."""
-        if component_type in self._component_icons and not override:
-            raise ValueError(f"An icon is already registered for component type: {component_type}")
-        self._component_icons[component_type] = icon
-        self._api._track_entry(
-            self._component_icons, component_type, icon, self.unregister_component_icon
-        )
-
-    def unregister_component_icon(self, component_type: str) -> None:
-        """Unregister the icon registered for a component type."""
-        self._component_icons.pop(component_type, None)
 
     def register_kind_icon(
         self,
@@ -317,19 +299,17 @@ class StudioUI:
         if component_kind in self._kind_icons and not override:
             raise ValueError(f"An icon is already registered for component kind: {component_kind}")
         self._kind_icons[component_kind] = icon
-        self._api._track_entry(self._kind_icons, component_kind, icon, self.unregister_kind_icon)
+        self._api._track_entry(self._kind_icons, component_kind, icon, self._remove_kind_icon)
 
-    def unregister_kind_icon(self, component_kind: str) -> None:
+    def _remove_kind_icon(self, component_kind: str) -> None:
         """Unregister the fallback icon registered for a component kind."""
         self._kind_icons.pop(component_kind, None)
 
     def get_component_icon(self, component: dict[str, Any]) -> QIcon:
-        """The icon ``component`` is shown with: registered for its type, its type's
-        own, registered for its kind, or the generic component icon."""
+        """The icon ``component`` is shown with: its type's, registered for its kind,
+        or the generic component icon."""
         component_type = component.get("type")
         if isinstance(component_type, str):
-            if component_type in self._component_icons:
-                return get_icon(self._component_icons[component_type])
             contrib = self._api.get_component_type(component_type)
             if contrib is not None and contrib.icon is not None:
                 return get_icon(contrib.icon)
@@ -352,6 +332,69 @@ class StudioUI:
             unregister()
 
         self._api._track_entry(self._contributions, key, contribution, release)
+
+    def wait_until(self, condition: Callable[[], bool], timeout: float | None = None) -> bool:
+        """Wait until ``condition()`` holds, keeping Studio drawn: what the background
+        work sends is handled and the window repaints, but the user's input is held
+        back meanwhile. False when ``timeout`` seconds pass first.
+
+        A script run inside Studio waits for its analyses so, without freezing
+        the window or letting the user change the project under it.
+        """
+        import time
+
+        from PySide6.QtCore import QCoreApplication, QEventLoop
+
+        deadline = None if timeout is None else time.monotonic() + timeout
+        flags = QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents
+        while not condition():
+            if deadline is not None and time.monotonic() >= deadline:
+                return False
+            QCoreApplication.processEvents(flags, 50)
+            time.sleep(0.005)
+        return True
+
+    def _sync_scene(self, *provider_ids: str) -> None:
+        """Fill the layers of the given scene providers, or of all, from the project.
+
+        Studio calls it when a project opens and after every change to it.
+        """
+        viewport = self._viewport
+        if viewport is None:
+            return
+        api = self._api
+        providers = api._scene_providers
+
+        def fill_layer(contribution: SceneContribution) -> None:
+            if not viewport.has_layer(contribution.id):
+                viewport.add_layer(contribution.id, name=contribution.name)
+            objects: list[SceneObject] = []
+            if api.project is not None:
+                try:
+                    objects = [
+                        obj if obj.layer == contribution.id else replace(obj, layer=contribution.id)
+                        for obj in contribution.objects(api.project)
+                    ]
+                except ValueError as exc:
+                    api.show_status(f"Cannot draw {contribution.name}: {exc}", "error", 6000)
+            viewport.set_layer_objects(contribution.id, objects)
+
+        run_all(
+            [
+                partial(fill_layer, contribution)
+                for provider_id in provider_ids or tuple(providers)
+                if (contribution := providers.get(provider_id)) is not None
+            ]
+        )
+
+    def _drop_scene_layer(self, provider_id: str) -> None:
+        if self._viewport is not None:
+            self._viewport.remove_layer(provider_id)
+
+    def _load_plugin_icons(self, plugin_id: str, folder: Path) -> None:
+        from setuav_studio.ui.style.icons import register_plugin_icons
+
+        register_plugin_icons(plugin_id, folder)
 
     def _release_plugin_icons(self, plugin_id: str) -> None:
         from setuav_studio.ui.style.icons import unregister_plugin_icons
@@ -482,6 +525,7 @@ class _StudioUIHost:
         api = ui._api
         if api.project is not None:
             dispatch_listeners(api._project_listeners, api.project)
+        ui._sync_scene()
 
     def settings_pages(self) -> tuple[SettingsPageContribution, ...]:
         return tuple(

@@ -12,15 +12,17 @@ from PySide6.QtWidgets import QApplication
 from setuav_debug import DebugPlugin
 from setuav_debug.components import (
     TYPE_DEBUG_ARROW,
+    TYPE_DEBUG_BOX,
     TYPE_DEBUG_LINE,
     TYPE_DEBUG_PLANE,
     TYPE_DEBUG_POINT,
     TYPE_DEBUG_RING,
     TYPE_DEBUG_TRIANGLE,
+    BoxComponent,
+    CylinderComponent,
+    LoftComponent,
     add_debug_component,
-    create_box_component,
-    create_cylinder_component,
-    create_loft_component,
+    new_primitive,
 )
 from setuav_debug.components.common import compute_debug_envelope, parse_color_rgba
 
@@ -35,7 +37,7 @@ from setuav_studio.utilities.envelope import (
 
 class TestDebugPrimitiveEnvelopes(unittest.TestCase):
     def test_box_envelope_is_exact(self) -> None:
-        box = create_box_component("box-1", "Box").raw_data
+        box = new_primitive(BoxComponent, 50.0)
         box["parameters"].update({"length": 200.0, "width": 150.0, "height": 100.0})
         env = compute_debug_envelope(box)
         assert env is not None
@@ -46,7 +48,7 @@ class TestDebugPrimitiveEnvelopes(unittest.TestCase):
         self.assertAlmostEqual(env["unit_inertia"]["ixx"], (150.0**2 + 100.0**2) / 12.0 / 1e6)
 
     def test_cylinder_envelope_follows_alignment_axis(self) -> None:
-        cyl = create_cylinder_component("cyl-1", "Cylinder").raw_data
+        cyl = new_primitive(CylinderComponent, 40.0)
         cyl["parameters"].update({"radius": 50.0, "length": 200.0, "axis": "Z"})
         env = compute_debug_envelope(cyl)
         assert env is not None
@@ -66,7 +68,7 @@ class TestDebugPrimitiveEnvelopes(unittest.TestCase):
                 parse_color_rgba(invalid)
 
     def test_loft_envelope_is_integrated_from_its_stations(self) -> None:
-        loft = create_loft_component("loft-1", "Loft").raw_data
+        loft = new_primitive(LoftComponent, 150.0)
         env = compute_debug_envelope(loft)
         assert env is not None
         self.assertTrue(is_geometry_envelope(env))
@@ -103,17 +105,30 @@ class TestDebugEnvelopeSync(unittest.TestCase):
         self.manager.deactivate(self.plugin.id)
         self.temp_dir.cleanup()
 
-    def _add(self, factory: Any, base_id: str, name: str) -> dict[str, Any]:
-        created = add_debug_component(self.api, factory, base_id, name)
+    def _add(self, type_id: str) -> dict[str, Any]:
+        created = add_debug_component(self.api, type_id)
         assert isinstance(created, dict)
         return created
 
+    def test_clearing_deletes_the_primitives_as_one_step(self) -> None:
+        from setuav_debug.components import clear_debug_components
+
+        self._add(TYPE_DEBUG_BOX)
+        self._add(TYPE_DEBUG_POINT)
+        project = self.api.project
+        assert project is not None
+        before = len(project.data["components"])
+        clear_debug_components(self.api)
+        self.assertEqual(len(project.data["components"]), before - 2)
+        self.api.undo()
+        self.assertEqual(len(project.data["components"]), before)
+
     def test_created_primitive_stores_its_envelope(self) -> None:
-        box = self._add(create_box_component, "box", "Box")
+        box = self._add(TYPE_DEBUG_BOX)
         self.assertEqual(box["envelope"], compute_debug_envelope(box))
 
     def test_edited_primitive_envelope_follows_parameters_and_undo(self) -> None:
-        box = self._add(create_box_component, "box", "Box")
+        box = self._add(TYPE_DEBUG_BOX)
         original = dict(box["envelope"]["size_mm"])
 
         def change() -> None:

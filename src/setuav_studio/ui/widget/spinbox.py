@@ -24,7 +24,6 @@ from setuav_studio.model.expression import (
     ExpressionEvaluationError,
     ExpressionEvaluator,
     evaluate_numeric_input,
-    get_expression,
 )
 from setuav_studio.ui.style.carbon import TextRole, text_font
 
@@ -142,17 +141,28 @@ def evaluate_table_cell_input(
     label: str = "",
     min_val: float | None = None,
     max_val: float | None = None,
+    exclusive_min: bool = False,
+    exclusive_max: bool = False,
 ) -> tuple[float, str | None] | None:
     """Evaluate a number or '=...' expression for an editor cell without mutating model state.
 
-    Returns ``(numeric_value, stored_expression_or_none)`` on success. On failure,
-    marks ``cell`` erroneous, shows a status bar error, and returns ``None``.
+    A formula is written as the editors show formulas, with formula symbols.
+    Returns ``(numeric_value, formula_or_none)`` on success, the formula as given. On failure,
+    including a typed value outside the limits, marks ``cell`` erroneous, shows a status
+    bar error, and returns ``None``. A formula's value outside the limits is kept, as
+    ``StudioAPI.set_field`` keeps it; the expression diagnostics warn of it.
     """
     try:
         scope: dict[str, Any] = {}
+        evaluated = value
         if ExpressionEvaluator.is_expression(value) and api is not None and api.project is not None:
+            from setuav_studio.model.symbol import build_component_symbol_map
+
+            evaluated = build_component_symbol_map(api.project.data).to_storage(str(value))
             scope = api.project.get_scope(api=api)
-        num_val, expr = evaluate_numeric_input(value, scope)
+        num_val, expr = evaluate_numeric_input(evaluated, scope)
+        if expr is not None:
+            expr = str(value).strip()
     except (ExpressionEvaluationError, ValueError, TypeError) as exc:
         msg = f"Invalid {label or 'value'}: {exc}"
         if cell is not None:
@@ -161,10 +171,23 @@ def evaluate_table_cell_input(
             api.show_status(msg, "error")
         return None
 
-    if min_val is not None:
-        num_val = max(min_val, num_val)
-    if max_val is not None:
-        num_val = min(max_val, num_val)
+    from setuav_studio.api.contributions import ParameterField
+
+    bounds_field = ParameterField(
+        key=label or "value",
+        label=label or "Value",
+        min_value=min_val,
+        max_value=max_val,
+        exclusive_min=exclusive_min,
+        exclusive_max=exclusive_max,
+    )
+    err = bounds_field.range_error(num_val) if expr is None else None
+    if err is not None:
+        if cell is not None:
+            cell.set_error(err)
+        if api is not None:
+            api.show_status(err, "error")
+        return None
     if cell is not None:
         cell.clear_error()
     return num_val, expr
@@ -184,7 +207,6 @@ def set_table_spinbox(
     quantity: str | None = None,
     unit: str | None = None,
     expression: str | None = None,
-    target_data: dict[str, Any] | None = None,
     property_key: str | None = None,
     on_changed: Callable[[Any], None] | None = None,
     on_open_assistant: Callable[[str], None] | None = None,
@@ -193,7 +215,8 @@ def set_table_spinbox(
     api: Any | None,
     label: str = "",
 ) -> ExpressionPropertyCell:
-    """Helper to cleanly place an ExpressionPropertyCell with fx assistant into a QTableWidget cell."""
+    """Place an ExpressionPropertyCell with fx assistant into a QTableWidget cell,
+    showing ``expression``, a formula as the editors show it, or else ``value``."""
     from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
     item = table.item(row, column)
@@ -209,10 +232,6 @@ def set_table_spinbox(
     if not prop_k:
         item0 = table.item(row, 0)
         prop_k = str(item0.data(Qt.ItemDataRole.UserRole) or "") if item0 else ""
-
-    active_expr = expression
-    if active_expr is None and prop_k:
-        active_expr = get_expression(target_data, prop_k)
 
     on_changed_ref = (
         weakref.WeakMethod(on_changed)
@@ -241,7 +260,7 @@ def set_table_spinbox(
             return
         cb(parsed[0])
 
-    init_value: float | str = str(active_expr) if active_expr else value
+    init_value: float | str = expression or value
 
     cell = ExpressionPropertyCell(
         initial_value=init_value,

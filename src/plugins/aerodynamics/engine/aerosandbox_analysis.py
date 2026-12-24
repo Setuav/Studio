@@ -22,8 +22,10 @@ from .base import (
     PolarPoint,
     ReferenceValues,
     SweepType,
+    control_channels_for_components,
 )
 from .stability_engine import StabilityAnalysisEngine
+from .wing_body import WingBodySolver
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +40,17 @@ DEFAULT_SOLVER_SETTINGS: dict[str, Any] = {
 """Settings used when an analysis is given none."""
 
 _SPACINGS = ("cosine", "uniform")
+
+# The vortex lattice reads a deflection from the airfoils only.
+_VLM_CONTROL_ENCODING = "airfoil"
+
+MAX_ELEVATOR_DEG = 25.0
+"""The largest elevator angle, either way, that balances the aircraft."""
+
+# Where the pitching moment is computed to find the elevator angle: between these it
+# is close to linear.
+_TRIM_ELEVATORS_DEG = onp.linspace(-MAX_ELEVATOR_DEG, MAX_ELEVATOR_DEG, 5)
+_TRIM_ALPHAS_DEG = (-10.0, 0.0, 10.0, 20.0)
 
 
 def _state_value(value: Any, index: int, count: int) -> Any:
@@ -150,7 +163,9 @@ class AeroSandboxAnalysisMixin(AeroSandboxResultMixin):
             "span_spacing": spacing("spanwise_spacing"),
             "chord_spacing": spacing("chordwise_spacing"),
             "include_wave": bool(settings["include_wave_drag"]),
-            "control_encoding": "airfoil" if method == AnalysisMethod.VLM else "native",
+            "control_encoding": (
+                _VLM_CONTROL_ENCODING if method == AnalysisMethod.VLM else "native"
+            ),
         }
 
     def _prepare_analysis(
@@ -528,6 +543,28 @@ class AeroSandboxAnalysisMixin(AeroSandboxResultMixin):
             analysis_specific_options=wing.analysis_specific_options,
         )
 
+    @staticmethod
+    def _cut_at_deflection_edges(wing: Any) -> list[Any]:
+        """Cut a wing where two of its cross-sections share a place: a deflection built into
+        the airfoils starts or ends there, and no panel can span the step."""
+        xsecs = list(wing.xsecs)
+        edges = [
+            index
+            for index in range(1, len(xsecs))
+            if onp.allclose(xsecs[index].xyz_le, xsecs[index - 1].xyz_le, rtol=0.0, atol=1e-9)
+        ]
+        if not edges:
+            return [wing]
+        return [
+            asb.Wing(
+                name=wing.name,
+                xsecs=xsecs[start:end],
+                symmetric=wing.symmetric,
+                analysis_specific_options=wing.analysis_specific_options,
+            )
+            for start, end in pairwise([0, *edges, len(xsecs)])
+        ]
+
     @classmethod
     def _prepare_spanwise_mesh(
         cls,
@@ -536,11 +573,14 @@ class AeroSandboxAnalysisMixin(AeroSandboxResultMixin):
         span_spacing: Any,
     ) -> tuple[Any, int]:
         """Return ``(airplane, solver_span_res)`` with proportional meshing for multi-section wings."""
-        if span_res <= 1 or not any(len(wing.xsecs) > 2 for wing in airplane.wings):
+        if not any(len(wing.xsecs) > 2 for wing in airplane.wings):
             return airplane, span_res
         meshed_wings = [
-            cls._subdivide_wing_proportionally(wing, span_res, span_spacing)
+            piece
             for wing in airplane.wings
+            for piece in cls._cut_at_deflection_edges(
+                cls._subdivide_wing_proportionally(wing, span_res, span_spacing)
+            )
         ]
         meshed_airplane = asb.Airplane(
             name=airplane.name,
@@ -591,6 +631,77 @@ class AeroSandboxAnalysisMixin(AeroSandboxResultMixin):
             include_wave_drag=settings["include_wave"],
         )
 
+    @classmethod
+    def _wing_body_solver(
+        cls, airplane: Any, operating_point: Any, settings: dict[str, Any]
+    ) -> WingBodySolver:
+        """Build the solver of the aircraft's pitch balance and stability, whatever the
+        method of its polar. ``airplane`` has its deflections in its airfoils."""
+        surfaces = cls._solver(AnalysisMethod.VLM, airplane, operating_point, settings)
+        bodies = None
+        if airplane.fuselages:
+            bodies = cls._solver(
+                AnalysisMethod.AERO_BUILDUP,
+                asb.Airplane(
+                    name=airplane.name,
+                    xyz_ref=airplane.xyz_ref,
+                    wings=[],
+                    fuselages=airplane.fuselages,
+                    s_ref=airplane.s_ref,
+                    c_ref=airplane.c_ref,
+                    b_ref=airplane.b_ref,
+                ),
+                operating_point,
+                settings,
+            )
+        return WingBodySolver(surfaces, bodies)
+
+    def trim_obstacle(self, components: list[dict[str, Any]]) -> str | None:
+        """Why no elevator angle can be found for ``components``, or None."""
+        if "elevator" not in control_channels_for_components(components):
+            return "The design has no elevator, elevon or ruddervator."
+        if self._resolve_mass_cg(components)[0] is None:
+            return "The components have no mass, so the center of gravity is unknown."
+        return None
+
+    def elevator_to_trim(
+        self,
+        components: list[dict[str, Any]],
+        cl: onp.ndarray,
+        *,
+        velocity: float,
+        altitude: float,
+        check_cancelled: Callable[[], None] = lambda: None,
+    ) -> onp.ndarray:
+        """Return the elevator angle (deg) that leaves no pitching moment about the CG at
+        each lift coefficient of ``cl``: ``MAX_ELEVATOR_DEG``, up or down, where that is
+        not enough. There must be no ``trim_obstacle``.
+        """
+        mass_cg, _source = self._resolve_mass_cg(components)
+        settings = self._solver_settings(AnalysisMethod.VLM, DEFAULT_SOLVER_SETTINGS)
+        atmosphere = asb.Atmosphere(altitude=max(altitude, 0.0))
+        moments = []
+        for elevator in _TRIM_ELEVATORS_DEG:
+            airplane = self._build_airplane(
+                components,
+                condition=FlightCondition(control_deflections={"elevator": float(elevator)}),
+                xyz_ref=mass_cg,
+                control_encoding=_VLM_CONTROL_ENCODING,
+            )
+            results = []
+            for alpha in _TRIM_ALPHAS_DEG:
+                check_cancelled()
+                operating_point = asb.OperatingPoint(
+                    atmosphere=atmosphere, velocity=velocity, alpha=alpha
+                )
+                results.append(self._wing_body_solver(airplane, operating_point, settings).run())
+            moments.append(onp.interp(cl, [r["CL"] for r in results], [r["Cm"] for r in results]))
+        angles = []
+        for moment in onp.transpose(moments):
+            rising = onp.argsort(moment)
+            angles.append(onp.interp(0.0, moment[rising], _TRIM_ELEVATORS_DEG[rising]))
+        return onp.array(angles)
+
     def _compute_stability(
         self,
         components: list[dict[str, Any]],
@@ -606,23 +717,23 @@ class AeroSandboxAnalysisMixin(AeroSandboxResultMixin):
         total_steps = point_count + 1
         if progress_callback:
             progress_callback(point_count, total_steps, "Stability")
+        operating_point = asb.OperatingPoint(
+            atmosphere=asb.Atmosphere(altitude=max(float(condition.altitude), 0.0)),
+            velocity=max(float(condition.velocity), 0.1),
+            alpha=float(condition.alpha),
+            beta=float(condition.beta),
+        )
         try:
-            stability = StabilityAnalysisEngine().compute_stability(
-                airplane=setup["airplane"],
+            airplane = self._build_airplane(
+                components,
                 condition=condition,
-                ref=setup["reference"],
-                components=components,
-                builder_fn=lambda comps, cond: self._build_airplane(
-                    comps,
-                    condition=cond,
-                    xyz_ref=setup["mass_cg"],
-                    control_encoding="airfoil" if method == AnalysisMethod.VLM else "native",
-                ),
-                method=method,
-                cg_source=setup["mass_cg_source"],
-                solver_factory=lambda airplane, op_point: self._solver(
-                    method, airplane, op_point, solver_settings
-                ),
+                xyz_ref=setup["mass_cg"],
+                control_encoding=_VLM_CONTROL_ENCODING,
+            )
+            stability = StabilityAnalysisEngine().compute_stability(
+                setup["reference"],
+                pitch=self._wing_body_solver(airplane, operating_point, solver_settings),
+                lateral=self._solver(method, setup["airplane"], operating_point, solver_settings),
                 check_cancelled=check_cancelled,
             )
             error = None

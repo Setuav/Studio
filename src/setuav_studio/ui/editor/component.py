@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLineEdit,
     QScrollArea,
-    QSizePolicy,
     QStyledItemDelegate,
     QTableWidget,
     QTableWidgetItem,
@@ -28,19 +27,19 @@ from setuav_studio.model.expression import (
     ExpressionEvaluator,
     get_expression,
     normalize_equation_input,
-    set_expression,
 )
-from setuav_studio.model.symbol import build_component_symbol_map
 from setuav_studio.ui.style.carbon import TextRole, color, text_font
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.ui.widget.table import (
     ContentFitTableWidget,
     ExpressionFocusTracker,
     FocusAwareLineEdit,
     PropertyTableMixin,
+    rename_from_cell,
+    set_field_from_cell,
 )
 from setuav_studio.units import get_quantity_for_unit, get_unit_manager
 
@@ -166,12 +165,7 @@ class TableExpressionDelegate(QStyledItemDelegate):
         if isinstance(editor, QLineEdit):
             raw = index.data(Qt.ItemDataRole.UserRole)
             if raw is not None and ExpressionEvaluator.is_expression(str(raw)):
-                expr_text = str(raw)
-                if self._api is not None and self._api.project is not None:
-                    expr_text = build_component_symbol_map(self._api.project.data).to_display(
-                        expr_text
-                    )
-                editor.setText(expr_text)
+                editor.setText(str(raw))
             else:
                 editor.setText(str(index.data(Qt.ItemDataRole.DisplayRole) or ""))
 
@@ -210,17 +204,15 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         self,
         api: StudioAPI,
         component: dict[str, Any],
-        parameter_fields: Sequence[ParameterField] = (),
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._api = api
         self._component = component
-        self._fields = list(parameter_fields)
+        self._fields = list(api.component_fields(component))
         self._scalar_fields = [f for f in self._fields if not isinstance(f, TableParameterField)]
         self._table_fields = [f for f in self._fields if isinstance(f, TableParameterField)]
         self._table_widgets: dict[str, ContentFitTableWidget] = {}
-        self._committed_table_params: dict[str, list[dict[str, Any]]] = {}
         self._loading = False
 
         layout = QVBoxLayout(self)
@@ -251,7 +243,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         exprs = params.get("_expressions") if isinstance(params, dict) else None
         self._committed_expressions: dict[str, str] = dict(exprs) if isinstance(exprs, dict) else {}
         self._committed_mass: Any = self._component.get("mass")
-        self._committed_mass_expr: str | None = get_expression(self._component, "mass")
+        self._committed_mass_expr: str | None = self._api.field_formula(self._component, "mass")
         self._committed_name: str = str(self._component.get("name") or "")
         self._committed_attach_to: str = str(self._component.get("attach_to") or "")
         self._load_component()
@@ -279,35 +271,8 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             self._api.remove_project_content_listener(self._on_external_content_changed)
         super().closeEvent(event)
 
-    def _create_section(
-        self,
-        title: str,
-        icon_name: str | None = None,
-        action_widget: QWidget | None = None,
-    ) -> QVBoxLayout:
-        section = QWidget()
-        # Tables already calculate and fix their content height. Prevent the
-        # scroll area's spare vertical space from being distributed into the
-        # section and separating its header from its table.
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
-
-        header = SectionTitle(title)
-
-        if action_widget is not None:
-            header.add_action(action_widget)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "information")
+        layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table(
             [
                 ("name", "Name"),
@@ -319,7 +284,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
 
     def _create_parameters_section(self) -> None:
         """The component's mass, then its scalar parameters."""
-        layout = self._create_section("Parameters", "settings--adjust")
+        layout = add_section(self._content_layout, "Parameters")
         self.mass_table = self._property_table([("mass", "Mass")])
         layout.addWidget(self.mass_table)
         if not self._scalar_fields:
@@ -355,7 +320,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             remove_btn.clicked.connect(lambda checked=False, k=tf.key: self._on_remove_table_row(k))
             ab_layout.addWidget(remove_btn)
 
-            layout = self._create_section(tf.label, "data-table", action_widget=action_bar)
+            layout = add_section(self._content_layout, tf.label, action=action_bar)
 
             headers = ["#"] + [col.label for col in tf.columns]
             table = ContentFitTableWidget(0, len(headers))
@@ -396,12 +361,13 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
                 str(self._component.get("type") or ""),
                 editable=False,
             )
-            mass_val = get_expression(self._component, "mass") or self._component.get("mass", 0.0)
+            mass_val = self._api.field_formula(self._component, "mass") or self._component.get(
+                "mass", 0.0
+            )
             self._set_property_expression(
                 self.mass_table,
                 "mass",
                 mass_val,
-                target_data=self._component,
                 raw_callback=True,
                 on_changed=self._on_mass_changed,
                 label="Mass",
@@ -409,24 +375,15 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             )
 
             # Load Scalar Parameters
-            params = self._component.get("parameters", {})
             if hasattr(self, "parameters_table") and self._scalar_fields:
-                self.bind_parametric_properties(
-                    self.parameters_table,
-                    params,
-                    self._scalar_fields,
-                    on_changed=self._on_param_changed,
-                    api=self._api,
+                self.bind_item_fields(
+                    self.parameters_table, self._component, self._scalar_fields, self._api
                 )
 
             # Load Table Parameters
             for tf in self._table_fields:
-                rows = params.get(tf.key)
-                if not isinstance(rows, list):
-                    rows = [dict(r) if isinstance(r, dict) else r for r in (tf.default or ())]
-                    params[tf.key] = rows
+                rows = self._table_rows(tf.key)
                 self._populate_table_widget(tf, rows)
-                self._committed_table_params[tf.key] = deepcopy(rows)
 
             self._load_custom_data()
             params = self._component.get("parameters", {})
@@ -434,7 +391,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             exprs = params.get("_expressions") if isinstance(params, dict) else None
             self._committed_expressions = dict(exprs) if isinstance(exprs, dict) else {}
             self._committed_mass = self._component.get("mass")
-            self._committed_mass_expr = get_expression(self._component, "mass")
+            self._committed_mass_expr = self._api.field_formula(self._component, "mass")
             self._committed_name = str(self._component.get("name") or "")
             self._committed_attach_to = str(self._component.get("attach_to") or "")
         finally:
@@ -485,18 +442,19 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
                 for c_idx, col_field in enumerate(tf.columns):
                     val = row_data.get(col_field.key, col_field.default)
                     display_text = _format_table_cell_value(val, col_field)
-                    formula = get_expression(row_data, col_field.key)
+                    formula = (
+                        self._api.field_formula(
+                            self._component, f"{tf.key}[{r_idx}].{col_field.key}"
+                        )
+                        if get_expression(row_data, col_field.key) is not None
+                        else None
+                    )
 
                     cell_item = QTableWidgetItem(display_text)
                     # The delegate edits the formula when the cell has one.
                     cell_item.setData(Qt.ItemDataRole.UserRole, formula or val)
                     if formula:
-                        disp_formula = (
-                            build_component_symbol_map(self._api.project.data).to_display(formula)
-                            if self._api is not None and self._api.project is not None
-                            else formula
-                        )
-                        cell_item.setToolTip(f"Formula: {disp_formula}\nCalculated: {display_text}")
+                        cell_item.setToolTip(f"Formula: {formula}\nCalculated: {display_text}")
                     if col_field.field_type in (float, int):
                         cell_item.setTextAlignment(
                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
@@ -513,51 +471,32 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         finally:
             table.blockSignals(False)
 
+    def _table_rows(self, key: str) -> list[dict[str, Any]]:
+        """A copy of the rows of the table field ``key``, its default rows when unset."""
+        rows: list[dict[str, Any]] = deepcopy(list(self._api.get_field(self._component, key) or ()))
+        return rows
+
     def _on_add_table_row(self, key: str) -> None:
         if self._loading:
             return
-        tf = next((f for f in self._table_fields if f.key == key), None)
-        if tf is None or tf.readonly:
-            return
-        params = self._component.setdefault("parameters", {})
-        rows = params.get(key)
-        if not isinstance(rows, list):
-            rows = []
-            params[key] = rows
-        if tf.max_rows is not None and len(rows) >= tf.max_rows:
-            return
-
-        new_row = {col.key: col.default for col in tf.columns}
-        # Continue the spacing of numeric offsets; an expression offset leaves the default.
-        offsets = [row.get("offset") for row in rows[-2:]]
-        if "offset" in new_row and offsets and all(_is_number(o) for o in offsets):
-            prev_offset = float(offsets[-1])
-            delta = prev_offset - float(offsets[0]) if len(offsets) == 2 else 100.0
-            new_row["offset"] = prev_offset + max(delta, 10.0)
-        new_rows = deepcopy(rows)
-        new_rows.append(new_row)
-        self._commit_table_param(key, new_rows)
+        self._edit_rows(lambda: self._api.add_row(self._component, key))
 
     def _on_remove_table_row(self, key: str) -> None:
-        if self._loading:
-            return
-        tf = next((f for f in self._table_fields if f.key == key), None)
         table = self._table_widgets.get(key)
-        if tf is None or table is None or tf.readonly:
+        if self._loading or table is None:
             return
-        params = self._component.setdefault("parameters", {})
-        rows = params.get(key)
-        if not isinstance(rows, list) or len(rows) <= tf.min_rows:
-            return
+        selected = sorted({idx.row() - 1 for idx in table.selectedIndexes() if idx.row() > 0})
+        index = selected[-1] if selected else len(self._api.get_field(self._component, key)) - 1
+        self._edit_rows(lambda: self._api.remove_row(self._component, key, index))
 
-        selected_data_rows = sorted(
-            {idx.row() - 1 for idx in table.selectedIndexes() if idx.row() > 0}, reverse=True
-        )
-        target_idx = selected_data_rows[0] if selected_data_rows else len(rows) - 1
-        if 0 <= target_idx < len(rows):
-            new_rows = deepcopy(rows)
-            new_rows.pop(target_idx)
-            self._commit_table_param(key, new_rows)
+    def _edit_rows(self, edit: Callable[[], object]) -> None:
+        try:
+            edit()
+        except ValueError as exc:
+            self._api.show_status(str(exc), "warning", 3000)
+            return
+        self._load_component()
+        self.update_viewport()
 
     def _on_table_cell_changed(self, key: str, row: int, col: int) -> None:
         if self._loading or row == 0 or col == 0:
@@ -575,109 +514,47 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             return
         raw_text = item.text().strip()
 
-        params = self._component.setdefault("parameters", {})
-        rows = params.get(key)
+        rows = self._table_rows(key)
         data_row = row - 1
-        if not isinstance(rows, list) or not (0 <= data_row < len(rows)):
+        if not 0 <= data_row < len(rows):
             return
         row_data = rows[data_row]
 
         value: Any = raw_text
-        expression: str | None = None
+        formula: str | None = None
         if col_field.field_type in (float, int):
-            quantity = _column_quantity(col_field)
-            is_formula = ExpressionEvaluator.is_expression(raw_text)
-            eval_input = (
-                build_component_symbol_map(self._api.project.data).to_storage(raw_text)
-                if is_formula and self._api is not None and self._api.project is not None
-                else raw_text
-            )
-            if quantity and not is_formula:
-                parsed = evaluate_table_cell_input(
-                    eval_input,
-                    self._api,
-                    label=f"{tf.label} {col_field.label}",
-                )
+            if ExpressionEvaluator.is_expression(raw_text):
+                value, formula = None, raw_text
             else:
                 parsed = evaluate_table_cell_input(
-                    eval_input,
-                    self._api,
-                    label=f"{tf.label} {col_field.label}",
-                    min_val=col_field.min_value,
-                    max_val=col_field.max_value,
+                    raw_text, self._api, label=f"{tf.label} {col_field.label}"
                 )
-            if parsed is None:
-                # Put the stored value back; the status bar names the error.
-                self._populate_table_widget(tf, rows)
-                return
-            value, expression = parsed
-            if quantity and not is_formula:
-                value = get_unit_manager().to_base(value, quantity)
-                if col_field.min_value is not None:
-                    value = max(col_field.min_value, value)
-                if col_field.max_value is not None:
-                    value = min(col_field.max_value, value)
-            if col_field.field_type is int:
-                value = round(value)
-        if row_data.get(col_field.key) == value and (
-            get_expression(row_data, col_field.key) == expression
-        ):
+                if parsed is None:
+                    # Put the stored value back; the status bar names the error.
+                    self._populate_table_widget(tf, rows)
+                    return
+                value = parsed[0]
+                quantity = _column_quantity(col_field)
+                if quantity:
+                    value = get_unit_manager().to_base(value, quantity)
+                if col_field.field_type is int:
+                    value = round(value)
+        stored_formula = get_expression(row_data, col_field.key)
+        if formula is None and stored_formula is None and row_data.get(col_field.key) == value:
             return
-
-        new_rows = deepcopy(rows)
-        new_rows[data_row][col_field.key] = value
-        set_expression(new_rows[data_row], col_field.key, expression)
-        self._commit_table_param(key, new_rows)
-
-    def _commit_table_param(self, key: str, new_rows: list[dict[str, Any]]) -> None:
-        tf = next((f for f in self._table_fields if f.key == key), None)
-
-        def change() -> None:
-            self._component.setdefault("parameters", {})[key] = new_rows
-
-        if self._api is not None:
-            self._api.edit_component(
-                self._component,
-                f"Edit {tf.label if tf else key}",
-                change,
+        try:
+            self._api.set_field(
+                self._component, f"{key}[{data_row}].{col_field.key}", value, formula=formula
             )
-        else:
-            change()
-        self._committed_table_params[key] = deepcopy(new_rows)
-        if tf is not None:
-            self._populate_table_widget(tf, new_rows)
+        except (KeyError, ValueError) as exc:
+            self._api.show_status(str(exc.args[0] if exc.args else exc), "error")
+            self._populate_table_widget(tf, rows)
+            return
         self.update_viewport()
 
     def _load_custom_data(self) -> None:
         """Hook for subclasses to populate data in custom sections."""
         pass
-
-    def _on_param_changed(self, key: str, final_val: Any, new_expr: str | None) -> None:
-        if self._loading:
-            return
-
-        old_val = self._committed_params.get(key)
-        old_expr = self._committed_expressions.get(key)
-        if old_val == final_val and old_expr == new_expr:
-            return
-
-        def apply_param() -> None:
-            params = self._component.setdefault("parameters", {})
-            params[key] = final_val
-            set_expression(params, key, new_expr)
-
-            self._committed_params[key] = final_val
-            if new_expr is not None:
-                self._committed_expressions[key] = new_expr
-            else:
-                self._committed_expressions.pop(key, None)
-
-        self._api.edit_component(
-            self._component,
-            f"Set {key} of {self._component.get('name', 'component')}",
-            apply_param,
-        )
-        self.update_viewport()
 
     def update_viewport(self) -> None:
         """Hook called when parameters change, allowing the editor to update its 3D object directly."""
@@ -690,7 +567,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         curr_exprs_raw = curr_params.get("_expressions") if isinstance(curr_params, dict) else None
         curr_exprs = dict(curr_exprs_raw) if isinstance(curr_exprs_raw, dict) else {}
         curr_mass = self._component.get("mass")
-        curr_mass_expr = get_expression(self._component, "mass")
+        curr_mass_expr = self._api.field_formula(self._component, "mass")
         curr_name = str(self._component.get("name") or "")
         curr_attach_to = str(self._component.get("attach_to") or "")
         if (
@@ -710,31 +587,22 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         if self._loading:
             return
         cell = self._property_cell(self.mass_table, "mass")
-        parsed = evaluate_table_cell_input(
-            val_text,
-            self._api,
-            cell=cell,
-            label="Mass",
-            min_val=0.0,
-        )
+        parsed = evaluate_table_cell_input(val_text, self._api, cell=cell, label="Mass")
         if parsed is None:
             return
         num_val, new_expr = parsed
-        if cell is not None and new_expr is None:
-            cell.setText(str(num_val))
         if (
             self._component.get("mass") == num_val
-            and get_expression(self._component, "mass") == new_expr
+            and self._api.field_formula(self._component, "mass") == new_expr
         ):
             return
-
-        def change() -> None:
-            self._component["mass"] = num_val
-            set_expression(self._component, "mass", new_expr)
-            self._committed_mass = num_val
-            self._committed_mass_expr = new_expr
-
-        self._api.edit_component(self._component, "Change component mass", change)
+        # Committed first, so the change the edit announces does not reload the editor.
+        previous = (self._committed_mass, self._committed_mass_expr)
+        self._committed_mass, self._committed_mass_expr = num_val, new_expr
+        if not set_field_from_cell(
+            self._api, self._component, "mass", num_val, new_expr, cell=cell
+        ):
+            self._committed_mass, self._committed_mass_expr = previous
 
     def _update_general(self, row: int, column: int) -> None:
         if self._loading or column != 1:
@@ -743,19 +611,12 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         key = self._property_key(self.general_table, row)
         if key != "name":
             return
-        val_text = self._property_text(self.general_table, row)
-        if val_text == self._committed_name:
-            return
-
-        def apply_edit() -> None:
-            self._component["name"] = val_text
-            self._committed_name = val_text
-
-        self._api.edit_component(
-            self._component,
-            f"Edit {key} of {self._component.get('name', 'component')}",
-            apply_edit,
-        )
+        if rename_from_cell(
+            self._api, self._component, self._property_text(self.general_table, row)
+        ):
+            self._committed_name = str(self._component.get("name") or "")
+        else:
+            self._load_component()
 
     def _update_parameter_cell(self, row: int, column: int) -> None:
         """Commit a user edit of a plain-text parameter item.
@@ -774,4 +635,5 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         item = self.parameters_table.item(row, column)
         if field is None or field.readonly or item is None:
             return
-        self._on_param_changed(key, item.text(), None)
+        if not set_field_from_cell(self._api, self._component, key, item.text(), None):
+            self._load_component()

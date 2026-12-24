@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from setuav_studio.ui.widget.section import add_section
+from setuav_studio.ui.widget.table import rename_from_cell
+
 from .host import FuselageEditorHost
 
 
@@ -9,7 +12,7 @@ class GeneralSectionMixin(FuselageEditorHost):
     """Manages the General metadata table (name, type) for FuselageEditor."""
 
     def _create_general_section(self) -> None:
-        layout = self._create_section("General", "information")
+        layout = add_section(self._content_layout, "General")
         self.general_table = self._property_table([("name", "Name"), ("type", "Type")])
         self.general_table.cellChanged.connect(self._update_general)
         layout.addWidget(self.general_table)
@@ -18,13 +21,9 @@ class GeneralSectionMixin(FuselageEditorHost):
         if self._loading or column != 1:
             return
 
-        key = self._property_key(self.general_table, row)
-        value = self._property_text(self.general_table, row)
-        if key != "name":
+        if self._property_key(self.general_table, row) != "name":
             return
-
-        def change() -> None:
-            if key == "name":
-                self._component["name"] = value.strip()
-
-        self._edit_component("Edit fuselage properties", change)
+        if not rename_from_cell(
+            self._api, self._component, self._property_text(self.general_table, row)
+        ):
+            self._load_component(preserve_selection=True)

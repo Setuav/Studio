@@ -893,6 +893,16 @@ class CarbonStyle(QProxyStyle):
         if element == primitive.PE_PanelButtonTool:
             self._draw_ghost(painter, option)
             return
+        if (
+            element in (primitive.PE_IndicatorArrowDown, primitive.PE_IndicatorArrowRight)
+            and isinstance(widget, QToolButton)
+            and widget.arrowType() != Qt.ArrowType.NoArrow
+        ):
+            # The title of a part that folds, as Carbon's accordion.
+            down = element == primitive.PE_IndicatorArrowDown
+            center = QRectF(option.rect).center()
+            _chevron(painter, center, "down" if down else "right", color("icon-primary"))
+            return
         if element == primitive.PE_IndicatorCheckBox:
             self._draw_checkbox(painter, option)
             return
@@ -905,8 +915,6 @@ class CarbonStyle(QProxyStyle):
         if element == primitive.PE_IndicatorBranch:
             self._draw_branch(painter, option)
             return
-        if element == primitive.PE_FrameFocusRect:
-            return  # Carbon controls draw their own focus outline.
         if element == primitive.PE_Frame:
             if not isinstance(widget, QAbstractItemView):
                 self._draw_border(painter, option.rect)
@@ -917,7 +925,11 @@ class CarbonStyle(QProxyStyle):
         if element in (primitive.PE_PanelMenu, primitive.PE_FrameMenu, primitive.PE_PanelTipLabel):
             self._draw_popup(element, painter, option)
             return
-        if element in (primitive.PE_FrameTabWidget, primitive.PE_FrameTabBarBase):
+        if element in (
+            primitive.PE_FrameFocusRect,  # Carbon controls draw their own focus outline.
+            primitive.PE_FrameTabWidget,
+            primitive.PE_FrameTabBarBase,
+        ):
             return
         super().drawPrimitive(element, option, painter, widget)
 

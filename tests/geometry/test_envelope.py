@@ -13,7 +13,7 @@ from plugins.geometry.engine.envelope import (
     compute_geometry_envelope,
     sync_component_envelope,
 )
-from plugins.geometry.engine.fuselage_geometry import sample_profile
+from plugins.geometry.engine.section_outline import sample_profile
 from setuav_studio.ui.editor.envelope import EnvelopeEditor
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from tests._common import get_qapp, studio_api_with_ui, table_item
@@ -24,9 +24,9 @@ def _sample_wing(mirror: bool = True) -> dict[str, Any]:
         "id": "test-wing",
         "name": "Test Wing",
         "type": "org.setuav.core:lifting-surface",
+        **({"mirror": "XZ"} if mirror else {}),
         "parameters": {
             "geometry": {
-                "mirror": mirror,
                 "sweep_location": 0.0,
                 "twist_location": 0.25,
                 "section_align": "xz",
@@ -94,6 +94,34 @@ def _sample_fuselage() -> dict[str, Any]:
     }
 
 
+def _ruled_body(segments: list[list[tuple[float, float]]]) -> dict[str, Any]:
+    """A fuselage of straight segments through circles at ``(x, diameter)``, 0 a point."""
+    return {
+        "id": "body",
+        "type": "org.setuav.core:fuselage",
+        "parameters": {
+            "geometry": {
+                "segments": [
+                    {
+                        "tag": f"s{index}",
+                        "loft": {"method": "ruled"},
+                        "sections": [
+                            {
+                                "position": {"x": x, "y": 0.0, "z": 0.0},
+                                "profile": {"type": "circle", "diameter": diameter}
+                                if diameter
+                                else {"type": "point"},
+                            }
+                            for x, diameter in segment
+                        ],
+                    }
+                    for index, segment in enumerate(segments)
+                ]
+            }
+        },
+    }
+
+
 def _sample_control_surface(parent_id: str = "test-wing") -> dict[str, Any]:
     return {
         "id": "test-aileron",
@@ -121,7 +149,7 @@ class GeometryEnvelopeTests(unittest.TestCase):
 
     def test_mirrored_lifting_surface_envelope(self) -> None:
         wing = _sample_wing(mirror=True)
-        env = compute_geometry_envelope(wing)
+        env = compute_geometry_envelope(wing, symmetric=True)
         self.assertIsNotNone(env)
         assert env is not None
 
@@ -213,12 +241,13 @@ class GeometryEnvelopeTests(unittest.TestCase):
 
         # Length from 0 to 800 mm
         self.assertAlmostEqual(size["x"], 800.0, delta=2.0)
-        # True volumetric centroid from frustum slices: wider front section shifts CG forward to ~355.5 mm
-        self.assertAlmostEqual(offset["x"], 355.5, delta=2.0)
+        # The skin's centroid, not halfway: the thin tail has less skin than the front.
+        self.assertLess(offset["x"], 395.0)
+        self.assertGreater(offset["x"], 340.0)
 
-        # Max diameter is 120 mm -> Y and Z size ~ 120 mm
-        self.assertAlmostEqual(size["y"], 120.0, delta=2.0)
-        self.assertAlmostEqual(size["z"], 120.0, delta=15.0)
+        # The skin swells past the 120 mm section, as in the solid setuav-cad builds.
+        self.assertAlmostEqual(size["y"], 124.31, delta=0.1)
+        self.assertAlmostEqual(size["z"], 124.57, delta=0.1)
         self.assertAlmostEqual(offset["y"], 0.0, delta=1.0)
         self.assertGreater(env["volume_mm3"], 0.0)
         self.assertIn("unit_inertia", env)
@@ -227,7 +256,55 @@ class GeometryEnvelopeTests(unittest.TestCase):
         self.assertEqual(env["sections"][0]["station_x_mm"], 0.0)
         self.assertEqual(env["sections"][1]["station_x_mm"], 300.0)
         self.assertEqual(env["sections"][2]["station_x_mm"], 800.0)
-        self.assertEqual(len(env["slices"]), 2)
+
+    def test_a_body_is_a_shell_of_its_drawn_skin(self) -> None:
+        """A closed cylinder and cone against the formulas of their thin shells."""
+        radius, length = 50.0, 400.0
+        side, end = 2.0 * math.pi * radius * length, math.pi * radius**2
+        area = side + 2.0 * end
+        ixx = (side * radius**2 + 2.0 * end * radius**2 / 2.0) / area / 1e6
+        iyy = (
+            (
+                side * (radius**2 / 2.0 + length**2 / 12.0)
+                + 2.0 * end * (radius**2 / 4.0 + length**2 / 4.0)
+            )
+            / area
+            / 1e6
+        )
+        whole = _ruled_body([[(0.0, 100.0), (400.0, 100.0)]])
+        # Where two segments meet there is no wall.
+        joined = _ruled_body([[(0.0, 100.0), (100.0, 100.0)], [(100.0, 100.0), (400.0, 100.0)]])
+        for body in (whole, joined):
+            env = compute_geometry_envelope(body)
+            assert env is not None
+            self.assertAlmostEqual(env["volume_mm3"], end * length, delta=0.001 * end * length)
+            self.assertEqual(env["offset_mm"], {"x": 200.0, "y": 0.0, "z": 0.0})
+            self.assertAlmostEqual(env["unit_inertia"]["ixx"], ixx, delta=0.001 * ixx)
+            self.assertAlmostEqual(env["unit_inertia"]["iyy"], iyy, delta=0.001 * iyy)
+            self.assertAlmostEqual(env["unit_inertia"]["izz"], iyy, delta=0.001 * iyy)
+
+        cone = compute_geometry_envelope(_ruled_body([[(0.0, 0.0), (300.0, 100.0)]]))
+        assert cone is not None
+        slant = math.pi * radius * math.hypot(300.0, radius)
+        centroid = (slant * 200.0 + end * 300.0) / (slant + end)
+        self.assertAlmostEqual(cone["offset_mm"]["x"], centroid, delta=0.1)
+
+    def test_a_body_without_a_surface_has_no_volume(self) -> None:
+        for sections in ([(0.0, 100.0), (0.0, 100.0)], [(0.0, 0.0), (300.0, 0.0)]):
+            env = compute_geometry_envelope(_ruled_body([sections]))
+            assert env is not None
+            self.assertEqual(env["volume_mm3"], 0.0)
+            self.assertEqual(env["offset_mm"]["x"], sections[1][0] / 2.0)
+            self.assertEqual(set(env["unit_inertia"].values()), {0.0})
+
+    def test_a_smooth_body_is_measured_as_drawn(self) -> None:
+        """Straight lines between these sections would hold two thirds of the volume."""
+        body = _ruled_body([[(0.0, 0.0), (300.0, 100.0), (600.0, 0.0)]])
+        straight = compute_geometry_envelope(body)
+        body["parameters"]["geometry"]["segments"][0]["loft"] = {"method": "smooth"}
+        smooth = compute_geometry_envelope(body)
+        assert straight is not None and smooth is not None
+        self.assertGreater(smooth["volume_mm3"], 1.3 * straight["volume_mm3"])
 
     def test_control_surface_envelope(self) -> None:
         parent = _sample_wing()
@@ -301,7 +378,6 @@ class GeometryEnvelopeTests(unittest.TestCase):
             "type": "org.setuav.core:lifting-surface",
             "parameters": {
                 "geometry": {
-                    "mirror": False,
                     "profiles": [
                         {"position": {"x": 0, "y": y, "z": 0}, "chord": 200.0, "airfoil": "0012"}
                         for y in (0.0, 600.0)
@@ -362,55 +438,6 @@ class GeometryEnvelopeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compute_geometry_envelope(fuse)
 
-    def test_fuselage_profile_section_centroids_and_clamped_corner_radius(self) -> None:
-        from plugins.geometry.engine.envelope import (
-            _compute_section_properties,
-            _polygon_area_and_centroid,
-        )
-
-        # Trapezoid (top=100 at +h/2, bottom=20 at -h/2, h=60):
-        # z_c = (h/6)*(top - bot)/(top + bot) = 10 * 80 / 120 = +20/3
-        trap = {
-            "type": "trapezoid",
-            "top_width": 100.0,
-            "bottom_width": 20.0,
-            "height": 60.0,
-            "corner_radius": 0.0,
-        }
-        a_t, _w, _h, cy_t, cz_t = _compute_section_properties(trap)
-        poly_a_t, _, poly_cz_t = _polygon_area_and_centroid(sample_profile(trap))
-        self.assertAlmostEqual(a_t, 3600.0, places=6)
-        self.assertAlmostEqual(cy_t, 0.0, places=6)
-        self.assertAlmostEqual(cz_t, 20.0 / 3.0, places=6)
-        self.assertAlmostEqual(cz_t, poly_cz_t, delta=0.05)
-        self.assertAlmostEqual(a_t, poly_a_t, delta=5.0)
-
-        # Triangle up (base at -h/2, apex at +h/2): z_c = -h/6 = -10.0
-        tri_up = {
-            "type": "triangle",
-            "base_width": 100.0,
-            "height": 60.0,
-            "orientation": "up",
-            "corner_radius": 0.0,
-        }
-        _, _, _, _, cz_up = _compute_section_properties(tri_up)
-        _, _, poly_cz_up = _polygon_area_and_centroid(sample_profile(tri_up))
-        self.assertAlmostEqual(cz_up, -10.0, places=6)
-        self.assertAlmostEqual(cz_up, poly_cz_up, delta=0.05)
-
-        # Triangle down (base at +h/2, apex at -h/2): z_c = +h/6 = +10.0
-        tri_dn = {**tri_up, "orientation": "down"}
-        _, _, _, _, cz_dn = _compute_section_properties(tri_dn)
-        _, _, poly_cz_dn = _polygon_area_and_centroid(sample_profile(tri_dn))
-        self.assertAlmostEqual(cz_dn, 10.0, places=6)
-        self.assertAlmostEqual(cz_dn, poly_cz_dn, delta=0.05)
-
-        # Oversized corner radius clamps to half of the smaller side (30 mm)
-        rect = {"type": "rectangle", "width": 100.0, "height": 60.0, "corner_radius": 50.0}
-        a_r, _, _, _, _ = _compute_section_properties(rect)
-        expected_stadium = 100.0 * 60.0 - (4.0 - math.pi) * (30.0**2)
-        self.assertAlmostEqual(a_r, expected_stadium, places=4)
-
     def test_non_positive_chord_raises(self) -> None:
         wing = _sample_wing()
         wing["parameters"]["geometry"]["profiles"][1]["chord"] = 0.0
@@ -457,7 +484,7 @@ class GeometryEnvelopeTests(unittest.TestCase):
         api = StudioAPI()
         wing = _sample_wing()
         cs = _sample_control_surface()
-        api._host.set_project(ProjectDocument(Path("t.json"), "json", {"components": [wing, cs]}))
+        api._host.set_project(ProjectDocument(Path("t.suav"), {"components": [wing, cs]}))
         plugin = AirframeDesignPlugin()
         plugin.activate(api)
         self.addCleanup(plugin.deactivate, api)
@@ -483,9 +510,7 @@ class GeometryEnvelopeTests(unittest.TestCase):
     def test_products_of_inertia_follow_positive_integral_convention(self) -> None:
         # InertiaTensor stores Ixy = +int(x*y dm), Ixz = +int(x*z dm), Iyz = +int(y*z dm)
         # (with minus signs applied in InertiaTensor.as_matrix()).
-        # 1. Two equal-volume fuselage slices sloping upward along +X/+Z:
-        #    centroids (50, 0, 0) and (150, 0, 50) -> CG (100, 0, 25) -> dx=±50, dz=±25
-        #    unit_ixz = (+50 * 25) / 1e6 = +0.00125 m^2.
+        # 1. A fuselage that slopes upward along +X/+Z.
         sloped_fuse = {
             "id": "sloped-fuse",
             "type": "org.setuav.core:fuselage",
@@ -515,7 +540,7 @@ class GeometryEnvelopeTests(unittest.TestCase):
         }
         fuse_env = compute_geometry_envelope(sloped_fuse)
         assert fuse_env is not None
-        self.assertAlmostEqual(fuse_env["unit_inertia"]["ixz"], 0.00125, places=6)
+        self.assertGreater(fuse_env["unit_inertia"]["ixz"], 0.001)
 
         # 2. Two equal-volume wing panels swept aft (+X) with positive dihedral (+Z):
         #    panel centroids have dx=±50, dy=±250, dz=±25 (all same sign).
@@ -523,9 +548,9 @@ class GeometryEnvelopeTests(unittest.TestCase):
             return {
                 "id": "swept-wing",
                 "type": "org.setuav.core:lifting-surface",
+                **({"mirror": "XZ"} if mirror else {}),
                 "parameters": {
                     "geometry": {
-                        "mirror": mirror,
                         "profiles": [
                             {
                                 "position": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -553,7 +578,7 @@ class GeometryEnvelopeTests(unittest.TestCase):
         self.assertAlmostEqual(single_env["unit_inertia"]["ixz"], 0.00125, places=6)
         self.assertAlmostEqual(single_env["unit_inertia"]["iyz"], 0.00625, places=6)
 
-        mirrored_env = compute_geometry_envelope(swept_wing(mirror=True))
+        mirrored_env = compute_geometry_envelope(swept_wing(mirror=True), symmetric=True)
         assert mirrored_env is not None
         self.assertAlmostEqual(mirrored_env["unit_inertia"]["ixy"], 0.0, places=8)
         self.assertAlmostEqual(mirrored_env["unit_inertia"]["ixz"], 0.00125, places=6)
@@ -574,7 +599,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         api = StudioAPI()
         fuse = _sample_fuselage()
         sync_component_envelope(fuse)
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [fuse]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [fuse]})
         api._host.set_project(doc)
 
         editor = EnvelopeEditor(api, fuse)
@@ -601,7 +626,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
                 "offset_mm": {"x": 70.0, "y": 0.0, "z": 0.0},
             },
         }
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [battery]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [battery]})
         api._host.set_project(doc)
 
         editor = EnvelopeEditor(api, battery)
@@ -635,7 +660,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
                 "offset_mm": {"x": 70.0, "y": 0.0, "z": 0.0},
             },
         }
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [battery]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [battery]})
         api._host.set_project(doc)
         editor = EnvelopeEditor(api, battery)
         self.addCleanup(editor.deleteLater)
@@ -653,7 +678,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         self.assertEqual(cell.line_edit.text(), "189")
         self.assertEqual(cell.unit_label.text(), "cm³")
 
-    def test_envelope_editor_rejects_invalid_and_clamps_negative_dimensions(self) -> None:
+    def test_envelope_editor_rejects_invalid_and_negative_dimensions(self) -> None:
         from pathlib import Path
 
         from setuav_studio.api import StudioAPI
@@ -669,7 +694,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
                 "offset_mm": {"x": 0.0, "y": 0.0, "z": 0.0},
             },
         }
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [battery]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [battery]})
         api._host.set_project(doc)
 
         editor = EnvelopeEditor(api, battery)
@@ -693,9 +718,9 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         cell._on_focus_in()
         cell.line_edit.setText("-50")
         cell._on_return_pressed()
-        self.assertFalse(cell._has_error)
-        self.assertEqual(battery["envelope"]["size_mm"]["x"], 0.0)
-        self.assertEqual(cell.value(), 0.0)
+        self.assertTrue(cell._has_error)
+        self.assertEqual(battery["envelope"]["size_mm"]["x"], 140.0)
+        self.assertFalse(api.can_undo)
 
     def test_envelope_editor_populates_sections_table(self) -> None:
         from pathlib import Path
@@ -708,7 +733,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         api = StudioAPI()
         fuse = _sample_fuselage()
         sync_component_envelope(fuse)
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [fuse]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [fuse]})
         api._host.set_project(doc)
 
         editor = EnvelopeEditor(api, fuse)
@@ -759,7 +784,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
             }
 
         pod = box_at("pod-1", "test:pod", 1000.0)
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [fuse, pod]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [fuse, pod]})
         api._host.set_project(doc)
 
         editor = EnvelopeEditor(api, fuse)
@@ -789,7 +814,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
                     "offset_mm": {"x": 0.0, "y": 0.0, "z": 0.0},
                 },
             }
-            doc = ProjectDocument(Path("test.json"), "json", {"components": [battery]})
+            doc = ProjectDocument(Path("test.suav"), {"components": [battery]})
             api._host.set_project(doc)
 
             editor = EnvelopeEditor(api, battery)
@@ -809,7 +834,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
 
             fuse = _sample_fuselage()
             sync_component_envelope(fuse)
-            doc_fuse = ProjectDocument(Path("fuse.json"), "json", {"components": [fuse]})
+            doc_fuse = ProjectDocument(Path("fuse.suav"), {"components": [fuse]})
             api._host.set_project(doc_fuse)
             fuse_editor = EnvelopeEditor(api, fuse)
             self.addCleanup(fuse_editor.deleteLater)
@@ -830,7 +855,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         sync_component_envelope(fuse)
         sync_component_envelope(wing)
 
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [fuse, wing]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [fuse, wing]})
         providers = {
             "org.setuav.core:fuselage": build_fuselage_geometry,
             "org.setuav.core:lifting-surface": build_lifting_surface_geometry,
@@ -907,7 +932,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         api = studio_api_with_ui()
         fuse = _sample_fuselage()
         sync_component_envelope(fuse)
-        doc = ProjectDocument(Path("test.json"), "json", {"components": [fuse]})
+        doc = ProjectDocument(Path("test.suav"), {"components": [fuse]})
         api._host.set_project(doc)
 
         viewport = StudioViewport(api=api)
@@ -987,9 +1012,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         )
         fuse = _sample_fuselage()
         pod = {"id": "pod-1", "type": "test:pod", "attach_to": fuse["id"]}
-        api._host.set_project(
-            ProjectDocument(Path("test.json"), "json", {"components": [fuse, pod]})
-        )
+        api._host.set_project(ProjectDocument(Path("test.suav"), {"components": [fuse, pod]}))
         viewport = StudioViewport(api=api)
         self.addCleanup(viewport.deleteLater)
         renderer = viewport.viewer
@@ -1073,8 +1096,10 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         self.assertIsNone(compute_geometry_envelope(winglet, wing))
         self.assertIsNone(compute_geometry_envelope(fairing, wing))
 
-        bare_env = compute_geometry_envelope(wing)
-        full_env = compute_geometry_envelope(wing, root_fairing=fairing, tip_cap=winglet)
+        bare_env = compute_geometry_envelope(wing, symmetric=True)
+        full_env = compute_geometry_envelope(
+            wing, root_fairing=fairing, tip_cap=winglet, symmetric=True
+        )
         self.assertIsNotNone(bare_env)
         self.assertIsNotNone(full_env)
         assert bare_env is not None and full_env is not None
@@ -1082,7 +1107,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
         self.assertGreater(full_env["size_mm"]["z"], bare_env["size_mm"]["z"])
 
         wing["envelope"] = full_env
-        doc = ProjectDocument(Path("mock.json"), "json", {"components": [wing, winglet, fairing]})
+        doc = ProjectDocument(Path("mock.suav"), {"components": [wing, winglet, fairing]})
         scene = build_project_geometry(
             doc, {"org.setuav.core:lifting-surface": build_lifting_surface_geometry}
         )

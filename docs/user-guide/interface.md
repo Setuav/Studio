@@ -29,6 +29,13 @@ The tree holds these groups:
 - **Constants** — named values that fields and formulas can reference.
   Constraints, when the project has any, are listed in their own group.
 - **Analyses** — each analysis with its **Tables** and **Plots** after it runs.
+- **Scripts** — the scripts of the project, when it has any; under each are the
+  tables and plots it saved. See [Scripts](scripts.md).
+- **Outputs** — the files a plugin made of the project, once it has made them:
+  each output with its steps, and their **Tables**. Select a
+  step to see its summary and save its files with **Save … As**. Outputs are
+  kept in the project file; rename them like other items. Deleting a step deletes
+  the steps made from it too. Deleting an output or a step is not undone.
 
 Use the filter box to find an item by name, and the buttons beside it to expand
 or collapse the whole tree. Right-click an item to rename, delete, or run it.
@@ -89,8 +96,9 @@ choose **Set Color…**. A color picker opens there: pick a swatch of the
 Carbon palette or one of your recent colors, type a hex code and press Enter,
 or click **More…** to pick any color by hue and saturation. **Default** in the picker
 (or **Reset Color** in the right-click menu, shown when a custom color is set)
-returns to gray. Pure geometry subparts (**Tip Cap** and **Root Extension**)
-follow their lifting surface's color. A mirrored half is drawn in the color of
+returns to gray. A subpart without a color of its own (**Control Surface**,
+**Tip Cap**, **Root Extension**) is drawn in the color of the surface it is
+part of, and can be clicked and colored on its own. A mirrored half is drawn in the color of
 the component it copies. The monochrome button of the 3D Viewer draws every
 part in one color.
 
@@ -130,3 +138,6 @@ and takes effect at once; a new font size takes effect when Studio restarts.
 | Ctrl+P | Plugin Manager |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / Redo |
 | F | Fit model in view |
+| F5 | Run the script in the open tab |
+| Ctrl+Space | Propose names in a script |
+| Ctrl+/ | Comment the selected lines of a script, or the other way round |

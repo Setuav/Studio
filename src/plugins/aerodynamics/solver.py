@@ -124,6 +124,7 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
     """Evaluates aerodynamic polars and stability across an angle of attack (AoA) range."""
 
     LABEL = "Alpha Sweep"
+    VERSION = 3
 
     SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
         "Performance": ("cl_max", "cl_max_alpha", "cd_min", "ld_max", "ld_max_alpha", "oswald_e"),
@@ -370,19 +371,19 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
         ]
 
         summary = [
-            SummaryItem("cl_max", round(res.cl_max, 4), "Max Lift (CL,max)"),
+            SummaryItem("cl_max", res.cl_max, "Max Lift (CL,max)"),
             SummaryItem(
                 "cl_max_alpha",
-                round(res.cl_max_alpha, 2),
+                res.cl_max_alpha,
                 "AoA at CL,max",
                 unit="°",
                 quantity_id="angle",
             ),
-            SummaryItem("cd_min", round(res.cd_min, 4), "Min Drag (CD,min)"),
-            SummaryItem("ld_max", round(res.ld_max, 2), "Max Efficiency (L/D,max)"),
+            SummaryItem("cd_min", res.cd_min, "Min Drag (CD,min)"),
+            SummaryItem("ld_max", res.ld_max, "Max Efficiency (L/D,max)"),
             SummaryItem(
                 "ld_max_alpha",
-                round(res.ld_max_alpha, 2),
+                res.ld_max_alpha,
                 "AoA at (L/D)max",
                 unit="°",
                 quantity_id="angle",
@@ -390,18 +391,14 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
         ]
 
         if res.oswald_efficiency is not None:
-            summary.append(
-                SummaryItem("oswald_e", round(res.oswald_efficiency, 3), "Oswald Efficiency (e)")
-            )
+            summary.append(SummaryItem("oswald_e", res.oswald_efficiency, "Oswald Efficiency (e)"))
 
         stab = res.stability_derivatives
         if stab is not None:
             x_np = stab.x_np
             sm = stab.static_margin
-            summary.append(SummaryItem("x_np", round(float(x_np), 4), "Neutral Point", unit="m"))
-            summary.append(
-                SummaryItem("static_margin", round(float(sm), 2), "Static Margin", unit="%")
-            )
+            summary.append(SummaryItem("x_np", float(x_np), "Neutral Point", unit="m"))
+            summary.append(SummaryItem("static_margin", float(sm), "Static Margin", unit="%"))
 
         return SolverResult(
             solver_id=self.config.solver_id,
@@ -418,6 +415,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
     """Evaluates lateral-directional aerodynamic characteristics across a sideslip angle range."""
 
     LABEL = "Beta Sweep"
+    VERSION = 3
 
     SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
         "Lateral Stability": ("cy_beta", "cl_beta", "cn_beta"),
@@ -636,19 +634,15 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
             clb = stab.c_l_beta_deg
             cnb = stab.c_n_beta_deg
             summary.append(
-                SummaryItem(
-                    "cy_beta", round(float(cyb), 5), "CY_beta (Sideforce slope)", unit="1/°"
-                )
+                SummaryItem("cy_beta", float(cyb), "CY_beta (Sideforce slope)", unit="1/°")
             )
             summary.append(
-                SummaryItem(
-                    "cl_beta", round(float(clb), 5), "Cl_beta (Dihedral Effect)", unit="1/°"
-                )
+                SummaryItem("cl_beta", float(clb), "Cl_beta (Dihedral Effect)", unit="1/°")
             )
             summary.append(
                 SummaryItem(
                     "cn_beta",
-                    round(float(cnb), 5),
+                    float(cnb),
                     "Cn_beta (Directional Stability)",
                     unit="1/°",
                 )
@@ -660,7 +654,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
                 summary.append(
                     SummaryItem(
                         "cy_beta_est",
-                        round((pts[-1].cy - pts[0].cy) / d_beta, 5),
+                        (pts[-1].cy - pts[0].cy) / d_beta,
                         "CY_beta (estimated)",
                         unit="1/°",
                     )
@@ -668,7 +662,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
                 summary.append(
                     SummaryItem(
                         "cl_beta_est",
-                        round((pts[-1].cl_roll - pts[0].cl_roll) / d_beta, 5),
+                        (pts[-1].cl_roll - pts[0].cl_roll) / d_beta,
                         "Cl_beta (estimated)",
                         unit="1/°",
                     )
@@ -676,7 +670,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
                 summary.append(
                     SummaryItem(
                         "cn_beta_est",
-                        round((pts[-1].cn - pts[0].cn) / d_beta, 5),
+                        (pts[-1].cn - pts[0].cn) / d_beta,
                         "Cn_beta (estimated)",
                         unit="1/°",
                     )
@@ -697,6 +691,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
     """Evaluates control surface authority and aerodynamic moments across deflection angles."""
 
     LABEL = "Control Deflection"
+    VERSION = 3
 
     SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
         "Control Authority": (
@@ -955,7 +950,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
                 summary.append(
                     SummaryItem(
                         "cm_delta",
-                        round(derivatives["Cm"], 5),
+                        derivatives["Cm"],
                         "Cm_delta (Pitch Authority)",
                         unit="1/°",
                     )
@@ -964,7 +959,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
                 summary.append(
                     SummaryItem(
                         "cl_delta",
-                        round(derivatives["CL"], 5),
+                        derivatives["CL"],
                         "CL_delta (Lift Authority)",
                         unit="1/°",
                     )
@@ -973,7 +968,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
                 summary.append(
                     SummaryItem(
                         "cl_roll_delta",
-                        round(derivatives["Cl"], 5),
+                        derivatives["Cl"],
                         "Cl_delta (Roll Authority)",
                         unit="1/°",
                     )
@@ -982,7 +977,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
                 summary.append(
                     SummaryItem(
                         "cn_delta",
-                        round(derivatives["Cn"], 5),
+                        derivatives["Cn"],
                         "Cn_delta (Yaw Authority)",
                         unit="1/°",
                     )
@@ -993,7 +988,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
                 summary.append(
                     SummaryItem(
                         "cm_delta_est",
-                        round((cm_col[-1] - cm_col[0]) / d_delta, 5),
+                        (cm_col[-1] - cm_col[0]) / d_delta,
                         "Cm_delta (estimated)",
                         unit="1/°",
                     )
@@ -1001,7 +996,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
                 summary.append(
                     SummaryItem(
                         "cl_delta_est",
-                        round((cl_col[-1] - cl_col[0]) / d_delta, 5),
+                        (cl_col[-1] - cl_col[0]) / d_delta,
                         "CL_delta (estimated)",
                         unit="1/°",
                     )
@@ -1022,6 +1017,7 @@ class OperatingPointSolver(BaseAerodynamicsSolver):
     """Evaluates complete 3D aerodynamic forces, moments, and coefficients at a discrete operating condition."""
 
     LABEL = "Aerodynamic Operating Point"
+    VERSION = 3
 
     SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
         "Coefficients": ("cl", "cd", "cm", "cl_over_cd"),
@@ -1204,40 +1200,36 @@ class OperatingPointSolver(BaseAerodynamicsSolver):
         )
 
         summary = [
-            SummaryItem("cl", round(cl, 4), "Lift Coefficient (CL)"),
-            SummaryItem("cd", round(cd, 4), "Drag Coefficient (CD)"),
-            SummaryItem("cm", round(cm, 4), "Pitching Moment (Cm)"),
-            SummaryItem("cl_over_cd", round(ld, 2), "L/D Ratio"),
-            SummaryItem("lift", round(lift, 2), "Lift Force", unit="N", quantity_id="force"),
-            SummaryItem("drag", round(drag, 2), "Drag Force", unit="N", quantity_id="force"),
-            SummaryItem(
-                "sideforce", round(sideforce, 2), "Side Force", unit="N", quantity_id="force"
-            ),
+            SummaryItem("cl", cl, "Lift Coefficient (CL)"),
+            SummaryItem("cd", cd, "Drag Coefficient (CD)"),
+            SummaryItem("cm", cm, "Pitching Moment (Cm)"),
+            SummaryItem("cl_over_cd", ld, "L/D Ratio"),
+            SummaryItem("lift", lift, "Lift Force", unit="N", quantity_id="force"),
+            SummaryItem("drag", drag, "Drag Force", unit="N", quantity_id="force"),
+            SummaryItem("sideforce", sideforce, "Side Force", unit="N", quantity_id="force"),
         ]
 
         if pt and pt.dynamic_pressure:
             summary.append(
                 SummaryItem(
                     "q_inf",
-                    round(pt.dynamic_pressure, 1),
+                    pt.dynamic_pressure,
                     "Dynamic Pressure",
                     unit="Pa",
                     quantity_id="pressure",
                 )
             )
         if pt and pt.mach:
-            summary.append(SummaryItem("mach", round(pt.mach, 3), "Mach Number"))
+            summary.append(SummaryItem("mach", pt.mach, "Mach Number"))
         if pt and pt.reynolds:
-            summary.append(SummaryItem("reynolds", f"{pt.reynolds:.2e}", "Reynolds Number"))
+            summary.append(SummaryItem("reynolds", pt.reynolds, "Reynolds Number"))
 
         stab = res.stability_derivatives
         if stab is not None:
             x_np = stab.x_np
             sm = stab.static_margin
-            summary.append(SummaryItem("x_np", round(float(x_np), 4), "Neutral Point", unit="m"))
-            summary.append(
-                SummaryItem("static_margin", round(float(sm), 2), "Static Margin", unit="%")
-            )
+            summary.append(SummaryItem("x_np", float(x_np), "Neutral Point", unit="m"))
+            summary.append(SummaryItem("static_margin", float(sm), "Static Margin", unit="%"))
 
         return SolverResult(
             solver_id=self.config.solver_id,

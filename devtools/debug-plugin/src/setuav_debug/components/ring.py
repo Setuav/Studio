@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
-
 from setuav_studio.api import Component, ParameterField
+from setuav_studio.scene import Point3D, RingPrimitive, SceneObject
 
 from .common import (
     DEBUG_LAYER,
@@ -14,9 +13,6 @@ from .common import (
     register_renderer,
     rotate_vector,
 )
-
-if TYPE_CHECKING:
-    from setuav_studio.ui.viewport import StudioViewport
 
 TYPE_DEBUG_RING = "org.setuav.debug:ring"
 
@@ -29,6 +25,7 @@ class RingComponent(Component):
     outer_radius = ParameterField(
         label="Outer Radius",
         unit="mm",
+        quantity="length",
         field_type=float,
         default=125.0,
         min_value=1.0,
@@ -52,24 +49,9 @@ class RingComponent(Component):
     )
 
 
-def create_ring_component(comp_id: str, name: str) -> RingComponent:
-    """Create data schema for a Ring debug component."""
-    return RingComponent(id=comp_id, name=name, mass=10.0)
-
-
-def add_ring_to_viewport(
-    viewport: StudioViewport,
-    comp_id: str,
-    name: str,
-    params: dict[str, Any] | RingComponent,
-    px: float,
-    py: float,
-    pz: float,
-    rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    envelope: dict[str, Any] | None = None,
-) -> None:
-    """Add or update a ring primitive in the 3D viewport."""
-    ring = params if isinstance(params, RingComponent) else RingComponent(params)
+def ring_scene_object(ring: RingComponent, position: Point3D, rotation: Point3D) -> SceneObject:
+    """The scene object of a ring primitive, placed at ``position``."""
+    px, py, pz = position
     outer_r = float(ring.outer_radius)
     axis = str(ring.axis).upper()
     base_normal: tuple[float, float, float]
@@ -81,19 +63,16 @@ def add_ring_to_viewport(
         base_normal = (0.0, 0.0, 1.0)
     normal = rotate_vector(base_normal, rotation)
     color = parse_color_rgba(ring.color)
-    viewport.add_ring(
-        comp_id,
-        component_id=comp_id,
-        center=(px, py, pz),
-        normal=normal,
-        radius=outer_r,
-        name=name,
+    return SceneObject(
+        object_id=ring.id,
+        component_id=ring.id,
         layer=DEBUG_LAYER,
-        color=color,
-        envelope=envelope,
+        name=ring.name,
+        primitives=[RingPrimitive(center=(px, py, pz), normal=normal, radius=outer_r, color=color)],
+        envelope=ring.raw_data.get("envelope"),
     )
 
 
-register_renderer(TYPE_DEBUG_RING, add_ring_to_viewport)
+register_renderer(RingComponent, ring_scene_object)
 # A ring is a wireframe circle without volume, so it has no envelope.
-register_envelope(TYPE_DEBUG_RING, no_envelope)
+register_envelope(RingComponent, no_envelope)

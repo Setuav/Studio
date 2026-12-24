@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -17,7 +16,7 @@ from setuav_studio.api import StudioEvents
 from setuav_studio.solver.results import SolverResult, TableDefinition
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.button import button_bar
-from setuav_studio.ui.widget.section import SectionTitle
+from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin
 from setuav_studio.units import get_unit_manager
 
@@ -73,32 +72,8 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
         table = res.tables[self._table_id]
         return res, table
 
-    def _create_section(
-        self,
-        title: str,
-        icon_name: str | None = None,
-        action_widget: QWidget | None = None,
-    ) -> QVBoxLayout:
-        section = QWidget()
-        section.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Maximum,
-        )
-        layout = QVBoxLayout(section)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4)
-
-        header = SectionTitle(title)
-
-        if action_widget is not None:
-            header.add_action(action_widget)
-
-        layout.addWidget(header)
-        self._content_layout.addWidget(section)
-        return layout
-
     def _create_details_section(self) -> None:
-        layout = self._create_section("General", "table")
+        layout = add_section(self._content_layout, "General", spacing=4)
         self.details_table = self._property_table(
             [
                 ("table_name", "Name"),
@@ -106,7 +81,7 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
             ]
         )
         layout.addWidget(self.details_table)
-        size_layout = self._create_section("Data", "list--checked")
+        size_layout = add_section(self._content_layout, "Data", spacing=4)
         self.size_table = self._property_table(
             [
                 ("row_count", "Rows"),
@@ -116,12 +91,12 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
         size_layout.addWidget(self.size_table)
 
     def _create_columns_section(self) -> None:
-        layout = self._create_section("Column Definitions", "list--checked")
+        layout = add_section(self._content_layout, "Column Definitions", spacing=4)
         self.columns_table = self._property_table([])
         layout.addWidget(self.columns_table)
 
     def _create_actions_section(self) -> None:
-        layout = self._create_section("Actions", "tool-kit")
+        layout = add_section(self._content_layout, "Actions", spacing=4)
 
         self._view_table_btn = QPushButton("View Table")
         self._view_table_btn.setIcon(get_icon("table"))

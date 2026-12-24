@@ -109,18 +109,25 @@ angle in degrees.
 | `wing_area` | A project constant. A `-` in a constant name is read as `_`. |
 | `lifting_surface` | A component, by its ID with `-` replaced by `_`. |
 | `lifting_surface.span` | A property of a component. |
-| `lifting_surface.profile_0.chord` | A property of a lifting surface profile station, by index. |
-| `lifting_surface_mass` | The same property as `lifting_surface.mass`, written as one name. |
+| `lifting_surface.sections[0].tip_chord` | A value of one section of a lifting surface. Sections are counted from 0, so `sections[0]` is Section 1. |
+| `fuselage.segments[0].sections[1].width` | A value of one section of a fuselage, counted from 0 within its segment. |
 | `total_mass` | The sum of the **Mass** of all components, in grams. |
-| `mtow` | The constant named `mtow` if there is one, otherwise `total_mass`. |
 
-Every component exposes `mass`, its position `x`, `y`, `z`, its rotation
-`roll`, `pitch`, `yaw`, its local center of gravity `cg_x`, `cg_y`, `cg_z`, and
-its parameters. A lifting surface also exposes measured planform values such
-as `planform_area`, `span`, `aspect_ratio`, `taper_ratio`, `root_chord`,
-`tip_chord`, `average_chord`, and `mac`, with the same values as its
-**Planform** table. A fuselage exposes `length`, `width`, and `height` and the
-`width` and `height` of each section outline. Features that plugins add to a
+A formula reads every number of a component's editor by the one name scripts and
+operations use too, with the value the editor shows. Every component has a `mass`,
+a position `position_x`, `position_y`, `position_z`, a rotation `rotation_roll`,
+`rotation_pitch`, `rotation_yaw` and a local center of gravity `cg_x`, `cg_y`,
+`cg_z`; one placed by an anchor also has its offset from it, `offset_x`,
+`offset_y`, `offset_z`. A part that only shapes the one it is on, such as a tip
+cap, has none of these. A lifting surface's **Planform** and **Angles** are `area`, `span`,
+`aspect_ratio`, `taper_ratio`, `root_chord`, `tip_chord`, `ave_chord`, `mac`,
+`sweep`, `dihedral` and `twist`; each of its `sections` has its own `span`,
+`root_chord`, `tip_chord`, `area`, `taper_ratio`, `aspect_ratio`, `sweep`,
+`dihedral` and `twist`; and its `profiles`, the stations the sections run
+between, have a `chord`, `x`, `y`, `z`, `roll` and `twist`. A fuselage and a pod have a
+`length`, `width` and `height`; a pod its `sections`, and a fuselage `segments` with
+the `sections` of each, which have the sizes of their profile, such as the
+`diameter` of a circle or the `width` and `height` of an ellipse. Features that plugins add to a
 component, such as structural skins and ribs, are reached by their ID,
 for example `main_wing_skin.thickness`. The
 [Formula Assistant](#formula-assistant) lists every name with its current
@@ -135,6 +142,8 @@ independent of the display units chosen in **Edit → Settings**:
 |---|---|
 | Length | mm |
 | Altitude | m |
+| Distance flown | km |
+| Duration | min |
 | Area | dm² |
 | Volume | dm³ |
 | Mass | g |
@@ -151,7 +160,7 @@ independent of the display units chosen in **Edit → Settings**:
     unit you chose. A **Span** formula must give millimetres, so
     `=sqrt(wing_area * wing_aspect_ratio) * 100` turns an area in dm² into a
     span in mm. Component properties are also read in base units, for example
-    `planform_area` in dm².
+    `area` in dm².
 
 The display unit only changes how a value is shown and how a typed number is
 read.
@@ -187,6 +196,21 @@ flowchart LR
 - Component fields that depend on each other in a loop report
   `Circular dependency: expression value does not converge`, and they keep
   their values from before the change.
+
+A formula works on values in the units they are stored in: lengths in mm, areas
+in dm², masses in g, angles in °. Studio warns of a formula whose units do not
+agree, and keeps the value it gives:
+
+- `=main_wing.mass + main_wing.span` adds g and mm.
+- `=main_wing.area / main_wing.span` gives dm²/mm. In a length field,
+  multiply it by 10000 to get mm.
+- `=sin(main_wing.sweep)` needs radians: use
+  `sin(radians(main_wing.sweep))`.
+
+A plain number goes with any unit, as in `=fuselage.length - 210`. A value
+multiplied by a number is taken as converted, so only its kind is checked. A
+constant without a **Quantity** is not checked: give an empirical coefficient a
+constant of its own.
 
 After each evaluation, the status bar shows the first error as
 `Expression error at <location>: <message>`, followed by `(+N more)` when
