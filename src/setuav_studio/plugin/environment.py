@@ -26,18 +26,21 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import zipfile
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import metadata
+from importlib.machinery import ExtensionFileLoader
 from pathlib import Path
 
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel_filename
 from packaging.version import InvalidVersion, Version
 
+from setuav_studio.files import replacing
 from setuav_studio.settings import app_data_dir, load_settings
 
 from .plugin import PLUGIN_ENTRY_POINT_GROUP
@@ -129,8 +132,7 @@ class PluginEnvironment:
             return []
         requested = {_requirement_name(line) for line in self.requested()}
         packages: list[InstalledPackage] = []
-        for dist in metadata.distributions(path=[str(self.site_packages)]):
-            name = canonicalize_name(dist.metadata["Name"])
+        for name, dist in self._distributions():
             plugin_ids = tuple(
                 entry_point.name
                 for entry_point in dist.entry_points
@@ -144,7 +146,7 @@ class PluginEnvironment:
         if not self.site_packages.is_dir():
             return {}
         return {
-            str(canonicalize_name(dist.metadata["Name"])): PackageState(
+            name: PackageState(
                 dist.version,
                 frozenset(_requirement_name(line) for line in dist.requires or ()),
                 frozenset(
@@ -153,8 +155,13 @@ class PluginEnvironment:
                     if not file.parts[0].endswith(".dist-info")
                 ),
             )
-            for dist in metadata.distributions(path=[str(self.site_packages)])
+            for name, dist in self._distributions()
         }
+
+    def _distributions(self) -> list[tuple[str, metadata.Distribution]]:
+        """The installed packages by name, without what a failed removal left of one."""
+        found = metadata.distributions(path=[str(self.site_packages)])
+        return [(canonicalize_name(name), d) for d in found if (name := d.metadata.get("Name"))]
 
     def updates(self) -> dict[str, str]:
         """The newer versions :meth:`update` would install of the packages the user asked for.
@@ -185,7 +192,11 @@ class PluginEnvironment:
         path = self.root / "environment.json"
         if not path.is_file():
             return None
-        value = json.loads(path.read_text("utf-8")).get("studio_version")
+        try:
+            value = json.loads(path.read_text("utf-8"))["studio_version"]
+        except (ValueError, KeyError, TypeError) as exc:
+            logger.warning("%s is damaged: %r", path, exc)
+            return None
         return value if isinstance(value, str) else None
 
     @property
@@ -265,6 +276,8 @@ class PluginEnvironment:
             with tempfile.TemporaryDirectory(prefix="setuav-plugins-") as work:
                 folder = Path(work)
                 resolved = self._resolve(requested, upgrade, folder) if requested else ""
+                if sys.platform == "win32":
+                    self._refuse_loaded(previous_resolved or "", resolved)
                 syncing = True
                 self._sync(resolved, folder)
         except PluginInstallError:
@@ -272,12 +285,17 @@ class PluginEnvironment:
                 self._restore(previous_resolved)
             self._drop_unused_wheels(self.requested())
             raise
-        resolved_file.write_text(resolved, "utf-8")
-        (self.root / "requested.txt").write_text("".join(f"{r}\n" for r in requested), "utf-8")
+        for name, text in (
+            ("resolved.txt", resolved),
+            ("requested.txt", "".join(f"{r}\n" for r in requested)),
+            (
+                "environment.json",
+                json.dumps({"studio_version": studio_version()}, indent=2) + "\n",
+            ),
+        ):
+            with replacing(self.root / name) as written:
+                written.write_text(text, "utf-8")
         self._drop_unused_wheels(requested)
-        (self.root / "environment.json").write_text(
-            json.dumps({"studio_version": studio_version()}, indent=2) + "\n", "utf-8"
-        )
         self.activate()
         importlib.invalidate_caches()
 
@@ -318,6 +336,33 @@ class PluginEnvironment:
             ) from exc
         return _without(studio, (folder / "resolved.txt").read_text("utf-8"))
 
+    def _refuse_loaded(self, previous: str, resolved: str) -> None:
+        """Raise when going from the resolution ``previous`` to ``resolved`` replaces or
+        removes a compiled module that is loaded, which Windows does not let go of."""
+        kept = set(resolved.splitlines())
+        changing = {
+            _requirement_name(line)
+            for line in previous.splitlines()
+            if line.strip() and line not in kept
+        }
+        loaded = {
+            Path(module.__file__).resolve()
+            for module in list(sys.modules.values())
+            if isinstance(getattr(module, "__loader__", None), ExtensionFileLoader)
+            and module.__file__
+        }
+        used = [
+            name
+            for name, dist in self._distributions()
+            if name in changing
+            and any(Path(str(file.locate())).resolve() in loaded for file in dist.files or ())
+        ]
+        if used:
+            raise PluginInstallError(
+                f"Studio is using {', '.join(used)}, which Windows cannot change meanwhile. "
+                "Disable the plugins that need it, restart Studio and try again."
+            )
+
     def _drop_unused_wheels(self, requested: list[str]) -> None:
         """Delete the copied wheel files no requirement in ``requested`` points to."""
         folder = self.root / "wheels"
@@ -354,7 +399,17 @@ class PluginEnvironment:
         command = [uv_executable(), *args, "--no-config", "--quiet", *self._target_args()]
         command += self._source_args()
         logger.info("Running %s", " ".join(command))
-        result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            command,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            # On Windows, where Studio has no console, uv would open one.
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         if result.returncode != 0:
             message = (result.stderr or result.stdout).strip()
             raise PluginInstallError(message or f"uv exited with code {result.returncode}")
@@ -412,9 +467,11 @@ def uv_executable() -> str:
 
 def python_platform() -> str:
     """The uv ``--python-platform`` that this Studio's packages are built for."""
-    machine = platform.machine().lower()
-    arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(machine, machine)
-    if sys.platform == "win32":
+    # Windows on ARM also runs a Studio built for x86_64, which needs packages for that.
+    windows = sys.platform == "win32"
+    machine = sysconfig.get_platform().removeprefix("win-") if windows else platform.machine()
+    arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(machine.lower(), machine.lower())
+    if windows:
         return f"{arch}-pc-windows-msvc"
     if sys.platform == "darwin":
         return f"{arch}-apple-darwin"
@@ -443,7 +500,7 @@ def _studio_packages(site_packages: Path) -> dict[str, str]:
     root = site_packages.resolve()
     packages: dict[str, str] = {}
     for dist in metadata.distributions():
-        name = dist.metadata["Name"]
+        name = dist.metadata.get("Name")
         if not name:
             continue
         location = Path(str(dist.locate_file(""))).resolve()

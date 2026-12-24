@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile, is_zipfile
 
-from .files import replacing
+from setuav_studio.files import replacing
 
 if TYPE_CHECKING:
     from setuav_studio.solver.results import SolverResult

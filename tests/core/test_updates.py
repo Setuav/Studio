@@ -13,7 +13,7 @@ import pytest
 from pytestqt.qtbot import QtBot
 
 from setuav_studio.api import StudioAPI
-from setuav_studio.plugin import PluginEnvironment, PluginManager
+from setuav_studio.plugin import PluginEnvironment, PluginInstallError, PluginManager
 from setuav_studio.settings import load_settings, save_settings
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.shell import MainWindow, updates
@@ -129,6 +129,29 @@ def test_newer_plugins_are_told_until_they_are_installed(
     environment.update()
     window.update_notifier.refresh()
     assert button.isHidden()
+
+
+def test_a_release_found_stays_when_the_plugins_cannot_be_checked(
+    qtbot: QtBot, github: _GitHub, said: list[str], window: MainWindow, tmp_path: Path
+) -> None:
+    github.answer = _releases("v0.4.0")
+    environment = PluginEnvironment(tmp_path / "plugins", no_index=True)
+
+    def fail() -> dict[str, str]:
+        raise PluginInstallError("no such index")
+
+    environment.requested = lambda: ["acme-notice"]  # type: ignore[method-assign]
+    environment.updates = fail  # type: ignore[method-assign]
+    window.action_manager.bind_plugin_manager(PluginManager(window._api, environment))
+
+    window.update_notifier.check()
+    qtbot.waitUntil(lambda: len(said) == 1, timeout=30000)
+
+    assert "Could not check for updates" in said[0]
+    again = MainWindow(StudioAPI())
+    qtbot.addWidget(again)
+    again.update_notifier.start(look=False)
+    assert again.update_notifier._release == "v0.4.0"
 
 
 def test_the_notice_goes_once_studio_is_updated(

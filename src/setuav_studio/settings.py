@@ -6,10 +6,11 @@ import json
 import logging
 import os
 import sys
-import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+
+from .files import replacing
 
 ORGANIZATION = "Setware"
 APPLICATION = "Setuav Studio"
@@ -97,18 +98,8 @@ def remove_settings(*keys: str) -> None:
 def _write(merged: Mapping[str, Any]) -> None:
     path = settings_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w", encoding="utf-8", dir=path.parent, suffix=".tmp", delete=False
-        ) as handle:
-            tmp_path = Path(handle.name)
-            json.dump(merged, handle, indent=2, sort_keys=True)
-        tmp_path.replace(path)
-    except Exception:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-        raise
+    with replacing(path) as written:
+        written.write_text(json.dumps(merged, indent=2, sort_keys=True), encoding="utf-8")
 
 
 __all__ = [

@@ -6,7 +6,9 @@ import json
 import sys
 from collections.abc import Iterator
 from importlib import metadata
+from importlib.machinery import ExtensionFileLoader
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 from packaging.utils import canonicalize_name
@@ -217,6 +219,42 @@ def test_an_environment_made_for_another_studio_version_is_stale(
     assert environment.is_stale
     environment.sync()
     assert not environment.is_stale
+
+
+@pytest.mark.parametrize("damaged", ["", "\0\0", "[]", "{}"])
+def test_studio_starts_with_a_damaged_environment_file(
+    environment: PluginEnvironment, damaged: str
+) -> None:
+    environment.install("acme-tools")
+    (environment.root / "environment.json").write_text(damaged)
+    manager = PluginManager(StudioAPI(), environment)
+
+    manager.discover()
+
+    assert manager.is_active("com.acme.tools")
+
+
+def test_what_a_failed_removal_left_of_a_package_is_passed_over(
+    environment: PluginEnvironment,
+) -> None:
+    environment.install("acme-tools")
+    (environment.site_packages / "acme_gone-1.0.0.dist-info").mkdir()
+
+    assert sorted(environment.state()) == ["acme-helper", "acme-tools"]
+    assert sorted(_versions(environment)) == ["acme-helper", "acme-tools"]
+
+
+def test_a_compiled_module_in_use_is_not_replaced(environment: PluginEnvironment) -> None:
+    environment.install("acme-tools")
+    file = str(environment.site_packages / "acme_helper" / "__init__.py")
+    module = ModuleType("acme_helper")
+    module.__file__, module.__loader__ = file, ExtensionFileLoader("acme_helper", file)
+    sys.modules["acme_helper"] = module
+    resolved = "acme-helper==1.0.0\nacme-tools==1.0.0\n"
+
+    environment._refuse_loaded(resolved, resolved.replace("tools==1.0.0", "tools==1.1.0"))
+    with pytest.raises(PluginInstallError, match=r"using acme-helper, .* restart Studio"):
+        environment._refuse_loaded(resolved, "acme-tools==1.0.0\n")
 
 
 def test_the_plugin_manager_finds_installed_plugins(environment: PluginEnvironment) -> None:

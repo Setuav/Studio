@@ -214,6 +214,7 @@ class UpdateNotifier(QObject):
             self._finish(f"GitHub's answer is not a list of releases ({exc!r})")
             return
         self._release = newest_release(tags, studio_version())
+        save_settings({_RELEASE_KEY: self._release or ""})
         manager = self._window.action_manager.plugin_manager
         if manager is None or not manager.environment.requested():
             self._on_plugins({})
@@ -231,7 +232,6 @@ class UpdateNotifier(QObject):
         save_settings(
             {
                 _CHECKED_KEY: datetime.now(UTC).isoformat(),
-                _RELEASE_KEY: self._release or "",
                 _PLUGINS_KEY: newer,
             }
         )
