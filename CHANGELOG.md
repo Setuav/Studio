@@ -574,6 +574,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- An analysis or an output step whose result a project file cannot hold fails and says
+  so. The result went into the project, which could then not be saved.
 - A constraint's message tells its values with their unit, in the units of the settings:
   `1.25 kg, expected <= 1.2 kg (exceeds by 0.05 kg)`.
 - An open page of an output's result follows a change of the units.

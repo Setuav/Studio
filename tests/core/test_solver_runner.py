@@ -154,6 +154,19 @@ def test_execute_solver_failure() -> None:
     assert solver.error_message == "Simulation diverged"
 
 
+def test_a_result_that_cannot_be_saved_fails_its_solver_and_not_the_project() -> None:
+    class Unsaveable(SuccessSolver):
+        def run(self) -> SolverResult:
+            result = super().run()
+            result.warnings = [threading.Lock()]  # type: ignore[list-item]
+            return result
+
+    solver = Unsaveable(SolverConfig(solver_id="test.unsaveable", name="Unsaveable"))
+    with pytest.raises(TypeError, match=r"cannot be saved with the project: .* lock "):
+        execute_solver(solver, DummyCancellationToken())
+    assert solver.status == SolverStatus.FAILED
+
+
 # ==============================================================================
 # 2. SolverRunner Registry & Execution Tests
 # ==============================================================================
