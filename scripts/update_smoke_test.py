@@ -34,6 +34,7 @@ PROJECT = """
 # The Studio started first updates itself; the one after it only says that it runs.
 PLUGIN = """
     import os
+    import time
     from pathlib import Path
 
     from PySide6.QtCore import QTimer
@@ -47,7 +48,7 @@ PLUGIN = """
 
     def say(text):
         with LOG.open("a", encoding="utf-8") as file:
-            file.write(text + "\\n")
+            file.write(f"{{time.strftime('%H:%M:%S')}} {{text}}\\n")
 
 
     def answer(dialog):
@@ -86,7 +87,8 @@ def _said(log: Path) -> str:
 
 def _started(log: Path) -> list[int]:
     """The Studios with the plugin that were started, by process id."""
-    return [int(line.split()[1]) for line in _said(log).splitlines() if line.startswith("started")]
+    lines = [line.split() for line in _said(log).splitlines()]
+    return [int(words[2]) for words in lines if words[1] == "started"]
 
 
 def _running() -> list[int]:
@@ -107,6 +109,8 @@ def _wait_for(what: str, happened: Callable[[], object], log: Path) -> None:
         if time.monotonic() > deadline:
             raise SystemExit(f"{what} did not happen. Studio said:\n{_said(log)}")
         time.sleep(0.5)
+    with log.open("a", encoding="utf-8") as file:
+        file.write(f"{time.strftime('%H:%M:%S')} {what}\n")
 
 
 def main() -> int:
