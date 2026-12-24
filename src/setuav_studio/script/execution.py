@@ -82,15 +82,36 @@ def _line_in(file: Path, error: BaseException) -> int | None:
     return lines[-1] if lines else None
 
 
+def _take_input() -> int:
+    """The pipe that is the input of this process, whose input is empty from now on.
+
+    On Windows a library may hang as it loads while a read of the standard input waits.
+    """
+    pipe = os.dup(0)
+    empty = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(empty, 0)
+    os.close(empty)
+    if sys.platform == "win32":
+        import ctypes
+        import msvcrt
+
+        # Libraries ask Windows for the standard input, which ``dup2`` does not tell.
+        standard_input = ctypes.c_void_p(msvcrt.get_osfhandle(0))
+        if not ctypes.WinDLL("kernel32", use_last_error=True).SetStdHandle(-10, standard_input):
+            raise ctypes.WinError(ctypes.get_last_error())
+    return pipe
+
+
 def end_with_parent(typed: queue.SimpleQueue[str] | None = None) -> threading.Event:
     """End this process when the one that started it does, or closes the pipe that is
     the input here; not once the event given is set. ``typed`` gets the lines written to
     that pipe."""
     done = threading.Event()
+    pipe = _take_input()
 
     def wait() -> None:
         kept = b""
-        while given := os.read(0, 65536):
+        while given := os.read(pipe, 65536):
             *lines, kept = (kept + given).split(b"\n")
             if typed is not None:
                 for line in lines:
