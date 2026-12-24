@@ -1,4 +1,4 @@
-"""Shared utilities, transforms, color parsing, and base editor for debug components."""
+"""Shared utilities, transforms and color parsing for debug components."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from setuav_studio.scene import SceneObject
+from setuav_studio.api import Component
+from setuav_studio.scene import Point3D, SceneObject
 from setuav_studio.utilities.transform import (
     resolve_world_transform,
     rotate_vector,
@@ -20,9 +21,8 @@ __all__ = [
     "add_debug_component",
     "clear_debug_components",
     "compute_debug_envelope",
-    "debug_envelope_types",
-    "debug_maker",
     "debug_scene_objects",
+    "new_primitive",
     "no_envelope",
     "parse_color_rgba",
     "register_envelope",
@@ -47,41 +47,27 @@ def parse_color_rgba(text: str) -> tuple[float, float, float, float]:
     )
 
 
-Renderer = Callable[
-    [
-        str,
-        str,
-        dict[str, Any],
-        float,
-        float,
-        float,
-        tuple[float, float, float],
-        dict[str, Any] | None,
-    ],
-    SceneObject,
-]
-_RENDERERS: dict[str, Renderer] = {}
+# By component type, the model of a debug primitive and the function drawing one at its
+# position and rotation in the world, or deriving its envelope in its own frame.
+_RENDERERS: dict[str, tuple[type[Component], Callable[..., SceneObject]]] = {}
+_ENVELOPES: dict[str, tuple[type[Component], Callable[..., dict[str, Any] | None]]] = {}
 
 
-def register_renderer(component_type: str, fn: Renderer) -> None:
-    """Register the function drawing a debug component type as a scene object."""
-    _RENDERERS[component_type] = fn
+def register_renderer[C: Component](
+    model: type[C], draw: Callable[[C, Point3D, Point3D], SceneObject]
+) -> None:
+    """Register the function drawing the primitives of ``model`` as scene objects."""
+    _RENDERERS[model.COMPONENT_TYPE] = (model, draw)
 
 
-EnvelopeFunction = Callable[[dict[str, Any]], dict[str, Any] | None]
-
-_ENVELOPES: dict[str, EnvelopeFunction] = {}
-
-
-def register_envelope(component_type: str, fn: EnvelopeFunction) -> None:
-    """Register the function deriving a debug component's envelope from its parameters.
-
-    The envelope is expressed in the component's own frame.
-    """
-    _ENVELOPES[component_type] = fn
+def register_envelope[C: Component](
+    model: type[C], envelope: Callable[[C], dict[str, Any] | None]
+) -> None:
+    """Register the function deriving the envelope of the primitives of ``model``."""
+    _ENVELOPES[model.COMPONENT_TYPE] = (model, envelope)
 
 
-def no_envelope(_params: dict[str, Any]) -> None:
+def no_envelope(_component: Component) -> None:
     """Envelope function of a primitive that has no volume, and therefore no envelope."""
     return None
 
@@ -89,11 +75,10 @@ def no_envelope(_params: dict[str, Any]) -> None:
 def compute_debug_envelope(component: dict[str, Any]) -> dict[str, Any] | None:
     """Return the exact envelope of a debug primitive, or None when it has no volume."""
     ctype = str(component.get("type") or "")
-    fn = _ENVELOPES.get(ctype)
-    if fn is None:
+    if ctype not in _ENVELOPES:
         raise ValueError(f"No envelope function registered for component type {ctype!r}")
-    params = component.get("parameters")
-    return fn(dict(params) if isinstance(params, dict) else {})
+    model, envelope = _ENVELOPES[ctype]
+    return envelope(model(component))
 
 
 def sync_debug_envelope(component: dict[str, Any]) -> bool:
@@ -109,42 +94,34 @@ def sync_debug_envelope(component: dict[str, Any]) -> bool:
     return True
 
 
-def debug_envelope_types() -> tuple[str, ...]:
-    """Component types whose envelope derives from their parameters."""
-    return tuple(_ENVELOPES)
-
-
 def debug_scene_objects(project: Any) -> list[SceneObject]:
     """The scene objects of the project's debug primitives, at their world placement."""
     components = [c for c in project.data.get("components", []) if isinstance(c, dict)]
     by_id = {str(c["id"]): c for c in components if c.get("id")}
     objects: list[SceneObject] = []
     for component in components:
-        renderer = _RENDERERS.get(str(component.get("type", "")))
-        if renderer is None or not component.get("id"):
+        registered = _RENDERERS.get(str(component.get("type", "")))
+        if registered is None or not component.get("id"):
             continue
-        comp_id = str(component["id"])
-        raw_params = component.get("parameters")
-        params = dict(raw_params) if isinstance(raw_params, dict) else {}
-        (px, py, pz), rotation = resolve_world_transform(comp_id, by_id)
-        name = str(component.get("name") or comp_id)
-        objects.append(
-            renderer(comp_id, name, params, px, py, pz, rotation, component.get("envelope"))
-        )
+        model, draw = registered
+        position, rotation = resolve_world_transform(str(component["id"]), by_id)
+        objects.append(draw(model(component), position, rotation))
     return objects
 
 
-def debug_maker(factory_fn: Callable[[str, str], Any]) -> Callable[[Any, Any], dict[str, Any]]:
-    """The ``create`` of a primitive type: ``factory_fn``'s component with its
-    envelope; Studio gives it its id and name."""
-
-    def make(_project: Any, _target: Any) -> dict[str, Any]:
-        comp = factory_fn("", "")
-        raw = comp.raw_data if isinstance(getattr(comp, "raw_data", None), dict) else comp
-        sync_debug_envelope(raw)
-        return raw
-
-    return make
+def new_primitive(model: type[Component], mass: float) -> dict[str, Any]:
+    """A new primitive of ``model``; Studio gives it its id and name."""
+    component = {
+        "type": model.COMPONENT_TYPE,
+        "mass": mass,
+        "transform": {
+            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+            "rotation": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0},
+        },
+        "parameters": model.default_parameters(),
+    }
+    sync_debug_envelope(component)
+    return component
 
 
 def add_debug_component(api: StudioAPI, type_id: str) -> dict[str, Any] | None:

@@ -8,9 +8,10 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication, QTableWidget, QTableWidgetItem
 from setuav_debug import DebugPlugin
-from setuav_debug.components.common import DEBUG_LAYER
+from setuav_debug.components.common import DEBUG_LAYER, new_primitive
 from setuav_debug.components.loft import (
-    create_loft_component,
+    TYPE_DEBUG_LOFT,
+    LoftComponent,
     loft_scene_object,
     new_station,
 )
@@ -54,25 +55,22 @@ class TestDebugLoft(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def test_loft_component_model_and_table_parameter_field(self) -> None:
-        loft = create_loft_component("loft-1", "My Loft")
-        self.assertEqual(loft.id, "loft-1")
-        self.assertEqual(loft.name, "My Loft")
+        data = new_primitive(LoftComponent, 150.0)
+        loft = LoftComponent(data)
 
         # Initial default stations, stored under parameters["sections"]
-        self.assertEqual(len(loft.stations), 3)
-        self.assertIs(loft.stations, loft.raw_data["parameters"]["sections"])
-        self.assertEqual(loft.stations[0]["offset"], 0.0)
-        self.assertEqual(loft.stations[0]["chord"], 180.0)
-        self.assertEqual(loft.stations[1]["offset"], 200.0)
-        self.assertEqual(loft.stations[1]["chord"], 135.0)
-        self.assertEqual(loft.stations[2]["offset"], 400.0)
-        self.assertEqual(loft.stations[2]["chord"], 90.0)
+        self.assertEqual(
+            data["parameters"]["sections"],
+            [
+                {"offset": 0.0, "chord": 180.0, "twist": 0.0},
+                {"offset": 200.0, "chord": 135.0, "twist": 1.0},
+                {"offset": 400.0, "chord": 90.0, "twist": 2.0},
+            ],
+        )
+        self.assertEqual([station.chord for station in loft.stations], [180.0, 135.0, 90.0])
 
     def test_loft_component_editor_table_rendering(self) -> None:
-        loft = create_loft_component("loft-test", "Test Wing")
-        comp_dict = loft.raw_data
-        assert self.api.project is not None
-        self.api.project.data["components"].append(comp_dict)
+        comp_dict = self.api.add_component(TYPE_DEBUG_LOFT)
 
         editor = BaseComponentEditor(self.api, comp_dict)
         self.addCleanup(editor.deleteLater)
@@ -120,8 +118,8 @@ class TestDebugLoft(unittest.TestCase):
         self.assertEqual(new_station([{"offset": "=x"}], 1)["offset"], 0.0)
 
     def test_loft_scene_object_with_stations(self) -> None:
-        loft = create_loft_component("loft-render", "Render Wing")
-        obj = loft_scene_object("loft-render", "Render Wing", loft, px=0.0, py=0.0, pz=0.0)
+        loft = LoftComponent({"id": "loft-render", **new_primitive(LoftComponent, 150.0)})
+        obj = loft_scene_object(loft, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
 
         self.assertEqual(obj.layer, DEBUG_LAYER)
         primitive = obj.primitives[0]

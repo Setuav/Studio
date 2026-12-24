@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from setuav_debug import DebugPlugin
-from setuav_debug.components import TYPE_DEBUG_BOX, create_box_component
+from setuav_debug.components import TYPE_DEBUG_BOX, BoxComponent, new_primitive
 from setuav_debug.probe import (
     ANCHOR_ABOVE_BOX,
     PLUGIN_ID,
@@ -37,7 +37,7 @@ def api(tmp_path: Path) -> StudioAPI:
 
 
 def _add_box(api: StudioAPI, component_id: str = "box") -> dict[str, Any]:
-    box = create_box_component(component_id, "Box").raw_data
+    box = {"id": component_id, "name": "Box", **new_primitive(BoxComponent, 50.0)}
     api.edit_project("Add box", lambda: api.project.data["components"].append(box))  # type: ignore[union-attr]
     return box
 
@@ -85,7 +85,8 @@ def test_trees_and_menus_offer_the_probes(api: StudioAPI) -> None:
         "id": "debug.probe:box",
         "component_id": "box",
     }
-    ((menu,),) = api.component_menu_items(box)
+    ((add_marker, menu),) = api.component_menu_items(box)
+    assert add_marker.title == "Marker" and add_marker.adds
     assert [item.title for item in menu.children] == [
         "Report a Problem",
         "Clear Problems",
@@ -94,7 +95,9 @@ def test_trees_and_menus_offer_the_probes(api: StudioAPI) -> None:
     ]
 
     menu.children[0].callback()  # type: ignore[misc]
-    assert [p.message for p in api.plugin_problems()] == ["Reported on Box by the debug plugin"]
+    (problem,) = api.plugin_problems()
+    assert problem.message == "Reported on Box by the debug plugin"
+    assert problem.target == "box", "it marks the box in the project tree"
     menu.children[1].callback()  # type: ignore[misc]
     assert api.plugin_problems() == []
 
@@ -112,7 +115,7 @@ def test_a_component_attaches_above_a_box(api: StudioAPI) -> None:
     activate(DebugPlugin(), api)
     box = _add_box(api)
     box["transform"] = {"position": {"x": 100.0, "y": 0.0, "z": 50.0}}
-    marker = create_box_component("marker", "Marker").raw_data
+    marker = {"id": "marker", "name": "Marker", **new_primitive(BoxComponent, 50.0)}
     marker["attach_to"] = "box"
     marker["anchor"] = {"type": ANCHOR_ABOVE_BOX}
     assert api.project is not None

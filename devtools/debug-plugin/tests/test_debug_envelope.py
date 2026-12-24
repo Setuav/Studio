@@ -18,10 +18,11 @@ from setuav_debug.components import (
     TYPE_DEBUG_POINT,
     TYPE_DEBUG_RING,
     TYPE_DEBUG_TRIANGLE,
+    BoxComponent,
+    CylinderComponent,
+    LoftComponent,
     add_debug_component,
-    create_box_component,
-    create_cylinder_component,
-    create_loft_component,
+    new_primitive,
 )
 from setuav_debug.components.common import compute_debug_envelope, parse_color_rgba
 
@@ -36,7 +37,7 @@ from setuav_studio.utilities.envelope import (
 
 class TestDebugPrimitiveEnvelopes(unittest.TestCase):
     def test_box_envelope_is_exact(self) -> None:
-        box = create_box_component("box-1", "Box").raw_data
+        box = new_primitive(BoxComponent, 50.0)
         box["parameters"].update({"length": 200.0, "width": 150.0, "height": 100.0})
         env = compute_debug_envelope(box)
         assert env is not None
@@ -47,7 +48,7 @@ class TestDebugPrimitiveEnvelopes(unittest.TestCase):
         self.assertAlmostEqual(env["unit_inertia"]["ixx"], (150.0**2 + 100.0**2) / 12.0 / 1e6)
 
     def test_cylinder_envelope_follows_alignment_axis(self) -> None:
-        cyl = create_cylinder_component("cyl-1", "Cylinder").raw_data
+        cyl = new_primitive(CylinderComponent, 40.0)
         cyl["parameters"].update({"radius": 50.0, "length": 200.0, "axis": "Z"})
         env = compute_debug_envelope(cyl)
         assert env is not None
@@ -67,7 +68,7 @@ class TestDebugPrimitiveEnvelopes(unittest.TestCase):
                 parse_color_rgba(invalid)
 
     def test_loft_envelope_is_integrated_from_its_stations(self) -> None:
-        loft = create_loft_component("loft-1", "Loft").raw_data
+        loft = new_primitive(LoftComponent, 150.0)
         env = compute_debug_envelope(loft)
         assert env is not None
         self.assertTrue(is_geometry_envelope(env))

@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api import (
+    Component,
     ComponentTypeContribution,
     SceneContribution,
     StudioAPI,
@@ -17,15 +18,6 @@ from setuav_studio.api import (
 
 from .components import (
     DEBUG_LAYER,
-    TYPE_DEBUG_ARROW,
-    TYPE_DEBUG_BOX,
-    TYPE_DEBUG_CYLINDER,
-    TYPE_DEBUG_LINE,
-    TYPE_DEBUG_LOFT,
-    TYPE_DEBUG_PLANE,
-    TYPE_DEBUG_POINT,
-    TYPE_DEBUG_RING,
-    TYPE_DEBUG_TRIANGLE,
     ArrowComponent,
     BoxComponent,
     CylinderComponent,
@@ -37,19 +29,16 @@ from .components import (
     TriangleComponent,
     add_debug_component,
     clear_debug_components,
-    create_arrow_component,
-    create_box_component,
-    create_cylinder_component,
-    create_line_component,
-    create_loft_component,
-    create_plane_component,
-    create_point_component,
-    create_ring_component,
-    create_triangle_component,
-    debug_envelope_types,
-    debug_maker,
     debug_scene_objects,
+    new_primitive,
     sync_debug_envelope,
+)
+from .marker import (
+    MARKER_KIND,
+    MARKERS,
+    PICK_MARKER,
+    marker_scene_objects,
+    marker_type,
 )
 from .probe import (
     ABOVE_BOX_ANCHOR,
@@ -64,6 +53,7 @@ from .probe import (
 from .solver import SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver
 
 if TYPE_CHECKING:
+    from setuav_studio.scene import SceneObject
     from setuav_studio.ui.viewport import StudioViewport
 
 logger = logging.getLogger(__name__)
@@ -72,41 +62,18 @@ TOOLBAR_ADD_PRIMITIVE_ID = "debug.toolbar.add_primitive"
 TOOLBAR_MOCK_ANALYSIS_ID = "debug.toolbar.mock_analysis"
 PANEL_ID_DEBUG = "debug:panel"
 
-_MODELS: dict[str, Any] = {
-    TYPE_DEBUG_BOX: BoxComponent,
-    TYPE_DEBUG_CYLINDER: CylinderComponent,
-    TYPE_DEBUG_RING: RingComponent,
-    TYPE_DEBUG_PLANE: PlaneComponent,
-    TYPE_DEBUG_LINE: LineComponent,
-    TYPE_DEBUG_TRIANGLE: TriangleComponent,
-    TYPE_DEBUG_LOFT: LoftComponent,
-    TYPE_DEBUG_POINT: PointComponent,
-    TYPE_DEBUG_ARROW: ArrowComponent,
-}
-
-_FACTORIES: dict[str, Any] = {
-    TYPE_DEBUG_BOX: create_box_component,
-    TYPE_DEBUG_CYLINDER: create_cylinder_component,
-    TYPE_DEBUG_RING: create_ring_component,
-    TYPE_DEBUG_PLANE: create_plane_component,
-    TYPE_DEBUG_LINE: create_line_component,
-    TYPE_DEBUG_TRIANGLE: create_triangle_component,
-    TYPE_DEBUG_LOFT: create_loft_component,
-    TYPE_DEBUG_POINT: create_point_component,
-    TYPE_DEBUG_ARROW: create_arrow_component,
-}
-
-_NAMES_AND_ICONS: dict[str, tuple[str, str]] = {
-    TYPE_DEBUG_BOX: ("Box", "cube"),
-    TYPE_DEBUG_CYLINDER: ("Cylinder", "data--base"),
-    TYPE_DEBUG_RING: ("Ring", "circle-dash"),
-    TYPE_DEBUG_PLANE: ("Plane", "checkbox"),
-    TYPE_DEBUG_LINE: ("Line", "move"),
-    TYPE_DEBUG_TRIANGLE: ("Triangle", "draw"),
-    TYPE_DEBUG_LOFT: ("Loft", "plane"),
-    TYPE_DEBUG_POINT: ("Point", "hexagon--outline"),
-    TYPE_DEBUG_ARROW: ("Arrow", "location--current"),
-}
+# The primitives: model, name, icon and mass of a new one in g, in the toolbar's order.
+_PRIMITIVES: tuple[tuple[type[Component], str, str, float], ...] = (
+    (BoxComponent, "Box", "cube", 50.0),
+    (CylinderComponent, "Cylinder", "data--base", 40.0),
+    (RingComponent, "Ring", "circle-dash", 10.0),
+    (PlaneComponent, "Plane", "checkbox", 5.0),
+    (LineComponent, "Line", "move", 1.0),
+    (TriangleComponent, "Triangle", "draw", 3.0),
+    (LoftComponent, "Loft", "plane", 150.0),
+    (PointComponent, "Point", "hexagon--outline", 5.0),
+    (ArrowComponent, "Arrow", "location--current", 5.0),
+)
 
 
 class DebugPlugin:
@@ -119,21 +86,25 @@ class DebugPlugin:
 
     def __init__(self) -> None:
         self._api: StudioAPI | None = None
-        self._component_type_ids: list[str] = []
 
     def activate(self, api: StudioAPI) -> None:
-        """Register the primitives, the mock analysis and the probes; with a user
+        """Register the primitives, the markers, the mock analysis and the probes; with a user
         interface also the panel, toolbar, probe page and settings page."""
         self._api = api
         self._register_component_types(api)
+        api.register_record_type(
+            marker_type(tuple(model.COMPONENT_TYPE for model, *_ in _PRIMITIVES))
+        )
+        api.register_operation(PICK_MARKER)
+        api.register_catalog(MARKERS)
         api.register_solver(SOLVER_ID_MOCK_GENERATOR, MockGeneratorSolver)
         api.register_project_deriver(f"{self.id}.summary", derive_summary)
         api.register_project_upgrades(self.id, [upgrade_probe_log])
         api.register_attachment_anchor(ABOVE_BOX_ANCHOR)
-        api.register_component_tree_provider(self.id, component_nodes)
+        api.register_component_tree_provider(self.id, component_nodes(api))
         api.register_component_menu_provider(self.id, menu_provider(api))
         # Last: registering it redraws an open project's tree.
-        api.register_scene_provider(SceneContribution(DEBUG_LAYER, "Debug", debug_scene_objects))
+        api.register_scene_provider(SceneContribution(DEBUG_LAYER, "Debug", _scene_objects))
         api.register_project_tree_provider(self.id, project_nodes)
         api.derive_components()
         if api.has_ui:
@@ -143,9 +114,12 @@ class DebugPlugin:
     def _activate_ui(self, api: StudioAPI) -> None:
         from setuav_studio.ui.api import SettingsPageContribution
 
+        from .marker_page import MarkerPage
         from .probe_page import DebugSettingsPage, ProbeLogPage, ProbePage, apply_debug_settings
 
         self._register_panel(api)
+        api.ui.register_kind_editor(MARKER_KIND, lambda selection: MarkerPage(api, selection))
+        api.ui.register_kind_icon(MARKER_KIND, "location--current")
         api.ui.register_kind_editor(PROBE_KIND, lambda selection: ProbePage(api, selection))
         api.ui.register_kind_icon(PROBE_KIND, "debug_panel")
         api.ui.register_kind_editor(PROBE_LOG_KIND, lambda selection: ProbeLogPage(api, selection))
@@ -168,19 +142,18 @@ class DebugPlugin:
 
     def _register_component_types(self, api: StudioAPI) -> None:
         """Register the primitive component types with their models."""
-        self._component_type_ids = list(_MODELS)
-        with_envelope = debug_envelope_types()
-        for type_id, model in _MODELS.items():
-            name, icon = _NAMES_AND_ICONS[type_id]
+        for model, name, icon, mass in _PRIMITIVES:
             api.register_component_type(
                 ComponentTypeContribution(
-                    id=type_id,
+                    id=model.COMPONENT_TYPE,
                     name=name,
                     icon=icon,
                     model=model,
-                    derive=_derive_envelope if type_id in with_envelope else None,
+                    derive=_derive_envelope,
                     category="Debug",
-                    create=debug_maker(_FACTORIES[type_id]),
+                    create=lambda _project, _target, model=model, mass=mass: new_primitive(
+                        model, mass
+                    ),
                 )
             )
 
@@ -215,50 +188,13 @@ class DebugPlugin:
     def _register_toolbar_tools(self, api: StudioAPI) -> None:
         """Register debug component tools to the toolbar."""
         menu_items = (
-            ToolbarMenuItemContribution(
-                title="Box",
-                callback=lambda: self._add_component(TYPE_DEBUG_BOX),
-                icon="cube",
-            ),
-            ToolbarMenuItemContribution(
-                title="Cylinder",
-                callback=lambda: self._add_component(TYPE_DEBUG_CYLINDER),
-                icon="data--base",
-            ),
-            ToolbarMenuItemContribution(
-                title="Ring",
-                callback=lambda: self._add_component(TYPE_DEBUG_RING),
-                icon="circle-dash",
-            ),
-            ToolbarMenuItemContribution(
-                title="Plane",
-                callback=lambda: self._add_component(TYPE_DEBUG_PLANE),
-                icon="checkbox",
-            ),
-            ToolbarMenuItemContribution(
-                title="Line",
-                callback=lambda: self._add_component(TYPE_DEBUG_LINE),
-                icon="move",
-            ),
-            ToolbarMenuItemContribution(
-                title="Triangle",
-                callback=lambda: self._add_component(TYPE_DEBUG_TRIANGLE),
-                icon="draw",
-            ),
-            ToolbarMenuItemContribution(
-                title="Loft",
-                callback=lambda: self._add_component(TYPE_DEBUG_LOFT),
-                icon="plane",
-            ),
-            ToolbarMenuItemContribution(
-                title="Point",
-                callback=lambda: self._add_component(TYPE_DEBUG_POINT),
-                icon="hexagon--outline",
-            ),
-            ToolbarMenuItemContribution(
-                title="Arrow",
-                callback=lambda: self._add_component(TYPE_DEBUG_ARROW),
-                icon="location--current",
+            *(
+                ToolbarMenuItemContribution(
+                    title=name,
+                    callback=lambda type_id=model.COMPONENT_TYPE: self._add_component(type_id),
+                    icon=icon,
+                )
+                for model, name, icon, _mass in _PRIMITIVES
             ),
             ToolbarMenuItemContribution(
                 title="Clear All",
@@ -340,6 +276,10 @@ class DebugPlugin:
         )
         self._api.add_solver_config(config)
         self._api.show_status("Added Mock configuration.", "success", 3000)
+
+
+def _scene_objects(project: Any) -> list[SceneObject]:
+    return [*debug_scene_objects(project), *marker_scene_objects(project)]
 
 
 def _derive_envelope(component: dict[str, Any], _components: Mapping[str, dict[str, Any]]) -> None:

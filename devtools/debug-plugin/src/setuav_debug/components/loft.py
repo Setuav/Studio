@@ -110,6 +110,7 @@ class LoftComponent(Component):
                 key="offset",
                 label="Offset",
                 unit="mm",
+                quantity="length",
                 field_type=float,
                 default=0.0,
                 decimals=1,
@@ -119,6 +120,7 @@ class LoftComponent(Component):
                 key="chord",
                 label="Chord",
                 unit="mm",
+                quantity="length",
                 field_type=float,
                 default=150.0,
                 min_value=1.0,
@@ -163,20 +165,15 @@ def new_station(rows: Sequence[Mapping[str, Any]], index: int) -> dict[str, Any]
     return station
 
 
-def create_loft_component(comp_id: str, name: str) -> LoftComponent:
-    """Create data schema for a Loft debug component."""
-    return LoftComponent(id=comp_id, name=name, mass=150.0)
-
-
 def loft_section_loops(loft: LoftComponent) -> list[tuple[Point3D, ...]]:
     """Return the airfoil loops of the loft stations in the component frame."""
     sweep_rad = math.radians(float(loft.sweep))
     dih_rad = math.radians(float(loft.dihedral))
     loops: list[tuple[Point3D, ...]] = []
     for station in loft.stations:
-        offset = float(station["offset"])
-        chord = float(station["chord"])
-        twist = float(station["twist"])
+        offset = float(station.offset)
+        chord = float(station.chord)
+        twist = float(station.twist)
         st_x = offset * math.sin(sweep_rad)
         st_y = offset * math.cos(dih_rad)
         st_z = offset * math.sin(dih_rad)
@@ -195,21 +192,12 @@ def loft_section_loops(loft: LoftComponent) -> list[tuple[Point3D, ...]]:
     return loops
 
 
-def loft_scene_object(
-    comp_id: str,
-    name: str,
-    params: dict[str, Any] | LoftComponent,
-    px: float,
-    py: float,
-    pz: float,
-    rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    _envelope: dict[str, Any] | None = None,
-) -> SceneObject:
-    """The scene object of a loft primitive, placed at ``(px, py, pz)``.
+def loft_scene_object(loft: LoftComponent, position: Point3D, rotation: Point3D) -> SceneObject:
+    """The scene object of a loft primitive, placed at ``position``.
 
     The viewport derives the loft's display envelope from its world-space sections.
     """
-    loft = params if isinstance(params, LoftComponent) else LoftComponent(params)
+    px, py, pz = position
     sec_loops = [
         tuple(
             (px + rx, py + ry, pz + rz)
@@ -218,24 +206,24 @@ def loft_scene_object(
         for loop in loft_section_loops(loft)
     ]
     return SceneObject(
-        object_id=comp_id,
-        component_id=comp_id,
+        object_id=loft.id,
+        component_id=loft.id,
         layer=DEBUG_LAYER,
-        name=name,
+        name=loft.name,
         primitives=[LoftPrimitive(sections=tuple(sec_loops), color=parse_color_rgba(loft.color))],
     )
 
 
-def loft_envelope(params: dict[str, Any]) -> dict[str, Any] | None:
+def loft_envelope(loft: LoftComponent) -> dict[str, Any] | None:
     """Exact envelope of the closed loft through the station airfoils.
 
     A loft with fewer than two stations has no volume and so no envelope.
     """
-    loops = loft_section_loops(LoftComponent(params))
+    loops = loft_section_loops(loft)
     if len(loops) < 2:
         return None
     return compute_loft_envelope(loops)
 
 
-register_renderer(TYPE_DEBUG_LOFT, loft_scene_object)
-register_envelope(TYPE_DEBUG_LOFT, loft_envelope)
+register_renderer(LoftComponent, loft_scene_object)
+register_envelope(LoftComponent, loft_envelope)

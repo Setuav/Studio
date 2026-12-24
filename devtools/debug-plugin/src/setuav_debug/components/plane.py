@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from setuav_studio.api import Component, ParameterField
-from setuav_studio.scene import PlanePrimitive, SceneObject
+from setuav_studio.scene import PlanePrimitive, Point3D, SceneObject
 
 from .common import (
     DEBUG_LAYER,
@@ -27,6 +25,7 @@ class PlaneComponent(Component):
     width = ParameterField(
         label="Width",
         unit="mm",
+        quantity="length",
         field_type=float,
         default=200.0,
         min_value=1.0,
@@ -37,6 +36,7 @@ class PlaneComponent(Component):
     length = ParameterField(
         label="Length / Height",
         unit="mm",
+        quantity="length",
         field_type=float,
         default=200.0,
         min_value=1.0,
@@ -64,23 +64,9 @@ class PlaneComponent(Component):
     )
 
 
-def create_plane_component(comp_id: str, name: str) -> PlaneComponent:
-    """Create data schema for a Plane debug component."""
-    return PlaneComponent(id=comp_id, name=name, mass=5.0)
-
-
-def plane_scene_object(
-    comp_id: str,
-    name: str,
-    params: dict[str, Any] | PlaneComponent,
-    px: float,
-    py: float,
-    pz: float,
-    rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    envelope: dict[str, Any] | None = None,
-) -> SceneObject:
-    """The scene object of a plane primitive, placed at ``(px, py, pz)``."""
-    plane = params if isinstance(params, PlaneComponent) else PlaneComponent(params)
+def plane_scene_object(plane: PlaneComponent, position: Point3D, rotation: Point3D) -> SceneObject:
+    """The scene object of a plane primitive, placed at ``position``."""
+    px, py, pz = position
     w = float(plane.width)
     length = float(plane.length)
     axis = str(plane.axis).upper()
@@ -94,17 +80,17 @@ def plane_scene_object(
         base_normal = (0.0, 0.0, 1.0)
     normal = rotate_vector(base_normal, rotation)
     return SceneObject(
-        object_id=comp_id,
-        component_id=comp_id,
+        object_id=plane.id,
+        component_id=plane.id,
         layer=DEBUG_LAYER,
-        name=name,
+        name=plane.name,
         primitives=[
             PlanePrimitive(center=(px, py, pz), normal=normal, width=w, height=length, color=color)
         ],
-        envelope=envelope,
+        envelope=plane.raw_data.get("envelope"),
     )
 
 
-register_renderer(TYPE_DEBUG_PLANE, plane_scene_object)
+register_renderer(PlaneComponent, plane_scene_object)
 # A plane is a zero-thickness surface without volume, so it has no envelope.
-register_envelope(TYPE_DEBUG_PLANE, no_envelope)
+register_envelope(PlaneComponent, no_envelope)

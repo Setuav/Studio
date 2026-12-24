@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-from typing import Any
 
 from setuav_studio.api import Component, ParameterField
 from setuav_studio.scene import LineSegmentsPrimitive, Point3D, SceneObject
@@ -36,6 +35,7 @@ class PointComponent(Component):
     radius = ParameterField(
         label="Sphere Radius",
         unit="mm",
+        quantity="length",
         field_type=float,
         default=150.0,
         min_value=1.0,
@@ -62,23 +62,9 @@ class PointComponent(Component):
     )
 
 
-def create_point_component(comp_id: str, name: str) -> PointComponent:
-    """Create data schema for a Point debug component."""
-    return PointComponent(id=comp_id, name=name, mass=5.0)
-
-
-def point_scene_object(
-    comp_id: str,
-    name: str,
-    params: dict[str, Any] | PointComponent,
-    px: float,
-    py: float,
-    pz: float,
-    rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    envelope: dict[str, Any] | None = None,
-) -> SceneObject:
-    """The scene object of a point cloud primitive, placed at ``(px, py, pz)``."""
-    pt = params if isinstance(params, PointComponent) else PointComponent(params)
+def point_scene_object(pt: PointComponent, position: Point3D, rotation: Point3D) -> SceneObject:
+    """The scene object of a point cloud primitive, placed at ``position``."""
+    px, py, pz = position
     count = max(1, int(pt.count))
     radius = float(pt.radius)
     pt_size = float(pt.point_size)
@@ -102,15 +88,15 @@ def point_scene_object(
         segments.append(((x, y - half, z), (x, y + half, z)))
         segments.append(((x, y, z - half), (x, y, z + half)))
     return SceneObject(
-        object_id=comp_id,
-        component_id=comp_id,
+        object_id=pt.id,
+        component_id=pt.id,
         layer=DEBUG_LAYER,
-        name=name,
+        name=pt.name,
         primitives=[LineSegmentsPrimitive(lines=tuple(segments), color=color)],
-        envelope=envelope,
+        envelope=pt.raw_data.get("envelope"),
     )
 
 
-register_renderer(TYPE_DEBUG_POINT, point_scene_object)
+register_renderer(PointComponent, point_scene_object)
 # A point cloud has no volume, so it has no envelope.
-register_envelope(TYPE_DEBUG_POINT, no_envelope)
+register_envelope(PointComponent, no_envelope)

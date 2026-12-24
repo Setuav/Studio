@@ -193,11 +193,7 @@ class TestDebugPanel(unittest.TestCase):
                 for menu_item in item.menu_items:
                     if menu_item.icon:
                         icons.append(menu_item.icon)
-            for type_id in self.plugin._component_type_ids:
-                contrib = self.api.get_component_type(type_id)
-                self.assertIsNotNone(contrib)
-                if contrib is not None and contrib.icon:
-                    icons.append(contrib.icon)
+            icons += [contrib.icon for contrib in self.api.component_types() if contrib.icon]
 
             self.assertGreater(len(icons), 0)
             for icon_name in icons:

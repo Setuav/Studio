@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from setuav_studio.api import Component, ParameterField
-from setuav_studio.scene import CylinderPrimitive, SceneObject
+from setuav_studio.scene import CylinderPrimitive, Point3D, SceneObject
 from setuav_studio.utilities.envelope import compute_cylinder_envelope
 
 from .common import (
@@ -27,6 +27,7 @@ class CylinderComponent(Component):
     radius = ParameterField(
         label="Radius",
         unit="mm",
+        quantity="length",
         field_type=float,
         default=50.0,
         min_value=1.0,
@@ -37,6 +38,7 @@ class CylinderComponent(Component):
     length = ParameterField(
         label="Length",
         unit="mm",
+        quantity="length",
         field_type=float,
         default=200.0,
         min_value=1.0,
@@ -68,23 +70,11 @@ class CylinderComponent(Component):
     )
 
 
-def create_cylinder_component(comp_id: str, name: str) -> CylinderComponent:
-    """Create data schema for a Cylinder debug component."""
-    return CylinderComponent(id=comp_id, name=name, mass=40.0)
-
-
 def cylinder_scene_object(
-    comp_id: str,
-    name: str,
-    params: dict[str, Any] | CylinderComponent,
-    px: float,
-    py: float,
-    pz: float,
-    rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    envelope: dict[str, Any] | None = None,
+    cyl: CylinderComponent, position: Point3D, rotation: Point3D
 ) -> SceneObject:
-    """The scene object of a cylinder primitive, placed at ``(px, py, pz)``."""
-    cyl = params if isinstance(params, CylinderComponent) else CylinderComponent(params)
+    """The scene object of a cylinder primitive, placed at ``position``."""
+    px, py, pz = position
     radius = float(cyl.radius)
     length = float(cyl.length)
     axis = str(cyl.axis).upper()
@@ -96,25 +86,24 @@ def cylinder_scene_object(
     start = (px - half * dir_axis[0], py - half * dir_axis[1], pz - half * dir_axis[2])
     end = (px + half * dir_axis[0], py + half * dir_axis[1], pz + half * dir_axis[2])
     return SceneObject(
-        object_id=comp_id,
-        component_id=comp_id,
+        object_id=cyl.id,
+        component_id=cyl.id,
         layer=DEBUG_LAYER,
-        name=name,
+        name=cyl.name,
         primitives=[
             CylinderPrimitive(start=start, end=end, radius=radius, color=color, segments=segments)
         ],
-        envelope=envelope,
+        envelope=cyl.raw_data.get("envelope"),
     )
 
 
-def cylinder_envelope(params: dict[str, Any]) -> dict[str, Any]:
+def cylinder_envelope(cyl: CylinderComponent) -> dict[str, Any]:
     """Exact envelope of the solid cylinder, centred on the component origin."""
-    cyl = CylinderComponent(params)
     axis = str(cyl.axis).lower()
     diameter = 2.0 * float(cyl.radius)
     size = {key: float(cyl.length) if key == axis else diameter for key in "xyz"}
     return compute_cylinder_envelope(size, axis=axis)
 
 
-register_renderer(TYPE_DEBUG_CYLINDER, cylinder_scene_object)
-register_envelope(TYPE_DEBUG_CYLINDER, cylinder_envelope)
+register_renderer(CylinderComponent, cylinder_scene_object)
+register_envelope(CylinderComponent, cylinder_envelope)

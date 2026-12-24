@@ -27,6 +27,7 @@ from setuav_studio.settings import load_settings
 from setuav_studio.utilities.transform import resolve_world_transform
 
 from .components import TYPE_DEBUG_BOX, BoxComponent
+from .marker import marker_menu_item, marker_nodes
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -96,20 +97,27 @@ def derive_summary(project: ProjectDocument) -> None:
         extension["summary"] = {"primitives": count}
 
 
-def component_nodes(component: dict[str, Any]) -> tuple[ComponentTreeNodeContribution, ...]:
-    """Component tree provider: a Probe node under every debug primitive."""
-    if not is_debug_component(component):
-        return ()
-    node_id = f"debug.probe:{component['id']}"
-    return (
-        ComponentTreeNodeContribution(
-            id=node_id,
-            title="Probe",
-            selection={"kind": PROBE_KIND, "id": node_id, "component_id": component["id"]},
-            icon="debug_panel",
-            tooltip="Try the plugin API on this component",
-        ),
-    )
+def component_nodes(
+    api: StudioAPI,
+) -> Callable[[dict[str, Any]], tuple[ComponentTreeNodeContribution, ...]]:
+    """Component tree provider: the markers and a Probe node under every debug primitive."""
+
+    def nodes(component: dict[str, Any]) -> tuple[ComponentTreeNodeContribution, ...]:
+        if not is_debug_component(component):
+            return ()
+        node_id = f"debug.probe:{component['id']}"
+        return (
+            *marker_nodes(api, component["id"]),
+            ComponentTreeNodeContribution(
+                id=node_id,
+                title="Probe",
+                selection={"kind": PROBE_KIND, "id": node_id, "component_id": component["id"]},
+                icon="debug_panel",
+                tooltip="Try the plugin API on this component",
+            ),
+        )
+
+    return nodes
 
 
 def project_nodes(project: ProjectDocument) -> tuple[ProjectTreeNodeContribution, ...]:
@@ -141,13 +149,15 @@ def project_nodes(project: ProjectDocument) -> tuple[ProjectTreeNodeContribution
 def menu_provider(
     api: StudioAPI,
 ) -> Callable[[dict[str, Any]], tuple[ComponentMenuItemContribution, ...]]:
-    """Component menu provider: the probes under Debug in a primitive's context menu."""
+    """Component menu provider: a marker to add and the probes under Debug in a
+    primitive's context menu."""
 
     def items(component: dict[str, Any]) -> tuple[ComponentMenuItemContribution, ...]:
         if not is_debug_component(component):
             return ()
         component_id = str(component["id"])
         return (
+            marker_menu_item(api, component_id),
             ComponentMenuItemContribution(
                 title="Debug",
                 icon="debug_panel",
@@ -193,7 +203,8 @@ ABOVE_BOX_ANCHOR = AttachmentAnchorContribution(
 
 
 def report_problem(api: StudioAPI, component_id: str) -> None:
-    """Report a warning on ``component_id`` in the Problems list."""
+    """Report a warning on ``component_id`` in the Problems list, which marks it in the
+    project tree."""
     component = api.project.get_component(component_id) if api.project is not None else None
     name = component.get("name", component_id) if component is not None else component_id
     api.set_problems(
@@ -205,6 +216,7 @@ def report_problem(api: StudioAPI, component_id: str) -> None:
                 message=f"Reported on {name} by the debug plugin",
                 severity="warning",
                 source="Plugin",
+                target=component_id,
             )
         ],
     )
