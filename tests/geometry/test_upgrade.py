@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 
 from plugins.geometry.upgrade import (
+    upgrade_boom_constructions,
     upgrade_boom_lengths,
     upgrade_root_fairings,
     upgrade_tip_caps,
@@ -305,6 +306,30 @@ class BoomLengthUpgradeTests(unittest.TestCase):
                 "_expressions": {"forward_extension": "=50", "length": "=(300.0) + (50)"},
             },
         )
+
+
+class BoomConstructionUpgradeTests(unittest.TestCase):
+    def test_a_tapered_or_flattened_boom_without_a_construction_is_lofted(self) -> None:
+        def boom(**geometry: object) -> dict:
+            return {"id": "b", "type": "org.setuav.core:boom", "parameters": {"geometry": geometry}}
+
+        tapered = boom(root_diameter=24.0, tip_diameter=16.0)
+        flattened = boom(root_diameter=24.0, aspect_ratio=1.2)
+        kept = [
+            boom(root_diameter=24.0, tip_diameter=24.0),
+            boom(diameter=20.0, root_diameter=24.0, tip_diameter=16.0),
+            boom(construction="tube", root_diameter=24.0, tip_diameter=16.0),
+        ]
+        data = {"components": [tapered, flattened, *kept]}
+
+        self.assertTrue(upgrade_boom_constructions(data))
+
+        for component in (tapered, flattened):
+            self.assertEqual(component["parameters"]["geometry"]["construction"], "lofted")
+        self.assertEqual(
+            [c["parameters"]["geometry"].get("construction") for c in kept], [None, None, "tube"]
+        )
+        self.assertFalse(upgrade_boom_constructions(data), "upgraded data stays as it is")
 
 
 class UnreadableTipCapTests(unittest.TestCase):

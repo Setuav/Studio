@@ -86,6 +86,11 @@ _STATION_NAMES = {
 }
 
 
+def upgrade_to_4(data: dict[str, Any]) -> bool:
+    """Give the booms of the first layout their construction; return whether one lacked it."""
+    return upgrade_boom_constructions(data)
+
+
 def _wing_value(component: dict[str, Any], owner: str, value: str) -> str | None:
     """What stands now for ``owner.value`` of a lifting surface; None when it stays."""
     if component.get("type") != _LIFTING_SURFACE_TYPE:
@@ -214,6 +219,27 @@ def upgrade_boom_lengths(data: dict[str, Any]) -> bool:
         else:
             geometry.pop("_expressions", None)
         changed = True
+    return changed
+
+
+def upgrade_boom_constructions(data: dict[str, Any]) -> bool:
+    """Write down that a boom saved before booms had a ``construction``, with a taper or
+    a flattened section, is lofted. Returns whether ``data`` changed."""
+    changed = False
+    for component in data.get("components") or ():
+        if not isinstance(component, dict) or component.get("type") != _BOOM_TYPE:
+            continue
+        parameters = component.get("parameters")
+        geometry = parameters.get("geometry") if isinstance(parameters, dict) else None
+        if not isinstance(geometry, dict) or "root_diameter" not in geometry:
+            continue
+        if "construction" in geometry or "diameter" in geometry:
+            continue
+        root = _number(geometry["root_diameter"], BOOM_DEFAULTS.root_diameter)
+        tip = _number(geometry.get("tip_diameter"), root)
+        if tip != root or _number(geometry.get("aspect_ratio"), 1.0) != 1.0:
+            geometry["construction"] = "lofted"
+            changed = True
     return changed
 
 

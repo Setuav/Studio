@@ -368,6 +368,40 @@ def test_the_tree_shows_each_output_with_its_steps_and_their_editors(tmp_path: P
         explorer.deleteLater()
 
 
+def test_an_open_output_page_follows_the_units(tmp_path: Path) -> None:
+    from setuav_studio.api.events import StudioEvents
+    from setuav_studio.solver.results import SummaryItem
+    from setuav_studio.ui.editor import OutputResultPropertyEditor
+    from setuav_studio.units import get_unit_manager
+    from tests._common import get_qapp, studio_api_with_ui
+
+    class Weighed(_Parts):
+        def run(self) -> SolverResult:
+            result = super().run()
+            result.summary = {"mass": SummaryItem("mass", 1250.0, quantity_id="mass")}
+            return result
+
+    get_qapp()
+    api = studio_api_with_ui()
+    api.register_solver("test.parts", Weighed)
+    path = tmp_path / "plane.suav"
+    save_project(create_project(path))
+    api._host.set_project(open_project(path))
+    output_id = api.run_output(["test.parts"])
+    _wait(api)
+    (result,) = api.output_results(output_id)
+    get_unit_manager().set_display_unit("mass", "g")
+    editor = OutputResultPropertyEditor(api, {"output_id": output_id, "result_id": result.id})
+    ((table, _item),) = editor._summary_cells
+    in_grams = editor._property_text(table, 0)
+
+    get_unit_manager().set_display_unit("mass", "kg")
+    api.publish(StudioEvents.UNITS_CHANGED, None)
+
+    assert (in_grams, editor._property_text(table, 0)) == ("1250 g", "1.25 kg")
+    editor.deleteLater()
+
+
 def test_a_project_whose_path_names_no_suav_file_writes_no_archive_into_it(
     tmp_path: Path,
 ) -> None:

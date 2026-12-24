@@ -86,6 +86,8 @@ class CoreSettingsTests(unittest.TestCase):
             dialog.values(),
             StudioSettings(True, 12, "off", font_size="small"),
         )
+        lengths = dialog._unit_combos["length"]
+        self.assertEqual(lengths.itemText(lengths.findData("mm")), "Millimeter (mm)")
         self.assertEqual(
             [dialog.font_size_combo.itemText(i) for i in range(dialog.font_size_combo.count())],
             ["Small", "Default", "Large"],

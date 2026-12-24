@@ -36,9 +36,11 @@ class AirframeDesignPlugin:
 
     def activate(self, api: StudioAPI) -> None:
         self._api = api
-        from .upgrade import upgrade_to_1, upgrade_to_2, upgrade_to_3
+        from .upgrade import upgrade_to_1, upgrade_to_2, upgrade_to_3, upgrade_to_4
 
-        api.register_project_upgrades(self.id, (upgrade_to_1, upgrade_to_2, upgrade_to_3))
+        api.register_project_upgrades(
+            self.id, (upgrade_to_1, upgrade_to_2, upgrade_to_3, upgrade_to_4)
+        )
         from .operations import AIRFOILS, OPERATIONS
 
         for operation in OPERATIONS:

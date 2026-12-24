@@ -287,9 +287,11 @@ field's unit, and formulas are written as the editors show them:
 | `types` | `list` (component, record and analysis types), `get` (a type's fields) |
 | `component` | `list`, `get`, `add`, `remove`, `attach`, `place`, `update` |
 | `field` | `list`, `get`, `set` |
-| `record` | `list`, `add`, `remove` |
-| `parameter` | `list`, `set`, `remove` |
-| `analysis` | `list`, `get`, `add`, `set`, `run` (waits for the chain, and stops it at its `timeout`), `results` |
+| `row` | `add`, `remove` (rows of a component's table, such as a wing's sections) |
+| `catalog` | `search` |
+| `record` | `list`, `add`, `rename`, `remove` |
+| `constant` | `list`, `set`, `remove` |
+| `analysis` | `list`, `get`, `add`, `set`, `run` (waits for the chain, and stops it at its `timeout`), `results`, `remove` |
 | `output` | `list`, `get`, `save_files`, `remove` |
 
 ```python

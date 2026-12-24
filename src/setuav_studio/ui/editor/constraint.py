@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.model.constraint import ConstraintChecker
 from setuav_studio.ui.style import carbon
-from setuav_studio.ui.style.theme import set_text_style, status_color, tokens
+from setuav_studio.ui.style.theme import set_text_style, status_color
 from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import (
     ExpressionFocusTracker,
@@ -174,7 +174,8 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
 
         # Independent single-column explanation row beneath Status.
         self.status_detail_frame = QFrame()
-        self.status_detail_frame.setObjectName("constraintDetailRow")
+        self.status_detail_frame.setFrameShape(QFrame.Shape.StyledPanel)
+        carbon.mark_layer(self.status_detail_frame)
         self.status_detail_frame.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum
         )
@@ -188,17 +189,7 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
         )
         set_text_style(self.status_detail_label, role=carbon.TextRole.BODY, color="text-secondary")
         detail_layout.addWidget(self.status_detail_label)
-        self._apply_detail_frame_style()
         rule_layout.addWidget(self.status_detail_frame)
-
-    def _apply_detail_frame_style(self) -> None:
-        t = tokens()
-        self.status_detail_frame.setStyleSheet(
-            f"#constraintDetailRow {{"
-            f" background-color: {t['surface']};"
-            f" border: 1px solid {t['border']};"
-            f"}}"
-        )
 
     def _record(self) -> dict[str, Any] | None:
         project = self._api.project
@@ -272,7 +263,6 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
                 status_item.setForeground(QBrush(QColor(status_color(status_level))))
             self.status_detail_label.setText(detail_text)
             self.status_detail_frame.setVisible(bool(detail_text))
-            self._apply_detail_frame_style()
             self._set_property_value(self.general_table, "description", c.get("description", ""))
         finally:
             self._loading = False

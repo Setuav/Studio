@@ -571,6 +571,12 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A constraint's message tells its values with their unit, in the units of the settings:
+  `1.25 kg, expected <= 1.2 kg (exceeds by 0.05 kg)`.
+- An open page of an output's result follows a change of the units.
+- The settings' **Units** page no longer writes a unit's symbol twice.
+- A tapered boom saved before booms had a **Construction** shows as **Lofted**, as it is
+  built. It showed as **Tube**.
 - A release candidate says which one it is: Studio 0.4.0rc3 was "0.4.0", as the release
   itself is.
 - A plugin installed again after its removal runs its new version. Studio showed the new
