@@ -141,7 +141,7 @@ What a script adds is shown in Studio by the name it is given in the script, as 
 written. `name=` shows it by another, which must be that name in formulas:
 
 ```python
-talon.rear_fin = LiftingSurface(attach_to=talon.fuselage)                   # rear_fin
+talon.rear_fin = LiftingSurface(attach_to=talon.fuselage)  # rear_fin
 talon.rear_fin = LiftingSurface(attach_to=talon.fuselage, name="Rear Fin")  # Rear Fin
 ```
 
@@ -169,9 +169,9 @@ unit:
 
 ```python
 talon.main_wing.span = Length.m(1.4)
-print(talon.main_wing.span)       # 1400.0 mm
+print(talon.main_wing.span)  # 1400.0 mm
 print(talon.main_wing.span.inch)  # 55.118...
-talon.main_wing.span = Mass.kg(3) # an error
+talon.main_wing.span = Mass.kg(3)  # an error
 ```
 
 A bare number is in the unit Studio keeps the quantity in: mm, g, dm², m/s, degrees,
@@ -192,7 +192,7 @@ and `WingLoading` come from `setuav_studio`.
 
 ```python
 talon.main_wing.span = Formula(2 * talon.half_span)  # follows half_span
-talon.main_wing.span = 2 * talon.half_span           # the value as it is now
+talon.main_wing.span = 2 * talon.half_span  # the value as it is now
 ```
 
 The values are those of the project itself. `Formula.max`, `min`, `sqrt`, `exp`,
@@ -261,9 +261,9 @@ from setuav_studio.operations import debug
 
 job = debug.make_files(talon, name="Sample Files")
 
-print(job)                             # all it gave
+print(job)  # all it gave
 print(job.total_mass, job.making_time.s)
-job.save_files("sample files")         # those of each step in a folder of its name
+job.save_files("sample files")  # those of each step in a folder of its name
 ```
 
 The error output says which step it is at. The output is the project's from then on:
@@ -305,7 +305,7 @@ best = max((row for row in table if not row.failed), key=lambda row: row.enduran
 ### Results
 
 ```python
-print(result)                      # all of its summary
+print(result)  # all of its summary
 print(result.stall_speed.km_h)
 print(result.max_endurance.h)
 
@@ -347,8 +347,8 @@ chart = Chart(
     ],
 )
 
-plot(chart)   # shows it in a window of its own
-save(chart)   # keeps it in the project
+plot(chart)  # shows it in a window of its own
+save(chart)  # keeps it in the project
 save(table)
 ```
 
@@ -373,7 +373,7 @@ A second one of the same title is numbered.
 from setuav_studio.records import Constraint
 
 talon.weight_limit = Constraint(talon.mass < Mass.kg(2))
-talon.cubic_loading = Constraint(talon.mass / talon.main_wing.area ** 1.5 <= 13)
+talon.cubic_loading = Constraint(talon.mass / talon.main_wing.area**1.5 <= 13)
 
 print(talon.weight_limit.passed, talon.weight_limit.message)
 ```

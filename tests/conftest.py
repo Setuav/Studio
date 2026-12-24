@@ -31,6 +31,9 @@ os.environ.setdefault(
 # configuration and independent between test runs.
 _SETTINGS_DIR = tempfile.mkdtemp(prefix="setuav-studio-test-settings-")
 atexit.register(shutil.rmtree, _SETTINGS_DIR, ignore_errors=True)
+# What a test module imports as it is collected, before the fixtures: the types of
+# scripts are of the plugins Studio loads, which its settings say.
+os.environ["SETUAV_STUDIO_DATA_DIR"] = _SETTINGS_DIR
 QSettings.setDefaultFormat(QSettings.Format.IniFormat)
 QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, _SETTINGS_DIR)
 

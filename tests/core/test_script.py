@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
+from typing import Any
 
 # Before a test draws text with Qt, as in a script's process: the FreeType Matplotlib has
 # of its own fails when it is loaded after the system's, which Qt takes.
@@ -94,7 +95,8 @@ def test_fields_constants_and_formulas_are_set_and_read_by_their_names(project: 
     scope = project.document.get_scope(project.session.api)
     assert project.mass.g == pytest.approx(scope["total_mass"])
     project.fuel = Formula(project.mass / 10)
-    assert project.fuel.g == pytest.approx(project.mass.g / 10)
+    now: Any = project
+    assert now.fuel.g == pytest.approx(project.mass.g / 10)
 
 
 def test_an_airfoil_is_searched_for_and_set(project: Project) -> None:
@@ -105,7 +107,7 @@ def test_an_airfoil_is_searched_for_and_set(project: Project) -> None:
     assert [each.id for each in airfoils.search("wortmann 63-137 airfoil")] == ["fx63137"]
     section = project.main_wing.sections[0]
     section.tip_airfoil = next(each for each in found if each.id == "sd7037")
-    assert section.tip_airfoil["name"] == "sd7037"
+    assert project.main_wing.sections[0].tip_airfoil["name"] == "sd7037"
     section.root_airfoil = airfoils.search("NACA 4415")[0]
     assert section.root_airfoil == "4415"
 
@@ -242,10 +244,11 @@ def test_a_name_that_names_nothing_is_an_error_also_when_set(project: Project) -
         del project.budget
     with pytest.raises(AttributeError, match="set one of its fields"):
         project.main_wing = 3
+    given: Any = project
     with pytest.raises(AttributeError, match="is not set"):
-        project.mass = 3
+        given.mass = 3
     with pytest.raises(OperationError, match="above 0"):
-        project.main_wing.span = -1
+        given.main_wing.span = -1
     assert project.document.data == before
 
 
@@ -353,7 +356,7 @@ def test_the_center_of_gravity_follows_the_design(project: Project) -> None:
 
 def test_what_analyses_warn_of_is_said_once() -> None:
     def result(*said: str) -> Result:
-        config = SolverConfig("c", "org.test:solver", "Cruise")
+        config = SolverConfig("org.test:solver", "Cruise")
         return Result(SolverResult("r", config, warnings=list(said)))
 
     failed = Result(None, OperationError("failed", "It failed"))

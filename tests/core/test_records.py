@@ -190,7 +190,7 @@ def test_a_new_record_starts_as_its_type_says_and_where_it_allows() -> None:
             fields=(ParameterField(key="length", default=1.0),),
             targets=("org.test:wing",),
             new_parameters=lambda project, target: {
-                "length": float(len(project.get_component(target)["name"]))
+                "length": float(len((project.get_component(target) or {})["name"]))
             },
             cannot_add=lambda _project, target: "Tail is too thin." if target == "tail" else "",
         )

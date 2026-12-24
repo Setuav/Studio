@@ -219,6 +219,7 @@ def latch_to_table(data: dict[str, Any]) -> bool:
             changed = True
     return changed
 
+
 api.register_project_upgrades(self.id, [latch_to_table])
 ```
 

@@ -247,7 +247,7 @@ def test_scripts_are_kept_in_the_project(project: Project) -> None:
     with pytest.raises(ValueError, match="is no name of a script"):
         api.add_script("../spans")
     assert api.free_script_name("spans.py") == "spans_2.py"
-    api.project.data["script_results"] = {
+    project.document.data["script_results"] = {
         "script:project/spans.py": script_result(spans, {"T": TableDefinition("T")}, {}).to_dict()
     }
     assert api.can_undo is False

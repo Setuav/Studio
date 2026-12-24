@@ -10,7 +10,7 @@ A type is named by the end of its id: ``org.setuav.core:tip-cap`` is ``TipCap``.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from setuav_studio.kinds import Component, Kinds, class_name, kind
 
@@ -38,7 +38,7 @@ def _found(api: StudioAPI) -> Iterator[type[Component]]:
 KINDS = Kinds(__name__, _found)
 
 
-def __getattr__(name: str) -> type[Component]:
+def __getattr__(name: str) -> Any:  # Its fields are known only as Studio runs.
     return KINDS.get(name)
 
 

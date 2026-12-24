@@ -112,8 +112,6 @@ title = "Setuav Studio Coverage"
 [tool.pyright]
 extraPaths = ["src"]
 include = ["src", "tests", "devtools"]
-# A script for users: its names come from the project it runs on.
-ignore = ["devtools/debug-plugin/src/setuav_debug/assets"]
 pythonVersion = "3.12"
 typeCheckingMode = "basic"
 reportIncompatibleMethodOverride = "error"

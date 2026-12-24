@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterator
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from setuav_studio.kinds import Analysis, Kinds, class_name, kind
 
@@ -39,7 +39,7 @@ def _found(api: StudioAPI) -> Iterator[type[Analysis]]:
 KINDS = Kinds(__name__, _found)
 
 
-def __getattr__(name: str) -> type[Analysis]:
+def __getattr__(name: str) -> Any:  # Its fields are known only as Studio runs.
     return KINDS.get(name)
 
 

@@ -56,7 +56,7 @@ def _found(api: StudioAPI) -> Iterator[type[Record]]:
 KINDS = Kinds(__name__, _found)
 
 
-def __getattr__(name: str) -> type[Record]:
+def __getattr__(name: str) -> Any:  # Its fields are known only as Studio runs.
     return KINDS.get(name)
 
 

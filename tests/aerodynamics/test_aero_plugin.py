@@ -661,10 +661,10 @@ class AerodynamicsPluginTests(unittest.TestCase):
         self.assertEqual(table.columns[0].label, "Deflection δ (Left Elevon)")
         self.assertEqual(set(result.plots), {"cm_delta", "cl_delta", "roll_yaw_delta"})
         self.assertEqual(result.summary["control_surface"].value, "Left Elevon")
-        self.assertAlmostEqual(result.summary["cm_delta"].value, -0.015)
-        self.assertAlmostEqual(result.summary["cl_delta"].value, 0.01)
-        self.assertAlmostEqual(result.summary["cl_roll_delta"].value, 0.002)
-        self.assertAlmostEqual(result.summary["cn_delta"].value, -0.0005)
+        self.assertAlmostEqual(float(result.summary["cm_delta"].value), -0.015)
+        self.assertAlmostEqual(float(result.summary["cl_delta"].value), 0.01)
+        self.assertAlmostEqual(float(result.summary["cl_roll_delta"].value), 0.002)
+        self.assertAlmostEqual(float(result.summary["cn_delta"].value), -0.0005)
 
     def test_operating_point_solver_reports_single_state(self) -> None:
         point = _point(
@@ -695,7 +695,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
         table = result.tables["operating_point_data"]
         self.assertEqual(table.row_count(), 1)
         self.assertEqual(table.get_column("cl"), [point.cl])
-        self.assertAlmostEqual(result.summary["lift"].value, 100.0 * point.cl)
+        self.assertAlmostEqual(float(result.summary["lift"].value), 100.0 * point.cl)
         self.assertEqual(result.summary["q_inf"].value, 245.0)
         self.assertEqual(result.summary["reynolds"].value, 3.2e5)
 
