@@ -10,7 +10,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from setuav_studio.api.events import StudioEvents
-from setuav_studio.project.document import ProjectDocument
+from setuav_studio.project.document import ProjectDocument, project_json
 from setuav_studio.task.types import (
     CancellationToken,
     TaskCancelledError,
@@ -56,6 +56,7 @@ def execute_solver(solver: AbstractSolver, token: CancellationToken) -> SolverRe
             raise TaskCancelledError(f"Solver {solver.config.name} cancelled.")
         solver.check_parameter_ranges()
         result = solver.run()
+        _check_can_be_saved(result)
     except TaskCancelledError:
         solver.status = SolverStatus.CANCELLED
         raise
@@ -68,6 +69,18 @@ def execute_solver(solver: AbstractSolver, token: CancellationToken) -> SolverRe
     solver.status = result.status
     token.report_progress(100, 100, f"Completed {solver.config.name}.")
     return result
+
+
+def _check_can_be_saved(result: SolverResult) -> None:
+    """Refuse a result a project file cannot hold: once in the project, it would keep
+    the project from being saved.
+
+    @throws TypeError It holds something other than text, numbers, lists and mappings.
+    """
+    try:
+        project_json(result.to_dict())
+    except (TypeError, ValueError) as exc:
+        raise TypeError(f"Its result cannot be saved with the project: {exc}") from exc
 
 
 class _ActiveTask(NamedTuple):
