@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
-from .files import replacing
+from setuav_studio.files import replacing
+
 from .outputs import ARCHIVE_FOLDER, OutputFiles, kept_result_files
 from .scripts import SCRIPT
 

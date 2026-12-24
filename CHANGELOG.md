@@ -586,6 +586,14 @@ These affect plugins; projects open as before.
 - After a plugin installed while a project is open brings its data to its layout, the
   edits before that are no longer undone, which changed the wrong values.
 - A project recovered after a crash that opens read-only is kept, and offered again.
+- Studio starts when the file about the installed plugins is damaged, and when a plugin
+  exits as it loads.
+- On Windows, a plugin whose compiled parts are in use is not updated or removed halfway:
+  the Plugin Manager says to disable it and restart Studio first.
+- On Windows, no console window shows while plugins are installed or checked, and the
+  errors of that show letters as `ğ` and `é` right.
+- A new Studio stays announced when the check of the plugins fails.
+- Stopping a script while it loads the plugins no longer disables one of them.
 - An analysis or an output step whose result a project file cannot hold fails and says
   so. The result went into the project, which could then not be saved.
 - A constraint's message tells its values with their unit, in the units of the settings:

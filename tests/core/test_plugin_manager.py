@@ -500,6 +500,29 @@ def test_studio_dying_while_importing_a_plugin_leaves_it_marked(tmp_path: Path) 
         marker.unlink()
 
 
+def test_a_plugin_that_exits_fails_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("setuav_studio.plugin.manager.plugin_entry_points", lambda: [])
+    project = _plugin_project(tmp_path / "leaver", plugin_id="org.test.leaver")
+    init = project / "src" / "leaver" / "__init__.py"
+    init.write_text("raise SystemExit('no licence')\n", "utf-8")
+    manager = PluginManager(StudioAPI())
+    manager.add_development_folder(project)
+
+    issues = manager.discover()
+
+    assert [issue.message for issue in issues] == ["it tried to end Studio (no licence)"]
+    assert manager.is_active("org.setuav.studio.airframe_design")
+
+
+def test_a_job_that_may_be_stopped_marks_no_plugin(monkeypatch: pytest.MonkeyPatch) -> None:
+    from setuav_studio.settings import app_data_dir
+
+    monkeypatch.setattr(PluginManager, "marks_loading", False)
+    manager = PluginManager(StudioAPI())
+    with manager._loading("org.test.slow"):
+        assert list(app_data_dir().glob("plugin-loading.*")) == []
+
+
 def _no_editor(selection: dict[str, Any]) -> QWidget:
     return QWidget()
 

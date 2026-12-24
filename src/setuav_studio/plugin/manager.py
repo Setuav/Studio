@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from importlib import metadata
 from importlib.machinery import ExtensionFileLoader
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.utils import canonicalize_name
@@ -47,6 +47,9 @@ _DEVELOPMENT_FOLDERS_KEY = "plugins/development_folders"
 
 
 class PluginManager:
+    #: Whether a plugin that ends this process while loading is disabled at the next start.
+    marks_loading: ClassVar[bool] = True
+
     def __init__(self, api: StudioAPI, environment: PluginEnvironment | None = None) -> None:
         """Manage the plugins of ``api``; installed ones come from ``environment``,
         by default the plugin environment in Studio's data folder."""
@@ -180,7 +183,7 @@ class PluginManager:
         logger.info("Activating plugin: %s", plugin.id)
         host = self._api._host
         try:
-            with _loading(plugin.id), host.registering_for(plugin.id):
+            with self._loading(plugin.id), host.registering_for(plugin.id):
                 self._load_icons(plugin)
                 plugin.activate(cast(Any, self._api))
         except Exception:
@@ -492,8 +495,24 @@ class PluginManager:
         surveying, is left unimported."""
         if self._surveying or self._is_off(name):
             return _NotLoaded(name, entry_point)
-        with _loading(name):
+        with self._loading(name):
             return entry_point.load()
+
+    @contextmanager
+    def _loading(self, plugin_id: str) -> Iterator[None]:
+        """Mark ``plugin_id`` as being loaded by this process until the block ends,
+        so a crash inside it disables the plugin at the next start. A plugin that
+        exits fails as one that raises."""
+        marker = app_data_dir() / f"{_MARKER_PREFIX}{os.getpid()}"
+        if self.marks_loading:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text(plugin_id, "utf-8")
+        try:
+            yield
+        except SystemExit as exc:
+            raise RuntimeError(f"it tried to end Studio ({exc})") from exc
+        finally:
+            marker.unlink(missing_ok=True)
 
     def _activate_candidates(
         self,
@@ -732,7 +751,7 @@ class PluginManager:
         if plugin is None:
             raise ValueError(f"Plugin is not discovered: {plugin_id}")
         if isinstance(plugin, _NotLoaded):
-            with _loading(plugin_id):
+            with self._loading(plugin_id):
                 plugin = _instantiate(plugin.entry_point.load())
             if plugin.id != plugin_id:
                 raise ValueError(f"Entry point {plugin_id} holds plugin {plugin.id}")
@@ -789,19 +808,6 @@ def _instantiate(target: object) -> StudioPlugin:
 
 
 _MARKER_PREFIX = "plugin-loading."
-
-
-@contextmanager
-def _loading(plugin_id: str) -> Iterator[None]:
-    """Mark ``plugin_id`` as being loaded by this process until the block ends,
-    so a crash inside it disables the plugin at the next start."""
-    marker = app_data_dir() / f"{_MARKER_PREFIX}{os.getpid()}"
-    marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text(plugin_id, "utf-8")
-    try:
-        yield
-    finally:
-        marker.unlink(missing_ok=True)
 
 
 def _process_running(pid: int) -> bool:
