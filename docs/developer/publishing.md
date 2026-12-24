@@ -10,6 +10,8 @@ The `setuav-studio` requirement in `pyproject.toml` states the Studio versions
 the plugin runs on. Before 1.0 Studio may change the plugin interface in each
 minor release, so a plugin made on 0.4 declares `setuav-studio>=0.4,<0.5`;
 `setuav-studio plugin new` writes the requirement of the Studio it runs on.
+A release candidate comes before its release: Studio 0.4.0rc3 is not `>=0.4`,
+so a plugin to try on it declares `>=0.4.0rc3`.
 Studio does not activate a plugin made for other versions, and does not
 install one.
 
