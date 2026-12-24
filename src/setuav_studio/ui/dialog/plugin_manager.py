@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
+from collections.abc import Callable, Mapping
 
+from packaging.utils import canonicalize_name
+from packaging.version import Version
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
@@ -27,7 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from setuav_studio.plugin import PluginManager
+from setuav_studio.plugin import PluginInfo, PluginManager, PluginSource
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.style.carbon import PADDING
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
@@ -54,6 +55,7 @@ class PluginManagerDialog(QDialog):
         super().__init__(parent)
         self._manager = manager
         self._busy = False
+        self._newer: dict[str, str] = {}
         self.setObjectName("pluginManagerDialog")
         self.setWindowTitle("Plugin Manager")
         apply_window_frame(self)
@@ -145,8 +147,9 @@ class PluginManagerDialog(QDialog):
 
         self._refresh_plugins()
 
-    def refresh(self) -> None:
-        """Refresh the displayed state without reactivating plugins."""
+    def refresh(self, newer: Mapping[str, str]) -> None:
+        """Show the current state, with the ``newer`` versions known by package name."""
+        self._newer = dict(newer)
         self._refresh_plugins()
 
     @property
@@ -161,27 +164,12 @@ class PluginManagerDialog(QDialog):
         """
         if self._busy:
             return
-        environment = self._manager.environment
-        known = set(self._manager.load_issues)
 
-        def finished(names: Any) -> None:
-            new_issues = [i for i in self._manager.discover() if i not in known]
-            message = f"Installed {', '.join(names)}."
-            if not new_issues:
-                self._finish(message)
-                return
-            self._set_busy(None)
-            self._refresh_plugins()
-            details = "\n".join(f"{issue.source}: {issue.message}" for issue in new_issues)
-            MessageDialog.warning(
-                self, "Plugin Manager", f"{message} Some did not start:\n{details}"
-            )
+        def install() -> tuple[str, list[str]]:
+            names = self._manager.environment.install(*requirements)
+            return f"Installed {', '.join(names)}.", names
 
-        self._run(
-            f"Installing {', '.join(requirements)}…",
-            lambda: environment.install(*requirements),
-            finished,
-        )
+        self._change(f"Installing {', '.join(requirements)}…", install)
 
     def reject(self) -> None:
         """Close, unless a change is running: it reports to this dialog when it ends."""
@@ -204,15 +192,27 @@ class PluginManagerDialog(QDialog):
             self.install(dialog.requirement)
 
     def _update_plugins(self) -> None:
-        self._run(
-            "Updating plugins…",
-            self._manager.environment.update,
-            lambda _result: self._finish(f"Plugins updated. {_RESTART_NOTE}"),
-        )
+        if self._used_by_a_task():
+            return
+        environment = self._manager.environment
+        before = environment.state()
+
+        def update() -> tuple[str, list[str]]:
+            environment.update()
+            updated = [
+                f"{package.name} {package.version}"
+                for package in environment.packages()
+                if package.requested and package.version != before[package.name].version
+            ]
+            if not updated:
+                return "The plugins are up to date.", []
+            return f"Updated to {', '.join(updated)}.", []
+
+        self._change("Updating plugins…", update)
 
     def _remove_selected(self) -> None:
         package = self._selected_package()
-        if package is None:
+        if package is None or self._used_by_a_task():
             return
         answer = MessageDialog.question(
             self,
@@ -226,24 +226,56 @@ class PluginManagerDialog(QDialog):
         except ValueError as exc:
             MessageDialog.critical(self, "Remove Plugin", str(exc))
             return
-        self._run(
-            f"Removing {package}…",
-            lambda: self._manager.environment.remove(package),
-            lambda _result: self._finish(f"Removed {package}."),
-            undo=self._manager.discover,
-        )
 
-    def _run(
+        def remove() -> tuple[str, list[str]]:
+            self._manager.environment.remove(package)
+            return f"Removed {package}.", []
+
+        self._change(f"Removing {package}…", remove, undo=self._manager.discover)
+
+    def _used_by_a_task(self) -> bool:
+        """Whether a task runs, which may use the plugins; the user is told to wait for it."""
+        running = [t.name for t in self._manager.api.tasks.active_tasks if not t.is_cancelled]
+        if running:
+            MessageDialog.information(
+                self,
+                "Plugin Manager",
+                f"Change the plugins when this has ended: {', '.join(running)}.",
+            )
+        return bool(running)
+
+    def _change(
         self,
         activity: str,
-        work: Callable[[], object],
-        finished: Callable[[Any], None],
+        work: Callable[[], tuple[str, list[str]]],
         *,
         undo: Callable[[], object] | None = None,
     ) -> None:
-        """Run ``work`` as a background task, the buttons waiting until it ends;
-        ``undo`` restores the plugins when it fails."""
+        """Change the installed packages with ``work`` as a background task, the buttons
+        waiting, and load what changed.
+
+        ``work`` returns what to tell the user, and the packages it installed
+        again, whose files may differ under the same version. ``undo`` restores
+        the plugins when it fails.
+        """
+        before = self._manager.environment.state()
+        known = set(self._manager.load_issues)
         self._set_busy(activity)
+
+        def finished(result: tuple[str, list[str]]) -> None:
+            message, again = result
+            if not self._manager.load_changes(before, again):
+                message = f"{message} {_RESTART_NOTE}"
+            new_issues = [i for i in self._manager.load_issues if i not in known]
+            self._set_busy(None)
+            self._refresh_plugins()
+            if not new_issues:
+                MessageDialog.information(self, "Plugin Manager", message)
+                return
+            details = "\n".join(f"{issue.source}: {issue.message}" for issue in new_issues)
+            MessageDialog.warning(
+                self, "Plugin Manager", f"{message} Some did not start:\n{details}"
+            )
 
         def failed(error: Exception) -> None:
             if undo is not None:
@@ -258,11 +290,6 @@ class PluginManagerDialog(QDialog):
             on_finished=finished,
             on_error=failed,
         )
-
-    def _finish(self, message: str) -> None:
-        self._set_busy(None)
-        self._refresh_plugins()
-        MessageDialog.information(self, "Plugin Manager", message)
 
     def _set_busy(self, activity: str | None) -> None:
         self._busy = activity is not None
@@ -318,7 +345,7 @@ class PluginManagerDialog(QDialog):
             info = self._manager.info(plugin.id)
             incompatibility = self._manager.incompatibility(plugin.id)
             status = self._manager.status(plugin.id)
-            version = info.version if info is not None and info.version else "—"
+            version = self._version_text(info)
             source = str(info.source).capitalize() if info is not None else "—"
             item = QTreeWidgetItem(["", plugin.id, version, source, status.capitalize()])
             reasons = [i.message for i in self._manager.load_issues if i.source == plugin.id]
@@ -367,6 +394,18 @@ class PluginManagerDialog(QDialog):
         self._issues.setVisible(has_issues)
         _fit_rows(self._issues, self._issues.count())
         self._refresh_buttons()
+
+    def _version_text(self, info: PluginInfo | None) -> str:
+        if info is None or not info.version:
+            return "—"
+        newer = self._newer.get(canonicalize_name(info.distribution or ""))
+        if (
+            info.source is PluginSource.INSTALLED
+            and newer is not None
+            and Version(newer) > Version(info.version)
+        ):
+            return f"{info.version} ({newer} available)"
+        return info.version
 
     def _toggle_plugin(self, plugin_id: str, enabled: bool) -> None:
         try:

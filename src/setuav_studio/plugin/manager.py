@@ -7,6 +7,7 @@ import sys
 from collections.abc import Collection, Iterable, Iterator
 from contextlib import contextmanager
 from importlib import metadata
+from importlib.machinery import ExtensionFileLoader
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -15,7 +16,7 @@ from packaging.utils import canonicalize_name
 
 from setuav_studio.settings import app_data_dir, load_settings, save_settings
 
-from .environment import PluginEnvironment
+from .environment import PackageState, PluginEnvironment
 from .plugin import StudioPlugin
 from .requirements import (
     PluginLoadIssue,
@@ -638,6 +639,49 @@ class PluginManager:
         self._release(plugin_ids, name)
         return plugin_ids
 
+    def load_changes(self, before: dict[str, PackageState], names: Collection[str] = ()) -> bool:
+        """Load the installed packages that changed since ``before``, the environment's
+        state then, and ``names`` in place of what is loaded of them.
+
+        Their plugins, and those of the packages that need them, stop, their
+        modules are forgotten, and the plugins start again from the files there
+        are now. False when only a restart does that: a compiled module cannot
+        be loaded twice, and a plugin from elsewhere may use one of the plugins.
+        """
+        after = self._environment.state()
+        changed = {canonicalize_name(name) for name in names} & before.keys()
+        changed |= {name for name in before if after.get(name) != before[name]}
+        while users := {
+            name
+            for name, package in before.items()
+            if name not in changed and package.requires & changed
+        }:
+            changed |= users
+        tops = {module for name in changed for module in before[name].modules}
+        loaded = [name for name in sys.modules if name.partition(".")[0] in tops]
+        reloadable = not any(
+            isinstance(getattr(sys.modules[name], "__loader__", None), ExtensionFileLoader)
+            for name in loaded
+        )
+        if reloadable:
+            plugin_ids = [
+                plugin_id
+                for plugin_id, info in self._info.items()
+                if info.source is PluginSource.INSTALLED
+                and info.distribution is not None
+                and canonicalize_name(info.distribution) in changed
+            ]
+            try:
+                self._release(plugin_ids, ", ".join(sorted(changed)))
+            except Exception:
+                logger.exception("Could not stop the plugins of %s", ", ".join(sorted(changed)))
+                reloadable = False
+            else:
+                for name in loaded:
+                    del sys.modules[name]
+        self.discover()
+        return reloadable
+
     def _release(self, plugin_ids: list[str], owner: str) -> None:
         """Deactivate ``plugin_ids``, dependents first, and forget them, keeping
         their enabled state.
@@ -655,9 +699,11 @@ class PluginManager:
         while active:
             plugin_id = next(p for p in active if not self._dependents(p, set(active) - {p}))
             active.remove(plugin_id)
-            self.deactivate(plugin_id)
-            self._disabled_plugins.discard(plugin_id)
-            self._save_disabled_plugins()
+            try:
+                self.deactivate(plugin_id)
+            finally:
+                self._disabled_plugins.discard(plugin_id)
+                self._save_disabled_plugins()
         for plugin_id in plugin_ids:
             self._candidates.pop(plugin_id, None)
             self._info.pop(plugin_id, None)

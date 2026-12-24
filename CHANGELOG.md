@@ -151,10 +151,13 @@ These affect plugins; projects open as before.
 
 ### Added
 
-- Studio tells when a newer version is out: once a day it reads the list of releases on
-  GitHub, and **Update available** in the status bar opens the download page. **Help →
-  Check for Updates…** looks at once; **General → Updates** in the settings turns the
-  daily look off.
+- Studio tells when a newer version of it, or of an installed plugin, is out: once a day
+  it reads the list of releases on GitHub and the plugins' package index, and **Update
+  available** in the status bar opens the download page or the **Plugin Manager**, which
+  shows the newer versions. **Help → Check for Updates…** looks at once; **General →
+  Updates** in the settings turns the daily look off.
+- **Update Plugins** loads the new versions without a restart, unless a plugin brings
+  compiled modules. `PluginEnvironment.updates` gives the newer versions.
 - `from setuav_studio import Project, run_all`: a script opens projects, several at
   once, copies, changes, analyses and saves them. `talon.name = Type(...)` adds a
   constant (`Length.mm(700)`), a component, a plugin's record, a constraint or an
@@ -570,6 +573,8 @@ These affect plugins; projects open as before.
 
 - A release candidate says which one it is: Studio 0.4.0rc3 was "0.4.0", as the release
   itself is.
+- A plugin installed again after its removal runs its new version. Studio showed the new
+  version but ran the old one until a restart.
 - The Windows installer removes the files of the version installed before, which stayed
   beside the new ones, and asks to close Studio while it runs.
 - The Windows package has CasADi's module where Windows finds the libraries it needs.

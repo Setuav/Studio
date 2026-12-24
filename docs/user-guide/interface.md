@@ -120,8 +120,8 @@ The bar along the bottom of the window shows:
   analyses.
 - **Background tasks** (right, while tasks run) — an inline progress bar, a
   `+N` button when additional tasks are active, and a cancel button.
-- **Update available** (right, only then) — a newer Setuav Studio is out; click
-  it for the download page.
+- **Update available** (right, only then) — a newer Setuav Studio or plugin is
+  out; click it for the download page or the **Plugin Manager**.
 - **Tool buttons** (far right) — quick access to the **Command Palette**,
   **Task Manager**, and **Log** window.
 
@@ -133,10 +133,10 @@ pages that plugins add. **Appearance** sets the **Color Theme** (**Light**,
 **Default**, or **Large**). The theme can also be changed from **View → Theme**
 and takes effect at once; a new font size takes effect when Studio restarts.
 
-**Help → Check for Updates…** looks for a newer Setuav Studio. Studio also looks
-by itself, at most once a day when it starts, by reading the list of releases
-on GitHub; it downloads and installs nothing. **General → Updates** in the
-settings turns that off.
+**Help → Check for Updates…** looks for a newer Setuav Studio and newer versions
+of the installed plugins. Studio also looks by itself, at most once a day when it
+starts, by reading the list of releases on GitHub and the plugins' package index;
+it installs nothing. **General → Updates** in the settings turns that off.
 
 | Shortcut | Action |
 |---|---|

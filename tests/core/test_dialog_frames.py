@@ -235,7 +235,7 @@ class DialogFrameTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.assertTrue(manager.add_development_folder(folder.name))
         self.addCleanup(manager.remove_development_folder, Path(folder.name))
-        dialog.refresh()
+        dialog.refresh({})
         self.app.processEvents()
         # The table grows by a row for each folder, with no empty rows below.
         self.assertTrue(table.isVisible())
