@@ -11,6 +11,9 @@ SetCompressor /SOLID lzma
 ; The windowed program; setuav-studio.exe beside it is the console command.
 !define APP_EXE "Setuav Studio.exe"
 !define SOURCE_DIR "..\dist\setuav-studio"
+; What Windows knows a project file, .suav, by.
+!define PROJECT_TYPE "Setuav.Project"
+!define REG_CLASSES "Software\Classes"
 !define REG_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 
 !include "FileFunc.nsh"
@@ -72,6 +75,11 @@ Function .onInstSuccess
   Call StartStudio
 FunctionEnd
 
+; Explorer shows the icons, and what opens a file, as they are now.
+!macro RefreshFileTypes
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
 ; Remove the files of the version installed before: one that the new version no
 ; longer has would stay beside its files and be loaded. Windows refuses to write
 ; to a program that runs, so a running Studio is noticed before anything is removed.
@@ -124,6 +132,12 @@ Section "Setuav Studio" SecMain
   WriteRegStr HKLM "${REG_UNINSTALL}" "InstallLocation" "$INSTDIR"
   WriteRegDWORD HKLM "${REG_UNINSTALL}" "NoModify" 1
   WriteRegDWORD HKLM "${REG_UNINSTALL}" "NoRepair" 1
+
+  WriteRegStr HKLM "${REG_CLASSES}\${PROJECT_TYPE}" "" "Setuav Project"
+  WriteRegStr HKLM "${REG_CLASSES}\${PROJECT_TYPE}\DefaultIcon" "" '"$INSTDIR\${APP_EXE}",0'
+  WriteRegStr HKLM "${REG_CLASSES}\${PROJECT_TYPE}\shell\open\command" "" '"$INSTDIR\${APP_EXE}" "%1"'
+  WriteRegStr HKLM "${REG_CLASSES}\.suav" "" "${PROJECT_TYPE}"
+  !insertmacro RefreshFileTypes
 SectionEnd
 
 Section "Start Menu shortcuts" SecStartMenu
@@ -140,4 +154,7 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\${APP_NAME}"
   DeleteRegKey HKLM "${REG_UNINSTALL}"
   DeleteRegKey HKLM "Software\${APP_NAME}"
+  DeleteRegKey HKLM "${REG_CLASSES}\${PROJECT_TYPE}"
+  DeleteRegKey HKLM "${REG_CLASSES}\.suav"
+  !insertmacro RefreshFileTypes
 SectionEnd

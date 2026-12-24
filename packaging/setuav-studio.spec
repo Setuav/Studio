@@ -136,5 +136,22 @@ if sys.platform == "darwin":
             "CFBundleName": "Setuav Studio",
             "CFBundleShortVersionString": PROJECT_VERSION,
             "CFBundleVersion": PROJECT_VERSION,
+            "UTExportedTypeDeclarations": [
+                {
+                    "UTTypeIdentifier": "org.setuav.project",
+                    "UTTypeDescription": "Setuav Project",
+                    "UTTypeConformsTo": ["public.data"],
+                    "UTTypeTagSpecification": {"public.filename-extension": ["suav"]},
+                }
+            ],
+            "CFBundleDocumentTypes": [
+                {
+                    "CFBundleTypeName": "Setuav Project",
+                    "CFBundleTypeRole": "Editor",
+                    "CFBundleTypeIconFile": APPLICATION_ICON.name,
+                    "LSHandlerRank": "Owner",
+                    "LSItemContentTypes": ["org.setuav.project"],
+                }
+            ],
         },
     )

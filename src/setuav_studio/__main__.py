@@ -141,8 +141,7 @@ def main() -> int:
         return run_module(sys.argv[2:])
     arguments = _parse_arguments(sys.argv[1:])
 
-    from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import Qt, QTimer
 
     from setuav_studio.api import StudioAPI
     from setuav_studio.plugin import PluginManager
@@ -151,6 +150,7 @@ def main() -> int:
     from setuav_studio.ui.settings.migration import migrate_core_settings
     from setuav_studio.ui.settings.settings_pages import StudioSettings
     from setuav_studio.ui.shell import MainWindow
+    from setuav_studio.ui.shell.application import StudioApplication
     from setuav_studio.ui.style import carbon
     from setuav_studio.ui.style.icons import application_icon
     from setuav_studio.ui.style.theme import apply_theme
@@ -158,7 +158,7 @@ def main() -> int:
     _install_qt_message_handler()
     install_log_buffer(logging.DEBUG if arguments.verbose else logging.INFO)
     _configure_opengl()
-    app = QApplication([sys.argv[0]])
+    app = StudioApplication([sys.argv[0]])
     app.setOrganizationName(ORGANIZATION)
     app.setApplicationName(APPLICATION)
     _configure_logging(arguments.verbose)
@@ -173,6 +173,10 @@ def main() -> int:
     api = StudioAPI()
     _report_uncaught_errors(lambda text: api.show_status(text, level="error", timeout_ms=10000))
     window = MainWindow(api)
+    # Once the event is handled: opening may ask about unsaved changes.
+    app.file_opened.connect(
+        window.project_controller.open_project, Qt.ConnectionType.QueuedConnection
+    )
     if settings_warning := take_settings_warning():
         api.show_status(settings_warning, level="warning", timeout_ms=0)
 
@@ -206,7 +210,7 @@ def main() -> int:
             pass
         elif arguments.project:
             window.project_controller.open_project(arguments.project)
-        elif settings.reopen_last_project:
+        elif settings.reopen_last_project and window.project_controller.project is None:
             window.project_controller.open_last_project()
 
         if not arguments.smoke_test and window.project_controller.project is None:

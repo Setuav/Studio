@@ -161,6 +161,8 @@ These affect plugins; projects open as before.
   Windows installer and for the Linux AppImage; elsewhere the download page opens.
 - **Update Plugins** loads the new versions without a restart, unless a plugin brings
   compiled modules. `PluginEnvironment.updates` gives the newer versions.
+- A double click on a `.suav` file opens it in Studio: the Windows installer and the macOS
+  application link the files, and the AppImage once it is in the desktop's menu.
 - `from setuav_studio import Project, run_all`: a script opens projects, several at
   once, copies, changes, analyses and saves them. `talon.name = Type(...)` adds a
   constant (`Length.mm(700)`), a component, a plugin's record, a constraint or an

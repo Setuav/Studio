@@ -18,6 +18,15 @@ def _install(installer: Path, folder: Path) -> int:
     return subprocess.run(command, timeout=TIMEOUT_SECONDS, check=False).returncode
 
 
+def _check_project_files_open_with(program: Path) -> None:
+    import winreg
+
+    kind = winreg.QueryValue(winreg.HKEY_CLASSES_ROOT, ".suav")
+    command = winreg.QueryValue(winreg.HKEY_CLASSES_ROOT, rf"{kind}\shell\open\command")
+    if command.lower() != f'"{program}" "%1"'.lower():
+        raise SystemExit(f"Windows opens .suav files with {command!r}")
+
+
 def main() -> int:
     installer, folder = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
     program = folder / "Setuav Studio.exe"
@@ -25,6 +34,7 @@ def main() -> int:
 
     if _install(installer, folder) != 0 or not program.is_file():
         raise SystemExit(f"The installer did not install {program}")
+    _check_project_files_open_with(program)
 
     left_over.write_text("of the version before", "utf-8")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
