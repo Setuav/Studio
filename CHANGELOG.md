@@ -564,6 +564,8 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- Plugins are installed with uv 0.13, which no longer trusts a certificate authority
+  whose keys are compromised (PYSEC-2026-4321).
 - A constant has its own name in the project tree, `crate_height` and not
   `param_crate_height`.
 - A background task started right after another runs beside it. Now and then it waited
