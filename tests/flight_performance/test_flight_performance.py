@@ -18,6 +18,7 @@ from plugins.aerodynamics.engine.base import AeroAnalysisError
 from plugins.electrical_propulsion.battery import battery_pack
 from plugins.electrical_propulsion.chemistry import chemistry_profile
 from plugins.electrical_propulsion.powertrain import Powertrain, propulsion_unit
+from plugins.flight_performance.engine.aerodynamics import aerobuildup_model
 from plugins.flight_performance.engine.performance import (
     AerodynamicModel,
     aerobuildup_cl_max,
@@ -33,6 +34,7 @@ from plugins.flight_performance.solver import (
     SOLVER_ID_FLIGHT_PERFORMANCE,
     FlightPerformanceSolver,
 )
+from plugins.geometry.engine.airfoil import load_database_airfoil
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument, open_project
@@ -146,6 +148,14 @@ class LevelFlightComputationTests(unittest.TestCase):
         ]
         self.assertEqual(aerobuildup_cl_max(points), (1.5, 16.0, True))
         self.assertFalse(aerobuildup_cl_max(points[:3])[2])
+
+    def test_lift_that_rises_again_past_the_stall_is_not_the_cl_max(self) -> None:
+        lifts = [-0.4, -0.5, 0.2, 0.87, 0.84, 0.9]
+        points = [
+            SimpleNamespace(alpha=5.0 * index, cl=cl, converged=True)
+            for index, cl in enumerate(lifts)
+        ]
+        self.assertEqual(aerobuildup_cl_max(points), (0.87, 15.0, True))
 
     def test_max_level_speed_interpolates_thrust_crossing(self) -> None:
         speed, bounded = max_level_speed(
@@ -328,6 +338,57 @@ class FlightPerformanceSolverTests(unittest.TestCase):
         self.assertLess(max(map(abs, elevator)), MAX_ELEVATOR_DEG)
         # Slower flight takes more nose-up elevator in a stable aircraft.
         self.assertLess(elevator[0], elevator[-1])
+
+    def test_a_flying_wing_far_from_balance_still_gets_a_stall_speed(self) -> None:
+        """The lift of a wing with its elevon far up never drops: the aircraft stalls before."""
+        components = [
+            {
+                "id": "wing-1",
+                "type": "org.setuav.core:lifting-surface",
+                "mirror": "XZ",
+                "mass": 1500.0,
+                "local_cg_mm": {"x": 30.0, "y": 0.0, "z": 0.0},
+                "parameters": {
+                    "geometry": {
+                        "profiles": [
+                            {
+                                "position": {"x": 0, "y": y, "z": 0},
+                                "chord": 230,
+                                "airfoil": load_database_airfoil("mh45"),
+                            }
+                            for y in (0, 625)
+                        ],
+                    }
+                },
+            },
+            {
+                "id": "elevon-1",
+                "type": "org.setuav.core:control-surface",
+                "attach_to": "wing-1",
+                "parameters": {
+                    "geometry": {
+                        "type": "elevon",
+                        "sizing_mode": "ratio",
+                        "eta_start": 0.4,
+                        "eta_end": 0.95,
+                        "chord_fraction": 0.3,
+                        "symmetry_mode": "auto",
+                    }
+                },
+            },
+        ]
+        model = aerobuildup_model(
+            components,
+            velocity=15.0,
+            altitude=0.0,
+            alpha_min=-8.0,
+            alpha_max=20.0,
+            alpha_step=2.0,
+        )
+        self.assertIsNone(model.trim_obstacle)
+        self.assertLess(model.polar_elevator[-1], -10.0)
+        self.assertGreater(model.polar_cl[-1], 0.4)
+        self.assertLess(model.polar_cl[-1], 1.0)
 
     def test_polar_must_reach_stall(self) -> None:
         solver = FlightPerformanceSolver(_config(alpha_max=4.0), _project_without_propulsion())

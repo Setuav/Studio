@@ -84,8 +84,8 @@ class PerformanceEnvelope:
 def aerobuildup_cl_max(polar_points: Sequence[Any]) -> tuple[float, float, bool]:
     """Return (CLmax, alpha at CLmax, stall confirmed) of a converged polar.
 
-    A peak is confirmed only when the polar after it contains a meaningful CL
-    decrease; otherwise the sweep has not reached stall.
+    The stall is the first meaningful CL decrease after a positive CL; without one the
+    sweep has not reached it. Lift that rises again far past the stall does not count.
     """
     points = [
         point
@@ -94,12 +94,13 @@ def aerobuildup_cl_max(polar_points: Sequence[Any]) -> tuple[float, float, bool]
     ]
     if not points:
         return 0.0, 0.0, False
-    peak_index = max(range(len(points)), key=lambda index: points[index].cl)
-    peak = points[peak_index]
-    post_peak = [point.cl for point in points[peak_index + 1 :]]
-    drop_threshold = max(abs(peak.cl) * 0.02, 0.01)
-    confirmed = bool(post_peak and min(post_peak) <= peak.cl - drop_threshold)
-    return float(peak.cl), float(peak.alpha), confirmed
+    peak = points[0]
+    for point in points[1:]:
+        if point.cl > peak.cl:
+            peak = point
+        elif peak.cl > 0.0 and point.cl <= peak.cl - max(peak.cl * 0.02, 0.01):
+            return float(peak.cl), float(peak.alpha), True
+    return float(peak.cl), float(peak.alpha), False
 
 
 def stall_speed(mass_kg: float, area_m2: float, cl_max: float, rho: float) -> float:

@@ -446,6 +446,10 @@ class AeroSandboxGeometryMixin:
         return in_span and (side != "left" or control["include_left"])
 
     @staticmethod
+    def _deflection(control: dict[str, Any], side: str) -> float:
+        return float(control["delta_l"] if side == "left" else control["delta_r"])
+
+    @staticmethod
     def _control_is_symmetric(control: dict[str, Any]) -> bool:
         """Whether the left surface deflects like the right one, not opposite to it."""
         return abs(float(control["delta_l"]) - float(control["delta_r"])) <= 1e-4
@@ -497,9 +501,7 @@ class AeroSandboxGeometryMixin:
                 if abs(symmetric_part) > 1e-9 or not deflections:
                     deflections.insert(0, (True, symmetric_part))
             else:
-                deflections = [
-                    (True, float(control["delta_l"] if side == "left" else control["delta_r"]))
-                ]
+                deflections = [(True, self._deflection(control, side))]
             surfaces.extend(
                 asb.ControlSurface(
                     name=control["name"],
@@ -511,26 +513,44 @@ class AeroSandboxGeometryMixin:
             )
         return surfaces
 
-    def _airfoil_for_station(
+    def _airfoils_at_station(
         self,
-        station: dict[str, Any],
+        stations: list[dict[str, Any]],
+        index: int,
         controls: list[dict[str, Any]],
         side: str,
         control_encoding: str,
-    ) -> Any:
-        airfoil = station["airfoil"]
+    ) -> list[Any]:
+        """The airfoils of the sections that end and start at a station, once if the same.
+
+        They differ where a deflection built into the airfoils starts or ends. An airfoil
+        for each keeps the deflection from fading out over the section next to it.
+        """
+        station = stations[index]
+        eta = float(station["eta"])
         if control_encoding != "airfoil":
-            return airfoil
-        for control in controls:
-            if not self._control_applies(control, float(station["eta"]), side):
-                continue
-            deflection = float(control["delta_l"] if side == "left" else control["delta_r"])
-            if abs(deflection) > 1e-4:
+            return [station["airfoil"]]
+        deflected: list[list[int]] = []
+        for neighbor in stations[max(index - 1, 0) : index] + stations[index + 1 : index + 2]:
+            eta_mid = 0.5 * (eta + float(neighbor["eta"]))
+            section = [
+                number
+                for number, control in enumerate(controls)
+                if self._control_applies(control, eta_mid, side)
+                and abs(self._deflection(control, side)) > 1e-4
+            ]
+            if section not in deflected:
+                deflected.append(section)
+        airfoils = []
+        for section in deflected:
+            airfoil = station["airfoil"]
+            for number in section:
                 airfoil = airfoil.add_control_surface(
-                    deflection=deflection,
-                    hinge_point_x=self._hinge_point(control, float(station["eta"])),
+                    deflection=self._deflection(controls[number], side),
+                    hinge_point_x=self._hinge_point(controls[number], eta),
                 )
-        return airfoil
+            airfoils.append(airfoil)
+        return airfoils
 
     def _build_wing_xsecs(
         self,
@@ -556,14 +576,16 @@ class AeroSandboxGeometryMixin:
                     mirrored=mirrored,
                 )
             xyz = station["xyz_le"]
-            sections.append(
+            airfoils = self._airfoils_at_station(ordered, index, controls, side, control_encoding)
+            sections.extend(
                 asb.WingXSec(
                     xyz_le=[float(xyz[0]), float(xyz[1]), float(xyz[2])],
                     chord=float(station["chord"]),
                     twist=float(station["twist"]),
-                    airfoil=self._airfoil_for_station(station, controls, side, control_encoding),
-                    control_surfaces=interval_controls,
+                    airfoil=airfoil,
+                    control_surfaces=interval_controls if airfoil is airfoils[-1] else [],
                 )
+                for airfoil in airfoils
             )
         return sections
 

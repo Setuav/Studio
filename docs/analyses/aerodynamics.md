@@ -115,7 +115,8 @@ analysis channel adds to it:
 
 With AeroBuildup and Lifting Line, deflections are passed to AeroSandbox as
 control surfaces. With VLM, each deflection is applied to the section
-airfoils.
+airfoils, and the panels are cut where the control surface starts and ends, so
+the wing beside it is not deflected.
 
 **Fuselages, booms, and pods.** Each fuselage segment, boom, or pod becomes
 one AeroSandbox fuselage (two for a mirrored boom or pod). Each section becomes

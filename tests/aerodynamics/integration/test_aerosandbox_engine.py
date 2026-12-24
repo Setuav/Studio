@@ -906,6 +906,66 @@ class AeroSandboxEngineTests(unittest.TestCase):
             ],
         )
 
+    def test_a_deflection_built_into_the_airfoils_keeps_to_its_span(self) -> None:
+        """Two halves of a control surface together do what the whole surface does."""
+
+        def coefficients(surface_type: str, eta_start: float, eta_end: float) -> tuple:
+            components = [
+                {
+                    "id": "wing-1",
+                    "type": "org.setuav.core:lifting-surface",
+                    "mirror": "XZ",
+                    "parameters": {
+                        "geometry": {
+                            "profiles": [
+                                {
+                                    "position": {"x": 0, "y": y, "z": 0},
+                                    "chord": 200,
+                                    "airfoil": "0012",
+                                }
+                                for y in (0, 600)
+                            ],
+                        }
+                    },
+                },
+                {
+                    "id": "control-1",
+                    "type": "org.setuav.core:control-surface",
+                    "attach_to": "wing-1",
+                    "parameters": {
+                        "geometry": {
+                            "type": surface_type,
+                            "sizing_mode": "ratio",
+                            "eta_start": eta_start,
+                            "eta_end": eta_end,
+                            "chord_fraction": 0.3,
+                            "symmetry_mode": "auto",
+                        }
+                    },
+                },
+            ]
+            result = AeroSandboxEngine().analyze(
+                components,
+                FlightCondition(
+                    velocity=20.0,
+                    alpha=0.0,
+                    sweep_steps=1,
+                    control_deflections={surface_type: 5.0},
+                ),
+                method=AnalysisMethod.VLM,
+                include_stability=False,
+            )
+            point = result.polar_points[0]
+            return point.cl, point.cm, point.cl_roll
+
+        for surface_type in ("flap", "aileron"):
+            with self.subTest(surface_type=surface_type):
+                inner = np.array(coefficients(surface_type, 0.0, 0.5))
+                outer = np.array(coefficients(surface_type, 0.5, 1.0))
+                whole = np.array(coefficients(surface_type, 0.0, 1.0))
+                tolerance = 0.03 * float(np.abs(whole).max())
+                np.testing.assert_allclose(inner + outer, whole, rtol=0.0, atol=tolerance)
+
     def test_control_surface_right_left_symmetry_modes(self) -> None:
         """Auto, explicit symmetric/antisymmetric and one-sided modes are deterministic."""
 

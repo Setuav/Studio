@@ -119,11 +119,14 @@ gravity. **Problems** says which.
 
 AeroBuildup sweeps give \(C_L\) and \(C_D\) at each angle of attack, one sweep
 at each of a few elevator angles at most 4° apart that span the ones needed.
-Only converged points up to the highest \(C_L\) of a sweep are used. That
-highest \(C_L\) counts only when a later point in the sweep drops at least
-\(\max(0.02\,|C_L|,\ 0.01)\) below it. Otherwise the sweep has not reached
-stall, and the analysis stops with an error that asks you to increase **Polar
-AoA Max**.
+Only converged points up to the stall of a sweep are used: the highest \(C_L\)
+before the first drop of at least \(\max(0.02\,C_L,\ 0.01)\). If the sweep at
+\(\delta_e = 0\) has no such drop, it has not reached stall, and the analysis
+stops with an error that asks you to increase **Polar AoA Max**.
+
+An elevon turned far up delays the stall, so the other sweeps go to at least 10°
+past the stall angle at \(\delta_e = 0\). Where the lift still never drops, that
+stall angle is taken.
 
 - \(C_D(C_L)\) of the balanced aircraft is interpolated linearly between the
   computed points, at the \(\delta_e\) that \(C_L\) needs.

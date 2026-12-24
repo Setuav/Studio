@@ -543,6 +543,28 @@ class AeroSandboxAnalysisMixin(AeroSandboxResultMixin):
             analysis_specific_options=wing.analysis_specific_options,
         )
 
+    @staticmethod
+    def _cut_at_deflection_edges(wing: Any) -> list[Any]:
+        """Cut a wing where two of its cross-sections share a place: a deflection built into
+        the airfoils starts or ends there, and no panel can span the step."""
+        xsecs = list(wing.xsecs)
+        edges = [
+            index
+            for index in range(1, len(xsecs))
+            if onp.allclose(xsecs[index].xyz_le, xsecs[index - 1].xyz_le, rtol=0.0, atol=1e-9)
+        ]
+        if not edges:
+            return [wing]
+        return [
+            asb.Wing(
+                name=wing.name,
+                xsecs=xsecs[start:end],
+                symmetric=wing.symmetric,
+                analysis_specific_options=wing.analysis_specific_options,
+            )
+            for start, end in pairwise([0, *edges, len(xsecs)])
+        ]
+
     @classmethod
     def _prepare_spanwise_mesh(
         cls,
@@ -551,11 +573,14 @@ class AeroSandboxAnalysisMixin(AeroSandboxResultMixin):
         span_spacing: Any,
     ) -> tuple[Any, int]:
         """Return ``(airplane, solver_span_res)`` with proportional meshing for multi-section wings."""
-        if span_res <= 1 or not any(len(wing.xsecs) > 2 for wing in airplane.wings):
+        if not any(len(wing.xsecs) > 2 for wing in airplane.wings):
             return airplane, span_res
         meshed_wings = [
-            cls._subdivide_wing_proportionally(wing, span_res, span_spacing)
+            piece
             for wing in airplane.wings
+            for piece in cls._cut_at_deflection_edges(
+                cls._subdivide_wing_proportionally(wing, span_res, span_spacing)
+            )
         ]
         meshed_airplane = asb.Airplane(
             name=airplane.name,

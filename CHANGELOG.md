@@ -557,6 +557,14 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- With the vortex lattice, a control surface that starts or ends inside a wing deflects
+  only its own part of the wing. The deflection faded out over the sections beside it,
+  which made such a surface up to one and a half times as strong: the elevator angles of
+  Flight Performance were too small, most of all on a flying wing. The analyses it
+  touches show as out of date once.
+- Flight Performance takes the stall where the lift first drops, not where it rises again
+  far past it, and no longer stops with an error when a large elevator angle leaves the
+  lift without a peak.
 - A plot's `x_label` titles its X axis. It was not shown.
 - The 3D view says that OpenGL 3.3 is missing without drawing the message with OpenGL,
   which could crash Studio when it closed.
