@@ -11,6 +11,8 @@ Project Explorer. The bundled plugins in `src/plugins/` use the same interface;
 - [Packaging and Publishing](publishing.md) builds the plugin into a wheel
   and shares it.
 - [API Reference](api.md) lists what `StudioAPI` offers.
+- [Plugin Changes in 0.4](plugin-changes-0.4.md) tells what to change in a plugin made
+  for 0.3.
 
 ## Plugin lifecycle
 

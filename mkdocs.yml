@@ -99,5 +99,6 @@ nav:
       - Writing a Plugin: developer/writing-a-plugin.md
       - Packaging and Publishing: developer/publishing.md
       - API Reference: developer/api.md
+      - Plugin Changes in 0.4: developer/plugin-changes-0.4.md
 
 site_dir: build/docs/site
