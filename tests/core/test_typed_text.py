@@ -8,6 +8,7 @@ from typing import Any, ClassVar
 from unittest.mock import patch
 
 import pytest
+import shiboken6
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QWidget
@@ -60,6 +61,8 @@ def window(tmp_path: Path) -> Iterator[MainWindow]:
     discard = MessageDialog.StandardButton.Discard
     with patch.object(MessageDialog, "question", return_value=discard):
         window.close()
+    QApplication.processEvents()  # the layout is saved in the next turn
+    shiboken6.delete(window)
 
 
 def _transform(window: MainWindow) -> TransformEditor:
