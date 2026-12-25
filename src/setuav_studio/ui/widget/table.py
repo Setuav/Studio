@@ -773,6 +773,10 @@ class ExpressionPropertyCell(QWidget):
         self._set_edit_state("formula" if is_formula else "plain")
 
     def _refresh_display(self) -> None:
+        if self._is_focused and self.line_edit.text().strip() == self._edit_start_text:
+            # Nothing is typed yet: the value that is kept now is the one to edit.
+            self._show_for_typing()
+            return
         is_formula_edit = self._is_focused and self._is_formula(self.line_edit.text().strip())
         self._update_unit_badge(formula_edit=is_formula_edit)
 
@@ -833,6 +837,10 @@ class ExpressionPropertyCell(QWidget):
         self._is_focused = True
         self.line_edit._completer = None
         ExpressionFocusTracker.set_active_editor(self)
+        self._show_for_typing()
+
+    def _show_for_typing(self) -> None:
+        """Show the value as it is typed, a formula as itself, all selected."""
         self.line_edit.blockSignals(True)
         if self._formula is not None:
             self.line_edit.setText(self._shown(self._formula))

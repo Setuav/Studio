@@ -12,6 +12,7 @@ from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
 from setuav_studio.ui.dialog.scripts import ManageScriptsDialog, RunScriptDialog
 from setuav_studio.ui.settings.settings_pages import SettingsDialog, StudioSettings
 from setuav_studio.ui.shell.command_palette import CommandPaletteDialog
+from setuav_studio.ui.shell.project_controller import keep_typed_text
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.icons import get_icon
 
@@ -76,12 +77,12 @@ class ActionManager:
         self.menus["edit"] = self.edit_menu
         self.undo_action = self.edit_menu.addAction(get_icon("undo"), "Undo")
         self.undo_action.setShortcut(QKeySequence.StandardKey.Undo)
-        self.undo_action.triggered.connect(self._api.undo)
+        self.undo_action.triggered.connect(self.undo)
         self.undo_action.setEnabled(False)
 
         self.redo_action = self.edit_menu.addAction(get_icon("redo"), "Redo")
         self.redo_action.setShortcut(QKeySequence.StandardKey.Redo)
-        self.redo_action.triggered.connect(self._api.redo)
+        self.redo_action.triggered.connect(self.redo)
         self.redo_action.setEnabled(False)
 
         self.edit_menu.addSeparator()
@@ -258,6 +259,15 @@ class ActionManager:
         self.save_action.setEnabled(has_project)
         self.save_as_action.setEnabled(has_project)
         self._window.toolbar_manager.update_toolbar_states()
+
+    def undo(self) -> None:
+        """Undo the last edit: the text being typed in a field, when there is some."""
+        keep_typed_text()
+        self._api.undo()
+
+    def redo(self) -> None:
+        keep_typed_text()
+        self._api.redo()
 
     def sync_undo_actions(self) -> None:
         """Enable and name Undo and Redo after the steps they take."""

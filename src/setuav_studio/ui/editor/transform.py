@@ -103,8 +103,9 @@ class TransformEditor(PropertyTableMixin, QWidget):
         comp_id = str(self._component.get("id") or "")
         if comp_id and self._api.project is not None:
             live = self._api.project.get_component(comp_id)
-            if live is not None:
-                self._component = live
+            if live is None:
+                return
+            self._component = live
         self._load_component(self._component)
 
     def _create_reference_section(self) -> None:

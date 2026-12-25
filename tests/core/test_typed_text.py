@@ -208,6 +208,7 @@ def test_a_value_changed_elsewhere_shows_when_nothing_was_typed(window: MainWind
     cell = _transform(window).position_spins["y"]
     cell.line_edit.setFocus()
     window._api.set_field(_ballast(window), "position_y", 9.0)
+    assert cell.line_edit.text() == "9.0"
     cell.line_edit.clearFocus()
     assert cell.line_edit.text() == "9.0"
 
@@ -268,3 +269,17 @@ def test_the_formula_assistant_starts_from_the_typed_text_and_sets_its_formula(
     assert _ballast(window)["transform"]["position"]["x"] == 42.0
     assert window._api.field_formula(_ballast(window), "position_x") == "=2*21"
     assert cell.line_edit.text() == "42.0"
+
+
+def test_undo_undoes_the_text_being_typed_first(window: MainWindow) -> None:
+    api = window._api
+    api.set_selection(api.add_component(POINT_MASS_TYPE, name="Lead"))
+    cell = _transform(window).position_spins["y"]
+    _type(cell, "7")
+
+    window.action_manager.undo_action.trigger()
+    assert api.undo_text == "Add Lead"
+    assert cell.line_edit.text() == "0.0"
+
+    window.action_manager.undo_action.trigger()
+    assert _ballast(window)["transform"]["position"]["y"] == 0.0
