@@ -688,6 +688,23 @@ class FuselageGeometryTests(unittest.TestCase):
         dlg.scale_z_spin.setValue(0.8)
         self.assertEqual([round(f, 3) for f in dlg.scale_factors()], [0.5, 0.5, 0.8])
 
+    def test_scale_fuselage_dialog_reaches_the_typed_size(self) -> None:
+        from plugins.geometry.ui.editors.fuselage.scale_dialog import ScaleFuselageDialog
+
+        dlg = ScaleFuselageDialog("Fuselage", (1150.0, 120.0, 100.0))
+        self.addCleanup(dlg.deleteLater)
+
+        dlg.target_x_spin.setValue(1000.0)
+        for factor in dlg.scale_factors():
+            self.assertAlmostEqual(factor, 1000.0 / 1150.0)
+        self.assertEqual(dlg.target_x_spin.value(), 1000.0)
+
+        dlg.uniform_checkbox.setChecked(False)
+        dlg.target_y_spin.setValue(110.0)
+        dlg.uniform_checkbox.setChecked(True)
+        for factor in dlg.scale_factors():
+            self.assertAlmostEqual(factor, 1000.0 / 1150.0)
+
     def test_fuselage_size_is_its_loft_s_and_setting_it_scales_the_fuselage(self) -> None:
         from plugins.geometry.components import Fuselage
         from plugins.geometry.engine.fuselage_geometry import fuselage_extents
