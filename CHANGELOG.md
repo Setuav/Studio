@@ -86,8 +86,6 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or record, the one the item given names by its id; the copy is left as it
   is. `_ComponentEditCommand` is gone: every edit is a project edit.
 - A `unique` table column is a text column; another raises `TypeError`.
-These affect plugins; projects open as before.
-
 - `StudioAPI.register_project_upgrader` is `register_project_upgrades`: a plugin
   gives its upgrades as steps, each from one version of its data to the next, and
   `ProjectUpgrader` is `ProjectUpgradeStep`. A project keeps the version of each

@@ -91,7 +91,6 @@ class ElectricalPropulsionPlugin(StudioPlugin):
     id = "org.setuav.studio.electrical_propulsion"
     icons = "assets/icons"
     name = "Electrical Propulsion"
-    version = "0.3.0"
     author = "Setuav Team"
     description = "Propulsors, battery packs and electrical propulsion analyses."
 

@@ -179,7 +179,9 @@ and m for an altitude. `talon.main_wing.span = 1400` and `Length(1400)` are the 
 length. The units chosen in **Settings** do not change what a script means.
 
 Lengths reckon as lengths: `Length.m(1) + Length.mm(5)` is one, two multiplied are an
-area, and adding a mass to one is an error.
+area, and adding a mass to one is an error. A force times a length is a torque, and a
+power times a duration an energy. Write a torque times a rotational speed with numbers:
+`Power.W(torque.N_m * rad_per_s)`.
 
 `Length`, `Area`, `Volume`, `Mass`, `Density`, `Inertia`, `Angle`, `Velocity`,
 `Altitude`, `Distance`, `Duration`, `Frequency`, `Force`, `Torque`, `Pressure`,
