@@ -190,6 +190,22 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
             " ".join(d["message"] for d in api.expression_diagnostics),
         )
 
+    def test_a_formula_follows_its_section_when_an_inner_one_is_split(self) -> None:
+        from setuav_studio.operations import Session
+
+        api, _editor, wing = self._fixture_wing_editor()
+        api.add_row(wing, "sections")
+        chord = api.get_field(wing, "sections[1].tip_chord")
+        api.set_parameter("tip", formula="main_wing.sections[1].tip_chord")
+
+        Session(api).run("lifting_surface.split_section", component="#main-wing", index=0)
+
+        (tip,) = (p for p in api.parameters() if p["name"] == "tip")
+        self.assertEqual(tip["formula"], "=main_wing.sections[2].tip_chord")
+        self.assertAlmostEqual(tip["value"], chord)
+        api.undo()
+        self.assertEqual(api.parameters()[-1]["formula"], "=main_wing.sections[1].tip_chord")
+
     def test_wing_fields_set_its_drivers_and_measure_the_rest(self) -> None:
         from setuav_studio.operations import OperationError, Session
 

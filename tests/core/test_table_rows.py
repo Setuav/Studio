@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,8 @@ from setuav_studio.api import (
     StudioAPI,
     TableParameterField,
 )
+from setuav_studio.model.constraint import CONSTRAINT_TYPE
+from setuav_studio.model.expression import get_expression
 from setuav_studio.project import ProjectDocument
 from tests._common import model_of
 
@@ -104,6 +107,80 @@ def test_a_row_moves_and_is_removed() -> None:
 
     api.remove_row(body, "stations", 0)
     assert _stations(body) == [{"x": 0.0, "chord": 80.0}]
+
+
+def test_formulas_follow_the_rows_they_read() -> None:
+    api, body = _studio()
+    project = api.project
+    assert project is not None
+    project.data["parameters"] = {"first": "=body.stations[0].chord"}
+    project.data["records"] = [
+        {
+            "id": "rule",
+            "type": CONSTRAINT_TYPE,
+            "parameters": {"expression": "body.stations[0].chord < limit"},
+        }
+    ]
+    api.add_row(body, "stations")
+    api.set_field(body, "stations[1].x", formula="body.stations[0].chord + body.stations[1].chord")
+    before = deepcopy(project.data)
+
+    def formulas() -> tuple[str, str, list[str | None]]:
+        return (
+            project.data["parameters"]["first"],
+            project.data["records"][0]["parameters"]["expression"],
+            [get_expression(row, "x") for row in _stations(body)],
+        )
+
+    api.add_row(body, "stations", 0)
+    after = (
+        "=body.stations[1].chord",
+        "body.stations[1].chord < limit",
+        [None, None, "=body.stations[1].chord + body.stations[2].chord"],
+    )
+    assert formulas() == after
+    assert _stations(body)[2]["x"] == 180.0
+    api.undo()
+    assert project.data == before
+    api.redo()
+    assert formulas() == after
+
+    api.move_row(body, "stations", 1, 0)
+    assert formulas()[0] == "=body.stations[0].chord"
+    api.remove_row(body, "stations", 1)
+    assert formulas()[2] == [None, "=body.stations[0].chord + body.stations[1].chord"]
+    api.duplicate_row(body, "stations", 0)
+    assert formulas()[2] == [None, None, "=body.stations[0].chord + body.stations[2].chord"]
+    api.remove_row(body, "stations", 2)
+    api.set_parameter("last", formula="body.stations[1].chord")
+    api.remove_row(body, "stations", 1)
+    assert project.data["parameters"]["last"] == "=body.stations[1].chord"
+    assert [d["path"] for d in api.expression_diagnostics] == ["parameters.last"], "it is gone"
+
+
+def test_formulas_follow_the_rows_of_a_record_and_of_a_table_in_a_row() -> None:
+    api, _body = _studio()
+    inner = TableParameterField(key="holes", columns=(ParameterField(key="size", default=4.0),))
+    api.register_record_type(
+        RecordTypeContribution(
+            id="org.test:lugs",
+            name="Lugs",
+            fields=(TableParameterField(key="lugs", columns=(inner,)),),
+            targets=("org.test:body",),
+        )
+    )
+    record = api.add_record("org.test:lugs", "body")
+    for key in ("lugs", "lugs", "lugs[1].holes"):
+        api.add_row(record, key)
+    api.set_field(record, "lugs[1].holes[0].size", 6.0)
+    api.set_parameter("hole", formula="body_lugs.lugs[1].holes[0].size")
+
+    api.add_row(record, "lugs[1].holes", 0)
+    api.add_row(record, "lugs[0].holes")
+    api.move_row(record, "lugs", 1, 0)
+
+    (hole,) = api.parameters()
+    assert (hole["formula"], hole["value"]) == ("=body_lugs.lugs[0].holes[1].size", 6.0)
 
 
 def test_the_row_limits_and_places_are_kept() -> None:

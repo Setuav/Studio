@@ -107,7 +107,7 @@ angle in degrees.
 | `wing_area` | A project constant. A `-` in a constant name is read as `_`. |
 | `lifting_surface` | A component, by its name in lower case with `_` for other characters: **Main Wing** is `main_wing`. Renaming it updates the formulas. |
 | `lifting_surface.span` | A property of a component. |
-| `lifting_surface.sections[0].tip_chord` | A value of one section of a lifting surface. Sections are counted from 0, so `sections[0]` is Section 1. |
+| `lifting_surface.sections[0].tip_chord` | A value of one section of a lifting surface. Sections are counted from 0, so `sections[0]` is Section 1. Formulas follow their section when another is added, moved, or removed. |
 | `fuselage.segments[0].sections[1].width` | A value of one section of a fuselage, counted from 0 within its segment. |
 | `total_mass` | The sum of the **Mass** of all components, in grams. |
 
