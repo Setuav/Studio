@@ -20,7 +20,7 @@ Project Explorer shows an empty **Vehicle**.
 
 In the **Model** group of the toolbar:
 
-[![A fuselage, a lifting surface and a control surface, with their toolbar buttons numbered](images/airframe.webp)](images/airframe.webp)
+[![An airframe, with the toolbar buttons of its parts numbered](images/airframe.webp)](images/airframe.webp)
 
 1. Click **Add Fuselage**. It starts with three circular sections.
 2. Click **Add Lifting Surface**. The wing attaches to the fuselage with its
@@ -41,11 +41,14 @@ and [Control Surface](../modeling/control-surface.md).
 
 ## 3. Add propulsion and masses
 
-[![The glider with a powertrain and a receiver, with their toolbar buttons numbered](images/propulsion.webp)](images/propulsion.webp)
+[![The aircraft with its powertrain, with the toolbar buttons of the parts numbered](images/propulsion.webp)](images/propulsion.webp)
 
-1. Click **Add Propulsor**, then select the **Motor** and the **Propeller**
-   under it and pick each from the catalog.
-2. Click **Add Battery** and set its cells.
+1. Click **Add Propulsor**. In its **Transform** tab, attach it to the fuselage
+   and set **Anchor** to **Fuselage Nose** or **Fuselage Tail**. Then select the
+   **Motor** and the **Propeller** under it and pick each from the catalog. The
+   motor is drawn once its **Motor Type** is set.
+2. Click **Add Battery**, set its cells, and move it into the fuselage with
+   **Position X**.
 3. Click **Add Point Mass** for items without geometry, such as the receiver
    or a camera, and place them with their **Transform** tab.
 
@@ -54,7 +57,7 @@ See [Propulsion Components](../modeling/propulsion-components.md) and
 
 ## 4. Check mass and CG
 
-[![The mass and center of gravity of the glider, numbered](images/balance.webp)](images/balance.webp)
+[![The mass and center of gravity of the aircraft, numbered](images/balance.webp)](images/balance.webp)
 
 1. Select **Vehicle**.
 2. The Properties panel shows the total mass and the center of gravity.

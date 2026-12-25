@@ -4,7 +4,7 @@
 
 A page is one of the functions listed in ``take``; without any, it takes all pictures.
 Studio runs on a virtual screen (xvfb), with its own plugins only and on a copy of the
-project, which has a Main Wing, an analysis of each kind shown and a constant. Each mark
+project, a clean talon_v2 with an Alpha Sweep and a Level Flight that ran. Each mark
 is placed by the widget it names; the page says what the numbers are.
 """
 
@@ -39,14 +39,11 @@ from PySide6.QtWidgets import (
 )
 
 from plugins.electrical_propulsion.ui.catalog_dialog import ComponentCatalogDialog
-from setuav_studio import Length, Project
+from setuav_studio import Project
 from setuav_studio.__main__ import _configure_opengl
 from setuav_studio.api import StudioAPI
-from setuav_studio.catalog import motors, propellers
-from setuav_studio.components import Battery, PointMass, Propulsor
 from setuav_studio.plugin import PluginManager
 from setuav_studio.plugin.sources import built_in_candidate, built_in_modules
-from setuav_studio.project import create_project, save_project
 from setuav_studio.ui.dialog.expression_dialog import AdvancedExpressionDialog
 from setuav_studio.ui.editor.vehicle import VehicleSummaryEditor
 from setuav_studio.ui.shell import MainWindow
@@ -500,20 +497,19 @@ def scripts(studio: Studio) -> None:
 
 def first_design(studio: Studio) -> None:
     assert studio.api.project is not None
-    project = create_project(studio.api.project.path.with_name("glider.suav"))
-    save_project(project)
-    studio.open(project.path)
+    airframe, finished = _steps(studio.api.project.path)
+    studio.open(airframe)
+    studio.resize(WINDOW)
+    studio.select("Main Wing")
+    studio.properties(1)
     parts = ("Add Fuselage", "Add Lifting Surface", "Add Control Surface")
-    for part in parts:
-        studio.press(part)
-    studio.resize(SMALL_WINDOW)
     save(
         "getting-started/images/airframe",
         studio.window,
         [Mark(studio.tool(part), At.ABOVE) for part in parts],
     )
-    studio.window.project_controller.save_project()
-    studio.open(_finished(project.path))
+    studio.open(finished)
+    studio.resize(SMALL_WINDOW)
     studio.select("Motor")
     parts = ("Add Propulsor", "Add Battery", "Add Point Mass")
     save(
@@ -535,21 +531,22 @@ def first_design(studio: Studio) -> None:
     )
 
 
-def _finished(airframe: Path) -> Path:
-    """The glider with its wing in place, a powertrain and a receiver."""
-    glider = Project.open(airframe)
-    glider.lifting_surface.position_x = Length.mm(150)
-    glider.propulsor = Propulsor(attach_to=glider.fuselage, name="Propulsor")
-    glider.propulsor.motor = motors.search("sunnysky x2216")[0]
-    glider.propulsor.propeller = propellers.search("apc 10x4.7")[0]
-    glider.battery = Battery(attach_to=glider.fuselage, position_x=Length.mm(60), name="Battery")
-    glider.receiver = PointMass(
-        attach_to=glider.fuselage, position_x=Length.mm(250), name="Receiver"
-    )
-    path = airframe.with_name("finished") / airframe.name
-    path.parent.mkdir()
-    glider.save(path)
-    return path
+def _steps(project: Path) -> tuple[Path, Path]:
+    """The design as First Design builds it: its airframe, and with all its parts."""
+    paths = []
+    for step in ("airframe", "finished"):
+        design = Project.open(project)
+        design.main_wing.span = design.main_wing.span  # without its formula
+        for name in ("half_span", "c_1", "alpha_sweep", "level_flight"):
+            delattr(design, name)
+        if step == "airframe":
+            for name in ("main_propulsor", "lipo_battery", "esc"):
+                delattr(design, name)
+        path = project.parent / step / "first_design.suav"
+        path.parent.mkdir()
+        design.save(path)
+        paths.append(path)
+    return paths[0], paths[1]
 
 
 def _show(dialog: QDialog) -> None:
