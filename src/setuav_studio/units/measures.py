@@ -434,7 +434,8 @@ class Measure(_Reckoned):
         return _reads(other) and self._value == _alike(self, other)[0]
 
     def __hash__(self) -> int:
-        return hash(self._value)
+        # Rounded, as equal measures kept in different units are a last digit apart in SI.
+        return hash((float(f"{self._value * self.scale:.12g}"), self.dimension))
 
     @property
     def symbol(self) -> str:
