@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from typing import Any
 
 from setuav_studio.api import ParameterField, TableParameterField
@@ -16,6 +17,8 @@ from ..engine.fuselage_geometry import (
     scale_fuselage_geometry,
 )
 from .sections import end_condition_fields, new_section_x, section_table
+
+_SCALE_ITERATIONS = 30
 
 
 def _new_section(sections: Sequence[Mapping[str, Any]], index: int) -> dict[str, Any]:
@@ -44,13 +47,28 @@ def _size(label: str, axis: int) -> ParameterField:
         return fuselage_size(dict(component))[axis]
 
     def apply(component: dict[str, Any], value: Any, _components: Any) -> None:
-        current = fuselage_size(component)[axis]
-        if current <= 0.0:
+        size = fuselage_size(component)[axis]
+        if size <= 0.0:
             raise ValueError(f"The fuselage has no {label.lower()} to scale")
-        factor = float(value) / current
-        scales = {("scale_x", "scale_y", "scale_z")[axis]: factor}
-        radius = 1.0 if axis == 0 else math.sqrt(factor)
-        scale_fuselage_geometry(component, scale_radius=radius, **scales)
+
+        def scale(target: dict[str, Any], factor: float) -> None:
+            scales = {("scale_x", "scale_y", "scale_z")[axis]: factor}
+            radius = 1.0 if axis == 0 else math.sqrt(factor)
+            scale_fuselage_geometry(target, scale_radius=radius, **scales)
+
+        # What a tilted section reaches past its place does not scale with it, so the
+        # factor is corrected until the fuselage has the size.
+        factor = 1.0
+        for _ in range(_SCALE_ITERATIONS):
+            factor *= value / size
+            trial = deepcopy(component)
+            scale(trial, factor)
+            size = fuselage_size(trial)[axis]
+            if abs(size - value) <= 1e-3:
+                break
+        if abs(size - value) >= 0.05:
+            raise ValueError(f"The fuselage's {label.lower()} cannot be {value:g} mm")
+        scale(component, factor)
 
     return ParameterField(
         label=label,
