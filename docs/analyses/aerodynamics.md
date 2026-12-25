@@ -2,33 +2,14 @@
 
 The aerodynamics plugin computes the forces, moments, and stability
 derivatives of the whole aircraft with
-[AeroSandbox](https://github.com/peterdsharpe/AeroSandbox). It adds four
-analyses to the **Analysis** group of the toolbar: Alpha Sweep, Beta Sweep,
-Control Deflection, and Operating Point. It also adds a standalone 2D airfoil
-tool under **Tools → Aerodynamics → Airfoil Analysis…**.
+[AeroSandbox](https://github.com/peterdsharpe/AeroSandbox). It has four
+analyses, [Alpha Sweep](#alpha-sweep), [Beta Sweep](#beta-sweep), [Control
+Deflection](#control-deflection), and [Aerodynamic Operating
+Point](#aerodynamic-operating-point), and a tool for a single airfoil,
+[Airfoil Analysis](#airfoil-analysis). See [Analyses](index.md) for how to add and
+run an analysis.
 
-## Running an analysis
-
-1. Add an analysis from the toolbar. The buttons are **Add Alpha Sweep (Polar)
-   Analysis**, **Add Beta Sweep (Sideslip) Analysis**, **Add Control
-   Deflection Analysis**, and **Add Aero Operating Point Analysis**. A project
-   must be open.
-2. Select the analysis under **Analyses** and set its parameters in the
-   Properties panel.
-3. Click **Run Analysis**. The analysis runs as a background task.
-4. Read the scalar results in the **Results Summary** section of the
-   Properties panel. **View Plot**, **View Table**, and **Export All** open or
-   save the tables and plots.
-
-See [Interface](../user-guide/interface.md) for the panels and the view
-area.
-
-The project needs at least one lifting surface. Otherwise the analysis stops
-with "Add a lifting surface to the design first."
-
-The units in the tables below are the defaults. Values that carry a quantity,
-such as angles, lengths, and forces, are shown in the units chosen in the unit
-settings.
+The units in the tables below are the defaults; see **Edit → Settings → Units**.
 
 ## Method
 
@@ -61,9 +42,8 @@ Modeling pages for the component parameters.
 an AeroSandbox wing. Each section keeps its leading-edge position, chord, and
 airfoil. The section twist is the section pitch plus the pitch of the frame
 the surface is attached to. When a **Root Extension** is present, its inboard
-stations are included; curved **Blend** extensions are resampled into a few
-evenly spaced aerodynamic stations so VLM and Lifting Line keep well-shaped
-panels.
+stations are included; a **Blend** extension is reduced to a few evenly spaced
+stations. A **Winglet** tip cap is included; other tip caps are not.
 
 A surface mirrored across XZ (see
 [Mirroring](../modeling/placement.md#mirroring)) becomes one symmetric wing.
@@ -92,26 +72,14 @@ its middle, as a fraction of the local chord limited to 0.05–0.95, so the
 aerodynamic model follows **Control Chord** and **Hinge Sweep** as drawn. See
 [Control Surface](../modeling/control-surface.md).
 
-The **Deflection Angle** set on a control surface is always included. Each
-analysis channel adds to it:
+The **Deflection Angle** set on a control surface is always included. Control
+Deflection adds its sweep to that of one control surface, and [Flight
+Performance](flight-performance.md#elevator-angle) adds the elevator angle to that
+of every elevator, elevon, and ruddervator.
 
-| Control surface type | Channels |
-|---|---|
-| Elevator | elevator |
-| Aileron | aileron |
-| Rudder | rudder |
-| Flap | flap |
-| Elevon | elevator + aileron |
-| Ruddervator | elevator + rudder |
-
-**Symmetry Mode** sets the deflection of the mirrored half:
-
-| Symmetry Mode | Mirrored half |
-|---|---|
-| Auto (By Type) | Opposite for aileron and rudder commands and for the deflection of ailerons and elevons; same otherwise. |
-| Antisymmetric (Differential) | Opposite. |
-| Symmetric | Same. |
-| None (Single) | No control surface on the mirrored half. |
+**Symmetry Mode** sets the deflection of the mirrored half (see [Mirrored
+side](../modeling/control-surface.md#mirrored-side)). In **Auto**, the elevator angle of
+Flight Performance is the same on both halves of an elevon.
 
 With AeroBuildup and Lifting Line, deflections are passed to AeroSandbox as
 control surfaces. With VLM, each deflection is applied to the section
@@ -120,7 +88,8 @@ the wing beside it is not deflected.
 
 **Fuselages, booms, and pods.** Each fuselage segment, boom, or pod becomes
 one AeroSandbox fuselage (two for a mirrored boom or pod). Each section becomes
-a superellipse cross-section with the section's width, height, and orientation:
+a superellipse cross-section with the section's width, height, and orientation.
+Between the sections more cross-sections follow the loft and its domes.
 
 | Section profile | Cross-section |
 |---|---|
@@ -139,7 +108,8 @@ All coefficients, the drag breakdown, the static margin, the Reynolds number,
 and [Flight Performance](flight-performance.md) use the reference values of
 the **main wing**, the lifting surface with the largest planform area. Both
 halves of a mirrored surface count, also when they become two AeroSandbox
-wings.
+wings. A winglet does not count, and a **Blend** root extension counts as if the
+root chord went straight on.
 
 | Value | Definition |
 |---|---|
@@ -201,7 +171,7 @@ n = \max\!\left(\operatorname{round}\!\left(\frac{\text{max} - \text{min}}{\text
 
 so the actual spacing can differ slightly from the step, and a step larger
 than the range still evaluates both ends. The maximum must be
-greater than the minimum, and the step and the airspeed must be positive.
+greater than the minimum.
 
 ## Alpha Sweep
 
@@ -388,10 +358,10 @@ For a nonlinear response, for example with large deflections, the slope
 depends on the range. Narrow the range to get the slope near a given
 deflection.
 
-## Operating Point
+## Aerodynamic Operating Point
 
-Computes all forces, moments, and coefficients at one flight condition.
-Default name: **Operating Point**.
+Computes the forces and coefficients at one flight condition.
+Default name: **Aerodynamic Operating Point**.
 
 ### Parameters
 
@@ -423,7 +393,7 @@ Default name: **Operating Point**.
 | Drag | N | Drag force. |
 | Side Force | N | Side force. |
 
-Operating Point has no plots.
+It has no plots.
 
 ### Results Summary
 
@@ -444,9 +414,9 @@ Operating Point has no plots.
 
 ## Stability
 
-The Alpha Sweep, Beta Sweep, and Operating Point summaries include stability
-results. They come from AeroSandbox's stability derivative run at a single
-condition: the **Angle of Attack** and **Sideslip (β)** of an Operating Point,
+The Alpha Sweep, Beta Sweep, and Aerodynamic Operating Point summaries include
+stability results. They come from AeroSandbox's stability derivative run at a single
+condition: the **Angle of Attack** and **Sideslip (β)** of an operating point,
 α = 0° and **Sideslip (β)** of an Alpha Sweep, or **Angle of Attack** and
 β = 0° of a Beta Sweep.
 AeroSandbox finds the derivatives by finite differences. This run uses the
@@ -504,8 +474,10 @@ in pitch.
 uses NeuralFoil, a neural-network model of airfoil aerodynamics that is
 installed with AeroSandbox.
 
-1. Choose a preset or type a NACA 4- or 5-digit code in **Profile**, or click
-   **Import .dat** to load a coordinate file (`.dat`, `.txt`, `.cor`, or `.af`).
+1. In **Profile**, choose an airfoil from the list, type a NACA 4- or 5-digit code,
+   click **Select…** to search the [airfoil
+   database](../modeling/airfoils.md#airfoil-database), or click **Import .dat** to
+   load a coordinate file (`.dat`, `.txt`, `.cor`, or `.af`).
 2. Choose the **Model** and set the **Analysis Range**.
 3. Click **Run Analysis**. The window cannot be closed while it runs.
 
@@ -513,7 +485,7 @@ installed with AeroSandbox.
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
-| Profile | — | NACA 2412 | A built-in airfoil, a typed NACA 4- or 5-digit code, or an imported coordinate file. See [Airfoils](../modeling/airfoils.md). |
+| Profile | — | NACA 2412 | The airfoil. See [Airfoils](../modeling/airfoils.md). |
 | Model | — | large | NeuralFoil model size: small, medium, large, or xlarge. |
 | α minimum | ° | −8 | First angle of attack. Range −30 to 30. |
 | α maximum | ° | 18 | Last angle of attack. Must be greater than α minimum. Range −30 to 30. |

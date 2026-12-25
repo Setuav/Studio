@@ -1,19 +1,17 @@
 # Propulsion Components
 
-The Electrical Propulsion plugin adds two components: the **Propulsor**, a motor
-with its propeller, and the **Battery**. Their motors and propellers come from
-the [Component Database](#component-database). The analyses of the powertrain
-they form are described in [Propulsion Analyses](../analyses/propulsion.md).
+A **Propulsor** is a motor with its propeller; a **Battery** is a pack of cells.
+Motors and propellers come from the [Component Database](#component-database).
+The analyses of the powertrain are described in
+[Propulsion Analyses](../analyses/propulsion.md).
 
 ## Propulsor
 
-A propulsor is one electric motor and the propeller on its shaft. To add one,
-click **Add Propulsor** in the toolbar. A new propulsor has no motor and no
-propeller. You pick both from the PyThrust catalogs.
+Click **Add Propulsor** in the toolbar. A new propulsor has no motor and no
+propeller; you pick both from the catalogs.
 
 In the Project Explorer the propulsor has two nodes below it, **Motor** and
-**Propeller**. Each opens its own page in the Properties panel. See
-[Interface](../user-guide/interface.md) for the panels.
+**Propeller**. Each opens its own page in the Properties panel.
 
 The 3D Viewer draws the propulsor at its position, which is the center of the
 propeller. Its axis is the propulsor's local x axis, with the motor behind the
@@ -21,33 +19,52 @@ propeller along +x:
 
 - the **propeller**, once picked: a ring with its diameter, and blades shaped from
   its diameter, pitch and blade count. The catalog has no blade shapes, so the
-  chord and the airfoil are those of a typical propeller. With the motor ahead of
-  the propeller (a pusher) the blades are reversed, so they still push forward.
+  chord and the airfoil are those of a typical propeller. The blades of a pusher
+  are reversed.
 - the **motor**, once its [geometry](#motor-geometry) is set.
 
-Set the colors of the motor and the propeller in the **Appearance** section of their
-own pages. The propulsor's own color applies to the ring only.
-
-### General
-
-Select the propulsor itself to see its **General** section, with its
-**Name** (editable) and **Type** (read-only), and its **Assembly** section.
+The colors of the motor (**Body Color**, **Top Color**) and of the propeller
+(**Color**) are in the **Appearance** section of their own pages. The propulsor's
+own color applies to the ring only.
 
 ### Assembly
+
+Select the propulsor itself to see its **Assembly** section.
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
 | Mass [Motor + Propeller] | g | 0 | Sum of the motor **Mass** and the propeller **Mass** (doubled when mirrored; see [Mirroring](placement.md#mirroring)). Read-only. This is the component mass used in [Mass and Balance](mass-balance.md). |
 | Motor | — | Not selected | Model name of the picked motor. Read-only. |
 | Propeller | — | Not selected | Catalog entry of the picked propeller. Read-only. |
+| Thrust Direction | — | -X (Forward) | Direction of the thrust: along ±X, ±Y, or ±Z. Setting it rotates the propulsor. |
+| Configuration | — | Puller | **Puller** has the propeller ahead of the motor, **Pusher** behind it. Setting it rotates the propulsor. |
+| Rotation | — | CCW | Direction of rotation, seen from the tip of the shaft toward the motor: **CCW** or **CW**. |
+| Mirror Spin | — | Counter-Rotating | **Counter-Rotating** or **Co-Rotating** mirrored copy. For a mirrored propulsor only. |
+| Show Arrows | — | On | Shows the thrust and rotation arrows in the 3D Viewer. |
+
+Thrust Direction and Rotation do not enter the analyses, which take the thrust of
+every propulsor as forward.
+
+### Mounting
+
+On some [anchors](placement.md#anchors) the propulsor is placed by the mounting
+face of its motor instead of its origin:
+
+| Anchor | Placement |
+|---|---|
+| Fuselage Nose, Pod Nose | The mounting face sits on the nose. Choosing the anchor makes the propulsor a forward puller. |
+| Fuselage Tail, Pod Tail | The mounting face sits on the tail. Choosing the anchor makes it a forward pusher. |
+| Boom Station | The motor stands 5 mm clear of the boom. Choosing the anchor turns the thrust to +Z. |
+
+At either end of a boom (**Boom Fraction** 0 or 1), **End Placement** is
+**Over / Under Boom**, or **Boom End (Inline)**, which puts the motor past the end
+of the boom by **End Offset** (default 5 mm).
 
 ### Motor
 
 Select the **Motor** node, then click **Choose Motor from Catalog…**. Pick a
 motor and click **Apply**, or double-click the row. All values
-come from the catalog entry and are read-only, except **Mass**. Until you pick
-a motor the fields are empty and **Model** shows "Not selected: pick one from
-the catalog".
+come from the catalog entry and are read-only, except **Mass**.
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
@@ -59,16 +76,16 @@ the catalog".
 | Max Current | A | — | Maximum continuous motor current. A point above it is not feasible. |
 | Mass | g | — | Motor mass from the catalog. Editable after a motor is picked. |
 
-!!! warning "Motors without a rated current"
-    Some catalog motors have no maximum current (0 A). The analyses cannot
-    judge such a motor and stop with an error asking for another motor.
+Some catalog motors have no maximum current (0 A). The analyses stop with an
+error for such a motor.
 
 #### Motor geometry
 
 The catalog has no motor dimensions. Pick a **Motor Type** in the **Geometry**
 section and enter the dimensions from the motor's datasheet. A type starts with
 the dimensions of a common motor of that type, and changing the type starts over.
-Picking another motor from the catalog keeps the geometry.
+Picking another motor from the catalog keeps the geometry. With **Not Set**, the
+default, no motor is drawn.
 
 - **Closed Can**: a long can on a flat base, such as the SunnySky X2820.
 - **Open Bell**: a short bell on a base with four feet, such as the BrotherHobby
@@ -83,7 +100,7 @@ Picking another motor from the catalog keeps the geometry.
 | Shaft Length | mm | 18.5 | 16 | From the front of the body to the shaft's tip. |
 | Rear Boss Diameter | mm | 11 | — | Bearing boss under the motor base. |
 | Rear Boss Height | mm | 2 | — | 0 for no boss. |
-| Bolt Spacing A, B | mm | 19, 25 | — | Between the two bolts on each diagonal. |
+| Bolt Spacing A, Bolt Spacing B | mm | 19, 25 | — | Between the two bolts on each diagonal. |
 | Bolt Circle | mm | — | 19 | Diameter of the circle through the four bolts. |
 | Bolt Diameter | mm | 3 | 3 | Thread of the mounting bolts: 3 for M3. |
 | X Mount | — | True | False | The X-shaped adapter plate between the motor and the airframe. |
@@ -96,8 +113,8 @@ Picking another motor from the catalog keeps the geometry.
 
 Select the **Propeller** node, then click **Choose Propeller from Catalog…**.
 Pick a propeller and click **Apply**, or double-click the row. The
-catalog has no propeller masses, so enter **Mass** yourself. It is the only
-editable field and becomes editable after a propeller is picked.
+catalog has no propeller masses, so enter **Mass** yourself. The other fields are
+read-only.
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
@@ -112,13 +129,12 @@ can undo a pick.
 
 ## Battery
 
-A battery is a pack of cells of one chemistry, with **Series Count (S)** cells
-in series and **Parallel Count (P)** cells in parallel. To add one, click
-**Add Battery** in the toolbar. A new battery is a 6S1P LiPo pack of 5000 mAh
-cells.
+Click **Add Battery** in the toolbar. A new battery is a 6S1P LiPo pack of
+5000 mAh cells. The cell properties are derived from the chemistry and the cell
+capacity, and each can be overridden. The component mass is the **Pack Mass**.
 
-The chemistry derives the cell properties from the cell capacity. You can
-override each derived value. The component mass always equals **Pack Mass**.
+A battery counts as one pack, also on a mirrored component; see
+[Mirroring](placement.md#mirroring).
 
 ### General
 
@@ -151,6 +167,32 @@ value.
 | Cell Resistance (50% DoD) | Ω | derived | Cell DC resistance at half the usable depth of discharge. Derived as a specific resistance divided by the cell capacity in Ah: 25.0 mΩ·Ah for LiPo, 55.2 mΩ·Ah for Li-Ion. Override range 0.00001 to 10 Ω. |
 | Continuous C-Rate | C | 15.0 (LiPo), 10.7 (Li-Ion) | Continuous discharge rate. Override range 0.1 to 500. |
 | Pack Mass | g | derived | Pack mass with wiring and packaging. Derived as \(S \cdot P \cdot a \cdot C^{\,b}\), with the cell capacity \(C\) in Ah. LiPo: \(a = 28.76\) g, \(b = 0.859\). Li-Ion: \(a = 16.67\) g, \(b = 1\); this is the cell mass alone, without pack hardware. Override range 1 to 1000000 g. |
+
+### Geometry
+
+The shape is drawn in the 3D Viewer and gives the battery's CG and inertia. It
+does not enter the propulsion analyses.
+
+| Parameter | Unit | Description |
+|---|---|---|
+| Pack Format | — | **Auto (from Chemistry)**, the default: a pouch for LiPo, cylindrical cells for Li-Ion. **Pouch (LiPo)**, **Cylindrical (Li-Ion)**, or **None**, which draws nothing. |
+
+A pouch pack is a block:
+
+| Parameter | Unit | Description |
+|---|---|---|
+| Length (X), Width (Y), Height (Z) | mm | Derived from the pack mass. Check the box to override one. |
+| Corner Radius | mm | Radius of the edges. Default 4. |
+
+A cylindrical pack is a grid of cells, with the cells in series along X and those in
+parallel along Y:
+
+| Parameter | Unit | Description |
+|---|---|---|
+| Cell Size | — | **18650**, **21700**, or **26650**. **Auto (from Capacity)**, the default, takes 18650 up to 3600 mAh, 21700 up to 6000 mAh, and 26650 above. |
+| Cell Diameter, Cell Height | mm | Derived from the cell size. Check the box to override one. |
+| Cell Spacing | mm | Gap between the cells. Default 1. |
+| Length (X), Width (Y), Height (Z) | mm | Size of the pack. Read-only. |
 
 ### Pack Performance
 
@@ -185,15 +227,9 @@ above for resistance, C-rate, and mass.
 
 ## Component Database
 
-The motor and propeller catalogs ship with the PyThrust package. Open them in
-two ways:
-
-- **Tools → Electrical Propulsion → Component Database…** opens the
-  **Component Database Catalog** window with a **Motors** tab and a
-  **Propellers** tab, for browsing.
-- **Choose Motor from Catalog…** and **Choose Propeller from Catalog…** on the
-  Motor and Propeller pages open the same list for one part. Use **Apply to
-  Component** or double-click a row to pick it.
+The motor and propeller catalogs come with the PyThrust package. **Tools →
+Electrical Propulsion → Component Database…** opens both for browsing; the
+buttons on the **Motor** and **Propeller** pages open one to pick from.
 
 Click a column header to sort. Type in the search box to filter; every word
 you type must appear in the manufacturer, name, or ID.
@@ -203,12 +239,9 @@ you type must appear in the manufacturer, name, or ID.
 | Motors | Manufacturer, Model / Name, KV (RPM/V), Max Current (A), Max Power (W), Mass (g), Rm (Ω) | Search box and a manufacturer list (**All Manufacturers**). The list shows at most 500 matches. |
 | Propellers | Manufacturer, Model, Diameter (in), Diameter (mm), Pitch (in), Blades | Search box. |
 
-PyThrust 0.4.1, the version Studio uses, contains 7,880 motors from 129
-manufacturers and 441 APC propellers. Each propeller entry has a table of
+They contain 7,880 motors from 129 manufacturers and 441 APC propellers. Each propeller entry has a table of
 thrust and power coefficients against RPM and advance ratio. There is no
 battery catalog; batteries are defined by their chemistry.
 
 To use another dataset, set the `PYTHRUST_DATA_DIR` environment variable to a
-folder with `motors` and `propellers` subfolders in the PyThrust format. If
-the variable names a folder that does not exist, or the dataset lacks one of
-these subfolders, opening the catalog reports an error naming the path.
+folder with `motors` and `propellers` subfolders in the PyThrust format.

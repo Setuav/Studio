@@ -13,10 +13,10 @@ Select the control surface in the Project Explorer to edit it.
 |---|---|---|
 | Name | — | Name of the component. |
 | Type | — | Component type. Read-only. |
-| Lifting Surface | — | The lifting surface the control surface belongs to. |
+| Lifting Surface | — | The lifting surface the control surface belongs to. Read-only. |
 | Function | — | **Aileron**, **Flap**, **Elevator**, **Rudder**, **Elevon**, or **Ruddervator**. |
 
-## Control Surfaces
+## Control Surface section
 
 Span positions are measured along Y from the root profile of the lifting
 surface. The semi-span \(s\) is the Y distance from the root profile to the tip
@@ -32,52 +32,45 @@ profile of one side. Fractions of the span are "eta" values: \(\eta = y / s\).
 | Span Length | mm | Span End minus Span Start. Read-only. |
 | Eta Start | — | Span Start as a fraction of \(s\). |
 | Eta End | — | Span End as a fraction of \(s\). |
-| Chord Fraction | c | Control Chord as a fraction of the lifting surface's root chord. |
-| Control Chord | mm | Depth of the control surface, from the hinge to the trailing edge, at Span Start. |
-| Hinge Mode | — | How the hinge line runs along the span: **Constant %c (Follow Wing)**, **Constant Chord (TE Parallel)**, or **Fixed Sweep (Straight)**. |
-| Hinge Sweep | ° | Sweep of the hinge line. Editable in **Fixed Sweep (Straight)** mode; calculated otherwise. 0° gives a hinge parallel to the Y axis. |
+| Chord Fraction | c | Depth of the control surface as a fraction of the lifting surface's chord; see **Hinge Mode**. |
+| Control Chord | mm | Depth of the control surface, from the hinge to the trailing edge. When calculated, the mean over the span. |
+| Hinge Mode | — | How the hinge line runs along the span: **Constant %c**, **Constant Chord**, or **Fixed Sweep**. See below. |
+| Hinge Sweep | ° | Sweep of the hinge line, from −85° to 85°. Editable in **Fixed Sweep** mode; calculated otherwise. 0° gives a hinge parallel to the Y axis. |
 | Deflection Angle | ° | Deflection, from −90° to 90°. Positive moves the trailing edge down (−Z) on an unrotated surface. |
-| Symmetry Mode | — | How the mirrored side deflects: **Auto (By Type)**, **Antisymmetric (Differential)**, **Symmetric**, or **None (Single)**. |
+| Symmetry Mode | — | How the mirrored side deflects: **Auto**, **Antisymmetric**, **Symmetric**, or **None**. See [Mirrored side](#mirrored-side). |
 
 The editable values depend on **Sizing Driver Mode**. The other values are
 calculated and shown dimmed.
 
 | Sizing Driver Mode | Editable values | Kept when the lifting surface changes |
 |---|---|---|
-| Preserve Ratio (Eta & %c) | Eta Start, Eta End, Chord Fraction | Eta values and chord fraction. |
-| Preserve Dimension (Span & Depth mm) | Span Start, Span End, Control Chord | Span positions and chord in mm. |
-| Area + Chord Fraction Driven | Area, Span Start, Eta Start, Chord Fraction | Span positions in mm and chord fraction. Typing an Area moves Span End. |
-| Area + Span Extent Driven | Area, Span Start, Span End, Eta Start, Eta End | Span positions in mm and chord fraction. Typing an Area changes Chord Fraction, between 0.02 and 0.95. |
+| Ratio | Eta Start, Eta End, Chord Fraction | Eta values and chord fraction. |
+| Dimension | Span Start, Span End, Control Chord | Span positions and chord in mm. |
+| Area + Chord | Area, Span Start, Chord Fraction | The editable values. Span End follows. |
+| Area + Span | Area, Span Start, Span End | The editable values. Chord Fraction follows, between 0.02 and 0.95. |
 
-In **Constant %c (Follow Wing)** mode the hinge keeps **Chord Fraction** of the
-local chord across the span. In **Constant Chord (TE Parallel)** mode it keeps a
-constant depth ahead of the local trailing edge. In **Fixed Sweep (Straight)**
-mode the hinge line starts **Control Chord** ahead of the trailing edge at Span
-Start and runs outboard at **Hinge Sweep**. In all modes the hinge stays
-between 5 % and 95 % of the local chord.
+Changing the mode drops the formulas of the values it no longer edits. The control
+surface must end beyond its start, within the half span of the lifting surface.
 
-## Mirrored side and channels
+| Hinge Mode | Hinge line |
+|---|---|
+| Constant %c | Keeps the same fraction of the local chord: **Chord Fraction**, or **Control Chord** divided by the root chord. |
+| Constant Chord | Keeps the same depth ahead of the local trailing edge: **Control Chord**, or **Chord Fraction** of the root chord. |
+| Fixed Sweep | A straight line at **Hinge Sweep**. It has that depth at the root of the lifting surface. |
+
+In all modes the hinge stays between 5 % and 95 % of the local chord.
+
+## Mirrored side
 
 **Symmetry Mode** sets how the mirrored side deflects, in the 3D Viewer and in
-the aerodynamic model alike. With **Auto
-(By Type)**, the Deflection Angle of an aileron or elevon and the aileron and
-rudder commands of an analysis act opposite on the two sides; everything else
-acts the same on both sides. **Antisymmetric (Differential)** and
-**Symmetric** apply opposite or equal deflections to every command. **None
-(Single)** leaves the mirrored side out.
+the [aerodynamic model](../analyses/aerodynamics.md#geometry-conversion):
 
-The type also sets the control channels the aerodynamic analyses can deflect:
-
-| Type | Channels |
+| Symmetry Mode | Mirrored side |
 |---|---|
-| Aileron | Aileron |
-| Flap | Flap |
-| Elevator | Elevator |
-| Rudder | Rudder |
-| Elevon | Elevator, Aileron |
-| Ruddervator | Elevator, Rudder |
-
-See [Aerodynamics](../analyses/aerodynamics.md) for the analyses.
+| Auto | Opposite for ailerons and elevons, the same for the others. |
+| Antisymmetric | Opposite. |
+| Symmetric | The same. |
+| None | No control surface. |
 
 ## Default shape
 
@@ -92,13 +85,13 @@ The button is enabled when a lifting surface is selected.
 | Name | Control Surface |
 | Lifting Surface | The selected lifting surface |
 | Mass | 25 g |
-| Type | Aileron |
-| Sizing Driver Mode | Preserve Ratio (Eta & %c) |
+| Function | Aileron |
+| Sizing Driver Mode | Ratio |
 | Eta Start, Eta End | 0.40, 0.85 |
 | Chord Fraction | 0.25 |
-| Hinge Mode | Constant %c (Follow Wing) |
-| Hinge Sweep, Deflection Angle | 0° |
-| Symmetry Mode | Auto (By Type) |
+| Hinge Mode | Constant %c |
+| Deflection Angle | 0° |
+| Symmetry Mode | Auto |
 
 **Add → Control Surface** in a lifting surface's right-click menu creates such
 an aileron, named **Control Surface**, **Control Surface 2**, and so on.

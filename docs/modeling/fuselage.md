@@ -24,14 +24,13 @@ The **Segments** table has one row per segment.
 | Sections | Number of sections in the segment. Read-only. |
 | Method | **Smooth** lofts a smooth surface through the sections. **Ruled** joins neighbouring sections with straight lines. |
 
-A smooth surface is drawn as the CAD engine builds it. Between its sections it can
-swell a little past them, so the fuselage's width or height can be slightly more
-than that of its widest section.
+Between its sections a smooth surface can swell a little past them, so the
+fuselage can be slightly wider or higher than its widest section.
 
 The buttons under the table add a segment after the selected one, duplicate,
-move up, move down, delete the selected segment, and open **Scale fuselage…**
-(also available via **Scale…** in the fuselage's right-click menu)
-to scale the whole fuselage's length, width, height, and corner radii. A new
+move up, move down, and delete the selected segment. **Scale fuselage…**, also in
+the fuselage's right-click menu as **Scale…**, scales the length, width, height,
+and corner radii of the whole fuselage. A new
 segment has two circular sections of 100 mm diameter at X = 0 and X = 100 mm.
 The last segment cannot be deleted.
 
@@ -39,7 +38,7 @@ The last segment cannot be deleted.
 
 Select a segment to list its sections. The **Sections** table shows each
 section's number, **Profile** type, **X** position, **Width** (along Y) and
-**Height** (along Z), with the length unit in the column headers. A circle's
+**Height** (along Z). A circle's
 width and height are its diameter, a trapezoid's width is its wider edge and a
 polygon's are those of its vertices; a point shows **—**. A pod's **Sections**
 table has the same columns.
@@ -51,7 +50,7 @@ or 100 mm behind the last section, or 100 mm in front of the first section. A
 segment keeps at least two sections. The selected section is highlighted in
 the 3D Viewer.
 
-The **Transform** section below the table places the selected section in the
+The **Section Transform** section below the table places the selected section in the
 fuselage frame. The profile lies in the section's YZ plane.
 
 | Parameter | Unit | Description |
@@ -73,24 +72,24 @@ size.
 | Ellipse | Width | mm | Width along Y. Default 100. |
 | Ellipse | Height | mm | Height along Z. Default 100. |
 | Super Ellipse | Width, Height | mm | Outer size along Y and Z. Default 100 × 100. |
-| Super Ellipse | Exponent (n) | — | Shape exponent in `|y/a|^n + |z/b|^n = 1` (1 = diamond, 2 = ellipse, > 2 = squircle). Default 2. |
-| Super Ellipse | Top / Bottom exponent | — | Optional exponents overriding the upper (+Z) or lower (−Z) half. Leave blank to follow `n`. |
+| Super Ellipse | Exponent | — | \(n\) in \(\lvert y/a \rvert^n + \lvert z/b \rvert^n = 1\): 1 is a diamond, 2 an ellipse, more a rounded rectangle. Range 0.1 to 50. Default 2. |
+| Super Ellipse | Top Exponent, Bottom Exponent | — | Exponent of the upper (+Z) or lower (−Z) half. Empty follows **Exponent**. |
 | Rectangle | Width, Height | mm | Outer size. Default 100 × 100. |
-| Rectangle | Corner radius | mm | Radius of the four corners. Default 0. |
-| Trapezoid | Top width | mm | Width of the upper (+Z) edge. Default 80. |
-| Trapezoid | Bottom width | mm | Width of the lower (−Z) edge. Default 100. |
+| Rectangle | Corner Radius | mm | Radius of the four corners. Default 0. |
+| Trapezoid | Top Width | mm | Width of the upper (+Z) edge. Default 80. |
+| Trapezoid | Bottom Width | mm | Width of the lower (−Z) edge. Default 100. |
 | Trapezoid | Height | mm | Height along Z. Default 100. |
-| Trapezoid | Corner radius | mm | Radius of the four corners. Default 0. |
-| Triangle | Base width | mm | Width of the base. Default 100. |
+| Trapezoid | Corner Radius | mm | Radius of the four corners. Default 0. |
+| Triangle | Base Width | mm | Width of the base. Default 100. |
 | Triangle | Height | mm | Height along Z. Default 100. |
 | Triangle | Orientation | — | **Up** puts the apex at the top, **Down** at the bottom. |
-| Triangle | Corner radius | mm | Radius of the three corners. Default 0. |
+| Triangle | Corner Radius | mm | Radius of the three corners. Default 0. |
 | Polygon | Sides | — | Number of sides of the regular polygon, 3 to 12. Default 6. |
 | Polygon | Orientation | — | **Vertex Up** puts a corner at the top, **Flat Up** an edge. Default Flat Up. |
 | Polygon | Diameter | mm | Diameter of the circle through the corners of the regular polygon with this width. Default 100. |
 | Polygon | Edge Length | mm | Edge length of the regular polygon with this width. |
 | Polygon | Width, Height | mm | Outer size along Y and Z. Default 100 × 86.6. |
-| Polygon | Corner radius | mm | Radius of every corner. Default 0. |
+| Polygon | Corner Radius | mm | Radius of every corner. Default 0. |
 
 A polygon profile is a regular polygon centred on its outer size. Typing a
 **Diameter** or **Edge Length** makes it regular and sets **Width** and
@@ -104,13 +103,15 @@ their corner points open with a regular polygon of the same number of corners
 Dimensions must not be negative. Each corner radius is limited so that it fits
 on the edges next to it.
 
-For the first and last sections of a segment, **Edge Fillet** rounds the flat end
-edge with a rolling-ball fillet, up to what fits in the section. When an end section uses the **Point** profile
-on a **Smooth** loft, **End Condition** switches between **Free (Sharp)** (conical
-tip) and **Point Tangent (Dome)** (G1 tangent to the transverse plane for a
-rounded nose or tail dome), with **Tangent Weight** controlling fullness.
+### Ends
 
-Every fuselage profile is sampled with 128 points around its outline.
+The first and last sections of a segment have more fields:
+
+| Parameter | Unit | Shown for | Description |
+|---|---|---|---|
+| Edge Fillet | mm | A flat end | Radius that rounds the edge of the end, up to what fits in the section. |
+| Start Condition, End Condition | — | A **Point** section in a **Smooth** segment | **Sharp** ends in a pointed tip, **Dome** in a rounded one. Default Sharp. |
+| Tangent Weight | — | **Dome** | Fullness of the dome, 0.05 to 10. Default 1. |
 
 ## Default shape
 

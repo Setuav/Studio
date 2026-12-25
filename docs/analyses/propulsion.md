@@ -1,8 +1,8 @@
 # Propulsion Analyses
 
 Three analyses solve the powertrain formed by the project's propulsors and
-batteries: **Throttle Sweep**, **Airspeed Sweep**, and **Operating Point**. They
-use the [PyThrust](https://setuav.github.io/PyThrust/) package to solve motors,
+batteries: **Throttle Sweep**, **Airspeed Sweep**, and **Propulsion Operating
+Point**. They use the [PyThrust](https://setuav.github.io/PyThrust/) package to solve motors,
 propellers, and battery packs together. [Flight Performance](flight-performance.md)
 uses the same powertrain. The components are described in
 [Propulsion Components](../modeling/propulsion-components.md).
@@ -15,7 +15,10 @@ and build one powertrain:
 - All battery packs connect in parallel to one bus. Packs that cannot share a
   bus, for example packs with different series counts, stop the analysis with
   an error.
-- All propulsors draw from that bus and run at the same throttle.
+- All propulsors draw from that bus and run at the same throttle. A mirrored
+  propulsor counts as two; a battery counts once, also on a mirrored component.
+- The thrust of every propulsor counts as forward thrust, whatever its **Thrust
+  Direction**.
 - The bus voltage sags with the total current through the packs' resistance.
 
 An analysis needs at least one battery and one propulsor, and every propulsor
@@ -64,11 +67,8 @@ Propeller and system efficiency are 0 at zero airspeed, where the thrust does no
 
 ## Analyses
 
-Add an analysis with **Add Throttle Sweep Analysis**, **Add Airspeed Sweep
-Analysis**, or **Add Propulsion Operating Point Analysis** in the toolbar.
-Then set its parameters and click **Run Analysis**.
-
-All three analyses share these parameters:
+See [Analyses](index.md) for how to add and run an analysis. All three share these
+parameters:
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|
@@ -98,7 +98,7 @@ Solves the powertrain at one throttle for a range of airspeeds.
 | Airspeed Step | m/s | 1 | Airspeed increment. Range 0.1 to 20. |
 | Throttle | % | 100 | Constant throttle. Range 1 to 100. |
 
-### Operating Point
+### Propulsion Operating Point
 
 Solves the powertrain at one airspeed and one throttle.
 
@@ -118,7 +118,7 @@ Each analysis produces one table, **Performance**, with one row per point.
 
 | Column | Unit | Description |
 |---|---|---|
-| Throttle or Airspeed | % or m/s | Swept value: **Throttle** for Throttle Sweep, **Airspeed** for Airspeed Sweep and Operating Point. |
+| Throttle or Airspeed | % or m/s | Swept value: **Throttle** for Throttle Sweep, **Airspeed** for the other two. |
 | RPM | RPM | Equilibrium motor speed. |
 | Thrust | N | Total thrust. |
 | Electrical Power | W | Power drawn from the battery bus. |
@@ -157,8 +157,6 @@ The summary counts the feasible points and reports values over them only.
 | Best System Efficiency | — | Highest system efficiency. |
 | Best Efficiency Throttle or Best Efficiency Airspeed | % or m/s | Swept value at the highest system efficiency. |
 | Static Thrust | N | Highest thrust at zero advance ratio. Shown only when a feasible point is at zero airspeed. |
-| Endurance to 20% SoC | min | Shown only for a single-point analysis, such as Operating Point, when **Battery State of Charge** is above 20 %. |
+| Endurance to 20% SoC | min | Shown only for a single point, when **Battery State of Charge** is above 20 %. |
 
 Without feasible points the summary shows only **Feasible Points**.
-
-Values with a physical quantity follow the units chosen in **Edit → Settings**.

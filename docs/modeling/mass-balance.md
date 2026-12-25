@@ -108,8 +108,11 @@ R = R_z(\psi)\,R_y(\theta)\,R_x(\phi)
 A mirrored component (see [Mirroring](placement.md#mirroring)) stands for
 both copies. Its CG is placed on the vehicle plane it is mirrored across: for
 Mirror XZ, \(r_{i,y} = 0\). The same holds for a control surface on a mirrored
-lifting surface, unless its **Symmetry Mode** is **None (Single)**. The mass is
-not doubled, so the mass of a mirrored component is the mass of both copies. Its
+lifting surface, unless its **Symmetry Mode** is **None**. The mass is
+not doubled, so the mass of a mirrored component is the mass of both copies. The
+mass of a mirrored propulsor is already that of both. A battery or point mass
+attached to a mirrored component is one item without a copy, but its mass is placed
+the same way. Its
 inertia tensor is taken about that CG and covers both copies: their distance
 from the mirror plane adds to the moments about the two axes in the plane, and
 the products of inertia with the axis normal to the plane are zero. For Mirror

@@ -6,14 +6,7 @@ an aerodynamic polar of the aircraft, and the electric powertrain. It reports
 the drag and power required at each airspeed and, when the aircraft has a
 powertrain, the throttle, battery load, climb, endurance, and range.
 
-## Add and run the analysis
-
-1. Click **Add Flight Performance Analysis** in the toolbar. A configuration
-   named **Flight Performance** appears under **Analyses**.
-2. Select it and set its parameters in the Properties panel.
-3. Click **Run Analysis**.
-
-See [Interface](../user-guide/interface.md) for the panels and the result area.
+See [Analyses](index.md) for how to add and run an analysis.
 
 ## Inputs
 
@@ -46,7 +39,7 @@ The analysis reads three things from the project:
 | Speed Step | m/s | 0.25 | Airspeed increment of the sweep. Range 0.05 to 5. |
 | Stall Margin | × | 1.15 | Lowest swept airspeed as a multiple of the stall speed. Range 1 to 2. |
 | Battery State of Charge | % | 100 | State of charge at the start of the flight. Range 1 to 100. |
-| Landing Reserve | % | 20 | State of charge left at the end of the endurance and range flights. Range 0 to 99. |
+| Landing Reserve | % | 20 | State of charge left at the end of the endurance and range flights, below **Battery State of Charge**. Range 0 to 99. |
 | Polar Airspeed | m/s | 15 | Airspeed of the AeroBuildup polar. It sets the polar's Reynolds numbers. Range 1 to 200. |
 | Polar AoA Min | ° | −8 | First angle of attack of the polar. Range −30 to 30. |
 | Polar AoA Max | ° | 25 | Last angle of attack of the polar. It must reach stall. Range 0 to 45. |
@@ -303,14 +296,7 @@ airspeeds that are not feasible are shaded.
 - The characteristic speeds from the sweep are swept airspeeds, so their
   precision is the **Speed Step**. Only **Stall Speed**, **Best L/D Speed**,
   and **Max Level Speed** are computed between sweep points.
-- The rate of climb uses the excess power at the level-flight airspeed. It is
-  the excess power divided by the weight, without a change of drag in the
-  climb.
-- Throttles below 5 % are not considered.
+- The drag in the climb is that of level flight at the same airspeed.
 - Endurance and range assume constant battery power for the whole flight, with
   no take-off, climb, or descent.
-- **Landing Reserve** must be below **Battery State of Charge** when the
-  aircraft has a powertrain. Otherwise the analysis stops at once with an error
-  naming both parameters.
-- The sweep must contain at least two airspeeds from the stall margin up to
-  **Max Speed**; otherwise the analysis stops with an error.
+

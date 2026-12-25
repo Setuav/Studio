@@ -13,7 +13,7 @@ flowchart LR
 
 ## 1. Create a project
 
-Choose **File → New Project** and pick where to save the `.suav` file. The
+Choose **File → New Project…** and pick where to save the `.suav` file. The
 Project Explorer shows an empty **Vehicle**.
 
 ## 2. Add the airframe
@@ -39,8 +39,8 @@ and [Control Surface](../modeling/control-surface.md).
 
 ## 3. Add propulsion and masses
 
-1. Click **Add Propulsor**, then pick a motor and a propeller with **Choose …
-   from Catalog…** on its Motor and Propeller pages.
+1. Click **Add Propulsor**, then select the **Motor** and the **Propeller**
+   under it and pick each from the catalog.
 2. Click **Add Battery** and set its cells.
 3. Click **Add Point Mass** for items without geometry, such as the receiver
    or a camera, and place them with their **Transform** tab.
@@ -59,6 +59,4 @@ Add an analysis from the **Analysis** group of the toolbar, set its parameters,
 and click **Run Analysis**. Its tables and plots appear under it in the Project
 Explorer; see [Analyses](../analyses/index.md).
 
-!!! note
-    Use **Edit → Undo** and **Edit → Redo** for any change to the project.
-    Save with **File → Save**; see [Project Files](project-files.md).
+Save with **File → Save**; see [Project Files](project-files.md).

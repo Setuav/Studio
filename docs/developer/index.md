@@ -1,9 +1,9 @@
 # Developer Guide
 
 Plugins are Python packages that extend Setuav Studio. A plugin can add
-panels, toolbar items, menu commands, settings pages, component types and
-their editors, analyses, and nodes in the Project Explorer. The bundled
-plugins in `src/plugins/` use the same interface;
+component types and their editors, analyses, outputs, operations and catalogs for
+scripts, panels, toolbar items, menu commands, settings pages, and nodes in the
+Project Explorer. The bundled plugins in `src/plugins/` use the same interface;
 `src/plugins/flight_performance/` is the smallest of them.
 
 - [Writing a Plugin](writing-a-plugin.md) builds a complete plugin that adds
