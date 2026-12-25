@@ -48,7 +48,7 @@ if TYPE_CHECKING:
 
 
 class _TableCellAssistantAdapter:
-    """Adapts table cell editor to Equation Assistant dialog."""
+    """Adapts table cell editor to Formula Assistant dialog."""
 
     def __init__(
         self,
@@ -96,7 +96,7 @@ class _TableCellAssistantAdapter:
         dlg = AdvancedExpressionDialog(
             api=self._api,
             initial_expression=self.get_expression(),
-            title=f"Equation Editor — {self._label}",
+            title=f"Formula Assistant — {self._label}",
             is_boolean_constraint=False,
             parent=parent_win,
         )

@@ -208,7 +208,7 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
         dlg = AdvancedExpressionDialog(
             self._api,
             initial_expression=current_val,
-            title=f"Equation Assistant — {self._param_key}",
+            title=f"Formula Assistant — {self._param_key}",
             is_boolean_constraint=False,
             parent=self,
         )

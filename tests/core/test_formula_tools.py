@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QPushButton, QTreeWidgetItemIterator
@@ -12,7 +13,11 @@ from setuav_studio.model.constraint import ConstraintChecker
 from setuav_studio.model.expression import STANDARD_SYMBOLS, ExpressionEvaluator
 from setuav_studio.project import open_project
 from setuav_studio.ui.dialog.expression_dialog import MATH_FUNCTIONS, AdvancedExpressionDialog
+from setuav_studio.ui.editor import ConstraintPropertyEditor
+from setuav_studio.ui.editor.component import _TableCellAssistantAdapter
+from setuav_studio.ui.editor.parameter import ParameterPropertyEditor
 from setuav_studio.ui.panels.project_explorer.dialog_actions import add_constraint_action
+from setuav_studio.ui.widget.table import ExpressionPropertyCell, FocusAwareLineEdit
 from tests._common import TEST_PROJECT_PATH, get_qapp, register_fixture_component_types
 
 
@@ -41,6 +46,32 @@ class FormulaToolsTests(unittest.TestCase):
         self.assertNotIn("^", operators)
         self.assertIn("**", operators)
         self.assertEqual(ExpressionEvaluator().evaluate("2 ** 3"), 8)
+
+    def test_the_dialog_has_one_name_wherever_it_is_opened(self) -> None:
+        self.api.set_parameter("gap", 2.0)
+        add_constraint_action(self.api)
+        constraint = self.project.data["records"][-1]
+        constant = ParameterPropertyEditor(self.api, {"key": "gap"})
+        condition = ConstraintPropertyEditor(self.api, constraint)
+        cell = ExpressionPropertyCell(1.0, api=self.api, label="Mass")
+        edit = FocusAwareLineEdit()
+        column = _TableCellAssistantAdapter(edit, "Chord", self.api, None, 0, 0)
+        for widget in (constant, condition, cell, edit):
+            self.addCleanup(widget.deleteLater)
+        titles: list[str] = []
+
+        def close(dialog: AdvancedExpressionDialog) -> bool:
+            titles.append(dialog.windowTitle())
+            return False
+
+        with patch.object(AdvancedExpressionDialog, "exec", close):
+            constant._open_assistant("2.0")
+            condition._open_assistant("total_mass > 0")
+            cell.open_assistant()
+            column.open_assistant()
+
+        names = ("gap", constraint["id"], "Mass", "Chord")
+        self.assertEqual(titles, [f"Formula Assistant — {name}" for name in names])
 
     def test_new_constraint_checks_without_error(self) -> None:
         add_constraint_action(self.api)

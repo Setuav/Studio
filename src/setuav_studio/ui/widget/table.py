@@ -979,7 +979,7 @@ class ExpressionPropertyCell(QWidget):
             dlg = AdvancedExpressionDialog(
                 api=self._api,
                 initial_expression=curr_text,
-                title=f"Equation Editor — {self._label}" if self._label else "Equation Editor",
+                title=f"Formula Assistant — {self._label}" if self._label else "Formula Assistant",
                 is_boolean_constraint=False,
                 result_unit=self._base_unit_symbol(),
                 parent=self.window(),

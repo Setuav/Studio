@@ -278,7 +278,7 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
         dlg = AdvancedExpressionDialog(
             self._api,
             initial_expression=current_val,
-            title=f"Constraint Assistant — {self._cid}",
+            title=f"Formula Assistant — {self._cid}",
             is_boolean_constraint=True,
             parent=self,
         )
