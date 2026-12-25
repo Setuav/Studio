@@ -29,7 +29,6 @@ H_STRATO2: float = 32000.0  # Middle stratosphere upper boundary (m)
 
 # Temperature Lapse Rates (K/m)
 LAPSE_TROPO: float = -0.0065  # Troposphere lapse rate (-6.5 K/km)
-LAPSE_STRATO1: float = 0.0  # Lower stratosphere (isothermal)
 LAPSE_STRATO2: float = 0.0010  # Middle stratosphere (+1.0 K/km)
 
 # Viscosity Constants (Sutherland's Law)

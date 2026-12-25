@@ -15,6 +15,7 @@ from setuav_studio.model.expression import get_expression, set_expression
 
 from ..engine.control_surface_geometry import (
     compute_control_surface_metrics,
+    control_area_mm2,
     effective_hinge_sweep,
     hinge_mode,
     resolve_span_values,
@@ -64,12 +65,17 @@ def _measured(key: str, field: ParameterField) -> ParameterField:
     return replace(field, path="", readonly=True, measure=measure)
 
 
-def _set_sizing_mode(component: dict[str, Any], value: Any, _components: Any) -> None:
-    """A new sizing mode keeps the formulas of its drivers only."""
+def _set_sizing_mode(component: dict[str, Any], value: Any, components: Any) -> None:
+    """A new sizing mode keeps the formulas of its drivers only, and an area starts at
+    the one the control surface has."""
     geometry = component["parameters"]["geometry"]
     for key in _SIZES.difference(_DRIVERS[value]):
         set_expression(geometry, key, None)
+    had_area = "area" in _DRIVERS.get(geometry.get("sizing_mode"), ())
     geometry["sizing_mode"] = value
+    if "area" in _DRIVERS[value] and not had_area:
+        area = control_area_mm2(geometry, _profiles(component, components)) / 10000.0
+        geometry["area"] = round(area, 3)
 
 
 def _set_hinge_mode(component: dict[str, Any], value: Any, components: Any) -> None:

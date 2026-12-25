@@ -40,7 +40,8 @@ def build_fixed_wing_reference(
     naca0012 = asb.Airfoil("naca0012")
 
     main_root = (0.280, 0.075, 0.040)
-    main_tip = (0.3209766178455207, 0.7511904761904761, 0.05180294866574713)
+    # The tip is twisted 3 degrees about its quarter chord.
+    main_tip = (0.32103829, 0.75119048, 0.05415807)
     main_etas = (0.0, 0.08, 0.425, 0.45, 0.95, 1.0)
 
     main_xsecs: list[asb.WingXSec] = []
@@ -84,19 +85,23 @@ def build_fixed_wing_reference(
         xsecs=list(main_xsecs),
     )
 
+    # Measured on the winglet the 3D model draws: leading edge, chord, twist about the
+    # span there, and height against the airfoil's.
     winglet_stations = (
-        ((0.347716157739, 0.780321414829, 0.054939086630), 0.155719873899, 3.636659606868),
-        ((0.385816067869, 0.794262661508, 0.062302215250), 0.119705624360, 3.998949242069),
-        ((0.425580519171, 0.802682312329, 0.069711431198), 0.082096204198, 4.270880761401),
-        ((0.465876803839, 0.809412128396, 0.075919627104), 0.045000000000, 4.500000000000),
+        ((0.347826110, 0.780163460, 0.057693910), 0.155696, 3.492049, 0.6604),
+        ((0.385958580, 0.793915810, 0.065042610), 0.119652, 3.455939, 0.4667),
+        ((0.425700000, 0.802335850, 0.072358620), 0.082061, 3.504182, 0.3218),
+        ((0.465952020, 0.809183270, 0.078459620), 0.045000, 3.719861, 0.2000),
     )
-    for xyz_le, chord, twist in winglet_stations:
+    for xyz_le, chord, twist, height in winglet_stations:
         main_xsecs.append(
             asb.WingXSec(
                 xyz_le=list(xyz_le),
                 chord=chord,
                 twist=twist,
-                airfoil=clark_y,
+                airfoil=asb.Airfoil(
+                    name="Clark-Y", coordinates=np.array(normalized_coordinates) * [1.0, height]
+                ),
             )
         )
 

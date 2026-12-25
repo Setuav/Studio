@@ -97,11 +97,8 @@ from .lifting_surface_root_fairing import (
     root_fairing_type,
 )
 from .lifting_surface_root_fillet import (
-    ROOT_FILLET_DEFAULT_RADIUS,
     FuselageSurface,
     RootFilletParameters,
-    build_wing_fuselage_fillet_loft,
-    new_root_fillet,
     root_fillet_parameters,
 )
 from .lifting_surface_tips import (
@@ -152,7 +149,6 @@ __all__ = [
     "PRESET_AIRFOILS",
     "ROOT_BLEND_DEFAULTS",
     "ROOT_FAIRING_TYPES",
-    "ROOT_FILLET_DEFAULT_RADIUS",
     "SECTION_SAMPLES",
     "SWEEP_LOCATIONS",
     "TIP_CAP_TYPES",
@@ -188,7 +184,6 @@ __all__ = [
     "build_lifting_surface_geometry",
     "build_pod_geometry",
     "build_project_geometry",
-    "build_wing_fuselage_fillet_loft",
     "calc_tan_sweep_at",
     "carry_through_parameters",
     "component_half_height_z",
@@ -221,7 +216,6 @@ __all__ = [
     "new_pod_geometry",
     "new_pod_station_anchor",
     "new_root_fairing_geometry",
-    "new_root_fillet",
     "new_tip_cap_geometry",
     "new_wing_surface_anchor",
     "parse_airfoil_dat",

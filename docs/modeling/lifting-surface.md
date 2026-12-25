@@ -213,14 +213,14 @@ and **Scaling** sections):
 |---|---|---|
 | Match Tangent | — | **Continuous** continues the wing's leading- and trailing-edge sweep at the winglet root and hides the two root sweeps. **Manual** uses them. |
 | Arc Span | mm | Length of the winglet along its curve. Default 130. The rows below show the resulting **Projected Height** (along Z) and **Projected Span** (along Y). |
-| Cant Root | ° | Cant angle at the winglet root. 0° continues along the span; 90° is vertical. Default 0. |
+| Cant Root | ° | Bends the winglet toward this angle near its root. It always leaves the wing along the span. With 0 the cant grows evenly to Cant Tip. Default 0. |
 | Cant Tip | ° | Cant angle at the winglet tip. Default 80. |
 | Blend Radius | mm | Length along the winglet over which the cant changes from Cant Root to Cant Tip; beyond it the cant stays at Cant Tip. With 0 the cant changes evenly over the whole winglet. Default 0. |
 | Leading Edge: Sweep Root, Sweep Tip | ° | Leading-edge sweep at the winglet root and tip. Defaults 20 and 48. |
 | Leading Edge: Curvature | mm | Extra X offset of the leading edge at the middle of the winglet, fading to 0 at both ends. Default 0. |
 | Trailing Edge: Sweep Root, Sweep Tip | ° | Trailing-edge sweep at the winglet root and tip. Defaults 14 and 24. |
 | Trailing Edge: Curvature | mm | Extra X offset of the trailing edge at the middle of the winglet, fading to 0 at both ends. Default 0. |
-| Toe Root, Toe Tip | ° | Toe angle of the winglet sections at the root and tip. Defaults 0 and −1.5. |
+| Toe Root, Toe Tip | ° | Toe angle at the winglet tip, and the angle the sections near the root turn toward, as with Cant Root. Defaults 0 and −1.5. |
 | Root Chord Scale | × | Winglet root chord as a multiple of the wing tip chord. Default 1.0. |
 | Tip Chord Scale | × | Winglet tip chord as a multiple of the wing tip chord. Default 0.45. |
 | Tip Thickness Scale | × | Airfoil thickness at the winglet tip as a multiple of the wing tip airfoil. Default 0.7. |

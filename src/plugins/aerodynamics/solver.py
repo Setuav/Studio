@@ -125,7 +125,7 @@ class AlphaSweepSolver(BaseAerodynamicsSolver):
     """Evaluates aerodynamic polars and stability across an angle of attack (AoA) range."""
 
     LABEL = "Alpha Sweep"
-    VERSION = 3
+    VERSION = 4
 
     SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
         "Performance": ("cl_max", "cl_max_alpha", "cd_min", "ld_max", "ld_max_alpha", "oswald_e"),
@@ -416,7 +416,7 @@ class BetaSweepSolver(BaseAerodynamicsSolver):
     """Evaluates lateral-directional aerodynamic characteristics across a sideslip angle range."""
 
     LABEL = "Beta Sweep"
-    VERSION = 3
+    VERSION = 4
 
     SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
         "Lateral Stability": ("cy_beta", "cl_beta", "cn_beta"),
@@ -1018,7 +1018,7 @@ class OperatingPointSolver(BaseAerodynamicsSolver):
     """Evaluates complete 3D aerodynamic forces, moments, and coefficients at a discrete operating condition."""
 
     LABEL = "Aerodynamic Operating Point"
-    VERSION = 3
+    VERSION = 4
 
     SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
         "Coefficients": ("cl", "cd", "cm", "cl_over_cd"),

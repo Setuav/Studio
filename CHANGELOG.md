@@ -86,8 +86,6 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or record, the one the item given names by its id; the copy is left as it
   is. `_ComponentEditCommand` is gone: every edit is a project edit.
 - A `unique` table column is a text column; another raises `TypeError`.
-These affect plugins; projects open as before.
-
 - `StudioAPI.register_project_upgrader` is `register_project_upgrades`: a plugin
   gives its upgrades as steps, each from one version of its data to the next, and
   `ProjectUpgrader` is `ProjectUpgradeStep`. A project keeps the version of each
@@ -577,6 +575,22 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A control surface sized by its **Area** has that area: its **Span End** could come out too
+  far, and its **Eta** values stay as they were. The area starts at the one it has when
+  the mode is chosen, and one that does not fit is refused.
+- Aerodynamics gets each section of a wing, tail or winglet as the 3D model draws it. The
+  pitch of a V-tail counted in full instead of its part across the span, about 40 % too
+  much lift at 45°; the yaw of an upright fin did not count; a surface mirrored across YZ
+  was upside down and one chord too far aft; and winglets and **Blend** root extensions
+  had another thickness. Saved analyses show as out of date.
+- **Projected Height** and **Projected Span** of a winglet are those of the one drawn.
+- A **Continuous** or **Follow Dihedral** root extension follows the dihedral of the
+  section and closes on the mirror plane.
+- The airfoils mid321a, mid321b and mid321c have their thickness, and those of the NACA 16
+  and 6 series in the list, such as naca63206, can be chosen.
+- The mass balance of a mirrored fin, V-tail or wing off the mirror plane has the right
+  CG height and inertia: it was mirrored twice. The sweep, dihedral and twist of a
+  lifting or control surface count in its CG and inertia.
 - Opening the project that is open already, with unsaved changes, and answering **Save**
   shows what was saved. It showed the project as it was before, and the next save put
   that in the file.

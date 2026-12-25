@@ -245,10 +245,15 @@ def solve_control_surface_from_area(
     profiles: list[dict[str, Any]],
     driver_mode: str = "area_chord",
 ) -> None:
-    """Set the chord (area_span) or the span end (area_chord) that gives the target area."""
+    """Set the chord (area_span) or the span end (area_chord) that gives the target area.
+
+    Refuses an area that neither can give."""
     semi_span, root_chord, *_ = surface_span_info(profiles)
-    target_mm2 = max(target_area_dm2 * 10000.0, 1.0)
-    _span_start, eta_start, _span_end, _eta_end = resolve_span_values(geometry, semi_span)
+    target_mm2 = target_area_dm2 * 10000.0
+    span_start, _eta_start, span_end, _eta_end = resolve_span_values(geometry, semi_span)
+    eta_start = span_start / semi_span
+    geometry["eta_start"] = round(eta_start, 4)
+    geometry["eta_end"] = round(span_end / semi_span, 4)
 
     def set_chord_fraction(fraction: float) -> None:
         geometry["chord_fraction"] = round(fraction, 3)
@@ -262,6 +267,15 @@ def solve_control_surface_from_area(
         low, high, apply = 0.02, 0.95, set_chord_fraction
     else:
         low, high, apply = min(eta_start + 0.01, 1.0), 1.0, set_eta_end
+    reachable = []
+    for bound in (low, high):
+        apply(bound)
+        reachable.append(round(control_area_mm2(geometry, profiles) / 10000.0, 3))
+    if not reachable[0] <= target_area_dm2 <= reachable[1]:
+        raise ValueError(
+            f"An area of {target_area_dm2:g} dm² does not fit here: it can be "
+            f"{reachable[0]:g} to {reachable[1]:g} dm²"
+        )
     # The area grows with both the chord and the span end, so bisect.
     for _ in range(40):
         middle = 0.5 * (low + high)

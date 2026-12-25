@@ -46,8 +46,8 @@ calculated and shown dimmed.
 |---|---|---|
 | Ratio | Eta Start, Eta End, Chord Fraction | Eta values and chord fraction. |
 | Dimension | Span Start, Span End, Control Chord | Span positions and chord in mm. |
-| Area + Chord | Area, Span Start, Chord Fraction | The editable values. Span End follows. |
-| Area + Span | Area, Span Start, Span End | The editable values. Chord Fraction follows, between 0.02 and 0.95. |
+| Area + Chord | Area, Span Start, Chord Fraction | The editable values. Span End follows. An Area the surface has no room for is refused. |
+| Area + Span | Area, Span Start, Span End | The editable values. Chord Fraction follows, between 0.02 and 0.95; an Area outside that is refused. |
 
 Changing the mode drops the formulas of the values it no longer edits. The control
 surface must end beyond its start, within the half span of the lifting surface.

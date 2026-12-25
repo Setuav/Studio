@@ -100,10 +100,6 @@ class EdgeBlendCurve:
         om = 1.0 - s
         return max(0.0, min(1.0, om * om * om + 3.0 * om * om * s * p1_w))
 
-    def eval_extension(self, t: float) -> float:
-        """Evaluate chordwise extension fraction ``extension * eval_weight(t)``."""
-        return max(0.0, float(self.extension)) * self.eval_weight(t)
-
 
 @dataclass(frozen=True, slots=True)
 class RootBlendParameters:
@@ -772,7 +768,8 @@ def _compute_centerline_delta_local(
     direction: str,
     wing_world_matrix: Matrix4 | None = None,
 ) -> tuple[float, float, float] | None:
-    """Inward vector in wing-local frame reaching ``Y = 0`` along ``direction``."""
+    """Inward vector in wing-local frame reaching ``Y = 0`` along ``direction``: across
+    the vehicle, up or down with the root panel's dihedral, or along its leading edge."""
     comp_mat = (
         wing_world_matrix
         if wing_world_matrix is not None
@@ -790,8 +787,14 @@ def _compute_centerline_delta_local(
     if abs(y_world) <= 1e-4:
         return None
 
-    if direction == "follow_dihedral":
-        inward_local = (0.0, -span_dir, 0.0)
+    if direction != "horizontal":
+        pos1 = _as_mapping(profiles[1].get("position"))
+        dx, dy, dz = (
+            float(pos1.get(axis, 0.0)) - p for axis, p in zip("xyz", root_p_local, strict=True)
+        )
+        inward_local = _vec_normalize(
+            (-dx if direction == "leading_edge" else 0.0, -dy, -dz), (0.0, -span_dir, 0.0)
+        )
         inward_world = _vec_normalize(_mat_transform_vec(comp_mat, inward_local), inward_local)
     else:
         sign_y = 1.0 if y_world >= 0.0 else -1.0
@@ -914,7 +917,7 @@ def root_extension_reach(
         if ftype == "straight":
             direction = carry_through_parameters(fairing_geometry).direction
         elif ftype == "continue_wing":
-            direction = "follow_dihedral"
+            direction = "leading_edge"
         else:
             direction = "horizontal"
         delta = _compute_centerline_delta_local(
