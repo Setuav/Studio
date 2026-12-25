@@ -1043,11 +1043,11 @@ def test_parameter_stores_quantity_without_display_unit_and_formats_live(tmp_pat
         # Project Explorer tooltip formats constants in the active display unit and tracks changes.
         tree = ProjectExplorer(api)
         span_item = tree._item_map["param_span"]
-        assert "20.0 in" in span_item.toolTip(0)
+        assert "20 in" in span_item.toolTip(0)
         um.set_active_preset("si")
         um.units_changed.emit()
         span_item = tree._item_map["param_span"]
-        assert "508.0 mm" in span_item.toolTip(0)
+        assert "508 mm" in span_item.toolTip(0)
         tree.deleteLater()
     finally:
         um.set_active_preset("si")
