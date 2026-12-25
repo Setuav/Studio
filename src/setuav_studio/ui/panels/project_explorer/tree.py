@@ -81,6 +81,7 @@ class ProjectExplorer(QTreeWidget):
             QTreeWidgetItem,
             ComponentTreeNodeContribution,
         ] = {}
+        self._query = ""
         self._saved_components: dict[str, dict[str, Any]] = {}
         self._saved_parameters: dict[str, Any] = {}
         self._saved_records: dict[str, dict[str, Any]] = {}
@@ -127,6 +128,8 @@ class ProjectExplorer(QTreeWidget):
     ) -> None:
         self._builder.rebuild_project(project, preserve_expansion=preserve_expansion)
         self._refresh_problem_markers()
+        if self._query:
+            self.filter_items(self._query)
 
     def _collect_target_problems(self) -> dict[str, tuple[str, list[str]]]:
         """Map target component/record IDs to ``(highest_severity, messages)``."""
@@ -353,7 +356,8 @@ class ProjectExplorer(QTreeWidget):
                     item.setData(0, Qt.ItemDataRole.ForegroundRole, None)
 
     def filter_items(self, query: str) -> None:
-        """Filter tree items based on search query."""
+        """Filter tree items based on search query, also after the tree is built anew."""
+        self._query = query
         q = query.strip().lower()
 
         def apply_filter(item: QTreeWidgetItem) -> bool:

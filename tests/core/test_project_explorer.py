@@ -17,7 +17,7 @@ from setuav_studio.project import create_project, open_project
 from setuav_studio.solver import SolverConfig, SolverResult
 from setuav_studio.solver.results import TableDefinition
 from setuav_studio.testing import studio
-from setuav_studio.ui.panels.project_explorer import ProjectExplorer
+from setuav_studio.ui.panels.project_explorer import ProjectExplorer, ProjectExplorerPanel
 from setuav_studio.ui.panels.project_explorer.tree_builder import VEHICLE_SELECTION
 from tests._common import (
     TEST_PROJECT_PATH,
@@ -883,3 +883,24 @@ def test_a_read_only_projects_plots_are_not_changed_from_the_tree(
         ("res:plot:lift", "Delete"),
     ):
         assert _context_menu(explorer, item_id)[change] is not read_only
+
+
+def test_the_filter_stays_after_an_edit() -> None:
+    get_qapp()
+    api = studio_api_with_ui()
+    register_fixture_component_types(api)
+    api._host.set_project(open_project(TEST_PROJECT_PATH))
+    panel = ProjectExplorerPanel(api)
+    try:
+        explorer = panel.explorer
+        panel.search_edit.setText("wing")
+        assert explorer._item_map["fuselage"].isHidden()
+
+        api.rename_component("main-wing", "Big Wing")
+
+        assert explorer._item_map["fuselage"].isHidden()
+        assert not explorer._item_map["main-wing"].isHidden()
+        panel.search_edit.clear()
+        assert not explorer._item_map["fuselage"].isHidden()
+    finally:
+        panel.deleteLater()
