@@ -260,6 +260,43 @@ uv run --project path/to/setuav-studio pytest
 
 When it works, [package and publish it](publishing.md).
 
+## Translate it
+
+Name the folder of the plugin's translations in its class:
+
+```python
+class HoverPowerPlugin:
+    id = "com.example.hover"
+    translations = "translations"
+```
+
+The names the plugin gives Studio, such as the `label` of a `ParameterField` or the
+`title` of a table, stay plain English in the code: Studio shows them in the user's
+language. In your own widgets, write each text with `self.tr("Rotor")`, as in any Qt
+program. Then collect the texts for a language, `tr` for Turkish, in the project's
+folder:
+
+```console
+uv run --project path/to/setuav-studio setuav-studio plugin translate tr
+```
+
+It lists them in `src/hover_power/translations/tr.ts`. Translate them there, with Qt
+Linguist or a text editor, and run the command again: it compiles `tr.qm`, the file
+Studio reads, and tells how many texts are left. After a change in the code, run it once
+more; new and changed texts are marked. Keep both files in the package.
+
+- A name is found where it is written as text: in the call, in a constant in capitals,
+  or in the call of a function that hands it on. One put together by code, such as
+  `f"Rotor {number}"`, is not.
+- `self.tr(...)` inside an f-string is not found either; take the text first.
+- Names Studio itself uses, such as "Mass", are translated by Studio and not listed.
+- A text with a number, `self.tr("%n rotor(s)", "", count)`, needs its English singular
+  and plural: run the command for `en` too.
+- A label of your own that shows a name from the core takes it from
+  `setuav_studio.ui.language.shown(name, "com.example.hover")`.
+- Store no translated text in the project, and look for no component by one: the project
+  is the same in every language.
+
 ## Next steps
 
 - Add a panel with `api.ui.register_panel` and a `PanelContribution`, or a

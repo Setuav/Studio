@@ -149,7 +149,8 @@ The summary counts the feasible points and reports values over them only.
 
 | Item | Unit | Description |
 |---|---|---|
-| Feasible Points (of N) | — | Number of feasible points out of N points. |
+| Feasible Points | — | Number of feasible points. |
+| Points in Total | — | Number of points of the sweep. |
 | Max Thrust | N | Highest thrust. |
 | Peak Power | W | Highest battery power. |
 | Peak Current | A | Highest battery current. |

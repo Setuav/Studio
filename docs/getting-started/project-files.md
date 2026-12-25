@@ -14,6 +14,9 @@ passing its path on the command line.
 Studio opens no project folder or bare `project.json`. To open one saved by
 an older Studio, zip its `project.json` into a file named `<project>.suav`.
 
+When another program changed the file after you opened or saved it, **Save** asks first:
+**Save As…** writes your project to another file, and **Overwrite** replaces that change.
+
 ## After a crash
 
 While a project has unsaved changes, Studio writes them every 2 minutes to a
