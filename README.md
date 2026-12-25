@@ -68,6 +68,10 @@ uv run --locked pytest
 
 Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+The interface and the documentation are in English and Turkish. `scripts/translations.py`
+collects the interface's texts, and `scripts/docs_translations.py` lists the Turkish pages
+that need an update.
+
 Build the documentation with `uv run --locked --group docs mkdocs build` and the
 desktop application with
 `uv run --locked --group desktop pyinstaller --noconfirm --clean packaging/setuav-studio.spec`.

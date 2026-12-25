@@ -65,6 +65,48 @@ extra_javascript:
   - javascripts/mathjax.js
   - https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-mml-chtml.js
 
+plugins:
+  - search
+  - i18n:
+      languages:
+        - locale: en
+          name: English
+          default: true
+        # A page without a Turkish one, page.tr.md, is shown in English.
+        - locale: tr
+          name: Türkçe
+          site_description: Setuav Studio kullanıcı ve geliştirici belgeleri
+          nav_translations:
+            User Guide: Kullanım Kılavuzu
+            Home: Ana Sayfa
+            Getting Started: Başlangıç
+            Installation: Kurulum
+            First Design: İlk Tasarım
+            Project Files: Proje Dosyaları
+            Interface: Arayüz
+            Parametric Model: Parametrik Model
+            Scripts: Betikler
+            Plugin Manager: Eklenti Yöneticisi
+            Modeling: Modelleme
+            Placement and Attachment: Yerleşim ve Bağlama
+            Fuselage: Gövde
+            Boom and Pod: Boom ve Pod
+            Lifting Surface: Taşıyıcı Yüzey
+            Control Surface: Kontrol Yüzeyi
+            Airfoils: Kanat Profilleri
+            Propulsion Components: İtki Bileşenleri
+            Mass and Balance: Kütle ve Denge
+            Analyses: Analizler
+            Overview: Genel Bakış
+            Aerodynamics: Aerodinamik
+            Propulsion: İtki
+            Flight Performance: Uçuş Performansı
+            Developer Guide: Geliştirici Kılavuzu
+            Writing a Plugin: Eklenti Yazma
+            Packaging and Publishing: Paketleme ve Yayımlama
+            API Reference: API Başvurusu
+            Plugin Changes in 0.4: 0.4'teki Eklenti Değişiklikleri
+
 validation:
   links:
     anchors: warn
