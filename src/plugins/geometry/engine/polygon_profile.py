@@ -13,7 +13,6 @@ from typing import Any
 
 POLYGON_SIDES = tuple(range(3, 13))
 POLYGON_ORIENTATIONS = ("vertex", "flat")
-POLYGON_KEYS = ("type", "sides", "orientation", "width", "height", "corner_radius", "vertices")
 
 
 def _unit_points(sides: int, orientation: str) -> list[tuple[float, float]]:
@@ -171,7 +170,6 @@ def upgrade_polygon_profile(profile: dict[str, Any]) -> bool:
 
 
 __all__ = [
-    "POLYGON_KEYS",
     "POLYGON_ORIENTATIONS",
     "POLYGON_SIDES",
     "diameter_from_edge_length",

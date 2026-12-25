@@ -27,7 +27,6 @@ from numpy.typing import NDArray
 from .data import LoftGeometry, Point3D, Section
 from .transforms import Matrix4, invert_matrix, transform_point
 
-ROOT_FILLET_DEFAULT_RADIUS: Final = 8.0
 _FILLET_ARC_SEGMENTS: Final = 12
 _WING_TRANSITION_RINGS: Final = 8
 _PERIMETER_HALF_SAMPLES: Final = 64  # 128 distinct perimeter points around airfoil
@@ -67,17 +66,6 @@ def _check_non_negative_number(label: str, value: object) -> float:
     if not math.isfinite(num) or num < 0.0:
         raise ValueError(f"Root fillet {label!r} must be finite and >= 0, got {value!r}")
     return num
-
-
-def new_root_fillet(
-    upper_radius: float = ROOT_FILLET_DEFAULT_RADIUS,
-    lower_radius: float = ROOT_FILLET_DEFAULT_RADIUS,
-) -> dict[str, Any]:
-    """Return a canonical ``parameters.geometry.root_fillet`` dict."""
-    return {
-        "upper_radius": _check_non_negative_number("upper_radius", upper_radius),
-        "lower_radius": _check_non_negative_number("lower_radius", lower_radius),
-    }
 
 
 def root_fillet_parameters(geometry: Mapping[str, Any]) -> RootFilletParameters | None:
@@ -305,9 +293,6 @@ class FuselageSurface:
 
     def is_inside(self, pt_world: Point3D) -> bool:
         return any(s.is_inside_world(pt_world) for s in self._samplers)
-
-    def signed_distance(self, pt_world: Point3D) -> float:
-        return min(s.signed_distance_world(pt_world) for s in self._samplers)
 
     def project_and_normal(
         self,
@@ -746,7 +731,6 @@ def build_stitched_wing_fillet(
     inboard_lofts: Sequence[LoftGeometry],
     fuselage: FuselageSurface,
     params: RootFilletParameters,
-    stitch_wing: bool = True,
     half_samples: int = _PERIMETER_HALF_SAMPLES,
     arc_segments: int = _FILLET_ARC_SEGMENTS,
 ) -> StitchedWingFillet | None:
@@ -779,7 +763,7 @@ def build_stitched_wing_fillet(
     mean_local_y = sum(fuselage.local_y(p) for p in p0_list) / m
     y_side_sign = 1.0 if mean_local_y > 1.0 else (-1.0 if mean_local_y < -1.0 else 0.0)
 
-    can_stitch = stitch_wing and max(filled_s) < s_bay_end - 4.0
+    can_stitch = max(filled_s) < s_bay_end - 4.0
     s_limit = s_bay_end - 1.5 if can_stitch else s_bay_end
 
     sw_raw: list[float] = []
@@ -908,30 +892,6 @@ def build_stitched_wing_fillet(
             normals=tuple(hole_normals),
         ),
     )
-
-
-def build_wing_fuselage_fillet_loft(
-    *,
-    component_id: str,
-    owner_id: str,
-    wing_lofts: Sequence[LoftGeometry],
-    fuselage: FuselageSurface,
-    params: RootFilletParameters,
-    half_samples: int = _PERIMETER_HALF_SAMPLES,
-    arc_segments: int = _FILLET_ARC_SEGMENTS,
-) -> LoftGeometry | None:
-    """Build a standalone wing-fuselage fillet loft (without replacing the wing loft)."""
-    result = build_stitched_wing_fillet(
-        component_id=component_id,
-        owner_id=owner_id,
-        inboard_lofts=wing_lofts,
-        fuselage=fuselage,
-        params=params,
-        stitch_wing=False,
-        half_samples=half_samples,
-        arc_segments=arc_segments,
-    )
-    return result.loft if result is not None else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1219,14 +1179,11 @@ def compute_root_fillet_overlay_curves(
 
 
 __all__ = [
-    "ROOT_FILLET_DEFAULT_RADIUS",
     "FuselageFilletHole",
     "FuselageSurface",
     "RootFilletParameters",
     "StitchedWingFillet",
     "build_stitched_wing_fillet",
-    "build_wing_fuselage_fillet_loft",
     "compute_root_fillet_overlay_curves",
-    "new_root_fillet",
     "root_fillet_parameters",
 ]

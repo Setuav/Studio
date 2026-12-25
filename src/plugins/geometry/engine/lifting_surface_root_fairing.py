@@ -100,10 +100,6 @@ class EdgeBlendCurve:
         om = 1.0 - s
         return max(0.0, min(1.0, om * om * om + 3.0 * om * om * s * p1_w))
 
-    def eval_extension(self, t: float) -> float:
-        """Evaluate chordwise extension fraction ``extension * eval_weight(t)``."""
-        return max(0.0, float(self.extension)) * self.eval_weight(t)
-
 
 @dataclass(frozen=True, slots=True)
 class RootBlendParameters:

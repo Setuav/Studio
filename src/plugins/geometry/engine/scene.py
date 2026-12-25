@@ -386,7 +386,6 @@ def _apply_side_fillet(
         inboard_lofts=inboard_lofts,
         fuselage=surface,
         params=fillet_params,
-        stitch_wing=True,
     )
     if result is None:
         return None
