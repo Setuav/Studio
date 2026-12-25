@@ -86,6 +86,9 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or record, the one the item given names by its id; the copy is left as it
   is. `_ComponentEditCommand` is gone: every edit is a project edit.
 - A `unique` table column is a text column; another raises `TypeError`.
+- `StudioAPI.clear_progress`, `ProjectDocument.clear_solver_results` and
+  `clear_solver_configs`, and the decimals of units and quantities, which nothing read,
+  are gone.
 - `StudioAPI.register_project_upgrader` is `register_project_upgrades`: a plugin
   gives its upgrades as steps, each from one version of its data to the next, and
   `ProjectUpgrader` is `ProjectUpgradeStep`. A project keeps the version of each
@@ -575,6 +578,24 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A mirrored wing or tail attached to a boom or pod away from the centreline has the right
+  span, area, aspect ratio and MAC.
+- A tail between twin booms or pods stays on the centreline when the booms are rotated.
+- A constant can no longer be named like a component, a record, `total_mass` or a Python
+  keyword, and renaming one to a built-in that a formula reads, such as `pi`, is refused.
+- Formulas and constraints follow the row they read when a table row is added, copied, moved
+  or removed, or a wing section is split.
+- A formula in an attachment's field, such as its span fraction, is reported when its value
+  is outside the limits, and a value that cannot be used is marked.
+- A formula's value follows a change smaller than 1e-9, as of a small inertia.
+- Setting the length, width or height of a fuselage with a tilted section gives that size.
+- An envelope's dimensions and offset are no longer rounded to 0.1 mm, and a battery's are
+  read-only while its pack format gives them.
+- Undoing the removal of a constant puts it back in its place, and a renamed one keeps its.
+- In scripts, `//` and `%` of a project's numbers stay in the formula, and equal measures of
+  different kinds, such as a length and an altitude, are the same key of a dictionary.
+- A message about a value outside its limits names the unit.
+- A battery's series count is not shown as a duration.
 - A control surface sized by its **Area** has that area: its **Span End** could come out too
   far, and its **Eta** values stay as they were. The area starts at the one it has when
   the mode is chosen, and one that does not fit is refused.
