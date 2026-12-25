@@ -482,8 +482,68 @@ class ExpressionPropertyCell(QWidget):
         unit: str | None = None,
         allow_empty: bool = False,
         parent: QWidget | None = None,
+        field: str = "",
     ) -> None:
         super().__init__(parent)
+        self._api = api
+        # What the cell edits; a table keeps the cell for as long as it shows this field.
+        self.field = field
+        self._base_value: float | None = None
+        self._formula: str | None = None
+        self._invalid_text: str | None = None
+        self._edit_start_text: str | None = None
+        self._is_focused = False
+        self._has_error = False
+        self._read_only = False
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+
+        self.line_edit = FocusAwareLineEdit(self, api=api)
+        self.line_edit.focused_in.connect(self._on_focus_in)
+        self.line_edit.focused_out.connect(self._on_focus_out)
+        self.line_edit.returnPressed.connect(self._on_return_pressed)
+        self.line_edit.textChanged.connect(self._on_edit_text_changed)
+        layout.addWidget(self.line_edit, 1)
+
+        self.unit_label = QLabel(self)
+        self.unit_label.setObjectName("cellUnitBadge")
+        self.unit_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self.unit_label)
+
+        from setuav_studio.api import StudioAPI
+        from setuav_studio.units import get_unit_manager
+
+        if isinstance(api, StudioAPI):
+            api.on_project_content_changed(self._on_project_content_changed)
+        get_unit_manager().units_changed.connect(self._refresh_display)
+        self.destroyed.connect(self._disconnect_units_changed)
+        self.show_value(
+            initial_value,
+            on_changed,
+            on_open_assistant,
+            label=label,
+            decimals=decimals,
+            quantity=quantity,
+            unit=unit,
+            allow_empty=allow_empty,
+        )
+
+    def show_value(
+        self,
+        value: float | str,
+        on_changed: Callable[[str], None] | None = None,
+        on_open_assistant: Callable[[str], None] | None = None,
+        *,
+        label: str = "",
+        decimals: int | None = None,
+        quantity: str | None = None,
+        unit: str | None = None,
+        allow_empty: bool = False,
+    ) -> None:
+        """Show ``value`` and give what is typed to ``on_changed``. Text that is being
+        typed stays, and is compared with ``value`` as the focus leaves it."""
         if callable(on_changed):
             if hasattr(on_changed, "__self__"):
                 self._on_changed = weakref.WeakMethod(on_changed)
@@ -492,19 +552,13 @@ class ExpressionPropertyCell(QWidget):
         else:
             self._on_changed = None
         self._on_open_assistant = on_open_assistant
-        self._api = api
         self._label = label
-        self._base_value: float | None = None
-        self._formula: str | None = None
-        self._invalid_text: str | None = None
-        self._set_stored_value(initial_value)
+        self._set_stored_value(value)
         self._allow_empty = allow_empty
-        self._edit_start_text: str | None = None
-        self._is_focused = False
-        self._has_error = False
-        self._read_only = False
+        if not self._is_focused:
+            self.clear_error()
 
-        from setuav_studio.units import get_quantity_for_unit, get_unit_manager
+        from setuav_studio.units import get_quantity_for_unit
 
         self._quantity = quantity or get_quantity_for_unit(unit)
         self._suffix = unit or ""
@@ -531,29 +585,6 @@ class ExpressionPropertyCell(QWidget):
                 self._decimals = 3
             else:
                 self._decimals = 2
-
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
-
-        self.line_edit = FocusAwareLineEdit(self, api=api)
-        self.line_edit.focused_in.connect(self._on_focus_in)
-        self.line_edit.focused_out.connect(self._on_focus_out)
-        self.line_edit.returnPressed.connect(self._on_return_pressed)
-        self.line_edit.textChanged.connect(self._on_edit_text_changed)
-        layout.addWidget(self.line_edit, 1)
-
-        self.unit_label = QLabel(self)
-        self.unit_label.setObjectName("cellUnitBadge")
-        self.unit_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        layout.addWidget(self.unit_label)
-
-        from setuav_studio.api import StudioAPI
-
-        if isinstance(api, StudioAPI):
-            api.on_project_content_changed(self._on_project_content_changed)
-        get_unit_manager().units_changed.connect(self._refresh_display)
-        self.destroyed.connect(self._disconnect_units_changed)
         self._refresh_display()
 
     def _on_project_content_changed(self, _project: Any) -> None:
@@ -1049,6 +1080,8 @@ class PropertyTableMixin:
         table = cls._table(list(cls.table_headers))
         # A property is edited in place; there is no row to select.
         table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        # Tab goes to the next value's cell, not to the next item under the cells.
+        table.setTabKeyNavigation(False)
         # A key/value list needs no column header: the section title names it.
         table.horizontalHeader().hide()
         if cls.table_scroll_policy_off:
@@ -1122,20 +1155,29 @@ class PropertyTableMixin:
         if item is not None:
             item.setText("")
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        combo = cls.table_combo_cls(table)
-        combo.setFont(text_font(TextRole.BODY))
-        combo.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Expanding,
-        )
-        combo.view().setProperty("tableComboPopup", True)
-        combo.view().setFont(text_font(TextRole.BODY))
-        for opt in options:
-            if isinstance(opt, tuple) and len(opt) == 2:
-                option_value, label = opt
-            else:
-                option_value, label = str(opt), str(opt)
-            combo.addItem(label, option_value)
+        shown = table.cellWidget(row, column)
+        if isinstance(shown, cls.table_combo_cls):
+            # The combo stays, so a click that ended another edit still opens it.
+            combo = shown
+            combo.currentIndexChanged.disconnect()
+        else:
+            combo = cls.table_combo_cls(table)
+            combo.setFont(text_font(TextRole.BODY))
+            combo.setSizePolicy(
+                QSizePolicy.Policy.Expanding,
+                QSizePolicy.Policy.Expanding,
+            )
+            combo.view().setProperty("tableComboPopup", True)
+            combo.view().setFont(text_font(TextRole.BODY))
+            table.setCellWidget(row, column, combo)
+        entries = [
+            opt if isinstance(opt, tuple) and len(opt) == 2 else (str(opt), str(opt))
+            for opt in options
+        ]
+        if entries != [(combo.itemData(i), combo.itemText(i)) for i in range(combo.count())]:
+            combo.clear()
+            for option_value, label in entries:
+                combo.addItem(label, option_value)
         if cls.table_combo_strict_find:
             index = combo.findData(value)
             if index >= 0:
@@ -1145,7 +1187,6 @@ class PropertyTableMixin:
         combo.currentIndexChanged.connect(
             lambda _index, editor=combo, callback=on_changed: callback(str(editor.currentData()))
         )
-        table.setCellWidget(row, column, combo)
 
     def _set_property_color(
         self,
@@ -1215,10 +1256,12 @@ class PropertyTableMixin:
                 item = QTableWidgetItem()
                 table.setItem(row, 1, item)
             item.setText(str(value))
+            flags = item.flags() & ~Qt.ItemFlag.ItemIsEditable
             if editable:
-                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
-            else:
-                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                flags |= Qt.ItemFlag.ItemIsEditable
+            # Flags set again, even the same ones, reset the text being typed in the row.
+            if flags != item.flags():
+                item.setFlags(flags)
             return
 
     def _set_property_spinbox(
@@ -1242,9 +1285,11 @@ class PropertyTableMixin:
         api: Any | None = None,
         label: str = "",
         read_only: bool = False,
+        field: str = "",
     ) -> Any:
         """Put a numeric cell for *key* into *table*, showing *expression*, a formula
-        as the editors show it, or else *value*."""
+        as the editors show it, or else *value*. *field* names what the cell edits when
+        *key* does so only in part."""
         for row in range(table.rowCount()):
             if self._property_key(table, row) != key:
                 continue
@@ -1268,7 +1313,7 @@ class PropertyTableMixin:
                 quantity=quantity,
                 unit=unit,
                 expression=expression,
-                property_key=key,
+                property_key=field or key,
                 on_changed=on_changed,
                 on_open_assistant=on_open_assistant,
                 raw_callback=raw_callback,
@@ -1276,8 +1321,7 @@ class PropertyTableMixin:
                 api=api or getattr(self, "_api", None),
                 label=resolved_label,
             )
-            if read_only:
-                cell.setReadOnly(True)
+            cell.setReadOnly(read_only)
             return cell
         return None
 
@@ -1289,6 +1333,7 @@ class PropertyTableMixin:
         formula: str | None,
         on_changed: ParameterChanged,
         resolved_api: Any,
+        field: str = "",
     ) -> None:
         """Bind ``f`` to its row of ``table``, showing ``val``, or ``formula`` as the
         editors show formulas. A numeric cell accepts a number or an '=' formula; it
@@ -1335,6 +1380,7 @@ class PropertyTableMixin:
                 api=resolved_api,
                 label=f.label,
                 read_only=read_only,
+                field=field,
             )
 
         if f.readonly and numeric:
@@ -1414,6 +1460,7 @@ class PropertyTableMixin:
             cell = self._property_cell(table, key)
             set_field_from_cell(api, item, prefix + key, value, formula, cell=cell)
 
+        owner = item.get("id") if isinstance(item, Mapping) else item.config_id
         keys = [self._property_key(table, row) for row in range(table.rowCount())]
         if not {f.key for f in fields} <= set(keys):
             self._configure_property_table(table, [(f.key, f.label) for f in fields])
@@ -1425,19 +1472,28 @@ class PropertyTableMixin:
                 self._set_property_unreadable(table, f.key, str(error))
                 continue
             formula = api.field_formula(item, prefix + f.key)
-            self._bind_single_parametric_field(table, f, value, formula, changed, api)
+            self._bind_single_parametric_field(
+                table, f, value, formula, changed, api, field=f"{owner}:{prefix}{f.key}"
+            )
 
     def show_item_fields(
         self, table: QTableWidget, item: Any, fields: Sequence[ParameterField], api: Any
     ) -> bool:
         """Make the rows of ``table`` just ``fields``, bound as ``bind_item_fields`` binds
         them; return whether they were laid out anew."""
+        anew = self._show_rows(table, fields)
+        self.bind_item_fields(table, item, fields, api)
+        return anew
+
+    @classmethod
+    def _show_rows(cls, table: QTableWidget, fields: Sequence[ParameterField]) -> bool:
+        """Make the rows of ``table`` just ``fields``; return whether they were laid out
+        anew, without the cells they had."""
         rows = [(f.key, f.label) for f in fields]
         labels = [table.item(row, 0) for row in range(table.rowCount())]
         anew = rows != [(i.data(Qt.ItemDataRole.UserRole), i.text()) for i in labels if i]
         if anew:
-            self._configure_property_table(table, rows)
-        self.bind_item_fields(table, item, fields, api)
+            cls._configure_property_table(table, rows)
         return anew
 
     @classmethod

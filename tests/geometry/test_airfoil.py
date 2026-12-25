@@ -13,6 +13,7 @@ from unittest import mock
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QFocusEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from plugins.geometry.engine.airfoil import (
@@ -354,6 +355,26 @@ class AirfoilTests(unittest.TestCase):
         self.assertIs(cell.line_edit.property("expressionError"), False)
         api.undo()
         self.assertEqual(geometry["sections"], before["sections"])
+
+    def test_airfoil_being_typed_stays_for_its_section_alone(self) -> None:
+        api, editor, geometry = self._wing_editor()
+        editor.show()
+        editor.activateWindow()
+        QApplication.processEvents()
+        cell = self._airfoil_cell(editor, 1)
+        cell.line_edit.setFocus()
+        cell.line_edit.selectAll()
+        QTest.keyClicks(cell.line_edit, "44")
+
+        api.set_field(editor._component, "sweep", 7.0)
+        self.assertEqual(cell.line_edit.text(), "44")
+
+        # Another section shows its own airfoil, and does not get the text.
+        before = deepcopy(geometry["sections"])
+        editor.sections_table.selectRow(1)
+        self.assertEqual(cell.line_edit.text(), "Clark-Y")
+        cell.line_edit.clearFocus()
+        self.assertEqual(geometry["sections"], before)
 
     def test_airfoil_cell_loads_a_dat_file(self) -> None:
         api, editor, geometry = self._wing_editor()

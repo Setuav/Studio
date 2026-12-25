@@ -8,7 +8,8 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtWidgets import QComboBox
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QComboBox
 
 from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
 from plugins.geometry.engine.section_outline import SECTION_SAMPLES, sample_profile
@@ -1192,6 +1193,33 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertEqual(get_expression(loft_cfg["start_condition"], "weight"), "= 0.8 + 0.4")
         _choose(editor, editor.section_properties_table, "start_condition", "free")
         self.assertNotIn("start_condition", comp["parameters"]["geometry"]["segments"][0]["loft"])
+
+    def test_text_being_typed_stays_for_its_section_alone(self) -> None:
+        component = _build_fuselage_component()
+        api, editor = _open_editor(self, component)
+        editor.show()
+        editor.activateWindow()
+        QApplication.processEvents()
+        sections = component["parameters"]["geometry"]["segments"][0]["sections"]
+        editor.sections_table.selectRow(1)
+        for table, row, column in (
+            (editor.transform_table, 0, 0),
+            (editor.section_properties_table, 1, 1),
+        ):
+            cell = cell_widget(table, row, column, ExpressionPropertyCell)
+            cell.line_edit.setFocus()
+            self.assertTrue(cell.line_edit.hasFocus())
+            QTest.keyClicks(cell.line_edit, "33")
+            api.notify_project_content_changed()
+            self.assertIs(table.cellWidget(row, column), cell)
+            self.assertEqual(cell.line_edit.text(), "33")
+
+        editor.sections_table.selectRow(2)
+        focused = QApplication.focusWidget()
+        if focused is not None:
+            focused.clearFocus()
+        self.assertEqual(sections[1]["position"]["x"], 33.0)
+        self.assertEqual(sections[2]["profile"]["diameter"], 60.0)
 
 
 if __name__ == "__main__":

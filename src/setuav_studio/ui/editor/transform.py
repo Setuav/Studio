@@ -125,6 +125,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         self.transform_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.transform_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.transform_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.transform_table.setTabKeyNavigation(False)
         self.transform_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.transform_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.transform_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -145,6 +146,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
                 decimals=3,
                 quantity="length",
                 suffix="mm",
+                axis=axis,
             )
             for column, axis in enumerate(("x", "y", "z"))
         }
@@ -158,6 +160,8 @@ class TransformEditor(PropertyTableMixin, QWidget):
                 decimals=3,
                 quantity="angle",
                 suffix="°",
+                transform_kind="rotation",
+                axis=axis,
             )
             for column, axis in enumerate(("roll", "pitch", "yaw"))
         }
@@ -238,7 +242,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
             expression=self._api.field_formula(self._component, f"{transform_kind}_{axis}")
             if self._component is not None
             else None,
-            property_key=axis,
+            property_key=f"{transform_kind}_{axis}",
             raw_callback=True,
             api=self._api,
             label=label,
@@ -340,6 +344,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
             quantity=field.quantity,
             suffix=field.unit,
             expression=self._api.anchor_field_formula(component, field.key),
+            field=f"{contrib.id}:{field.key}",
             raw_callback=True,
             api=self._api,
             on_changed=lambda text, c=contrib, f=field: self._on_anchor_numeric_changed(c, f, text),

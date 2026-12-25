@@ -109,6 +109,7 @@ class SectionRowsMixin(_Base):
         self.transform_table.setVerticalHeaderLabels(["Position", "Rotation"])
         self.transform_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.transform_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.transform_table.setTabKeyNavigation(False)
         self.transform_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.transform_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.transform_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -190,6 +191,7 @@ class SectionRowsMixin(_Base):
                     decimals=column.decimals,
                     quantity=column.quantity,
                     suffix="°" if column.quantity == "angle" else "mm",
+                    property_key=cell,
                     raw_callback=True,
                     api=self._api,
                     label=f"Section {column.label}",
@@ -206,9 +208,7 @@ class SectionRowsMixin(_Base):
         is_point = sections[index]["profile"].get("type") == "point"
         row_fields = (*columns, FILLET) if is_end and not is_point else columns
         end_fields = self._end_conditions(index, len(sections)) if is_point else ()
-        self._configure_property_table(
-            self.section_properties_table, [(f.key, f.label) for f in (*row_fields, *end_fields)]
-        )
+        self._show_rows(self.section_properties_table, (*row_fields, *end_fields))
         self.bind_item_fields(
             self.section_properties_table,
             self._component,

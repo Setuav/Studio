@@ -98,8 +98,11 @@ class ConstraintExpressionCell(QWidget):
             self._on_changed(text.strip())
 
     def setText(self, text: str) -> None:
+        """Show ``text``; text that is being typed stays."""
+        typing = self._is_focused and self.line_edit.text().strip() != self._committed_text
         self._committed_text = text
-        self.line_edit.setText(text)
+        if not typing:
+            self.line_edit.setText(text)
 
     def text(self) -> str:
         return self._committed_text
