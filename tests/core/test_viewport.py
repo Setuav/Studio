@@ -6,8 +6,8 @@ from array import array
 from dataclasses import replace
 from typing import Any, cast
 
-from PySide6.QtCore import Signal
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QPoint, QPointF, Qt, Signal
+from PySide6.QtGui import QImage, QWheelEvent
 from PySide6.QtWidgets import QApplication, QWidget
 
 from setuav_studio.scene import SceneObject
@@ -907,6 +907,31 @@ class TestStudioViewport(unittest.TestCase):
         self.assertAlmostEqual(hl_verts[3], SELECTED_WIRE[0])
         self.assertAlmostEqual(hl_verts[4], SELECTED_WIRE[1])
         self.assertAlmostEqual(hl_verts[5], SELECTED_WIRE[2])
+
+    def test_only_scrolling_up_or_down_zooms(self) -> None:
+        from setuav_studio.ui.viewport.widget import OpenGLViewer
+
+        viewer = OpenGLViewer()
+        distance = viewer._distance
+
+        def scroll(x: int, y: int) -> None:
+            viewer.wheelEvent(
+                QWheelEvent(
+                    QPointF(10, 10),
+                    QPointF(10, 10),
+                    QPoint(0, 0),
+                    QPoint(x, y),
+                    Qt.MouseButton.NoButton,
+                    Qt.KeyboardModifier.NoModifier,
+                    Qt.ScrollPhase.NoScrollPhase,
+                    False,
+                )
+            )
+
+        scroll(120, 0)
+        self.assertEqual(viewer._distance, distance)
+        scroll(0, 120)
+        self.assertLess(viewer._distance, distance)
 
     def test_opengl_viewer_primitive_selection_highlight(self) -> None:
         from setuav_studio.ui.viewport.widget import OpenGLViewer

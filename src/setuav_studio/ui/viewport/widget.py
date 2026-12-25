@@ -1132,7 +1132,11 @@ class OpenGLViewer(QOpenGLWidget):
         self.update()
 
     def wheelEvent(self, event) -> None:
-        self._distance *= 0.9 if event.angleDelta().y() > 0 else 1.1
+        turned = event.angleDelta().y()
+        if turned == 0:  # scrolled sideways
+            event.ignore()
+            return
+        self._distance *= 0.9 if turned > 0 else 1.1
         self._distance = max(10.0, min(100_000.0, self._distance))
         self.update()
         event.accept()
