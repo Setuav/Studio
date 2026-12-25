@@ -189,6 +189,8 @@ class ActionManager:
 
     def populate_view_menu(self) -> None:
         self.view_menu.clear()
+        for old_theme_menu in self.view_menu.findChildren(QMenu):
+            old_theme_menu.deleteLater()  # clear() leaves submenus
 
         for cid in (*self._window._view_panels, *self._window._panels):
             action = self.panel_actions.get(cid)
@@ -209,10 +211,8 @@ class ActionManager:
             )
 
         self.view_menu.addSeparator()
-        reset_layout_action = QAction("Reset Layout", self._window)
-        reset_layout_action.setIcon(get_icon("reset"))
+        reset_layout_action = self.view_menu.addAction(get_icon("reset"), "Reset Layout")
         reset_layout_action.triggered.connect(self._window.layout_manager.reset_layout)
-        self.view_menu.addAction(reset_layout_action)
 
     def switch_theme(self, theme: str) -> None:
         """Show Studio in the Carbon ``theme`` now and remember it."""

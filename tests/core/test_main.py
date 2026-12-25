@@ -1,5 +1,7 @@
 import unittest
 
+from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDockWidget, QMenu, QWidget
 
 from setuav_studio.__main__ import _parse_arguments
@@ -185,6 +187,11 @@ class MainTests(unittest.TestCase):
 
         window.action_manager.update_view_menu()
         self.assertIn(view_action, window.action_manager.view_menu.actions())
+        # The menu made before is gone, not kept beside the new one.
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertEqual(len(window.action_manager.view_menu.findChildren(QMenu)), 1)
+        resets = [a for a in window.findChildren(QAction) if a.text() == "Reset Layout"]
+        self.assertEqual(len(resets), 1)
         window.close()
 
     def test_runtime_validation_strictness_outcomes(self) -> None:
