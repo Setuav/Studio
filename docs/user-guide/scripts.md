@@ -35,12 +35,18 @@ Script** and **Save Script As…** for the selected one; the last saves its code
 your computer. Right-click a script to open it in VS Code, rename, duplicate or delete it
 too. Deleting one is not undone.
 
-Select a script to open it in a tab. What you type is kept at once, in the project, which
-you save.
+Select a script to open it in a tab:
 
-**Run** (F5) runs it on the open project, `Project.active()` in the script. What it
-prints is shown under its code, in **Output**; click that title to fold it. The project
-takes no edits until the script ends, and then has all its changes as one step, which
+[![A script in its tab after a run, with the parts numbered](images/script.webp)](images/script.webp)
+
+1. **Run** (F5) runs it on the open project, `Project.active()` in the script, and
+   **Stop** ends it.
+2. Its code. What you type is kept at once, in the project, which you save.
+3. **Output** has what it prints; click the title to fold it.
+4. The tables and charts it keeps with `save` are listed under it. They are replaced
+   when it runs again, and Studio marks the script when the design has changed since.
+
+The project takes no edits until the script ends, and then has all its changes as one step, which
 **Undo** takes back. A script that fails or is stopped changes nothing; the line it failed
 at is marked. Nothing needs `save()` in Studio: a script that calls it has Studio save the
 project.
@@ -66,9 +72,6 @@ adds, with the columns of its tables. Enter or Tab takes the one chosen.
 **Open in VS Code** opens the script there, with the same names to complete from. Studio and
 VS Code have one text: what is saved in VS Code is in Studio at once, and the other way
 round, until the project is closed.
-
-The tables and charts a script keeps with `save` are listed under it. They are replaced
-when it runs again, and Studio marks the script when the design has changed since.
 
 ## Scripts for every project
 

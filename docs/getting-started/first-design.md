@@ -20,6 +20,8 @@ Project Explorer shows an empty **Vehicle**.
 
 In the **Model** group of the toolbar:
 
+[![An airframe, with the toolbar buttons of its parts numbered](images/airframe.webp)](images/airframe.webp)
+
 1. Click **Add Fuselage**. It starts with three circular sections.
 2. Click **Add Lifting Surface**. The wing attaches to the fuselage with its
    root leading edge at the fuselage origin. Move it aft with **Position X** in
@@ -39,9 +41,14 @@ and [Control Surface](../modeling/control-surface.md).
 
 ## 3. Add propulsion and masses
 
-1. Click **Add Propulsor**, then select the **Motor** and the **Propeller**
-   under it and pick each from the catalog.
-2. Click **Add Battery** and set its cells.
+[![The aircraft with its powertrain, with the toolbar buttons of the parts numbered](images/propulsion.webp)](images/propulsion.webp)
+
+1. Click **Add Propulsor**. In its **Transform** tab, attach it to the fuselage
+   and set **Anchor** to **Fuselage Nose** or **Fuselage Tail**. Then select the
+   **Motor** and the **Propeller** under it and pick each from the catalog. The
+   motor is drawn once its **Motor Type** is set.
+2. Click **Add Battery**, set its cells, and move it into the fuselage with
+   **Position X**.
 3. Click **Add Point Mass** for items without geometry, such as the receiver
    or a camera, and place them with their **Transform** tab.
 
@@ -50,13 +57,16 @@ See [Propulsion Components](../modeling/propulsion-components.md) and
 
 ## 4. Check mass and CG
 
-Select **Vehicle** to see the total mass and the center of gravity. The CG
-button in the 3D Viewer shows it in the model.
+[![The mass and center of gravity of the aircraft, numbered](images/balance.webp)](images/balance.webp)
+
+1. Select **Vehicle**.
+2. The Properties panel shows the total mass and the center of gravity.
+3. The CG button shows it in the model.
 
 ## 5. Run analyses
 
 Add an analysis from the **Analysis** group of the toolbar, set its parameters,
-and click **Run Analysis**. Its tables and plots appear under it in the Project
-Explorer; see [Analyses](../analyses/index.md).
+and click **Run Analysis**; see
+[Add and run an analysis](../analyses/index.md#add-and-run-an-analysis).
 
 Save with **File → Save**; see [Project Files](project-files.md).

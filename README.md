@@ -15,7 +15,7 @@ with formulas, and analyze aerodynamics, powertrain and flight performance.
 Plugins extend it.
 
 <p align="center">
-  <img src="docs/user-guide/images/design.png" alt="Setuav Studio with a vehicle in the 3D Viewer">
+  <img src="docs/user-guide/images/design.webp" alt="Setuav Studio with a vehicle in the 3D Viewer">
 </p>
 
 ## Features

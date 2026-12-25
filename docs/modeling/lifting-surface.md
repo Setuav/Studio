@@ -7,12 +7,18 @@ is the tip profile of the section before it. Studio builds the profile stations
 of the surface from this chain; the planform values and overall angles are
 measured from it.
 
-Select the surface to edit it in the **Parameters** tab. The editor starts
-with **General** and the **Sections** selector table (**Whole Surface** and
-**Section 1**, **Section 2**, …). Selecting **Whole Surface** shows **Planform**,
-**Angles**, and **Airfoil Shaping** for the entire surface; selecting a section
-shows that section's 3-driver planform (**Span**, **Root Chord**, **Tip Chord**,
-**Area**, **Taper Ratio**, **Aspect Ratio**), angles, and airfoils.
+Select the surface to edit it in the **Parameters** tab:
+
+![The Parameters tab of a lifting surface, with its parts numbered](images/lifting-surface.webp){ width="535" }
+
+1. [**Sections**](#sections) — select **Whole Surface** or a
+   [section](#selected-section) to edit it below the table.
+2. Split, insert, or delete a section.
+3. [**Planform**](#planform) — the size of the whole surface.
+4. A checked value is a driver, which you edit. A green one comes from a formula.
+5. [**Angles**](#angles) — from the root to the tip.
+6. [**Airfoil Shaping**](#airfoil-shaping) — for every airfoil of the surface.
+
 The tip cap, root extension, and control surfaces are components of their own
 under the surface in the Project Explorer. An edit that would give a section a
 span or chord of zero or less is refused, and the status bar says why. Its
@@ -126,6 +132,10 @@ values are editable; the others are calculated and read-only.
 | Average Chord | mm | Panel area divided by \(b_p\): \(S_p / b_p\). |
 | MAC | mm | Mean aerodynamic chord: the area-weighted mean of the section MACs, each \(\tfrac{2}{3}\left(c_0 + c_1 - \dfrac{c_0 c_1}{c_0 + c_1}\right)\) for a section from chord \(c_0\) to \(c_1\). On a surface mirrored across XZ the centre strip counts with chord \(c_r\). |
 
+<figure>
+--8<-- "docs/modeling/images/planform.svg"
+</figure>
+
 The area adds up every section, so a surface with several sections has its
 real area, not that of one straight-tapered panel from the root chord to the
 tip chord. With \(b_p\) the sum of the section spans, \(S_p\) the sum of the
@@ -159,6 +169,10 @@ The **Angles** section shows the root-to-tip angles of the whole surface.
 | Dihedral Angle | ° | Dihedral from the root to the tip profile. |
 | Twist / Washout | ° | Tip incidence minus root incidence. A negative value is washout. |
 | Twist Reference | — | Chord point the profiles twist about: **Leading Edge (0%)**, **Quarter Chord (25% c)**, **Half Chord (50%)**, **Hinge Line (75%)**, or **Trailing Edge (100%)**. |
+
+<figure>
+--8<-- "docs/modeling/images/angles.svg"
+</figure>
 
 A value typed into **Sweep Angle** or **Dihedral Angle** changes the slope of
 every section by the same amount, so cranks are kept. A value typed into

@@ -62,9 +62,15 @@ of the boom by **End Offset** (default 5 mm).
 
 ### Motor
 
-Select the **Motor** node, then click **Choose Motor from Catalog…**. Pick a
-motor and click **Apply**, or double-click the row. All values
-come from the catalog entry and are read-only, except **Mass**.
+Select the **Motor** node, then click **Choose Motor from Catalog…**:
+
+![The motor catalog, with its parts numbered](images/motor-catalog.webp)
+
+1. Search by name, or choose a manufacturer.
+2. Pick a motor.
+3. Click **Apply**, or double-click the row.
+
+All values come from the catalog entry and are read-only, except **Mass**.
 
 | Parameter | Unit | Default | Description |
 |---|---|---|---|

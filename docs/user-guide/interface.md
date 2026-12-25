@@ -1,23 +1,26 @@
 # Interface
 
-Setuav Studio uses a single window. The toolbar adds model parts and
-analyses, the Project Explorer lists everything in the project, the Properties
-panel edits the selected item, and the center area shows the 3D Viewer and the
-open analysis tables and plots as tabs.
+[![The window of Setuav Studio, with its parts numbered](images/interface.webp)](images/interface.webp)
 
-![Setuav Studio with a vehicle in the 3D Viewer](images/design.png)
+1. [**Toolbar**](#toolbar) — adds model parts and analyses.
+2. [**Project Explorer**](#project-explorer) — lists everything in the project.
+3. [**View area**](#view-area) — the 3D Viewer, tables, plots and scripts, as tabs.
+4. [**Viewer bar**](#3d-viewer) — how the model is drawn.
+5. [**View cube**](#3d-viewer) — where the model is seen from.
+6. [**Properties**](#properties) — edits the selected item.
+7. [**Status bar**](#status-bar) — problems, messages and running tasks.
 
 ## Toolbar
 
-The toolbar is grouped from left to right:
+![The toolbar, with its groups numbered](images/toolbar.webp)
 
-- **File** — New Project, Open Project, and Save.
-- **Edit** — Undo and Redo.
-- **Parameters** — Add Constant, Formula Assistant, and Add Constraint.
-- **Model** — Add Fuselage, Lifting Surface, Control Surface, Pod, Boom,
-  Propulsor, Battery, and Point Mass.
-- **Analysis** — one button per analysis type, followed by **Run Analysis**.
-- **Scripts** — New Script, Run Script, and Save Script As.
+1. **File** — New Project, Open Project, and Save.
+2. **Edit** — Undo and Redo.
+3. **Parameters** — Add Constant, Formula Assistant, and Add Constraint.
+4. **Model** — Add Fuselage, Lifting Surface, Control Surface, Pod, Boom,
+   Propulsor, Battery, and Point Mass.
+5. **Analysis** — one button per analysis type, followed by **Run Analysis**.
+6. **Scripts** — New Script, Run Script, and Save Script As.
 
 ## Project Explorer
 
@@ -47,17 +50,19 @@ The Properties panel edits the item selected in the tree or in the 3D Viewer.
 Numeric fields accept a number or a formula that uses the project constants;
 see [Parametric Model](parametric-model.md).
 
-Components show an icon tab bar at the top of the panel (hover for tab names):
+A component has four tabs:
 
-- **Parameters** — the component's own geometry or electrical settings.
-- **Transform** — attachment, position, rotation, and display color.
-- **Envelope** — the component's local bounding envelope and volume. For
-  geometry components it is derived from the shape; for non-geometric
-  components (such as a point mass) you can define a **Box**, **Cylinder**, or
-  **Sphere** envelope with **Dimensions** and **Local Offset**. A battery's
-  shape and dimensions follow its **Pack Format**, unless that is **None**.
-- **Mass** — component mass, local CG, and inertia tensor (see
-  [Mass and Balance](../modeling/mass-balance.md)).
+![The tabs of a component in the Properties panel, numbered](images/properties.webp){ width="512" }
+
+1. **Parameters** — the component's own geometry or electrical settings.
+2. **Transform** — attachment, position, rotation, and display color.
+3. **Envelope** — the component's local bounding envelope and volume. For
+   geometry components it is derived from the shape; for non-geometric
+   components (such as a point mass) you can define a **Box**, **Cylinder**, or
+   **Sphere** envelope with **Dimensions** and **Local Offset**. A battery's
+   shape and dimensions follow its **Pack Format**, unless that is **None**.
+4. **Mass** — component mass, local CG, and inertia tensor (see
+   [Mass and Balance](../modeling/mass-balance.md)).
 
 Pure geometry subparts (**Tip Cap** and **Root Extension**) show only their
 parameters; they move, color, and weigh with their lifting surface.
@@ -75,11 +80,20 @@ a plot, or a script in the Project Explorer to open it;
 ## 3D Viewer
 
 Drag with the left button to orbit, the middle button to pan, and the right
-button or the scroll wheel to zoom. Click a part to select it. The bar at the
-bottom of the viewer switches the solid surface, the wireframe (**Feature
-Edges** or **Full Mesh**), transparency, component colors or monochrome, the
-reference grid, perspective or orthographic projection, the layers, and the
-center of gravity marker. Its last button saves a screenshot.
+button or the scroll wheel to zoom. Click a part to select it.
+
+![The bar of the 3D Viewer, with its buttons numbered](images/viewer-bar.webp){ width="319" }
+
+1. Solid surface
+2. Wireframe: **Off**, **Feature Edges** or **Full Mesh**
+3. Transparency
+4. Component colors
+5. Monochrome
+6. Reference grid
+7. Perspective or orthographic projection
+8. Layers
+9. Center of gravity
+10. Save a screenshot
 
 Click a face, edge, or corner of the cube in the corner of the viewer to look
 from there. The buttons below it show the isometric view, fit the model in view

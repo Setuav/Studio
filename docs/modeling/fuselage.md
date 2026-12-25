@@ -5,6 +5,10 @@ A fuselage is a loft through cross-sections. The sections are grouped in
 last. A segment needs at least two sections. Most numeric fields accept a
 formula; see [Parametric Model](../user-guide/parametric-model.md).
 
+<figure>
+--8<-- "docs/modeling/images/fuselage.svg"
+</figure>
+
 Select the fuselage to edit it in the **Parameters** tab.
 
 ## General
@@ -64,6 +68,10 @@ fuselage frame. The profile lies in the section's YZ plane.
 **Section Properties** sets the profile of the selected section. Pick the shape
 in **Profile**. Changing the shape resets the section to that shape's default
 size.
+
+<figure>
+--8<-- "docs/modeling/images/profiles.svg"
+</figure>
 
 | Profile | Parameter | Unit | Description |
 |---|---|---|---|

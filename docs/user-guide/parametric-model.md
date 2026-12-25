@@ -227,12 +227,12 @@ The Formula Assistant is a larger editor for one formula.
    button is enabled only while such a field is active.
 3. Edit the formula and click **OK** to put it into the field.
 
-The assistant has these parts:
+![The Formula Assistant, with its parts numbered](images/formula-assistant.webp)
 
-- **Expression** — the formula, with suggestions as you type, and buttons
-  that insert operators.
-- **Insert** — three tabs. Double-click an entry to
-  insert it at the cursor.
+1. **Expression** — the formula, with suggestions as you type, and buttons
+   that insert operators.
+2. **Insert** — three tabs. Double-click an entry to
+   insert it at the cursor.
     - **Component Properties** lists each component and its properties with
       **Value (Base)** and **Expression Tag**. Sections and profile stations
       are grouped in folders.
@@ -240,9 +240,9 @@ The assistant has these parts:
       **Base Unit**.
     - **Math Functions** lists the functions and constants with a short
       description.
-- **Live Evaluation Result** — the result of the formula as you type, and the
-  value of each name it uses. For a constraint it shows
-  **Condition Passed (True)** or **Condition Violated (False)**.
+3. **Live Evaluation Result** — the result of the formula as you type, and the
+   value of each name it uses. For a constraint it shows
+   **Condition Passed (True)** or **Condition Violated (False)**.
 
 For a numeric field, a formula entered without a leading `=` gets one when
 you click **OK**.
