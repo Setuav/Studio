@@ -5,7 +5,15 @@ elevator, rudder, elevon, or ruddervator. It is cut from its lifting surface
 between two spanwise positions and hinged at a chordwise line. On a mirrored
 surface it is built on both sides.
 
-Select the control surface in the Project Explorer to edit it.
+Select the control surface in the Project Explorer to edit it:
+
+![The Parameters tab of a control surface, with four values numbered](images/control-surface.webp){ width="547" }
+
+1. **Function** — with **Symmetry Mode** at **Auto**, also sets how the
+   [mirrored side](#mirrored-side) deflects.
+2. **Sizing Driver Mode** — which values you edit. The dimmed ones are calculated.
+3. **Hinge Mode** — how the hinge line runs along the span.
+4. **Deflection Angle** — turns the surface about its hinge.
 
 ## General
 
@@ -39,8 +47,7 @@ profile of one side. Fractions of the span are "eta" values: \(\eta = y / s\).
 | Deflection Angle | ° | Deflection, from −90° to 90°. Positive moves the trailing edge down (−Z) on an unrotated surface. |
 | Symmetry Mode | — | How the mirrored side deflects: **Auto**, **Antisymmetric**, **Symmetric**, or **None**. See [Mirrored side](#mirrored-side). |
 
-The editable values depend on **Sizing Driver Mode**. The other values are
-calculated and shown dimmed.
+The editable values depend on **Sizing Driver Mode**:
 
 | Sizing Driver Mode | Editable values | Kept when the lifting surface changes |
 |---|---|---|

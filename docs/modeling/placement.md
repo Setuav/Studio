@@ -25,18 +25,22 @@ mm, dm², and degrees.
 
 ## Placing and attaching parts
 
-Select a component and open its **Transform** tab.
+Select a component and open its **Transform** tab:
 
-| Section | Parameter | Unit | Description |
-|---|---|---|---|
-| Reference Frame | Attached to | — | **Vehicle**, or the component whose frame this component is placed in. |
-| Reference Frame | Anchor | — | The place on that component the position is measured from. See [Anchors](#anchors). |
-| Reference Frame | Symmetry | — | See [Mirroring](#mirroring). |
-| Transform | Position X, Y, Z | mm | Origin of the component in the frame it is attached to, up to 100 m along each axis. With an anchor the row is **Offset**, measured from the anchor. |
-| Transform | Rotation X | ° | Roll, about the X axis. |
-| Transform | Rotation Y | ° | Pitch, about the Y axis. A positive value raises the nose or the leading edge. |
-| Transform | Rotation Z | ° | Yaw, about the Z axis. |
-| Appearance | Color | — | Color of the component in the 3D Viewer. **Default** restores the color of its type. |
+![The Transform tab, with its values numbered](images/transform.webp){ width="547" }
+
+1. **Attached to** — **Vehicle**, or the component whose frame this component is
+   placed in.
+2. **Anchor** — the place on that component the position is measured from. See
+   [Anchors](#anchors).
+3. **Symmetry** — see [Mirroring](#mirroring).
+4. **Position** — origin of the component in the frame it is attached to, up to
+   100 m along each axis. With an anchor the row is **Offset**, measured from the
+   anchor.
+5. **Rotation** — roll about the X axis, pitch about the Y axis, and yaw about the
+   Z axis. A positive pitch raises the nose or the leading edge.
+6. **Color** — color of the component in the 3D Viewer. **Default** restores the
+   color of its type.
 
 The rotations are applied in the order yaw, pitch, roll: \(R = R_z R_y R_x\).
 Use Rotation Y to set the incidence of a wing. Rotation X = 90° turns the +Y

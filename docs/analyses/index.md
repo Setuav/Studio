@@ -31,6 +31,8 @@ Propulsion → Component Database** browses the motor and propeller catalog.
 
 ## Add and run an analysis
 
+[![A Flight Performance analysis, with the steps numbered](images/analysis.webp)](images/analysis.webp)
+
 1. Click an analysis button in the **Analysis** group of the toolbar. The
    analysis appears under **Analyses** in the Project Explorer, numbered when
    the name is taken, and becomes the current analysis. A button is disabled
@@ -42,6 +44,8 @@ Propulsion → Component Database** browses the motor and propeller catalog.
    accept formulas; see [Parametric Model](../user-guide/parametric-model.md).
 3. Click **Run Analysis** in the toolbar, or right-click the analysis and
    choose **Run Analysis**. The toolbar button runs the current analysis.
+4. Open its **Tables** and **Plots**, which a finished run adds under the
+   analysis.
 
 The status bar reports the start, the end, and any error, and shows an inline
 progress bar with a cancel button while an analysis runs. The Task Manager
@@ -53,8 +57,7 @@ progress bar with a cancel button while an analysis runs. The Task Manager
 
 ## Results
 
-A finished run adds **Tables** and **Plots** under the analysis. Results are
-saved with the project.
+Results are saved with the project.
 
 - **Tables** list every computed point with its unit. Clicking **Tables** (or
   right-clicking and choosing **Open All Tables**) opens every table of the
@@ -69,9 +72,9 @@ saved with the project.
   analysis, lists the key values of the run, such as the maximum lift
   coefficient or the maximum range.
 
-![Flight Performance plots](../user-guide/images/analysis-plots.png)
+[![The plots of a Flight Performance analysis](images/plots.webp)](images/plots.webp)
 
-![Flight Performance envelope table](../user-guide/images/analysis-table.png)
+[![The envelope table of a Flight Performance analysis](images/tables.webp)](images/tables.webp)
 
 !!! warning "Notes in the summary"
     A summary may end with one or more **Note** rows. They name a limit of the

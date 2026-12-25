@@ -7,12 +7,18 @@ is the tip profile of the section before it. Studio builds the profile stations
 of the surface from this chain; the planform values and overall angles are
 measured from it.
 
-Select the surface to edit it in the **Parameters** tab. The editor starts
-with **General** and the **Sections** selector table (**Whole Surface** and
-**Section 1**, **Section 2**, …). Selecting **Whole Surface** shows **Planform**,
-**Angles**, and **Airfoil Shaping** for the entire surface; selecting a section
-shows that section's 3-driver planform (**Span**, **Root Chord**, **Tip Chord**,
-**Area**, **Taper Ratio**, **Aspect Ratio**), angles, and airfoils.
+Select the surface to edit it in the **Parameters** tab:
+
+![The Parameters tab of a lifting surface, with its parts numbered](images/lifting-surface.webp){ width="535" }
+
+1. [**Sections**](#sections) — select **Whole Surface** or a
+   [section](#selected-section) to edit it below the table.
+2. Split, insert, or delete a section.
+3. [**Planform**](#planform) — the size of the whole surface.
+4. A checked value is a driver, which you edit. A green one comes from a formula.
+5. [**Angles**](#angles) — from the root to the tip.
+6. [**Airfoil Shaping**](#airfoil-shaping) — for every airfoil of the surface.
+
 The tip cap, root extension, and control surfaces are components of their own
 under the surface in the Project Explorer. An edit that would give a section a
 span or chord of zero or less is refused, and the status bar says why. Its

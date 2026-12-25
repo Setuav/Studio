@@ -7,7 +7,7 @@ analysis. You model the airframe, the propulsion system and the masses in one
 project, drive them with formulas, and analyze the aircraft's aerodynamics,
 powertrain and flight performance. Plugins extend it.
 
-![Setuav Studio with a vehicle in the 3D Viewer](user-guide/images/design.png)
+![Setuav Studio with a vehicle in the 3D Viewer](user-guide/images/design.webp)
 
 <div class="grid cards" markdown>
 
