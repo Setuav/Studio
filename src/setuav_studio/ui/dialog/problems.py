@@ -40,7 +40,7 @@ class ProblemsDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self._api = api
-        self._problems = list(problems)
+        self._problems: list[Problem] = []
 
         self.setWindowTitle(self.tr("Problems"))
         self.setWindowIcon(get_icon("warning"))
@@ -72,6 +72,16 @@ class ProblemsDialog(QDialog):
         self.problem_table.cellClicked.connect(self._on_cell_clicked)
 
         self._populate_table()
+        self.show_problems(problems)
+
+    def show_problems(self, problems: Sequence[Problem]) -> None:
+        """List ``problems`` in place of those listed; the selected row stays."""
+        if list(problems) == self._problems:
+            return
+        row = self.problem_table.currentRow()
+        self._problems = list(problems)
+        self._populate_table()
+        self.problem_table.setCurrentCell(row, 0)
 
     def _on_cell_clicked(self, row: int, _column: int) -> None:
         if self._api is None or not (0 <= row < len(self._problems)):

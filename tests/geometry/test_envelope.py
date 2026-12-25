@@ -883,7 +883,7 @@ class EnvelopeEditorUiTests(unittest.TestCase):
             api._host.set_project(doc_fuse)
             fuse_editor = EnvelopeEditor(api, fuse)
             self.addCleanup(fuse_editor.deleteLater)
-            self.assertIn("in", table_item(fuse_editor.sections_table, 0, 0).text())
+            self.assertEqual(fuse_editor._sections_title.label.text(), "BBox Sections [in]")
         finally:
             units.set_active_preset("si")
 

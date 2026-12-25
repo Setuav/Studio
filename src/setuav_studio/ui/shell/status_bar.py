@@ -156,6 +156,7 @@ class StatusBarManager:
         self._problems_dialog: QDialog | None = None
         self._status_level = "info"
         self._problems: list[Problem] = []
+        self._problems_window: ProblemsDialog | None = None
         self._checker = ConstraintChecker(worded=shown)
 
         self.status_bar = QStatusBar(self._window)
@@ -436,6 +437,8 @@ class StatusBarManager:
 
         self._problems = problems
         self._update_problems_badge()
+        if self._problems_window is not None:
+            self._problems_window.show_problems(problems)
         return problems
 
     def _update_problems_badge(self) -> None:
@@ -458,8 +461,11 @@ class StatusBarManager:
     def open_problems_window(self) -> None:
         """Open the Problems dialog displaying all current problems line by line."""
         self.evaluate_problems()
-        dialog = ProblemsDialog(self._problems, parent=self._window, api=self._api)
-        dialog.exec()
+        if self._problems_window is None:
+            self._problems_window = ProblemsDialog(self._problems, self._window, self._api)
+        self._problems_window.show()
+        self._problems_window.raise_()
+        self._problems_window.activateWindow()
 
     def show_updates(self, details: str | None) -> None:
         """Show the button of the updates, with ``details`` as its tooltip; hide it for None."""

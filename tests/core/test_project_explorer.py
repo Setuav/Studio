@@ -743,6 +743,7 @@ def test_deriver_and_expression_diagnostics_populate_problem_target(tmp_path: Pa
     bar._api = api
     bar._checker = type("_C", (), {"check_all": lambda self, *_a, **_k: []})()  # type: ignore[assignment]
     bar._problems = []
+    bar._problems_window = None
     bar._update_problems_badge = lambda: None  # type: ignore[method-assign]
     project.expression_diagnostics = [
         {
