@@ -166,5 +166,9 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
             "CSV Files (*.csv);;All Files (*)",
         )
         if file_path:
-            res.export_table_csv(table.id, file_path, use_display_units=True)
+            try:
+                res.export_table_csv(table.id, file_path, use_display_units=True)
+            except OSError as error:
+                self._api.show_status(f"Export failed: {error}", "error")
+                return
             self._api.show_status(f"Table data exported to {file_path}", "success")

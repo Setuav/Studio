@@ -362,6 +362,15 @@ def test_the_tree_shows_each_output_with_its_steps_and_their_editors(tmp_path: P
             ]
             button.click()
         assert (target / "stl" / "a.stl").read_text() == "parts split"
+        with (
+            patch(
+                "setuav_studio.ui.editor.output.QFileDialog.getExistingDirectory",
+                return_value=str(target / "stl" / "a.stl"),
+            ),
+            patch.object(api, "show_status") as status,
+        ):
+            button.click()
+        assert status.call_args.args[1] == "error"
 
         api.set_selection(explorer._element_map[output_item])
         with patch.object(MessageDialog, "question", return_value=MessageDialog.StandardButton.Yes):

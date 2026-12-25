@@ -228,7 +228,9 @@ class AnalysisChartPanel(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._chart_widget.view.render(painter)
         painter.end()
-        pixmap.save(file_path, "PNG")
+        if not pixmap.save(file_path, "PNG"):
+            self._api.show_status(f"Export failed: cannot write {file_path}", "error")
+            return None
         self._api.show_status(f"Chart image exported to {file_path}", "success")
         return file_path
 
@@ -246,16 +248,22 @@ class AnalysisChartPanel(QWidget):
         if not file_path:
             return None
 
-        if self._current_result:
-            self._current_result.export_table_csv(
-                self._current_table.id, file_path, use_display_units=True
-            )
-        else:
-            from pathlib import Path
+        try:
+            if self._current_result:
+                self._current_result.export_table_csv(
+                    self._current_table.id, file_path, use_display_units=True
+                )
+            else:
+                from pathlib import Path
 
-            Path(file_path).write_text(
-                self._current_table.to_csv(use_display_units=True), encoding="utf-8", newline=""
-            )
+                Path(file_path).write_text(
+                    self._current_table.to_csv(use_display_units=True),
+                    encoding="utf-8",
+                    newline="",
+                )
+        except OSError as error:
+            self._api.show_status(f"Export failed: {error}", "error")
+            return None
         self._api.show_status(f"Table data exported to {file_path}", "success")
         return file_path
 

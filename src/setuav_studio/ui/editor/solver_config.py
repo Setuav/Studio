@@ -271,7 +271,11 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             return
         target_dir = QFileDialog.getExistingDirectory(self, "Export Results Directory")
         if target_dir:
-            exported = self._cached_result.export_csv(target_dir, use_display_units=True)
+            try:
+                exported = self._cached_result.export_csv(target_dir, use_display_units=True)
+            except OSError as error:
+                self._api.show_status(f"Export failed: {error}", "error")
+                return
             self._api.show_status(f"Exported {len(exported)} files to {target_dir}", "success")
 
     def _on_general_cell_changed(self, row: int, column: int) -> None:

@@ -182,7 +182,11 @@ class OutputResultPropertyEditor(_OutputEditorBase):
             if not chosen:
                 return
             destination = Path(chosen)
-        self._api.save_output_file(self._result_id, artifact, destination)
+        try:
+            self._api.save_output_file(self._result_id, artifact, destination)
+        except OSError as error:
+            self._api.show_status(f"Cannot save {artifact}: {error}", "error")
+            return
         self._api.show_status(f"Saved {artifact} to {destination}", "success", 3000)
 
 

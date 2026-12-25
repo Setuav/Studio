@@ -452,18 +452,22 @@ class AnalysisTablePanel(QWidget):
         if not file_path:
             return
 
-        if self._current_result:
-            self._current_result.export_table_csv(
-                self._current_table.id, file_path, use_display_units=self._use_display_units
-            )
-        else:
-            from pathlib import Path
+        try:
+            if self._current_result:
+                self._current_result.export_table_csv(
+                    self._current_table.id, file_path, use_display_units=self._use_display_units
+                )
+            else:
+                from pathlib import Path
 
-            Path(file_path).write_text(
-                self._current_table.to_csv(use_display_units=self._use_display_units),
-                encoding="utf-8",
-                newline="",
-            )
+                Path(file_path).write_text(
+                    self._current_table.to_csv(use_display_units=self._use_display_units),
+                    encoding="utf-8",
+                    newline="",
+                )
+        except OSError as error:
+            self._api.show_status(f"Export failed: {error}", "error")
+            return
         self._api.show_status(f"Table exported to {file_path}", "success")
 
     def _on_selection_changed(self, selection: Any | None) -> None:
