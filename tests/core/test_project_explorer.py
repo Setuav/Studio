@@ -6,6 +6,7 @@ import time
 import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from unittest.mock import patch
 
 import pytest
 from PySide6.QtWidgets import QApplication, QMenu, QTreeWidgetItem
@@ -13,6 +14,8 @@ from PySide6.QtWidgets import QApplication, QMenu, QTreeWidgetItem
 from setuav_studio.api import ComponentMenuItemContribution, StudioAPI
 from setuav_studio.model.appearance import DEFAULT_COMPONENT_COLOR
 from setuav_studio.project import create_project, open_project
+from setuav_studio.solver import SolverConfig, SolverResult
+from setuav_studio.solver.results import TableDefinition
 from setuav_studio.testing import studio
 from setuav_studio.ui.panels.project_explorer import ProjectExplorer
 from setuav_studio.ui.panels.project_explorer.tree_builder import VEHICLE_SELECTION
@@ -24,6 +27,8 @@ from tests._common import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from setuav_studio.ui.shell.view_area import ViewArea
 
 
@@ -824,3 +829,57 @@ def test_an_open_table_shows_what_the_script_saved_last(view_area: ViewArea) -> 
         )
         panel = view_area.view("table:script:project/a.py:Spans")
         assert isinstance(panel, AnalysisTablePanel) and panel._current_table == table
+
+
+@pytest.fixture
+def polar(tmp_path: Path) -> Iterator[tuple[StudioAPI, ProjectExplorer]]:
+    """The tree of a project with one analysis, its table and its plot."""
+    get_qapp()
+    api = studio_api_with_ui()
+    project = create_project(tmp_path / "polar.suav")
+    config = SolverConfig(config_id="cfg", solver_id="org.test.solver", name="Polar")
+    result = SolverResult(id="res", solver_id="org.test.solver", config=config)
+    result.tables["polar"] = TableDefinition("polar", data={"alpha": [0.0], "cl": [0.1]})
+    result.add_plot("lift", "polar", "alpha", ["cl"], title="Lift")
+    project.add_solver_config(config)
+    project.add_solver_result(result)
+    api._host.set_project(project)
+    explorer = ProjectExplorer(api)
+    explorer.resize(400, 600)
+    explorer.show()
+    explorer.expandAll()
+    yield api, explorer
+    explorer.close()
+    explorer.deleteLater()
+
+
+def _context_menu(explorer: ProjectExplorer, item_id: str) -> dict[str, bool]:
+    """The commands in the context menu of ``item_id``, and whether each is enabled."""
+    shown: dict[str, bool] = {}
+
+    class Menu(QMenu):
+        # Qt returns no action when a menu is dismissed; the PySide6 stub says it does.
+        def exec(self, *_args: object) -> None:  # pyright: ignore[reportIncompatibleMethodOverride]
+            shown.update({a.text(): a.isEnabled() for a in self.actions() if a.text()})
+
+    with patch("setuav_studio.ui.panels.project_explorer.context_menu.QMenu", Menu):
+        rect = explorer.visualItemRect(explorer._item_map[item_id])
+        explorer._open_context_menu(rect.center())
+    return shown
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_a_read_only_projects_plots_are_not_changed_from_the_tree(
+    polar: tuple[StudioAPI, ProjectExplorer], read_only: bool
+) -> None:
+    api, explorer = polar
+    assert api.project is not None
+    api.project.read_only = read_only
+
+    for item_id, change in (
+        ("res:tables", "Add Plot…"),
+        ("res:table:polar", "Add Plot…"),
+        ("res:plots", "Add Plot…"),
+        ("res:plot:lift", "Delete"),
+    ):
+        assert _context_menu(explorer, item_id)[change] is not read_only

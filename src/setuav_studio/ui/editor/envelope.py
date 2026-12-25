@@ -328,6 +328,8 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
             return
         if set_field_from_cell(self._api, self._component, key, value, None):
             self._update_volume_display()
+        else:
+            self._load_component(self._component)
 
     def _update_volume_display(self) -> None:
         self._set_property_spinbox(

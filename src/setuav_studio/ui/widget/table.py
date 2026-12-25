@@ -1040,23 +1040,31 @@ def set_field_from_cell(
     cell: ExpressionPropertyCell | None = None,
 ) -> bool:
     """Set the field ``key`` of a component, record or analysis from a property cell's
-    value and formula; show why when the API refuses it and return False, ``cell``
-    back on what the field keeps and marked."""
-    try:
-        api.set_field(item, key, value, formula=formula)
-    except ValueError as exc:
-        if cell is not None:
-            kept = api.field_formula(item, key)
-            cell.setText(kept if kept is not None else api.get_field(item, key))
-            cell.set_error(str(exc))
-        api.show_status(str(exc), "error")
-        return False
-    return True
+    value and formula; show why when the API refuses it or the project takes no edits
+    and return False, ``cell`` back on what the field keeps and marked."""
+    refusal = api.edit_refusal
+    if not refusal:
+        try:
+            api.set_field(item, key, value, formula=formula)
+        except ValueError as exc:
+            refusal = str(exc)
+        else:
+            return True
+    if cell is not None:
+        kept = api.field_formula(item, key)
+        cell.setText(kept if kept is not None else api.get_field(item, key))
+        cell.set_error(refusal)
+    api.show_status(refusal, "error")
+    return False
 
 
 def rename_from_cell(api: Any, component: Mapping[str, Any], text: str) -> bool:
     """Name ``component`` as its name cell reads; show why when the API refuses the
-    name and return False, for the editor to show the name it keeps."""
+    name or the project takes no edits and return False, for the editor to show the name
+    it keeps."""
+    if api.edit_refusal:
+        api.show_status(api.edit_refusal, "warning", 3000)
+        return False
     try:
         api.rename_component(str(component.get("id") or ""), text)
     except (KeyError, ValueError) as exc:
@@ -1468,7 +1476,10 @@ class PropertyTableMixin:
 
         def changed(key: str, value: Any, formula: str | None) -> None:
             cell = self._property_cell(table, key)
-            set_field_from_cell(api, item, prefix + key, value, formula, cell=cell)
+            kept = set_field_from_cell(api, item, prefix + key, value, formula, cell=cell)
+            if not kept and cell is None:
+                refused = [f for f in fields if f.key == key]
+                self.bind_item_fields(table, item, refused, api, prefix)
 
         owner = item.get("id") if isinstance(item, Mapping) else item.config_id
         keys = [self._property_key(table, row) for row in range(table.rowCount())]

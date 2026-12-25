@@ -26,7 +26,7 @@ from setuav_studio.ui.editor import (
 from setuav_studio.ui.panels.project_explorer.dialog_actions import add_constraint_action
 from setuav_studio.ui.panels.properties import PropertiesPanel
 from setuav_studio.ui.shell import MainWindow
-from setuav_studio.ui.widget.table import ExpressionPropertyCell
+from setuav_studio.ui.widget.table import ExpressionPropertyCell, rename_from_cell
 from tests._common import get_qapp, table_item
 
 
@@ -34,6 +34,7 @@ class _Sweep(AbstractSolver):
     LABEL = "Sweep"
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(key="speed", label="Speed", default=15.0),
+        ParameterField(key="mode", label="Mode", field_type=str, options=("up", "down")),
     ]
 
     def run(self) -> SolverResult:
@@ -283,3 +284,46 @@ def test_undo_undoes_the_text_being_typed_first(window: MainWindow) -> None:
 
     window.action_manager.undo_action.trigger()
     assert _ballast(window)["transform"]["position"]["y"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("read_only", "script", "reason"),
+    [
+        (True, None, "The project is read-only"),
+        (False, "sizing.py", "The project is not edited while sizing.py runs"),
+    ],
+)
+def test_a_project_that_takes_no_edits_refuses_the_typed_value(
+    window: MainWindow, read_only: bool, script: str | None, reason: str
+) -> None:
+    api = window._api
+    project = api.project
+    assert project is not None
+    cell = _transform(window).position_spins["y"]
+    project.read_only = read_only
+    api._locked_by = script
+    with patch.object(api, "show_status") as status:
+        _type(cell, "7")
+        cell.line_edit.clearFocus()
+        status.assert_called_with(reason, "error")
+        assert not rename_from_cell(api, _ballast(window), "Lead")
+    api._locked_by = None
+
+    assert _ballast(window)["transform"]["position"]["y"] == 0.0
+    assert _ballast(window)["name"] == "Ballast"
+    assert cell.line_edit.text() == "0.0"
+    assert cell.line_edit.toolTip() == reason
+    assert not project.modified
+
+
+def test_a_choice_a_read_only_project_refuses_goes_back(window: MainWindow) -> None:
+    editor = _analysis_editor(window)
+    project = window.project_controller.project
+    assert project is not None
+    project.read_only = True
+    (mode,) = editor.findChildren(QComboBox)
+    shown = mode.currentIndex()
+
+    mode.setCurrentIndex(mode.findText("down"))
+
+    assert mode.currentIndex() == shown
