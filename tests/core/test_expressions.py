@@ -958,6 +958,38 @@ def test_parameter_rename_updates_selection_and_follows_undo_redo(tmp_path: Path
     panel.deleteLater()
 
 
+@pytest.mark.parametrize(
+    ("stored", "value", "resolved"),
+    [
+        (0.0034, "0.0034", "0.0034"),
+        (-0.00012345678, "-0.00012346", "-0.00012346"),
+        (12.5, "12.5", "12.5"),
+        (0, "0.0", "0.0"),
+        ({"value": 0.0034, "quantity": "length"}, "0.0034", "0.0034 mm"),
+        ({"value": 0.0034, "expression": "=0.0017 * 2"}, "0.0034", "0.0034"),
+    ],
+)
+def test_a_small_constant_shows_its_digits(
+    tmp_path: Path, stored: object, value: str, resolved: str
+) -> None:
+    from setuav_studio.api import StudioAPI
+    from setuav_studio.ui.editor.parameter import ParameterPropertyEditor
+    from tests._common import get_qapp
+
+    get_qapp()
+    api = StudioAPI()
+    api._host.set_project(
+        ProjectDocument(tmp_path / "k.suav", {"parameters": {"k": stored}, "components": []})
+    )
+    editor = ParameterPropertyEditor(api, {"key": "k"})
+    cell = editor._property_cell(editor.value_table, "value")
+    assert cell is not None
+
+    assert cell.line_edit.text() == value
+    assert editor._property_text(editor.value_table, 2) == resolved
+    editor.deleteLater()
+
+
 def test_parameter_stores_quantity_without_display_unit_and_formats_live(tmp_path: Path) -> None:
     from setuav_studio.api import StudioAPI
     from setuav_studio.ui.editor.parameter import ParameterPropertyEditor

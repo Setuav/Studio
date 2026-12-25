@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
@@ -19,9 +20,19 @@ from setuav_studio.model.parameter import ParameterResolution, ParameterResolver
 from setuav_studio.model.scope import build_project_base_scope
 from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin
+from setuav_studio.units import get_unit_manager
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
+
+
+def _decimals(value: Any) -> int:
+    """The decimals that show ``value`` with the digits results have; two at least."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 2
+    if value == 0 or not math.isfinite(value):
+        return 2
+    return max(2, get_unit_manager().result_digits - 1 - math.floor(math.log10(abs(value))))
 
 
 class ParameterPropertyEditor(PropertyTableMixin, QWidget):
@@ -143,7 +154,7 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
                 val_raw = curr_val
                 self._current_quantity = ""
 
-            from setuav_studio.units import get_quantity_choices, get_unit_manager
+            from setuav_studio.units import get_quantity_choices
 
             um = get_unit_manager()
             self._set_property_value(self.general_table, "name", self._param_key)
@@ -152,10 +163,14 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
                 None,
             )
             shown = formula if formula is not None else val_raw
+            resolution = self._resolve_parameters(raw_params)
+            res_val = resolution.values.get(self._param_key, "—")
+            decimals = _decimals(res_val)
             self._set_property_expression(
                 self.value_table,
                 "value",
                 str(shown) if shown is not None else "",
+                decimals=decimals,
                 quantity=self._current_quantity or None,
                 on_changed=self._on_value_expression_changed,
                 on_open_assistant=self._open_assistant,
@@ -175,14 +190,11 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
             )
             self._set_property_value(self.value_table, "unit", active_sym, editable=False)
 
-            raw_params = data.get("parameters", {}) if isinstance(data, dict) else {}
-            resolution = self._resolve_parameters(raw_params)
             error = self._parameter_error(resolution)
-            res_val = resolution.values.get(self._param_key, "—")
             if error is not None:
                 res_str = f"#ERR! {error}"
             elif isinstance(res_val, (int, float)) and not isinstance(res_val, bool):
-                res_str = um.format_value(float(res_val), self._current_quantity or None, 2)
+                res_str = um.format_value(float(res_val), self._current_quantity or None, decimals)
             else:
                 res_str = str(res_val)
 
