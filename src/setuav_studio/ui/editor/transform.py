@@ -414,10 +414,6 @@ class TransformEditor(PropertyTableMixin, QWidget):
             self._api, self._component, f"{kind}_{axis}", num_val, expr_to_store, cell=spin
         )
 
-    def _is_attachable_target(self, target_type: str) -> bool:
-        contrib = self._api.get_component_type(target_type)
-        return contrib is None or contrib.can_be_attach_target
-
     def _load_attach_to(
         self,
         component: dict[str, Any],
@@ -502,7 +498,14 @@ class TransformEditor(PropertyTableMixin, QWidget):
         num_val, expr = parsed
         if cell is not None and expr is None and cell.value() != num_val:
             cell.setText(str(num_val))
-        self._api.set_anchor_field(self._component, field.key, num_val, formula=expr)
+        try:
+            self._api.set_anchor_field(self._component, field.key, num_val, formula=expr)
+        except ValueError as exc:
+            if cell is not None:
+                kept = self._api.anchor_field_formula(self._component, field.key)
+                cell.setText(kept if kept is not None else anchor.get(field.key, field.default))
+                cell.set_error(str(exc))
+            self._api.show_status(str(exc), "error")
 
     def _set_enabled(self, enabled: bool) -> None:
         self.reference_table.setEnabled(enabled)

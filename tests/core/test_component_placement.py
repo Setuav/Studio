@@ -36,6 +36,7 @@ def _api() -> tuple[StudioAPI, ProjectDocument]:
                 ParameterField(
                     key="fraction", label="Fraction", default=0.5, min_value=0.0, max_value=1.0
                 ),
+                ParameterField(key="reach", label="Reach", quantity="length", unit="mm"),
             ),
             create_default=lambda: {"type": "org.test:station", "fraction": 0.5},
             resolve=lambda *_args: None,  # type: ignore[arg-type,return-value]
@@ -93,7 +94,7 @@ def test_an_anchor_places_a_component_on_its_target() -> None:
     assert api.component_anchor(wing) == (None, None)
     api.set_component_anchor(wing, "org.test:station")
     assert wing["anchor"] == {"type": "org.test:station", "fraction": 0.5}
-    assert [f.key for f in api.anchor_fields(wing)] == ["fraction"]
+    assert [f.key for f in api.anchor_fields(wing)] == ["fraction", "reach"]
 
     api.set_anchor_field(wing, "fraction", 0.25)
     assert (wing["anchor"]["fraction"], api.changed) == (0.25, [("fraction", 0.25)])  # type: ignore[attr-defined]
@@ -120,6 +121,27 @@ def test_an_anchor_field_formula_is_written_as_the_editors_show_it() -> None:
     assert api.anchor_field_formula(wing, "fraction") == "=nacelle.mass / 1000"
     api.set_anchor_field(wing, "fraction", 0.25)
     assert api.anchor_field_formula(wing, "fraction") is None
+
+
+def test_an_anchor_field_formula_outside_its_limits_or_of_another_quantity_is_reported() -> None:
+    api, project = _api()
+    wing = _get(project, "wing")
+    _get(project, "pod")["mass"] = 300.0
+    api.set_component_anchor(wing, "org.test:station")
+
+    def warnings() -> list[tuple[str, str | None]]:
+        return [(d["message"], d.get("severity")) for d in api.expression_diagnostics]
+
+    api.set_anchor_field(wing, "fraction", 1.5, formula="=1.5")
+    assert wing["anchor"]["fraction"] == 1.5
+    assert warnings() == [("Fraction is at most 1, not 1.5", "warning")]
+    (diagnostic,) = api.expression_diagnostics
+    assert (diagnostic["component_id"], diagnostic["path"]) == ("wing", "anchor.fraction")
+
+    api.set_anchor_field(wing, "fraction", 0.5)
+    api.set_anchor_field(wing, "reach", 30.0, formula="=pod.mass / 10")
+    assert wing["anchor"]["reach"] == 30.0
+    assert warnings() == [("The formula gives g, but the value here is in mm.", "warning")]
 
 
 def test_a_component_is_placed_by_its_position_or_its_anchors_offset() -> None:
@@ -158,9 +180,9 @@ def test_where_a_component_sits_is_set_through_its_fields() -> None:
     )
     with pytest.raises(ValueError, match="at most 360"):
         api.set_field(wing, "rotation_yaw", 400.0)
-    with pytest.raises(ValueError, match="Position Y is at most 100000, not 1e\\+09"):
+    with pytest.raises(ValueError, match="Position Y is at most 100000 mm, not 1e\\+09 mm"):
         api.set_field(wing, "position_y", 1e9)
-    with pytest.raises(ValueError, match="Position Y is at least -100000"):
+    with pytest.raises(ValueError, match="Position Y is at least -100000 mm"):
         api.set_field(wing, "position_y", -1e9)
     api.undo()
     assert api.get_field(wing, "rotation_pitch") == 0.0

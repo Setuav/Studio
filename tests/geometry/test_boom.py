@@ -34,6 +34,7 @@ from setuav_studio.project import ProjectDocument
 from setuav_studio.testing import activate
 from setuav_studio.ui.editor.transform import TransformEditor
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
+from setuav_studio.utilities.transform import resolve_world_transform, rotate_vector
 from tests._common import cell_widget, get_qapp
 
 
@@ -517,6 +518,39 @@ class BoomTests(unittest.TestCase):
         finally:
             manager.deactivate(plugin.id)
 
+    def test_a_tail_between_turned_booms_stays_on_the_centreline(self) -> None:
+        api = StudioAPI()
+        manager = activate(AirframeDesignPlugin(), api)
+        try:
+            project = ProjectDocument(Path("turned.suav"), {"components": [], "assemblies": []})
+            api._host.set_project(project)
+            boom = api.add_component("org.setuav.core:boom")
+            api.attach_component(boom, None, preserve_world_transform=False)
+            api.set_field(boom, "mirror", "XZ")
+            api.place_component(boom, position={"x": 0.0, "y": 200.0, "z": 30.0})
+            tail = api.add_component("org.setuav.core:lifting-surface", boom["id"])
+            api.set_component_anchor(tail, "between_booms")
+            # A rectangle: its leading edge meets the boom where its root is.
+            api.set_field(tail, "tip_chord", api.get_field(tail, "root_chord"))
+            api.set_field(tail, "sweep", 0.0)
+            components = {c["id"]: c for c in project.data["components"]}
+            for roll, pitch, yaw in ((0.0, 0.0, 3.0), (45.0, 0.0, 0.0), (0.0, 5.0, 0.0)):
+                with self.subTest(roll=roll, pitch=pitch, yaw=yaw):
+                    api.place_component(boom, rotation={"roll": roll, "pitch": pitch, "yaw": yaw})
+
+                    x, y, z = resolve_world_transform(tail["id"], components)[0]
+                    aft = boom["parameters"]["geometry"]["length"]
+                    station = rotate_vector((aft, 0.0, 0.0), (roll, pitch, yaw))
+                    self.assertAlmostEqual(y, 0.0, delta=0.002)
+                    self.assertAlmostEqual(x, station[0], delta=0.002)
+                    self.assertAlmostEqual(z, 30.0 + station[2], delta=0.002)
+                    # It reaches from there to the boom.
+                    self.assertAlmostEqual(
+                        api.get_field(tail, "span"), 2.0 * (200.0 + station[1]), delta=0.002
+                    )
+        finally:
+            manager.deactivate("org.setuav.studio.airframe_design")
+
     def test_attach_to_allowlist_for_all_component_types(self) -> None:
         from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
 
@@ -808,6 +842,32 @@ class BoomTests(unittest.TestCase):
             self.assertNotIn("between_pods", pod_opts)
         finally:
             manager.deactivate(plugin.id)
+
+    def test_a_wing_keeps_its_planform_when_attached_to_an_off_centre_boom(self) -> None:
+        api = StudioAPI()
+        manager = activate(AirframeDesignPlugin(), api)
+        try:
+            project = ProjectDocument(Path("span.suav"), {"components": [], "assemblies": []})
+            api._host.set_project(project)
+            wing = api.add_component("org.setuav.core:lifting-surface")
+            boom = api.add_component("org.setuav.core:boom")
+            api.attach_component(boom, None, preserve_world_transform=False)
+            api.set_field(boom, "mirror", "XZ")
+            api.set_field(wing, "mirror", "XZ")
+            for component in (boom, wing):
+                api.place_component(component, position={"x": 0.0, "y": 250.0, "z": 0.0})
+            keys = ("span", "area", "aspect_ratio", "mac")
+            before = [api.get_field(wing, key) for key in keys]
+            panel = sum(s["span"] for s in wing["parameters"]["geometry"]["sections"])
+            self.assertAlmostEqual(before[0], 2.0 * (panel + 250.0))
+
+            api.attach_component(wing, boom["id"], preserve_world_transform=True)
+
+            self.assertAlmostEqual(wing["transform"]["position"]["y"], 0.0)
+            for key, value in zip(keys, before, strict=True):
+                self.assertAlmostEqual(api.get_field(wing, key), value, msg=key)
+        finally:
+            manager.deactivate("org.setuav.studio.airframe_design")
 
 
 if __name__ == "__main__":

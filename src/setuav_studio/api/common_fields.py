@@ -136,7 +136,8 @@ class CommonFieldsAPI(TypesAPI):
     def envelope_fields(self, component: Mapping[str, Any]) -> tuple[ParameterField, ...]:
         """The envelope ``component`` is given by hand: its shape, a cylinder's axis,
         its size and offset in mm, numbers only, as its volume and inertia follow
-        from them; read-only when the envelope comes from its geometry."""
+        from them; read-only when the envelope comes from its geometry, all but the
+        offset when its type derives its shape and size."""
         from setuav_studio.utilities.envelope import (
             is_geometry_envelope,
             resolve_component_envelope,
@@ -145,6 +146,9 @@ class CommonFieldsAPI(TypesAPI):
 
         stored = component.get("envelope")
         derived = isinstance(stored, dict) and is_geometry_envelope(stored)
+        contribution = self._component_types.get(str(component.get("type") or ""))
+        sized = contribution.derived_envelope if contribution is not None else None
+        size_derived = derived or (sized is not None and sized(component))
 
         def current(item: Mapping[str, Any]) -> dict[str, Any]:
             return resolve_component_envelope(dict(item))
@@ -185,7 +189,7 @@ class CommonFieldsAPI(TypesAPI):
                 default="box",
                 options=(("box", "Box"), ("cylinder", "Cylinder"), ("sphere", "Sphere")),
                 allow_formula=False,
-                readonly=derived,
+                readonly=size_derived,
                 measure=reader("shape"),
                 apply=setter("shape"),
             ),
@@ -196,7 +200,7 @@ class CommonFieldsAPI(TypesAPI):
                 default="x",
                 options=(("x", "X"), ("y", "Y"), ("z", "Z")),
                 allow_formula=False,
-                readonly=derived,
+                readonly=size_derived,
                 measure=lambda item, _components: current(item).get("axis", "x"),
                 apply=setter("axis"),
             ),
@@ -210,7 +214,7 @@ class CommonFieldsAPI(TypesAPI):
                 min_value=0.0 if name == "size" else None,
                 decimals=3,
                 allow_formula=False,
-                readonly=derived,
+                readonly=size_derived if name == "size" else derived,
                 measure=reader(f"{name}_mm", axis),
                 apply=setter(f"{name}_mm", axis),
             )

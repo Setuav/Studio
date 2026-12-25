@@ -21,7 +21,13 @@ from typing import Any, Final, cast
 from setuav_studio.api import AttachmentAnchorContribution, ParameterField
 from setuav_studio.model.expression import get_expression, set_expression
 from setuav_studio.model.mirror import mirror_plane
-from setuav_studio.utilities.transform import resolve_world_transform
+from setuav_studio.utilities.transform import (
+    Point3D,
+    Rotation3D,
+    inverse_rotate_vector,
+    resolve_world_transform,
+    rotate_vector,
+)
 
 from .boom_geometry import boom_parameters
 from .lifting_surface_cuts import profile_span_context
@@ -39,7 +45,6 @@ WING_ANCHOR_SIDES: Final = ("upper", "mid", "lower")
 WING_CHORD_REFS: Final = ("leading_edge", "chord_fraction", "trailing_edge")
 WING_SPAN_MODES: Final = ("fraction", "length")
 BRIDGE_CHORD_ALIGNS: Final = ("leading_edge", "mid_chord", "trailing_edge")
-_BRIDGE_ANCHOR_TYPES: Final = frozenset({"between_booms", "between_pods"})
 
 _SPAN_MODE_OPTIONS: Final = (
     ("fraction", "Fraction"),
@@ -110,27 +115,25 @@ def spans_both_sides(
 
 def vehicle_y(component: Mapping[str, Any], components: Mapping[str, Mapping[str, Any]]) -> float:
     """``component``'s Y in the vehicle frame: its distance from the XZ mirror plane."""
+    return _vehicle_transform(component, components)[0][1]
+
+
+def _vehicle_transform(
+    component: Mapping[str, Any], components: Mapping[str, Mapping[str, Any]]
+) -> tuple[Point3D, Rotation3D]:
+    """``component``'s position and rotation in the vehicle frame."""
     component_id = str(component.get("id") or "")
     by_id = cast(dict[str, dict[str, Any]], {**components, component_id: component})
-    position, _rotation = resolve_world_transform(component_id, by_id)
-    return position[1]
+    return resolve_world_transform(component_id, by_id)
 
 
 def effective_wing_y_offset(
     component: Mapping[str, Any],
     components: Mapping[str, Mapping[str, Any]],
 ) -> float:
-    """Return the root Y offset for lifting-surface planform calculations.
-
-    Components bridged between twin booms or pods sit at centerline in world/mirror-plane
-    coordinates even though their local Y relative to the boom/pod is ``-half_spacing``.
-    """
-    anchor = component.get("anchor")
-    if isinstance(anchor, Mapping) and str(anchor.get("type") or "") in _BRIDGE_ANCHOR_TYPES:
-        return vehicle_y(component, components)
-    tf = component.get("transform")
-    pos = tf.get("position") if isinstance(tf, Mapping) else None
-    return float(pos.get("y", 0.0)) if isinstance(pos, Mapping) else 0.0
+    """Return the root Y offset for lifting-surface planform calculations: from the
+    mirror plane, whatever the surface is attached to."""
+    return vehicle_y(component, components)
 
 
 def new_wing_surface_anchor(
@@ -575,8 +578,13 @@ def _resolve_between_pair(
     station_x: float,
     station_z: float = 0.0,
 ) -> tuple[float, float, float]:
-    pair_y = vehicle_y(target, components or {})
-    half_spacing = abs(pair_y)
+    position, rotation = _vehicle_transform(target, components or {})
+
+    def pair_y(x: float, z: float) -> float:
+        """The vehicle's Y of a point of the target's XZ plane."""
+        return position[1] + rotate_vector((x, 0.0, z), rotation)[1]
+
+    half_spacing = abs(pair_y(station_x, station_z))
 
     x_align = 0.0
     z_comp = 0.0
@@ -600,11 +608,10 @@ def _resolve_between_pair(
                 else:
                     x_align = x_le
 
-    return (
-        round(station_x - x_align, 3),
-        round(-pair_y, 3),
-        round(station_z - z_comp, 3),
-    )
+    # From there straight to the mirror plane, whichever way the target is turned.
+    x, z = station_x - x_align, station_z - z_comp
+    across = inverse_rotate_vector((0.0, -pair_y(x, z), 0.0), rotation)
+    return (round(x + across[0], 3), round(across[1], 3), round(z + across[2], 3))
 
 
 def resolve_between_booms_base(

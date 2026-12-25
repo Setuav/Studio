@@ -86,6 +86,9 @@ def test_schema_unit_lookup() -> None:
     assert get_quantity_for_unit("J") == "energy"
     assert get_quantity_for_unit("Wh/kg") == "specific_energy"
     assert get_quantity_for_unit("kJ/kg") == "specific_energy"
+    # The case counts: these are cells in series and in parallel, a C-rate, a chord.
+    for other in ("S", "P", "C", "c", "M", "K", "a", "G"):
+        assert get_quantity_for_unit(other) is None
 
 
 def test_energy_conversions() -> None:

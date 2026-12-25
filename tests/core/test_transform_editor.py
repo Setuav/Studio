@@ -8,7 +8,7 @@ from typing import Any
 
 from PySide6.QtWidgets import QComboBox
 
-from setuav_studio.api import StudioAPI
+from setuav_studio.api import AttachmentAnchorContribution, ParameterField, StudioAPI
 from setuav_studio.project import open_project
 from setuav_studio.ui.editor import TransformEditor
 from setuav_studio.utilities.transform import components_by_id, resolve_world_transform
@@ -154,6 +154,31 @@ class TransformEditorTests(unittest.TestCase):
 
         self.assertEqual(component, before)
         self.assertEqual(editor.position_spins["x"].value(), 0.0)
+
+    def test_an_anchor_value_the_api_refuses_is_marked_and_not_kept(self) -> None:
+        self.api.register_attachment_anchor(
+            AttachmentAnchorContribution(
+                id="test:frame",
+                name="Frame",
+                target_type="org.setuav.core:fuselage",
+                fields=(ParameterField(key="frame", label="Frame", field_type=int),),
+                create_default=lambda: {"type": "test:frame", "frame": 2},
+                resolve=lambda *_args: None,
+            )
+        )
+        propulsor = self.project.get_component("propulsor-cruise")
+        assert propulsor is not None
+        self.api.set_component_anchor(propulsor, "test:frame")
+        _component, editor = self._editor("propulsor-cruise")
+        cell = editor._property_cell(editor.reference_table, "anchor:frame")
+        assert cell is not None
+
+        cell.line_edit.setText("=2.5")
+        cell._commit_line_edit(force=True)
+
+        self.assertEqual(propulsor["anchor"], {"type": "test:frame", "frame": 2})
+        self.assertEqual(cell.value(), 2.0)
+        self.assertIn("whole number", cell.line_edit.toolTip())
 
     def test_rotation_outside_its_limits_is_rejected(self) -> None:
         propulsor, editor = self._editor("propulsor-cruise")

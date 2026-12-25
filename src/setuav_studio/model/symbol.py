@@ -10,7 +10,7 @@ import ast
 import keyword
 import re
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
@@ -247,6 +247,41 @@ def rewrite_component_values(
         lambda formula, own_names: _rewrite_chains(formula, lambda c: value(c, own_names)),
     )
     return changed > 0
+
+
+def rewrite_row_indexes(
+    project_data: dict[str, Any], item: Mapping[str, Any], table: str, moved: Mapping[int, int]
+) -> None:
+    """Have the formulas and constraints that read a row of ``table``, a table field of
+    the component or record ``item`` such as ``segments[2].sections``, read it at its
+    new index, that ``moved`` gives by the old one."""
+    row_value = re.compile(rf"{re.escape(table)}\[(\d+)\](.*)", re.DOTALL)
+
+    def rewritten(owner: str, value: str) -> str | None:
+        match = row_value.fullmatch(value)
+        if match is None or int(match[1]) not in moved:
+            return None
+        return f"{owner}.{table}[{moved[int(match[1])]}]{match[2]}"
+
+    if any(item is record for record in project_records(project_data)):
+        names = {str(item["id"]), str(item["id"]).replace("-", "_")}
+
+        def record_row(chain: _Chain, own_names: frozenset[str]) -> tuple[int, str] | None:
+            root, steps = chain
+            text = rewritten(root, "".join(steps).removeprefix("."))
+            return (len(steps), text) if text and root in names - own_names else None
+
+        rewrite_project_formulas(
+            project_data,
+            lambda formula, own_names: _rewrite_chains(formula, lambda c: record_row(c, own_names)),
+        )
+        return
+    rewrite_component_values(
+        project_data,
+        lambda component, owner, value: (
+            rewritten(owner, value) if component.get("id") == item["id"] else None
+        ),
+    )
 
 
 # A name in a formula and the steps that follow it, as they are written: ``wing``, and

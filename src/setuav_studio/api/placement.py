@@ -255,7 +255,8 @@ class PlacementAPI(EditingAPI):
         from setuav_studio.model.symbol import build_component_symbol_map
 
         contribution, anchor, field = self._anchor_field(component, key)
-        value = field.check(value)
+        # A formula's value outside the limits is kept and reported, as ``set_field`` does.
+        value = field.check(value, limits=formula is None)
         stored = formula
         if formula is not None and self._project is not None:
             stored = build_component_symbol_map(self._project.data).to_storage(formula)

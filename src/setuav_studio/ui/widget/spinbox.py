@@ -176,6 +176,7 @@ def evaluate_table_cell_input(
     bounds_field = ParameterField(
         key=label or "value",
         label=label or "Value",
+        unit=cell._base_unit_symbol() if cell is not None else "",
         min_value=min_val,
         max_value=max_val,
         exclusive_min=exclusive_min,

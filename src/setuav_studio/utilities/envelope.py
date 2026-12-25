@@ -482,8 +482,8 @@ def _shape_envelope(
     ixx, iyy, izz = unit_inertia
     return {
         "shape": shape,
-        "size_mm": {"x": round(size[0], 1), "y": round(size[1], 1), "z": round(size[2], 1)},
-        "offset_mm": {"x": round(ox, 1), "y": round(oy, 1), "z": round(oz, 1)},
+        "size_mm": {"x": size[0], "y": size[1], "z": size[2]},
+        "offset_mm": {"x": ox, "y": oy, "z": oz},
         "volume_mm3": round(volume_mm3, 1),
         "unit_inertia": {
             "ixx": round(ixx, 8),

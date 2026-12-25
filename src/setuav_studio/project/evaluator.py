@@ -11,7 +11,7 @@ import math
 import re
 from collections.abc import Callable, Iterator
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.model.expression import (
@@ -147,12 +147,16 @@ def _owners(data: dict[str, Any], api: Any) -> list[_Owner]:
             continue
         contribution = api.get_component_type(str(component.get("type") or ""))
         check = getattr(contribution, "check", None)
+        anchor_fields = (
+            replace(spec, path=f"anchor.{spec.key}", in_parameters=False)
+            for spec in api.anchor_fields(component)
+        )
         owners.append(
             _Owner(
                 component,
                 str(component.get("id") or ""),
                 "",
-                tuple(api.fields(component)),
+                (*api.fields(component), *anchor_fields),
                 contribution.refusal if check is not None else None,
             )
         )
@@ -227,7 +231,8 @@ def _same(a: Any, b: Any) -> bool:
         and not isinstance(a, bool)
         and not isinstance(b, bool)
     ):
-        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
+        # An angle solved again is off by some 1e-14; an inertia of 1 g·mm² is 1e-9.
+        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
     return type(a) is type(b) and a == b
 
 

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.units.measures import Measure
+from setuav_studio.units.quantities import QUANTITIES
 
 if TYPE_CHECKING:
     from setuav_studio.operations.session import Session
@@ -69,6 +70,8 @@ class ComponentTypeContribution:
         its previous derived data.
     @param derived_mass Whether ``derive`` derives the component's mass from its
         parameters. The Mass tab then shows it read-only.
+    @param derived_envelope Whether ``derive`` derives the shape and size of the
+        envelope of a component with this data; they are then read-only.
     @param create Optional maker of a new component of this type:
         ``create(project, target)`` returns its data (parameters, mass, transform,
         envelope, anchor, ``attach_to``), valid as it is; ``target`` is the
@@ -93,6 +96,7 @@ class ComponentTypeContribution:
     category: str | None = None
     subpart: bool = False
     derived_mass: bool = False
+    derived_envelope: Callable[[Mapping[str, Any]], bool] | None = None
     parameters_only: bool = False
     mirrors: bool = False
     # Whether other components may attach to components of this type (False for leaf
@@ -237,18 +241,28 @@ class ParameterField:
         each as it is when it is reached."""
         yield self
 
+    @property
+    def kept_unit(self) -> str:
+        """The unit the field's values are in, its quantity's when it names none; "" for
+        none."""
+        definition = QUANTITIES.get(self.quantity or "")
+        if self.unit or definition is None:
+            return self.unit
+        return definition.units[definition.base_unit_id].symbol
+
     def range_error(self, value: float) -> str | None:
         """Why the number ``value`` is outside the field's range; None when it is in."""
         low, high = self.min_value, self.max_value
         name = self.label or self.key
+        unit = f" {self.kept_unit}" if self.kept_unit else ""
         if not math.isfinite(value):
             return f"{name} must be a finite number, not {value:g}"
         if low is not None and (value <= low if self.exclusive_min else value < low):
             bound = "above" if self.exclusive_min else "at least"
-            return f"{name} is {bound} {low:g}, not {value:g}"
+            return f"{name} is {bound} {low:g}{unit}, not {value:g}{unit}"
         if high is not None and (value >= high if self.exclusive_max else value > high):
             bound = "below" if self.exclusive_max else "at most"
-            return f"{name} is {bound} {high:g}, not {value:g}"
+            return f"{name} is {bound} {high:g}{unit}, not {value:g}{unit}"
         return None
 
     def check(self, value: Any, *, limits: bool = True) -> Any:

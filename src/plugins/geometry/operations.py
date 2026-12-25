@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from setuav_studio.api import CatalogContribution, OperationContribution, ParameterField
+from setuav_studio.model.symbol import rewrite_row_indexes
 from setuav_studio.operations import INVALID_VALUE, NOT_FOUND, OperationError, api_errors
 
 from .components.lifting_surface import check_lifting_surface
@@ -65,12 +66,19 @@ def _split(session: Session, inputs: dict[str, Any]) -> dict[str, Any]:
         geometry = component["parameters"]["geometry"]
         split_section(geometry["root"], geometry["sections"], index)
 
+    def split_wing() -> None:
+        # The sections outside it are one further on, for the formulas that read them too.
+        moved = {row: row + 1 for row in range(index + 1, len(_sections(wing)))}
+        split(wing)
+        rewrite_row_indexes(data, wing, "sections", moved)
+
+    data = session.require_project().data
     trial = deepcopy(wing)
-    components = {str(c["id"]): c for c in session.require_project().data["components"]}
+    components = {str(c["id"]): c for c in data["components"]}
     with api_errors():
         split(trial)
         check_lifting_surface(trial, components)
-    session.api.edit_component(wing, f"Split section {index}", lambda: split(wing))
+    session.api.edit_component(wing, f"Split section {index}", split_wing)
     return {"sections": len(_sections(wing))}
 
 

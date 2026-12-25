@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -717,6 +718,20 @@ class FuselageGeometryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "formula"):
             api.set_field(comp, "length", formula="= 500")
         self.assertIsNotNone(editor)
+
+    def test_a_fuselage_with_a_tilted_end_scales_to_the_length_set(self) -> None:
+        comp = _build_fuselage_component()
+        api, _editor = _open_editor(self, comp)
+        api.set_field(comp, "segments[0].sections[2].position_x", formula="= 700")
+        api.set_field(comp, "segments[0].sections[2].rotation_y", 20.0)
+
+        for length in (1500.0, 54321.987):
+            api.set_field(comp, "length", length)
+            self.assertAlmostEqual(api.get_field(comp, "length"), length, delta=1e-3)
+        before = deepcopy(comp)
+        with self.assertRaisesRegex(ValueError, "length cannot be 0.01 mm"):
+            api.set_field(comp, "length", 0.01)
+        self.assertEqual(comp, before)
 
     def test_rolling_end_fillets_geometry_clamp_and_editor(self) -> None:
         from plugins.geometry.engine import build_fuselage_geometry

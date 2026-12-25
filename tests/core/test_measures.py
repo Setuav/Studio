@@ -70,6 +70,14 @@ def test_a_measure_is_written_and_shown_with_its_unit() -> None:
         _ = Length.kg  # type: ignore[attr-defined]
 
 
+def test_equal_measures_are_one_key() -> None:
+    for metres in (1.0, 0.1, 1.1001, 123.456, -0.0):
+        length, altitude = Length.m(metres), Altitude.m(metres)
+        assert length == altitude
+        assert len({length, altitude}) == 1
+    assert len({Length(3), Mass(3), Length.cm(0.3)}) == 2
+
+
 def test_measures_reckon_in_units_that_go_together() -> None:
     assert (Length.cm(10) + Length.mm(5), Length.cm(10) - 5) == (105, 95)
     assert sum([Length(3), Length(4)]) == 7
@@ -121,6 +129,10 @@ cells = value("battery.cells", 6, None)
         (2**cells, "2 ** battery.cells"),
         (half + half, "half + half"),
         (sum([half, half]), "half + half"),
+        (2 * (cells // 4) + cells, "2 * (battery.cells // 4) + battery.cells"),
+        (half * -(cells % 4), "half * -(battery.cells % 4)"),
+        (20 % (cells // 4.5 + 2), "20 % (battery.cells // 4.5 + 2)"),
+        (9 // cells // taper, "(9 // battery.cells) // taper"),
         (round(taper, 1), "round(taper, 1)"),
         (abs(-half), "abs(-half)"),
         # Of a unit Studio does not keep the quantity in.

@@ -14,6 +14,10 @@ _ABSENT = object()
 Path = tuple[str | int, ...]
 
 
+class _KeyOrder(tuple[Any, ...]):
+    """The keys of a dictionary in their order, for it to be put back in."""
+
+
 def compute_dict_diff(
     before: dict[str, Any],
     after: dict[str, Any],
@@ -21,7 +25,8 @@ def compute_dict_diff(
 ) -> list[tuple[Path, Any, Any]]:
     """The changes from ``before`` to ``after``, value by value, as (path, old value,
     new value): a path steps through dictionaries by key and through lists by
-    index when their items stay in place."""
+    index when their items stay in place. The order of a dictionary's keys comes
+    after its values when these do not give it, as a key put back goes to the end."""
     diffs: list[tuple[Path, Any, Any]] = []
     for key, old in before.items():
         if key not in after:
@@ -31,6 +36,8 @@ def compute_dict_diff(
     for key, new in after.items():
         if key not in before:
             diffs.append(((*path, key), _ABSENT, deepcopy(new)))
+    if diffs and list(after)[: len(before)] != list(before):
+        diffs.append((path, _KeyOrder(before), _KeyOrder(after)))
     return diffs
 
 
@@ -61,15 +68,23 @@ def _in_place(old: list[Any], new: list[Any]) -> bool:
 
 def apply_diff(target: dict[str, Any], path: Path, value: Any) -> None:
     """Put ``value`` at ``path`` in ``target``; remove what is there when ``value`` is the
-    absent marker. Nothing is put in what is no longer in ``target``."""
-    if not path:
+    absent marker, and order its keys when it is their order. Nothing is put in what is
+    no longer in ``target``."""
+    ordered = isinstance(value, _KeyOrder)
+    if not path and not ordered:
         return
     node: Any = target
-    for step in path[:-1]:
+    for step in path if ordered else path[:-1]:
         if isinstance(node, list) and isinstance(step, int) and 0 <= step < len(node):
             node = node[step]
         else:
             node = node.get(step) if isinstance(node, dict) else None
+    if ordered:
+        if isinstance(node, dict):
+            for key in [*value, *(key for key in node if key not in value)]:
+                if key in node:
+                    node[key] = node.pop(key)
+        return
     last = path[-1]
     new = deepcopy(value) if isinstance(value, (dict, list)) else value
     if isinstance(node, dict):
@@ -83,17 +98,22 @@ def apply_diff(target: dict[str, Any], path: Path, value: Any) -> None:
 
 def changes_as_json(before: dict[str, Any], after: dict[str, Any]) -> list[list[Any]]:
     """The changes from ``before`` to ``after`` for :func:`apply_json_changes`, also in
-    another process: each a path and the new value, none for what is removed."""
-    return [
-        [list(path)] if new is _ABSENT else [list(path), new]
-        for path, _, new in compute_dict_diff(before, after)
-    ]
+    another process: each a path and the new value, none for what is removed, or a
+    path, None and the order of the keys there."""
+    changes: list[list[Any]] = []
+    for path, _, new in compute_dict_diff(before, after):
+        if isinstance(new, _KeyOrder):
+            changes.append([list(path), None, list(new)])
+        else:
+            changes.append([list(path)] if new is _ABSENT else [list(path), new])
+    return changes
 
 
 def apply_json_changes(target: dict[str, Any], changes: list[list[Any]]) -> None:
     """Make in ``target`` the changes :func:`changes_as_json` gave."""
     for path, *new in changes:
-        apply_diff(target, tuple(path), new[0] if new else _ABSENT)
+        value = _KeyOrder(new[1]) if len(new) == 2 else new[0] if new else _ABSENT
+        apply_diff(target, tuple(path), value)
 
 
 def restore(target: dict[str, Any], before: dict[str, Any]) -> None:
@@ -327,11 +347,10 @@ class _ProjectEditCommand(UndoCommand):
         self._changed()
 
     def _apply_diffs(self, forward: bool) -> None:
-        items = self._diffs if forward else list(reversed(self._diffs))
-        for path, old_val, new_val in items:
+        for path, old_val, new_val in self._diffs:
             val = new_val if forward else old_val
             apply_diff(self._project.data, path, val)
-        if any(path[:1] == ("solver_results",) for path, _, _ in items):
+        if any(path[:1] == ("solver_results",) for path, _, _ in self._diffs):
             self._project.discard_cached_solver_results()
 
 

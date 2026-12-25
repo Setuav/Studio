@@ -306,7 +306,7 @@ def _loft_size(geometry: str) -> tuple[float, float, float]:
 
 
 def _format_scale_factor(factor: float) -> str:
-    return f"{factor:.6g}"
+    return f"{factor:.12g}"
 
 
 def _scale_numeric_field(

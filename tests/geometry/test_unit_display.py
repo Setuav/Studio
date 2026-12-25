@@ -151,6 +151,7 @@ class UnitDisplayTests(unittest.TestCase):
         fuselage = _fuselage()
         wing = project.get_component("main-wing")
         assert wing is not None
+        wing["attach_to"] = fuselage["id"]
         cs: dict[str, Any] = {
             "id": "cs-1",
             "name": "Aileron",

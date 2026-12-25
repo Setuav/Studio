@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from setuav_studio.api.contributions import ParameterField, TableParameterField
-from setuav_studio.units.quantities import QUANTITIES
 
 _KINDS = {
     float: "number",
@@ -17,14 +16,6 @@ _KINDS = {
 }
 
 
-def _unit_of(quantity: str | None) -> str:
-    """The unit values of ``quantity`` are in; "" for none."""
-    if not quantity:
-        return ""
-    definition = QUANTITIES[quantity]
-    return definition.units[definition.base_unit_id].symbol
-
-
 def field_info(field: ParameterField) -> dict[str, Any]:
     """What a caller needs to give ``field`` a value: its kind, unit, limits, options
     and default; values are in its ``unit``."""
@@ -34,7 +25,7 @@ def field_info(field: ParameterField) -> dict[str, Any]:
         "kind": "table"
         if isinstance(field, TableParameterField)
         else _KINDS.get(field.field_type, "value"),
-        "unit": field.unit or _unit_of(field.quantity),
+        "unit": field.kept_unit,
         "default": field.default,
         "optional": field.optional,
         "readonly": field.readonly,

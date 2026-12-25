@@ -250,6 +250,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
             envelope = self._envelope(component)
             shape = str(envelope.get("shape") or "box")
             derived = is_geometry_envelope(envelope)
+            size_derived = derived or self._api.envelope_fields(component)[0].readonly
             if self.shape_combo is not None:
                 self.shape_combo.clear()
                 for value, label in _DEFINED_SHAPES:
@@ -257,13 +258,15 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
                 if self.shape_combo.findData(shape) < 0:
                     self.shape_combo.addItem(shape.capitalize(), shape)
                 self.shape_combo.setCurrentIndex(self.shape_combo.findData(shape))
-                self.shape_combo.setEnabled(not derived)
+                self.shape_combo.setEnabled(not size_derived)
             if self.axis_combo is not None:
                 cylinder = shape == "cylinder"
                 axis = str(envelope["axis"]) if cylinder else "x"
                 self.axis_combo.setCurrentIndex(self.axis_combo.findData(axis))
-                self.axis_combo.setEnabled(cylinder and not derived)
-            for spin in (*self.dimension_spins.values(), *self.offset_spins.values()):
+                self.axis_combo.setEnabled(cylinder and not size_derived)
+            for spin in self.dimension_spins.values():
+                spin.setEnabled(not size_derived)
+            for spin in self.offset_spins.values():
                 spin.setEnabled(not derived)
             self._load_vector(
                 self.dimension_spins,

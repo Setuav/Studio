@@ -31,6 +31,8 @@ from setuav_studio.model.appearance import hex_to_rgb
 from setuav_studio.project import open_project
 from setuav_studio.scene import LoftPrimitive, TrianglesPrimitive
 from setuav_studio.testing import activate
+from setuav_studio.ui.editor.envelope import EnvelopeEditor
+from setuav_studio.units import get_unit_manager
 from tests._common import TEST_PROJECT_PATH, get_qapp
 
 Point = tuple[float, float, float]
@@ -264,4 +266,75 @@ def test_battery_editor_geometry_follows_chemistry_and_supports_overrides() -> N
         finally:
             shiboken6.delete(editor)
     finally:
+        manager.deactivate(plugin.id)
+
+
+def test_the_envelope_a_pack_format_gives_is_read_only_but_for_its_offset() -> None:
+    get_qapp()
+    api = StudioAPI()
+    plugin = ElectricalPropulsionPlugin()
+    manager = activate(plugin, api)
+    try:
+        project = open_project(TEST_PROJECT_PATH)
+        api._host.set_project(project)
+        battery = next(
+            c for c in project.data["components"] if c["type"] == "org.setuav.core:battery"
+        )
+        size = api.get_field(battery, "envelope_size_x")
+        for key, value in (("envelope_size_x", size + 20.0), ("envelope_shape", "cylinder")):
+            with pytest.raises(ValueError, match="read-only"):
+                api.set_field(battery, key, value)
+        api.set_field(battery, "envelope_offset_x", 7.0)
+        assert api.get_field(battery, "envelope_offset_x") == 7.0
+        assert api.get_field(battery, "envelope_size_x") == size
+
+        editor = EnvelopeEditor(api, battery)
+        try:
+
+            def enabled() -> tuple[bool, ...]:
+                assert editor.shape_combo is not None
+                widgets = (
+                    editor.shape_combo,
+                    editor.dimension_spins["x"],
+                    editor.offset_spins["x"],
+                )
+                return tuple(widget.isEnabled() for widget in widgets)
+
+            assert enabled() == (False, False, True)
+
+            # Without a pack shape the envelope is the user's to give.
+            api.set_field(battery, "pack_format", PACK_FORMAT_NONE)
+            assert enabled() == (True, True, True)
+            api.set_field(battery, "envelope_size_x", 160.0)
+            assert api.get_field(battery, "envelope_size_x") == 160.0
+        finally:
+            shiboken6.delete(editor)
+    finally:
+        manager.deactivate(plugin.id)
+
+
+def test_the_series_count_is_no_duration() -> None:
+    get_qapp()
+    api = StudioAPI()
+    plugin = ElectricalPropulsionPlugin()
+    manager = activate(plugin, api)
+    units = get_unit_manager()
+    shown_in = units.get_display_unit("duration")
+    try:
+        units.set_display_unit("duration", "s")
+        api._host.set_project(open_project(TEST_PROJECT_PATH))
+        assert api.project is not None
+        battery = next(
+            c for c in api.project.data["components"] if c["type"] == "org.setuav.core:battery"
+        )
+        api.set_field(battery, "cell_count", 6)
+        editor = BatteryEditor(api, battery)
+        try:
+            cell = editor._property_cell(editor.config_table, "cell_count")
+            assert cell is not None
+            assert (cell.line_edit.text(), cell.suffix()) == ("6", " S")
+        finally:
+            shiboken6.delete(editor)
+    finally:
+        units.set_display_unit("duration", shown_in)
         manager.deactivate(plugin.id)
