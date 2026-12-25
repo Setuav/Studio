@@ -291,7 +291,8 @@ class PluginManagerDialog(QDialog):
         def finished(result: tuple[str, list[str]]) -> None:
             message, again = result
             if not self._manager.load_changes(before, again):
-                message = f"{message} {self.tr('Restart Setuav Studio to load the new versions.')}"
+                restart = self.tr("Restart Setuav Studio to load the new versions.")
+                message = f"{message} {restart}"
             new_issues = [i for i in self._manager.load_issues if i not in known]
             self._set_busy(None)
             self._refresh_plugins()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
@@ -80,6 +81,22 @@ def test_the_files_of_a_plugin_hold_its_names(package: str) -> None:
     names = core_names(folder.rglob("*.py")) - of_studio
     translated = {source for _, source in _translations(folder / "translations" / "tr.ts")}
     assert names <= translated, "run scripts/translations.py"
+
+
+def test_no_text_is_inside_an_f_string() -> None:
+    """Qt's collector does not look there, so the text would stay English."""
+    source = Path(plugins.__path__[0]).parent
+    hidden = [
+        f"{file.relative_to(source)}:{call.lineno}"
+        for file in source.rglob("*.py")
+        for string in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
+        if isinstance(string, ast.JoinedStr)
+        for call in ast.walk(string)
+        if isinstance(call, ast.Call)
+        and ast.unparse(call.func).rpartition(".")[2] in ("tr", "translate")
+    ]
+
+    assert hidden == []
 
 
 def test_places_for_values_are_the_same_in_every_language() -> None:

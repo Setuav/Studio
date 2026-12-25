@@ -95,11 +95,12 @@ class ProjectController:
         return self.activate_project(doc)
 
     def open_project_dialog(self) -> None:
+        all_files = translate("ProjectController", "All Files (*)")
         path, _ = QFileDialog.getOpenFileName(
             self._window,
             translate("ProjectController", "Open Setuav Project"),
             "",
-            f"{_project_files()};;{translate('ProjectController', 'All Files (*)')}",
+            f"{_project_files()};;{all_files}",
         )
         if path:
             self.open_project(path)

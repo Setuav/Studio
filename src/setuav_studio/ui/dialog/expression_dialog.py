@@ -577,9 +577,8 @@ class AdvancedExpressionDialog(QDialog):
                     breakdowns.append(f"<b>{html.escape(sym)}</b> = {sym_str}")
 
             if breakdowns:
-                self.breakdown_label.setText(
-                    f"<b>{self.tr('Variables:')}</b> " + ", ".join(breakdowns)
-                )
+                title = self.tr("Variables:")
+                self.breakdown_label.setText(f"<b>{title}</b> " + ", ".join(breakdowns))
             else:
                 self.breakdown_label.setText("")
 

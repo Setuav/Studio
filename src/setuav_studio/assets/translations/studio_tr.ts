@@ -20,6 +20,14 @@
         <translation>Parametrik İHA tasarımı ve analizi için eklenti tabanlı masaüstü uygulaması.</translation>
     </message>
     <message>
+        <source>Website</source>
+        <translation>Web Sitesi</translation>
+    </message>
+    <message>
+        <source>Documentation</source>
+        <translation>Belgeler</translation>
+    </message>
+    <message>
         <source>Copyright © 2026 Setuav contributors
 Licensed under the MIT License.</source>
         <translation>Telif hakkı © 2026 Setuav katkıcıları
@@ -278,6 +286,10 @@ MIT Lisansı ile lisanslanmıştır.</translation>
     <message>
         <source>Enter an equation or formula to evaluate</source>
         <translation>Hesaplanacak bir denklem veya formül yazın</translation>
+    </message>
+    <message>
+        <source>Variables:</source>
+        <translation>Değişkenler:</translation>
     </message>
     <message>
         <source>Condition Passed (True)</source>
@@ -892,6 +904,10 @@ Hesaplanan: {value}</translation>
         <source>Z</source>
         <translation>Z</translation>
     </message>
+    <message>
+        <source>BBox Sections</source>
+        <translation>Zarf Kesitleri</translation>
+    </message>
 </context>
 <context>
     <name>ExpressionPropertyCell</name>
@@ -1340,6 +1356,10 @@ OpenGL 3.3 veya daha yenisi gerekir.</translation>
         <translation>Eklentileri şunlar bitince değiştirin: {tasks}.</translation>
     </message>
     <message>
+        <source>Restart Setuav Studio to load the new versions.</source>
+        <translation>Yeni sürümlerin yüklenmesi için Setuav Studio&apos;yu yeniden başlatın.</translation>
+    </message>
+    <message>
         <source>{message} Some did not start:
 {details}</source>
         <translation>{message} Bazıları başlamadı:
@@ -1427,6 +1447,10 @@ OpenGL 3.3 veya daha yenisi gerekir.</translation>
     <message>
         <source>Cannot Create Project</source>
         <translation>Proje Oluşturulamadı</translation>
+    </message>
+    <message>
+        <source>All Files (*)</source>
+        <translation>Tüm Dosyalar (*)</translation>
     </message>
     <message>
         <source>Open Setuav Project</source>
@@ -2646,6 +2670,18 @@ O metin projeye alınsın mı, yoksa projedeki mi kalsın?</translation>
     <message>
         <source>Tools</source>
         <translation>Araçlar</translation>
+    </message>
+    <message>
+        <source>Small</source>
+        <translation>Küçük</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Varsayılan</translation>
+    </message>
+    <message>
+        <source>Large</source>
+        <translation>Büyük</translation>
     </message>
     <message>
         <source>Light</source>

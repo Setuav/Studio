@@ -67,9 +67,10 @@ class AboutDialog(QDialog):
         description.setWordWrap(True)
         layout.addWidget(description)
 
+        website, documentation = self.tr("Website"), self.tr("Documentation")
         links = QLabel(
-            f'<a href="{WEBSITE_URL}">{self.tr("Website")}</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;'
-            f'<a href="{DOCS_URL}">{self.tr("Documentation")}</a>',
+            f'<a href="{WEBSITE_URL}">{website}</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;'
+            f'<a href="{DOCS_URL}">{documentation}</a>',
             self,
         )
         links.setObjectName("aboutLinks")
