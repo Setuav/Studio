@@ -254,7 +254,7 @@ class AnalysisChartPanel(QWidget):
             from pathlib import Path
 
             Path(file_path).write_text(
-                self._current_table.to_csv(use_display_units=True), encoding="utf-8"
+                self._current_table.to_csv(use_display_units=True), encoding="utf-8", newline=""
             )
         self._api.show_status(f"Table data exported to {file_path}", "success")
         return file_path

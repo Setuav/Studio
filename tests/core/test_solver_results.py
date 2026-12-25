@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import ClassVar
+from unittest.mock import patch
 
 import pytest
 from PySide6.QtCore import Qt
@@ -197,6 +198,37 @@ def test_solver_result_csv_export(tmp_path: Path) -> None:
     assert (tmp_path / "summary.csv").is_file()
     assert (tmp_path / "sweep.csv").is_file()
     assert "AoA [deg],CL" in (tmp_path / "sweep.csv").read_text(encoding="utf-8")
+
+
+def _swept(project: ProjectDocument) -> SolverResult:
+    """The result of an analysis of ``project``: one table and one plot of it."""
+    result = SolverResult(
+        solver_id="org.setuav.aero",
+        config=SolverConfig(solver_id="org.setuav.aero"),
+        summary={"cl_max": SummaryItem(key="cl_max", value=1.45, label="Max CL")},
+        tables={"sweep": TableDefinition(id="sweep", data={"alpha": [0.0], "cl": [0.1]})},
+    )
+    result.add_plot("polar", "sweep", "alpha", ["cl"])
+    project.add_solver_config(result.config)
+    project.add_solver_result(result)
+    return result
+
+
+def test_exported_csv_files_end_their_lines_once_on_windows(tmp_path: Path) -> None:
+    result = _swept(ProjectDocument(Path("plot.suav"), {"components": []}))
+
+    def write_on_windows(
+        path: Path, data: str, encoding: str, errors: None = None, newline: str | None = None
+    ) -> None:
+        ended = data.replace("\n", "\r\n") if newline is None else data
+        path.write_bytes(ended.encode(encoding))
+
+    with patch.object(Path, "write_text", write_on_windows):
+        files = result.export_csv(tmp_path)
+
+    assert len(files) == 2
+    for file in files:
+        assert b"\r\r\n" not in file.read_bytes()
 
 
 # ==============================================================================

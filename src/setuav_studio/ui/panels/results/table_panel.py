@@ -462,6 +462,7 @@ class AnalysisTablePanel(QWidget):
             Path(file_path).write_text(
                 self._current_table.to_csv(use_display_units=self._use_display_units),
                 encoding="utf-8",
+                newline="",
             )
         self._api.show_status(f"Table exported to {file_path}", "success")
 

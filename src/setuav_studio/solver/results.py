@@ -566,7 +566,10 @@ class SolverResult:
             raise KeyError(f"Table '{table_id}' not found in result")
         target = Path(target_file).resolve()
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(table.to_csv(use_display_units=use_display_units), encoding="utf-8")
+        # The csv module ends the lines itself; Windows would end them once more.
+        target.write_text(
+            table.to_csv(use_display_units=use_display_units), encoding="utf-8", newline=""
+        )
         return target
 
     def export_summary_csv(self, target_file: Path | str, use_display_units: bool = False) -> Path:
@@ -583,5 +586,5 @@ class SolverResult:
             )
             writer.writerow([item.key, item.label, val, unit])
 
-        target.write_text(output.getvalue(), encoding="utf-8")
+        target.write_text(output.getvalue(), encoding="utf-8", newline="")
         return target
