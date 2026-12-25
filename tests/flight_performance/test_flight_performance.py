@@ -285,6 +285,9 @@ class FlightPerformanceSolverTests(unittest.TestCase):
             set(result.plots),
             {"power_curves", "thrust_curves", "climb", "endurance", "range", "battery_load"},
         )
+        # Without a label of its own, an axis is titled with its column and unit.
+        for plot_id in ("climb", "endurance", "range"):
+            self.assertIsNone(result.plots[plot_id].y_label)
 
     def test_wing_area_is_the_aerodynamic_reference_area(self) -> None:
         """Lift and drag coefficients are scaled by the area they were normalised with."""

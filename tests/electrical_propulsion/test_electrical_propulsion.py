@@ -26,6 +26,7 @@ from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument, open_project
 from setuav_studio.testing import activate
+from setuav_studio.ui.panels.results import AnalysisChartPanel
 from setuav_studio.units import get_unit_manager
 from tests._common import TEST_PROJECT_PATH, get_qapp, studio_api_with_ui
 
@@ -910,6 +911,36 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(over_limit.tables["propulsion_data"].get_column("feasible"), [False])
         self.assertEqual(over_limit.summary["feasible_points"].value, 0)
         self.assertNotIn("max_thrust", over_limit.summary)
+
+    def test_plot_axes_name_the_unit_their_values_are_shown_in(self) -> None:
+        from plugins.electrical_propulsion.solver import (
+            SOLVER_ID_OPERATING_POINT,
+            OperatingPointSolver,
+        )
+        from setuav_studio.solver import SolverConfig
+
+        config = SolverConfig(
+            solver_id=SOLVER_ID_OPERATING_POINT,
+            parameters=OperatingPointSolver.default_parameters(),
+        )
+        result = OperatingPointSolver(config, open_project(TEST_PROJECT_PATH)).run()
+        panel = AnalysisChartPanel(StudioAPI())
+        self.addCleanup(panel.deleteLater)
+
+        def titles(plot_id: str) -> list[str]:
+            panel.load_plot(result.plots[plot_id], result.tables["propulsion_data"], result)
+            chart = panel._chart_widget.chart
+            sides = (Qt.Orientation.Horizontal, Qt.Orientation.Vertical)
+            return [axis.titleText() for side in sides for axis in chart.axes(side)]
+
+        units = get_unit_manager()
+        self.addCleanup(units.set_active_preset, units.get_active_preset())
+        units.set_display_unit("force", "kgf")
+        units.set_display_unit("velocity", "km/h")
+        units.set_display_unit("frequency", "hz")
+
+        self.assertEqual(titles("plot_thrust"), ["Airspeed [km/h]", "Thrust [kgf]"])
+        self.assertEqual(titles("plot_rpm"), ["Airspeed [km/h]", "RPM [Hz]"])
 
     def test_throttle_sweep_summary_reports_its_own_points(self) -> None:
         from plugins.electrical_propulsion.solver import (
