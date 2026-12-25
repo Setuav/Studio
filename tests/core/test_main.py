@@ -58,6 +58,29 @@ class MainTests(unittest.TestCase):
         self.assertEqual(entry.level, "ERROR")
         self.assertIn("in failing", entry.message)
 
+    def test_a_button_refused_in_a_read_only_project_says_why(self) -> None:
+        import sys
+
+        from PySide6.QtWidgets import QPushButton
+
+        from setuav_studio.__main__ import _report_uncaught_errors
+        from setuav_studio.project import create_project
+
+        api = StudioAPI()
+        project = create_project("plane.suav")
+        api._host.set_project(project)
+        project.read_only = True
+        shown: list[str] = []
+        self.addCleanup(setattr, sys, "excepthook", sys.excepthook)
+        _report_uncaught_errors(shown.append)
+        button = QPushButton()
+        self.addCleanup(button.deleteLater)
+        button.clicked.connect(lambda: api.add_parameter())
+        button.click()
+
+        self.assertEqual(shown, ["The project is read-only"])
+        self.assertFalse(project.data.get("parameters"))
+
     def test_a_file_macos_asks_to_open_is_told(self) -> None:
         import subprocess
         import sys
