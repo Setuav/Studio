@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QTableWidget
 
 from setuav_studio.api import ParameterField, StudioAPI
@@ -796,6 +798,35 @@ def test_analysis_plot_editor_updates_default_label_when_y_column_changes() -> N
             assert live is not None, "the project keeps the edited result"
             assert live.plots["polar"].series[idx].y_column == "cd"
             assert live.plots["polar"].series[idx].label == expected_label
+    finally:
+        editor.deleteLater()
+
+
+def test_a_curves_shown_label_is_not_stored_unless_it_is_changed() -> None:
+    from PySide6.QtWidgets import QLineEdit
+
+    get_qapp()
+    api = StudioAPI()
+    project = ProjectDocument(Path("plot.suav"), {"components": []})
+    api._host.set_project(project)
+    result = SolverResult(
+        solver_id="org.setuav.aero",
+        config=SolverConfig(solver_id="org.setuav.aero"),
+        tables={"sweep": TableDefinition(id="sweep", data={"alpha": [0.0], "cl": [0.1]})},
+    )
+    result.add_plot("polar", "sweep", "alpha", ["cl"])
+    project.add_solver_config(result.config)
+    project.add_solver_result(result)
+    editor = AnalysisPlotPropertyEditor(api, {"result_id": result.id, "plot_id": "polar"})
+    try:
+        layout_item = editor._series_layout.itemAt(0)
+        card = layout_item.widget() if layout_item is not None else None
+        assert card is not None
+        (label_edit,) = [e for e in card.findChildren(QLineEdit) if e.text() == "Cl"]
+        QTest.keyClick(label_edit, Qt.Key.Key_Return)
+
+        assert api.undo_count == 0
+        assert result.plots["polar"].series[0].label is None
     finally:
         editor.deleteLater()
 
