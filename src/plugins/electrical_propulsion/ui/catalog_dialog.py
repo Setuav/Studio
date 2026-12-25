@@ -63,18 +63,6 @@ def _motor_display_values(motor: MotorEntry) -> tuple[Any, ...]:
     )
 
 
-def _motor_sort_values(motor: MotorEntry) -> tuple[Any, ...]:
-    return (
-        motor.id,
-        motor.name or "",
-        motor.kv or 0.0,
-        motor.max_current or 0.0,
-        motor.max_power or 0.0,
-        motor.weight_g or 0.0,
-        motor.resistance or 0.0,
-    )
-
-
 def _propeller_display_values(propeller: PropellerEntry) -> tuple[Any, ...]:
     return (
         propeller.metadata.manufacturer or "",
@@ -83,17 +71,6 @@ def _propeller_display_values(propeller: PropellerEntry) -> tuple[Any, ...]:
         f"{propeller.diameter_m * 1000.0:.1f}",
         f"{propeller.metadata.pitch_in:.1f}",
         str(propeller.metadata.blade_count),
-    )
-
-
-def _propeller_sort_values(propeller: PropellerEntry) -> tuple[Any, ...]:
-    return (
-        propeller.metadata.manufacturer or "",
-        propeller.metadata.model or "",
-        propeller.metadata.diameter_in or 0.0,
-        propeller.diameter_m or 0.0,
-        propeller.metadata.pitch_in or 0.0,
-        propeller.metadata.blade_count or 0,
     )
 
 
@@ -173,9 +150,6 @@ class MotorCatalogModel(QAbstractTableModel):
             if col in (0, 1):
                 return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             return int(Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter)
-
-        if role == Qt.ItemDataRole.UserRole:
-            return _column_value(_motor_sort_values(m), col)
 
         return None
 
@@ -279,9 +253,6 @@ class PropellerCatalogModel(QAbstractTableModel):
                 return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             return int(Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter)
 
-        if role == Qt.ItemDataRole.UserRole:
-            return _column_value(_propeller_sort_values(p), col)
-
         return None
 
     def get_entry(self, row: int) -> PropellerEntry | None:
@@ -357,7 +328,7 @@ class ComponentCatalogDialog(QDialog):
         title = "Component Database Catalog"
         if component_type == "motor":
             title = "Select Motor from Catalog"
-        elif component_type in {"propeller", "rotor"}:
+        elif component_type == "propeller":
             title = "Select Propeller from Catalog"
 
         self.setWindowTitle(title)
@@ -410,7 +381,7 @@ class ComponentCatalogDialog(QDialog):
         # Initial load
         if component_type in {"motor", "all"}:
             self._load_motors()
-        if component_type in {"propeller", "rotor", "all"}:
+        if component_type in {"propeller", "all"}:
             self._load_propellers()
 
     def _create_motor_page(self) -> QWidget:
@@ -550,7 +521,7 @@ class ComponentCatalogDialog(QDialog):
     def _load_propellers(self) -> None:
         propellers = search_propellers()
         self.prop_model.set_entries(propellers)
-        if self.component_type in {"propeller", "rotor"}:
+        if self.component_type == "propeller":
             self.status_label.setText(
                 f"Loaded {len(propellers):,} propellers from PyThrust catalog"
             )

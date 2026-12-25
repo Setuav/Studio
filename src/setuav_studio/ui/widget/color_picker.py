@@ -240,10 +240,6 @@ class ColorPickerWidget(QWidget):
         """Get the current QColor."""
         return self._current_color
 
-    def rgb_text(self) -> str:
-        """Get the current RGB string formatted as 'r, g, b'."""
-        return color_to_rgb_str(self._current_color)
-
     def hex_text(self) -> str:
         """Get the current uppercase hex string '#RRGGBB'."""
         return color_to_hex_str(self._current_color)

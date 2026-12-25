@@ -5,7 +5,6 @@ from __future__ import annotations
 from setuav_studio.ui.viewport.constants import (
     FACE_COLORED,
     FACE_MONOCHROME,
-    FACE_TRANSPARENT,
     VIEW_PRESETS,
     WIRE_FEATURE,
     WIRE_FULL,
@@ -17,7 +16,6 @@ from setuav_studio.ui.viewport.widget import OpenGLViewer
 __all__ = [
     "FACE_COLORED",
     "FACE_MONOCHROME",
-    "FACE_TRANSPARENT",
     "VIEW_PRESETS",
     "WIRE_FEATURE",
     "WIRE_FULL",

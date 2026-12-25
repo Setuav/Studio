@@ -10,8 +10,6 @@ via class attributes instead of reimplementing table plumbing:
     table_value_editable_default  editable flag used when _set_property_value
                                   is called without an explicit editable
     table_combo_cls               widget class used for combo cells
-    table_combo_strict_find       only select a combo entry when the value
-                                  actually matches one of the options
     table_max_visible_rows        height cap for _fit_table_height (None = all)
     table_scroll_policy_off       disable horizontal/vertical scroll bars
     table_property_text_spinbox   _property_text also reads QDoubleSpinBox cells
@@ -1020,14 +1018,7 @@ class ExpressionPropertyCell(QWidget):
             return f" {get_unit_manager().get_unit_symbol(self._quantity)}"
         return f" {self._suffix}" if self._suffix else ""
 
-    def setSuffix(self, suffix: str) -> None:
-        self._suffix = suffix.strip()
-        self._refresh_display()
-
     def setRange(self, min_v: float, max_v: float) -> None:
-        pass
-
-    def setSingleStep(self, step: float) -> None:
         pass
 
 
@@ -1085,7 +1076,6 @@ class PropertyTableMixin:
     table_value_placeholder: str = ""
     table_value_editable_default: bool = True
     table_combo_cls: type[QComboBox] = QComboBox
-    table_combo_strict_find: bool = False
     table_max_visible_rows: int | None = 15
     table_scroll_policy_off: bool = False
     table_property_text_spinbox: bool = False
@@ -1196,12 +1186,7 @@ class PropertyTableMixin:
             combo.clear()
             for option_value, label in entries:
                 combo.addItem(label, option_value)
-        if cls.table_combo_strict_find:
-            index = combo.findData(value)
-            if index >= 0:
-                combo.setCurrentIndex(index)
-        else:
-            combo.setCurrentIndex(max(combo.findData(value), 0))
+        combo.setCurrentIndex(max(combo.findData(value), 0))
         combo.currentIndexChanged.connect(
             lambda _index, editor=combo, callback=on_changed: callback(str(editor.currentData()))
         )

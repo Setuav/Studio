@@ -128,7 +128,6 @@ class ActionManager:
             self.open_task_manager,
         )
         self.task_manager_action.setShortcut("Ctrl+T")
-        self.task_monitor_action = self.task_manager_action
         self.command_actions["core.tasks.manage"] = self.task_manager_action
         self.plugin_manager_action = self.tools_menu.addAction(
             get_icon("plugin_manager"),

@@ -6,7 +6,7 @@ import math
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCharts import QLineSeries
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
@@ -42,20 +42,16 @@ def _is_finite_number(value: object) -> bool:
 class AnalysisChartPanel(QWidget):
     """Themed dock panel dedicated to displaying interactive plots derived from analysis tables."""
 
-    close_requested = Signal()
-
     def __init__(
         self,
         api: StudioAPI,
         auto_sync_selection: bool = True,
-        show_close_button: bool = False,
         show_toolbar: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._api = api
         self._auto_sync_selection = auto_sync_selection
-        self._show_close_button = show_close_button
         self._show_toolbar = show_toolbar
         self._current_result: SolverResult | None = None
         self._current_plot: PlotDefinition | None = None
@@ -116,14 +112,6 @@ class AnalysisChartPanel(QWidget):
         self._export_csv_btn.setIcon(get_icon("table"))
         self._export_csv_btn.clicked.connect(self._export_csv)
         tb_layout.addWidget(self._export_csv_btn)
-
-        if self._show_close_button:
-            self._close_btn = QPushButton()
-            self._close_btn.setIcon(get_icon("close"))
-            self._close_btn.setToolTip("Close this chart view")
-            self._close_btn.setFixedSize(24, 24)
-            self._close_btn.clicked.connect(self.close_requested.emit)
-            tb_layout.addWidget(self._close_btn)
 
         if self._show_toolbar:
             main_layout.addWidget(self._toolbar)

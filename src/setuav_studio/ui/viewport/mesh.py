@@ -9,7 +9,6 @@ from __future__ import annotations
 from .constants import (
     FACE_COLORED,
     FACE_MONOCHROME,
-    FACE_TRANSPARENT,
     WIRE_FEATURE,
     WIRE_FULL,
 )
@@ -40,7 +39,6 @@ __all__ = [
     "ENVELOPE_HIGHLIGHT",
     "FACE_COLORED",
     "FACE_MONOCHROME",
-    "FACE_TRANSPARENT",
     "FEATURE_EDGE_COLOR",
     "SECTION_RING",
     "SELECTED_WIRE",

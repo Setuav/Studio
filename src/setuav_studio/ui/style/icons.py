@@ -94,17 +94,6 @@ _PLUGIN_ICON_MAP: dict[str, Path] = {}
 _PLUGIN_ICON_NAMES: dict[str, dict[str, Path]] = {}
 
 
-def register_icon(name: str, icon_path_or_specifier: str | Path | QIcon) -> None:
-    """Register a custom logical icon name mapped to an asset file or a Carbon icon name."""
-    if isinstance(icon_path_or_specifier, (str, Path)):
-        p = Path(icon_path_or_specifier)
-        if p.is_file():
-            _PLUGIN_ICON_MAP[name] = p.resolve()
-            return
-    if isinstance(icon_path_or_specifier, str):
-        _ICON_MAP[name] = icon_path_or_specifier
-
-
 def register_plugin_icons(plugin_id: str, assets_dir: Path | str) -> None:
     """Register every SVG in a plugin's icon folder under its file name.
 
@@ -271,28 +260,10 @@ def refresh_label_icon(label: QLabel) -> None:
     label.setPixmap(get_icon(icon_source).pixmap(icon_size, icon_size))
 
 
-def create_color_badge_icon(color_hex: str, size: int = 16) -> QIcon:
-    """Create a crisp circular color dot icon for configurations and tags."""
-    from PySide6.QtGui import QColor, QPainter, QPixmap
-
-    pixmap = QPixmap(size, size)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    col = QColor(color_hex) if color_hex else QColor("#2196F3")
-    painter.setBrush(col)
-    painter.setPen(col.darker(130))
-    painter.drawEllipse(2, 2, size - 4, size - 4)
-    painter.end()
-    return QIcon(pixmap)
-
-
 __all__ = [
     "application_icon",
-    "create_color_badge_icon",
     "get_icon",
     "refresh_label_icon",
-    "register_icon",
     "register_plugin_icons",
     "set_label_icon",
     "unregister_plugin_icons",

@@ -11,7 +11,6 @@ WIRE_FEATURE: WireMode = "feature"
 WIRE_FULL: WireMode = "full"
 FACE_COLORED = "colored"
 FACE_MONOCHROME = "monochrome"
-FACE_TRANSPARENT = "transparent"
 
 VIEW_PRESETS: dict[str, tuple[float, float]] = {
     "top": (0.0, 90.0),
