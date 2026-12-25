@@ -599,3 +599,18 @@ def test_a_stale_copy_of_a_component_sets_only_the_field_in_the_project() -> Non
     api.set_field(copy, "forward", 120.0)
 
     assert boom["parameters"]["geometry"] == {"length": 500.0, "forward": 120.0, "style": "tube"}
+
+
+def test_a_small_value_follows_its_formula() -> None:
+    sensor: dict[str, Any] = {"id": "s", "type": "org.test:sensor", "mass": 1.0, "parameters": {}}
+    api = _studio(sensor)
+    api.set_parameter("k", 1.0)
+    api.set_field(sensor, "inertia_ixx", formula="8e-10 * k")
+    api.set_field(sensor, "inertia_iyy", formula="5e-8 * k")
+    api.set_field(sensor, "gain", formula="8e-10 * k")
+
+    for k in (1.015, 0.0):
+        api.set_parameter("k", k)
+        assert api.get_field(sensor, "inertia_ixx") == pytest.approx(8e-10 * k, abs=0.0)
+        assert api.get_field(sensor, "inertia_iyy") == pytest.approx(5e-8 * k, abs=0.0)
+        assert api.get_field(sensor, "gain") == pytest.approx(8e-10 * k, abs=0.0)

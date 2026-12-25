@@ -227,7 +227,8 @@ def _same(a: Any, b: Any) -> bool:
         and not isinstance(a, bool)
         and not isinstance(b, bool)
     ):
-        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
+        # An angle solved again is off by some 1e-14; an inertia of 1 g·mm² is 1e-9.
+        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
     return type(a) is type(b) and a == b
 
 
