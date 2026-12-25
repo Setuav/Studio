@@ -16,6 +16,7 @@ from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.api.native import POINT_MASS_TYPE
 from setuav_studio.project import create_project, open_project, save_project
 from setuav_studio.solver import AbstractSolver, SolverResult
+from setuav_studio.ui.dialog.expression_dialog import AdvancedExpressionDialog
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.editor import (
     ConstraintPropertyEditor,
@@ -240,3 +241,30 @@ def test_tab_goes_to_the_next_value(window: MainWindow) -> None:
     transform = _ballast(window)["transform"]
     assert transform["position"] == {"x": 5.0, "y": 6.0, "z": 7.0}
     assert transform["rotation"]["roll"] == 8.0
+
+
+def test_the_formula_assistant_starts_from_the_typed_text_and_sets_its_formula(
+    window: MainWindow,
+) -> None:
+    cell = _transform(window).position_spins["x"]
+    _type(cell, "5")
+    given: list[str] = []
+
+    def write_formula(dialog: AdvancedExpressionDialog) -> bool:
+        given.append(dialog.expr_edit.text())
+        dialog.show()
+        dialog.activateWindow()
+        QApplication.processEvents()
+        dialog.expr_edit.setText("=2*21")
+        dialog.hide()
+        return True
+
+    with patch.object(AdvancedExpressionDialog, "exec", write_formula):
+        window.toolbar_manager.toolbar_actions[
+            "org.setuav.studio.toolbar.expression_assistant"
+        ].trigger()
+
+    assert given == ["5.0"]
+    assert _ballast(window)["transform"]["position"]["x"] == 42.0
+    assert window._api.field_formula(_ballast(window), "position_x") == "=2*21"
+    assert cell.line_edit.text() == "42.0"

@@ -960,6 +960,8 @@ class ExpressionPropertyCell(QWidget):
         return self._read_only
 
     def _handle_button_clicked(self) -> None:
+        # The assistant starts from what was typed, as the cell keeps it.
+        self._commit_line_edit()
         if self._on_open_assistant:
             self._on_open_assistant(self._raw_expression)
         elif self._api is not None:
