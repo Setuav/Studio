@@ -259,7 +259,8 @@ def _coordinate_lines(lines: list[str]) -> list[tuple[float, float]]:
     points: list[tuple[float, float]] = []
     for line in lines:
         parts = line.replace(",", " ").split()
-        if len(parts) < 2:
+        # A sentence may start with numbers, as "400,000 and more" does.
+        if len(parts) < 2 or (len(parts) > 2 and parts[2][0].isalpha()):
             continue
         try:
             points.append((float(parts[0]), float(parts[1])))

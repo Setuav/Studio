@@ -22,10 +22,12 @@ from plugins.geometry.engine.airfoil import (
     apply_airfoil_shaping,
     biconvex,
     compute_airfoil_metrics,
+    database_airfoil_names,
     naca4,
     naca5,
     parse_airfoil_dat,
     preset_airfoil_spec,
+    resolve_airfoil_input,
     sample_airfoil_points,
 )
 from plugins.geometry.ui.editors.lifting_surface.sections_section import _AirfoilCell
@@ -104,6 +106,11 @@ class AirfoilTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "at least 3 coordinate points, got 2"):
             compute_airfoil_metrics([(1.0, 0.0), (0.0, 0.0)])
+
+    def test_every_airfoil_of_the_library_has_a_thickness(self) -> None:
+        for name in database_airfoil_names():
+            heights = [z for _x, z in sample_airfoil_points(resolve_airfoil_input(name))]
+            self.assertGreater(max(heights) - min(heights), 0.005, name)
 
     def test_naca4_cambered_code_requires_camber_position(self) -> None:
         with self.assertRaisesRegex(ValueError, "'2012' has 2% camber but camber-position digit 0"):
