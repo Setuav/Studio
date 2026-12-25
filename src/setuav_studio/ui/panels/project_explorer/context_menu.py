@@ -418,6 +418,7 @@ class ProjectExplorerContextMenu:
             self._api.set_selection(
                 {
                     "kind": "analysis_tables_group",
+                    "id": f"{element['id']}:tables",
                     "result_id": element["result_id"],
                     "output_id": element["output_id"],
                 }
