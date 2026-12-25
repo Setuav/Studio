@@ -49,6 +49,12 @@ class MassEditorWithSubpartsTests(unittest.TestCase):
         # Wing 250 g, aileron 25 g and flap 0 g.
         self.assertEqual(self._total_mass_text(), "275.0 g")
 
+    def test_a_rename_shows_in_the_open_editor(self) -> None:
+        self.api.rename_component(self.editor._component_id, "Renamed")
+        self.assertEqual(
+            self.editor._property_text(self.editor.mass_table, 0), "Renamed", "its Component row"
+        )
+
     def test_editing_the_cg_does_not_count_subparts_twice(self) -> None:
         aircraft_before = resolve_aircraft_mass_properties(self.project).mass_kg
 

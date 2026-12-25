@@ -85,7 +85,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         scroll.setWidget(content)
         root_layout.addWidget(scroll)
 
-        self._create_mass_section(component_id)
+        self._create_mass_section()
         if api.mass_fields(component)[0].readonly:
             self.mass_g.setReadOnly(True)
         self._create_cg_section()
@@ -105,23 +105,13 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
             self._component = comp
             self._load_component(comp)
 
-    def _create_mass_section(self, component_id: str) -> None:
+    def _create_mass_section(self) -> None:
         layout = add_section(self._content_layout, "Mass")
         rows = [("component", "Component"), ("mass", "Mass")]
         if self._has_subparts:
             rows.append(("total_mass", "Total with Subparts"))
         self.mass_table = self._property_table(rows)
-        component_name = (
-            str(self._component.get("name") or component_id)
-            if self._component is not None
-            else "Missing component"
-        )
-        self._set_property_value(
-            self.mass_table,
-            "component",
-            component_name,
-            editable=False,
-        )
+        self._set_property_value(self.mass_table, "component", "Missing component", editable=False)
         self.mass_g = self._set_numeric_cell(
             self.mass_table,
             "mass",
@@ -274,6 +264,8 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
     def _load_component(self, component: dict[str, Any]) -> None:
         self._loading = True
         try:
+            name = str(component.get("name") or component["id"])
+            self._set_property_value(self.mass_table, "component", name, editable=False)
             mass = _number(component.get("mass", 0.0))
             _show(self.mass_g, mass, self._api.field_formula(component, "mass"))
 
