@@ -17,6 +17,9 @@ class ExpressionEvaluationError(Exception):
     """Raised when expression evaluation fails."""
 
 
+# The index of a row that is gone, in a formula that read it: ``wing.sections[deleted].span``.
+DELETED = "deleted"
+
 STANDARD_SYMBOLS: dict[str, Any] = {
     # Constants
     "pi": math.pi,
@@ -134,11 +137,17 @@ class ExpressionEvaluator:
             return ["Expression cannot be empty."]
 
         try:
-            ast.parse(raw_expr, mode="eval")
+            tree = ast.parse(raw_expr, mode="eval")
         except SyntaxError as exc:
             return [f"Syntax error at line {exc.lineno}, offset {exc.offset}: {exc.msg}"]
 
-        return []
+        return [
+            f"{ast.unparse(node)} is a row that was deleted"
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Subscript)
+            and isinstance(node.slice, ast.Name)
+            and node.slice.id == DELETED
+        ]
 
     def evaluate(self, expression: str, variables: dict[str, Any] | None = None) -> Any:
         """Evaluate an expression given a dictionary of variable values.

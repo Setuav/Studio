@@ -17,6 +17,7 @@ from typing import Any
 
 from setuav_studio.model.component import Component, GenericComponent
 from setuav_studio.model.expression import (
+    DELETED,
     STANDARD_SYMBOLS,
     rewrite_project_formulas,
     rewrite_root_identifiers,
@@ -250,18 +251,23 @@ def rewrite_component_values(
 
 
 def rewrite_row_indexes(
-    project_data: dict[str, Any], item: Mapping[str, Any], table: str, moved: Mapping[int, int]
+    project_data: dict[str, Any],
+    item: Mapping[str, Any],
+    table: str,
+    moved: Mapping[int, int | None],
 ) -> None:
     """Have the formulas and constraints that read a row of ``table``, a table field of
     the component or record ``item`` such as ``segments[2].sections``, read it at its
-    new index, that ``moved`` gives by the old one."""
+    new index, that ``moved`` gives by the old one; at ``deleted``, which is an error,
+    where it gives None: another row may have taken that place."""
     row_value = re.compile(rf"{re.escape(table)}\[(\d+)\](.*)", re.DOTALL)
 
     def rewritten(owner: str, value: str) -> str | None:
         match = row_value.fullmatch(value)
         if match is None or int(match[1]) not in moved:
             return None
-        return f"{owner}.{table}[{moved[int(match[1])]}]{match[2]}"
+        index = moved[int(match[1])]
+        return f"{owner}.{table}[{DELETED if index is None else index}]{match[2]}"
 
     if any(item is record for record in project_records(project_data)):
         names = {str(item["id"]), str(item["id"]).replace("-", "_")}
