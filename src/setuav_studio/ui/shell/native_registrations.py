@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.api.native import POINT_MASS_TYPE
@@ -230,6 +230,16 @@ def register_native_editors(api: StudioAPI) -> None:
         VehicleSummaryEditor,
     )
 
+    def owner_editor(selection: dict[str, Any]) -> QWidget:
+        """The editor of what the selected Tables or Plots are of: an output's step, an
+        analysis or a script."""
+        if "output_id" in selection:
+            return OutputResultPropertyEditor(api, selection)
+        owner = selection["config_id"]
+        if api.project is not None and owner in api.project.solver_configs:
+            return SolverConfigPropertyEditor(api, selection)
+        return ScriptPropertyEditor(api, {"id": owner})
+
     defaults = {
         "vehicle": lambda _selection: VehicleSummaryEditor(api),
         "parameter": lambda selection: ParameterPropertyEditor(api, selection),
@@ -237,6 +247,8 @@ def register_native_editors(api: StudioAPI) -> None:
         "analysis_config": lambda selection: SolverConfigPropertyEditor(api, selection),
         "analysis_plot": lambda selection: AnalysisPlotPropertyEditor(api, selection),
         "analysis_table": lambda selection: AnalysisTablePropertyEditor(api, selection),
+        "analysis_plots_group": owner_editor,
+        "analysis_tables_group": owner_editor,
         "script": lambda selection: ScriptPropertyEditor(api, selection),
         "output": lambda selection: OutputPropertyEditor(api, selection),
         "output_result": lambda selection: OutputResultPropertyEditor(api, selection),

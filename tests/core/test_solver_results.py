@@ -1346,6 +1346,10 @@ def test_result_views_opens_plots_group_in_single_grid_tab_and_tables_stacked_ve
         assert tables_group.layout_mode == "vertical"
         assert tables_group.pane_ids() == ["polar", "stability"]
 
+        # The open tabs take the analysis' new name.
+        api.rename_analysis(result.config.config_id, "Cruise")
+        assert area.tabText(area.indexOf(tables_group)) == "Cruise — Tables"
+
         # Individual plot selection still opens its own dedicated tab.
         api.set_selection({"kind": "analysis_plot", "result_id": result.id, "plot_id": "p1"})
         assert views.keys == [plots_key, tables_key, f"plot:{result.id}:p1"]

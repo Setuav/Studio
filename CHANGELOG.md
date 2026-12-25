@@ -578,6 +578,12 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A narrow Properties panel shows the beginning of a number instead of its end: the unit
+  goes when both do not fit. The panel opens wide enough for the tables' numbers, so the
+  arrangement of the panels returns to the default once.
+- Selecting an analysis' or script's **Tables** or **Plots** shows its properties, and open
+  result tabs follow the analysis' name.
+- The view cube no longer covers the viewer's bar in a small window.
 - A value still being typed is kept when the project is saved, closed or analyzed, when an
   analysis finishes, and in the Formula Assistant. Undo takes it back first.
 - Tab and a click go from one property to the next.

@@ -42,7 +42,9 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QSizePolicy,
+    QStyle,
     QStyledItemDelegate,
+    QStyleOptionFrame,
     QTableWidget,
     QTableWidgetItem,
     QWidget,
@@ -63,6 +65,9 @@ if TYPE_CHECKING:
 
 # Receives a bound field's key, its new value and the formula it came from.
 ParameterChanged = Callable[[str, Any, "str | None"], None]
+
+# What a line edit keeps free around its text, and for its cursor.
+_TEXT_MARGINS = 5
 
 
 class ContentFitTableWidget(QTableWidget):
@@ -509,6 +514,7 @@ class ExpressionPropertyCell(QWidget):
         self.unit_label.setObjectName("cellUnitBadge")
         self.unit_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         layout.addWidget(self.unit_label)
+        self._layout = layout
 
         from setuav_studio.api import StudioAPI
         from setuav_studio.units import get_unit_manager
@@ -759,9 +765,27 @@ class ExpressionPropertyCell(QWidget):
         um = get_unit_manager()
         active_sym = um.get_unit_symbol(self._quantity) if self._quantity else (self._suffix or "")
         self.unit_label.setText(active_sym)
-        self.unit_label.setVisible(bool(active_sym))
         self._paint_unit_badge(formula=False)
         self.unit_label.setToolTip("")
+        self._fit_unit()
+
+    def _fit_unit(self) -> None:
+        """Show the unit where the cell has room for it beside the whole number; the
+        tooltip has it too."""
+        edit = self.line_edit
+        option = QStyleOptionFrame()
+        edit.initStyleOption(option)
+        contents = QStyle.SubElement.SE_LineEditContents
+        padding = edit.width() - edit.style().subElementRect(contents, option, edit).width()
+        number = edit.fontMetrics().horizontalAdvance(edit.text()) + padding + _TEXT_MARGINS
+        unit = self.unit_label.sizeHint().width() + self._layout.spacing()
+        self.unit_label.setVisible(bool(self.unit_label.text()) and number + unit <= self.width())
+        self._layout.activate()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        if not self._is_focused:
+            self._fit_unit()
 
     def _on_edit_text_changed(self, text: str) -> None:
         if not self._is_focused:
@@ -790,6 +814,7 @@ class ExpressionPropertyCell(QWidget):
             self._set_edit_state("plain")
             self.line_edit.setToolTip("")
             self.line_edit.blockSignals(False)
+            self._fit_unit()
             return
 
         # Idle / Display mode: show evaluated calculated value if it is a formula
@@ -828,6 +853,9 @@ class ExpressionPropertyCell(QWidget):
                 display_text=invalid,
             )
             self.line_edit.blockSignals(False)
+        # A value too long for the cell shows its beginning.
+        self.line_edit.setCursorPosition(0)
+        self._fit_unit()
 
     def _on_focus_in(self) -> None:
         if self._is_focused or self._read_only:
