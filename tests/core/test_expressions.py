@@ -1119,6 +1119,7 @@ def test_a_narrow_cell_shows_its_number_before_its_unit() -> None:
     cell = ExpressionPropertyCell(1300.0, quantity="length")
     table.setCellWidget(0, 0, cell)
     try:
+        assert cell.minimumSize().isEmpty()
         table.resize(500, 100)
         table.show()
         for width, unit_shown in ((300, True), (80, False), (300, True)):
