@@ -780,7 +780,9 @@ class ExpressionPropertyCell(QWidget):
         number = edit.fontMetrics().horizontalAdvance(edit.text()) + padding + _TEXT_MARGINS
         unit = self.unit_label.sizeHint().width() + self._layout.spacing()
         self.unit_label.setVisible(bool(self.unit_label.text()) and number + unit <= self.width())
-        self._layout.activate()
+        if not self.isWindow():
+            # A cell not in its table yet would keep the size it has now as its least.
+            self._layout.activate()
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
