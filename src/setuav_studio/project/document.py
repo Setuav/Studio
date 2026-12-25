@@ -187,13 +187,6 @@ class ProjectDocument:
             return True
         return False
 
-    def clear_solver_results(self) -> None:
-        """Clear all solver results from the project data."""
-        self._solver_results_cache.clear()
-        if "solver_results" in self.data:
-            self.data["solver_results"] = {}
-            self.modified = True
-
     @property
     def solver_configs(self) -> dict[str, SolverConfig]:
         """Return the dictionary of SolverConfig objects stored in the project data."""
@@ -227,12 +220,6 @@ class ProjectDocument:
             self.modified = True
             return True
         return False
-
-    def clear_solver_configs(self) -> None:
-        """Clear all solver configs from the project data."""
-        if "solver_configs" in self.data:
-            self.data["solver_configs"] = {}
-            self.modified = True
 
     @property
     def records(self) -> list[dict[str, Any]]:

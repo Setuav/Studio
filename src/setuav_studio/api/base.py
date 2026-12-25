@@ -137,10 +137,6 @@ class BaseAPI:
         if self._progress_handler is not None:
             self._progress_handler(completed, total, label)
 
-    def clear_progress(self) -> None:
-        """Hide the status-bar progress indicator."""
-        self.report_progress(1, 1, "")
-
     def subscribe(self, event_name: str, handler: Callable[[Any], None]) -> UnsubscribeCallable:
         """Subscribe a callback handler to a named studio event (Event Bus).
 

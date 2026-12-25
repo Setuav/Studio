@@ -38,7 +38,6 @@ class QuantityDefinition:
     name: str
     base_unit_id: str
     units: dict[str, UnitDefinition]
-    default_decimals: int = 2
     dimension: Dimension = DIMENSIONLESS
     # One base unit in SI units.
     base_in_si: float = 1.0
@@ -82,53 +81,41 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="length",
         name="Length / Dimensions",
         base_unit_id="mm",
-        default_decimals=2,
         dimension=LENGTH,
         base_in_si=0.001,
         units={
-            "mm": UnitDefinition("mm", "mm", "Millimeter", 1.0, 1.0, decimals=2, dimension=LENGTH),
-            "cm": UnitDefinition("cm", "cm", "Centimeter", 10.0, 0.1, decimals=2, dimension=LENGTH),
-            "m": UnitDefinition("m", "m", "Meter", 1000.0, 0.001, decimals=3, dimension=LENGTH),
-            "in": UnitDefinition(
-                "in", "in", "Inch", 25.4, 1.0 / 25.4, decimals=2, dimension=LENGTH
-            ),
-            "ft": UnitDefinition(
-                "ft", "ft", "Foot", 304.8, 1.0 / 304.8, decimals=2, dimension=LENGTH
-            ),
+            "mm": UnitDefinition("mm", "mm", "Millimeter", 1.0, 1.0, dimension=LENGTH),
+            "cm": UnitDefinition("cm", "cm", "Centimeter", 10.0, 0.1, dimension=LENGTH),
+            "m": UnitDefinition("m", "m", "Meter", 1000.0, 0.001, dimension=LENGTH),
+            "in": UnitDefinition("in", "in", "Inch", 25.4, 1.0 / 25.4, dimension=LENGTH),
+            "ft": UnitDefinition("ft", "ft", "Foot", 304.8, 1.0 / 304.8, dimension=LENGTH),
         },
     ),
     "altitude": QuantityDefinition(
         id="altitude",
         name="Altitude",
         base_unit_id="m",
-        default_decimals=0,
         dimension=LENGTH,
         units={
-            "m": UnitDefinition("m", "m", "Meter", 1.0, 1.0, decimals=0, dimension=LENGTH),
-            "ft": UnitDefinition(
-                "ft", "ft", "Foot", 0.3048, 1.0 / 0.3048, decimals=0, dimension=LENGTH
-            ),
+            "m": UnitDefinition("m", "m", "Meter", 1.0, 1.0, dimension=LENGTH),
+            "ft": UnitDefinition("ft", "ft", "Foot", 0.3048, 1.0 / 0.3048, dimension=LENGTH),
         },
     ),
     "distance": QuantityDefinition(
         id="distance",
         name="Distance / Range",
         base_unit_id="km",
-        default_decimals=1,
         dimension=LENGTH,
         base_in_si=1000.0,
         units={
-            "km": UnitDefinition("km", "km", "Kilometer", 1.0, 1.0, decimals=1, dimension=LENGTH),
-            "mi": UnitDefinition(
-                "mi", "mi", "Mile", 1.609344, 1.0 / 1.609344, decimals=1, dimension=LENGTH
-            ),
+            "km": UnitDefinition("km", "km", "Kilometer", 1.0, 1.0, dimension=LENGTH),
+            "mi": UnitDefinition("mi", "mi", "Mile", 1.609344, 1.0 / 1.609344, dimension=LENGTH),
             "nmi": UnitDefinition(
                 "nmi",
                 "nmi",
                 "Nautical mile",
                 1.852,
                 1.0 / 1.852,
-                decimals=1,
                 dimension=LENGTH,
             ),
         },
@@ -137,34 +124,26 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="duration",
         name="Duration / Endurance",
         base_unit_id="min",
-        default_decimals=1,
         dimension=TIME,
         base_in_si=60.0,
         units={
-            "s": UnitDefinition("s", "s", "Second", 1.0 / 60.0, 60.0, decimals=0, dimension=TIME),
-            "min": UnitDefinition("min", "min", "Minute", 1.0, 1.0, decimals=1, dimension=TIME),
-            "h": UnitDefinition("h", "h", "Hour", 60.0, 1.0 / 60.0, decimals=2, dimension=TIME),
+            "s": UnitDefinition("s", "s", "Second", 1.0 / 60.0, 60.0, dimension=TIME),
+            "min": UnitDefinition("min", "min", "Minute", 1.0, 1.0, dimension=TIME),
+            "h": UnitDefinition("h", "h", "Hour", 60.0, 1.0 / 60.0, dimension=TIME),
         },
     ),
     "area": QuantityDefinition(
         id="area",
         name="Area",
         base_unit_id="dm2",
-        default_decimals=3,
         dimension=AREA,
         base_in_si=0.01,
         units={
-            "dm2": UnitDefinition(
-                "dm2", "dm²", "Square Decimeter", 1.0, 1.0, decimals=3, dimension=AREA
-            ),
-            "m2": UnitDefinition(
-                "m2", "m²", "Square Meter", 100.0, 0.01, decimals=4, dimension=AREA
-            ),
-            "cm2": UnitDefinition(
-                "cm2", "cm²", "Square Centimeter", 0.01, 100.0, decimals=2, dimension=AREA
-            ),
+            "dm2": UnitDefinition("dm2", "dm²", "Square Decimeter", 1.0, 1.0, dimension=AREA),
+            "m2": UnitDefinition("m2", "m²", "Square Meter", 100.0, 0.01, dimension=AREA),
+            "cm2": UnitDefinition("cm2", "cm²", "Square Centimeter", 0.01, 100.0, dimension=AREA),
             "mm2": UnitDefinition(
-                "mm2", "mm²", "Square Millimeter", 0.0001, 10000.0, decimals=1, dimension=AREA
+                "mm2", "mm²", "Square Millimeter", 0.0001, 10000.0, dimension=AREA
             ),
             "in2": UnitDefinition(
                 "in2",
@@ -172,7 +151,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Square Inch",
                 0.064516,
                 1.0 / 0.064516,
-                decimals=2,
                 dimension=AREA,
             ),
             "ft2": UnitDefinition(
@@ -181,7 +159,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Square Foot",
                 9.290304,
                 1.0 / 9.290304,
-                decimals=3,
                 dimension=AREA,
             ),
         },
@@ -190,30 +167,22 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="volume",
         name="Volume",
         base_unit_id="dm3",
-        default_decimals=3,
         dimension=VOLUME,
         base_in_si=0.001,
         units={
-            "dm3": UnitDefinition(
-                "dm3", "dm³", "Cubic Decimeter", 1.0, 1.0, decimals=3, dimension=VOLUME
-            ),
-            "l": UnitDefinition("l", "L", "Liter", 1.0, 1.0, decimals=3, dimension=VOLUME),
-            "ml": UnitDefinition(
-                "ml", "mL", "Milliliter", 0.001, 1000.0, decimals=1, dimension=VOLUME
-            ),
+            "dm3": UnitDefinition("dm3", "dm³", "Cubic Decimeter", 1.0, 1.0, dimension=VOLUME),
+            "l": UnitDefinition("l", "L", "Liter", 1.0, 1.0, dimension=VOLUME),
+            "ml": UnitDefinition("ml", "mL", "Milliliter", 0.001, 1000.0, dimension=VOLUME),
             "cm3": UnitDefinition(
-                "cm3", "cm³", "Cubic Centimeter", 0.001, 1000.0, decimals=1, dimension=VOLUME
+                "cm3", "cm³", "Cubic Centimeter", 0.001, 1000.0, dimension=VOLUME
             ),
-            "m3": UnitDefinition(
-                "m3", "m³", "Cubic Meter", 1000.0, 0.001, decimals=4, dimension=VOLUME
-            ),
+            "m3": UnitDefinition("m3", "m³", "Cubic Meter", 1000.0, 0.001, dimension=VOLUME),
             "in3": UnitDefinition(
                 "in3",
                 "in³",
                 "Cubic Inch",
                 0.016387064,
                 1.0 / 0.016387064,
-                decimals=2,
                 dimension=VOLUME,
             ),
             "gal": UnitDefinition(
@@ -222,7 +191,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "US Gallon",
                 3.785411784,
                 1.0 / 3.785411784,
-                decimals=3,
                 dimension=VOLUME,
             ),
         },
@@ -231,42 +199,36 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="mass",
         name="Mass / Weight",
         base_unit_id="g",
-        default_decimals=2,
         dimension=MASS,
         base_in_si=0.001,
         units={
-            "g": UnitDefinition("g", "g", "Gram", 1.0, 1.0, decimals=2, dimension=MASS),
-            "kg": UnitDefinition("kg", "kg", "Kilogram", 1000.0, 0.001, decimals=3, dimension=MASS),
+            "g": UnitDefinition("g", "g", "Gram", 1.0, 1.0, dimension=MASS),
+            "kg": UnitDefinition("kg", "kg", "Kilogram", 1000.0, 0.001, dimension=MASS),
             "oz": UnitDefinition(
                 "oz",
                 "oz",
                 "Ounce",
                 28.349523125,
                 1.0 / 28.349523125,
-                decimals=2,
                 dimension=MASS,
             ),
-            "lb": UnitDefinition(
-                "lb", "lb", "Pound", 453.59237, 1.0 / 453.59237, decimals=3, dimension=MASS
-            ),
+            "lb": UnitDefinition("lb", "lb", "Pound", 453.59237, 1.0 / 453.59237, dimension=MASS),
         },
     ),
     "angle": QuantityDefinition(
         id="angle",
         name="Angle",
         base_unit_id="deg",
-        default_decimals=2,
         dimension=ANGLE,
         base_in_si=math.pi / 180.0,
         units={
-            "deg": UnitDefinition("deg", "°", "Degree", 1.0, 1.0, decimals=2, dimension=ANGLE),
+            "deg": UnitDefinition("deg", "°", "Degree", 1.0, 1.0, dimension=ANGLE),
             "rad": UnitDefinition(
                 "rad",
                 "rad",
                 "Radian",
                 57.29577951308232,
                 1.0 / 57.29577951308232,
-                decimals=4,
                 dimension=ANGLE,
             ),
         },
@@ -275,19 +237,15 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="velocity",
         name="Speed / Velocity",
         base_unit_id="m/s",
-        default_decimals=2,
         dimension=VELOCITY,
         units={
-            "m/s": UnitDefinition(
-                "m/s", "m/s", "Meter per second", 1.0, 1.0, decimals=2, dimension=VELOCITY
-            ),
+            "m/s": UnitDefinition("m/s", "m/s", "Meter per second", 1.0, 1.0, dimension=VELOCITY),
             "km/h": UnitDefinition(
                 "km/h",
                 "km/h",
                 "Kilometer per hour",
                 1.0 / 3.6,
                 3.6,
-                decimals=1,
                 dimension=VELOCITY,
             ),
             "kts": UnitDefinition(
@@ -296,7 +254,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Knots",
                 0.5144444444444445,
                 1.0 / 0.5144444444444445,
-                decimals=1,
                 dimension=VELOCITY,
             ),
             "mph": UnitDefinition(
@@ -305,7 +262,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Miles per hour",
                 0.44704,
                 1.0 / 0.44704,
-                decimals=1,
                 dimension=VELOCITY,
             ),
             "ft/s": UnitDefinition(
@@ -314,7 +270,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Feet per second",
                 0.3048,
                 1.0 / 0.3048,
-                decimals=2,
                 dimension=VELOCITY,
             ),
         },
@@ -323,17 +278,15 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="force",
         name="Force / Thrust",
         base_unit_id="N",
-        default_decimals=2,
         dimension=FORCE,
         units={
-            "N": UnitDefinition("N", "N", "Newton", 1.0, 1.0, decimals=2, dimension=FORCE),
+            "N": UnitDefinition("N", "N", "Newton", 1.0, 1.0, dimension=FORCE),
             "kgf": UnitDefinition(
                 "kgf",
                 "kgf",
                 "Kilogram-force",
                 9.80665,
                 1.0 / 9.80665,
-                decimals=3,
                 dimension=FORCE,
             ),
             "gf": UnitDefinition(
@@ -342,7 +295,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Gram-force",
                 0.00980665,
                 1.0 / 0.00980665,
-                decimals=1,
                 dimension=FORCE,
             ),
             "lbf": UnitDefinition(
@@ -351,7 +303,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Pound-force",
                 4.4482216152605,
                 1.0 / 4.4482216152605,
-                decimals=2,
                 dimension=FORCE,
             ),
         },
@@ -360,19 +311,15 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="torque",
         name="Torque / Moment",
         base_unit_id="N*m",
-        default_decimals=3,
         dimension=MOMENT,
         units={
-            "N*m": UnitDefinition(
-                "N*m", "N·m", "Newton-meter", 1.0, 1.0, decimals=3, dimension=MOMENT
-            ),
+            "N*m": UnitDefinition("N*m", "N·m", "Newton-meter", 1.0, 1.0, dimension=MOMENT),
             "N*cm": UnitDefinition(
                 "N*cm",
                 "N·cm",
                 "Newton-centimeter",
                 0.01,
                 100.0,
-                decimals=2,
                 dimension=MOMENT,
             ),
             "kgf*cm": UnitDefinition(
@@ -381,7 +328,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Kilogram-force centimeter",
                 0.0980665,
                 1.0 / 0.0980665,
-                decimals=2,
                 dimension=MOMENT,
             ),
             "lbf*in": UnitDefinition(
@@ -390,7 +336,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Pound-force inch",
                 0.1129848290276167,
                 1.0 / 0.1129848290276167,
-                decimals=2,
                 dimension=MOMENT,
             ),
             "oz*in": UnitDefinition(
@@ -399,7 +344,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Ounce-force inch",
                 0.007061551814226,
                 1.0 / 0.007061551814226,
-                decimals=2,
                 dimension=MOMENT,
             ),
         },
@@ -408,26 +352,18 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="pressure",
         name="Pressure",
         base_unit_id="Pa",
-        default_decimals=1,
         dimension=PRESSURE,
         units={
-            "Pa": UnitDefinition("Pa", "Pa", "Pascal", 1.0, 1.0, decimals=1, dimension=PRESSURE),
-            "kPa": UnitDefinition(
-                "kPa", "kPa", "Kilopascal", 1000.0, 0.001, decimals=3, dimension=PRESSURE
-            ),
-            "bar": UnitDefinition(
-                "bar", "bar", "Bar", 100000.0, 0.00001, decimals=4, dimension=PRESSURE
-            ),
-            "mbar": UnitDefinition(
-                "mbar", "mbar", "Millibar", 100.0, 0.01, decimals=2, dimension=PRESSURE
-            ),
+            "Pa": UnitDefinition("Pa", "Pa", "Pascal", 1.0, 1.0, dimension=PRESSURE),
+            "kPa": UnitDefinition("kPa", "kPa", "Kilopascal", 1000.0, 0.001, dimension=PRESSURE),
+            "bar": UnitDefinition("bar", "bar", "Bar", 100000.0, 0.00001, dimension=PRESSURE),
+            "mbar": UnitDefinition("mbar", "mbar", "Millibar", 100.0, 0.01, dimension=PRESSURE),
             "psi": UnitDefinition(
                 "psi",
                 "psi",
                 "Pounds per square inch",
                 6894.757293168361,
                 1.0 / 6894.757293168361,
-                decimals=3,
                 dimension=PRESSURE,
             ),
             "atm": UnitDefinition(
@@ -436,7 +372,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Standard Atmosphere",
                 101325.0,
                 1.0 / 101325.0,
-                decimals=4,
                 dimension=PRESSURE,
             ),
         },
@@ -445,20 +380,16 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="power",
         name="Power",
         base_unit_id="W",
-        default_decimals=1,
         dimension=POWER,
         units={
-            "W": UnitDefinition("W", "W", "Watt", 1.0, 1.0, decimals=1, dimension=POWER),
-            "kW": UnitDefinition(
-                "kW", "kW", "Kilowatt", 1000.0, 0.001, decimals=3, dimension=POWER
-            ),
+            "W": UnitDefinition("W", "W", "Watt", 1.0, 1.0, dimension=POWER),
+            "kW": UnitDefinition("kW", "kW", "Kilowatt", 1000.0, 0.001, dimension=POWER),
             "hp": UnitDefinition(
                 "hp",
                 "hp",
                 "Horsepower",
                 745.6998715822702,
                 1.0 / 745.6998715822702,
-                decimals=2,
                 dimension=POWER,
             ),
         },
@@ -467,36 +398,27 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="voltage",
         name="Voltage",
         base_unit_id="V",
-        default_decimals=2,
         dimension=VOLTAGE,
         units={
-            "V": UnitDefinition("V", "V", "Volt", 1.0, 1.0, decimals=2, dimension=VOLTAGE),
-            "mV": UnitDefinition(
-                "mV", "mV", "Millivolt", 0.001, 1000.0, decimals=1, dimension=VOLTAGE
-            ),
-            "kV": UnitDefinition(
-                "kV", "kV", "Kilovolt", 1000.0, 0.001, decimals=3, dimension=VOLTAGE
-            ),
+            "V": UnitDefinition("V", "V", "Volt", 1.0, 1.0, dimension=VOLTAGE),
+            "mV": UnitDefinition("mV", "mV", "Millivolt", 0.001, 1000.0, dimension=VOLTAGE),
+            "kV": UnitDefinition("kV", "kV", "Kilovolt", 1000.0, 0.001, dimension=VOLTAGE),
         },
     ),
     "current": QuantityDefinition(
         id="current",
         name="Current",
         base_unit_id="A",
-        default_decimals=2,
         dimension=CURRENT,
         units={
-            "A": UnitDefinition("A", "A", "Ampere", 1.0, 1.0, decimals=2, dimension=CURRENT),
-            "mA": UnitDefinition(
-                "mA", "mA", "Milliampere", 0.001, 1000.0, decimals=1, dimension=CURRENT
-            ),
+            "A": UnitDefinition("A", "A", "Ampere", 1.0, 1.0, dimension=CURRENT),
+            "mA": UnitDefinition("mA", "mA", "Milliampere", 0.001, 1000.0, dimension=CURRENT),
         },
     ),
     "capacity": QuantityDefinition(
         id="capacity",
         name="Battery Capacity",
         base_unit_id="mAh",
-        default_decimals=0,
         dimension=CURRENT * TIME,
         base_in_si=3.6,
         units={
@@ -506,11 +428,10 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Milliampere-hour",
                 1.0,
                 1.0,
-                decimals=0,
                 dimension=CURRENT * TIME,
             ),
             "Ah": UnitDefinition(
-                "Ah", "Ah", "Ampere-hour", 1000.0, 0.001, decimals=2, dimension=CURRENT * TIME
+                "Ah", "Ah", "Ampere-hour", 1000.0, 0.001, dimension=CURRENT * TIME
             ),
         },
     ),
@@ -518,27 +439,19 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="energy",
         name="Energy / Work",
         base_unit_id="Wh",
-        default_decimals=1,
         dimension=ENERGY,
         base_in_si=3600.0,
         units={
-            "Wh": UnitDefinition("Wh", "Wh", "Watt-hour", 1.0, 1.0, decimals=1, dimension=ENERGY),
-            "kWh": UnitDefinition(
-                "kWh", "kWh", "Kilowatt-hour", 1000.0, 0.001, decimals=3, dimension=ENERGY
-            ),
-            "mWh": UnitDefinition(
-                "mWh", "mWh", "Milliwatt-hour", 0.001, 1000.0, decimals=1, dimension=ENERGY
-            ),
-            "J": UnitDefinition(
-                "J", "J", "Joule", 1.0 / 3600.0, 3600.0, decimals=1, dimension=ENERGY
-            ),
+            "Wh": UnitDefinition("Wh", "Wh", "Watt-hour", 1.0, 1.0, dimension=ENERGY),
+            "kWh": UnitDefinition("kWh", "kWh", "Kilowatt-hour", 1000.0, 0.001, dimension=ENERGY),
+            "mWh": UnitDefinition("mWh", "mWh", "Milliwatt-hour", 0.001, 1000.0, dimension=ENERGY),
+            "J": UnitDefinition("J", "J", "Joule", 1.0 / 3600.0, 3600.0, dimension=ENERGY),
             "kJ": UnitDefinition(
                 "kJ",
                 "kJ",
                 "Kilojoule",
                 1000.0 / 3600.0,
                 3600.0 / 1000.0,
-                decimals=2,
                 dimension=ENERGY,
             ),
             "MJ": UnitDefinition(
@@ -547,7 +460,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Megajoule",
                 1e6 / 3600.0,
                 3600.0 / 1e6,
-                decimals=3,
                 dimension=ENERGY,
             ),
         },
@@ -556,7 +468,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="specific_energy",
         name="Specific Energy / Energy Density",
         base_unit_id="Wh/kg",
-        default_decimals=1,
         dimension=SPECIFIC_ENERGY,
         base_in_si=3600.0,
         units={
@@ -566,7 +477,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Watt-hour per kilogram",
                 1.0,
                 1.0,
-                decimals=1,
                 dimension=SPECIFIC_ENERGY,
             ),
             "kJ/kg": UnitDefinition(
@@ -575,7 +485,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Kilojoule per kilogram",
                 1000.0 / 3600.0,
                 3.6,
-                decimals=1,
                 dimension=SPECIFIC_ENERGY,
             ),
             "J/g": UnitDefinition(
@@ -584,7 +493,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Joule per gram",
                 1000.0 / 3600.0,
                 3.6,
-                decimals=1,
                 dimension=SPECIFIC_ENERGY,
             ),
         },
@@ -593,23 +501,19 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="resistance",
         name="Electrical Resistance",
         base_unit_id="ohm",
-        default_decimals=4,
         dimension=VOLTAGE / CURRENT,
         units={
-            "ohm": UnitDefinition(
-                "ohm", "Ω", "Ohm", 1.0, 1.0, decimals=4, dimension=VOLTAGE / CURRENT
-            ),
+            "ohm": UnitDefinition("ohm", "Ω", "Ohm", 1.0, 1.0, dimension=VOLTAGE / CURRENT),
             "mohm": UnitDefinition(
                 "mohm",
                 "mΩ",
                 "Milliohm",
                 0.001,
                 1000.0,
-                decimals=2,
                 dimension=VOLTAGE / CURRENT,
             ),
             "kohm": UnitDefinition(
-                "kohm", "kΩ", "Kiloohm", 1000.0, 0.001, decimals=4, dimension=VOLTAGE / CURRENT
+                "kohm", "kΩ", "Kiloohm", 1000.0, 0.001, dimension=VOLTAGE / CURRENT
             ),
         },
     ),
@@ -617,7 +521,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="inertia",
         name="Mass Moment of Inertia",
         base_unit_id="kg*m2",
-        default_decimals=6,
         dimension=MASS * AREA,
         units={
             "kg*m2": UnitDefinition(
@@ -626,7 +529,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Kilogram square meter",
                 1.0,
                 1.0,
-                decimals=6,
                 dimension=MASS * AREA,
             ),
             "g*mm2": UnitDefinition(
@@ -635,7 +537,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Gram square millimeter",
                 1e-9,
                 1e9,
-                decimals=1,
                 dimension=MASS * AREA,
             ),
             "lb*in2": UnitDefinition(
@@ -644,7 +545,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Pound square inch",
                 0.0002926396534292,
                 1.0 / 0.0002926396534292,
-                decimals=4,
                 dimension=MASS * AREA,
             ),
             "slug*ft2": UnitDefinition(
@@ -653,7 +553,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Slug square foot",
                 1.3558179483314,
                 1.0 / 1.3558179483314,
-                decimals=6,
                 dimension=MASS * AREA,
             ),
         },
@@ -662,7 +561,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="wing_loading",
         name="Wing Loading",
         base_unit_id="g/dm2",
-        default_decimals=2,
         dimension=WING_LOADING,
         base_in_si=0.1,
         units={
@@ -672,7 +570,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Gram per sq. decimeter",
                 1.0,
                 1.0,
-                decimals=2,
                 dimension=WING_LOADING,
             ),
             "kg/m2": UnitDefinition(
@@ -681,7 +578,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Kilogram per sq. meter",
                 10.0,
                 0.1,
-                decimals=2,
                 dimension=WING_LOADING,
             ),
             "oz/ft2": UnitDefinition(
@@ -690,7 +586,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Ounce per sq. foot",
                 28.349523125 / 9.290304,
                 9.290304 / 28.349523125,
-                decimals=2,
                 dimension=WING_LOADING,
             ),
             "lb/ft2": UnitDefinition(
@@ -699,7 +594,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Pound per sq. foot",
                 453.59237 / 9.290304,
                 9.290304 / 453.59237,
-                decimals=2,
                 dimension=WING_LOADING,
             ),
         },
@@ -708,7 +602,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="frequency",
         name="Frequency / Rotational Speed",
         base_unit_id="rpm",
-        default_decimals=0,
         dimension=FREQUENCY,
         base_in_si=1.0 / 60.0,
         units={
@@ -718,19 +611,15 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Revolutions per minute",
                 1.0,
                 1.0,
-                decimals=0,
                 dimension=FREQUENCY,
             ),
-            "hz": UnitDefinition(
-                "hz", "Hz", "Hertz", 60.0, 1.0 / 60.0, decimals=1, dimension=FREQUENCY
-            ),
+            "hz": UnitDefinition("hz", "Hz", "Hertz", 60.0, 1.0 / 60.0, dimension=FREQUENCY),
             "rad/s": UnitDefinition(
                 "rad/s",
                 "rad/s",
                 "Radians per second",
                 60.0 / (2.0 * math.pi),
                 (2.0 * math.pi) / 60.0,
-                decimals=2,
                 dimension=FREQUENCY,
             ),
         },
@@ -739,7 +628,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
         id="density",
         name="Density",
         base_unit_id="kg/m3",
-        default_decimals=3,
         dimension=DENSITY,
         units={
             "kg/m3": UnitDefinition(
@@ -748,7 +636,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Kilogram per cubic meter",
                 1.0,
                 1.0,
-                decimals=3,
                 dimension=DENSITY,
             ),
             "g/cm3": UnitDefinition(
@@ -757,7 +644,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Gram per cubic centimeter",
                 1000.0,
                 0.001,
-                decimals=3,
                 dimension=DENSITY,
             ),
             "lb/ft3": UnitDefinition(
@@ -766,7 +652,6 @@ QUANTITIES: dict[str, QuantityDefinition] = {
                 "Pound per cubic foot",
                 0.45359237 / (0.3048**3),
                 (0.3048**3) / 0.45359237,
-                decimals=3,
                 dimension=DENSITY,
             ),
         },

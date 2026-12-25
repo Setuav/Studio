@@ -414,10 +414,6 @@ class TransformEditor(PropertyTableMixin, QWidget):
             self._api, self._component, f"{kind}_{axis}", num_val, expr_to_store, cell=spin
         )
 
-    def _is_attachable_target(self, target_type: str) -> bool:
-        contrib = self._api.get_component_type(target_type)
-        return contrib is None or contrib.can_be_attach_target
-
     def _load_attach_to(
         self,
         component: dict[str, Any],

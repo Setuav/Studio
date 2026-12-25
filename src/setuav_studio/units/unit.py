@@ -17,7 +17,6 @@ class UnitDefinition:
     name: str
     to_base: float | Callable[[float], float]
     from_base: float | Callable[[float], float]
-    decimals: int = 2
     dimension: Dimension = DIMENSIONLESS
 
     def to_base_value(self, value: float) -> float:
