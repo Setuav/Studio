@@ -162,7 +162,9 @@ class ProjectExplorerOperations:
             self.delete_script_item(element)
         elif kind == "output_result":
             self.delete_output_result_item(element)
-        elif kind in ("analysis_table", "analysis_plot"):
+        elif kind == "analysis_plot":
+            self.delete_plot_action(element)
+        elif kind in ("analysis_table", "analysis_tables_group", "analysis_plots_group"):
             return
         else:
             self.delete_component_item(element)

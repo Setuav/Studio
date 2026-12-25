@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMenu, QTreeWidgetItem
 
 from setuav_studio.api import ComponentMenuItemContribution, StudioAPI
@@ -883,6 +885,29 @@ def test_a_read_only_projects_plots_are_not_changed_from_the_tree(
         ("res:plot:lift", "Delete"),
     ):
         assert _context_menu(explorer, item_id)[change] is not read_only
+
+
+def test_delete_key_deletes_a_plot_and_leaves_the_groups_of_an_analysis(
+    polar: tuple[StudioAPI, ProjectExplorer],
+) -> None:
+    api, explorer = polar
+    project = api.project
+    assert project is not None
+    explorer._ops.confirm_delete = (  # type: ignore[method-assign]
+        lambda title, *_args, **_kwargs: pytest.fail(f"asked to delete {title}")
+    )
+    for item_id in ("res:tables", "res:plots", "res:table:polar", "res:plot:lift"):
+        explorer.setCurrentItem(explorer._item_map[item_id])
+        QTest.keyClick(explorer, Qt.Key.Key_Delete)
+        if item_id != "res:plot:lift":
+            assert api.undo_count == 0
+
+    result = project.get_solver_result("res")
+    assert result is not None
+    assert (list(result.tables), list(result.plots)) == (["polar"], [])
+    api.undo()
+    restored = project.get_solver_result("res")
+    assert restored is not None and list(restored.plots) == ["lift"]
 
 
 def test_the_filter_stays_after_an_edit() -> None:
