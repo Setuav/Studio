@@ -158,7 +158,9 @@ class ParametersAPI(EditingAPI):
         rewrite_project_formulas(project.data, check_meaning)
 
         def change() -> None:
-            raw[new_name] = raw.pop(name)
+            renamed = {new_name if key == name else key: entry for key, entry in raw.items()}
+            raw.clear()
+            raw.update(renamed)
             rewrite_project_expression_identifiers(
                 project.data,
                 {name: new_name, name.replace("-", "_"): new_name.replace("-", "_")},

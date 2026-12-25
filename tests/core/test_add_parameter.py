@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 import pytest
 
 from setuav_studio.api import StudioAPI
+from setuav_studio.api.undo import apply_json_changes, changes_as_json
 from setuav_studio.project import ProjectDocument
 
 
@@ -72,3 +74,30 @@ def test_a_project_that_has_a_taken_name_keeps_it() -> None:
     api.set_parameter("a-b", 3.0)
     api.rename_parameter("a-b", "c")
     assert data["parameters"] == {"total_mass": 6.0, "c": 3.0, "a_b": 2.0}
+
+
+def test_constants_keep_their_order_when_renamed_and_when_undone() -> None:
+    api, data = _project({"a": 1.0, "b": 2.0, "c": 3.0})
+
+    api.remove_parameter("a")
+    api.undo()
+    assert list(data["parameters"]) == ["a", "b", "c"]
+    api.redo()
+    api.undo()
+    api.rename_parameter("b", "z")
+    assert list(data["parameters"]) == ["a", "z", "c"]
+    api.undo()
+    assert list(data["parameters"]) == ["a", "b", "c"]
+    api.redo()
+    assert list(data["parameters"]) == ["a", "z", "c"]
+
+
+def test_a_scripts_changes_keep_the_order_of_the_constants() -> None:
+    before: dict[str, Any] = {"parameters": {"a": 1.0, "b": 2.0, "c": 3.0}}
+    after: dict[str, Any] = {"parameters": {"a": 1.0, "z": 2.0, "c": 3.0}}
+
+    changes = json.loads(json.dumps(changes_as_json(before, after)))
+    apply_json_changes(before, changes)
+
+    assert before == after
+    assert list(before["parameters"]) == ["a", "z", "c"]
