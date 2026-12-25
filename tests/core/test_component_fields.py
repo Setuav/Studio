@@ -216,7 +216,7 @@ def test_out_of_range_formula_writes_value_and_emits_warning_diagnostic() -> Non
     diag = api.expression_diagnostics[0]
     assert diag["component_id"] == "s"
     assert diag["path"] == "parameters.range_m"
-    assert diag["message"] == "Range is at least 1, not -5"
+    assert diag["message"] == "Range is at least 1 m, not -5 m"
     assert diag["severity"] == "warning"
 
     api.set_field(sensor, "range_m", formula="= 10")
@@ -248,6 +248,18 @@ def test_evaluate_table_cell_input_enforces_exclusive_bounds() -> None:
         12.0,
         "=12",
     ), "a formula's value outside the limits is kept, as set_field keeps it"
+
+
+def test_a_number_typed_in_another_unit_is_refused_with_the_unit_of_the_limit() -> None:
+    from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
+    from setuav_studio.ui.widget.table import ExpressionPropertyCell
+    from tests._common import get_qapp
+
+    get_qapp()
+    cell = ExpressionPropertyCell(0.0, quantity="length")
+    # As the cell hands over 5000 in.
+    assert evaluate_table_cell_input("127000", None, cell=cell, label="X", max_val=1e5) is None
+    assert cell.line_edit.toolTip() == "X is at most 100000 mm, not 127000 mm"
 
 
 def test_create_component_editor_uses_contribution_fields_and_nested_path() -> None:

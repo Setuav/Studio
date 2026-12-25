@@ -180,9 +180,9 @@ def test_where_a_component_sits_is_set_through_its_fields() -> None:
     )
     with pytest.raises(ValueError, match="at most 360"):
         api.set_field(wing, "rotation_yaw", 400.0)
-    with pytest.raises(ValueError, match="Position Y is at most 100000, not 1e\\+09"):
+    with pytest.raises(ValueError, match="Position Y is at most 100000 mm, not 1e\\+09 mm"):
         api.set_field(wing, "position_y", 1e9)
-    with pytest.raises(ValueError, match="Position Y is at least -100000"):
+    with pytest.raises(ValueError, match="Position Y is at least -100000 mm"):
         api.set_field(wing, "position_y", -1e9)
     api.undo()
     assert api.get_field(wing, "rotation_pitch") == 0.0
