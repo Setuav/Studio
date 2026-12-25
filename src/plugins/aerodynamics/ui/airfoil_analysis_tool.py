@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCharts import QLineSeries, QValueAxis
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QCloseEvent, QColor, QPen
+from PySide6.QtGui import QColor, QPen
 from PySide6.QtWidgets import (
     QComboBox,
     QCompleter,
@@ -293,6 +293,7 @@ class AirfoilAnalysisToolWindow(QDialog):
 
         self.run_button = QPushButton(" Run Analysis", controls)
         set_button_role(self.run_button, "primary", "play")
+        self.run_button.setDefault(True)
         self.run_button.clicked.connect(self._run_analysis)
         controls_layout.addWidget(self.run_button)
 
@@ -523,9 +524,9 @@ class AirfoilAnalysisToolWindow(QDialog):
                     QTableWidgetItem(text),
                 )
 
-    def closeEvent(self, event: QCloseEvent) -> None:
+    def reject(self) -> None:
+        """Close the window, however it is asked for, unless an analysis runs."""
         if self._running:
             self.status_label.setText("Wait for the running analysis to finish.")
-            event.ignore()
             return
-        super().closeEvent(event)
+        super().reject()

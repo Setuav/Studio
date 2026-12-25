@@ -11,9 +11,12 @@ from typing import Any
 from unittest.mock import patch
 
 import shiboken6
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QComboBox, QDialog
 
 from plugins.electrical_propulsion.propulsor import PROPULSOR_TYPE, propulsor_mass
+from plugins.electrical_propulsion.ui.catalog_dialog import ComponentCatalogDialog
 from plugins.electrical_propulsion.ui.editors import BatteryEditor, PropulsorEditor
 from plugins.electrical_propulsion.ui.editors.propulsor import (
     PropulsorMotorEditor,
@@ -691,9 +694,6 @@ class TestElectricalPropulsion(unittest.TestCase):
             get_motor_database,
             get_propeller_database,
         )
-        from plugins.electrical_propulsion.ui.catalog_dialog import (
-            ComponentCatalogDialog,
-        )
 
         mot_db = get_motor_database()
         self.assertGreater(mot_db.motor_count, 100)
@@ -715,6 +715,24 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertLessEqual(dialog.motor_table.rowCount(), 400)
         dialog.close()
         dialog.deleteLater()
+
+    def _motor_chooser(self) -> ComponentCatalogDialog:
+        """The motor catalog as it opens, with "Tiger" searched for."""
+        dialog = ComponentCatalogDialog(component_type="motor")
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        dialog.motor_search.setText("Tiger")
+        self.assertGreater(dialog.motor_table.rowCount(), 1)
+        return dialog
+
+    def test_enter_in_the_catalogs_search_applies_the_selected_motor(self) -> None:
+        dialog = self._motor_chooser()
+        first = dialog.motor_model.get_entry(0)
+
+        QTest.keyClick(dialog.motor_search, Qt.Key.Key_Return)
+
+        self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
+        self.assertIs(dialog.selected_motor, first)
 
     def test_analysis_buttons_add_solver_configs(self) -> None:
         from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin

@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeyEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QComboBox, QMenu
 
 from plugins.aerodynamics.engine.aerosandbox_engine import (
@@ -358,6 +359,24 @@ class AerodynamicsPluginTests(unittest.TestCase):
         assert first_cell is not None
         self.assertEqual(first_cell.text(), "2")
         tool.close()
+
+    def test_enter_runs_the_airfoil_analysis_and_escape_waits_for_it(self) -> None:
+        tool = self._open_tool()
+        tool.show()
+        with (
+            patch.object(AirfoilAnalysisToolWindow, "_browse_airfoils") as browse,
+            patch.object(self.api.tasks, "submit") as submit,
+        ):
+            QTest.keyClick(tool.reynolds_spin, Qt.Key.Key_Return)
+        browse.assert_not_called()
+        submit.assert_called_once()
+
+        for leave in (lambda: QTest.keyClick(tool, Qt.Key.Key_Escape), tool.close):
+            leave()
+            self.assertTrue(tool.isVisible())
+        tool._analysis_cancelled()
+        QTest.keyClick(tool, Qt.Key.Key_Escape)
+        self.assertFalse(tool.isVisible())
 
     def test_airfoil_analysis_tool_uses_typed_airfoil_spec(self) -> None:
         tool = self._open_tool()

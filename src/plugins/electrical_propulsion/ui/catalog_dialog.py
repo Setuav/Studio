@@ -381,12 +381,14 @@ class ComponentCatalogDialog(QDialog):
         choosing = component_type != "all"
         cancel_btn = QPushButton("Cancel" if choosing else "Close", self)
         cancel_btn.clicked.connect(self.reject)
+        cancel_btn.setAutoDefault(False)
         btn_layout.addWidget(cancel_btn)
 
         self.apply_btn = QPushButton("Apply", self)
         set_button_role(self.apply_btn, "primary", "checkmark")
         self.apply_btn.setEnabled(False)
         self.apply_btn.setVisible(choosing)
+        self.apply_btn.setDefault(True)
         self.apply_btn.clicked.connect(self.accept)
         btn_layout.addWidget(self.apply_btn)
 
