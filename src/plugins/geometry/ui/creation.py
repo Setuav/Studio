@@ -8,29 +8,34 @@ from __future__ import annotations
 
 from typing import Any
 
-from setuav_studio.api import ComponentMenuItemContribution, StudioAPI, ToolbarContribution
+from PySide6.QtCore import QCoreApplication
 
-from .creators import (
+from setuav_studio.api import ComponentMenuItemContribution, StudioAPI, ToolbarContribution
+from setuav_studio.ui.language import edit_refusal
+
+from ..creators import (
     BOOM_TYPE as _BOOM_TYPE,
 )
-from .creators import (
+from ..creators import (
     CONTROL_SURFACE_TYPE as _CONTROL_SURFACE_TYPE,
 )
-from .creators import (
+from ..creators import (
     FUSELAGE_TYPE as _FUSELAGE_TYPE,
 )
-from .creators import (
+from ..creators import (
     LIFTING_SURFACE_TYPE as _LIFTING_SURFACE_TYPE,
 )
-from .creators import (
+from ..creators import (
     POD_TYPE as _POD_TYPE,
 )
-from .creators import (
+from ..creators import (
     ROOT_FAIRING_TYPE as _ROOT_FAIRING_TYPE,
 )
-from .creators import (
+from ..creators import (
     TIP_CAP_TYPE as _TIP_CAP_TYPE,
 )
+
+translate = QCoreApplication.translate
 
 
 class AirframeCreationController:
@@ -107,7 +112,7 @@ class AirframeCreationController:
             return ()
         comp_type = component.get("type")
         if comp_type == _LIFTING_SURFACE_TYPE:
-            from .engine.lifting_surface_root_fairing import is_attached_to_body
+            from ..engine.lifting_surface_root_fairing import is_attached_to_body
 
             editable = self._can_edit_project()
             has_fairing = self._has_child_subpart(comp_id, _ROOT_FAIRING_TYPE)
@@ -152,7 +157,7 @@ class AirframeCreationController:
         component = self._find_component(fuselage_id)
         if component is None or component.get("type") != _FUSELAGE_TYPE:
             return
-        from .ui.editors.fuselage.scale_dialog import open_scale_fuselage_dialog
+        from .editors.fuselage.scale_dialog import open_scale_fuselage_dialog
 
         open_scale_fuselage_dialog(self._api, component)
 
@@ -173,17 +178,27 @@ class AirframeCreationController:
 
     def add_control_surface(self, surface_id: str | None = None) -> None:
         """Add an aileron to the given or selected lifting surface, to be customized."""
-        self._add_to_surface(_CONTROL_SURFACE_TYPE, surface_id, "control surface")
+        self._add_to_surface(
+            _CONTROL_SURFACE_TYPE,
+            surface_id,
+            translate("AirframeCreationController", "control surface"),
+        )
 
     def add_root_fairing(self, surface_id: str | None = None) -> None:
         """Add a Root Extension subpart attached to the given or selected lifting surface."""
-        self._add_to_surface(_ROOT_FAIRING_TYPE, surface_id, "root extension")
+        self._add_to_surface(
+            _ROOT_FAIRING_TYPE,
+            surface_id,
+            translate("AirframeCreationController", "root extension"),
+        )
 
     def add_tip_cap(self, surface_id: str | None = None) -> None:
         """Add a Tip Cap subpart attached to the given or selected lifting surface."""
-        self._add_to_surface(_TIP_CAP_TYPE, surface_id, "tip cap")
+        self._add_to_surface(
+            _TIP_CAP_TYPE, surface_id, translate("AirframeCreationController", "tip cap")
+        )
 
-    def _add_to_surface(self, type_id: str, surface_id: str | None, what: str) -> None:
+    def _add_to_surface(self, type_id: str, surface_id: str | None, part: str) -> None:
         surface = (
             self._lifting_surface_by_id(surface_id)
             if isinstance(surface_id, str)
@@ -191,7 +206,11 @@ class AirframeCreationController:
         )
         if surface is None:
             self._api.show_status(
-                f"Select a lifting surface before adding a {what}", "warning", 4000
+                translate(
+                    "AirframeCreationController", "Select a lifting surface before adding a {part}"
+                ).format(part=part),
+                "warning",
+                4000,
             )
             return
         self._add(type_id, str(surface["id"]))
@@ -207,7 +226,11 @@ class AirframeCreationController:
             self._api.show_status(str(error), "warning", 4000)
             return
         self._api.set_selection(created)
-        self._api.show_status(f"Created {created['name']}", "success", 3000)
+        self._api.show_status(
+            translate("AirframeCreationController", "Created {name}").format(name=created["name"]),
+            "success",
+            3000,
+        )
 
     def _has_child_subpart(self, surface_id: str, subpart_type: str) -> bool:
         return any(
@@ -224,14 +247,19 @@ class AirframeCreationController:
     def _require_editable_project(self) -> bool:
         project = self._api.project
         if project is None:
-            self._api.show_status("Open a project before adding geometry", "warning")
+            self._api.show_status(
+                translate("AirframeCreationController", "Open a project before adding geometry"),
+                "warning",
+            )
             return False
         if not self._api.can_edit_project:
-            self._api.show_status(self._api.edit_refusal, "warning")
+            self._api.show_status(edit_refusal(self._api), "warning")
             return False
         components = project.data.get("components")
         if not isinstance(components, list):
-            self._api.show_status("Project components are invalid", "error")
+            self._api.show_status(
+                translate("AirframeCreationController", "Project components are invalid"), "error"
+            )
             return False
         return True
 

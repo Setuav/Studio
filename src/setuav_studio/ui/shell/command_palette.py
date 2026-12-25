@@ -121,7 +121,7 @@ class CommandPaletteDialog(QDialog):
         search_layout.addWidget(search_icon)
 
         self.search_edit = QLineEdit(self)
-        self.search_edit.setPlaceholderText("Type a command or action name…")
+        self.search_edit.setPlaceholderText(self.tr("Type a command or action name…"))
         self.search_edit.setFrame(False)
         self.search_edit.textChanged.connect(self._on_search_text_changed)
         search_layout.addWidget(self.search_edit, 1)
@@ -204,19 +204,19 @@ class CommandPaletteDialog(QDialog):
         seen_titles: set[str],
     ) -> None:
         menu_categories = {
-            "file": "File",
-            "edit": "Edit",
-            "view": "View",
-            "tools": "Tools",
-            "help": "Help",
+            "file": self.tr("File"),
+            "edit": self.tr("Edit"),
+            "view": self.tr("View"),
+            "tools": self.tr("Tools"),
+            "help": self.tr("Help"),
         }
         for cmd_id, action in action_manager.command_actions.items():
             if not action.isVisible() or not action.isEnabled():
                 continue
             cat = (
-                "Tools"
+                menu_categories["tools"]
                 if any(k in cmd_id for k in ("plugins", "tasks", "constraints"))
-                else "Command"
+                else self.tr("Command")
             )
             for prefix, cat_name in menu_categories.items():
                 if cmd_id.startswith(prefix) or f".{prefix}." in cmd_id:
@@ -244,8 +244,8 @@ class CommandPaletteDialog(QDialog):
         commands: list[CommandItem],
         seen_titles: set[str],
     ) -> None:
-        for group, tb in self._window.toolbar_manager.toolset_bars.items():
-            group_title = group.replace("-", " ").title()
+        for tb in self._window.toolbar_manager.toolset_bars.values():
+            group_title = tb.windowTitle()
             for action in tb.actions():
                 if not action.isVisible() or not action.isEnabled():
                     continue

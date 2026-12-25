@@ -3,11 +3,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtWidgets import QTreeWidgetItem, QWidget
 
 from setuav_studio.project.scripts import is_registered, name_of
 from setuav_studio.ui.dialog.message import MessageDialog
+from setuav_studio.ui.language import edit_refusal, shown
 from setuav_studio.ui.panels.project_explorer.style import (
     format_component_name,
 )
@@ -20,7 +21,34 @@ if TYPE_CHECKING:
     )
     from setuav_studio.ui.panels.project_explorer.tree import ProjectExplorer
 
-_FILES_LEAVE = "Its files leave the project file when it is saved; this is not undone."
+translate = QCoreApplication.translate
+
+
+def _files_leave() -> str:
+    return translate(
+        "ProjectExplorerOperations",
+        "Its files leave the project file when it is saved; this is not undone.",
+    )
+
+
+def _usage_details(usages: list[tuple[str, str]]) -> list[str]:
+    """What a deletion breaks: the expressions that use what is deleted."""
+    if not usages:
+        return []
+    shown = [f"• {place}: {expression}" for place, expression in usages[:5]]
+    if len(usages) > 5:
+        shown.append(
+            translate("ProjectExplorerOperations", "... and {count} more").format(
+                count=len(usages) - 5
+            )
+        )
+    return [
+        translate(
+            "ProjectExplorerOperations", "WARNING: Referenced in {count} expression(s):"
+        ).format(count=len(usages)),
+        *shown,
+        translate("ProjectExplorerOperations", "Deleting will break these expressions (#REF!)."),
+    ]
 
 
 def delete_component_with_confirmation(
@@ -36,7 +64,7 @@ def delete_component_with_confirmation(
     if project is None:
         return False
     if not api.can_edit_project:
-        api.show_status(api.edit_refusal, "warning", 3000)
+        api.show_status(edit_refusal(api), "warning", 3000)
         return False
     element_id = str(element.get("id") or "")
     if not element_id:
@@ -52,13 +80,7 @@ def delete_component_with_confirmation(
     for cid in component_ids:
         all_usages.extend(find_symbol_usages_in_project(pdata, cid))
 
-    if all_usages:
-        details.append(f"WARNING: Referenced in {len(all_usages)} expression(s):")
-        for loc, expr in all_usages[:5]:
-            details.append(f"• {loc}: {expr}")
-        if len(all_usages) > 5:
-            details.append(f"... and {len(all_usages) - 5} more")
-        details.append("Deleting will break these expressions (#REF!).")
+    details += _usage_details(all_usages)
 
     if confirm is not None:
         confirmed = confirm(element_name, details)
@@ -66,11 +88,15 @@ def delete_component_with_confirmation(
         detail_text = "\n\n" + "\n".join(details) if details else ""
         answer = MessageDialog.question(
             parent or tree,
-            "Delete Project Item",
-            f'Delete "{element_name}"?{detail_text}\n\nThis action can be undone.',
+            translate("operations", "Delete Project Item"),
+            translate(
+                "operations", 'Delete "{name}"?{details}\n\nThis action can be undone.'
+            ).format(name=element_name, details=detail_text),
             MessageDialog.StandardButton.Yes | MessageDialog.StandardButton.Cancel,
             MessageDialog.StandardButton.Cancel,
-            button_labels={MessageDialog.StandardButton.Yes: "Delete"},
+            button_labels={
+                MessageDialog.StandardButton.Yes: translate("ProjectExplorerOperations", "Delete")
+            },
         )
         confirmed = answer == MessageDialog.StandardButton.Yes
     if not confirmed:
@@ -84,7 +110,11 @@ def delete_component_with_confirmation(
     viewport = api.ui.viewport
     if viewport is not None:
         viewport.remove_components(component_ids)
-    api.show_status(f'Deleted "{element_name}"', "success", 3000)
+    api.show_status(
+        translate("operations", 'Deleted "{name}"').format(name=element_name),
+        "success",
+        3000,
+    )
     QTimer.singleShot(0, lambda: api.delete_components(component_ids, f"Delete {element_name}"))
     return True
 
@@ -108,7 +138,12 @@ class ProjectExplorerOperations:
         details: list[str] = []
         dependent_count = max(0, len(component_ids) - 1)
         if dependent_count:
-            details.append(f"{dependent_count} subpart(s) and instance(s) will also be deleted.")
+            details.append(
+                translate(
+                    "ProjectExplorerOperations",
+                    "{count} subpart(s) and instance(s) will also be deleted.",
+                ).format(count=dependent_count)
+            )
         return details
 
     def confirm_delete(
@@ -120,16 +155,21 @@ class ProjectExplorerOperations:
         undoable: bool = True,
     ) -> bool:
         if undoable:
-            details = [*details, "\nThis action can be undone."]
+            undone = translate("ProjectExplorerOperations", "This action can be undone.")
+            details = [*details, f"\n{undone}"]
         detail_text = "\n\n" + "\n".join(details).lstrip() if details else ""
         widget = parent or self._tree
         answer = MessageDialog.question(
             widget,
-            "Delete Project Item",
-            f'Delete "{title}"?{detail_text}',
+            translate("ProjectExplorerOperations", "Delete Project Item"),
+            translate("ProjectExplorerOperations", 'Delete "{title}"?{details}').format(
+                title=title, details=detail_text
+            ),
             MessageDialog.StandardButton.Yes | MessageDialog.StandardButton.Cancel,
             MessageDialog.StandardButton.Cancel,
-            button_labels={MessageDialog.StandardButton.Yes: "Delete"},
+            button_labels={
+                MessageDialog.StandardButton.Yes: translate("ProjectExplorerOperations", "Delete")
+            },
         )
         return answer == MessageDialog.StandardButton.Yes
 
@@ -142,7 +182,7 @@ class ProjectExplorerOperations:
         if item in (self._tree._vehicle_item, *self._tree._group_items()):
             return
         if not self.can_edit_project():
-            self._api.show_status(self._api.edit_refusal, "warning", 3000)
+            self._api.show_status(edit_refusal(self._api), "warning", 3000)
             return
 
         element = self._tree._element_map.get(item)
@@ -176,9 +216,9 @@ class ProjectExplorerOperations:
         if contribution is None or contribution.delete is None:
             return
         if not self.can_edit_project():
-            self._api.show_status(self._api.edit_refusal, "warning", 3000)
+            self._api.show_status(edit_refusal(self._api), "warning", 3000)
             return
-        confirmed = self.confirm_delete(contribution.title, [])
+        confirmed = self.confirm_delete(shown(contribution.title), [])
         if confirmed:
             contribution.delete()
 
@@ -187,32 +227,41 @@ class ProjectExplorerOperations:
         pdata = self._api.project.data if self._api.project else {}
         from setuav_studio.model.expression import find_symbol_usages_in_project
 
-        usages = find_symbol_usages_in_project(pdata, param_name)
-        details: list[str] = []
-        if usages:
-            details.append(f"WARNING: Referenced in {len(usages)} expression(s):")
-            for loc, expr in usages[:5]:
-                details.append(f"• {loc}: {expr}")
-            if len(usages) > 5:
-                details.append(f"... and {len(usages) - 5} more")
-            details.append("Deleting will break these expressions (#REF!).")
+        details = _usage_details(find_symbol_usages_in_project(pdata, param_name))
 
-        if not self.confirm_delete(f"Parameter '{param_name}'", details):
+        if not self.confirm_delete(
+            translate("ProjectExplorerOperations", "Parameter '{name}'").format(name=param_name),
+            details,
+        ):
             return
 
         self._api.set_selection(None)
         self._api.remove_parameter(param_name)
-        self._api.show_status(f'Deleted parameter "{param_name}"', "success", 3000)
+        self._api.show_status(
+            translate("ProjectExplorerOperations", 'Deleted parameter "{name}"').format(
+                name=param_name
+            ),
+            "success",
+            3000,
+        )
 
     def delete_constraint_item(self, element: dict[str, Any]) -> None:
         cid = str(element.get("id") or "")
         cname = str(element.get("name") or cid)
-        if not self.confirm_delete(f"Constraint '{cname}'", []):
+        if not self.confirm_delete(
+            translate("ProjectExplorerOperations", "Constraint '{name}'").format(name=cname), []
+        ):
             return
 
         self._api.set_selection(None)
         self._api.remove_record(cid)
-        self._api.show_status(f'Deleted constraint "{cname}"', "success", 3000)
+        self._api.show_status(
+            translate("ProjectExplorerOperations", 'Deleted constraint "{name}"').format(
+                name=cname
+            ),
+            "success",
+            3000,
+        )
 
     def delete_component_item(self, element: dict[str, Any]) -> None:
         delete_component_with_confirmation(
@@ -225,7 +274,7 @@ class ProjectExplorerOperations:
 
     def delete_analysis_config_item(self, element: dict[str, Any]) -> None:
         config_id = str(element["config_id"])
-        name = str(element.get("name") or "Analysis")
+        name = str(element["name"])
 
         project = self._api.project
         if project is None:
@@ -235,19 +284,28 @@ class ProjectExplorerOperations:
         details: list[str] = []
         if matching_results:
             details.append(
-                f"{len(matching_results)} completed analysis result(s) will also be deleted."
+                translate(
+                    "ProjectExplorerOperations",
+                    "{count} completed analysis result(s) will also be deleted.",
+                ).format(count=len(matching_results))
             )
 
-        if not self.confirm_delete(f"Analysis '{name}'", details):
+        if not self.confirm_delete(
+            translate("ProjectExplorerOperations", "Analysis '{name}'").format(name=name), details
+        ):
             return
 
         self._api.remove_solver_config(config_id, f"Delete analysis '{name}'")
         self._api.set_selection(None)
-        self._api.show_status(f"Deleted analysis '{name}'", "info", 3000)
+        self._api.show_status(
+            translate("ProjectExplorerOperations", "Deleted analysis '{name}'").format(name=name),
+            "info",
+            3000,
+        )
 
     def rename_analysis_config_item(self, item: QTreeWidgetItem, element: dict[str, Any]) -> None:
         config_id = str(element["config_id"])
-        old_name = str(element.get("name") or "Analysis").strip()
+        old_name = str(element["name"]).strip()
         new_name = item.text(0).strip()
         if not self.can_edit_project():
             self.restore_item_text(item, old_name)
@@ -261,36 +319,65 @@ class ProjectExplorerOperations:
             self.restore_item_text(item, old_name)
             self._api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
             return
-        self._api.show_status(f'Renamed analysis to "{new_name}"', "success", 3000)
+        self._api.show_status(
+            translate("ProjectExplorerOperations", 'Renamed analysis to "{name}"').format(
+                name=new_name
+            ),
+            "success",
+            3000,
+        )
 
     def delete_output_item(self, element: dict[str, Any]) -> None:
         output_id = str(element["output_id"])
-        name = str(element.get("name") or "Output")
-        if not self.confirm_delete(f"Output '{name}'", [_FILES_LEAVE], undoable=False):
+        name = str(element["name"])
+        if not self.confirm_delete(
+            translate("ProjectExplorerOperations", "Output '{name}'").format(name=name),
+            [_files_leave()],
+            undoable=False,
+        ):
             return
         self._api.remove_output(output_id)
         self._api.set_selection(None)
-        self._api.show_status(f"Deleted output '{name}'", "info", 3000)
+        self._api.show_status(
+            translate("ProjectExplorerOperations", "Deleted output '{name}'").format(name=name),
+            "info",
+            3000,
+        )
 
     def delete_output_result_item(self, element: dict[str, Any]) -> None:
         output_id, result_id = str(element["output_id"]), str(element["result_id"])
         name = str(element["name"])
         if output_id in self._api.running_outputs():
-            self._api.show_status("The output is being made", "warning", 3000)
+            self._api.show_status(
+                translate("ProjectExplorerOperations", "The output is being made"), "warning", 3000
+            )
             return
         others = []
         for result in self._api.output_results_from(output_id, result_id)[1:]:
             solver = self._api.get_solver_class(result.solver_id)
-            others.append((solver.LABEL if solver is not None else "") or result.solver_id)
-        details = [f"Made from it, and deleted too: {', '.join(others)}."] if others else []
-        if not self.confirm_delete(name, [*details, _FILES_LEAVE], undoable=False):
+            label = (solver.LABEL if solver is not None else "") or result.solver_id
+            others.append(shown(label, self._api._plugin_of(result)))
+        details = (
+            [
+                translate(
+                    "ProjectExplorerOperations", "Made from it, and deleted too: {names}."
+                ).format(names=", ".join(others))
+            ]
+            if others
+            else []
+        )
+        if not self.confirm_delete(name, [*details, _files_leave()], undoable=False):
             return
         self._api.remove_output_result(output_id, result_id)
         self._api.set_selection(None)
-        self._api.show_status(f"Deleted '{name}'", "info", 3000)
+        self._api.show_status(
+            translate("ProjectExplorerOperations", "Deleted '{name}'").format(name=name),
+            "info",
+            3000,
+        )
 
     def rename_output_item(self, item: QTreeWidgetItem, element: dict[str, Any]) -> None:
-        old_name = str(element.get("name") or "Output").strip()
+        old_name = str(element["name"]).strip()
         new_name = item.text(0).strip()
         if not self.can_edit_project() or new_name == old_name:
             self.restore_item_text(item, old_name if new_name != old_name else new_name)
@@ -301,7 +388,13 @@ class ProjectExplorerOperations:
             self.restore_item_text(item, old_name)
             self._api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
             return
-        self._api.show_status(f'Renamed output to "{new_name}"', "success", 3000)
+        self._api.show_status(
+            translate("ProjectExplorerOperations", 'Renamed output to "{name}"').format(
+                name=new_name
+            ),
+            "success",
+            3000,
+        )
 
     def new_script(self) -> None:
         from setuav_studio.ui.panels.project_explorer.dialog_actions import new_script_action
@@ -323,15 +416,32 @@ class ProjectExplorerOperations:
     def delete_script_item(self, element: dict[str, Any]) -> None:
         script, name = str(element["id"]), str(element["name"])
         registered = is_registered(script)
-        title = f"What {name} saved" if registered else f"Script '{name}'"
-        details = ["This is not undone."]
+        title = (
+            translate("ProjectExplorerOperations", "What {name} saved")
+            if registered
+            else translate("ProjectExplorerOperations", "Script '{name}'")
+        ).format(name=name)
+        details = [translate("ProjectExplorerOperations", "This is not undone.")]
         if not registered:
-            details.insert(0, "What it saved in the project goes with it.")
+            details.insert(
+                0,
+                translate(
+                    "ProjectExplorerOperations", "What it saved in the project goes with it."
+                ),
+            )
         if not self.confirm_delete(title, details, undoable=False):
             return
         self._api.set_selection(None)
         self._api.remove_script(script)
-        self._api.show_status(f"Deleted {title[0].lower()}{title[1:]}", "info", 3000)
+        self._api.show_status(
+            (
+                translate("ProjectExplorerOperations", "Deleted what {name} saved")
+                if registered
+                else translate("ProjectExplorerOperations", "Deleted script '{name}'")
+            ).format(name=name),
+            "info",
+            3000,
+        )
 
     def rename_script_item(self, item: QTreeWidgetItem, element: dict[str, Any]) -> None:
         old_name, new_name = str(element["name"]), item.text(0).strip()
@@ -387,7 +497,13 @@ class ProjectExplorerOperations:
         fresh_element = self.find_component(element_id)
         if fresh_element is not None:
             self._api.set_selection(fresh_element)
-        self._api.show_status(f'Renamed "{old_label}" to "{new_name}"', "success", 3000)
+        self._api.show_status(
+            translate("ProjectExplorerOperations", 'Renamed "{old}" to "{name}"').format(
+                old=old_label, name=new_name
+            ),
+            "success",
+            3000,
+        )
 
     def rename_contribution(
         self,
@@ -401,12 +517,20 @@ class ProjectExplorerOperations:
             return
         if not new_name:
             self.restore_item_text(item, old_name)
-            self._api.show_status("Name cannot be empty", "warning", 3000)
+            self._api.show_status(
+                translate("ProjectExplorerOperations", "Name cannot be empty"), "warning", 3000
+            )
             return
         if new_name == old_name:
             return
         contribution.rename(new_name)
-        self._api.show_status(f'Renamed "{old_name}" to "{new_name}"', "success", 3000)
+        self._api.show_status(
+            translate("ProjectExplorerOperations", 'Renamed "{old}" to "{name}"').format(
+                old=old_name, name=new_name
+            ),
+            "success",
+            3000,
+        )
 
     def restore_item_text(self, item: QTreeWidgetItem, text: str) -> None:
         previous = self._tree.blockSignals(True)
@@ -439,7 +563,7 @@ class ProjectExplorerOperations:
         toggle_constraint(self._api, self._tree, element)
 
     def run_analysis(self, config_id: str | None = None) -> None:
-        from setuav_studio.solver.launch import run_analysis
+        from setuav_studio.ui.launch import run_analysis
 
         run_analysis(self._api, config_id)
 

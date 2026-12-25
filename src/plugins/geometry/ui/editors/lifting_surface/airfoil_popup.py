@@ -100,7 +100,7 @@ class AirfoilPreviewWidget(QWidget):
 
         if len(self._points) < 3:
             painter.setPen(color("text-helper"))
-            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "No preview")
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, self.tr("No preview"))
             painter.end()
             return
 
@@ -152,12 +152,13 @@ class AirfoilPopup(QDialog):
     def __init__(
         self,
         current_label: str = "",
-        title: str = "Select Airfoil",
+        title: str = "",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent, Qt.WindowType.Popup)
         self.setObjectName("airfoilPopup")
-        self.setAccessibleName(title or "Select Airfoil")
+        title = title or self.tr("Select Airfoil")
+        self.setAccessibleName(title)
         self.setMinimumWidth(_POPUP_WIDTH)
         self._chosen: str | dict[str, Any] | None = None
         self._preview_cache: dict[str, tuple[tuple[tuple[float, float], ...], float, float]] = {}
@@ -172,7 +173,7 @@ class AirfoilPopup(QDialog):
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(GAP)
-        heading = QLabel(title or "Select Airfoil", self)
+        heading = QLabel(title, self)
         set_text_style(heading, role=TextRole.HEADING)
         header.addWidget(heading, 1)
         self.count_label = QLabel(self)
@@ -181,7 +182,7 @@ class AirfoilPopup(QDialog):
         layout.addLayout(header)
 
         self.search_edit = QLineEdit(self)
-        self.search_edit.setPlaceholderText("Filter airfoils (e.g. sd7037, clarky, 2412)…")
+        self.search_edit.setPlaceholderText(self.tr("Filter airfoils (e.g. sd7037, clarky, 2412)…"))
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.addAction(
             get_icon("search"),
@@ -215,12 +216,12 @@ class AirfoilPopup(QDialog):
         footer.setContentsMargins(0, 0, 0, 0)
         footer.setSpacing(GAP)
         footer.addStretch(1)
-        self.cancel_button = QPushButton("Cancel", self)
+        self.cancel_button = QPushButton(self.tr("Cancel"), self)
         self.cancel_button.setFlat(True)
         self.cancel_button.clicked.connect(self.reject)
         footer.addWidget(self.cancel_button)
 
-        self.select_button = QPushButton("Select", self)
+        self.select_button = QPushButton(self.tr("Select"), self)
         set_button_role(self.select_button, "primary")
         self.select_button.clicked.connect(self._confirm_current)
         footer.addWidget(self.select_button)
@@ -277,7 +278,7 @@ class AirfoilPopup(QDialog):
     def _update_count_label(self) -> None:
         shown = self._proxy_model.rowCount()
         if shown == self._total_count:
-            self.count_label.setText(f"{self._total_count:,} airfoils")
+            self.count_label.setText(self.tr("{count:,} airfoils").format(count=self._total_count))
         else:
             self.count_label.setText(f"{shown:,} / {self._total_count:,}")
 
@@ -300,7 +301,7 @@ class AirfoilPopup(QDialog):
                 points = sample_airfoil_points(spec)
             except (OSError, ValueError):
                 self.preview.set_points(())
-                self.preview_info.setText("No matching airfoil")
+                self.preview_info.setText(self.tr("No matching airfoil"))
                 self.select_button.setEnabled(False)
                 return
             max_t, max_c = _airfoil_metrics(points)
@@ -310,7 +311,9 @@ class AirfoilPopup(QDialog):
         points, max_t, max_c = cached
         self.preview.set_points(points)
         self.preview_info.setText(
-            f"{cleaned}  ·  t/c {max_t * 100.0:.1f}%  ·  camber {max_c * 100.0:.1f}%"
+            self.tr("{airfoil}  ·  t/c {thickness:.1f}%  ·  camber {camber:.1f}%").format(
+                airfoil=cleaned, thickness=max_t * 100.0, camber=max_c * 100.0
+            )
         )
         self.select_button.setEnabled(True)
 
@@ -403,7 +406,7 @@ class AirfoilPopup(QDialog):
 def pick_airfoil(
     current_label: str,
     anchor: QWidget | QPoint,
-    title: str = "Select Airfoil",
+    title: str = "",
     parent: QWidget | None = None,
 ) -> str | dict[str, Any] | None:
     """Open an :class:`AirfoilPopup` under ``anchor`` and return the chosen spec or None."""

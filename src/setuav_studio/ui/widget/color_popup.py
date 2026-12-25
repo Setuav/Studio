@@ -104,7 +104,7 @@ class ColorPopup(QDialog):
     def __init__(self, current: QColor, title: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent, Qt.WindowType.Popup)
         self.setObjectName("colorPopup")
-        self.setAccessibleName(title or "Color")
+        self.setAccessibleName(title or self.tr("Color"))
         self._current = QColor(current)
         self._chosen: QColor | None = None
         self.swatches: list[ColorSwatch] = []
@@ -128,7 +128,7 @@ class ColorPopup(QDialog):
         layout.addLayout(grid)
 
         recent = recent_colors()
-        self.recent_label = QLabel("Recent", self)
+        self.recent_label = QLabel(self.tr("Recent"), self)
         set_text_style(self.recent_label, color="text-secondary")
         layout.addWidget(self.recent_label)
         recent_row = QHBoxLayout()
@@ -142,7 +142,7 @@ class ColorPopup(QDialog):
         hex_row = QHBoxLayout()
         hex_row.setSpacing(GAP)
         self.hex_edit = QLineEdit(self)
-        self.hex_edit.setAccessibleName("Hex color")
+        self.hex_edit.setAccessibleName(self.tr("Hex color"))
         self.hex_edit.setPlaceholderText("#RRGGBB")
         self.hex_edit.setValidator(
             QRegularExpressionValidator(QRegularExpression(r"#?[0-9A-Fa-f]{0,6}"), self.hex_edit)
@@ -150,8 +150,8 @@ class ColorPopup(QDialog):
         self.hex_edit.setText(self._current.name().upper())
         self.hex_edit.returnPressed.connect(self._apply_hex)
         hex_row.addWidget(self.hex_edit, 1)
-        self.more_button = QPushButton("More…", self)
-        self.more_button.setToolTip("Pick any color by hue, saturation and value")
+        self.more_button = QPushButton(self.tr("More…"), self)
+        self.more_button.setToolTip(self.tr("Pick any color by hue, saturation and value"))
         self.more_button.setFlat(True)
         self.more_button.setAutoDefault(False)
         self.more_button.clicked.connect(self._open_color_dialog)

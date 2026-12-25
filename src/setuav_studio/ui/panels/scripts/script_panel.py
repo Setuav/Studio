@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.project.scripts import is_registered, name_of
 from setuav_studio.ui.dialog.message import MessageDialog
+from setuav_studio.ui.language import edit_refusal
 from setuav_studio.ui.style.carbon import TextRole, text_font
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import set_text_style
@@ -65,10 +66,10 @@ class ScriptPanel(QWidget):
         self._save_project = save_project
         self._started = 0.0
 
-        self.run_button = QPushButton(get_icon("play"), "Run")
+        self.run_button = QPushButton(get_icon("play"), self.tr("Run"))
         self.run_button.clicked.connect(self.run)
-        self.stop_button = QPushButton(get_icon("stop"), "Stop")
-        self.stop_button.setToolTip("Stop the script; the project stays as it was")
+        self.stop_button = QPushButton(get_icon("stop"), self.tr("Stop"))
+        self.stop_button.setToolTip(self.tr("Stop the script; the project stays as it was"))
         self.stop_button.clicked.connect(api.stop_script)
         self.status = QLabel()
         set_text_style(self.status, color="text-secondary")
@@ -88,7 +89,7 @@ class ScriptPanel(QWidget):
         self.output.setFont(text_font(TextRole.CODE))
         self.output.setMaximumBlockCount(_OUTPUT_LINES)
         self.output_title = QToolButton()
-        self.output_title.setText("Output")
+        self.output_title.setText(self.tr("Output"))
         self.output_title.setFont(text_font(TextRole.HEADING))
         self.output_title.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.output_title.setAutoRaise(True)
@@ -103,7 +104,7 @@ class ScriptPanel(QWidget):
         # Under the output while the script waits for a line.
         self.answer = QLineEdit()
         self.answer.setFont(text_font(TextRole.CODE))
-        self.answer.setPlaceholderText("Type the answer and press Enter")
+        self.answer.setPlaceholderText(self.tr("Type the answer and press Enter"))
         self.answer.returnPressed.connect(self._on_answer)
         self._asks = False
         part.addWidget(self.answer)
@@ -201,7 +202,9 @@ class ScriptPanel(QWidget):
 
     def _sync_buttons(self, _changed: object = None) -> None:
         self.run_button.setEnabled(self._can_run())
-        self.run_button.setToolTip(self._api.edit_refusal or "Run the script on the project (F5)")
+        self.run_button.setToolTip(
+            edit_refusal(self._api) or self.tr("Run the script on the project (F5)")
+        )
         self.stop_button.setEnabled(self._api.running_script == self._script)
 
     def run(self) -> None:
@@ -214,7 +217,7 @@ class ScriptPanel(QWidget):
         self.editor.mark_failed(None)
         self.output.clear()
         self.show_output(True)
-        self.status.setText("Running…")
+        self.status.setText(self.tr("Running…"))
         self._started = time.monotonic()
         self._api.run_script(
             self._script, on_output=self._print, on_ask=self._on_ask, on_end=self._on_end
@@ -224,13 +227,13 @@ class ScriptPanel(QWidget):
         run, cancel = MessageDialog.StandardButton.Yes, MessageDialog.StandardButton.Cancel
         answer = MessageDialog.question(
             self,
-            "Run Script",
-            f"{name_of(self._script)} came with the project and has not run on this computer.\n\n"
-            "A script can do all you can on this computer, such as change your files. Run it "
-            "if you know who wrote it.",
+            self.tr("Run Script"),
+            self.tr(
+                "{name} came with the project and has not run on this computer.\n\nA script can do all you can on this computer, such as change your files. Run it if you know who wrote it."
+            ).format(name=name_of(self._script)),
             run | cancel,
             cancel,
-            button_labels={run: "Run"},
+            button_labels={run: self.tr("Run")},
         )
         return answer == run
 
@@ -248,16 +251,20 @@ class ScriptPanel(QWidget):
         self._asks = True
         self.show_output(True)
         self.answer.show()
-        self.status.setText("Waiting for your answer")
+        self.status.setText(self.tr("Waiting for your answer"))
         if self.isVisible():
             self.answer.setFocus()
         else:
-            self._api.show_status(f"{name_of(self._script)} waits for your answer", "info", 5000)
+            self._api.show_status(
+                self.tr("{name} waits for your answer").format(name=name_of(self._script)),
+                "info",
+                5000,
+            )
 
     def _on_answer(self) -> None:
         line = self.answer.text()
         self._end_asking()
-        self.status.setText("Running…")
+        self.status.setText(self.tr("Running…"))
         self._print(f"{line}\n")
         self._api.answer_script(line)
 
@@ -270,14 +277,18 @@ class ScriptPanel(QWidget):
         self._end_asking()
         seconds = time.monotonic() - self._started
         if ended is None:
-            self.status.setText("Stopped")
+            self.status.setText(self.tr("Stopped"))
         elif ended.failure is None:
-            self.status.setText(f"Finished in {seconds:.1f} s")
+            self.status.setText(self.tr("Finished in {seconds:.1f} s").format(seconds=seconds))
             if ended.saves:
                 self._save_project()
         else:
             line = ended.failure.line
-            self.status.setText("Failed" if line is None else f"Failed at line {line}")
+            self.status.setText(
+                self.tr("Failed")
+                if line is None
+                else self.tr("Failed at line {line}").format(line=line)
+            )
             self._print(f"{ended.failure}\n")
             self.show_code(True)
             self.editor.mark_failed(line)

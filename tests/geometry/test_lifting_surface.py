@@ -2019,7 +2019,7 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         """Context menu creation requires body attachment for root fairing, enforces max 1, and editors undo cleanly."""
         from plugins.geometry import AirframeDesignPlugin
         from plugins.geometry.components import RootFairing, TipCap
-        from plugins.geometry.creation import AirframeCreationController
+        from plugins.geometry.ui.creation import AirframeCreationController
         from plugins.geometry.ui.editors.root_fairing import RootFairingEditor
 
         fuselage = {
@@ -2659,9 +2659,9 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         )
 
     def test_added_control_surfaces_keep_unique_ids(self) -> None:
-        from plugins.geometry.creation import AirframeCreationController
         from plugins.geometry.creators import wing_geometry
         from plugins.geometry.plugin import AirframeDesignPlugin
+        from plugins.geometry.ui.creation import AirframeCreationController
         from setuav_studio.api import StudioAPI
 
         api = StudioAPI()

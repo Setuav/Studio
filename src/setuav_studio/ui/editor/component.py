@@ -6,7 +6,14 @@ from collections.abc import Callable
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QAbstractItemModel, QModelIndex, QPersistentModelIndex, Qt, QTimer
+from PySide6.QtCore import (
+    QAbstractItemModel,
+    QCoreApplication,
+    QModelIndex,
+    QPersistentModelIndex,
+    Qt,
+    QTimer,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -28,6 +35,7 @@ from setuav_studio.model.expression import (
     get_expression,
     normalize_equation_input,
 )
+from setuav_studio.ui.language import named
 from setuav_studio.ui.style.carbon import TextRole, color, text_font
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
@@ -45,6 +53,8 @@ from setuav_studio.units import get_quantity_for_unit, get_unit_manager
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
+
+translate = QCoreApplication.translate
 
 
 class _TableCellAssistantAdapter:
@@ -96,7 +106,9 @@ class _TableCellAssistantAdapter:
         dlg = AdvancedExpressionDialog(
             api=self._api,
             initial_expression=self.get_expression(),
-            title=f"Formula Assistant — {self._label}",
+            title=translate("_TableCellAssistantAdapter", "Formula Assistant — {label}").format(
+                label=self._label
+            ),
             is_boolean_constraint=False,
             parent=parent_win,
         )
@@ -209,7 +221,8 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         super().__init__(parent)
         self._api = api
         self._component = component
-        self._fields = list(api.component_fields(component))
+        plugin = api._plugin_of(component)
+        self._fields = [named(field, plugin) for field in api.component_fields(component)]
         self._scalar_fields = [f for f in self._fields if not isinstance(f, TableParameterField)]
         self._table_fields = [f for f in self._fields if isinstance(f, TableParameterField)]
         self._table_widgets: dict[str, ContentFitTableWidget] = {}
@@ -272,11 +285,11 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         super().closeEvent(event)
 
     def _create_general_section(self) -> None:
-        layout = add_section(self._content_layout, "General")
+        layout = add_section(self._content_layout, self.tr("General"))
         self.general_table = self._property_table(
             [
-                ("name", "Name"),
-                ("type", "Type"),
+                ("name", self.tr("Name")),
+                ("type", self.tr("Type")),
             ]
         )
         self.general_table.cellChanged.connect(self._update_general)
@@ -284,8 +297,8 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
 
     def _create_parameters_section(self) -> None:
         """The component's mass, then its scalar parameters."""
-        layout = add_section(self._content_layout, "Parameters")
-        self.mass_table = self._property_table([("mass", "Mass")])
+        layout = add_section(self._content_layout, self.tr("Parameters"))
+        self.mass_table = self._property_table([("mass", self.tr("Mass"))])
         layout.addWidget(self.mass_table)
         if not self._scalar_fields:
             return
@@ -306,7 +319,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
 
             add_btn = QToolButton()
             add_btn.setIcon(get_icon("add"))
-            add_btn.setToolTip(f"Add row to {tf.label}")
+            add_btn.setToolTip(self.tr("Add row to {label}").format(label=tf.label))
             add_btn.setAutoRaise(True)
             add_btn.setFixedSize(20, 20)
             add_btn.clicked.connect(lambda checked=False, k=tf.key: self._on_add_table_row(k))
@@ -314,7 +327,9 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
 
             remove_btn = QToolButton()
             remove_btn.setIcon(get_icon("remove"))
-            remove_btn.setToolTip(f"Remove selected row from {tf.label}")
+            remove_btn.setToolTip(
+                self.tr("Remove selected row from {label}").format(label=tf.label)
+            )
             remove_btn.setAutoRaise(True)
             remove_btn.setFixedSize(20, 20)
             remove_btn.clicked.connect(lambda checked=False, k=tf.key: self._on_remove_table_row(k))
@@ -370,7 +385,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
                 mass_val,
                 raw_callback=True,
                 on_changed=self._on_mass_changed,
-                label="Mass",
+                label=self.tr("Mass"),
                 unit="g",
             )
 
@@ -409,7 +424,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
             unit_font = text_font(TextRole.LABEL)
             unit_color = color("text-helper")
 
-            unit_hdr = QTableWidgetItem("Unit")
+            unit_hdr = QTableWidgetItem(self.tr("Unit"))
             unit_hdr.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             unit_hdr.setFont(unit_font)
             unit_hdr.setForeground(unit_color)
@@ -454,7 +469,11 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
                     # The delegate edits the formula when the cell has one.
                     cell_item.setData(Qt.ItemDataRole.UserRole, formula or val)
                     if formula:
-                        cell_item.setToolTip(f"Formula: {formula}\nCalculated: {display_text}")
+                        cell_item.setToolTip(
+                            self.tr("Formula: {formula}\nCalculated: {value}").format(
+                                formula=formula, value=display_text
+                            )
+                        )
                     if col_field.field_type in (float, int):
                         cell_item.setTextAlignment(
                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
@@ -587,7 +606,7 @@ class BaseComponentEditor(PropertyTableMixin, QWidget):
         if self._loading:
             return
         cell = self._property_cell(self.mass_table, "mass")
-        parsed = evaluate_table_cell_input(val_text, self._api, cell=cell, label="Mass")
+        parsed = evaluate_table_cell_input(val_text, self._api, cell=cell, label=self.tr("Mass"))
         if parsed is None:
             return
         num_val, new_expr = parsed

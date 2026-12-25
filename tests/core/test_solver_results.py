@@ -509,7 +509,7 @@ def test_analysis_table_and_plot_editors_reflect_active_display_units() -> None:
 
         val_item = table_ed.columns_table.item(0, 1)
         assert val_item is not None
-        assert val_item.text() == "Unit: kts (velocity)"
+        assert val_item.text() == "Unit: kts (Speed / Velocity)"
 
         x_combo = plot_ed.axes_table.cellWidget(0, 1)
         assert isinstance(x_combo, QComboBox)

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import shiboken6
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QCoreApplication, QObject
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QWidget
 
@@ -24,12 +24,19 @@ from setuav_studio.api.contributions import (
 from setuav_studio.scene.scene_object import SceneObject
 from setuav_studio.ui.contributions import PanelContribution, SettingsPageContribution
 from setuav_studio.ui.dispatch import UiThreadDispatcher
+from setuav_studio.ui.language import (
+    add_plugin_translations,
+    named,
+    remove_plugin_translations,
+)
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.utilities.listeners import dispatch_listeners, run_all
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
     from setuav_studio.ui.viewport import StudioViewport
+
+translate = QCoreApplication.translate
 
 __all__ = [
     "PanelContribution",
@@ -114,6 +121,7 @@ class StudioUI:
 
         @param contribution Panel descriptor with a globally unique ID.
         """
+        contribution = named(contribution, self._api._registering_for)
         if self._register_panel is not None:
             self._register_panel(contribution)
         else:
@@ -135,6 +143,7 @@ class StudioUI:
 
     def register_toolbar_item(self, contribution: ToolbarContribution) -> None:
         """Register an action to the main toolbar."""
+        contribution = named(contribution, self._api._registering_for)
         if self._register_toolbar_item is not None:
             self._register_toolbar_item(contribution)
         else:
@@ -160,6 +169,7 @@ class StudioUI:
 
     def register_action(self, contribution: ActionContribution) -> None:
         """Register an action to the menu path declared by the contribution."""
+        contribution = named(contribution, self._api._registering_for)
         if self._register_action is not None:
             self._register_action(contribution)
         else:
@@ -200,6 +210,7 @@ class StudioUI:
         """
         if contribution.id in self._settings_pages:
             raise ValueError(f"A settings page is already registered for: {contribution.id}")
+        contribution = named(contribution, self._api._registering_for)
         self._settings_pages[contribution.id] = contribution
         self._api._track_entry(
             self._settings_pages, contribution.id, contribution, self._remove_settings_page
@@ -266,8 +277,12 @@ class StudioUI:
             from PySide6.QtCore import Qt
             from PySide6.QtWidgets import QLabel
 
-            name = component.get("name") or component.get("id") or "This item"
-            label = QLabel(f"{name}\n\nIts values cannot be read:\n{reason}")
+            name = component.get("name") or component.get("id") or ""
+            label = QLabel(
+                translate("StudioUI", "{name}\n\nIts values cannot be read:\n{reason}").format(
+                    name=name, reason=reason
+                )
+            )
             label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             label.setWordWrap(True)
             return label
@@ -376,7 +391,13 @@ class StudioUI:
                         for obj in contribution.objects(api.project)
                     ]
                 except ValueError as exc:
-                    api.show_status(f"Cannot draw {contribution.name}: {exc}", "error", 6000)
+                    api.show_status(
+                        translate("StudioUI", "Cannot draw {name}: {error}").format(
+                            name=contribution.name, error=exc
+                        ),
+                        "error",
+                        6000,
+                    )
             viewport.set_layer_objects(contribution.id, objects)
 
         run_all(
@@ -396,10 +417,14 @@ class StudioUI:
 
         register_plugin_icons(plugin_id, folder)
 
-    def _release_plugin_icons(self, plugin_id: str) -> None:
+    def _load_plugin_translations(self, plugin_id: str, folder: Path) -> None:
+        add_plugin_translations(plugin_id, folder)
+
+    def _release_plugin_assets(self, plugin_id: str) -> None:
         from setuav_studio.ui.style.icons import unregister_plugin_icons
 
         unregister_plugin_icons(plugin_id)
+        remove_plugin_translations(plugin_id)
 
     def release_listeners_of(self, owner: QObject) -> None:
         """Unsubscribe the project-content listeners of ``owner`` and its

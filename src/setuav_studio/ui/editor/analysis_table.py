@@ -14,11 +14,12 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api import StudioEvents
 from setuav_studio.solver.results import SolverResult, TableDefinition
+from setuav_studio.ui.language import named, shown
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.button import button_bar
 from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin
-from setuav_studio.units import get_unit_manager
+from setuav_studio.units import QUANTITIES, get_unit_manager
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -69,43 +70,42 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
         res = self._api.get_solver_result(self._result_id)
         if res is None or self._table_id not in res.tables:
             return None, None
-        table = res.tables[self._table_id]
-        return res, table
+        return res, named(res.tables[self._table_id], self._api._plugin_of(res))
 
     def _create_details_section(self) -> None:
-        layout = add_section(self._content_layout, "General", spacing=4)
+        layout = add_section(self._content_layout, self.tr("General"), spacing=4)
         self.details_table = self._property_table(
             [
-                ("table_name", "Name"),
-                ("result_name", "Result"),
+                ("table_name", self.tr("Name")),
+                ("result_name", self.tr("Result")),
             ]
         )
         layout.addWidget(self.details_table)
-        size_layout = add_section(self._content_layout, "Data", spacing=4)
+        size_layout = add_section(self._content_layout, self.tr("Data"), spacing=4)
         self.size_table = self._property_table(
             [
-                ("row_count", "Rows"),
-                ("col_count", "Columns"),
+                ("row_count", self.tr("Rows")),
+                ("col_count", self.tr("Columns")),
             ]
         )
         size_layout.addWidget(self.size_table)
 
     def _create_columns_section(self) -> None:
-        layout = add_section(self._content_layout, "Column Definitions", spacing=4)
+        layout = add_section(self._content_layout, self.tr("Column Definitions"), spacing=4)
         self.columns_table = self._property_table([])
         layout.addWidget(self.columns_table)
 
     def _create_actions_section(self) -> None:
-        layout = add_section(self._content_layout, "Actions", spacing=4)
+        layout = add_section(self._content_layout, self.tr("Actions"), spacing=4)
 
-        self._view_table_btn = QPushButton("View Table")
+        self._view_table_btn = QPushButton(self.tr("View Table"))
         self._view_table_btn.setIcon(get_icon("table"))
-        self._view_table_btn.setToolTip("Open table in Result panel")
+        self._view_table_btn.setToolTip(self.tr("Open table in Result panel"))
         self._view_table_btn.clicked.connect(self._on_view_table_clicked)
 
-        self._export_csv_btn = QPushButton("Export CSV")
+        self._export_csv_btn = QPushButton(self.tr("Export CSV"))
         self._export_csv_btn.setIcon(get_icon("table"))
-        self._export_csv_btn.setToolTip("Export entire table to RFC 4180 CSV")
+        self._export_csv_btn.setToolTip(self.tr("Export entire table to RFC 4180 CSV"))
         self._export_csv_btn.clicked.connect(self._on_export_csv_clicked)
 
         btn_bar = button_bar((self._view_table_btn, self._export_csv_btn))
@@ -124,10 +124,16 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
             self.details_table, "result_name", res.name or res.id, editable=False
         )
         self._set_property_value(
-            self.size_table, "row_count", f"{table.row_count()} rows", editable=False
+            self.size_table,
+            "row_count",
+            self.tr("%n row(s)", "", table.row_count()),
+            editable=False,
         )
         self._set_property_value(
-            self.size_table, "col_count", f"{len(table.columns)} columns", editable=False
+            self.size_table,
+            "col_count",
+            self.tr("%n column(s)", "", len(table.columns)),
+            editable=False,
         )
 
         # 2. Columns summary
@@ -136,9 +142,9 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
         um = get_unit_manager()
         for c in table.columns:
             active_unit = um.get_unit_symbol(c.quantity_id) if c.quantity_id else c.unit
-            val_text = f"Unit: {active_unit or '—'}"
+            val_text = self.tr("Unit: {unit}").format(unit=active_unit or "—")
             if c.quantity_id:
-                val_text += f" ({c.quantity_id})"
+                val_text += f" ({shown(QUANTITIES[c.quantity_id].name)})"
             self._set_property_value(self.columns_table, c.key, val_text, editable=False)
 
     def _on_view_table_clicked(self) -> None:
@@ -161,14 +167,18 @@ class AnalysisTablePropertyEditor(PropertyTableMixin, QWidget):
             return
         file_path, _ = QFileDialog.getSaveFileName(
             self,
-            "Export Table Data",
+            self.tr("Export Table Data"),
             f"{table.id}.csv",
-            "CSV Files (*.csv);;All Files (*)",
+            self.tr("CSV Files (*.csv);;All Files (*)"),
         )
         if file_path:
             try:
                 res.export_table_csv(table.id, file_path, use_display_units=True)
             except OSError as error:
-                self._api.show_status(f"Export failed: {error}", "error")
+                self._api.show_status(
+                    self.tr("Export failed: {error}").format(error=error), "error"
+                )
                 return
-            self._api.show_status(f"Table data exported to {file_path}", "success")
+            self._api.show_status(
+                self.tr("Table data exported to {file}").format(file=file_path), "success"
+            )

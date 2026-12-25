@@ -2,21 +2,25 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import QCoreApplication
+
 from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import rename_from_cell
 
 from .host import LiftingSurfaceEditorHost
+
+translate = QCoreApplication.translate
 
 
 class GeneralSectionMixin(LiftingSurfaceEditorHost):
     """The lifting surface's identity."""
 
     def _create_general_section(self) -> None:
-        layout = add_section(self._content_layout, "General")
+        layout = add_section(self._content_layout, translate("GeneralSectionMixin", "General"))
         self.general_table = self._property_table(
             [
-                ("name", "Name"),
-                ("type", "Type"),
+                ("name", translate("GeneralSectionMixin", "Name")),
+                ("type", translate("GeneralSectionMixin", "Type")),
             ]
         )
         self.general_table.cellChanged.connect(self._update_general)

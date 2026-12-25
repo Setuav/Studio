@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from typing import Any, Literal, Protocol
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QKeyEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QGridLayout, QWidget
 
@@ -45,6 +45,8 @@ from .constants import (
 from .hud import StudioViewportHUD
 from .view_cube import ViewCubeWidget
 from .widget import OpenGLViewer
+
+translate = QCoreApplication.translate
 
 _SETTING_PREFIX = "studio_viewport"
 _SETTING_ORTHO = f"{_SETTING_PREFIX}_orthographic"
@@ -175,8 +177,10 @@ class StudioViewport(QWidget):
         self._renderer: ViewportRenderer = renderer if renderer is not None else OpenGLViewer(self)
         self._install_renderer()
 
-        self.add_layer(DEFAULT_LAYER, name="Default")
-        self.add_layer(MASS_LAYER, name="Center of Gravity", on_top=True)
+        self.add_layer(DEFAULT_LAYER, name=translate("StudioViewport", "Default"))
+        self.add_layer(
+            MASS_LAYER, name=translate("StudioViewport", "Center of Gravity"), on_top=True
+        )
 
         # Floating bottom HUD bar and top-right 3D ViewCube
         self.hud = StudioViewportHUD(self)

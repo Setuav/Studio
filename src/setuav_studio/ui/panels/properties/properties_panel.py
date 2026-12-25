@@ -71,7 +71,9 @@ class PropertiesPanel(QWidget):
             self._active_component_id = None
             self._clear_selected_envelope()
             self._clear_selected_cg()
-            self._replace_widget(self._message("Select a component, parameter, or constraint"))
+            self._replace_widget(
+                self._message(self.tr("Select a component, parameter, or constraint"))
+            )
             return
 
         new_id = str(selection.get("id") or "")
@@ -141,10 +143,14 @@ class PropertiesPanel(QWidget):
             self._replace_widget(editor)
             return
 
-        name = str(live_selection.get("name") or "Unnamed component")
-        component_type = str(live_selection.get("type") or "Unknown type")
+        name = str(live_selection.get("name") or self.tr("Unnamed component"))
+        component_type = str(live_selection.get("type") or self.tr("Unknown type"))
         self._replace_widget(
-            self._message(f"{name}\n\nNo properties editor is available for\n{component_type}")
+            self._message(
+                self.tr("{name}\n\nNo properties editor is available for\n{type}").format(
+                    name=name, type=component_type
+                )
+            )
         )
 
     def _build_component_tabs(
@@ -178,17 +184,21 @@ class PropertiesPanel(QWidget):
         primary_editor = self._api.ui.create_component_editor(component)
         if primary_editor is None:
             name = str(component.get("name") or comp_id)
-            ctype = str(component.get("type") or "Unknown")
-            primary_editor = self._message(f"{name}\n\nNo primary parameters editor for\n{ctype}")
-        add_tab(primary_editor, "Parameters", "settings--adjust")
+            ctype = str(component.get("type") or self.tr("Unknown type"))
+            primary_editor = self._message(
+                self.tr("{name}\n\nNo parameters editor is available for\n{type}").format(
+                    name=name, type=ctype
+                )
+            )
+        add_tab(primary_editor, self.tr("Parameters"), "settings--adjust")
 
         # The other tabs build their editor the first time they are shown, so
         # selecting a component builds only the page in view.
         pages: dict[int, tuple[QWidget, Callable[[], QWidget]]] = {}
         for title, icon_name, factory in (
-            ("Transform", "z-axis", lambda: TransformEditor(self._api, component)),
-            ("Envelope", "cube-view", lambda: EnvelopeEditor(self._api, component)),
-            ("Mass", "tab_mass", lambda: MassPropertiesEditor(self._api, component)),
+            (self.tr("Transform"), "z-axis", lambda: TransformEditor(self._api, component)),
+            (self.tr("Envelope"), "cube-view", lambda: EnvelopeEditor(self._api, component)),
+            (self.tr("Mass"), "tab_mass", lambda: MassPropertiesEditor(self._api, component)),
         ):
             page = QWidget()
             layout = QVBoxLayout(page)

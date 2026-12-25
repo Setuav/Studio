@@ -317,7 +317,7 @@ class AeroSandboxAnalysisMixin(AeroSandboxResultMixin):
         count = len(eval_states)
         total_steps = count + 1
         if progress_callback:
-            progress_callback(0, total_steps, f"AeroBuildup over {count} states")
+            progress_callback(0, total_steps, "AeroBuildup")
         contexts = [
             self._point_context(components, condition, solver_settings, setup, state)
             for state in eval_states
@@ -490,7 +490,7 @@ class AeroSandboxAnalysisMixin(AeroSandboxResultMixin):
             return f"β={context['beta']:.1f}°"
         if condition.sweep_type == SweepType.CONTROL_DEFLECTION:
             return f"{condition.sweep_variable}={eval_state['sweep_val']:.1f}°"
-        return f"Step {index}/{total_steps}"
+        return f"{index}/{total_steps}"
 
     @staticmethod
     def _run_solver(

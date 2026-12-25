@@ -34,7 +34,7 @@ class ProjectExplorerPanel(QWidget):
         s_layout.setSpacing(4)
 
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("Filter model...")
+        self.search_edit.setPlaceholderText(self.tr("Filter model..."))
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.addAction(
             get_icon("search"),
@@ -43,13 +43,13 @@ class ProjectExplorerPanel(QWidget):
         s_layout.addWidget(self.search_edit)
         self.expand_all_button = self._tree_action_button(
             "expand-all",
-            "Expand All",
+            self.tr("Expand All"),
             self._expand_all,
         )
         s_layout.addWidget(self.expand_all_button)
         self.collapse_all_button = self._tree_action_button(
             "collapse-all",
-            "Collapse All",
+            self.tr("Collapse All"),
             self._collapse_all,
         )
         s_layout.addWidget(self.collapse_all_button)

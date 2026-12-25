@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import StudioAPI, StudioEvents
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
@@ -106,12 +107,14 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
             self._load_component(comp)
 
     def _create_mass_section(self) -> None:
-        layout = add_section(self._content_layout, "Mass")
-        rows = [("component", "Component"), ("mass", "Mass")]
+        layout = add_section(self._content_layout, self.tr("Mass"))
+        rows = [("component", self.tr("Component")), ("mass", self.tr("Mass"))]
         if self._has_subparts:
-            rows.append(("total_mass", "Total with Subparts"))
+            rows.append(("total_mass", self.tr("Total with Subparts")))
         self.mass_table = self._property_table(rows)
-        self._set_property_value(self.mass_table, "component", "Missing component", editable=False)
+        self._set_property_value(
+            self.mass_table, "component", self.tr("Missing component"), editable=False
+        )
         self.mass_g = self._set_numeric_cell(
             self.mass_table,
             "mass",
@@ -126,10 +129,10 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.mass_table)
 
     def _create_cg_section(self) -> None:
-        layout = add_section(self._content_layout, "Local Center of Gravity")
+        layout = add_section(self._content_layout, self.tr("Local Center of Gravity"))
         self.cg_table = QTableWidget(1, 3)
-        self.cg_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
-        self.cg_table.setVerticalHeaderLabels(["Position"])
+        self.cg_table.setHorizontalHeaderLabels([self.tr("X"), self.tr("Y"), self.tr("Z")])
+        self.cg_table.setVerticalHeaderLabels([self.tr("Position")])
         self.cg_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.cg_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.cg_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -159,23 +162,23 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
                 raw_callback=True,
                 on_changed=lambda raw, axis=axis: self._on_field_changed(f"cg.{axis}", raw),
                 api=self._api,
-                label=f"CG {axis.upper()}",
+                label=self.tr("CG {axis}").format(axis=axis.upper()),
             )
             for column, axis in enumerate(("x", "y", "z"))
         }
         layout.addWidget(self.cg_table)
 
     def _create_inertia_section(self) -> None:
-        layout = add_section(self._content_layout, "Inertia Tensor")
+        layout = add_section(self._content_layout, self.tr("Inertia Tensor"))
         moment_keys = ("ixx", "iyy", "izz")
         product_keys = ("ixy", "ixz", "iyz")
         self.inertia_moments_table = self._inertia_row_table(
             [key.upper() for key in moment_keys],
-            "Moments",
+            self.tr("Moments"),
         )
         self.inertia_products_table = self._inertia_row_table(
             [key.upper() for key in product_keys],
-            "Products",
+            self.tr("Products"),
         )
         self.inertia_spins = {}
         for table, keys, minimum in (
@@ -257,7 +260,7 @@ class MassPropertiesEditor(PropertyTableMixin, QWidget):
                     raw_callback=True,
                     on_changed=on_changed,
                     api=self._api,
-                    label=key.title(),
+                    label=shown(key.title()),
                 )
         raise KeyError(f"Unknown mass-properties field: {key}")
 

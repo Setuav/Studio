@@ -23,17 +23,19 @@ class ScriptPropertyEditor(PropertyTableMixin, QWidget):
         self._script = str(selection["id"])
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 8)
-        self.general_table = self._property_table([("name", "Name"), ("kept_in", "Kept In")])
-        add_section(layout, "General").addWidget(self.general_table)
+        self.general_table = self._property_table(
+            [("name", self.tr("Name")), ("kept_in", self.tr("Kept In"))]
+        )
+        add_section(layout, self.tr("General")).addWidget(self.general_table)
         layout.addStretch()
         own = self._script in api.scripts()
         self._set_property_value(self.general_table, "name", name_of(self._script), editable=own)
         if not is_registered(self._script):
-            kept_in = "The project"
+            kept_in = self.tr("The project")
         elif api.has_script(self._script):
             kept_in = str(api.script_file(self._script))
         else:
-            kept_in = "Not registered here"
+            kept_in = self.tr("Not registered here")
         self._set_property_value(self.general_table, "kept_in", kept_in, editable=False)
         self.general_table.cellChanged.connect(self._on_cell_changed)
 

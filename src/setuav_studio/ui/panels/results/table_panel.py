@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.solver.results import SolverResult, TableDefinition
+from setuav_studio.ui.language import QT_TRANSLATE_NOOP, shown
 from setuav_studio.ui.style.carbon import TextRole, color, text_font
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import set_text_style, table_row_height
@@ -54,21 +55,21 @@ _SHORT_LABEL_MAP: dict[str, str] = {
     "Pitching Moment Coefficient (Cm)": "Cm",
     "Induced Drag (CDi)": "CDi",
     "Profile Drag (CDp)": "CDp",
-    "Lift Force": "Lift",
-    "Drag Force": "Drag",
+    "Lift Force": QT_TRANSLATE_NOOP("Studio", "Lift"),
+    "Drag Force": QT_TRANSLATE_NOOP("Studio", "Drag"),
     "Sideforce Coeff (CY)": "CY",
     "Sideforce Coefficient (CY)": "CY",
     "Rolling Moment (Cl)": "Cl",
     "Rolling Moment Coefficient (Cl)": "Cl",
     "Yawing Moment (Cn)": "Cn",
     "Yawing Moment Coefficient (Cn)": "Cn",
-    "Sideforce": "Side Force",
-    "Advance Ratio (J)": "J (Advance)",
-    "System Efficiency": "Sys Eff",
-    "Propeller Efficiency": "Prop Eff",
-    "Motor Efficiency": "Motor Eff",
-    "Electrical Power": "Power",
-    "Battery Voltage": "Voltage",
+    "Sideforce": QT_TRANSLATE_NOOP("Studio", "Side Force"),
+    "Advance Ratio (J)": QT_TRANSLATE_NOOP("Studio", "J (Advance)"),
+    "System Efficiency": QT_TRANSLATE_NOOP("Studio", "Sys Eff"),
+    "Propeller Efficiency": QT_TRANSLATE_NOOP("Studio", "Prop Eff"),
+    "Motor Efficiency": QT_TRANSLATE_NOOP("Studio", "Motor Eff"),
+    "Electrical Power": QT_TRANSLATE_NOOP("Studio", "Power"),
+    "Battery Voltage": QT_TRANSLATE_NOOP("Studio", "Voltage"),
 }
 
 
@@ -84,9 +85,11 @@ class AnalysisTableModel(QAbstractTableModel):
         table: TableDefinition,
         use_display_units: bool = True,
         parent: QWidget | None = None,
+        plugin_id: str | None = None,
     ) -> None:
         super().__init__(parent)
         self._table = table
+        self._plugin_id = plugin_id
         self._use_display_units = use_display_units
         self._cache_data()
 
@@ -129,14 +132,13 @@ class AnalysisTableModel(QAbstractTableModel):
             if 0 <= section < len(self._table.columns):
                 col = self._table.columns[section]
                 if role == Qt.ItemDataRole.DisplayRole:
-                    label = col.label
-                    return _SHORT_LABEL_MAP.get(label, label)
+                    return shown(_SHORT_LABEL_MAP.get(col.label, col.label), self._plugin_id)
                 elif role == Qt.ItemDataRole.ToolTipRole:
-                    return col.label or col.key
+                    return shown(col.label, self._plugin_id) or col.key
         elif orientation == Qt.Orientation.Vertical:
             if role == Qt.ItemDataRole.DisplayRole:
                 if section == 0:
-                    return "Unit"
+                    return self.tr("Unit")
                 return str(section)
         elif role == Qt.ItemDataRole.TextAlignmentRole:
             return int(Qt.AlignmentFlag.AlignCenter)
@@ -172,7 +174,10 @@ class AnalysisTableModel(QAbstractTableModel):
             if 0 <= col < len(self._col_data):
                 col_list = self._col_data[col]
                 if 0 <= data_row < len(col_list):
-                    return get_unit_manager().format_result(col_list[data_row])
+                    value = col_list[data_row]
+                    if isinstance(value, bool):
+                        return self.tr("True") if value else self.tr("False")
+                    return get_unit_manager().format_result(value)
         elif role == Qt.ItemDataRole.TextAlignmentRole:
             return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
@@ -352,7 +357,7 @@ class AnalysisTablePanel(QWidget):
         tb_layout.setContentsMargins(4, 2, 4, 2)
         tb_layout.setSpacing(8)
 
-        self._title_label = QLabel("Analysis Table")
+        self._title_label = QLabel(self.tr("Analysis Table"))
 
         tb_layout.addStretch()
 
@@ -360,8 +365,8 @@ class AnalysisTablePanel(QWidget):
         tb_layout.addWidget(self._meta_label)
 
         # Export CSV button
-        self._export_csv_btn = QPushButton("Export CSV")
-        self._export_csv_btn.setToolTip("Export entire table to RFC 4180 CSV format")
+        self._export_csv_btn = QPushButton(self.tr("Export CSV"))
+        self._export_csv_btn.setToolTip(self.tr("Export entire table to RFC 4180 CSV format"))
         self._export_csv_btn.setIcon(get_icon("table"))
         self._export_csv_btn.clicked.connect(self._export_csv)
         tb_layout.addWidget(self._export_csv_btn)
@@ -377,7 +382,9 @@ class AnalysisTablePanel(QWidget):
         empty_layout = QVBoxLayout(self._empty_view)
         empty_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         placeholder = QLabel(
-            "No analysis table selected.\nRun an analysis or select a table in Project Explorer."
+            self.tr(
+                "No analysis table selected.\nRun an analysis or select a table in Project Explorer."
+            )
         )
         placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         placeholder.setWordWrap(True)
@@ -410,11 +417,17 @@ class AnalysisTablePanel(QWidget):
         self._current_table = table
         self._current_result = result
 
-        self._title_label.setText(table.title or table.id)
-        self._meta_label.setText(f"{table.row_count()} rows, {len(table.columns)} cols")
+        plugin = self._api._plugin_of(result) if result is not None else None
+        self._title_label.setText(shown(table.title, plugin) or table.id)
+        rows = self.tr("%n row(s)", "", table.row_count())
+        columns = self.tr("%n column(s)", "", len(table.columns))
+        self._meta_label.setText(f"{rows}, {columns}")
 
         self._model = AnalysisTableModel(
-            table, use_display_units=self._use_display_units, parent=self
+            table,
+            use_display_units=self._use_display_units,
+            parent=self,
+            plugin_id=plugin,
         )
         self._table_view.setModel(self._model)
         self._table_view.auto_fit_columns()
@@ -432,9 +445,9 @@ class AnalysisTablePanel(QWidget):
             return
         file_path, _ = QFileDialog.getSaveFileName(
             self,
-            "Export Table CSV",
+            self.tr("Export Table CSV"),
             f"{self._current_table.id}.csv",
-            "CSV Files (*.csv);;All Files (*)",
+            self.tr("CSV Files (*.csv);;All Files (*)"),
         )
         if not file_path:
             return
@@ -453,9 +466,9 @@ class AnalysisTablePanel(QWidget):
                     newline="",
                 )
         except OSError as error:
-            self._api.show_status(f"Export failed: {error}", "error")
+            self._api.show_status(self.tr("Export failed: {error}").format(error=error), "error")
             return
-        self._api.show_status(f"Table exported to {file_path}", "success")
+        self._api.show_status(self.tr("Table exported to {file}").format(file=file_path), "success")
 
     def _on_selection_changed(self, selection: Any | None) -> None:
         if not isinstance(selection, dict):
@@ -479,9 +492,9 @@ class AnalysisTablePanel(QWidget):
         global_pos = viewport.mapToGlobal(pos)
 
         menu = QMenu(self)
-        add_plot_act = menu.addAction(get_icon("chart--line"), "Add Plot…")
+        add_plot_act = menu.addAction(get_icon("chart--line"), self.tr("Add Plot…"))
         menu.addSeparator()
-        export_act = menu.addAction(get_icon("table"), "Export CSV…")
+        export_act = menu.addAction(get_icon("table"), self.tr("Export CSV…"))
 
         chosen = menu.exec(global_pos)
         if chosen is add_plot_act:

@@ -91,18 +91,18 @@ class PodEditor(SectionRowsMixin, PropertyTableMixin, QWidget):
             self._load_section(self._section_index)
 
     def _create_general_section(self) -> None:
-        layout = add_section(self._content_layout, "General")
+        layout = add_section(self._content_layout, self.tr("General"))
         self.general_table = self._property_table(
             [
-                ("name", "Name"),
-                ("type", "Type"),
+                ("name", self.tr("Name")),
+                ("type", self.tr("Type")),
             ]
         )
         self.general_table.cellChanged.connect(self._on_general_edited)
         layout.addWidget(self.general_table)
 
     def _create_body_section(self) -> None:
-        layout = add_section(self._content_layout, "Body")
+        layout = add_section(self._content_layout, self.tr("Body"))
         self.body_table = self._property_table([(Pod.loft.key, Pod.loft.label)])
         layout.addWidget(self.body_table)
 

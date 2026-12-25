@@ -1,9 +1,12 @@
 from typing import Any
 
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QWidget
 
 from setuav_studio.project import ProjectDocument
 from setuav_studio.ui.dialog.message import MessageDialog
+
+translate = QCoreApplication.translate
 
 
 def _items_by_id(data: dict[str, Any], key: str) -> dict[object, dict[str, Any]]:
@@ -23,12 +26,25 @@ def _append_entity_changes(
     for item_id, item in current_items.items():
         name = item.get("name") or item_id
         if item_id not in disk_items:
-            changes.append(f"New {entity_name}: {name}")
+            changes.append(
+                translate("validation", "New {entity}: {name}").format(
+                    entity=entity_name, name=name
+                )
+            )
         elif disk_items[item_id] != item:
-            changes.append(f"Modified {entity_name}: {name}")
+            changes.append(
+                translate("validation", "Modified {entity}: {name}").format(
+                    entity=entity_name, name=name
+                )
+            )
     for item_id, item in disk_items.items():
         if item_id not in current_items:
-            changes.append(f"Deleted {entity_name}: {item.get('name') or item_id}")
+            name = item.get("name") or item_id
+            changes.append(
+                translate("validation", "Deleted {entity}: {name}").format(
+                    entity=entity_name, name=name
+                )
+            )
 
 
 def apply_runtime_validation(
@@ -60,17 +76,20 @@ def apply_runtime_validation(
     issue_list = list(issues) if isinstance(issues, (list, tuple)) else []
     message = "\n".join(f"• {issue.path}: {issue.message}" for issue in issue_list[:10])
     if len(issue_list) > 10:
-        message += f"\n…and {len(issue_list) - 10} more."
+        more = translate("validation", "…and {count} more.").format(count=len(issue_list) - 10)
+        message += f"\n{more}"
 
     answer = MessageDialog(
         parent,
-        "Project validation failed",
-        f"Found {len(issue_list)} schema issue(s).",
+        translate("validation", "Project validation failed"),
+        translate("validation", "Found {count} schema issue(s).").format(count=len(issue_list)),
         kind="error",
         informative_text=message,
         buttons=MessageDialog.StandardButton.Open | MessageDialog.StandardButton.Cancel,
         default_button=MessageDialog.StandardButton.Open,
-        button_labels={MessageDialog.StandardButton.Open: "Open read-only"},
+        button_labels={
+            MessageDialog.StandardButton.Open: translate("validation", "Open read-only")
+        },
     ).run()
     if answer != MessageDialog.StandardButton.Open:
         return "cancel"

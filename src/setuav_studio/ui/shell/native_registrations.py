@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import QApplication, QWidget
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.api.native import POINT_MASS_TYPE
-from setuav_studio.solver.launch import run_analysis
 from setuav_studio.ui.api import PanelContribution
 from setuav_studio.ui.editor.component import BaseComponentEditor
+from setuav_studio.ui.launch import run_analysis
 from setuav_studio.ui.panels.project_explorer import ProjectExplorerPanel
 from setuav_studio.ui.panels.project_explorer.dialog_actions import (
     new_script_action,
@@ -21,6 +21,8 @@ from setuav_studio.ui.shell.project_controller import keep_typed_text
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
+
+translate = QCoreApplication.translate
 
 
 def _on_add_constant_triggered(api: StudioAPI) -> None:
@@ -67,7 +69,7 @@ def _on_open_expression_assistant(api: StudioAPI) -> None:
         dlg = AdvancedExpressionDialog(
             api=api,
             initial_expression="",
-            title="Formula Assistant",
+            title=translate("native_registrations", "Formula Assistant"),
             is_boolean_constraint=False,
             parent=QApplication.activeWindow(),
         )
@@ -99,7 +101,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     api.ui.register_panel(
         PanelContribution(
             id="studio:project-explorer",
-            title="Project Explorer",
+            title=translate("native_registrations", "Project Explorer"),
             factory=lambda: ProjectExplorerPanel(api),
             area=Qt.DockWidgetArea.LeftDockWidgetArea,
             icon="tree-view--alt",
@@ -108,7 +110,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     api.ui.register_panel(
         PanelContribution(
             id="studio:viewer-3d",
-            title="3D Viewer",
+            title=translate("native_registrations", "3D Viewer"),
             factory=lambda: StudioViewport(api=api),
             icon="viewer_3d",
             central=True,
@@ -117,7 +119,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     api.ui.register_panel(
         PanelContribution(
             id="studio:properties",
-            title="Properties",
+            title=translate("native_registrations", "Properties"),
             factory=lambda: PropertiesPanel(api),
             area=Qt.DockWidgetArea.RightDockWidgetArea,
             icon="settings--adjust",
@@ -128,7 +130,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.add_constant",
-            title="Add Constant",
+            title=translate("native_registrations", "Add Constant"),
             callback=lambda: _on_add_constant_triggered(api),
             icon="constant",
             enabled_when=lambda: api.can_edit_project,
@@ -139,7 +141,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.expression_assistant",
-            title="Formula Assistant",
+            title=translate("native_registrations", "Formula Assistant"),
             callback=lambda: _on_open_expression_assistant(api),
             icon="formula",
             enabled_when=lambda: _can_open_expression_assistant(api),
@@ -150,7 +152,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.add_constraint",
-            title="Add Constraint",
+            title=translate("native_registrations", "Add Constraint"),
             callback=lambda: _on_add_constraint_triggered(api),
             icon="constraint",
             enabled_when=lambda: api.can_edit_project,
@@ -161,7 +163,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.add_point_mass",
-            title="Add Point Mass",
+            title=translate("native_registrations", "Add Point Mass"),
             callback=lambda: _on_add_point_mass_triggered(api),
             icon="point_mass",
             enabled_when=lambda: api.can_edit_project,
@@ -172,7 +174,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.run_analysis",
-            title="Run Analysis",
+            title=translate("native_registrations", "Run Analysis"),
             callback=lambda: _on_run_analysis_triggered(api),
             icon="run_analysis",
             group="analysis",
@@ -183,7 +185,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.new_script",
-            title="New Script",
+            title=translate("native_registrations", "New Script"),
             callback=lambda: new_script_action(api),
             icon="script_new",
             enabled_when=lambda: api.can_edit_project,
@@ -194,7 +196,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.run_script",
-            title="Run Script",
+            title=translate("native_registrations", "Run Script"),
             callback=lambda: _on_run_script_triggered(api),
             icon="script_run",
             enabled_when=lambda: api.can_edit_project and selected_script(api) is not None,
@@ -205,7 +207,7 @@ def register_native_contributions(api: StudioAPI) -> None:
     api.ui.register_toolbar_item(
         ToolbarContribution(
             id="org.setuav.studio.toolbar.save_script_as",
-            title="Save Script As…",
+            title=translate("native_registrations", "Save Script As…"),
             callback=lambda: _on_save_script_as_triggered(api),
             icon="script_save",
             enabled_when=lambda: selected_script(api) is not None,

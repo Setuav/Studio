@@ -32,7 +32,7 @@ class ScreenshotDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("screenshot_dialog")
-        self.setWindowTitle("Capture Screenshot")
+        self.setWindowTitle(self.tr("Capture Screenshot"))
         self.setWindowIcon(get_icon("screenshot"))
         apply_window_frame(self)
         self.setModal(True)
@@ -55,24 +55,24 @@ class ScreenshotDialog(QDialog):
         self.width_spin.setRange(1, 16384)
         self.width_spin.setSuffix(" px")
         self.width_spin.setValue(init_w)
-        form_layout.addRow("Width:", self.width_spin)
+        form_layout.addRow(self.tr("Width:"), self.width_spin)
 
         # Height
         self.height_spin = QSpinBox(self)
         self.height_spin.setRange(1, 16384)
         self.height_spin.setSuffix(" px")
         self.height_spin.setValue(init_h)
-        form_layout.addRow("Height:", self.height_spin)
+        form_layout.addRow(self.tr("Height:"), self.height_spin)
 
         layout.addLayout(form_layout)
 
         # Lock aspect ratio
-        self.lock_aspect_check = QCheckBox("Lock aspect ratio", self)
+        self.lock_aspect_check = QCheckBox(self.tr("Lock aspect ratio"), self)
         self.lock_aspect_check.setChecked(True)
         layout.addWidget(self.lock_aspect_check)
 
         # Transparent background
-        self.transparent_check = QCheckBox("Transparent background", self)
+        self.transparent_check = QCheckBox(self.tr("Transparent background"), self)
         self.transparent_check.setChecked(False)
         layout.addWidget(self.transparent_check)
 
@@ -89,7 +89,7 @@ class ScreenshotDialog(QDialog):
         )
         ok_btn = self.button_box.button(QDialogButtonBox.StandardButton.Ok)
         if ok_btn is not None:
-            ok_btn.setText("Capture")
+            ok_btn.setText(self.tr("Capture"))
         self.button_box.accepted.connect(self.accept)
         self.button_box.rejected.connect(self.reject)
         layout.addWidget(self.button_box)

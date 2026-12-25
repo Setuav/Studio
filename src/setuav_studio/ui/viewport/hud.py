@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.scene.layer import MASS_LAYER
 from setuav_studio.ui.dialog.message import MessageDialog
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.viewport.constants import (
     FACE_COLORED,
@@ -59,7 +60,7 @@ class StudioViewportHUD(QFrame):
         self.solid_button.setCheckable(True)
         self.solid_button.setChecked(self._viewport.is_show_solid())
         self.solid_button.setIcon(get_icon("view_solid"))
-        self.solid_button.setToolTip("Toggle Solid Surface")
+        self.solid_button.setToolTip(self.tr("Toggle Solid Surface"))
         self.solid_button.setFixedSize(24, 24)
         self.solid_button.setAutoRaise(True)
         self.solid_button.toggled.connect(self._viewport.set_show_solid)
@@ -81,7 +82,7 @@ class StudioViewportHUD(QFrame):
         self.trans_button.setCheckable(True)
         self.trans_button.setChecked(self._viewport.is_transparent())
         self.trans_button.setIcon(get_icon("view_transparent"))
-        self.trans_button.setToolTip("Toggle Transparency (X-Ray)")
+        self.trans_button.setToolTip(self.tr("Toggle Transparency (X-Ray)"))
         self.trans_button.setFixedSize(24, 24)
         self.trans_button.setAutoRaise(True)
         self.trans_button.toggled.connect(self._viewport.set_transparent)
@@ -97,7 +98,7 @@ class StudioViewportHUD(QFrame):
         self.colored_button.setCheckable(True)
         self.colored_button.setChecked(self._viewport.face_style() == FACE_COLORED)
         self.colored_button.setIcon(get_icon("view_colored"))
-        self.colored_button.setToolTip("Component Colors")
+        self.colored_button.setToolTip(self.tr("Component Colors"))
         self.colored_button.setFixedSize(24, 24)
         self.colored_button.setAutoRaise(True)
         self.colored_button.clicked.connect(lambda: self._viewport.set_face_style(FACE_COLORED))
@@ -108,7 +109,7 @@ class StudioViewportHUD(QFrame):
         self.mono_button.setCheckable(True)
         self.mono_button.setChecked(self._viewport.face_style() == FACE_MONOCHROME)
         self.mono_button.setIcon(get_icon("view_monochrome"))
-        self.mono_button.setToolTip("Monochrome / Neutral")
+        self.mono_button.setToolTip(self.tr("Monochrome / Neutral"))
         self.mono_button.setFixedSize(24, 24)
         self.mono_button.setAutoRaise(True)
         self.mono_button.clicked.connect(lambda: self._viewport.set_face_style(FACE_MONOCHROME))
@@ -122,7 +123,7 @@ class StudioViewportHUD(QFrame):
         self.grid_button.setCheckable(True)
         self.grid_button.setChecked(self._viewport.is_show_grid())
         self.grid_button.setIcon(get_icon("grid"))
-        self.grid_button.setToolTip("Toggle Reference Grid")
+        self.grid_button.setToolTip(self.tr("Toggle Reference Grid"))
         self.grid_button.setFixedSize(24, 24)
         self.grid_button.setAutoRaise(True)
         self.grid_button.toggled.connect(self._viewport.set_show_grid)
@@ -141,7 +142,7 @@ class StudioViewportHUD(QFrame):
         # 7. Layers button with checkable visibility menu
         self.layers_button = QToolButton(self)
         self.layers_button.setIcon(get_icon("view_layers"))
-        self.layers_button.setToolTip("Layers")
+        self.layers_button.setToolTip(self.tr("Layers"))
         self.layers_button.setFixedSize(24, 24)
         self.layers_button.setAutoRaise(True)
         self.layers_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -156,7 +157,7 @@ class StudioViewportHUD(QFrame):
         self.cg_button.setCheckable(True)
         self.cg_button.setChecked(self._viewport.is_layer_visible(MASS_LAYER))
         self.cg_button.setIcon(get_icon("center_of_gravity"))
-        self.cg_button.setToolTip("Show Center of Gravity")
+        self.cg_button.setToolTip(self.tr("Show Center of Gravity"))
         self.cg_button.setFixedSize(24, 24)
         self.cg_button.setAutoRaise(True)
         self.cg_button.toggled.connect(
@@ -173,7 +174,7 @@ class StudioViewportHUD(QFrame):
         # 8. Screenshot button opening custom resolution dialog
         self.screenshot_button = QToolButton(self)
         self.screenshot_button.setIcon(get_icon("screenshot"))
-        self.screenshot_button.setToolTip("Capture Screenshot")
+        self.screenshot_button.setToolTip(self.tr("Capture Screenshot"))
         self.screenshot_button.setFixedSize(24, 24)
         self.screenshot_button.setAutoRaise(True)
         self.screenshot_button.clicked.connect(self._open_screenshot_dialog)
@@ -211,9 +212,9 @@ class StudioViewportHUD(QFrame):
         current_mode = self._viewport.wire_mode()
 
         modes: tuple[tuple[str, WireMode | Literal["off"], bool], ...] = (
-            ("Off", "off", not is_wire_on),
-            ("Feature Edges", WIRE_FEATURE, is_wire_on and current_mode == WIRE_FEATURE),
-            ("Full Mesh", WIRE_FULL, is_wire_on and current_mode == WIRE_FULL),
+            (self.tr("Off"), "off", not is_wire_on),
+            (self.tr("Feature Edges"), WIRE_FEATURE, is_wire_on and current_mode == WIRE_FEATURE),
+            (self.tr("Full Mesh"), WIRE_FULL, is_wire_on and current_mode == WIRE_FULL),
         )
         for label, mode_key, is_checked in modes:
             action = QAction(label, self)
@@ -241,11 +242,11 @@ class StudioViewportHUD(QFrame):
 
     def _update_wire_tooltip(self) -> None:
         if not self._viewport.is_show_wireframe():
-            self.wire_button.setToolTip("Wireframe: Off")
+            self.wire_button.setToolTip(self.tr("Wireframe: Off"))
         elif self._viewport.wire_mode() == WIRE_FEATURE:
-            self.wire_button.setToolTip("Wireframe: Feature Edges")
+            self.wire_button.setToolTip(self.tr("Wireframe: Feature Edges"))
         else:
-            self.wire_button.setToolTip("Wireframe: Full Mesh")
+            self.wire_button.setToolTip(self.tr("Wireframe: Full Mesh"))
 
     @property
     def layers_menu(self) -> QMenu:
@@ -256,14 +257,14 @@ class StudioViewportHUD(QFrame):
         self._layers_menu.clear()
         layer_ids = self._viewport.layers()
         if not layer_ids:
-            empty_action = QAction("No Layers", self)
+            empty_action = QAction(self.tr("No Layers"), self)
             empty_action.setEnabled(False)
             self._layers_menu.addAction(empty_action)
             return
 
         for layer_id in layer_ids:
             layer = self._viewport.get_layer(layer_id)
-            title = layer.name if (layer and layer.name) else layer_id.capitalize()
+            title = shown(layer.name) if (layer and layer.name) else layer_id.capitalize()
             action = QAction(title, self)
             action.setData(layer_id)
             action.setCheckable(True)
@@ -293,13 +294,17 @@ class StudioViewportHUD(QFrame):
 
     def _update_projection_state(self) -> None:
         is_ortho = self._viewport.is_orthographic()
-        mode = "Orthographic" if is_ortho else "Perspective"
-        next_mode = "Perspective" if is_ortho else "Orthographic"
+        orthographic, perspective = self.tr("Orthographic"), self.tr("Perspective")
+        mode, next_mode = (orthographic, perspective) if is_ortho else (perspective, orthographic)
         self.projection_button.setChecked(is_ortho)
         self.projection_button.setIcon(
             get_icon("view_isometric" if is_ortho else "view_perspective")
         )
-        self.projection_button.setToolTip(f"Projection: {mode} (click for {next_mode})")
+        self.projection_button.setToolTip(
+            self.tr("Projection: {mode} (click for {next_mode})").format(
+                mode=mode, next_mode=next_mode
+            )
+        )
 
     def _open_screenshot_dialog(self) -> None:
         from setuav_studio.ui.dialog.screenshot import ScreenshotDialog
@@ -324,16 +329,16 @@ class StudioViewportHUD(QFrame):
         if image is None or image.isNull():
             MessageDialog.warning(
                 self,
-                "Screenshot",
-                "Could not capture screenshot.\nThe OpenGL context may not be available.",
+                self.tr("Screenshot"),
+                self.tr("Could not capture screenshot.\nThe OpenGL context may not be available."),
             )
             return
 
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Save Screenshot",
+            self.tr("Save Screenshot"),
             f"screenshot_{width}x{height}.png",
-            "PNG Image (*.png);;JPEG Image (*.jpg *.jpeg);;All Files (*)",
+            self.tr("PNG Image (*.png);;JPEG Image (*.jpg *.jpeg);;All Files (*)"),
         )
         if not path:
             return
@@ -341,6 +346,6 @@ class StudioViewportHUD(QFrame):
         if not image.save(path):
             MessageDialog.warning(
                 self,
-                "Screenshot",
-                f"Failed to save image to:\n{path}",
+                self.tr("Screenshot"),
+                self.tr("Failed to save image to:\n{file}").format(file=path),
             )

@@ -90,7 +90,7 @@ class MirrorFieldTests(unittest.TestCase):
     def test_an_inherited_plane_is_shown_read_only_and_cannot_be_set(self) -> None:
         (field,) = self.api.mirror_fields(self._get("flap"))
         self.assertTrue(field.readonly)
-        self.assertEqual(field.tooltip, "Mirrors with Wing across XZ")
+        self.assertEqual(field.tooltip, "Mirrors with what it attaches to")
         self.assertEqual(self.api.get_field(self._get("flap"), "mirror"), "XZ")
         with self.assertRaisesRegex(ValueError, "Symmetry is not set directly"):
             self.api.set_field(self._get("flap"), "mirror", "XY")

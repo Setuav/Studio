@@ -184,7 +184,7 @@ class PluginManager:
         host = self._api._host
         try:
             with self._loading(plugin.id), host.registering_for(plugin.id):
-                self._load_icons(plugin)
+                self._load_assets(plugin)
                 plugin.activate(cast(Any, self._api))
         except Exception:
             # Leave nothing of a plugin that failed halfway.
@@ -234,18 +234,23 @@ class PluginManager:
                 if self._api.project is not None:
                     self._api._host.refresh_after_plugin_change()
 
-    def _load_icons(self, plugin: StudioPlugin) -> None:
-        """Register the SVG icons in the folder the plugin's ``icons`` names, relative
-        to its module, so that everything it registers can use them; with a user
-        interface only. Deactivation removes them."""
-        folder = getattr(plugin, "icons", None)
-        if not folder or self._api._ui is None:
+    def _load_assets(self, plugin: StudioPlugin) -> None:
+        """Register the SVG icons and the translations in the folders the plugin's
+        ``icons`` and ``translations`` name, relative to its module, so that everything
+        it registers can use them; with a user interface only. Deactivation removes them."""
+        icons = getattr(plugin, "icons", None)
+        translations = getattr(plugin, "translations", None)
+        if not (icons or translations) or self._api._ui is None:
             return
         module = sys.modules.get(type(plugin).__module__)
         module_file = getattr(module, "__file__", None)
         if not module_file:
-            raise ValueError(f"Cannot find the module of plugin {plugin.id} to load its icons")
-        self._api._ui._load_plugin_icons(plugin.id, Path(module_file).parent / str(folder))
+            raise ValueError(f"Cannot find the module of plugin {plugin.id} to load its files")
+        parent = Path(module_file).parent
+        if icons:
+            self._api._ui._load_plugin_icons(plugin.id, parent / str(icons))
+        if translations:
+            self._api._ui._load_plugin_translations(plugin.id, parent / str(translations))
 
     def _dependents(self, plugin_id: str, among: Iterable[str]) -> list[str]:
         """The active plugins in ``among`` that require ``plugin_id`` or what it provides."""

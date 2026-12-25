@@ -28,16 +28,16 @@ class VehicleSummaryEditor(PropertyTableMixin, QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 8)
         layout.setSpacing(3)
-        header = SectionTitle("Vehicle")
+        header = SectionTitle(self.tr("Vehicle"))
         layout.addWidget(header)
 
         self.summary_table = self._property_table(
             [
-                ("components", "Components"),
-                ("mass", "Total Mass"),
-                ("cg_x", "CG X"),
-                ("cg_y", "CG Y"),
-                ("cg_z", "CG Z"),
+                ("components", self.tr("Components")),
+                ("mass", self.tr("Total Mass")),
+                ("cg_x", self.tr("CG X")),
+                ("cg_y", self.tr("CG Y")),
+                ("cg_z", self.tr("CG Z")),
             ]
         )
         self.summary_table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)

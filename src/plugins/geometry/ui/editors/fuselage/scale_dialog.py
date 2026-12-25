@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -28,6 +28,8 @@ from setuav_studio.units import get_unit_manager
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
 
+translate = QCoreApplication.translate
+
 _MIN_SCALE = 0.05
 _MAX_SCALE = 20.0
 
@@ -42,7 +44,7 @@ class ScaleFuselageDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(f"Scale Fuselage — {name}")
+        self.setWindowTitle(self.tr("Scale Fuselage — {name}").format(name=name))
         apply_window_frame(self)
 
         length_mm, width_mm, height_mm = size
@@ -54,7 +56,7 @@ class ScaleFuselageDialog(QDialog):
         layout = QVBoxLayout(self)
         set_dialog_body(layout)
 
-        self.uniform_checkbox = QCheckBox("Uniform scale (lock all axes)")
+        self.uniform_checkbox = QCheckBox(self.tr("Uniform scale (lock all axes)"))
         self.uniform_checkbox.setChecked(True)
         self.uniform_checkbox.toggled.connect(self._on_uniform_toggled)
         layout.addWidget(self.uniform_checkbox)
@@ -63,7 +65,13 @@ class ScaleFuselageDialog(QDialog):
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(6)
 
-        for col, heading in enumerate(("Dimension", "Current", "Scale", "Target")):
+        headings = (
+            self.tr("Dimension"),
+            self.tr("Current"),
+            self.tr("Scale"),
+            self.tr("Target"),
+        )
+        for col, heading in enumerate(headings):
             lbl = QLabel(heading)
             set_text_style(lbl, role=TextRole.HEADING)
             if col > 0:
@@ -84,9 +92,9 @@ class ScaleFuselageDialog(QDialog):
         }
 
         rows: tuple[tuple[str, float, NumericSpinBox, NumericSpinBox], ...] = (
-            ("Length (X)", length_mm, self.scale_x_spin, self.target_x_spin),
-            ("Width (Y)", width_mm, self.scale_y_spin, self.target_y_spin),
-            ("Height (Z)", height_mm, self.scale_z_spin, self.target_z_spin),
+            (self.tr("Length (X)"), length_mm, self.scale_x_spin, self.target_x_spin),
+            (self.tr("Width (Y)"), width_mm, self.scale_y_spin, self.target_y_spin),
+            (self.tr("Height (Z)"), height_mm, self.scale_z_spin, self.target_z_spin),
         )
         for row_idx, (label, current_mm, scale_spin, target_spin) in enumerate(rows, start=1):
             grid.addWidget(QLabel(label), row_idx, 0)
@@ -109,7 +117,7 @@ class ScaleFuselageDialog(QDialog):
         )
         ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
         if ok_button is not None:
-            ok_button.setText("Scale")
+            ok_button.setText(self.tr("Scale"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -197,10 +205,13 @@ def open_scale_fuselage_dialog(
     """Open the Scale Fuselage dialog and set the fuselage's length, width and height
     it gives, as one undoable edit."""
     if not api.can_edit_project:
-        api.show_status("Open a project you can change to scale its fuselage", "warning")
+        api.show_status(
+            translate("scale_dialog", "Open a project you can change to scale its fuselage"),
+            "warning",
+        )
         return False
     sizes = {key: float(api.get_field(component, key)) for key in _SIZE_KEYS}
-    name = str(component.get("name") or component.get("id") or "Fuselage")
+    name = str(component.get("name") or component["id"])
     dialog = ScaleFuselageDialog(name, (sizes["length"], sizes["width"], sizes["height"]), parent)
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return False
@@ -218,7 +229,7 @@ def open_scale_fuselage_dialog(
     except ValueError as exc:
         api.show_status(str(exc), "error")
         return False
-    api.show_status(f"Scaled {name}", "success", 3000)
+    api.show_status(translate("scale_dialog", "Scaled {name}").format(name=name), "success", 3000)
     return True
 
 

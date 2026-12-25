@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import shiboken6
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QDialog, QMenu
 
@@ -10,6 +11,7 @@ from setuav_studio.api import ActionContribution
 from setuav_studio.ui.dialog.about import AboutDialog
 from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
 from setuav_studio.ui.dialog.scripts import ManageScriptsDialog, RunScriptDialog
+from setuav_studio.ui.language import ENGLISH, QT_TRANSLATE_NOOP, language, shown
 from setuav_studio.ui.settings.settings_pages import SettingsDialog, StudioSettings
 from setuav_studio.ui.shell.command_palette import CommandPaletteDialog
 from setuav_studio.ui.shell.project_controller import keep_typed_text
@@ -20,6 +22,12 @@ if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
     from setuav_studio.plugin import PluginManager
     from setuav_studio.ui.shell.window import MainWindow
+
+translate = QCoreApplication.translate
+
+
+# The menu of the tools, which plugins name by its English title.
+_TOOLS = QT_TRANSLATE_NOOP("Studio", "Tools")
 
 
 class ActionManager:
@@ -42,51 +50,67 @@ class ActionManager:
         menu_bar = self._window.menuBar()
 
         # File Menu
-        self.file_menu = menu_bar.addMenu("&File")
+        self.file_menu = menu_bar.addMenu(translate("ActionManager", "&File"))
         self.menus["file"] = self.file_menu
 
-        self.new_project_action = self.file_menu.addAction(get_icon("file_new"), "New Project…")
+        self.new_project_action = self.file_menu.addAction(
+            get_icon("file_new"), translate("ActionManager", "New Project…")
+        )
         self.new_project_action.setShortcut(QKeySequence.StandardKey.New)
         self.new_project_action.triggered.connect(self._window.project_controller.new_project)
 
-        self.open_action = self.file_menu.addAction(get_icon("document"), "Open Project…")
+        self.open_action = self.file_menu.addAction(
+            get_icon("document"), translate("ActionManager", "Open Project…")
+        )
         self.open_action.setShortcut(QKeySequence.StandardKey.Open)
         self.open_action.triggered.connect(self._window.project_controller.open_project_dialog)
 
-        self.recent_menu = QMenu("Open Recent", self.file_menu)
+        self.recent_menu = QMenu(translate("ActionManager", "Open Recent"), self.file_menu)
         self.recent_menu.setIcon(get_icon("recently-viewed"))
         self.file_menu.addMenu(self.recent_menu)
         self.menus["file/open recent"] = self.recent_menu
         self.file_menu.addSeparator()
 
-        self.save_action = self.file_menu.addAction(get_icon("save"), "Save")
+        self.save_action = self.file_menu.addAction(
+            get_icon("save"), translate("ActionManager", "Save")
+        )
         self.save_action.setShortcut(QKeySequence.StandardKey.Save)
         self.save_action.triggered.connect(self._window.project_controller.save_project)
 
-        self.save_as_action = self.file_menu.addAction(get_icon("save_as"), "Save As…")
+        self.save_as_action = self.file_menu.addAction(
+            get_icon("save_as"), translate("ActionManager", "Save As…")
+        )
         self.save_as_action.setShortcut(QKeySequence.StandardKey.SaveAs)
         self.save_as_action.triggered.connect(self._window.project_controller.save_project_as)
 
         self.file_menu.addSeparator()
-        self.exit_action = self.file_menu.addAction(get_icon("exit"), "Exit")
+        self.exit_action = self.file_menu.addAction(
+            get_icon("exit"), translate("ActionManager", "Exit")
+        )
         self.exit_action.setShortcut(QKeySequence.StandardKey.Quit)
         self.exit_action.triggered.connect(self._window.close)
 
         # Edit Menu
-        self.edit_menu = menu_bar.addMenu("&Edit")
+        self.edit_menu = menu_bar.addMenu(translate("ActionManager", "&Edit"))
         self.menus["edit"] = self.edit_menu
-        self.undo_action = self.edit_menu.addAction(get_icon("undo"), "Undo")
+        self.undo_action = self.edit_menu.addAction(
+            get_icon("undo"), translate("ActionManager", "Undo")
+        )
         self.undo_action.setShortcut(QKeySequence.StandardKey.Undo)
         self.undo_action.triggered.connect(self.undo)
         self.undo_action.setEnabled(False)
 
-        self.redo_action = self.edit_menu.addAction(get_icon("redo"), "Redo")
+        self.redo_action = self.edit_menu.addAction(
+            get_icon("redo"), translate("ActionManager", "Redo")
+        )
         self.redo_action.setShortcuts(QKeySequence.StandardKey.Redo)
         self.redo_action.triggered.connect(self.redo)
         self.redo_action.setEnabled(False)
 
         self.edit_menu.addSeparator()
-        self.settings_action = self.edit_menu.addAction(get_icon("settings"), "Settings…")
+        self.settings_action = self.edit_menu.addAction(
+            get_icon("settings"), translate("ActionManager", "Settings…")
+        )
         self.settings_action.triggered.connect(self.open_settings)
 
         self.command_actions.update(
@@ -102,12 +126,12 @@ class ActionManager:
         )
 
         # View Menu
-        self.view_menu = menu_bar.addMenu("&View")
+        self.view_menu = menu_bar.addMenu(translate("ActionManager", "&View"))
         self.menus["view"] = self.view_menu
 
         self.command_palette_action = QAction(
             get_icon("command_palette"),
-            "Command Palette…",
+            translate("ActionManager", "Command Palette…"),
             self._window,
         )
         self.command_palette_action.setShortcut("Ctrl+Shift+P")
@@ -119,19 +143,19 @@ class ActionManager:
         self.populate_view_menu()
 
         # Tools Menu
-        self.tools_menu = menu_bar.addMenu("&Tools")
+        self.tools_menu = menu_bar.addMenu(translate("ActionManager", "&Tools"))
         self.menus["tools"] = self.tools_menu
         self.tools_menu.addAction(self.command_palette_action)
         self.task_manager_action = self.tools_menu.addAction(
             get_icon("task_manager"),
-            "Task Manager…",
+            translate("ActionManager", "Task Manager…"),
             self.open_task_manager,
         )
         self.task_manager_action.setShortcut("Ctrl+T")
         self.command_actions["core.tasks.manage"] = self.task_manager_action
         self.plugin_manager_action = self.tools_menu.addAction(
             get_icon("plugin_manager"),
-            "Plugin Manager…",
+            translate("ActionManager", "Plugin Manager…"),
             self.open_plugin_manager,
         )
         self.plugin_manager_action.setShortcut("Ctrl+P")
@@ -139,22 +163,28 @@ class ActionManager:
         self.command_actions["core.plugins.manage"] = self.plugin_manager_action
         self.tools_menu.addSeparator()
         self.run_script_action = self.tools_menu.addAction(
-            get_icon("play"), "Run Script…", self.open_run_script
+            get_icon("play"), translate("ActionManager", "Run Script…"), self.open_run_script
         )
         self.command_actions["core.scripts.run"] = self.run_script_action
         self.manage_scripts_action = self.tools_menu.addAction(
-            get_icon("script"), "Manage Scripts…", self.open_manage_scripts
+            get_icon("script"),
+            translate("ActionManager", "Manage Scripts…"),
+            self.open_manage_scripts,
         )
         self.command_actions["core.scripts.manage"] = self.manage_scripts_action
 
         # Help Menu
-        self.help_menu = menu_bar.addMenu("&Help")
+        self.help_menu = menu_bar.addMenu(translate("ActionManager", "&Help"))
         self.menus["help"] = self.help_menu
         self.updates_action = self.help_menu.addAction(
-            get_icon("renew"), "Check for Updates…", self.check_for_updates
+            get_icon("renew"),
+            translate("ActionManager", "Check for Updates…"),
+            self.check_for_updates,
         )
         self.command_actions["core.help.updates"] = self.updates_action
-        self.about_action = self.help_menu.addAction(get_icon("information"), "About")
+        self.about_action = self.help_menu.addAction(
+            get_icon("information"), translate("ActionManager", "About")
+        )
         self.about_action.triggered.connect(self.open_about)
         self.command_actions["core.help.about"] = self.about_action
 
@@ -198,7 +228,7 @@ class ActionManager:
                 self.view_menu.addAction(action)
 
         self.view_menu.addSeparator()
-        theme_menu = self.view_menu.addMenu("Theme")
+        theme_menu = self.view_menu.addMenu(translate("ActionManager", "Theme"))
         theme_menu.setIcon(get_icon("color-palette"))
         current = carbon.current_theme()
         for theme, name in carbon.theme_names().items():
@@ -210,7 +240,9 @@ class ActionManager:
             )
 
         self.view_menu.addSeparator()
-        reset_layout_action = self.view_menu.addAction(get_icon("reset"), "Reset Layout")
+        reset_layout_action = self.view_menu.addAction(
+            get_icon("reset"), translate("ActionManager", "Reset Layout")
+        )
         reset_layout_action.triggered.connect(self._window.layout_manager.reset_layout)
 
     def switch_theme(self, theme: str) -> None:
@@ -274,10 +306,18 @@ class ActionManager:
         idle = self._api.running_script is None
         if shiboken6.isValid(self.undo_action):
             self.undo_action.setEnabled(stack.can_undo and idle)
-            self.undo_action.setText(f"Undo {stack.undo_text}" if stack.undo_text else "Undo")
+            self.undo_action.setText(
+                translate("ActionManager", "Undo {step}").format(step=step)
+                if (step := stack.undo_text) and language() == ENGLISH
+                else translate("ActionManager", "Undo")
+            )
         if shiboken6.isValid(self.redo_action):
             self.redo_action.setEnabled(stack.can_redo and idle)
-            self.redo_action.setText(f"Redo {stack.redo_text}" if stack.redo_text else "Redo")
+            self.redo_action.setText(
+                translate("ActionManager", "Redo {step}").format(step=step)
+                if (step := stack.redo_text) and language() == ENGLISH
+                else translate("ActionManager", "Redo")
+            )
 
     def update_recent_menu(self) -> None:
         if not shiboken6.isValid(self.recent_menu):
@@ -285,7 +325,9 @@ class ActionManager:
         self.recent_menu.clear()
         recent = self._window.project_controller.recent_projects()
         if not recent:
-            empty_action = self.recent_menu.addAction("No Recent Projects")
+            empty_action = self.recent_menu.addAction(
+                translate("ActionManager", "No Recent Projects")
+            )
             empty_action.setEnabled(False)
             return
         for path in recent:
@@ -294,7 +336,9 @@ class ActionManager:
                 lambda _checked=False, val=path: self._window.project_controller.open_project(val)
             )
         self.recent_menu.addSeparator()
-        clear_action = self.recent_menu.addAction("Clear Recent Projects")
+        clear_action = self.recent_menu.addAction(
+            translate("ActionManager", "Clear Recent Projects")
+        )
         clear_action.triggered.connect(self._window.project_controller.clear_recent_projects)
 
     def open_settings(self) -> None:
@@ -369,18 +413,18 @@ class ActionManager:
     def register_action(self, contribution: ActionContribution) -> None:
         parts = [p.strip().replace("&", "") for p in contribution.menu.split("/") if p.strip()]
         if not parts:
-            parts = ["Tools"]
+            parts = [_TOOLS]
 
         path_key = parts[0].lower()
         current_menu = self._live_menu(path_key)
         if current_menu is None:
-            current_menu = self._window.menuBar().addMenu(f"&{parts[0]}")
+            current_menu = self._window.menuBar().addMenu(f"&{shown(parts[0])}")
             self.menus[path_key] = current_menu
         for name in parts[1:]:
             path_key = f"{path_key}/{name.lower()}"
             menu = self._live_menu(path_key)
             if menu is None:
-                menu = QMenu(f"&{name}", current_menu)
+                menu = QMenu(f"&{shown(name)}", current_menu)
                 current_menu.addMenu(menu)
                 self.menus[path_key] = menu
             current_menu = menu
@@ -405,7 +449,7 @@ class ActionManager:
 
         parts = [p.strip().replace("&", "") for p in menu_path.split("/") if p.strip()]
         if not parts:
-            parts = ["Tools"]
+            parts = [_TOOLS]
         path_key = ""
         for name in parts:
             path_key = f"{path_key}/{name.lower()}" if path_key else name.lower()

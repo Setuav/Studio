@@ -283,7 +283,7 @@ class ScriptsAPI(EditingAPI):
         self._script_run = (
             script,
             self.tasks.submit(
-                f"Script {name}",
+                name,
                 # The progress is 1 of 0 when the script waits for a line.
                 lambda token: run(
                     lambda text, asks: token.report_progress(int(asks), 0, text), token

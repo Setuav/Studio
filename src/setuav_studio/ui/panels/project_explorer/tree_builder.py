@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import QTreeWidgetItem
 
 from setuav_studio.model.expression import ExpressionEvaluator
 from setuav_studio.project.scripts import is_registered, name_of
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.panels.project_explorer.style import (
     format_component_name,
     format_component_type,
@@ -26,6 +27,8 @@ if TYPE_CHECKING:
     from setuav_studio.project import ProjectDocument
     from setuav_studio.solver.results import SolverResult
     from setuav_studio.ui.panels.project_explorer.tree import ProjectExplorer
+
+translate = QCoreApplication.translate
 
 
 class ProjectTreeBuilder:
@@ -138,10 +141,12 @@ class ProjectTreeBuilder:
         self._tree._component_contributions.clear()
 
     def create_vehicle_item(self, top_level: QTreeWidgetItem) -> QTreeWidgetItem:
-        item = QTreeWidgetItem([VEHICLE_SELECTION["name"]])
+        item = QTreeWidgetItem([translate("ProjectTreeBuilder", "Vehicle")])
         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         item.setIcon(0, get_icon("vehicle"))
-        item.setToolTip(0, "Vehicle: every component of the project")
+        item.setToolTip(
+            0, translate("ProjectTreeBuilder", "Vehicle: every component of the project")
+        )
         self._tree._element_map[item] = dict(VEHICLE_SELECTION)
         self._tree._item_map[VEHICLE_SELECTION["id"]] = item
         self._tree._vehicle_item = item
@@ -173,9 +178,9 @@ class ProjectTreeBuilder:
 
         # 1. Constants Group (if any exist)
         if constants:
-            const_group = QTreeWidgetItem(["Constants"])
+            const_group = QTreeWidgetItem([translate("ProjectTreeBuilder", "Constants")])
             const_group.setIcon(0, get_icon("constant"))
-            const_group.setToolTip(0, "Constants")
+            const_group.setToolTip(0, translate("ProjectTreeBuilder", "Constants"))
             const_group.setData(0, Qt.ItemDataRole.UserRole, "group:constants")
             self._tree._parameters_group_item = const_group
             top_level.addChild(const_group)
@@ -193,15 +198,20 @@ class ProjectTreeBuilder:
                     if not qty and legacy_unit:
                         qty = get_quantity_for_unit(legacy_unit) or ""
                     if qty and isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool):
-                        shown = um.format_result(um.to_display(float(raw_val), qty))
-                        val_disp = f"{shown} {um.get_unit_symbol(qty)}".rstrip()
+                        number = um.format_result(um.to_display(float(raw_val), qty))
+                        val_disp = f"{number} {um.get_unit_symbol(qty)}".rstrip()
                     elif legacy_unit:
                         val_disp = f"{raw_val} {legacy_unit}"
                     else:
                         val_disp = str(raw_val)
                 else:
                     val_disp = str(v)
-                item.setToolTip(0, f"Constant: {k}\nValue: {val_disp}")
+                item.setToolTip(
+                    0,
+                    translate("ProjectTreeBuilder", "Constant: {name}\nValue: {value}").format(
+                        name=k, value=val_disp
+                    ),
+                )
                 param_payload = {"kind": "parameter", "id": f"param_{k}", "key": k, "value": v}
                 self._tree._element_map[item] = param_payload
                 self._tree._item_map[f"param_{k}"] = item
@@ -211,9 +221,9 @@ class ProjectTreeBuilder:
 
         # 2. Equations Group (if any exist)
         if equations:
-            eq_group = QTreeWidgetItem(["Equations"])
+            eq_group = QTreeWidgetItem([translate("ProjectTreeBuilder", "Equations")])
             eq_group.setIcon(0, get_icon("equation"))
-            eq_group.setToolTip(0, "Formulas")
+            eq_group.setToolTip(0, translate("ProjectTreeBuilder", "Formulas"))
             eq_group.setData(0, Qt.ItemDataRole.UserRole, "group:equations")
             top_level.addChild(eq_group)
 
@@ -221,7 +231,12 @@ class ProjectTreeBuilder:
                 item = QTreeWidgetItem([str(k)])
                 item.setIcon(0, get_icon("equation"))
                 raw_val = v.get("value") if isinstance(v, dict) and "value" in v else v
-                item.setToolTip(0, f"Equation: {k}\nFormula: {raw_val}")
+                item.setToolTip(
+                    0,
+                    translate("ProjectTreeBuilder", "Equation: {name}\nFormula: {formula}").format(
+                        name=k, formula=raw_val
+                    ),
+                )
                 param_payload = {"kind": "parameter", "id": f"param_{k}", "key": k, "value": v}
                 self._tree._element_map[item] = param_payload
                 self._tree._item_map[f"param_{k}"] = item
@@ -240,9 +255,9 @@ class ProjectTreeBuilder:
         if not constraints:
             return
 
-        constraint_group = QTreeWidgetItem(["Constraints"])
+        constraint_group = QTreeWidgetItem([translate("ProjectTreeBuilder", "Constraints")])
         constraint_group.setIcon(0, get_icon("constraint"))
-        constraint_group.setToolTip(0, "Constraints")
+        constraint_group.setToolTip(0, translate("ProjectTreeBuilder", "Constraints"))
         constraint_group.setData(0, Qt.ItemDataRole.UserRole, "group:constraints")
         self._tree._constraints_group_item = constraint_group
         top_level.addChild(constraint_group)
@@ -258,7 +273,11 @@ class ProjectTreeBuilder:
             item.setIcon(0, get_icon("constraint"))
             item.setToolTip(
                 0,
-                f"Constraint: {name}\nExpression: {expr}" if expr else f"Constraint: {name}",
+                translate(
+                    "ProjectTreeBuilder", "Constraint: {name}\nExpression: {expression}"
+                ).format(name=name, expression=expr)
+                if expr
+                else translate("ProjectTreeBuilder", "Constraint: {name}").format(name=name),
             )
             self._tree._element_map[item] = {
                 "kind": "constraint",
@@ -280,18 +299,23 @@ class ProjectTreeBuilder:
         if not configs:
             return
 
-        analysis_group = QTreeWidgetItem(["Analyses"])
+        analysis_group = QTreeWidgetItem([translate("ProjectTreeBuilder", "Analyses")])
         analysis_group.setIcon(0, get_icon("run_analysis"))
-        analysis_group.setToolTip(0, "Analysis Configurations")
+        analysis_group.setToolTip(0, translate("ProjectTreeBuilder", "Analysis Configurations"))
         analysis_group.setData(0, Qt.ItemDataRole.UserRole, "group:analyses")
         self._tree._analysis_group_item = analysis_group
         top_level.addChild(analysis_group)
 
         for cid, config in configs.items():
-            name = config.name or "New Analysis"
+            name = config.name or translate("ProjectTreeBuilder", "New Analysis")
             item = QTreeWidgetItem([name])
             item.setIcon(0, get_icon(self._api.solver_icon(config.solver_id)))
-            item.setToolTip(0, f"Analysis: {name}\nSolver: {config.solver_id}")
+            item.setToolTip(
+                0,
+                translate("ProjectTreeBuilder", "Analysis: {name}\nSolver: {solver}").format(
+                    name=name, solver=config.solver_id
+                ),
+            )
             if self._api.can_edit_project:
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
             else:
@@ -321,22 +345,25 @@ class ProjectTreeBuilder:
     def _add_result(self, item: QTreeWidgetItem, res: SolverResult, config_id: str) -> None:
         """The tables and plots of ``res`` under ``item``, the analysis or the script
         they are of."""
+        plugin = self._api._plugin_of(res)
         if res.tables:
-            tables_group = QTreeWidgetItem(["Tables"])
+            tables_group = QTreeWidgetItem([translate("ProjectTreeBuilder", "Tables")])
             tables_group.setIcon(0, get_icon("table"))
-            tables_group.setToolTip(0, "Tables (Right-click to add plot)")
+            tables_group.setToolTip(
+                0, translate("ProjectTreeBuilder", "Tables (Right-click to add plot)")
+            )
             tables_payload = {
                 "kind": "analysis_tables_group",
                 "id": f"{res.id}:tables",
                 "result_id": res.id,
                 "config_id": config_id,
-                "name": "Tables",
+                "name": tables_group.text(0),
             }
             self._tree._element_map[tables_group] = tables_payload
             self._tree._item_map[tables_payload["id"]] = tables_group
             item.addChild(tables_group)
             for t_id, tbl in res.tables.items():
-                t_name = tbl.title or t_id
+                t_name = shown(tbl.title, plugin) or t_id
                 t_item = QTreeWidgetItem([t_name])
                 t_item.setIcon(0, get_icon("data-table"))
                 t_payload = {
@@ -352,15 +379,17 @@ class ProjectTreeBuilder:
                 tables_group.addChild(t_item)
 
         # The Plots group is there without plots too, to add one.
-        plots_group = QTreeWidgetItem(["Plots"])
+        plots_group = QTreeWidgetItem([translate("ProjectTreeBuilder", "Plots")])
         plots_group.setIcon(0, get_icon("chart--line"))
-        plots_group.setToolTip(0, "Plots (Right-click to add plot)")
+        plots_group.setToolTip(
+            0, translate("ProjectTreeBuilder", "Plots (Right-click to add plot)")
+        )
         plots_payload = {
             "kind": "analysis_plots_group",
             "id": f"{res.id}:plots",
             "result_id": res.id,
             "config_id": config_id,
-            "name": "Plots",
+            "name": plots_group.text(0),
         }
         self._tree._element_map[plots_group] = plots_payload
         self._tree._item_map[plots_payload["id"]] = plots_group
@@ -368,7 +397,7 @@ class ProjectTreeBuilder:
 
         if res.plots:
             for p_id, plt in res.plots.items():
-                p_name = plt.title or p_id
+                p_name = shown(plt.title, plugin) or p_id
                 p_item = QTreeWidgetItem([p_name])
                 p_item.setIcon(0, get_icon("chart--column"))
                 p_payload = {
@@ -391,9 +420,11 @@ class ProjectTreeBuilder:
         scripts = self._api.scripts()
         if not scripts and not results:
             return
-        group = QTreeWidgetItem(["Scripts"])
+        group = QTreeWidgetItem([translate("ProjectTreeBuilder", "Scripts")])
         group.setIcon(0, get_icon("scripts"))
-        group.setToolTip(0, "Python scripts that run on the project")
+        group.setToolTip(
+            0, translate("ProjectTreeBuilder", "Python scripts that run on the project")
+        )
         group.setData(0, Qt.ItemDataRole.UserRole, "group:scripts")
         self._tree._scripts_group_item = group
         top_level.addChild(group)
@@ -407,11 +438,21 @@ class ProjectTreeBuilder:
         item = QTreeWidgetItem([name])
         item.setIcon(0, get_icon("scripts"))
         if missing:
-            item.setToolTip(0, f"What {name} saved; the script is not here")
+            item.setToolTip(
+                0,
+                translate("ProjectTreeBuilder", "What {name} saved; the script is not here").format(
+                    name=name
+                ),
+            )
         elif is_registered(script):
-            item.setToolTip(0, f"What the registered script {name} saved")
+            item.setToolTip(
+                0,
+                translate("ProjectTreeBuilder", "What the registered script {name} saved").format(
+                    name=name
+                ),
+            )
         else:
-            item.setToolTip(0, f"Script: {name}")
+            item.setToolTip(0, translate("ProjectTreeBuilder", "Script: {name}").format(name=name))
         if self._api.can_edit_project and script in self._api.scripts():
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
         else:
@@ -435,19 +476,21 @@ class ProjectTreeBuilder:
         outputs = self._api.outputs()
         if not outputs:
             return
-        group = QTreeWidgetItem(["Outputs"])
+        group = QTreeWidgetItem([translate("ProjectTreeBuilder", "Outputs")])
         group.setIcon(0, get_icon("outputs"))
-        group.setToolTip(0, "What output solvers made, files included")
+        group.setToolTip(
+            0, translate("ProjectTreeBuilder", "What output solvers made, files included")
+        )
         group.setData(0, Qt.ItemDataRole.UserRole, "group:outputs")
         top_level.addChild(group)
         editable = self._tree._can_edit_project()
         for output_id, output in outputs.items():
-            name = str(output.get("name") or "Output")
+            name = str(output.get("name") or translate("ProjectTreeBuilder", "Output"))
             results = self._api.output_results(output_id)
             item = QTreeWidgetItem([name])
             first = results[0].solver_id if results else ""
             item.setIcon(0, get_icon(self._api.output_icon(first)))
-            item.setToolTip(0, f"Output: {name}")
+            item.setToolTip(0, translate("ProjectTreeBuilder", "Output: {name}").format(name=name))
             if editable:
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
             else:
@@ -463,10 +506,16 @@ class ProjectTreeBuilder:
         self, output_item: QTreeWidgetItem, output_id: str, result: SolverResult
     ) -> None:
         solver = self._api.get_solver_class(result.solver_id)
-        label = (solver.LABEL if solver is not None else "") or result.solver_id
+        plugin = self._api._plugin_of(result)
+        label = shown((solver.LABEL if solver is not None else "") or result.solver_id, plugin)
         item = QTreeWidgetItem([label])
         item.setIcon(0, get_icon(self._api.solver_icon(result.solver_id)))
-        item.setToolTip(0, f"{label}\nMade {result.timestamp}")
+        item.setToolTip(
+            0,
+            translate("ProjectTreeBuilder", "{label}\nMade {time}").format(
+                label=label, time=result.timestamp
+            ),
+        )
         # A result two outputs share shows under each: its node ids name the output.
         node_id = f"{output_id}:{result.id}"
         payload = {
@@ -481,7 +530,7 @@ class ProjectTreeBuilder:
         output_item.addChild(item)
         # Its tables sit right under it: an output's tables take no plots.
         for table_id, table in result.tables.items():
-            title = table.title or table_id
+            title = shown(table.title, plugin) or table_id
             table_item = QTreeWidgetItem([title])
             table_item.setIcon(0, get_icon("data-table"))
             table_payload = {
@@ -523,14 +572,14 @@ class ProjectTreeBuilder:
         component: dict[str, Any],
     ) -> None:
         for contribution in self._api.component_tree_nodes(component):
-            child = QTreeWidgetItem([contribution.title])
+            child = QTreeWidgetItem([shown(contribution.title)])
             if contribution.rename is not None and self._tree._can_edit_project():
                 child.setFlags(child.flags() | Qt.ItemFlag.ItemIsEditable)
             else:
                 child.setFlags(child.flags() & ~Qt.ItemFlag.ItemIsEditable)
             if contribution.icon is not None:
                 child.setIcon(0, get_icon(contribution.icon))
-            child.setToolTip(0, contribution.tooltip or contribution.title)
+            child.setToolTip(0, shown(contribution.tooltip or contribution.title))
             child.setData(0, Qt.ItemDataRole.UserRole, contribution.id)
             self._tree._item_map[contribution.id] = child
             self._tree._element_map[child] = contribution.selection
@@ -586,14 +635,14 @@ class ProjectTreeBuilder:
         parent: QTreeWidgetItem,
         contribution: ProjectTreeNodeContribution,
     ) -> None:
-        item = QTreeWidgetItem([contribution.title])
+        item = QTreeWidgetItem([shown(contribution.title)])
         if contribution.rename is not None and self._tree._can_edit_project():
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
         else:
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         if contribution.icon is not None:
             item.setIcon(0, get_icon(contribution.icon))
-        item.setToolTip(0, contribution.tooltip or contribution.title)
+        item.setToolTip(0, shown(contribution.tooltip or contribution.title))
         item.setData(0, Qt.ItemDataRole.UserRole, contribution.id)
         self._tree._item_map[contribution.id] = item
         self._tree._element_map[item] = contribution.selection

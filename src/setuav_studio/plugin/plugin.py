@@ -50,6 +50,10 @@ class StudioPlugin(Protocol):
     Studio registers each under its file name before ``activate`` runs, so the
     plugin's contributions can use them, and removes them on deactivation.
 
+    An optional ``translations`` names a folder, relative in the same way, with a
+    ``<language>.qm`` for each language the plugin's texts are translated to, which
+    ``setuav-studio plugin translate`` makes.
+
     @ingroup lifecycle
     """
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPalette, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QDialog,
@@ -19,6 +19,7 @@ from setuav_studio.api.problem import Problem
 from setuav_studio.model.constraint import ConstraintChecker
 from setuav_studio.ui.dialog.log import install_log_buffer
 from setuav_studio.ui.dialog.problems import ProblemsDialog
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import status_color
 from setuav_studio.ui.widget.button import set_native_button
@@ -28,6 +29,8 @@ if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
     from setuav_studio.project import ProjectDocument
     from setuav_studio.ui.shell.window import MainWindow
+
+translate = QCoreApplication.translate
 
 # The task step before the progress bar, and the bar with its percentage.
 PROGRESS_BAR_WIDTH = 140
@@ -42,7 +45,7 @@ class ProblemsBadge(QFrame):
         super().__init__(parent)
         self.setObjectName("studioProblemsBadge")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Problems")
+        self.setToolTip(self.tr("Problems"))
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 2, 6, 2)
@@ -78,7 +81,9 @@ class ProblemsBadge(QFrame):
 
     def text(self) -> str:
         """Return formatted badge text containing error and warning counts."""
-        return f"Errors {self.error_count_label.text()}  Warnings {self.warning_count_label.text()}"
+        return self.tr("Errors {errors}  Warnings {warnings}").format(
+            errors=self.error_count_label.text(), warnings=self.warning_count_label.text()
+        )
 
     def click(self) -> None:
         self.clicked.emit()
@@ -151,7 +156,7 @@ class StatusBarManager:
         self._problems_dialog: QDialog | None = None
         self._status_level = "info"
         self._problems: list[Problem] = []
-        self._checker = ConstraintChecker()
+        self._checker = ConstraintChecker(worded=shown)
 
         self.status_bar = QStatusBar(self._window)
         self._window.setStatusBar(self.status_bar)
@@ -204,7 +209,7 @@ class StatusBarManager:
         # Something can be updated; hidden until then.
         self.updates_button = QToolButton(self._window)
         self.updates_button.setObjectName("studioStatusUpdatesButton")
-        self.updates_button.setText("Update available")
+        self.updates_button.setText(translate("StatusBarManager", "Update available"))
         self.updates_button.setIcon(get_icon("renew"))
         self.updates_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.updates_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -216,7 +221,9 @@ class StatusBarManager:
         self.command_palette_button = QToolButton(self._window)
         self.command_palette_button.setObjectName("studioStatusCommandPaletteButton")
         self.command_palette_button.setIcon(get_icon("command_palette"))
-        self.command_palette_button.setToolTip("Command Palette (Ctrl+Shift+P)")
+        self.command_palette_button.setToolTip(
+            translate("StatusBarManager", "Command Palette (Ctrl+Shift+P)")
+        )
         self.command_palette_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.command_palette_button.setAutoRaise(True)
         self.command_palette_button.setFixedSize(22, 22)
@@ -226,7 +233,7 @@ class StatusBarManager:
         self.tasks_button = QToolButton(self._window)
         self.tasks_button.setObjectName("studioStatusTasksButton")
         self.tasks_button.setIcon(get_icon("task_manager"))
-        self.tasks_button.setToolTip("Task Manager")
+        self.tasks_button.setToolTip(translate("StatusBarManager", "Task Manager"))
         self.tasks_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.tasks_button.setAutoRaise(True)
         self.tasks_button.setFixedSize(22, 22)
@@ -236,7 +243,7 @@ class StatusBarManager:
         self.log_button = QToolButton(self._window)
         self.log_button.setObjectName("studioStatusLogButton")
         self.log_button.setIcon(get_icon("log"))
-        self.log_button.setToolTip("Application logs")
+        self.log_button.setToolTip(translate("StatusBarManager", "Application logs"))
         self.log_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.log_button.setAutoRaise(True)
         self.log_button.setFixedSize(22, 22)
@@ -250,7 +257,7 @@ class StatusBarManager:
         self._host.bind_progress_handler(self.show_progress)
         self._host.bind_status_handler(self.show_status_message)
         self._host.bind_problems_handler(self.evaluate_problems)
-        self._api.show_status("Ready", "info", 0)
+        self._api.show_status(translate("StatusBarManager", "Ready"), "info", 0)
         install_log_buffer()
 
         self._shown_task_id: str | None = None
@@ -299,10 +306,14 @@ class StatusBarManager:
         more = len(running) - 1
         self.more_tasks_button.setText(f"+{more}")
         self.more_tasks_button.setToolTip(
-            f"{more} more task{'s' if more > 1 else ''} running: open the Task Manager"
+            translate("StatusBarManager", "{count} more running: open the Task Manager").format(
+                count=more
+            )
         )
         self.more_tasks_button.setVisible(more > 0)
-        self.cancel_button.setToolTip(f"Cancel {shown.name}")
+        self.cancel_button.setToolTip(
+            translate("StatusBarManager", "Cancel {name}").format(name=shown.name)
+        )
         self.cancel_button.show()
 
     def _on_cancel_task_clicked(self) -> None:
@@ -310,7 +321,11 @@ class StatusBarManager:
         if handle is None:
             return
         handle.cancel()
-        self.show_status_message(f"Cancelled {handle.name}", "warning", 3000)
+        self.show_status_message(
+            translate("StatusBarManager", "Cancelled {name}").format(name=handle.name),
+            "warning",
+            3000,
+        )
         self._show_tasks()
 
     def show_status_message(
@@ -355,14 +370,16 @@ class StatusBarManager:
             for r in results:
                 sev = r.problem_severity
                 if sev is not None:
-                    msg = r.message or f"Rule violated: {r.expression}"
+                    msg = r.message or translate(
+                        "StatusBarManager", "Rule violated: {expression}"
+                    ).format(expression=r.expression)
                     problems.append(
                         Problem(
                             id=r.id,
                             title=r.name,
                             message=msg,
                             severity=sev,
-                            source="Constraint",
+                            source=translate("StatusBarManager", "Constraint"),
                         )
                     )
 
@@ -370,10 +387,10 @@ class StatusBarManager:
                 problems.append(
                     Problem(
                         id="project_format",
-                        title="Newer Project Format",
+                        title=translate("StatusBarManager", "Newer Project Format"),
                         message=proj.format_warning,
                         severity="warning",
-                        source="Project",
+                        source=translate("StatusBarManager", "Project"),
                     )
                 )
 
@@ -383,10 +400,10 @@ class StatusBarManager:
                     problems.append(
                         Problem(
                             id=f"plugin_issue_{idx}",
-                            title="Missing or Incompatible Plugin",
+                            title=translate("StatusBarManager", "Missing or Incompatible Plugin"),
                             message=issue,
                             severity="warning",
-                            source="Plugin",
+                            source=translate("StatusBarManager", "Plugin"),
                         )
                     )
 
@@ -399,17 +416,17 @@ class StatusBarManager:
                 )
                 severity = diag.get("severity", "error")
                 title = (
-                    f"Expression Warning ({loc})"
+                    translate("StatusBarManager", "Expression Warning ({place})")
                     if severity == "warning"
-                    else f"Expression Error ({loc})"
-                )
+                    else translate("StatusBarManager", "Expression Error ({place})")
+                ).format(place=loc)
                 problems.append(
                     Problem(
                         id=f"expr_error_{idx}",
                         title=title,
                         message=diag["message"],
                         severity=severity,
-                        source="Expression",
+                        source=translate("StatusBarManager", "Expression"),
                         target=diag.get("component_id") or None,
                     )
                 )
@@ -429,9 +446,13 @@ class StatusBarManager:
         self.problems_badge.update_counts(errors, warnings)
 
         if not self._problems:
-            self.problems_badge.setToolTip("No problems or rule violations detected")
+            self.problems_badge.setToolTip(
+                translate("StatusBarManager", "No problems or rule violations detected")
+            )
         else:
-            details = "\n".join(f"[{p.source}] {p.title}: {p.message}" for p in self._problems)
+            details = "\n".join(
+                f"[{shown(p.source)}] {shown(p.title)}: {shown(p.message)}" for p in self._problems
+            )
             self.problems_badge.setToolTip(details)
 
     def open_problems_window(self) -> None:

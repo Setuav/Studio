@@ -80,12 +80,12 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
             self._loading = False
 
     def _create_general_section(self) -> None:
-        layout = add_section(self._content_layout, "General")
+        layout = add_section(self._content_layout, self.tr("General"))
         self.general_table = self._property_table(
             [
-                ("name", "Name"),
-                ("type", "Type"),
-                ("attach_to", "Lifting Surface"),
+                ("name", self.tr("Name")),
+                ("type", self.tr("Type")),
+                ("attach_to", self.tr("Lifting Surface")),
                 (ControlSurface.function.key, ControlSurface.function.label),
             ]
         )
@@ -93,7 +93,7 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.general_table)
 
     def _create_properties_section(self) -> None:
-        layout = add_section(self._content_layout, "Control Surface")
+        layout = add_section(self._content_layout, self.tr("Control Surface"))
         self.properties_table = self._property_table(
             [(f.key, f.label) for f in ControlSurface.get_fields() if f != ControlSurface.function]
         )
@@ -112,7 +112,9 @@ class ControlSurfaceEditor(PropertyTableMixin, QWidget):
         name = str(self._component.get("name") or self._component.get("id") or "")
         comp_type = str(self._component.get("type") or ControlSurface.COMPONENT_TYPE)
         surface = self._surface()
-        surface_name = str(surface.get("name") or surface["id"]) if surface else "-- None --"
+        surface_name = (
+            str(surface.get("name") or surface["id"]) if surface else self.tr("-- None --")
+        )
 
         self._set_property_value(self.general_table, "name", name)
         self._set_property_value(self.general_table, "type", comp_type, editable=False)

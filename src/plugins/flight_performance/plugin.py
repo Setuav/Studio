@@ -15,6 +15,7 @@ class FlightPerformancePlugin:
 
     id = "org.setuav.studio.flight_performance"
     icons = "assets/icons"
+    translations = "translations"
     requires = (
         "org.setuav.studio.aerodynamics",
         "org.setuav.studio.electrical_propulsion",
@@ -42,14 +43,10 @@ class FlightPerformancePlugin:
             )
 
     def _add_analysis(self) -> None:
-        api = self._api
-        if api is None:
-            return
-        if api.project is None:
-            api.show_status("Open or create a project first.", "warning", 3000)
-            return
-        config = api.add_analysis(SOLVER_ID_FLIGHT_PERFORMANCE)
-        api.show_status(f"Added {config.name} configuration.", "success", 3000)
+        from setuav_studio.ui.launch import add_analysis
+
+        if self._api is not None:
+            add_analysis(self._api, SOLVER_ID_FLIGHT_PERFORMANCE)
 
 
 __all__ = ["FlightPerformancePlugin"]

@@ -21,9 +21,17 @@ import math
 import re
 import weakref
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QCoreApplication,
+    QEvent,
+    QObject,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import (
     QColor,
     QFocusEvent,
@@ -50,6 +58,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.language import QT_TRANSLATE_NOOP, edit_refusal, named, shown
 from setuav_studio.ui.style.carbon import TextRole, color, text_font
 from setuav_studio.ui.style.theme import (
     set_text_style,
@@ -62,6 +71,8 @@ from setuav_studio.utilities.listeners import dispatch_listeners
 
 if TYPE_CHECKING:
     from setuav_studio.api import ParameterField
+
+translate = QCoreApplication.translate
 
 # Receives a bound field's key, its new value and the formula it came from.
 ParameterChanged = Callable[[str, Any, "str | None"], None]
@@ -759,7 +770,9 @@ class ExpressionPropertyCell(QWidget):
             self.unit_label.setText(sym)
             self.unit_label.setVisible(bool(sym))
             self._paint_unit_badge(formula=True)
-            self.unit_label.setToolTip(f"Formulas evaluate in base unit ({sym})" if sym else "")
+            self.unit_label.setToolTip(
+                self.tr("Formulas evaluate in base unit ({unit})").format(unit=sym) if sym else ""
+            )
             return
 
         um = get_unit_manager()
@@ -829,14 +842,16 @@ class ExpressionPropertyCell(QWidget):
                 disp_val, sym = self._display_number(float(val))
                 self.line_edit.setText(disp_val)
                 self._set_edit_state("bound")
-                tip = f"Bound to: {disp_formula}\nCalculated value: {disp_val}"
-                if sym:
-                    tip += f" {sym}"
+                tip = self.tr("Bound to: {formula}\nCalculated value: {value}").format(
+                    formula=disp_formula, value=f"{disp_val} {sym}" if sym else disp_val
+                )
                 if (problem := self._unit_problem(self._formula)) is not None:
                     tip += f"\n{problem}"
                 self.line_edit.setToolTip(tip)
             else:
-                tip = f"Formula Error in '{disp_formula}':\n{err_msg or 'Failed to evaluate'}"
+                tip = self.tr("Formula Error in '{formula}':\n{error}").format(
+                    formula=disp_formula, error=err_msg or self.tr("Failed to evaluate")
+                )
                 self.set_error(tip, display_text=f"#REF! {disp_formula}")
             self.line_edit.blockSignals(False)
         elif self._base_value is not None:
@@ -851,7 +866,7 @@ class ExpressionPropertyCell(QWidget):
             invalid = self._invalid_text or ""
             self.line_edit.blockSignals(True)
             self.set_error(
-                f"Invalid numeric value: '{invalid.strip()}'",
+                self.tr("Invalid numeric value: '{text}'").format(text=invalid.strip()),
                 display_text=invalid,
             )
             self.line_edit.blockSignals(False)
@@ -1007,7 +1022,9 @@ class ExpressionPropertyCell(QWidget):
             dlg = AdvancedExpressionDialog(
                 api=self._api,
                 initial_expression=curr_text,
-                title=f"Formula Assistant — {self._label}" if self._label else "Formula Assistant",
+                title=self.tr("Formula Assistant — {label}").format(label=self._label)
+                if self._label
+                else self.tr("Formula Assistant"),
                 is_boolean_constraint=False,
                 result_unit=self._base_unit_symbol(),
                 parent=self.window(),
@@ -1063,7 +1080,7 @@ def set_field_from_cell(
     """Set the field ``key`` of a component, record or analysis from a property cell's
     value and formula; show why when the API refuses it or the project takes no edits
     and return False, ``cell`` back on what the field keeps and marked."""
-    refusal = api.edit_refusal
+    refusal = edit_refusal(api)
     if not refusal:
         try:
             api.set_field(item, key, value, formula=formula)
@@ -1083,13 +1100,13 @@ def rename_from_cell(api: Any, component: Mapping[str, Any], text: str) -> bool:
     """Name ``component`` as its name cell reads; show why when the API refuses the
     name or the project takes no edits and return False, for the editor to show the name
     it keeps."""
-    if api.edit_refusal:
-        api.show_status(api.edit_refusal, "warning", 3000)
+    if not api.can_edit_project:
+        api.show_status(edit_refusal(api), "warning", 3000)
         return False
     try:
         api.rename_component(str(component.get("id") or ""), text)
     except (KeyError, ValueError) as exc:
-        api.show_status(str(exc.args[0] if exc.args else exc), "warning", 3000)
+        api.show_status(shown(str(exc.args[0] if exc.args else exc)), "warning", 3000)
         return False
     return True
 
@@ -1097,7 +1114,10 @@ def rename_from_cell(api: Any, component: Mapping[str, Any], text: str) -> bool:
 class PropertyTableMixin:
     """Provides the standard property table helpers to QWidget subclasses."""
 
-    table_headers: tuple[str, str] = ("Property", "Value")
+    table_headers: tuple[str, str] = (
+        QT_TRANSLATE_NOOP("PropertyTableMixin", "Property"),
+        QT_TRANSLATE_NOOP("PropertyTableMixin", "Value"),
+    )
     table_edit_triggers: QAbstractItemView.EditTrigger = (
         QAbstractItemView.EditTrigger.DoubleClicked
         | QAbstractItemView.EditTrigger.EditKeyPressed
@@ -1111,11 +1131,15 @@ class PropertyTableMixin:
     table_property_text_spinbox: bool = False
 
     @classmethod
+    def _shown_headers(cls) -> list[str]:
+        return [translate("PropertyTableMixin", header) for header in cls.table_headers]
+
+    @classmethod
     def _property_table(
         cls,
         definitions: list[tuple[str, str]],
     ) -> QTableWidget:
-        table = cls._table(list(cls.table_headers))
+        table = cls._table(cls._shown_headers())
         # A property is edited in place; there is no row to select.
         table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         # Tab goes to the next value's cell, not to the next item under the cells.
@@ -1144,7 +1168,7 @@ class PropertyTableMixin:
         table.setRowCount(len(definitions))
         if table.columnCount() < 2:
             table.setColumnCount(2)
-            table.setHorizontalHeaderLabels(list(cls.table_headers))
+            table.setHorizontalHeaderLabels(cls._shown_headers())
         for row, (key, label) in enumerate(definitions):
             label_item = QTableWidgetItem(label)
             label_item.setData(Qt.ItemDataRole.UserRole, key)
@@ -1458,7 +1482,10 @@ class PropertyTableMixin:
                 lambda new_v, k=f.key: on_changed(k, options[new_v], None),
             )
         elif f.field_type is bool:
-            bool_opts = [("true", "True"), ("false", "False")]
+            bool_opts = [
+                ("true", translate("PropertyTableMixin", "True")),
+                ("false", translate("PropertyTableMixin", "False")),
+            ]
             self._set_property_combo(
                 table,
                 f.key,
@@ -1485,10 +1512,12 @@ class PropertyTableMixin:
         back and is marked. ``prefix`` leads to columns of a table's row, as
         ``"sections[0]."``. A table without a row for one of them is laid out for
         just these fields."""
-        from dataclasses import replace
-
+        plugin = api._plugin_of(item)
         shown = [
-            replace(f, readonly=f.readonly or (f.measure is not None and f.apply is None))
+            replace(
+                named(f, plugin),
+                readonly=f.readonly or (f.measure is not None and f.apply is None),
+            )
             for f in fields
         ]
 
@@ -1502,7 +1531,8 @@ class PropertyTableMixin:
         owner = item.get("id") if isinstance(item, Mapping) else item.config_id
         keys = [self._property_key(table, row) for row in range(table.rowCount())]
         if not {f.key for f in fields} <= set(keys):
-            self._configure_property_table(table, [(f.key, f.label) for f in fields])
+            self._configure_property_table(table, [(f.key, f.label) for f in shown])
+        self._name_rows(table, dict(zip([(f.key, f.label) for f in fields], shown, strict=True)))
         for f in shown:
             try:
                 value = api.get_field(item, prefix + f.key)
@@ -1520,9 +1550,22 @@ class PropertyTableMixin:
     ) -> bool:
         """Make the rows of ``table`` just ``fields``, bound as ``bind_item_fields`` binds
         them; return whether they were laid out anew."""
-        anew = self._show_rows(table, fields)
+        plugin = api._plugin_of(item)
+        anew = self._show_rows(table, [named(f, plugin) for f in fields])
         self.bind_item_fields(table, item, fields, api)
         return anew
+
+    @classmethod
+    def _name_rows(
+        cls, table: QTableWidget, shown: Mapping[tuple[str, str], ParameterField]
+    ) -> None:
+        """Name the rows laid out with the core's names, by key and name, as shown."""
+        for row in range(table.rowCount()):
+            label = table.item(row, 0)
+            if label is not None:
+                field = shown.get((cls._property_key(table, row), label.text()))
+                if field is not None:
+                    label.setText(field.label)
 
     @classmethod
     def _show_rows(cls, table: QTableWidget, fields: Sequence[ParameterField]) -> bool:
@@ -1542,7 +1585,9 @@ class PropertyTableMixin:
             if cls._property_key(table, row) != key:
                 continue
             table.removeCellWidget(row, 1)
-            cls._set_property_value(table, key, "Cannot be read", editable=False)
+            cls._set_property_value(
+                table, key, translate("PropertyTableMixin", "Cannot be read"), editable=False
+            )
             item = table.item(row, 1)
             if item is not None:
                 item.setToolTip(reason)

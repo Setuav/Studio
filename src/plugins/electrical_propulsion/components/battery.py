@@ -61,8 +61,8 @@ def _text(label: str) -> ParameterField:
 
 
 def _cells(key: str, **kind: Any) -> ParameterField:
-    label, low, high = CELL_LIMITS[key]
-    return ParameterField(label=label, min_value=low, max_value=high, **kind)
+    _, low, high = CELL_LIMITS[key]
+    return ParameterField(label=CELL_LIMITS[key][0], min_value=low, max_value=high, **kind)
 
 
 def _follows(

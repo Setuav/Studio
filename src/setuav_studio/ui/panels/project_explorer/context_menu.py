@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QCoreApplication, QPoint, Qt
 from PySide6.QtGui import QColor, QCursor, QIcon
 from PySide6.QtWidgets import QMenu, QTreeWidgetItem
 
 from setuav_studio.api.events import StudioEvents
+from setuav_studio.ui.language import named
 from setuav_studio.ui.panels.project_explorer.dialog_actions import selected_script
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.color_popup import pick_color
@@ -17,6 +18,13 @@ if TYPE_CHECKING:
         ProjectExplorerOperations,
     )
     from setuav_studio.ui.panels.project_explorer.tree import ProjectExplorer
+
+translate = QCoreApplication.translate
+
+
+def _group(item: QTreeWidgetItem) -> object:
+    """Which group of the tree ``item`` is, such as ``group:constants``."""
+    return item.data(0, Qt.ItemDataRole.UserRole)
 
 
 class ProjectExplorerContextMenu:
@@ -45,13 +53,13 @@ class ProjectExplorerContextMenu:
         element = self._tree._element_map.get(item)
 
         if item is self._tree._parameters_group_item or (
-            element is None and item.text(0) in ("Constants", "Equations")
+            element is None and _group(item) in ("group:constants", "group:equations")
         ):
             self.open_parameters_group_menu(item, position, can_edit)
             return
 
         if item is self._tree._constraints_group_item or (
-            element is None and item.text(0) == "Constraints"
+            element is None and _group(item) == "group:constraints"
         ):
             self.open_constraints_group_menu(position, can_edit)
             return
@@ -106,9 +114,13 @@ class ProjectExplorerContextMenu:
         can_edit: bool,
     ) -> None:
         menu = QMenu(self._tree)
-        is_const = item.text(0) == "Constants"
+        is_const = _group(item) == "group:constants"
         icon_name = "constant" if is_const else "equation"
-        action_label = "Add Constant…" if is_const else "Add Equation…"
+        action_label = (
+            translate("ProjectExplorerContextMenu", "Add Constant…")
+            if is_const
+            else translate("ProjectExplorerContextMenu", "Add Equation…")
+        )
         add_param_act = menu.addAction(get_icon(icon_name), action_label)
         add_param_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
@@ -117,7 +129,9 @@ class ProjectExplorerContextMenu:
 
     def open_constraints_group_menu(self, position: QPoint, can_edit: bool) -> None:
         menu = QMenu(self._tree)
-        add_c_act = menu.addAction(get_icon("constraint"), "Add Constraint…")
+        add_c_act = menu.addAction(
+            get_icon("constraint"), translate("ProjectExplorerContextMenu", "Add Constraint…")
+        )
         add_c_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is add_c_act:
@@ -131,7 +145,9 @@ class ProjectExplorerContextMenu:
         can_edit: bool,
     ) -> None:
         menu = QMenu(self._tree)
-        del_act = menu.addAction(get_icon("remove"), "Delete")
+        del_act = menu.addAction(
+            get_icon("remove"), translate("ProjectExplorerContextMenu", "Delete")
+        )
         del_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is del_act:
@@ -148,11 +164,15 @@ class ProjectExplorerContextMenu:
         enabled = bool(element.get("enabled", True))
         toggle_act = menu.addAction(
             get_icon("circle-dash" if enabled else "checkmark"),
-            "Disable" if enabled else "Enable",
+            translate("ProjectExplorerContextMenu", "Disable")
+            if enabled
+            else translate("ProjectExplorerContextMenu", "Enable"),
         )
         toggle_act.setEnabled(can_edit)
         menu.addSeparator()
-        del_act = menu.addAction(get_icon("remove"), "Delete")
+        del_act = menu.addAction(
+            get_icon("remove"), translate("ProjectExplorerContextMenu", "Delete")
+        )
         del_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is toggle_act:
@@ -195,40 +215,50 @@ class ProjectExplorerContextMenu:
             additions = [[entry for entry in group if entry.adds] for group in groups]
             additions = [group for group in additions if group]
             if additions:
-                add_menu = menu.addMenu(get_icon("add"), "Add")
+                add_menu = menu.addMenu(
+                    get_icon("add"), translate("ProjectExplorerContextMenu", "Add")
+                )
                 add_menu.setToolTipsVisible(True)
                 for index, group in enumerate(additions):
                     if index:
                         add_menu.addSeparator()
                     for entry in group:
-                        self._add_contributed_item(add_menu, entry)
+                        self._add_contributed_item(add_menu, named(entry, None))
                 add_menu.setEnabled(any(entry.enabled for group in additions for entry in group))
             for group in groups:
                 for entry in group:
                     if not entry.adds:
-                        self._add_contributed_item(menu, entry)
+                        self._add_contributed_item(menu, named(entry, None))
             if groups:
                 menu.addSeparator()
 
             if self._supports_custom_color(component):
                 component_id = str(component["id"])
-                color_action = menu.addAction(get_icon("color-palette"), "Set Color…")
+                color_action = menu.addAction(
+                    get_icon("color-palette"), translate("ProjectExplorerContextMenu", "Set Color…")
+                )
                 color_action.setEnabled(can_edit)
                 color_action.triggered.connect(
                     lambda _checked=False: self._choose_component_color(component_id)
                 )
                 if "color" in component:
-                    reset_action = menu.addAction(get_icon("reset"), "Reset Color")
+                    reset_action = menu.addAction(
+                        get_icon("reset"), translate("ProjectExplorerContextMenu", "Reset Color")
+                    )
                     reset_action.setEnabled(can_edit)
                     reset_action.triggered.connect(
                         lambda _checked=False: self._api.set_component_color(component_id, None)
                     )
                 menu.addSeparator()
 
-        rename_action = menu.addAction(get_icon("edit"), "Rename")
+        rename_action = menu.addAction(
+            get_icon("edit"), translate("ProjectExplorerContextMenu", "Rename")
+        )
         rename_action.setEnabled(can_edit)
         rename_action.triggered.connect(lambda _checked=False: self._tree.editItem(item, 0))
-        delete_action = menu.addAction(get_icon("remove"), "Delete")
+        delete_action = menu.addAction(
+            get_icon("remove"), translate("ProjectExplorerContextMenu", "Delete")
+        )
         delete_action.setEnabled(can_edit)
         delete_action.triggered.connect(lambda _checked=False: self._ops.delete_item(item))
         return menu
@@ -236,7 +266,12 @@ class ProjectExplorerContextMenu:
     def _choose_component_color(self, component_id: str) -> None:
         current = QColor(self._api.component_color(component_id))
         # Opened from the context menu: the popup shows where the menu was.
-        chosen = pick_color(current, QCursor.pos(), "Component Color", self._tree)
+        chosen = pick_color(
+            current,
+            QCursor.pos(),
+            translate("ProjectExplorerContextMenu", "Component Color"),
+            self._tree,
+        )
         if chosen is not None:
             self._api.set_component_color(component_id, chosen.name().upper())
 
@@ -267,9 +302,15 @@ class ProjectExplorerContextMenu:
         if contribution is None or (contribution.rename is None and contribution.delete is None):
             return
         menu = QMenu(self._tree)
-        rename_action = menu.addAction(get_icon("edit"), "Rename") if contribution.rename else None
+        rename_action = (
+            menu.addAction(get_icon("edit"), translate("ProjectExplorerContextMenu", "Rename"))
+            if contribution.rename
+            else None
+        )
         delete_action = (
-            menu.addAction(get_icon("remove"), "Delete") if contribution.delete else None
+            menu.addAction(get_icon("remove"), translate("ProjectExplorerContextMenu", "Delete"))
+            if contribution.delete
+            else None
         )
         for action in (rename_action, delete_action):
             if action is not None:
@@ -290,11 +331,17 @@ class ProjectExplorerContextMenu:
         menu = QMenu(self._tree)
         config_id = str(element["config_id"])
 
-        run_act = menu.addAction(get_icon("play"), "Run Analysis")
+        run_act = menu.addAction(
+            get_icon("play"), translate("ProjectExplorerContextMenu", "Run Analysis")
+        )
         menu.addSeparator()
-        rename_act = menu.addAction(get_icon("edit"), "Rename")
+        rename_act = menu.addAction(
+            get_icon("edit"), translate("ProjectExplorerContextMenu", "Rename")
+        )
         rename_act.setEnabled(can_edit)
-        del_act = menu.addAction(get_icon("remove"), "Delete")
+        del_act = menu.addAction(
+            get_icon("remove"), translate("ProjectExplorerContextMenu", "Delete")
+        )
         del_act.setEnabled(can_edit)
 
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
@@ -309,11 +356,17 @@ class ProjectExplorerContextMenu:
         """The toolbar's script commands, for the selected script."""
         script = selected_script(self._api)
         menu = QMenu(self._tree)
-        new_act = menu.addAction(get_icon("script"), "New Script")
+        new_act = menu.addAction(
+            get_icon("script"), translate("ProjectExplorerContextMenu", "New Script")
+        )
         new_act.setEnabled(can_edit)
-        run_act = menu.addAction(get_icon("play"), "Run Script")
+        run_act = menu.addAction(
+            get_icon("play"), translate("ProjectExplorerContextMenu", "Run Script")
+        )
         run_act.setEnabled(can_edit and script is not None)
-        save_act = menu.addAction(get_icon("save_as"), "Save Script As…")
+        save_act = menu.addAction(
+            get_icon("save_as"), translate("ProjectExplorerContextMenu", "Save Script As…")
+        )
         save_act.setEnabled(script is not None)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is new_act:
@@ -333,18 +386,30 @@ class ProjectExplorerContextMenu:
         script = str(element["id"])
         there, own = not element["missing"], script in self._api.scripts()
         menu = QMenu(self._tree)
-        run_act = menu.addAction(get_icon("play"), "Run Script")
+        run_act = menu.addAction(
+            get_icon("play"), translate("ProjectExplorerContextMenu", "Run Script")
+        )
         run_act.setEnabled(can_edit and there)
-        save_act = menu.addAction(get_icon("save_as"), "Save Script As…")
+        save_act = menu.addAction(
+            get_icon("save_as"), translate("ProjectExplorerContextMenu", "Save Script As…")
+        )
         save_act.setEnabled(there)
         menu.addSeparator()
-        vscode_act = menu.addAction(get_icon("launch"), "Open in VS Code")
-        rename_act = menu.addAction(get_icon("edit"), "Rename")
-        duplicate_act = menu.addAction(get_icon("copy"), "Duplicate")
+        vscode_act = menu.addAction(
+            get_icon("launch"), translate("ProjectExplorerContextMenu", "Open in VS Code")
+        )
+        rename_act = menu.addAction(
+            get_icon("edit"), translate("ProjectExplorerContextMenu", "Rename")
+        )
+        duplicate_act = menu.addAction(
+            get_icon("copy"), translate("ProjectExplorerContextMenu", "Duplicate")
+        )
         for action in (vscode_act, rename_act, duplicate_act):
             action.setEnabled(can_edit and own)
         menu.addSeparator()
-        delete_act = menu.addAction(get_icon("remove"), "Delete")
+        delete_act = menu.addAction(
+            get_icon("remove"), translate("ProjectExplorerContextMenu", "Delete")
+        )
         delete_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is run_act:
@@ -369,9 +434,13 @@ class ProjectExplorerContextMenu:
     ) -> None:
         elem = element or self._tree._element_map.get(item)
         menu = QMenu(self._tree)
-        open_all_act = menu.addAction(get_icon("chart--line"), "Open All Plots")
+        open_all_act = menu.addAction(
+            get_icon("chart--line"), translate("ProjectExplorerContextMenu", "Open All Plots")
+        )
         menu.addSeparator()
-        add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
+        add_plot_act = menu.addAction(
+            get_icon("add"), translate("ProjectExplorerContextMenu", "Add Plot…")
+        )
         add_plot_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_all_act:
@@ -389,9 +458,13 @@ class ProjectExplorerContextMenu:
     ) -> None:
         elem = element or self._tree._element_map.get(item)
         menu = QMenu(self._tree)
-        open_all_act = menu.addAction(get_icon("table"), "Open All Tables")
+        open_all_act = menu.addAction(
+            get_icon("table"), translate("ProjectExplorerContextMenu", "Open All Tables")
+        )
         menu.addSeparator()
-        add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
+        add_plot_act = menu.addAction(
+            get_icon("add"), translate("ProjectExplorerContextMenu", "Add Plot…")
+        )
         add_plot_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_all_act:
@@ -407,9 +480,13 @@ class ProjectExplorerContextMenu:
         menu = QMenu(self._tree)
         open_all_act = None
         if item.childCount():
-            open_all_act = menu.addAction(get_icon("table"), "Open All Tables")
+            open_all_act = menu.addAction(
+                get_icon("table"), translate("ProjectExplorerContextMenu", "Open All Tables")
+            )
             menu.addSeparator()
-        delete_act = menu.addAction(get_icon("remove"), "Delete")
+        delete_act = menu.addAction(
+            get_icon("remove"), translate("ProjectExplorerContextMenu", "Delete")
+        )
         delete_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is delete_act:
@@ -426,8 +503,12 @@ class ProjectExplorerContextMenu:
 
     def open_output_menu(self, item: QTreeWidgetItem, position: QPoint, can_edit: bool) -> None:
         menu = QMenu(self._tree)
-        rename_act = menu.addAction(get_icon("edit"), "Rename")
-        delete_act = menu.addAction(get_icon("remove"), "Delete")
+        rename_act = menu.addAction(
+            get_icon("edit"), translate("ProjectExplorerContextMenu", "Rename")
+        )
+        delete_act = menu.addAction(
+            get_icon("remove"), translate("ProjectExplorerContextMenu", "Delete")
+        )
         rename_act.setEnabled(can_edit)
         delete_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
@@ -444,11 +525,15 @@ class ProjectExplorerContextMenu:
         can_edit: bool,
     ) -> None:
         menu = QMenu(self._tree)
-        open_act = menu.addAction(get_icon("data-table"), "Open Table")
+        open_act = menu.addAction(
+            get_icon("data-table"), translate("ProjectExplorerContextMenu", "Open Table")
+        )
         add_plot_act = None
         if not element.get("output_id"):
             menu.addSeparator()
-            add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
+            add_plot_act = menu.addAction(
+                get_icon("add"), translate("ProjectExplorerContextMenu", "Add Plot…")
+            )
             add_plot_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_act:
@@ -464,9 +549,13 @@ class ProjectExplorerContextMenu:
         can_edit: bool,
     ) -> None:
         menu = QMenu(self._tree)
-        open_act = menu.addAction(get_icon("chart--column"), "Open Plot")
+        open_act = menu.addAction(
+            get_icon("chart--column"), translate("ProjectExplorerContextMenu", "Open Plot")
+        )
         menu.addSeparator()
-        del_act = menu.addAction(get_icon("remove"), "Delete")
+        del_act = menu.addAction(
+            get_icon("remove"), translate("ProjectExplorerContextMenu", "Delete")
+        )
         del_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_act:

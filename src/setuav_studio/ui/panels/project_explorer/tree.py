@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.model.constraint import ConstraintChecker
 from setuav_studio.project.scripts import is_registered, name_of, scripts_of
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.panels.project_explorer.context_menu import (
     ProjectExplorerContextMenu,
 )
@@ -64,7 +65,7 @@ class ProjectExplorer(QTreeWidget):
         self.setItemDelegate(ProjectExplorerDelegate(self))
 
         self._api = api
-        self._checker = ConstraintChecker()
+        self._checker = ConstraintChecker(worded=shown)
         self._item_map: dict[str, QTreeWidgetItem] = {}
         self._element_map: dict[QTreeWidgetItem, dict[str, Any]] = {}
         self._vehicle_item: QTreeWidgetItem | None = None

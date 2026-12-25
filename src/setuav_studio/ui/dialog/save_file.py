@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QFileDialog, QWidget
 
 from .message import MessageDialog
+
+translate = QCoreApplication.translate
 
 
 def ask_save_file(
@@ -21,6 +24,10 @@ def ask_save_file(
         return Path(path)
     file = Path(f"{path}{suffix}")
     if file.exists():  # The user was asked about the name as typed.
-        MessageDialog.warning(parent, title, f"There is a {file.name} already.")
+        MessageDialog.warning(
+            parent,
+            title,
+            translate("save_file", "There is a {name} already.").format(name=file.name),
+        )
         return None
     return file

@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.solver.results import PlotDefinition, SolverResult, TableDefinition
+from setuav_studio.ui.language import shown
 
 from .chart_panel import AnalysisChartPanel
 from .result_group_view import ResultGroupView
@@ -38,6 +39,10 @@ class ResultViews(QObject):
         """Keys of the open result views, in tab order."""
         return [key for key in self._area.view_keys() if key in self._keys]
 
+    def _title(self, result: SolverResult, shown_in: PlotDefinition | TableDefinition) -> str:
+        """The title of a plot or table of ``result``."""
+        return shown(shown_in.title, self._api._plugin_of(result)) or shown_in.id
+
     def show_plot(self, result: SolverResult, plot: PlotDefinition, table: TableDefinition) -> None:
         """Open a plot in its own tab."""
         key = f"plot:{result.id}:{plot.id}"
@@ -50,7 +55,7 @@ class ResultViews(QObject):
         )
         chart_panel.load_plot(plot, table, result)
         self._keys.add(key)
-        self._area.add_view(key, plot.title or plot.id, chart_panel)
+        self._area.add_view(key, self._title(result, plot), chart_panel)
 
     def show_table(self, result: SolverResult, table: TableDefinition) -> None:
         """Open a table in its own tab."""
@@ -63,7 +68,7 @@ class ResultViews(QObject):
         )
         table_panel.load_table(table, result)
         self._keys.add(key)
-        self._area.add_view(key, table.title or table.id, table_panel)
+        self._area.add_view(key, self._title(result, table), table_panel)
 
     def close_view(self, key: str) -> None:
         if key in self._keys:
@@ -120,7 +125,9 @@ class ResultViews(QObject):
         if res is None or not res.plots or not isinstance(group, ResultGroupView):
             self.close_view(key)
             return
-        self._area.set_view_title(key, f"{self._result_label(res)} — Plots")
+        self._area.set_view_title(
+            key, self.tr("{result} — Plots").format(result=self._result_label(res))
+        )
         for plot_id in list(group.pane_ids()):
             if plot_id not in res.plots:
                 group.remove_pane(plot_id)
@@ -130,7 +137,7 @@ class ResultViews(QObject):
                 continue
             existing = group.pane_widget(plot_id)
             if isinstance(existing, AnalysisChartPanel):
-                group.set_pane_title(plot_id, plot.title or plot.id)
+                group.set_pane_title(plot_id, self._title(res, plot))
                 existing._current_plot = plot
                 existing._current_table = table
                 existing.reload_plot()
@@ -141,7 +148,7 @@ class ResultViews(QObject):
                     show_toolbar=False,
                 )
                 chart_panel.load_plot(plot, table, res)
-                group.add_pane(plot_id, plot.title or plot.id, chart_panel)
+                group.add_pane(plot_id, self._title(res, plot), chart_panel)
 
     def _sync_tables_group_view(self, key: str, result_id: str) -> None:
         res = self._api.get_solver_result(result_id)
@@ -149,14 +156,16 @@ class ResultViews(QObject):
         if res is None or not res.tables or not isinstance(group, ResultGroupView):
             self.close_view(key)
             return
-        self._area.set_view_title(key, f"{self._result_label(res)} — Tables")
+        self._area.set_view_title(
+            key, self.tr("{result} — Tables").format(result=self._result_label(res))
+        )
         for table_id in list(group.pane_ids()):
             if table_id not in res.tables:
                 group.remove_pane(table_id)
         for table_id, table in res.tables.items():
             existing = group.pane_widget(table_id)
             if isinstance(existing, AnalysisTablePanel):
-                group.set_pane_title(table_id, table.title or table.id)
+                group.set_pane_title(table_id, self._title(res, table))
                 self._reload_table(existing, table, res)
             else:
                 table_panel = AnalysisTablePanel(
@@ -164,7 +173,7 @@ class ResultViews(QObject):
                     auto_sync_selection=False,
                 )
                 table_panel.load_table(table, res)
-                group.add_pane(table_id, table.title or table.id, table_panel)
+                group.add_pane(table_id, self._title(res, table), table_panel)
 
     @staticmethod
     def _reload_table(
@@ -201,7 +210,7 @@ class ResultViews(QObject):
                 self.close_view(key)
                 continue
             plot = res.plots[plot_id]
-            self._area.set_view_title(key, plot.title or plot.id)
+            self._area.set_view_title(key, self._title(res, plot))
             chart = self._area.view(key)
             if isinstance(chart, AnalysisChartPanel):
                 table = res.tables.get(plot.table_id)
@@ -261,17 +270,22 @@ class ResultViews(QObject):
 
                 file_path, _ = QFileDialog.getSaveFileName(
                     self._area,
-                    "Export Table Data",
+                    self.tr("Export Table Data"),
                     f"{table.id}.csv",
-                    "CSV Files (*.csv);;All Files (*)",
+                    self.tr("CSV Files (*.csv);;All Files (*)"),
                 )
                 if file_path:
                     try:
                         res.export_table_csv(table.id, file_path, use_display_units=True)
                     except OSError as error:
-                        self._api.show_status(f"Export failed: {error}", "error")
+                        self._api.show_status(
+                            self.tr("Export failed: {error}").format(error=error), "error"
+                        )
                         return
-                    self._api.show_status(f"Table data exported to {file_path}", "success")
+                    self._api.show_status(
+                        self.tr("Table data exported to {file}").format(file=file_path),
+                        "success",
+                    )
 
     def _on_plot_action(self, payload: Any) -> None:
         """Handle user actions (reset view, export PNG, export CSV) from properties panel."""
@@ -295,7 +309,7 @@ class ResultViews(QObject):
     def _open_plots_group(self, result: SolverResult) -> None:
         """Open all plots of a solver result inside one tab using the 2x3 progressive grid."""
         if not result.plots:
-            self._api.show_status("No plots available for this analysis.", "info", 2000)
+            self._api.show_status(self.tr("No plots available for this analysis."), "info", 2000)
             return
         key = f"plots_group:{result.id}"
         if self._area.show_view(key):
@@ -311,19 +325,23 @@ class ResultViews(QObject):
                 show_toolbar=False,
             )
             chart_panel.load_plot(plot, table, result)
-            group.add_pane(plot_id, plot.title or plot.id, chart_panel)
+            group.add_pane(plot_id, self._title(result, plot), chart_panel)
         if not group.pane_ids():
             group.deleteLater()
-            self._api.show_status("No plots available for this analysis.", "info", 2000)
+            self._api.show_status(self.tr("No plots available for this analysis."), "info", 2000)
             return
         group.emptied.connect(lambda: self.close_view(key))
         self._keys.add(key)
-        self._area.add_view(key, f"{self._result_label(result)} — Plots", group)
+        self._area.add_view(
+            key,
+            self.tr("{result} — Plots").format(result=self._result_label(result)),
+            group,
+        )
 
     def _open_tables_group(self, result: SolverResult) -> None:
         """Open all tables of a solver result stacked vertically inside one tab."""
         if not result.tables:
-            self._api.show_status("No tables available for this analysis.", "info", 2000)
+            self._api.show_status(self.tr("No tables available for this analysis."), "info", 2000)
             return
         key = f"tables_group:{result.id}"
         if self._area.show_view(key):
@@ -335,10 +353,14 @@ class ResultViews(QObject):
                 auto_sync_selection=False,
             )
             table_panel.load_table(table, result)
-            group.add_pane(table_id, table.title or table.id, table_panel)
+            group.add_pane(table_id, self._title(result, table), table_panel)
         group.emptied.connect(lambda: self.close_view(key))
         self._keys.add(key)
-        self._area.add_view(key, f"{self._result_label(result)} — Tables", group)
+        self._area.add_view(
+            key,
+            self.tr("{result} — Tables").format(result=self._result_label(result)),
+            group,
+        )
 
     def _on_selection_changed(self, selection: Any | None) -> None:
         """Open the selected table or plot, or every one of a selected group."""

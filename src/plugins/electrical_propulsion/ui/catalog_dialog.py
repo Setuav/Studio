@@ -8,7 +8,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt
+from PySide6.QtCore import (
+    QAbstractTableModel,
+    QModelIndex,
+    QPersistentModelIndex,
+    Qt,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -31,6 +36,7 @@ from plugins.electrical_propulsion.catalog import (
     search_motors,
     search_propellers,
 )
+from setuav_studio.ui.language import QT_TRANSLATE_NOOP
 from setuav_studio.ui.style.carbon import TextRole, text_font
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_button_role
@@ -95,13 +101,13 @@ class MotorCatalogModel(QAbstractTableModel):
     """Virtualized table model for motor database entries."""
 
     HEADERS = (
-        "Manufacturer",
-        "Model / Name",
-        "KV (RPM/V)",
-        "Max Current (A)",
-        "Max Power (W)",
-        "Mass (g)",
-        "Rm (Ω)",
+        QT_TRANSLATE_NOOP("MotorCatalogModel", "Manufacturer"),
+        QT_TRANSLATE_NOOP("MotorCatalogModel", "Model / Name"),
+        QT_TRANSLATE_NOOP("MotorCatalogModel", "KV (RPM/V)"),
+        QT_TRANSLATE_NOOP("MotorCatalogModel", "Max Current (A)"),
+        QT_TRANSLATE_NOOP("MotorCatalogModel", "Max Power (W)"),
+        QT_TRANSLATE_NOOP("MotorCatalogModel", "Mass (g)"),
+        QT_TRANSLATE_NOOP("MotorCatalogModel", "Rm (Ω)"),
     )
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -129,7 +135,7 @@ class MotorCatalogModel(QAbstractTableModel):
             and role == Qt.ItemDataRole.DisplayRole
             and 0 <= section < len(self.HEADERS)
         ):
-            return self.HEADERS[section]
+            return self.tr(self.HEADERS[section])
         return None
 
     def data(
@@ -198,12 +204,12 @@ class PropellerCatalogModel(QAbstractTableModel):
     """Virtualized table model for propeller database entries."""
 
     HEADERS = (
-        "Manufacturer",
-        "Model",
-        "Diameter (in)",
-        "Diameter (mm)",
-        "Pitch (in)",
-        "Blades",
+        QT_TRANSLATE_NOOP("PropellerCatalogModel", "Manufacturer"),
+        QT_TRANSLATE_NOOP("PropellerCatalogModel", "Model"),
+        QT_TRANSLATE_NOOP("PropellerCatalogModel", "Diameter (in)"),
+        QT_TRANSLATE_NOOP("PropellerCatalogModel", "Diameter (mm)"),
+        QT_TRANSLATE_NOOP("PropellerCatalogModel", "Pitch (in)"),
+        QT_TRANSLATE_NOOP("PropellerCatalogModel", "Blades"),
     )
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -231,7 +237,7 @@ class PropellerCatalogModel(QAbstractTableModel):
             and role == Qt.ItemDataRole.DisplayRole
             and 0 <= section < len(self.HEADERS)
         ):
-            return self.HEADERS[section]
+            return self.tr(self.HEADERS[section])
         return None
 
     def data(
@@ -325,11 +331,11 @@ class ComponentCatalogDialog(QDialog):
         self.selected_motor: MotorEntry | None = None
         self.selected_propeller: PropellerEntry | None = None
 
-        title = "Component Database Catalog"
+        title = self.tr("Component Database Catalog")
         if component_type == "motor":
-            title = "Select Motor from Catalog"
+            title = self.tr("Select Motor from Catalog")
         elif component_type == "propeller":
-            title = "Select Propeller from Catalog"
+            title = self.tr("Select Propeller from Catalog")
 
         self.setWindowTitle(title)
         apply_window_frame(self)
@@ -343,8 +349,8 @@ class ComponentCatalogDialog(QDialog):
             self.tabs = QTabWidget(self)
             self.motor_widget = self._create_motor_page()
             self.prop_widget = self._create_propeller_page()
-            self.tabs.addTab(self.motor_widget, "Motors")
-            self.tabs.addTab(self.prop_widget, "Propellers")
+            self.tabs.addTab(self.motor_widget, self.tr("Motors"))
+            self.tabs.addTab(self.prop_widget, self.tr("Propellers"))
             main_layout.addWidget(self.tabs)
         elif component_type == "motor":
             self.motor_widget = self._create_motor_page()
@@ -363,12 +369,12 @@ class ComponentCatalogDialog(QDialog):
         # opened from Tools (all components) it is for browsing only.
         # Carbon ends a footer with its primary button.
         choosing = component_type != "all"
-        cancel_btn = QPushButton("Cancel" if choosing else "Close", self)
+        cancel_btn = QPushButton(self.tr("Cancel") if choosing else self.tr("Close"), self)
         cancel_btn.clicked.connect(self.reject)
         cancel_btn.setAutoDefault(False)
         btn_layout.addWidget(cancel_btn)
 
-        self.apply_btn = QPushButton("Apply", self)
+        self.apply_btn = QPushButton(self.tr("Apply"), self)
         set_button_role(self.apply_btn, "primary", "checkmark")
         self.apply_btn.setEnabled(False)
         self.apply_btn.setVisible(choosing)
@@ -395,13 +401,13 @@ class ComponentCatalogDialog(QDialog):
         filter_bar.setSpacing(8)
 
         self.motor_search = QLineEdit(page)
-        self.motor_search.setPlaceholderText("Search motor name, model or manufacturer…")
+        self.motor_search.setPlaceholderText(self.tr("Search motor name, model or manufacturer…"))
         self.motor_search.setClearButtonEnabled(True)
         self.motor_search.textChanged.connect(self._on_motor_search_changed)
         filter_bar.addWidget(self.motor_search, 3)
 
         self.motor_mfg_combo = QComboBox(page)
-        self.motor_mfg_combo.addItem("All Manufacturers", "")
+        self.motor_mfg_combo.addItem(self.tr("All Manufacturers"), "")
         self.motor_mfg_combo.currentIndexChanged.connect(self._do_filter_motors)
         filter_bar.addWidget(self.motor_mfg_combo, 2)
 
@@ -433,7 +439,7 @@ class ComponentCatalogDialog(QDialog):
         filter_bar.setSpacing(8)
 
         self.prop_search = QLineEdit(page)
-        self.prop_search.setPlaceholderText("Search propeller model…")
+        self.prop_search.setPlaceholderText(self.tr("Search propeller model…"))
         self.prop_search.setClearButtonEnabled(True)
         self.prop_search.textChanged.connect(self._on_prop_search_changed)
         filter_bar.addWidget(self.prop_search, 3)
@@ -472,13 +478,15 @@ class ComponentCatalogDialog(QDialog):
     def _load_motors(self) -> None:
         self.motor_mfg_combo.blockSignals(True)
         self.motor_mfg_combo.clear()
-        self.motor_mfg_combo.addItem("All Manufacturers", "")
+        self.motor_mfg_combo.addItem(self.tr("All Manufacturers"), "")
         for mfg in motor_manufacturers():
             self.motor_mfg_combo.addItem(mfg, mfg)
         self.motor_mfg_combo.blockSignals(False)
 
         self.motor_model.set_entries(search_motors())
-        self.status_label.setText(f"Loaded {motor_count():,} motors from PyThrust catalog")
+        self.status_label.setText(
+            self.tr("Loaded {count:,} motors from PyThrust catalog").format(count=motor_count())
+        )
 
     def _on_motor_search_changed(self) -> None:
         self._do_filter_motors()
@@ -497,10 +505,16 @@ class ComponentCatalogDialog(QDialog):
         total = motor_count()
         if len(filtered) >= MOTOR_SEARCH_LIMIT:
             self.status_label.setText(
-                f"Showing top {MOTOR_SEARCH_LIMIT} matches (out of {total:,} motors)"
+                self.tr("Showing top {count} matches (out of {total:,} motors)").format(
+                    count=MOTOR_SEARCH_LIMIT, total=total
+                )
             )
         else:
-            self.status_label.setText(f"Showing {len(filtered)} matching motors (out of {total:,})")
+            self.status_label.setText(
+                self.tr("Showing {count} matching motors (out of {total:,})").format(
+                    count=len(filtered), total=total
+                )
+            )
 
     def _on_motor_selection_changed(self) -> None:
         indexes = self.motor_view.selectionModel().selectedRows()
@@ -523,7 +537,9 @@ class ComponentCatalogDialog(QDialog):
         self.prop_model.set_entries(propellers)
         if self.component_type == "propeller":
             self.status_label.setText(
-                f"Loaded {len(propellers):,} propellers from PyThrust catalog"
+                self.tr("Loaded {count:,} propellers from PyThrust catalog").format(
+                    count=len(propellers)
+                )
             )
 
     def _on_prop_search_changed(self) -> None:
@@ -538,7 +554,9 @@ class ComponentCatalogDialog(QDialog):
             self.selected_propeller = None
             self.apply_btn.setEnabled(False)
 
-        self.status_label.setText(f"Showing {len(filtered)} matching propellers")
+        self.status_label.setText(
+            self.tr("Showing {count} matching propellers").format(count=len(filtered))
+        )
 
     def _on_prop_selection_changed(self) -> None:
         indexes = self.prop_view.selectionModel().selectedRows()

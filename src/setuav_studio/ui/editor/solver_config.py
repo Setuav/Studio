@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api import StudioEvents
 from setuav_studio.solver.base import SolverConfig
+from setuav_studio.ui.language import named, shown, shown_value
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import group_title_style
 from setuav_studio.ui.widget.button import button_bar
@@ -78,39 +79,39 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             self._load_data()
 
     def _create_general_section(self) -> None:
-        layout = add_section(self._content_layout, "General")
+        layout = add_section(self._content_layout, self.tr("General"))
         self.general_table = self._property_table(
             [
-                ("name", "Name"),
-                ("solver_id", "Type"),
+                ("name", self.tr("Name")),
+                ("solver_id", self.tr("Type")),
             ]
         )
         self.general_table.cellChanged.connect(self._on_general_cell_changed)
         layout.addWidget(self.general_table)
 
     def _create_parameters_section(self) -> None:
-        layout = add_section(self._content_layout, "Analysis Parameters")
+        layout = add_section(self._content_layout, self.tr("Analysis Parameters"))
         self._parameter_groups = self._group_holder(layout)
         # The table of each parameter group, by group title ("" when ungrouped).
         self.parameter_tables: dict[str, QTableWidget] = {}
         self._parameter_layout: list[tuple[str, list[str]]] = []
 
     def _create_results_section(self) -> None:
-        layout = add_section(self._content_layout, "Results Summary")
+        layout = add_section(self._content_layout, self.tr("Results Summary"))
         self._result_groups = self._group_holder(layout)
         # The table of each summary group, by group title ("" when ungrouped).
         self.result_tables: dict[str, QTableWidget] = {}
         self._result_layout: list[tuple[str, list[str]]] = []
 
-        self._open_chart_btn = QPushButton("View Plot")
+        self._open_chart_btn = QPushButton(self.tr("View Plot"))
         self._open_chart_btn.setIcon(get_icon("chart--line"))
         self._open_chart_btn.clicked.connect(self._on_open_chart_clicked)
 
-        self._open_table_btn = QPushButton("View Table")
+        self._open_table_btn = QPushButton(self.tr("View Table"))
         self._open_table_btn.setIcon(get_icon("table"))
         self._open_table_btn.clicked.connect(self._on_open_table_clicked)
 
-        self._export_btn = QPushButton("Export All")
+        self._export_btn = QPushButton(self.tr("Export All"))
         self._export_btn.setIcon(get_icon("document--export"))
         self._export_btn.clicked.connect(self._on_export_results_clicked)
 
@@ -149,7 +150,9 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
         titled = len(groups) > 1
         for title, rows in groups:
             if titled:
-                holder.addWidget(SectionTitle(title or "Other", title_style=group_title_style()))
+                holder.addWidget(
+                    SectionTitle(title or self.tr("Other"), title_style=group_title_style())
+                )
             table = self._property_table(rows)
             if on_cell_changed is not None:
                 table.cellChanged.connect(
@@ -185,7 +188,8 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             )
 
             # 2. Analysis Parameters
-            fields = self._parameter_fields(config)
+            plugin = self._api._plugin_of(config)
+            fields = [named(f, plugin) for f in self._parameter_fields(config)]
             if fields:
                 field_groups: dict[str, list[ParameterField]] = {}
                 for f in fields:
@@ -208,7 +212,7 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
                     self._show_groups(
                         self._parameter_groups,
                         self.parameter_tables,
-                        [("", [("empty", "No Parameters")])],
+                        [("", [("empty", self.tr("No Parameters"))])],
                     )
                     self._parameter_layout = [("", ["empty"])]
                 self._set_property_value(self.parameter_tables[""], "empty", "—", editable=False)
@@ -221,7 +225,7 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             if result is not None and result.summary:
                 summary_groups: dict[str, list[SummaryItem]] = {}
                 for item in result.summary.values():
-                    summary_groups.setdefault(item.group, []).append(item)
+                    summary_groups.setdefault(item.group, []).append(named(item, plugin))
                 layout = [(g, [i.key for i in items]) for g, items in summary_groups.items()]
                 if layout != self._result_layout:
                     self._show_groups(
@@ -236,7 +240,10 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
                 for group, items in summary_groups.items():
                     for item in items:
                         self._set_property_value(
-                            self.result_tables[group], item.key, item.display_text(), editable=False
+                            self.result_tables[group],
+                            item.key,
+                            shown_value(item, plugin),
+                            editable=False,
                         )
                 self._results_section_widget.setVisible(True)
             else:
@@ -269,14 +276,21 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
     def _on_export_results_clicked(self) -> None:
         if not self._cached_result:
             return
-        target_dir = QFileDialog.getExistingDirectory(self, "Export Results Directory")
+        target_dir = QFileDialog.getExistingDirectory(self, self.tr("Export Results Directory"))
         if target_dir:
             try:
                 exported = self._cached_result.export_csv(target_dir, use_display_units=True)
             except OSError as error:
-                self._api.show_status(f"Export failed: {error}", "error")
+                self._api.show_status(
+                    self.tr("Export failed: {error}").format(error=error), "error"
+                )
                 return
-            self._api.show_status(f"Exported {len(exported)} files to {target_dir}", "success")
+            self._api.show_status(
+                self.tr("Exported {count} files to {folder}").format(
+                    count=len(exported), folder=target_dir
+                ),
+                "success",
+            )
 
     def _on_general_cell_changed(self, row: int, column: int) -> None:
         if self._loading or column != 1 or not self._has_live_config():
@@ -291,12 +305,13 @@ class SolverConfigPropertyEditor(PropertyTableMixin, QWidget):
             try:
                 self._api.rename_analysis(config.config_id, val_text)
             except ValueError as exc:
-                self._api.show_status(str(exc), "warning", 3000)
+                self._api.show_status(shown(str(exc)), "warning", 3000)
                 self._load_data()
 
     def _solver_label(self, config: SolverConfig) -> str:
         solver_cls = self._api.get_solver_class(config.solver_id)
-        return solver_cls.LABEL if solver_cls is not None and solver_cls.LABEL else config.solver_id
+        label = solver_cls.LABEL if solver_cls is not None else ""
+        return shown(label or config.solver_id, self._api._plugin_of(config))
 
     def _parameter_fields(self, config: SolverConfig) -> Sequence[ParameterField]:
         solver_cls = self._api.get_solver_class(config.solver_id)

@@ -765,11 +765,11 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self.assertIsNone(get_expression(cs_geom, "eta_start"))
 
     def test_control_surface_add_delete_no_duplication(self) -> None:
-        from plugins.geometry.creation import AirframeCreationController
         from plugins.geometry.engine.lifting_surface_geometry import (
             build_lifting_surface_geometry,
         )
         from plugins.geometry.engine.scene import build_project_geometry
+        from plugins.geometry.ui.creation import AirframeCreationController
         from setuav_studio.api import StudioAPI
         from setuav_studio.project import ProjectDocument
 

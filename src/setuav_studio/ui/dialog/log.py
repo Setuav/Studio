@@ -98,7 +98,7 @@ class LogWindow(QDialog):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Application Logs")
+        self.setWindowTitle(self.tr("Application Logs"))
         apply_window_frame(self)
         size_tool_dialog(self)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
@@ -107,7 +107,9 @@ class LogWindow(QDialog):
         set_dialog_body(layout)
 
         self._table = QTableWidget(0, 3, self)
-        self._table.setHorizontalHeaderLabels(["Time", "Level", "Message"])
+        self._table.setHorizontalHeaderLabels(
+            [self.tr("Time"), self.tr("Level"), self.tr("Message")]
+        )
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)

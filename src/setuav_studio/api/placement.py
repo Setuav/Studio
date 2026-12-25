@@ -12,6 +12,15 @@ from .editing import EditingAPI
 # beyond any aircraft, and near enough that a slip of the keys does not have plugins
 # cut a wing root of kilometres into parts.
 _MAX_POSITION_MM = 100_000.0
+_PLACES = {
+    "offset_x": "Offset X",
+    "offset_y": "Offset Y",
+    "offset_z": "Offset Z",
+    "position_x": "Position X",
+    "position_y": "Position Y",
+    "position_z": "Position Z",
+}
+_ROTATIONS = {"roll": "Rotation Roll", "pitch": "Rotation Pitch", "yaw": "Rotation Yaw"}
 
 
 class PlacementAPI(EditingAPI):
@@ -326,11 +335,11 @@ class PlacementAPI(EditingAPI):
         from the anchor, in mm, and its position follows."""
         _, anchor = self.component_anchor(component)
 
-        def distances(key: str, label: str, place: str, **extra: Any) -> list[ParameterField]:
+        def distances(key: str, place: str, **extra: Any) -> list[ParameterField]:
             return [
                 ParameterField(
                     key=f"{key}_{axis}",
-                    label=f"{label} {axis.upper()}",
+                    label=_PLACES[f"{key}_{axis}"],
                     unit="mm",
                     quantity="length",
                     min_value=-_MAX_POSITION_MM,
@@ -345,12 +354,12 @@ class PlacementAPI(EditingAPI):
 
         anchored = anchor is not None
         return (
-            *(distances("offset", "Offset", "anchor.offset") if anchored else ()),
-            *distances("position", "Position", "transform.position", readonly=anchored),
+            *(distances("offset", "anchor.offset") if anchored else ()),
+            *distances("position", "transform.position", readonly=anchored),
             *(
                 ParameterField(
                     key=f"rotation_{axis}",
-                    label=f"Rotation {axis.title()}",
+                    label=_ROTATIONS[axis],
                     unit="°",
                     quantity="angle",
                     min_value=-360.0,

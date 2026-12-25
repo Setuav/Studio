@@ -77,6 +77,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.language import QT_TRANSLATE_NOOP, shown
 from setuav_studio.ui.style.carbon_tokens import COLORS, SIZES, SPACING, THEME_NAMES, THEMES
 
 DEFAULT_THEME = "g100"
@@ -203,9 +204,18 @@ def current_theme() -> str:
     return _current_theme
 
 
+# The names in the generated ``THEME_NAMES``, for the translations.
+_THEME_NAMES = (
+    QT_TRANSLATE_NOOP("Studio", "Light"),
+    QT_TRANSLATE_NOOP("Studio", "Light Gray"),
+    QT_TRANSLATE_NOOP("Studio", "Dark Gray"),
+    QT_TRANSLATE_NOOP("Studio", "Dark"),
+)
+
+
 def theme_names() -> dict[str, str]:
     """Carbon's themes by id with their display names, lightest first."""
-    return dict(THEME_NAMES)
+    return {theme: shown(name) for theme, name in THEME_NAMES.items()}
 
 
 def is_light_theme() -> bool:

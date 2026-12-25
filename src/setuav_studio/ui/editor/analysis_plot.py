@@ -25,6 +25,7 @@ from setuav_studio.solver.results import (
     SolverResult,
     TableDefinition,
 )
+from setuav_studio.ui.language import named
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.button import button_bar
 from setuav_studio.ui.widget.color_picker import ColorPickerWidget
@@ -97,38 +98,41 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         res = self._api.get_solver_result(self._result_id)
         if res is None or self._plot_id not in res.plots:
             return None, None, None
+        plugin = self._api._plugin_of(res)
         plot = res.plots[self._plot_id]
         table = res.tables.get(plot.table_id)
-        return res, plot, table
+        return res, named(plot, plugin), table and named(table, plugin)
 
     def _create_details_section(self) -> None:
-        layout = add_section(self._content_layout, "General", spacing=4)
+        layout = add_section(self._content_layout, self.tr("General"), spacing=4)
         self.details_table = self._property_table(
             [
-                ("title", "Title"),
-                ("result_name", "Result"),
-                ("table_name", "Data Table"),
+                ("title", self.tr("Title")),
+                ("result_name", self.tr("Result")),
+                ("table_name", self.tr("Data Table")),
             ]
         )
         self.details_table.cellChanged.connect(self._on_details_cell_changed)
         layout.addWidget(self.details_table)
 
     def _create_axes_section(self) -> None:
-        layout = add_section(self._content_layout, "Axes Configuration", spacing=4)
+        layout = add_section(self._content_layout, self.tr("Axes Configuration"), spacing=4)
         self.axes_table = self._property_table(
             [
-                ("x_column", "X-Axis Column"),
+                ("x_column", self.tr("X-Axis Column")),
             ]
         )
         layout.addWidget(self.axes_table)
 
     def _create_series_section(self) -> None:
-        self._add_curve_btn = QPushButton("Add Curve")
+        self._add_curve_btn = QPushButton(self.tr("Add Curve"))
         self._add_curve_btn.setIcon(get_icon("add"))
-        self._add_curve_btn.setToolTip("Add a new data series / curve to this plot")
+        self._add_curve_btn.setToolTip(self.tr("Add a new data series / curve to this plot"))
         self._add_curve_btn.clicked.connect(self._on_add_curve_clicked)
 
-        layout = add_section(self._content_layout, "Series", action=self._add_curve_btn, spacing=4)
+        layout = add_section(
+            self._content_layout, self.tr("Series"), action=self._add_curve_btn, spacing=4
+        )
 
         self._series_container = QWidget()
         self._series_layout = QVBoxLayout(self._series_container)
@@ -137,21 +141,21 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self._series_container)
 
     def _create_actions_section(self) -> None:
-        layout = add_section(self._content_layout, "Actions", spacing=4)
+        layout = add_section(self._content_layout, self.tr("Actions"), spacing=4)
 
-        self._reset_btn = QPushButton("Reset Plot")
+        self._reset_btn = QPushButton(self.tr("Reset Plot"))
         self._reset_btn.setIcon(get_icon("reset"))
-        self._reset_btn.setToolTip("Reset plot configuration to initial analysis output")
+        self._reset_btn.setToolTip(self.tr("Reset plot configuration to initial analysis output"))
         self._reset_btn.clicked.connect(self._on_reset_plot_clicked)
 
-        self._export_png_btn = QPushButton("Export PNG")
+        self._export_png_btn = QPushButton(self.tr("Export PNG"))
         self._export_png_btn.setIcon(get_icon("image"))
-        self._export_png_btn.setToolTip("Export chart as a high-resolution PNG image")
+        self._export_png_btn.setToolTip(self.tr("Export chart as a high-resolution PNG image"))
         self._export_png_btn.clicked.connect(self._on_export_png_clicked)
 
-        self._export_csv_btn = QPushButton("Export CSV")
+        self._export_csv_btn = QPushButton(self.tr("Export CSV"))
         self._export_csv_btn.setIcon(get_icon("table"))
-        self._export_csv_btn.setToolTip("Export underlying table data to CSV")
+        self._export_csv_btn.setToolTip(self.tr("Export underlying table data to CSV"))
         self._export_csv_btn.clicked.connect(self._on_export_csv_clicked)
 
         btn_bar = button_bar((self._reset_btn, self._export_png_btn, self._export_csv_btn))
@@ -228,7 +232,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         r1_layout.setContentsMargins(0, 0, 0, 0)
         r1_layout.setSpacing(6)
 
-        lbl_name = QLabel("Label:")
+        lbl_name = QLabel(self.tr("Label:"))
         lbl_name.setFixedWidth(64)
         r1_layout.addWidget(lbl_name)
 
@@ -242,7 +246,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         if plot is not None and len(plot.series) > 1:
             del_btn = QPushButton()
             del_btn.setIcon(get_icon("trash-can"))
-            del_btn.setToolTip("Remove curve")
+            del_btn.setToolTip(self.tr("Remove curve"))
             del_btn.setFixedSize(22, 22)
             del_btn.clicked.connect(lambda _=False, idx=index: self._on_delete_curve(idx))
             r1_layout.addWidget(del_btn)
@@ -255,7 +259,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         r2_layout.setContentsMargins(0, 0, 0, 0)
         r2_layout.setSpacing(6)
 
-        lbl_y = QLabel("Y Column:")
+        lbl_y = QLabel(self.tr("Y Column:"))
         lbl_y.setFixedWidth(64)
         r2_layout.addWidget(lbl_y)
 
@@ -277,7 +281,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         r3_layout.setContentsMargins(0, 0, 0, 0)
         r3_layout.setSpacing(6)
 
-        lbl_color = QLabel("Color:")
+        lbl_color = QLabel(self.tr("Color:"))
         lbl_color.setFixedWidth(64)
         r3_layout.addWidget(lbl_color)
 
@@ -288,17 +292,21 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         )
         r3_layout.addWidget(color_picker)
 
-        lbl_style = QLabel("Style:")
+        lbl_style = QLabel(self.tr("Style:"))
         r3_layout.addWidget(lbl_style)
 
         style_combo = QComboBox()
-        style_combo.addItems(["Solid", "Dashed", "Dotted"])
-        current_style = series.style.title() if series.style else "Solid"
-        s_idx = style_combo.findText(current_style)
-        if s_idx >= 0:
-            style_combo.setCurrentIndex(s_idx)
-        style_combo.currentTextChanged.connect(
-            lambda s_text, idx=index: self._on_curve_style_changed(idx, s_text)
+        for style, text in (
+            ("solid", self.tr("Solid")),
+            ("dashed", self.tr("Dashed")),
+            ("dotted", self.tr("Dotted")),
+        ):
+            style_combo.addItem(text, style)
+        style_combo.setCurrentIndex(max(style_combo.findData(series.style), 0))
+        style_combo.currentIndexChanged.connect(
+            lambda _row, idx=index, cb=style_combo: self._on_curve_style_changed(
+                idx, cb.currentData()
+            )
         )
         r3_layout.addWidget(style_combo)
 
@@ -376,10 +384,9 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         ):
             self._set_series(index, color=new_color)
 
-    def _on_curve_style_changed(self, index: int, style_text: str) -> None:
+    def _on_curve_style_changed(self, index: int, style: str) -> None:
         if self._loading:
             return
-        style = style_text.lower()
         _, plot, _ = self._get_result_and_plot()
         if plot is not None and 0 <= index < len(plot.series) and plot.series[index].style != style:
             self._set_series(index, style=style)

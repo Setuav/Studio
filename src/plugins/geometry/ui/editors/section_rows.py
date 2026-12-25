@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -17,7 +17,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from plugins.geometry.ui.description import PLUGIN_ID
 from setuav_studio.api import ParameterField
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import action_button
 from setuav_studio.ui.widget.section import add_section
@@ -37,6 +39,8 @@ if TYPE_CHECKING:
     _Base = PropertyTableMixin
 else:
     _Base = object
+
+translate = QCoreApplication.translate
 
 
 class SectionRowsMixin(_Base):
@@ -70,7 +74,7 @@ class SectionRowsMixin(_Base):
     # ------------------------------------------------------------------
 
     def _create_section_rows(self) -> None:
-        layout = add_section(self._content_layout, "Sections")
+        layout = add_section(self._content_layout, translate("SectionRowsMixin", "Sections"))
         self.sections_table = self._table(section_list_headers())
         self.sections_table.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.ResizeToContents
@@ -81,17 +85,25 @@ class SectionRowsMixin(_Base):
         actions = QHBoxLayout()
         actions.setContentsMargins(0, 2, 0, 2)
         actions.setSpacing(2)
-        self.add_section_button = action_button("add", "Add section", self._add_section)
+        self.add_section_button = action_button(
+            "add", translate("SectionRowsMixin", "Add section"), self._add_section
+        )
         self.duplicate_section_button = action_button(
-            "instance", "Duplicate section", self._duplicate_section
+            "instance", translate("SectionRowsMixin", "Duplicate section"), self._duplicate_section
         )
         self.move_section_up_button = action_button(
-            "arrow--up", "Move section up", lambda: self._move_section(-1)
+            "arrow--up",
+            translate("SectionRowsMixin", "Move section up"),
+            lambda: self._move_section(-1),
         )
         self.move_section_down_button = action_button(
-            "arrow--down", "Move section down", lambda: self._move_section(1)
+            "arrow--down",
+            translate("SectionRowsMixin", "Move section down"),
+            lambda: self._move_section(1),
         )
-        self.delete_section_button = action_button("remove", "Delete section", self._delete_section)
+        self.delete_section_button = action_button(
+            "remove", translate("SectionRowsMixin", "Delete section"), self._delete_section
+        )
         for button in (
             self.add_section_button,
             self.duplicate_section_button,
@@ -103,10 +115,20 @@ class SectionRowsMixin(_Base):
         actions.addStretch()
         layout.addLayout(actions)
 
-        transform_layout = add_section(self._content_layout, "Section Transform")
+        transform_layout = add_section(
+            self._content_layout, translate("SectionRowsMixin", "Section Transform")
+        )
         self.transform_table = QTableWidget(2, 3)
-        self.transform_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
-        self.transform_table.setVerticalHeaderLabels(["Position", "Rotation"])
+        self.transform_table.setHorizontalHeaderLabels(
+            [
+                translate("SectionRowsMixin", "X"),
+                translate("SectionRowsMixin", "Y"),
+                translate("SectionRowsMixin", "Z"),
+            ]
+        )
+        self.transform_table.setVerticalHeaderLabels(
+            [translate("SectionRowsMixin", "Position"), translate("SectionRowsMixin", "Rotation")]
+        )
         self.transform_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.transform_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.transform_table.setTabKeyNavigation(False)
@@ -121,7 +143,9 @@ class SectionRowsMixin(_Base):
         self.transform_table.setFixedHeight(table_header_height() + 2 * table_row_height() + 2)
         transform_layout.addWidget(self.transform_table)
 
-        properties_layout = add_section(self._content_layout, "Section Properties")
+        properties_layout = add_section(
+            self._content_layout, translate("SectionRowsMixin", "Section Properties")
+        )
         self.section_properties_table = self._property_table([])
         properties_layout.addWidget(self.section_properties_table)
 
@@ -194,7 +218,9 @@ class SectionRowsMixin(_Base):
                     property_key=cell,
                     raw_callback=True,
                     api=self._api,
-                    label=f"Section {column.label}",
+                    label=translate("SectionRowsMixin", "Section {label}").format(
+                        label=shown(column.label, PLUGIN_ID)
+                    ),
                     on_changed=lambda raw, c=column, r=row, k=col: self._on_transform_changed(
                         c, r, k, raw
                     ),
@@ -299,7 +325,12 @@ class SectionRowsMixin(_Base):
         widget = self.transform_table.cellWidget(row, col)
         cell = widget if isinstance(widget, ExpressionPropertyCell) else None
         parsed = evaluate_table_cell_input(
-            raw, self._api, cell=cell, label=f"Section {column.label}"
+            raw,
+            self._api,
+            cell=cell,
+            label=translate("SectionRowsMixin", "Section {label}").format(
+                label=shown(column.label, PLUGIN_ID)
+            ),
         )
         if parsed is None:
             return

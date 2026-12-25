@@ -15,6 +15,7 @@ from plugins.aerodynamics.solver import (
     OperatingPointSolver,
 )
 from setuav_studio.api import StudioAPI, ToolbarContribution, ToolContribution
+from setuav_studio.solver import AbstractSolver
 from setuav_studio.solver.launch import analysis_available
 
 if TYPE_CHECKING:
@@ -26,6 +27,7 @@ class AerodynamicsPlugin:
 
     id = "org.setuav.studio.aerodynamics"
     icons = "assets/icons"
+    translations = "translations"
     requires = ("org.setuav.studio.airframe_design",)
 
     def __init__(self) -> None:
@@ -51,60 +53,54 @@ class AerodynamicsPlugin:
     def _activate_ui(self, api: StudioAPI) -> None:
         """Contribute the analysis toolbar items and the airfoil analysis tool."""
 
-        # 2. Solver Config Creation Callbacks
-        def add_analysis(solver_id: str) -> None:
-            if api.project is None:
-                api.show_status("Open or create a project first.", "warning", 3000)
-                return
-            config = api.add_analysis(solver_id)
-            api.show_status(f"Added {config.name} configuration.", "success", 3000)
+        from setuav_studio.ui.launch import add_analysis
 
-        # 3. Register one toolbar button per analysis
-        analyses = (
-            (
-                "alpha-sweep",
-                AlphaSweepSolver,
-                "Add Alpha Sweep (Polar) Analysis",
-                lambda: add_analysis(SOLVER_ID_ALPHA_SWEEP),
-                "aero_alpha_sweep",
-            ),
-            (
-                "beta-sweep",
-                BetaSweepSolver,
-                "Add Beta Sweep (Sideslip) Analysis",
-                lambda: add_analysis(SOLVER_ID_BETA_SWEEP),
-                "aero_beta_sweep",
-            ),
-            (
-                "control-deflection",
-                ControlDeflectionSolver,
-                "Add Control Deflection Analysis",
-                lambda: add_analysis(SOLVER_ID_CONTROL_DEFLECTION),
-                "aero_control_deflection",
-            ),
-            (
-                "operating-point",
-                OperatingPointSolver,
-                "Add Aero Operating Point Analysis",
-                lambda: add_analysis(SOLVER_ID_OPERATING_POINT),
-                "aero_operating_point",
-            ),
-        )
-        for index, (key, solver_cls, title, callback, icon) in enumerate(analyses):
-            toolbar_id = f"aerodynamics.add-{key}"
+        # 2. Register one toolbar button per analysis
+        def add_tool(
+            title: str, key: str, solver_id: str, solver_cls: type[AbstractSolver], order: int
+        ) -> None:
             api.ui.register_toolbar_item(
                 ToolbarContribution(
-                    id=toolbar_id,
+                    id=f"aerodynamics.add-{key.replace('_', '-')}",
                     title=title,
-                    callback=callback,
-                    icon=icon,
-                    enabled_when=lambda solver_cls=solver_cls: analysis_available(api, solver_cls),
+                    callback=lambda: add_analysis(api, solver_id),
+                    icon=f"aero_{key}",
+                    enabled_when=lambda: analysis_available(api, solver_cls),
                     group="analysis",
-                    order=200 + index,
+                    order=order,
                 )
             )
 
-        # 4. Register the Tools menu item; the analyses are on the toolbar
+        add_tool(
+            "Add Alpha Sweep (Polar) Analysis",
+            "alpha_sweep",
+            SOLVER_ID_ALPHA_SWEEP,
+            AlphaSweepSolver,
+            200,
+        )
+        add_tool(
+            "Add Beta Sweep (Sideslip) Analysis",
+            "beta_sweep",
+            SOLVER_ID_BETA_SWEEP,
+            BetaSweepSolver,
+            201,
+        )
+        add_tool(
+            "Add Control Deflection Analysis",
+            "control_deflection",
+            SOLVER_ID_CONTROL_DEFLECTION,
+            ControlDeflectionSolver,
+            202,
+        )
+        add_tool(
+            "Add Aero Operating Point Analysis",
+            "operating_point",
+            SOLVER_ID_OPERATING_POINT,
+            OperatingPointSolver,
+            203,
+        )
+
+        # 3. Register the Tools menu item; the analyses are on the toolbar
         api.ui.register_tool(
             ToolContribution(
                 group="Aerodynamics",

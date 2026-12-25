@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.language import QT_TRANSLATE_NOOP
 from setuav_studio.ui.style.carbon import GAP, PADDING, TextRole, color, text_font
 from setuav_studio.ui.style.carbon_tokens import SIZES
 
@@ -45,10 +46,10 @@ _CURSORS = {
 }
 
 _TOOLTIPS = {
-    "minimize": "Minimize",
-    "maximize": "Maximize",
-    "restore": "Restore",
-    "close": "Close",
+    "minimize": QT_TRANSLATE_NOOP("WindowButton", "Minimize"),
+    "maximize": QT_TRANSLATE_NOOP("WindowButton", "Maximize"),
+    "restore": QT_TRANSLATE_NOOP("WindowButton", "Restore"),
+    "close": QT_TRANSLATE_NOOP("WindowButton", "Close"),
 }
 
 
@@ -66,7 +67,7 @@ class WindowButton(QAbstractButton):
 
     def set_kind(self, kind: str) -> None:
         self.kind = kind
-        tooltip = _TOOLTIPS[kind]
+        tooltip = self.tr(_TOOLTIPS[kind])
         self.setToolTip(tooltip)
         self.setAccessibleName(tooltip)
         self.update()

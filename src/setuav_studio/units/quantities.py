@@ -680,10 +680,7 @@ def get_quantity_for_unit(unit_str: str | None) -> str | None:
 
 def get_quantity_choices() -> list[tuple[str, str]]:
     """Return list of (quantity_id, display_label) for UI dropdowns."""
-    choices = [("", "Dimensionless (None)")]
-    for q_id, q in QUANTITIES.items():
-        choices.append((q_id, f"{q.name} ({q_id})"))
-    return choices
+    return [("", "Dimensionless (None)"), *((q_id, q.name) for q_id, q in QUANTITIES.items())]
 
 
 __all__ = [

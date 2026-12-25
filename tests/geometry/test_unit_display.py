@@ -128,10 +128,11 @@ class UnitDisplayTests(unittest.TestCase):
         self.assertEqual(_format_table_cell_value(255.0, column), "0.255")
 
     def test_tip_cap_description_names_its_shape(self) -> None:
-        from plugins.geometry.plugin import _describe_tip_cap
+        from plugins.geometry.components import TipCap
+        from plugins.geometry.ui.description import describe
 
-        cap = {"parameters": {"geometry": {"type": "winglet"}}}
-        self.assertEqual(_describe_tip_cap(cap), "Tip Cap (Winglet)")
+        cap = {"type": TipCap.COMPONENT_TYPE, "parameters": {"geometry": {"type": "winglet"}}}
+        self.assertEqual(describe("Tip Cap", cap), "Tip Cap (Winglet)")
 
     def test_geometry_editors_subscribe_and_clean_up_units_event(self) -> None:
         from PySide6.QtWidgets import QApplication

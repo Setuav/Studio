@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import StudioAPI, StudioEvents
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.section import SectionTitle, add_section
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input, set_table_spinbox
@@ -30,9 +31,8 @@ from setuav_studio.utilities.envelope import (
     resolve_component_envelope,
 )
 
-# Shapes that a hand-defined envelope can take; geometry-derived envelopes keep
-# the shape they were integrated with.
-_DEFINED_SHAPES = (("box", "Box"), ("cylinder", "Cylinder"), ("sphere", "Sphere"))
+translate = QCoreApplication.translate
+
 _CYLINDER_AXES = (("x", "X"), ("y", "Y"), ("z", "Z"))
 
 
@@ -110,14 +110,28 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         self._api.unsubscribe(StudioEvents.UNITS_CHANGED, self._on_units_changed)
         super().closeEvent(event)
 
+    def _defined_shapes(self) -> list[tuple[str, str]]:
+        """Shapes that a hand-defined envelope can take; geometry-derived envelopes keep
+        the shape they were integrated with."""
+        return [
+            ("box", self.tr("Box")),
+            ("cylinder", self.tr("Cylinder")),
+            ("sphere", self.tr("Sphere")),
+        ]
+
+    def _shape_name(self, shape: str) -> str:
+        """The name of a shape, which a plugin gives when only its geometry makes it."""
+        name = shape.replace("_", " ").title()
+        return dict(self._defined_shapes()).get(shape) or shown(name)
+
     def _create_definition_section(self) -> None:
-        layout = add_section(self._content_layout, "Envelope")
+        layout = add_section(self._content_layout, self.tr("Envelope"))
         self.definition_table = self._property_table(
             [
-                ("component", "Component"),
-                ("shape", "Shape"),
-                ("axis", "Cylinder Axis"),
-                ("volume", "Volume"),
+                ("component", self.tr("Component")),
+                ("shape", self.tr("Shape")),
+                ("axis", self.tr("Cylinder Axis")),
+                ("volume", self.tr("Volume")),
             ]
         )
         layout.addWidget(self.definition_table)
@@ -125,7 +139,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
             self.definition_table,
             "shape",
             "box",
-            list(_DEFINED_SHAPES),
+            self._defined_shapes(),
             self._on_shape_changed,
         )
         self.shape_combo = self._find_combo(self.definition_table, "shape")
@@ -139,8 +153,8 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         self.axis_combo = self._find_combo(self.definition_table, "axis")
 
     def _create_dimensions_section(self) -> None:
-        layout = add_section(self._content_layout, "Dimensions")
-        self.dimensions_table = self._vector_table("Size")
+        layout = add_section(self._content_layout, self.tr("Dimensions"))
+        self.dimensions_table = self._vector_table(self.tr("Size"))
         self.dimension_spins = {
             axis: self._set_vector_spin(self.dimensions_table, column, axis)
             for column, axis in enumerate(("x", "y", "z"))
@@ -148,8 +162,8 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.dimensions_table)
 
     def _create_offset_section(self) -> None:
-        layout = add_section(self._content_layout, "Local Offset")
-        self.offset_table = self._vector_table("Offset")
+        layout = add_section(self._content_layout, self.tr("Local Offset"))
+        self.offset_table = self._vector_table(self.tr("Offset"))
         self.offset_spins = {
             axis: self._set_vector_spin(self.offset_table, column, axis)
             for column, axis in enumerate(("x", "y", "z"))
@@ -162,12 +176,18 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = SectionTitle("BBox Sections", self._sections_container)
+        header = SectionTitle(self.tr("BBox Sections"), self._sections_container)
         layout.addWidget(header)
 
         self.sections_table = QTableWidget(0, 5)
         self.sections_table.setHorizontalHeaderLabels(
-            ["Station", "Width", "Height", "Z Pos", "Shape"]
+            [
+                self.tr("Station"),
+                self.tr("Width"),
+                self.tr("Height"),
+                self.tr("Z Pos"),
+                self.tr("Shape"),
+            ]
         )
         self.sections_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.sections_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -186,7 +206,13 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
     @staticmethod
     def _vector_table(row_label: str) -> QTableWidget:
         table = QTableWidget(1, 3)
-        table.setHorizontalHeaderLabels(["X", "Y", "Z"])
+        table.setHorizontalHeaderLabels(
+            [
+                translate("EnvelopeEditor", "X"),
+                translate("EnvelopeEditor", "Y"),
+                translate("EnvelopeEditor", "Z"),
+            ]
+        )
         table.setVerticalHeaderLabels([row_label])
         table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
@@ -232,7 +258,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         size_axis = next((a for a, s in self.dimension_spins.items() if s is cell), None)
         offset_axis = next((a for a, s in self.offset_spins.items() if s is cell), None)
         key = f"envelope_size_{size_axis}" if size_axis else f"envelope_offset_{offset_axis}"
-        parsed = evaluate_table_cell_input(raw, self._api, cell=cell, label="Envelope")
+        parsed = evaluate_table_cell_input(raw, self._api, cell=cell, label=self.tr("Envelope"))
         if parsed is None:
             return
         value, formula = parsed
@@ -254,10 +280,10 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
             size_derived = derived or self._api.envelope_fields(component)[0].readonly
             if self.shape_combo is not None:
                 self.shape_combo.clear()
-                for value, label in _DEFINED_SHAPES:
+                for value, label in self._defined_shapes():
                     self.shape_combo.addItem(label, value)
                 if self.shape_combo.findData(shape) < 0:
-                    self.shape_combo.addItem(shape.capitalize(), shape)
+                    self.shape_combo.addItem(self._shape_name(shape), shape)
                 self.shape_combo.setCurrentIndex(self.shape_combo.findData(shape))
                 self.shape_combo.setEnabled(not size_derived)
             if self.axis_combo is not None:
@@ -306,7 +332,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
                 for col, val in enumerate(
                     (
                         *(units.format_value(_number(v), "length", 1) for v in lengths),
-                        str(sh).capitalize(),
+                        self._shape_name(str(sh)),
                     )
                 ):
                     item = QTableWidgetItem(val)
@@ -339,7 +365,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
             quantity="volume",
             unit="dm3",
             decimals=3,
-            label="Volume",
+            label=self.tr("Volume"),
             read_only=True,
         )
 

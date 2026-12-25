@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api.problem import Problem
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.widget.window_frame import (
     apply_window_frame,
@@ -41,7 +42,7 @@ class ProblemsDialog(QDialog):
         self._api = api
         self._problems = list(problems)
 
-        self.setWindowTitle("Problems")
+        self.setWindowTitle(self.tr("Problems"))
         self.setWindowIcon(get_icon("warning"))
         apply_window_frame(self)
         size_tool_dialog(self)
@@ -52,7 +53,9 @@ class ProblemsDialog(QDialog):
 
         self.problem_table = QTableWidget(0, 4, self)
         self.problem_table.setObjectName("problemsTable")
-        self.problem_table.setHorizontalHeaderLabels(["Severity", "Source", "Problem", "Message"])
+        self.problem_table.setHorizontalHeaderLabels(
+            [self.tr("Severity"), self.tr("Source"), self.tr("Problem"), self.tr("Message")]
+        )
         self.problem_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.problem_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.problem_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -84,7 +87,7 @@ class ProblemsDialog(QDialog):
         self.problem_table.setRowCount(0)
         if not self._problems:
             self.problem_table.insertRow(0)
-            msg_item = QTableWidgetItem("No problems or rule violations detected.")
+            msg_item = QTableWidgetItem(self.tr("No problems or rule violations detected."))
             msg_item.setFlags(Qt.ItemFlag.NoItemFlags)
             self.problem_table.setItem(0, 3, msg_item)
             return
@@ -94,12 +97,12 @@ class ProblemsDialog(QDialog):
             icon_key = {"error": "error", "warning": "warning", "info": "info"}.get(
                 p.severity, "warning"
             )
-            sev_text = p.severity.capitalize()
+            sev_text = shown(p.severity.capitalize())
 
             sev_item = QTableWidgetItem(get_icon(icon_key), sev_text)
-            source_item = QTableWidgetItem(p.source)
-            title_item = QTableWidgetItem(p.title)
-            desc_item = QTableWidgetItem(p.message)
+            source_item = QTableWidgetItem(shown(p.source))
+            title_item = QTableWidgetItem(shown(p.title))
+            desc_item = QTableWidgetItem(shown(p.message))
 
             self.problem_table.setItem(row, 0, sev_item)
             self.problem_table.setItem(row, 1, source_item)

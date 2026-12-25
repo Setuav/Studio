@@ -49,7 +49,7 @@ class _StudioHost:
 
     def release_registrations(self, plugin_id: str) -> None:
         """Undo what ``plugin_id`` registered while it activated, the last first,
-        and remove the problems reported and the icons registered under its id.
+        and remove the problems reported, the icons and the translations under its id.
 
         Every release callback runs even if one raises; the first error is re-raised
         after all cleanup finishes.
@@ -75,7 +75,7 @@ class _StudioHost:
                     first_error = exc
             if api._ui is not None:
                 try:
-                    api._ui._release_plugin_icons(plugin_id)
+                    api._ui._release_plugin_assets(plugin_id)
                 except Exception as exc:
                     if first_error is None:
                         first_error = exc

@@ -4,6 +4,8 @@ import sys
 from collections.abc import Callable
 from types import TracebackType
 
+from PySide6.QtCore import QCoreApplication
+
 
 def _configure_logging(verbose: bool = False) -> None:
     from setuav_studio.settings import app_data_dir
@@ -68,7 +70,10 @@ def _report_uncaught_errors(show: Callable[[str], None]) -> None:
     ``show`` it in a line, or only why the project takes no edits. Python and Qt only write it to the terminal, which someone
     who starts Studio from the desktop does not see."""
 
+    from PySide6.QtCore import QCoreApplication
+
     from setuav_studio.api.errors import ProjectLockedError
+    from setuav_studio.ui.language import shown
 
     def report(
         error_type: type[BaseException], error: BaseException, trace: TracebackType | None
@@ -77,11 +82,17 @@ def _report_uncaught_errors(show: Callable[[str], None]) -> None:
             sys.__excepthook__(error_type, error, trace)
             return
         if issubclass(error_type, ProjectLockedError):
-            show(str(error))
+            show(shown(str(error)))
             return
-        text = f"Unexpected error: {error_type.__name__}: {error}"
-        logging.getLogger("setuav_studio").error(text, exc_info=(error_type, error, trace))
-        show(f"{text.splitlines()[0]} (see the log)")
+        what = f"{error_type.__name__}: {error}"
+        logging.getLogger("setuav_studio").error(
+            f"Unexpected error: {what}", exc_info=(error_type, error, trace)
+        )
+        show(
+            QCoreApplication.translate("main", "Unexpected error: {error} (see the log)").format(
+                error=what.splitlines()[0]
+            )
+        )
 
     sys.excepthook = report
 
@@ -152,6 +163,7 @@ def main() -> int:
     from setuav_studio.plugin import PluginManager
     from setuav_studio.settings import APPLICATION, ORGANIZATION, take_settings_warning
     from setuav_studio.ui.dialog.log import install_log_buffer
+    from setuav_studio.ui.language import use_language
     from setuav_studio.ui.settings.migration import migrate_core_settings
     from setuav_studio.ui.settings.settings_pages import StudioSettings
     from setuav_studio.ui.shell import MainWindow
@@ -172,6 +184,7 @@ def main() -> int:
     migrate_core_settings()
     app.setQuitOnLastWindowClosed(True)
     settings = StudioSettings.load()
+    use_language(settings.language)
     carbon.set_font_size(settings.font_size)
     apply_theme(app, settings.theme)
 
@@ -193,8 +206,9 @@ def main() -> int:
         for issue in plugin_issues:
             logger.warning("Plugin load issue (%s): %s", issue.source, issue.message)
         api.show_status(
-            "Plugin load issues: "
-            + "; ".join(f"{issue.source}: {issue.message}" for issue in plugin_issues),
+            QCoreApplication.translate("main", "Plugin load issues: {issues}").format(
+                issues="; ".join(f"{issue.source}: {issue.message}" for issue in plugin_issues)
+            ),
             level="warning",
             timeout_ms=0,
         )
