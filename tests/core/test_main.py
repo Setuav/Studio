@@ -1,7 +1,7 @@
 import unittest
 
 from PySide6.QtCore import QCoreApplication, QEvent
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QDockWidget, QMenu, QWidget
 
 from setuav_studio.__main__ import _parse_arguments
@@ -25,6 +25,13 @@ class MainTests(unittest.TestCase):
         self.assertFalse(window.action_manager.plugin_manager_action.isEnabled())
         window.action_manager.bind_plugin_manager(PluginManager(api))
         self.assertTrue(window.action_manager.plugin_manager_action.isEnabled())
+
+    def test_redo_takes_every_shortcut_of_the_platform(self) -> None:
+        window = MainWindow(StudioAPI())
+        self.addCleanup(window.deleteLater)
+        redo = QKeySequence.keyBindings(QKeySequence.StandardKey.Redo)
+        self.assertIn(QKeySequence("Ctrl+Shift+Z"), redo)
+        self.assertEqual(window.action_manager.redo_action.shortcuts(), redo)
 
     def test_an_error_of_a_button_is_logged_and_shown(self) -> None:
         import sys

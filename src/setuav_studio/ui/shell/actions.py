@@ -81,7 +81,7 @@ class ActionManager:
         self.undo_action.setEnabled(False)
 
         self.redo_action = self.edit_menu.addAction(get_icon("redo"), "Redo")
-        self.redo_action.setShortcut(QKeySequence.StandardKey.Redo)
+        self.redo_action.setShortcuts(QKeySequence.StandardKey.Redo)
         self.redo_action.triggered.connect(self.redo)
         self.redo_action.setEnabled(False)
 
