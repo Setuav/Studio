@@ -1390,6 +1390,10 @@ OpenGL 3.3 veya daha yenisi gerekir.</translation>
         <translation>Yok</translation>
     </message>
     <message>
+        <source>{version} ({newer} available)</source>
+        <translation>{version} ({newer} var)</translation>
+    </message>
+    <message>
         <source>Could not toggle plugin:
 {error}</source>
         <translation>Eklentinin durumu değiştirilemedi:
@@ -1550,7 +1554,7 @@ Dosya şurada saklanıyor: {file}.</translation>
     </message>
     <message>
         <source>Cancel</source>
-        <translation>Vazgeç</translation>
+        <translation>İptal</translation>
     </message>
     <message>
         <source>Save Setuav Project As</source>

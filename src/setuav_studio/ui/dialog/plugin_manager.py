@@ -437,7 +437,9 @@ class PluginManagerDialog(QDialog):
             and newer is not None
             and Version(newer) > Version(info.version)
         ):
-            return f"{info.version} ({newer} available)"
+            return self.tr("{version} ({newer} available)").format(
+                version=info.version, newer=newer
+            )
         return info.version
 
     def _toggle_plugin(self, plugin_id: str, enabled: bool) -> None:

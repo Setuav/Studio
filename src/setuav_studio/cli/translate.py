@@ -225,6 +225,8 @@ def _shown_arguments(
 ) -> Iterator[ast.expr]:
     function = call.func
     name = function.attr if isinstance(function, ast.Attribute) else getattr(function, "id", "")
+    if name == "replace":  # of dataclasses, which copies what names a thing
+        yield from (keyword.value for keyword in call.keywords if keyword.arg in _SHOWN)
     parameters = naming.get(name)
     if parameters is None:
         return

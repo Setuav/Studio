@@ -150,15 +150,18 @@ def test_a_plugin_is_translated_with_one_command(
     package = project / "src" / "acme_tail"
     plugin = package / "plugin.py"
     text = plugin.read_text(encoding="utf-8").replace(
-        "import StudioAPI", "import ParameterField, StudioAPI"
+        "from setuav_studio.api import StudioAPI",
+        "from dataclasses import replace\n\nfrom setuav_studio.api import ParameterField, StudioAPI",
     )
     text += '\nSPAN = ParameterField("span", "Rotor Span")\n'
+    text += 'WIDTH = replace(SPAN, label="Rotor Width")\n'
     plugin.write_text(text, encoding="utf-8")
 
     assert main(["translate", "tr", str(project)]) == 0
     ts_file = package / "translations" / "tr.ts"
     assert "to translate" in capsys.readouterr().out
-    assert ("com.acme.tail", "Rotor Span") in _translations(ts_file)
+    names = _translations(ts_file)
+    assert {("com.acme.tail", "Rotor Span"), ("com.acme.tail", "Rotor Width")} <= names.keys()
 
     text = ts_file.read_text(encoding="utf-8")
     before, after = text.split("<source>Rotor Span</source>")
