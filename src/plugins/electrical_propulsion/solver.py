@@ -275,8 +275,6 @@ class BasePropulsionSolver(AbstractSolver):
                 title="Thrust",
                 table_id="propulsion_data",
                 x_column=plot_x_col,
-                x_label=plot_x_label,
-                y_label="Thrust (N)",
                 series=[PlotSeriesDef(y_column="thrust", label="Thrust Force", color="#2563eb")],
                 valid_column="feasible",
             ),
@@ -285,7 +283,6 @@ class BasePropulsionSolver(AbstractSolver):
                 title="Battery Load",
                 table_id="propulsion_data",
                 x_column=plot_x_col,
-                x_label=plot_x_label,
                 series=[
                     PlotSeriesDef(y_column="power", label="Battery Power", color="#dc2626"),
                     PlotSeriesDef(
@@ -303,8 +300,6 @@ class BasePropulsionSolver(AbstractSolver):
                 title="RPM",
                 table_id="propulsion_data",
                 x_column=plot_x_col,
-                x_label=plot_x_label,
-                y_label="Motor RPM",
                 series=[PlotSeriesDef(y_column="rpm", label="Equilibrium RPM", color="#16a34a")],
                 valid_column="feasible",
             ),
@@ -313,7 +308,6 @@ class BasePropulsionSolver(AbstractSolver):
                 title="Efficiency",
                 table_id="propulsion_data",
                 x_column=plot_x_col,
-                x_label=plot_x_label,
                 y_label="Efficiency (-)",
                 series=[
                     PlotSeriesDef(

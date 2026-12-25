@@ -63,18 +63,6 @@ def _motor_display_values(motor: MotorEntry) -> tuple[Any, ...]:
     )
 
 
-def _motor_sort_values(motor: MotorEntry) -> tuple[Any, ...]:
-    return (
-        motor.id,
-        motor.name or "",
-        motor.kv or 0.0,
-        motor.max_current or 0.0,
-        motor.max_power or 0.0,
-        motor.weight_g or 0.0,
-        motor.resistance or 0.0,
-    )
-
-
 def _propeller_display_values(propeller: PropellerEntry) -> tuple[Any, ...]:
     return (
         propeller.metadata.manufacturer or "",
@@ -86,15 +74,21 @@ def _propeller_display_values(propeller: PropellerEntry) -> tuple[Any, ...]:
     )
 
 
-def _propeller_sort_values(propeller: PropellerEntry) -> tuple[Any, ...]:
-    return (
-        propeller.metadata.manufacturer or "",
-        propeller.metadata.model or "",
-        propeller.metadata.diameter_in or 0.0,
-        propeller.diameter_m or 0.0,
-        propeller.metadata.pitch_in or 0.0,
-        propeller.metadata.blade_count or 0,
+def _sort_rows(model: MotorCatalogModel | PropellerCatalogModel) -> None:
+    """Sort the rows of ``model``; the selected row stays selected."""
+    model.layoutAboutToBeChanged.emit()
+    kept = model.persistentIndexList()
+    entries = [model.get_entry(index.row()) for index in kept]
+    model._apply_sort()
+    rows = {id(entry): row for row, entry in enumerate(model._entries)}
+    model.changePersistentIndexList(
+        kept,
+        [
+            model.index(rows[id(entry)], index.column())
+            for index, entry in zip(kept, entries, strict=True)
+        ],
     )
+    model.layoutChanged.emit()
 
 
 class MotorCatalogModel(QAbstractTableModel):
@@ -157,9 +151,6 @@ class MotorCatalogModel(QAbstractTableModel):
                 return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             return int(Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter)
 
-        if role == Qt.ItemDataRole.UserRole:
-            return _column_value(_motor_sort_values(m), col)
-
         return None
 
     def get_entry(self, row: int) -> MotorEntry | None:
@@ -177,9 +168,7 @@ class MotorCatalogModel(QAbstractTableModel):
     def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
         self._sort_col = column
         self._sort_order = order
-        self.beginResetModel()
-        self._apply_sort()
-        self.endResetModel()
+        _sort_rows(self)
 
     def _apply_sort(self) -> None:
         col = self._sort_col
@@ -264,9 +253,6 @@ class PropellerCatalogModel(QAbstractTableModel):
                 return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             return int(Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter)
 
-        if role == Qt.ItemDataRole.UserRole:
-            return _column_value(_propeller_sort_values(p), col)
-
         return None
 
     def get_entry(self, row: int) -> PropellerEntry | None:
@@ -284,9 +270,7 @@ class PropellerCatalogModel(QAbstractTableModel):
     def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
         self._sort_col = column
         self._sort_order = order
-        self.beginResetModel()
-        self._apply_sort()
-        self.endResetModel()
+        _sort_rows(self)
 
     def _apply_sort(self) -> None:
         col = self._sort_col
@@ -344,7 +328,7 @@ class ComponentCatalogDialog(QDialog):
         title = "Component Database Catalog"
         if component_type == "motor":
             title = "Select Motor from Catalog"
-        elif component_type in {"propeller", "rotor"}:
+        elif component_type == "propeller":
             title = "Select Propeller from Catalog"
 
         self.setWindowTitle(title)
@@ -381,12 +365,14 @@ class ComponentCatalogDialog(QDialog):
         choosing = component_type != "all"
         cancel_btn = QPushButton("Cancel" if choosing else "Close", self)
         cancel_btn.clicked.connect(self.reject)
+        cancel_btn.setAutoDefault(False)
         btn_layout.addWidget(cancel_btn)
 
         self.apply_btn = QPushButton("Apply", self)
         set_button_role(self.apply_btn, "primary", "checkmark")
         self.apply_btn.setEnabled(False)
         self.apply_btn.setVisible(choosing)
+        self.apply_btn.setDefault(True)
         self.apply_btn.clicked.connect(self.accept)
         btn_layout.addWidget(self.apply_btn)
 
@@ -395,7 +381,7 @@ class ComponentCatalogDialog(QDialog):
         # Initial load
         if component_type in {"motor", "all"}:
             self._load_motors()
-        if component_type in {"propeller", "rotor", "all"}:
+        if component_type in {"propeller", "all"}:
             self._load_propellers()
 
     def _create_motor_page(self) -> QWidget:
@@ -535,7 +521,7 @@ class ComponentCatalogDialog(QDialog):
     def _load_propellers(self) -> None:
         propellers = search_propellers()
         self.prop_model.set_entries(propellers)
-        if self.component_type in {"propeller", "rotor"}:
+        if self.component_type == "propeller":
             self.status_label.setText(
                 f"Loaded {len(propellers):,} propellers from PyThrust catalog"
             )

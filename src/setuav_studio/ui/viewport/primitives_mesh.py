@@ -22,7 +22,6 @@ from setuav_studio.scene.types import LoftGeometry, Section
 
 from .constants import (
     FACE_COLORED,
-    FACE_TRANSPARENT,
     WIRE_FEATURE,
     WIRE_FULL,
 )
@@ -97,7 +96,7 @@ def build_primitive_solid_vertices(
         if isinstance(prim, (RingPrimitive, LineSegmentsPrimitive)) or not prim.solid:
             continue
         own_color = body_color if body_color is not None else prim.color[:3]
-        color = own_color if face_style in (FACE_COLORED, FACE_TRANSPARENT) else _SOLID_GREY
+        color = own_color if face_style == FACE_COLORED else _SOLID_GREY
 
         if isinstance(prim, BoxPrimitive):
             c = _box_corners(prim.center, prim.size, prim.rotation)
@@ -188,7 +187,7 @@ def build_primitive_wire_vertices(  # noqa: C901
     vertices: list[float] = []
     wire_grey = theme_wire_grey()
     for prim in primitives:
-        color = FEATURE_EDGE_COLOR if face_style in (FACE_COLORED, FACE_TRANSPARENT) else wire_grey
+        color = FEATURE_EDGE_COLOR if face_style == FACE_COLORED else wire_grey
 
         if isinstance(prim, BoxPrimitive):
             if not prim.wireframe:
@@ -328,11 +327,7 @@ def build_primitive_annotation_vertices(
     wire_grey = theme_wire_grey()
     for prim in primitives:
         raw_color = prim.color
-        color = (
-            theme_annotation_color(raw_color)
-            if face_style in (FACE_COLORED, FACE_TRANSPARENT)
-            else wire_grey
-        )
+        color = theme_annotation_color(raw_color) if face_style == FACE_COLORED else wire_grey
 
         if isinstance(prim, RingPrimitive):
             cx, cy, cz = prim.center

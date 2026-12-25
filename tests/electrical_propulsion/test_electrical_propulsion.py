@@ -11,9 +11,12 @@ from typing import Any
 from unittest.mock import patch
 
 import shiboken6
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QComboBox, QDialog
 
 from plugins.electrical_propulsion.propulsor import PROPULSOR_TYPE, propulsor_mass
+from plugins.electrical_propulsion.ui.catalog_dialog import ComponentCatalogDialog
 from plugins.electrical_propulsion.ui.editors import BatteryEditor, PropulsorEditor
 from plugins.electrical_propulsion.ui.editors.propulsor import (
     PropulsorMotorEditor,
@@ -23,6 +26,7 @@ from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument, open_project
 from setuav_studio.testing import activate
+from setuav_studio.ui.panels.results import AnalysisChartPanel
 from setuav_studio.units import get_unit_manager
 from tests._common import TEST_PROJECT_PATH, get_qapp, studio_api_with_ui
 
@@ -691,9 +695,6 @@ class TestElectricalPropulsion(unittest.TestCase):
             get_motor_database,
             get_propeller_database,
         )
-        from plugins.electrical_propulsion.ui.catalog_dialog import (
-            ComponentCatalogDialog,
-        )
 
         mot_db = get_motor_database()
         self.assertGreater(mot_db.motor_count, 100)
@@ -715,6 +716,36 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertLessEqual(dialog.motor_table.rowCount(), 400)
         dialog.close()
         dialog.deleteLater()
+
+    def _motor_chooser(self) -> ComponentCatalogDialog:
+        """The motor catalog as it opens, with "Tiger" searched for."""
+        dialog = ComponentCatalogDialog(component_type="motor")
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        dialog.motor_search.setText("Tiger")
+        self.assertGreater(dialog.motor_table.rowCount(), 1)
+        return dialog
+
+    def test_enter_in_the_catalogs_search_applies_the_selected_motor(self) -> None:
+        dialog = self._motor_chooser()
+        first = dialog.motor_model.get_entry(0)
+
+        QTest.keyClick(dialog.motor_search, Qt.Key.Key_Return)
+
+        self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
+        self.assertIs(dialog.selected_motor, first)
+
+    def test_sorting_the_catalog_keeps_its_row_selected(self) -> None:
+        dialog = self._motor_chooser()
+        chosen = dialog.selected_motor
+        assert chosen is not None
+
+        for column in range(dialog.motor_model.columnCount()):
+            for order in (Qt.SortOrder.DescendingOrder, Qt.SortOrder.AscendingOrder):
+                dialog.motor_view.sortByColumn(column, order)
+                (selected,) = dialog.motor_view.selectionModel().selectedRows()
+                self.assertIs(dialog.motor_model.get_entry(selected.row()), chosen)
+                self.assertIs(dialog.selected_motor, chosen)
 
     def test_analysis_buttons_add_solver_configs(self) -> None:
         from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
@@ -880,6 +911,36 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(over_limit.tables["propulsion_data"].get_column("feasible"), [False])
         self.assertEqual(over_limit.summary["feasible_points"].value, 0)
         self.assertNotIn("max_thrust", over_limit.summary)
+
+    def test_plot_axes_name_the_unit_their_values_are_shown_in(self) -> None:
+        from plugins.electrical_propulsion.solver import (
+            SOLVER_ID_OPERATING_POINT,
+            OperatingPointSolver,
+        )
+        from setuav_studio.solver import SolverConfig
+
+        config = SolverConfig(
+            solver_id=SOLVER_ID_OPERATING_POINT,
+            parameters=OperatingPointSolver.default_parameters(),
+        )
+        result = OperatingPointSolver(config, open_project(TEST_PROJECT_PATH)).run()
+        panel = AnalysisChartPanel(StudioAPI())
+        self.addCleanup(panel.deleteLater)
+
+        def titles(plot_id: str) -> list[str]:
+            panel.load_plot(result.plots[plot_id], result.tables["propulsion_data"], result)
+            chart = panel._chart_widget.chart
+            sides = (Qt.Orientation.Horizontal, Qt.Orientation.Vertical)
+            return [axis.titleText() for side in sides for axis in chart.axes(side)]
+
+        units = get_unit_manager()
+        self.addCleanup(units.set_active_preset, units.get_active_preset())
+        units.set_display_unit("force", "kgf")
+        units.set_display_unit("velocity", "km/h")
+        units.set_display_unit("frequency", "hz")
+
+        self.assertEqual(titles("plot_thrust"), ["Airspeed [km/h]", "Thrust [kgf]"])
+        self.assertEqual(titles("plot_rpm"), ["Airspeed [km/h]", "RPM [Hz]"])
 
     def test_throttle_sweep_summary_reports_its_own_points(self) -> None:
         from plugins.electrical_propulsion.solver import (

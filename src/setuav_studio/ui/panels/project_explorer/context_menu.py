@@ -91,7 +91,7 @@ class ProjectExplorerContextMenu:
             "analysis_plot": self.open_analysis_plot_menu,
         }
         if element and element.get("kind") in results:
-            results[element["kind"]](item, element, position)
+            results[element["kind"]](item, element, position, can_edit)
             return
 
         if element is None or element.get("kind") == "vehicle":
@@ -365,12 +365,14 @@ class ProjectExplorerContextMenu:
         item: QTreeWidgetItem,
         element: dict[str, Any] | None,
         position: QPoint,
+        can_edit: bool,
     ) -> None:
         elem = element or self._tree._element_map.get(item)
         menu = QMenu(self._tree)
         open_all_act = menu.addAction(get_icon("chart--line"), "Open All Plots")
         menu.addSeparator()
         add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
+        add_plot_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_all_act:
             if elem:
@@ -383,12 +385,14 @@ class ProjectExplorerContextMenu:
         item: QTreeWidgetItem,
         element: dict[str, Any] | None,
         position: QPoint,
+        can_edit: bool,
     ) -> None:
         elem = element or self._tree._element_map.get(item)
         menu = QMenu(self._tree)
         open_all_act = menu.addAction(get_icon("table"), "Open All Tables")
         menu.addSeparator()
         add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
+        add_plot_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_all_act:
             if elem:
@@ -414,6 +418,7 @@ class ProjectExplorerContextMenu:
             self._api.set_selection(
                 {
                     "kind": "analysis_tables_group",
+                    "id": f"{element['id']}:tables",
                     "result_id": element["result_id"],
                     "output_id": element["output_id"],
                 }
@@ -436,6 +441,7 @@ class ProjectExplorerContextMenu:
         _item: QTreeWidgetItem,
         element: dict[str, Any],
         position: QPoint,
+        can_edit: bool,
     ) -> None:
         menu = QMenu(self._tree)
         open_act = menu.addAction(get_icon("data-table"), "Open Table")
@@ -443,10 +449,11 @@ class ProjectExplorerContextMenu:
         if not element.get("output_id"):
             menu.addSeparator()
             add_plot_act = menu.addAction(get_icon("add"), "Add Plot…")
+            add_plot_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_act:
             self._api.set_selection(element)
-        elif chosen is add_plot_act:
+        elif chosen is not None and chosen is add_plot_act:
             self._ops.add_plot_action(element)
 
     def open_analysis_plot_menu(
@@ -454,11 +461,13 @@ class ProjectExplorerContextMenu:
         _item: QTreeWidgetItem,
         element: dict[str, Any],
         position: QPoint,
+        can_edit: bool,
     ) -> None:
         menu = QMenu(self._tree)
         open_act = menu.addAction(get_icon("chart--column"), "Open Plot")
         menu.addSeparator()
         del_act = menu.addAction(get_icon("remove"), "Delete")
+        del_act.setEnabled(can_edit)
         chosen = menu.exec(self._tree.viewport().mapToGlobal(position))
         if chosen is open_act:
             self._api.set_selection(element)

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import shiboken6
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.project import (
@@ -40,6 +40,15 @@ logger = logging.getLogger(__name__)
 
 _RECOVERY_INTERVAL_MS = 2 * 60 * 1000
 _PROJECT_FILES = "Setuav Project (*.suav)"
+
+
+def keep_typed_text() -> None:
+    """Keep the text being typed in a field, as leaving the field does: a toolbar button
+    and a shortcut leave the focus in it."""
+    field = QApplication.focusWidget()
+    if field is not None:
+        field.clearFocus()
+        field.setFocus()
 
 
 class ProjectController:
@@ -240,6 +249,7 @@ class ProjectController:
     def save_project(self) -> bool:
         if self.project is None:
             return False
+        keep_typed_text()
         if self.project.untitled:
             return self.save_project_as()
         try:
@@ -257,6 +267,7 @@ class ProjectController:
     def save_project_as(self) -> bool:
         if self.project is None:
             return False
+        keep_typed_text()
         path = ask_save_file(
             self._window,
             "Save Setuav Project As",
@@ -308,6 +319,7 @@ class ProjectController:
         return changes
 
     def confirm_project_close(self) -> bool:
+        keep_typed_text()
         if self.project is None or not self.project.modified:
             return True
 

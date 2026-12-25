@@ -592,7 +592,6 @@ class FlightPerformanceSolver(AbstractSolver):
                         table_id=_TABLE_ID,
                         x_column="velocity",
                         series=[PlotSeriesDef("rate_of_climb", "Rate of Climb", color="#8b5cf6")],
-                        y_label="Rate of Climb",
                         valid_column=valid_column,
                     ),
                     PlotDefinition(
@@ -601,7 +600,6 @@ class FlightPerformanceSolver(AbstractSolver):
                         table_id=_TABLE_ID,
                         x_column="velocity",
                         series=[PlotSeriesDef("endurance", "Endurance", color="#f59e0b")],
-                        y_label="Endurance",
                         valid_column=valid_column,
                     ),
                     PlotDefinition(
@@ -610,7 +608,6 @@ class FlightPerformanceSolver(AbstractSolver):
                         table_id=_TABLE_ID,
                         x_column="velocity",
                         series=[PlotSeriesDef("range", "Range", color="#06b6d4")],
-                        y_label="Range",
                         valid_column=valid_column,
                     ),
                     PlotDefinition(

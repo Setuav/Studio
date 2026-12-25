@@ -65,14 +65,19 @@ def _install_qt_message_handler() -> None:
 
 def _report_uncaught_errors(show: Callable[[str], None]) -> None:
     """Log an error nothing caught, such as one of a button's, with its traceback, and
-    ``show`` it in a line. Python and Qt only write it to the terminal, which someone
+    ``show`` it in a line, or only why the project takes no edits. Python and Qt only write it to the terminal, which someone
     who starts Studio from the desktop does not see."""
+
+    from setuav_studio.api.errors import ProjectLockedError
 
     def report(
         error_type: type[BaseException], error: BaseException, trace: TracebackType | None
     ) -> None:
         if issubclass(error_type, KeyboardInterrupt):
             sys.__excepthook__(error_type, error, trace)
+            return
+        if issubclass(error_type, ProjectLockedError):
+            show(str(error))
             return
         text = f"Unexpected error: {error_type.__name__}: {error}"
         logging.getLogger("setuav_studio").error(text, exc_info=(error_type, error, trace))

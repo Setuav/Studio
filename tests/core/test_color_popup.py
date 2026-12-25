@@ -7,7 +7,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QColorDialog, QDialogButtonBox
 
 from setuav_studio.api import StudioAPI
@@ -82,6 +84,16 @@ class ColorPopupTests(unittest.TestCase):
         popup.hex_edit.setText("12ab9f")
         popup.hex_edit.returnPressed.emit()
         self.assertEqual(popup.chosen(), QColor("#12AB9F"))
+
+    def test_enter_after_a_partial_hex_code_opens_no_dialog(self) -> None:
+        popup = self._popup("#000000")
+        popup.show()
+        popup.hex_edit.setText("#12")
+        with patch.object(ColorPopup, "_open_color_dialog") as more:
+            QTest.keyClick(popup.hex_edit, Qt.Key.Key_Return)
+        more.assert_not_called()
+        self.assertTrue(popup.isVisible())
+        popup.hide()
 
     def test_more_opens_qts_own_dialog_not_the_desktops(self) -> None:
         popup = self._popup("#000000")

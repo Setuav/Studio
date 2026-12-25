@@ -2,7 +2,7 @@
 
 
 class ProjectLockedError(RuntimeError):
-    """The project is not edited while a script runs."""
+    """The project takes no edits: a script runs, or it is open read-only."""
 
 
 class NameTakenError(ValueError):

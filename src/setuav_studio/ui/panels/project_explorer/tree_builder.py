@@ -193,7 +193,8 @@ class ProjectTreeBuilder:
                     if not qty and legacy_unit:
                         qty = get_quantity_for_unit(legacy_unit) or ""
                     if qty and isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool):
-                        val_disp = um.format_value(float(raw_val), qty, 2)
+                        shown = um.format_result(um.to_display(float(raw_val), qty))
+                        val_disp = f"{shown} {um.get_unit_symbol(qty)}".rstrip()
                     elif legacy_unit:
                         val_disp = f"{raw_val} {legacy_unit}"
                     else:

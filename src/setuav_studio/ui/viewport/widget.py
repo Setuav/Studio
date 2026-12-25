@@ -13,7 +13,6 @@ from PySide6.QtGui import (
     QPalette,
     QSurfaceFormat,
     QVector3D,
-    QVector4D,
 )
 from PySide6.QtOpenGL import (
     QOpenGLBuffer,
@@ -34,7 +33,6 @@ from setuav_studio.scene.scene_object import SceneObject
 from .constants import (
     FACE_COLORED,
     FACE_MONOCHROME,
-    FACE_TRANSPARENT,
     WIRE_FEATURE,
     WIRE_FULL,
 )
@@ -63,10 +61,6 @@ def _float_bytes(values: list[float]) -> bytes:
     """``values`` as the float32 bytes a vertex buffer takes."""
     return array("f", values).tobytes()
 
-
-WIREFRAME = "wireframe"
-SOLID = "solid"
-SOLID_WIRE = "solid+wire"
 
 _GL_COLOR_BUFFER_BIT = 0x00004000
 _GL_DEPTH_BUFFER_BIT = 0x00000100
@@ -340,23 +334,6 @@ def _cross(left: Point3D, right: Point3D) -> Point3D:
 
 
 @dataclass(frozen=True, slots=True)
-class _WireShader:
-    """Linked line shader and its uniform locations."""
-
-    program: QOpenGLShaderProgram
-    mvp: int
-    alpha: int
-
-    @classmethod
-    def from_program(cls, program: QOpenGLShaderProgram) -> _WireShader:
-        return cls(
-            program=program,
-            mvp=program.uniformLocation("mvp"),
-            alpha=program.uniformLocation("alpha"),
-        )
-
-
-@dataclass(frozen=True, slots=True)
 class _AALineShader:
     """Linked screen-space anti-aliased line shader and its uniform locations."""
 
@@ -407,7 +384,6 @@ class _GLResources:
     """OpenGL function table and shaders that belong to the current context."""
 
     functions: QOpenGLFunctions_3_3_Core
-    wire: _WireShader
     aa_line: _AALineShader
     solid: _SolidShader
 
@@ -444,8 +420,6 @@ class OpenGLViewer(QOpenGLWidget):
         self._gl: _GLResources | None = None
         self._grid_vao = QOpenGLVertexArrayObject()
         self._grid_vbo = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
-        self._axis_vao = QOpenGLVertexArrayObject()
-        self._axis_vbo = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
         self._highlight_vao = QOpenGLVertexArrayObject()
         self._highlight_vbo = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
         self._section_ring_vao = QOpenGLVertexArrayObject()
@@ -491,7 +465,6 @@ class OpenGLViewer(QOpenGLWidget):
         self._show_wireframe = True
         self._wire_mode = WIRE_FEATURE
         self._show_grid = True
-        self._mode = SOLID_WIRE
         self._face_style = FACE_COLORED
         self._transparent = False
         # Aircraft inspection benefits from a distortion-free technical
@@ -537,7 +510,6 @@ class OpenGLViewer(QOpenGLWidget):
             )
             for vao, vbo in (
                 (self._grid_vao, self._grid_vbo),
-                (self._axis_vao, self._axis_vbo),
                 (self._highlight_vao, self._highlight_vbo),
                 (self._section_ring_vao, self._section_ring_vbo),
                 (self._envelope_vao, self._envelope_vbo),
@@ -556,7 +528,6 @@ class OpenGLViewer(QOpenGLWidget):
             self._upload_meshes()
             self._gl = _GLResources(
                 functions=functions,
-                wire=_WireShader.from_program(wire_program),
                 aa_line=_AALineShader.from_program(aa_line_program),
                 solid=_SolidShader.from_program(solid_program),
             )
@@ -635,9 +606,8 @@ class OpenGLViewer(QOpenGLWidget):
         shader.program.setUniformValue(shader.mvp, mvp)
         shader.program.setUniformValue(shader.view, self._view())
         functions.glUniform1i(shader.is_ortho, 1 if self._orthographic else 0)
-        transparent = self._transparent or (self._face_style == FACE_TRANSPARENT)
-        functions.glUniform1f(shader.alpha, 0.35 if transparent else 1.0)
-        if transparent:
+        functions.glUniform1f(shader.alpha, 0.35 if self._transparent else 1.0)
+        if self._transparent:
             functions.glEnable(_GL_BLEND)
             functions.glBlendFuncSeparate(_GL_SRC_ALPHA, _GL_ONE_MINUS_SRC_ALPHA, _GL_ZERO, _GL_ONE)
             functions.glColorMask(True, True, True, False)
@@ -646,7 +616,7 @@ class OpenGLViewer(QOpenGLWidget):
         functions.glDrawArrays(_GL_TRIANGLES, 0, count)
         vao.release()
         shader.program.release()
-        if transparent:
+        if self._transparent:
             functions.glDepthMask(True)
             functions.glColorMask(True, True, True, True)
             functions.glDisable(_GL_BLEND)
@@ -810,37 +780,6 @@ class OpenGLViewer(QOpenGLWidget):
         functions.glEnable(_GL_DEPTH_TEST)
         program.release()
 
-    def _draw_axis_gizmo(self, gl: _GLResources) -> None:
-        if self.width() < 1 or self.height() < 1:
-            return
-        rotation = self._view()
-        rotation.setColumn(3, QVector4D(0.0, 0.0, 0.0, 1.0))
-        vertices = self._axis_gizmo_quads(rotation)
-        if not vertices:
-            return
-        size = 160
-        margin = 12
-        x = margin
-        y = margin
-        functions = gl.functions
-        functions.glViewport(x, y, size, size)
-        functions.glDisable(_GL_DEPTH_TEST)
-        projection = QMatrix4x4()
-        projection.ortho(-1.0, 1.0, -1.0, 1.0, -1.0, 1.0)
-
-        count = self._allocate(self._axis_vbo, _float_bytes(vertices), 6)
-        program = gl.wire.program
-        program.bind()
-        program.setUniformValue(gl.wire.mvp, projection)
-        functions.glUniform1f(gl.wire.alpha, 1.0)
-        self._axis_vao.bind()
-        functions.glDrawArrays(_GL_TRIANGLES, 0, count)
-        self._axis_vao.release()
-        program.release()
-
-        functions.glEnable(_GL_DEPTH_TEST)
-        functions.glViewport(0, 0, self.width(), self.height())
-
     def set_selected_component(self, component_id: str | None) -> None:
         if self._selected_component_id == component_id:
             return
@@ -872,12 +811,10 @@ class OpenGLViewer(QOpenGLWidget):
 
     def set_show_solid(self, show: bool) -> None:
         self._show_solid = show
-        self._sync_mode()
         self.update()
 
     def set_show_wireframe(self, show: bool) -> None:
         self._show_wireframe = show
-        self._sync_mode()
         self.update()
 
     def wire_mode(self) -> str:
@@ -905,29 +842,10 @@ class OpenGLViewer(QOpenGLWidget):
         self._transparent = transparent
         self.update()
 
-    def _sync_mode(self) -> None:
-        if self._show_solid and self._show_wireframe:
-            self._mode = SOLID_WIRE
-        elif self._show_solid:
-            self._mode = SOLID
-        elif self._show_wireframe:
-            self._mode = WIREFRAME
-
-    def set_mode(self, mode: str) -> None:
-        if mode not in {WIREFRAME, SOLID, SOLID_WIRE}:
-            raise ValueError(f"Unknown viewer mode: {mode}")
-        self._mode = mode
-        self._show_solid = mode in (SOLID, SOLID_WIRE)
-        self._show_wireframe = mode in (WIREFRAME, SOLID_WIRE)
-        self.update()
-
     def set_face_style(self, face_style: str) -> None:
-        if face_style == FACE_TRANSPARENT:
-            self._transparent = True
-        elif face_style in {FACE_COLORED, FACE_MONOCHROME}:
-            self._face_style = face_style
-        else:
+        if face_style not in {FACE_COLORED, FACE_MONOCHROME}:
             raise ValueError(f"Unknown face style: {face_style}")
+        self._face_style = face_style
         self._update_gpu_meshes()
         self.update()
 
@@ -1132,7 +1050,11 @@ class OpenGLViewer(QOpenGLWidget):
         self.update()
 
     def wheelEvent(self, event) -> None:
-        self._distance *= 0.9 if event.angleDelta().y() > 0 else 1.1
+        turned = event.angleDelta().y()
+        if turned == 0:  # scrolled sideways
+            event.ignore()
+            return
+        self._distance *= 0.9 if turned > 0 else 1.1
         self._distance = max(10.0, min(100_000.0, self._distance))
         self.update()
         event.accept()
@@ -1478,31 +1400,6 @@ class OpenGLViewer(QOpenGLWidget):
             )
         return vertices
 
-    @staticmethod
-    def _axis_gizmo_quads(rotation: QMatrix4x4) -> list[float]:
-        vertices: list[float] = []
-        axes = (
-            ((0.85, 0.25, 0.25), 0),
-            ((0.25, 0.75, 0.35), 1),
-            ((0.25, 0.45, 0.90), 2),
-        )
-        length = 0.65
-        half_width = 0.0175
-        for color, column_index in axes:
-            direction = rotation.column(column_index).toVector3D()
-            if abs(direction.x()) < 1e-4 and abs(direction.y()) < 1e-4:
-                continue
-            perpendicular = QVector3D(-direction.y(), direction.x(), 0.0)
-            perpendicular.normalize()
-            offset = perpendicular * half_width
-            tip = direction * length
-            corners = (offset, -offset, tip - offset, tip + offset)
-            for a, b, c in ((0, 1, 2), (0, 2, 3)):
-                for index in (a, b, c):
-                    corner = corners[index]
-                    vertices.extend((corner.x(), corner.y(), corner.z(), *color))
-        return vertices
-
     def _eye_position(self) -> QVector3D:
         azimuth = math.radians(self._azimuth)
         elevation = math.radians(self._elevation)
@@ -1627,7 +1524,6 @@ class OpenGLViewer(QOpenGLWidget):
                 self.makeCurrent()
                 for buffer in (
                     self._grid_vbo,
-                    self._axis_vbo,
                     self._highlight_vbo,
                     self._section_ring_vbo,
                     self._envelope_vbo,
@@ -1640,7 +1536,6 @@ class OpenGLViewer(QOpenGLWidget):
                         buffer.destroy()
                 for vao in (
                     self._grid_vao,
-                    self._axis_vao,
                     self._highlight_vao,
                     self._section_ring_vao,
                     self._envelope_vao,

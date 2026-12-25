@@ -217,7 +217,11 @@ def set_table_spinbox(
     label: str = "",
 ) -> ExpressionPropertyCell:
     """Place an ExpressionPropertyCell with fx assistant into a QTableWidget cell,
-    showing ``expression``, a formula as the editors show it, or else ``value``."""
+    showing ``expression``, a formula as the editors show it, or else ``value``.
+
+    A cell that is there for ``property_key`` stays, with its focus and the text being
+    typed in it.
+    """
     from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
     item = table.item(row, column)
@@ -261,18 +265,20 @@ def set_table_spinbox(
             return
         cb(parsed[0])
 
-    init_value: float | str = expression or value
-
-    cell = ExpressionPropertyCell(
-        initial_value=init_value,
-        on_changed=handle_cell_changed if on_changed else None,
-        on_open_assistant=on_open_assistant,
-        api=api,
+    shown = table.cellWidget(row, column)
+    if isinstance(shown, ExpressionPropertyCell) and prop_k and shown.field == prop_k:
+        cell = shown
+    else:
+        cell = ExpressionPropertyCell(api=api, field=prop_k)
+        table.setCellWidget(row, column, cell)
+    cell.show_value(
+        expression or value,
+        handle_cell_changed if on_changed else None,
+        on_open_assistant,
         label=label,
         decimals=decimals,
         quantity=quantity,
         unit=unit or suffix.strip(),
         allow_empty=allow_empty,
     )
-    table.setCellWidget(row, column, cell)
     return cell

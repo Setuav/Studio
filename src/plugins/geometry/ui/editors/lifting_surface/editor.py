@@ -191,4 +191,4 @@ class LiftingSurfaceEditor(
             formula = self._api.field_formula(self._component, field.key)
             if formula is not None:
                 formulas[key] = formula
-        table.set_parameters(values, active_drivers=drivers, expressions=formulas)
+        table.set_parameters(values, active_drivers=drivers, expressions=formulas, prefix=prefix)

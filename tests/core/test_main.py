@@ -1,5 +1,7 @@
 import unittest
 
+from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QDockWidget, QMenu, QWidget
 
 from setuav_studio.__main__ import _parse_arguments
@@ -23,6 +25,13 @@ class MainTests(unittest.TestCase):
         self.assertFalse(window.action_manager.plugin_manager_action.isEnabled())
         window.action_manager.bind_plugin_manager(PluginManager(api))
         self.assertTrue(window.action_manager.plugin_manager_action.isEnabled())
+
+    def test_redo_takes_every_shortcut_of_the_platform(self) -> None:
+        window = MainWindow(StudioAPI())
+        self.addCleanup(window.deleteLater)
+        redo = QKeySequence.keyBindings(QKeySequence.StandardKey.Redo)
+        self.assertIn(QKeySequence("Ctrl+Shift+Z"), redo)
+        self.assertEqual(window.action_manager.redo_action.shortcuts(), redo)
 
     def test_an_error_of_a_button_is_logged_and_shown(self) -> None:
         import sys
@@ -48,6 +57,29 @@ class MainTests(unittest.TestCase):
         entry = log_buffer_entries()[-1]
         self.assertEqual(entry.level, "ERROR")
         self.assertIn("in failing", entry.message)
+
+    def test_a_button_refused_in_a_read_only_project_says_why(self) -> None:
+        import sys
+
+        from PySide6.QtWidgets import QPushButton
+
+        from setuav_studio.__main__ import _report_uncaught_errors
+        from setuav_studio.project import create_project
+
+        api = StudioAPI()
+        project = create_project("plane.suav")
+        api._host.set_project(project)
+        project.read_only = True
+        shown: list[str] = []
+        self.addCleanup(setattr, sys, "excepthook", sys.excepthook)
+        _report_uncaught_errors(shown.append)
+        button = QPushButton()
+        self.addCleanup(button.deleteLater)
+        button.clicked.connect(lambda: api.add_parameter())
+        button.click()
+
+        self.assertEqual(shown, ["The project is read-only"])
+        self.assertFalse(project.data.get("parameters"))
 
     def test_a_file_macos_asks_to_open_is_told(self) -> None:
         import subprocess
@@ -185,6 +217,11 @@ class MainTests(unittest.TestCase):
 
         window.action_manager.update_view_menu()
         self.assertIn(view_action, window.action_manager.view_menu.actions())
+        # The menu made before is gone, not kept beside the new one.
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertEqual(len(window.action_manager.view_menu.findChildren(QMenu)), 1)
+        resets = [a for a in window.findChildren(QAction) if a.text() == "Reset Layout"]
+        self.assertEqual(len(resets), 1)
         window.close()
 
     def test_runtime_validation_strictness_outcomes(self) -> None:

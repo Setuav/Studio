@@ -155,7 +155,7 @@ keeps its file name. For any other Studio, **Open Download Page** is there inste
 | Ctrl+N / Ctrl+O | New / open project |
 | Ctrl+S / Ctrl+Shift+S | Save / Save As |
 | Ctrl+Z | Undo |
-| Ctrl+Shift+Z, on Windows Ctrl+Y | Redo |
+| Ctrl+Shift+Z, on Windows also Ctrl+Y | Redo |
 | Delete | Delete the part selected in the 3D Viewer |
 | F | Fit model in view |
 | F5 | Run the script in the open tab |

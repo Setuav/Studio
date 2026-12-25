@@ -12,6 +12,7 @@ from setuav_studio.ui.dialog.plugin_manager import PluginManagerDialog
 from setuav_studio.ui.dialog.scripts import ManageScriptsDialog, RunScriptDialog
 from setuav_studio.ui.settings.settings_pages import SettingsDialog, StudioSettings
 from setuav_studio.ui.shell.command_palette import CommandPaletteDialog
+from setuav_studio.ui.shell.project_controller import keep_typed_text
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.icons import get_icon
 
@@ -76,12 +77,12 @@ class ActionManager:
         self.menus["edit"] = self.edit_menu
         self.undo_action = self.edit_menu.addAction(get_icon("undo"), "Undo")
         self.undo_action.setShortcut(QKeySequence.StandardKey.Undo)
-        self.undo_action.triggered.connect(self._api.undo)
+        self.undo_action.triggered.connect(self.undo)
         self.undo_action.setEnabled(False)
 
         self.redo_action = self.edit_menu.addAction(get_icon("redo"), "Redo")
-        self.redo_action.setShortcut(QKeySequence.StandardKey.Redo)
-        self.redo_action.triggered.connect(self._api.redo)
+        self.redo_action.setShortcuts(QKeySequence.StandardKey.Redo)
+        self.redo_action.triggered.connect(self.redo)
         self.redo_action.setEnabled(False)
 
         self.edit_menu.addSeparator()
@@ -127,7 +128,6 @@ class ActionManager:
             self.open_task_manager,
         )
         self.task_manager_action.setShortcut("Ctrl+T")
-        self.task_monitor_action = self.task_manager_action
         self.command_actions["core.tasks.manage"] = self.task_manager_action
         self.plugin_manager_action = self.tools_menu.addAction(
             get_icon("plugin_manager"),
@@ -188,6 +188,8 @@ class ActionManager:
 
     def populate_view_menu(self) -> None:
         self.view_menu.clear()
+        for old_theme_menu in self.view_menu.findChildren(QMenu):
+            old_theme_menu.deleteLater()  # clear() leaves submenus
 
         for cid in (*self._window._view_panels, *self._window._panels):
             action = self.panel_actions.get(cid)
@@ -208,10 +210,8 @@ class ActionManager:
             )
 
         self.view_menu.addSeparator()
-        reset_layout_action = QAction("Reset Layout", self._window)
-        reset_layout_action.setIcon(get_icon("reset"))
+        reset_layout_action = self.view_menu.addAction(get_icon("reset"), "Reset Layout")
         reset_layout_action.triggered.connect(self._window.layout_manager.reset_layout)
-        self.view_menu.addAction(reset_layout_action)
 
     def switch_theme(self, theme: str) -> None:
         """Show Studio in the Carbon ``theme`` now and remember it."""
@@ -258,6 +258,15 @@ class ActionManager:
         self.save_action.setEnabled(has_project)
         self.save_as_action.setEnabled(has_project)
         self._window.toolbar_manager.update_toolbar_states()
+
+    def undo(self) -> None:
+        """Undo the last edit: the text being typed in a field, when there is some."""
+        keep_typed_text()
+        self._api.undo()
+
+    def redo(self) -> None:
+        keep_typed_text()
+        self._api.redo()
 
     def sync_undo_actions(self) -> None:
         """Enable and name Undo and Redo after the steps they take."""

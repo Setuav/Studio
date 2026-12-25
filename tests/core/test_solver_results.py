@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import ClassVar
+from unittest.mock import patch
 
 import pytest
-from PySide6.QtWidgets import QApplication, QTableWidget
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QFileDialog, QTableWidget
 
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.project import ProjectDocument, create_project, open_project, save_project
@@ -195,6 +198,80 @@ def test_solver_result_csv_export(tmp_path: Path) -> None:
     assert (tmp_path / "summary.csv").is_file()
     assert (tmp_path / "sweep.csv").is_file()
     assert "AoA [deg],CL" in (tmp_path / "sweep.csv").read_text(encoding="utf-8")
+
+
+def _swept(project: ProjectDocument) -> SolverResult:
+    """The result of an analysis of ``project``: one table and one plot of it."""
+    result = SolverResult(
+        solver_id="org.setuav.aero",
+        config=SolverConfig(solver_id="org.setuav.aero"),
+        summary={"cl_max": SummaryItem(key="cl_max", value=1.45, label="Max CL")},
+        tables={"sweep": TableDefinition(id="sweep", data={"alpha": [0.0], "cl": [0.1]})},
+    )
+    result.add_plot("polar", "sweep", "alpha", ["cl"])
+    project.add_solver_config(result.config)
+    project.add_solver_result(result)
+    return result
+
+
+def test_exported_csv_files_end_their_lines_once_on_windows(tmp_path: Path) -> None:
+    result = _swept(ProjectDocument(Path("plot.suav"), {"components": []}))
+
+    def write_on_windows(
+        path: Path, data: str, encoding: str, errors: None = None, newline: str | None = None
+    ) -> None:
+        ended = data.replace("\n", "\r\n") if newline is None else data
+        path.write_bytes(ended.encode(encoding))
+
+    with patch.object(Path, "write_text", write_on_windows):
+        files = result.export_csv(tmp_path)
+
+    assert len(files) == 2
+    for file in files:
+        assert b"\r\r\n" not in file.read_bytes()
+
+
+def test_an_export_that_cannot_be_written_says_so(tmp_path: Path) -> None:
+    get_qapp()
+    api = StudioAPI()
+    project = ProjectDocument(Path("plot.suav"), {"components": []})
+    api._host.set_project(project)
+    result = _swept(project)
+    polar, sweep = result.plots["polar"], result.tables["sweep"]
+    (tmp_path / "file").write_text("", encoding="utf-8")
+    folder = str(tmp_path / "file")
+    target = f"{folder}/x"
+
+    chart = AnalysisChartPanel(api)
+    chart.load_plot(polar, sweep, result)
+    table = AnalysisTablePanel(api)
+    table.load_table(sweep, result)
+    area = ViewArea()
+    views = ResultViews(api, area)
+    table_editor = AnalysisTablePropertyEditor(api, {"result_id": result.id, "table_id": "sweep"})
+    analysis_editor = SolverConfigPropertyEditor(api, {"config_id": result.config.config_id})
+    exports = (
+        chart.export_png,
+        chart.export_csv,
+        table._export_csv,
+        lambda: views._handle_export_csv_action(result, None, "polar"),
+        table_editor._on_export_csv_clicked,
+        analysis_editor._on_export_results_clicked,
+    )
+    try:
+        with (
+            patch.object(QFileDialog, "getSaveFileName", return_value=(target, "")),
+            patch.object(QFileDialog, "getExistingDirectory", return_value=folder),
+        ):
+            for export in exports:
+                with patch.object(api, "show_status") as status:
+                    export()
+                (message, severity), _ = status.call_args
+                assert severity == "error"
+                assert message.startswith("Export failed: ") and folder in message
+    finally:
+        for widget in (chart, table, area, table_editor, analysis_editor):
+            widget.deleteLater()
 
 
 # ==============================================================================
@@ -796,6 +873,35 @@ def test_analysis_plot_editor_updates_default_label_when_y_column_changes() -> N
             assert live is not None, "the project keeps the edited result"
             assert live.plots["polar"].series[idx].y_column == "cd"
             assert live.plots["polar"].series[idx].label == expected_label
+    finally:
+        editor.deleteLater()
+
+
+def test_a_curves_shown_label_is_not_stored_unless_it_is_changed() -> None:
+    from PySide6.QtWidgets import QLineEdit
+
+    get_qapp()
+    api = StudioAPI()
+    project = ProjectDocument(Path("plot.suav"), {"components": []})
+    api._host.set_project(project)
+    result = SolverResult(
+        solver_id="org.setuav.aero",
+        config=SolverConfig(solver_id="org.setuav.aero"),
+        tables={"sweep": TableDefinition(id="sweep", data={"alpha": [0.0], "cl": [0.1]})},
+    )
+    result.add_plot("polar", "sweep", "alpha", ["cl"])
+    project.add_solver_config(result.config)
+    project.add_solver_result(result)
+    editor = AnalysisPlotPropertyEditor(api, {"result_id": result.id, "plot_id": "polar"})
+    try:
+        layout_item = editor._series_layout.itemAt(0)
+        card = layout_item.widget() if layout_item is not None else None
+        assert card is not None
+        (label_edit,) = [e for e in card.findChildren(QLineEdit) if e.text() == "Cl"]
+        QTest.keyClick(label_edit, Qt.Key.Key_Return)
+
+        assert api.undo_count == 0
+        assert result.plots["polar"].series[0].label is None
     finally:
         editor.deleteLater()
 

@@ -153,6 +153,7 @@ class ColorPopup(QDialog):
         self.more_button = QPushButton("More…", self)
         self.more_button.setToolTip("Pick any color by hue, saturation and value")
         self.more_button.setFlat(True)
+        self.more_button.setAutoDefault(False)
         self.more_button.clicked.connect(self._open_color_dialog)
         hex_row.addWidget(self.more_button)
         layout.addLayout(hex_row)

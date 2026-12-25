@@ -11,7 +11,6 @@ from PySide6.QtCore import (
     QPersistentModelIndex,
     QPoint,
     Qt,
-    Signal,
 )
 from PySide6.QtGui import QResizeEvent, QWheelEvent
 from PySide6.QtWidgets import (
@@ -323,19 +322,15 @@ class FrozenUnitTableView(QTableView):
 class AnalysisTablePanel(QWidget):
     """Themed dock panel dedicated to displaying tabular simulation datasets."""
 
-    close_requested = Signal()
-
     def __init__(
         self,
         api: StudioAPI,
         auto_sync_selection: bool = True,
-        show_close_button: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._api = api
         self._auto_sync_selection = auto_sync_selection
-        self._show_close_button = show_close_button
         self._current_result: SolverResult | None = None
         self._current_table: TableDefinition | None = None
         self._use_display_units: bool = True
@@ -370,14 +365,6 @@ class AnalysisTablePanel(QWidget):
         self._export_csv_btn.setIcon(get_icon("table"))
         self._export_csv_btn.clicked.connect(self._export_csv)
         tb_layout.addWidget(self._export_csv_btn)
-
-        if self._show_close_button:
-            self._close_btn = QPushButton()
-            self._close_btn.setIcon(get_icon("close"))
-            self._close_btn.setToolTip("Close this table view")
-            self._close_btn.setFixedSize(24, 24)
-            self._close_btn.clicked.connect(self.close_requested.emit)
-            tb_layout.addWidget(self._close_btn)
 
         main_layout.addWidget(self._toolbar)
 
@@ -452,17 +439,22 @@ class AnalysisTablePanel(QWidget):
         if not file_path:
             return
 
-        if self._current_result:
-            self._current_result.export_table_csv(
-                self._current_table.id, file_path, use_display_units=self._use_display_units
-            )
-        else:
-            from pathlib import Path
+        try:
+            if self._current_result:
+                self._current_result.export_table_csv(
+                    self._current_table.id, file_path, use_display_units=self._use_display_units
+                )
+            else:
+                from pathlib import Path
 
-            Path(file_path).write_text(
-                self._current_table.to_csv(use_display_units=self._use_display_units),
-                encoding="utf-8",
-            )
+                Path(file_path).write_text(
+                    self._current_table.to_csv(use_display_units=self._use_display_units),
+                    encoding="utf-8",
+                    newline="",
+                )
+        except OSError as error:
+            self._api.show_status(f"Export failed: {error}", "error")
+            return
         self._api.show_status(f"Table exported to {file_path}", "success")
 
     def _on_selection_changed(self, selection: Any | None) -> None:

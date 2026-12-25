@@ -8,7 +8,8 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtWidgets import QComboBox
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QComboBox
 
 from plugins.geometry.engine.fuselage_geometry import build_fuselage_geometry
 from plugins.geometry.engine.section_outline import SECTION_SAMPLES, sample_profile
@@ -687,6 +688,23 @@ class FuselageGeometryTests(unittest.TestCase):
         dlg.scale_z_spin.setValue(0.8)
         self.assertEqual([round(f, 3) for f in dlg.scale_factors()], [0.5, 0.5, 0.8])
 
+    def test_scale_fuselage_dialog_reaches_the_typed_size(self) -> None:
+        from plugins.geometry.ui.editors.fuselage.scale_dialog import ScaleFuselageDialog
+
+        dlg = ScaleFuselageDialog("Fuselage", (1150.0, 120.0, 100.0))
+        self.addCleanup(dlg.deleteLater)
+
+        dlg.target_x_spin.setValue(1000.0)
+        for factor in dlg.scale_factors():
+            self.assertAlmostEqual(factor, 1000.0 / 1150.0)
+        self.assertEqual(dlg.target_x_spin.value(), 1000.0)
+
+        dlg.uniform_checkbox.setChecked(False)
+        dlg.target_y_spin.setValue(110.0)
+        dlg.uniform_checkbox.setChecked(True)
+        for factor in dlg.scale_factors():
+            self.assertAlmostEqual(factor, 1000.0 / 1150.0)
+
     def test_fuselage_size_is_its_loft_s_and_setting_it_scales_the_fuselage(self) -> None:
         from plugins.geometry.components import Fuselage
         from plugins.geometry.engine.fuselage_geometry import fuselage_extents
@@ -1192,6 +1210,33 @@ class FuselageGeometryTests(unittest.TestCase):
         self.assertEqual(get_expression(loft_cfg["start_condition"], "weight"), "= 0.8 + 0.4")
         _choose(editor, editor.section_properties_table, "start_condition", "free")
         self.assertNotIn("start_condition", comp["parameters"]["geometry"]["segments"][0]["loft"])
+
+    def test_text_being_typed_stays_for_its_section_alone(self) -> None:
+        component = _build_fuselage_component()
+        api, editor = _open_editor(self, component)
+        editor.show()
+        editor.activateWindow()
+        QApplication.processEvents()
+        sections = component["parameters"]["geometry"]["segments"][0]["sections"]
+        editor.sections_table.selectRow(1)
+        for table, row, column in (
+            (editor.transform_table, 0, 0),
+            (editor.section_properties_table, 1, 1),
+        ):
+            cell = cell_widget(table, row, column, ExpressionPropertyCell)
+            cell.line_edit.setFocus()
+            self.assertTrue(cell.line_edit.hasFocus())
+            QTest.keyClicks(cell.line_edit, "33")
+            api.notify_project_content_changed()
+            self.assertIs(table.cellWidget(row, column), cell)
+            self.assertEqual(cell.line_edit.text(), "33")
+
+        editor.sections_table.selectRow(2)
+        focused = QApplication.focusWidget()
+        if focused is not None:
+            focused.clearFocus()
+        self.assertEqual(sections[1]["position"]["x"], 33.0)
+        self.assertEqual(sections[2]["profile"]["diameter"], 60.0)
 
 
 if __name__ == "__main__":

@@ -45,7 +45,9 @@ class ScaleFuselageDialog(QDialog):
         self.setWindowTitle(f"Scale Fuselage — {name}")
         apply_window_frame(self)
 
-        self._length_mm, self._width_mm, self._height_mm = size
+        length_mm, width_mm, height_mm = size
+        self._sizes_mm = {"x": length_mm, "y": width_mm, "z": height_mm}
+        self._factors = {"x": 1.0, "y": 1.0, "z": 1.0}
         self._syncing = False
         um = get_unit_manager()
 
@@ -72,14 +74,19 @@ class ScaleFuselageDialog(QDialog):
         self.scale_y_spin = self._make_scale_spin()
         self.scale_z_spin = self._make_scale_spin()
 
-        self.target_x_spin = self._make_target_spin(self._length_mm, um)
-        self.target_y_spin = self._make_target_spin(self._width_mm, um)
-        self.target_z_spin = self._make_target_spin(self._height_mm, um)
+        self.target_x_spin = self._make_target_spin(length_mm, um)
+        self.target_y_spin = self._make_target_spin(width_mm, um)
+        self.target_z_spin = self._make_target_spin(height_mm, um)
+        self._spins = {
+            "x": (self.scale_x_spin, self.target_x_spin),
+            "y": (self.scale_y_spin, self.target_y_spin),
+            "z": (self.scale_z_spin, self.target_z_spin),
+        }
 
         rows: tuple[tuple[str, float, NumericSpinBox, NumericSpinBox], ...] = (
-            ("Length (X)", self._length_mm, self.scale_x_spin, self.target_x_spin),
-            ("Width (Y)", self._width_mm, self.scale_y_spin, self.target_y_spin),
-            ("Height (Z)", self._height_mm, self.scale_z_spin, self.target_z_spin),
+            ("Length (X)", length_mm, self.scale_x_spin, self.target_x_spin),
+            ("Width (Y)", width_mm, self.scale_y_spin, self.target_y_spin),
+            ("Height (Z)", height_mm, self.scale_z_spin, self.target_z_spin),
         )
         for row_idx, (label, current_mm, scale_spin, target_spin) in enumerate(rows, start=1):
             grid.addWidget(QLabel(label), row_idx, 0)
@@ -146,75 +153,40 @@ class ScaleFuselageDialog(QDialog):
 
     def scale_factors(self) -> tuple[float, float, float]:
         """Return ``(scale_x, scale_y, scale_z)``."""
-        return (
-            float(self.scale_x_spin.value()),
-            float(self.scale_y_spin.value()),
-            float(self.scale_z_spin.value()),
-        )
+        return self._factors["x"], self._factors["y"], self._factors["z"]
 
     def _on_uniform_toggled(self, checked: bool) -> None:
         if checked:
-            self._on_scale_changed("x", float(self.scale_x_spin.value()))
+            self._set_factor("x", self._factors["x"])
 
     def _on_scale_changed(self, axis: str, value: float) -> None:
-        if self._syncing:
-            return
-        self._syncing = True
-        try:
-            if self.uniform_checkbox.isChecked():
-                clamped = max(_MIN_SCALE, value)
-                for spin in (self.scale_x_spin, self.scale_y_spin, self.scale_z_spin):
-                    spin.setValue(clamped)
-                self._sync_all_targets()
-            else:
-                self._sync_target_for(axis)
-        finally:
-            self._syncing = False
+        if not self._syncing:
+            self._set_factor(axis, value)
 
     def _on_target_changed(self, axis: str, display_value: float) -> None:
         if self._syncing:
             return
-        base_map = {"x": self._length_mm, "y": self._width_mm, "z": self._height_mm}
-        current_mm = base_map[axis]
+        current_mm = self._sizes_mm[axis]
         if current_mm <= 1e-6:
             return
-        um = get_unit_manager()
-        target_mm = um.to_base(display_value, "length")
-        factor = max(_MIN_SCALE, min(_MAX_SCALE, target_mm / current_mm))
+        target_mm = get_unit_manager().to_base(display_value, "length")
+        self._set_factor(axis, max(_MIN_SCALE, min(_MAX_SCALE, target_mm / current_mm)))
 
+    def _set_factor(self, axis: str, factor: float) -> None:
+        """Scale ``axis``, or all of them when they are locked, by ``factor``, which the
+        boxes show rounded."""
+        um = get_unit_manager()
         self._syncing = True
         try:
-            if self.uniform_checkbox.isChecked():
-                for spin in (self.scale_x_spin, self.scale_y_spin, self.scale_z_spin):
-                    spin.setValue(factor)
-                self._sync_all_targets()
-            else:
-                spin_map = {
-                    "x": self.scale_x_spin,
-                    "y": self.scale_y_spin,
-                    "z": self.scale_z_spin,
-                }
-                spin_map[axis].setValue(factor)
+            for changed in self._factors if self.uniform_checkbox.isChecked() else (axis,):
+                self._factors[changed] = factor
+                scale_spin, target_spin = self._spins[changed]
+                scale_spin.setValue(factor)
+                size_mm = self._sizes_mm[changed]
+                if size_mm > 1e-6:
+                    target_spin.setValue(um.to_display(size_mm * factor, "length"))
         finally:
             self._syncing = False
-
-    def _sync_target_for(self, axis: str) -> None:
-        um = get_unit_manager()
-        mapping = {
-            "x": (self._length_mm, self.scale_x_spin, self.target_x_spin),
-            "y": (self._width_mm, self.scale_y_spin, self.target_y_spin),
-            "z": (self._height_mm, self.scale_z_spin, self.target_z_spin),
-        }
-        entry = mapping.get(axis)
-        if entry is None:
-            return
-        current_mm, scale_spin, target_spin = entry
-        if current_mm > 1e-6:
-            target_spin.setValue(um.to_display(current_mm * float(scale_spin.value()), "length"))
-
-    def _sync_all_targets(self) -> None:
-        for axis in ("x", "y", "z"):
-            self._sync_target_for(axis)
 
 
 def open_scale_fuselage_dialog(

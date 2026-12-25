@@ -232,9 +232,7 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
         lbl_name.setFixedWidth(64)
         r1_layout.addWidget(lbl_name)
 
-        y_col_def = table.get_column_def(series.y_column)
-        default_label = series.label or (y_col_def.label if y_col_def else series.y_column)
-        label_edit = QLineEdit(default_label)
+        label_edit = QLineEdit(self._curve_label(series, table))
         label_edit.editingFinished.connect(
             lambda idx=index, edit=label_edit: self._on_curve_label_changed(idx, edit.text())
         )
@@ -350,14 +348,20 @@ class AnalysisPlotPropertyEditor(PropertyTableMixin, QWidget):
             self._set_series(index, y_column=str(key))
             self._build_series_ui()
 
+    @staticmethod
+    def _curve_label(series: PlotSeriesDef, table: TableDefinition | None) -> str:
+        """The label shown for ``series``: its own, or else that of its column."""
+        column = table.get_column_def(series.y_column) if table is not None else None
+        return series.label or (column.label if column is not None else series.y_column)
+
     def _on_curve_label_changed(self, index: int, new_label: str) -> None:
         if self._loading:
             return
-        _, plot, _ = self._get_result_and_plot()
+        _, plot, table = self._get_result_and_plot()
         if (
             plot is not None
             and 0 <= index < len(plot.series)
-            and plot.series[index].label != new_label
+            and self._curve_label(plot.series[index], table) != new_label
         ):
             self._set_series(index, label=new_label)
 

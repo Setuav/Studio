@@ -139,27 +139,6 @@ class ElidedStatusLabel(QLabel):
             super().setText("")
 
 
-class StudioStatusBar(QStatusBar):
-    """Custom status bar routing showMessage and clearMessage to StatusBarManager's elided label."""
-
-    def __init__(self, manager: StatusBarManager, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._manager = manager
-
-    def showMessage(self, message: str, timeout: int | None = 0) -> None:
-        lower = message.lower()
-        if "error" in lower or "failed" in lower:
-            level = "error"
-        elif "warning" in lower or "issue" in lower:
-            level = "warning"
-        else:
-            level = "info"
-        self._manager.show_status_message(message, level=level, timeout_ms=timeout or 0)
-
-    def clearMessage(self) -> None:
-        self._manager.clear_status_message()
-
-
 class StatusBarManager:
     """Manages status messages, progress indicator, logs button, task monitor, and problems badge."""
 
@@ -174,7 +153,7 @@ class StatusBarManager:
         self._problems: list[Problem] = []
         self._checker = ConstraintChecker()
 
-        self.status_bar = StudioStatusBar(self, self._window)
+        self.status_bar = QStatusBar(self._window)
         self._window.setStatusBar(self.status_bar)
         status_bar = self.status_bar
 
@@ -488,4 +467,4 @@ class StatusBarManager:
         self._task_manager_window.activateWindow()
 
 
-__all__ = ["ElidedStatusLabel", "ProblemsBadge", "StatusBarManager", "StudioStatusBar"]
+__all__ = ["ElidedStatusLabel", "ProblemsBadge", "StatusBarManager"]

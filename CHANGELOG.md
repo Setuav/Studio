@@ -578,6 +578,23 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A value still being typed is kept when the project is saved, closed or analyzed, when an
+  analysis finishes, and in the Formula Assistant. Undo takes it back first.
+- Tab and a click go from one property to the next.
+- An edit while a script runs, or of a read-only project, is refused with the reason.
+- A fraction typed for a whole number is refused instead of rounded, and small constants
+  show their digits instead of 0.0.
+- Selecting a plot no longer changes the project, and **Scale Fuselage** gives exactly the
+  size typed.
+- Enter applies the choice in the component catalog and runs **Airfoil Analysis**, which
+  Escape no longer closes while it runs. Sorting the catalog keeps the selected row.
+- The Project Explorer keeps its filter after an edit, its Delete key deletes a plot, and
+  **Open All Tables** of an output opens them.
+- Scrolling sideways no longer zooms the 3D Viewer.
+- Plot axes name the unit their values are shown in.
+- CSV files saved on Windows have no blank rows, and an export that cannot be written says
+  so.
+- Ctrl+Shift+Z redoes on Windows too.
 - A mirrored wing or tail attached to a boom or pod away from the centreline has the right
   span, area, aspect ratio and MAC.
 - A tail between twin booms or pods stays on the centreline when the booms are rotated.

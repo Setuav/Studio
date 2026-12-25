@@ -46,7 +46,6 @@ class ResultViews(QObject):
         chart_panel = AnalysisChartPanel(
             self._api,
             auto_sync_selection=False,
-            show_close_button=False,
             show_toolbar=False,
         )
         chart_panel.load_plot(plot, table, result)
@@ -61,7 +60,6 @@ class ResultViews(QObject):
         table_panel = AnalysisTablePanel(
             self._api,
             auto_sync_selection=False,
-            show_close_button=False,
         )
         table_panel.load_table(table, result)
         self._keys.add(key)
@@ -137,7 +135,6 @@ class ResultViews(QObject):
                 chart_panel = AnalysisChartPanel(
                     self._api,
                     auto_sync_selection=False,
-                    show_close_button=False,
                     show_toolbar=False,
                 )
                 chart_panel.load_plot(plot, table, res)
@@ -162,7 +159,6 @@ class ResultViews(QObject):
                 table_panel = AnalysisTablePanel(
                     self._api,
                     auto_sync_selection=False,
-                    show_close_button=False,
                 )
                 table_panel.load_table(table, res)
                 group.add_pane(table_id, table.title or table.id, table_panel)
@@ -267,7 +263,11 @@ class ResultViews(QObject):
                     "CSV Files (*.csv);;All Files (*)",
                 )
                 if file_path:
-                    res.export_table_csv(table.id, file_path, use_display_units=True)
+                    try:
+                        res.export_table_csv(table.id, file_path, use_display_units=True)
+                    except OSError as error:
+                        self._api.show_status(f"Export failed: {error}", "error")
+                        return
                     self._api.show_status(f"Table data exported to {file_path}", "success")
 
     def _on_plot_action(self, payload: Any) -> None:
@@ -305,7 +305,6 @@ class ResultViews(QObject):
             chart_panel = AnalysisChartPanel(
                 self._api,
                 auto_sync_selection=False,
-                show_close_button=False,
                 show_toolbar=False,
             )
             chart_panel.load_plot(plot, table, result)
@@ -331,7 +330,6 @@ class ResultViews(QObject):
             table_panel = AnalysisTablePanel(
                 self._api,
                 auto_sync_selection=False,
-                show_close_button=False,
             )
             table_panel.load_table(table, result)
             group.add_pane(table_id, table.title or table.id, table_panel)

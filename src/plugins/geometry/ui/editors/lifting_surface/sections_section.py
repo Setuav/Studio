@@ -69,6 +69,7 @@ class _AirfoilCell(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._key = ""
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
@@ -79,12 +80,10 @@ class _AirfoilCell(QWidget):
         completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
         completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
-        completer.activated.connect(lambda text: self.code_entered.emit(text))
+        completer.activated.connect(self._enter)
         self.line_edit.setCompleter(completer)
         self.line_edit.installEventFilter(self)
-        self.line_edit.editingFinished.connect(
-            lambda: self.code_entered.emit(self.line_edit.text())
-        )
+        self.line_edit.editingFinished.connect(lambda: self._enter(self.line_edit.text()))
         layout.addWidget(self.line_edit, 1)
 
         self.select_button = QToolButton(self)
@@ -102,8 +101,16 @@ class _AirfoilCell(QWidget):
         self.load_button.clicked.connect(self.load_requested)
         layout.addWidget(self.load_button)
 
-    def set_airfoil(self, label: str) -> None:
-        """Show the airfoil ``label`` and clear any error."""
+    def _enter(self, text: str) -> None:
+        self.line_edit.setModified(False)
+        self.code_entered.emit(text)
+
+    def set_airfoil(self, key: str, label: str) -> None:
+        """Show ``label``, the airfoil of the field ``key``, and clear any error. Text
+        that is being typed for that field stays."""
+        if key == self._key and self.line_edit.hasFocus() and self.line_edit.isModified():
+            return
+        self._key = key
         self.clear_error()
         self.line_edit.setText(label)
         self.line_edit.setCursorPosition(0)
@@ -377,9 +384,8 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
                     f"Shared with Section {idx} tip airfoil" if idx > 0 else ""
                 )
             for row, cell in enumerate(self._airfoil_cells):
-                cell.set_airfoil(
-                    airfoil_label(self._api.get_field(self._component, self._airfoil_key(row)))
-                )
+                key = self._airfoil_key(row)
+                cell.set_airfoil(key, airfoil_label(self._api.get_field(self._component, key)))
             self._fit_table_height(self.section_airfoil_table, 2)
         finally:
             self._loading = was_loading

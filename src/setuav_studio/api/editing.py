@@ -132,8 +132,8 @@ class EditingAPI(FormulasAPI, SelectionAPI, TypesAPI, SolversAPI):
         """Whether the project takes edits from the user."""
         return not self.edit_refusal
 
-    def _refuse_locked(self) -> None:
-        if self._locked_by is not None:
+    def _refuse_edits(self) -> None:
+        if self._project is not None and self.edit_refusal:
             raise ProjectLockedError(self.edit_refusal)
 
     def edit_project(
@@ -147,7 +147,7 @@ class EditingAPI(FormulasAPI, SelectionAPI, TypesAPI, SolversAPI):
         if self._project is None:
             change()
             return
-        self._refuse_locked()
+        self._refuse_edits()
         before = deepcopy(self._project.data)
         try:
             change()
@@ -280,14 +280,14 @@ class EditingAPI(FormulasAPI, SelectionAPI, TypesAPI, SolversAPI):
 
     def undo(self) -> None:
         """Undo the most recent project or component edit when available."""
-        self._refuse_locked()
+        self._refuse_edits()
         if self._undo_stack.can_undo:
             self._undo_stack.undo()
             self.set_selection(self._resolve_live_selection(self.current_selection))
 
     def redo(self) -> None:
         """Redo the most recently undone edit when available."""
-        self._refuse_locked()
+        self._refuse_edits()
         if self._undo_stack.can_redo:
             self._undo_stack.redo()
             self.set_selection(self._resolve_live_selection(self.current_selection))

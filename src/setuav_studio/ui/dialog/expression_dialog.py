@@ -268,7 +268,7 @@ class AdvancedExpressionDialog(QDialog):
         self,
         api: StudioAPI,
         initial_expression: str = "",
-        title: str = "Equation Editor",
+        title: str = "Formula Assistant",
         is_boolean_constraint: bool = False,
         result_unit: str = "",
         parent: QWidget | None = None,

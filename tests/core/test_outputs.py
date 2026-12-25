@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 from zipfile import ZipFile
 
 import pytest
@@ -362,6 +362,15 @@ def test_the_tree_shows_each_output_with_its_steps_and_their_editors(tmp_path: P
             ]
             button.click()
         assert (target / "stl" / "a.stl").read_text() == "parts split"
+        with (
+            patch(
+                "setuav_studio.ui.editor.output.QFileDialog.getExistingDirectory",
+                return_value=str(target / "stl" / "a.stl"),
+            ),
+            patch.object(api, "show_status") as status,
+        ):
+            button.click()
+        assert status.call_args.args[1] == "error"
 
         api.set_selection(explorer._element_map[output_item])
         with patch.object(MessageDialog, "question", return_value=MessageDialog.StandardButton.Yes):
@@ -371,6 +380,48 @@ def test_the_tree_shows_each_output_with_its_steps_and_their_editors(tmp_path: P
         assert parts.id
     finally:
         explorer.deleteLater()
+
+
+def test_open_all_tables_of_a_step_raises_nothing(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QMenu
+
+    from setuav_studio.ui.panels.project_explorer import ProjectExplorer
+    from setuav_studio.ui.viewport import StudioViewport
+    from tests._common import get_qapp, studio_api_with_ui
+
+    get_qapp()
+    api = studio_api_with_ui()
+    api.register_solver("test.parts", _Parts)
+    path = tmp_path / "plane.suav"
+    save_project(create_project(path))
+    api._host.set_project(open_project(path))
+    output_id = api.run_output(["test.parts"])
+    _wait(api)
+    (parts,) = api.output_results(output_id)
+    opened: list[Any] = []
+    api.on_selection_changed(opened.append)
+
+    class Menu(QMenu):
+        def exec(self, *_args: object) -> QAction:  # pyright: ignore[reportIncompatibleMethodOverride]
+            return self.actions()[0]
+
+    explorer = ProjectExplorer(api)
+    viewport = StudioViewport(api=api)
+    try:
+        item = explorer._item_map[f"{output_id}:{parts.id}"]
+        with patch("setuav_studio.ui.panels.project_explorer.context_menu.QMenu", Menu):
+            explorer._context_menu.open_output_result_menu(
+                item, explorer._element_map[item], QPoint(), can_edit=True
+            )
+        assert opened[-1]["kind"] == "analysis_tables_group"
+        assert opened[-1]["result_id"] == parts.id
+    finally:
+        explorer.deleteLater()
+        viewport.deleteLater()
 
 
 def test_an_open_output_page_follows_the_units(tmp_path: Path) -> None:

@@ -17,6 +17,7 @@ from setuav_studio.ui.panels.project_explorer.dialog_actions import (
     selected_script,
 )
 from setuav_studio.ui.panels.properties import PropertiesPanel
+from setuav_studio.ui.shell.project_controller import keep_typed_text
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
@@ -71,6 +72,16 @@ def _on_open_expression_assistant(api: StudioAPI) -> None:
             parent=QApplication.activeWindow(),
         )
         dlg.exec()
+
+
+def _on_run_analysis_triggered(api: StudioAPI) -> None:
+    keep_typed_text()
+    run_analysis(api)
+
+
+def _on_run_script_triggered(api: StudioAPI) -> None:
+    keep_typed_text()
+    api.publish(StudioEvents.SCRIPT_RUN_ASKED, selected_script(api))
 
 
 def _on_add_point_mass_triggered(api: StudioAPI) -> None:
@@ -162,7 +173,7 @@ def register_native_contributions(api: StudioAPI) -> None:
         ToolbarContribution(
             id="org.setuav.studio.toolbar.run_analysis",
             title="Run Analysis",
-            callback=lambda: run_analysis(api),
+            callback=lambda: _on_run_analysis_triggered(api),
             icon="run_analysis",
             group="analysis",
             order=290,
@@ -184,7 +195,7 @@ def register_native_contributions(api: StudioAPI) -> None:
         ToolbarContribution(
             id="org.setuav.studio.toolbar.run_script",
             title="Run Script",
-            callback=lambda: api.publish(StudioEvents.SCRIPT_RUN_ASKED, selected_script(api)),
+            callback=lambda: _on_run_script_triggered(api),
             icon="script_run",
             enabled_when=lambda: api.can_edit_project and selected_script(api) is not None,
             group="scripts",

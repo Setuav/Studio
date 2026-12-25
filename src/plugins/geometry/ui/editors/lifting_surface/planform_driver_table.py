@@ -66,6 +66,7 @@ class DriverPlanformTable(QTableWidget):
         self._on_drivers_changed = on_drivers_changed
         self._driver_expressions: dict[str, str] = {}
         self._current_values: dict[str, float] = {}
+        self._prefix = ""
         self._updating = False
 
         self._setup_ui()
@@ -78,6 +79,7 @@ class DriverPlanformTable(QTableWidget):
 
         self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.setTabKeyNavigation(False)
         self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -116,8 +118,11 @@ class DriverPlanformTable(QTableWidget):
         *,
         active_drivers: list[str],
         expressions: dict[str, str],
+        prefix: str = "",
     ) -> None:
-        """Show the planform values, the active drivers and the drivers' formulas."""
+        """Show the planform values, the active drivers and the drivers' formulas.
+        ``prefix`` leads to the values of a section, as ``"sections[0]."``."""
+        self._prefix = prefix
         self._current_values = {key: values[key] for key in self._keys}
         self._active_drivers = list(active_drivers)
         self._driver_expressions = dict(expressions)
@@ -199,22 +204,24 @@ class DriverPlanformTable(QTableWidget):
                 unit = self._units[key]
                 val = self._current_values.get(key, 0.0)
                 raw_expr = self._driver_expressions.get(key) if is_driver else None
-                cell = ExpressionPropertyCell(
-                    initial_value=raw_expr or val,
-                    on_changed=(
+                field = self._prefix + key
+                cell = self.cellWidget(row, 1)
+                if not isinstance(cell, ExpressionPropertyCell) or cell.field != field:
+                    cell = ExpressionPropertyCell(api=self._api, parent=self, field=field)
+                    self.setCellWidget(row, 1, cell)
+                cell.show_value(
+                    raw_expr or val,
+                    (
                         (lambda s, k=key: self._on_expression_cell_changed(k, s))
                         if is_driver
                         else None
                     ),
-                    api=self._api,
                     label=self._labels[key],
                     decimals=3 if key in ("area", "taper_ratio", "aspect_ratio") else 2,
                     quantity=get_quantity_for_unit(unit),
                     unit=unit,
-                    parent=self,
                 )
                 cell.setReadOnly(not is_driver)
-                self.setCellWidget(row, 1, cell)
         finally:
             self._updating = was
 
