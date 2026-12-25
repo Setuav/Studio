@@ -614,3 +614,12 @@ def test_a_small_value_follows_its_formula() -> None:
         assert api.get_field(sensor, "inertia_ixx") == pytest.approx(8e-10 * k, abs=0.0)
         assert api.get_field(sensor, "inertia_iyy") == pytest.approx(5e-8 * k, abs=0.0)
         assert api.get_field(sensor, "gain") == pytest.approx(8e-10 * k, abs=0.0)
+
+
+def test_an_envelope_keeps_the_size_and_offset_set() -> None:
+    sensor: dict[str, Any] = {"id": "s", "type": "org.test:sensor", "parameters": {}}
+    api = _studio(sensor)
+
+    for key, value in (("envelope_size_x", 0.01), ("envelope_offset_x", 7.25)):
+        api.set_field(sensor, key, value)
+        assert api.get_field(sensor, key) == value
