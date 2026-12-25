@@ -69,6 +69,8 @@ class ComponentTypeContribution:
         its previous derived data.
     @param derived_mass Whether ``derive`` derives the component's mass from its
         parameters. The Mass tab then shows it read-only.
+    @param derived_envelope Whether ``derive`` derives the shape and size of the
+        envelope of a component with this data; they are then read-only.
     @param create Optional maker of a new component of this type:
         ``create(project, target)`` returns its data (parameters, mass, transform,
         envelope, anchor, ``attach_to``), valid as it is; ``target`` is the
@@ -93,6 +95,7 @@ class ComponentTypeContribution:
     category: str | None = None
     subpart: bool = False
     derived_mass: bool = False
+    derived_envelope: Callable[[Mapping[str, Any]], bool] | None = None
     parameters_only: bool = False
     mirrors: bool = False
     # Whether other components may attach to components of this type (False for leaf

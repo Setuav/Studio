@@ -53,8 +53,9 @@ Components show an icon tab bar at the top of the panel (hover for tab names):
 - **Transform** — attachment, position, rotation, and display color.
 - **Envelope** — the component's local bounding envelope and volume. For
   geometry components it is derived from the shape; for non-geometric
-  components (such as a battery or point mass) you can define a **Box**,
-  **Cylinder**, or **Sphere** envelope with **Dimensions** and **Local Offset**.
+  components (such as a point mass) you can define a **Box**, **Cylinder**, or
+  **Sphere** envelope with **Dimensions** and **Local Offset**. A battery's
+  shape and dimensions follow its **Pack Format**, unless that is **None**.
 - **Mass** — component mass, local CG, and inertia tensor (see
   [Mass and Balance](../modeling/mass-balance.md)).
 

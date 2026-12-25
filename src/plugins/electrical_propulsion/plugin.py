@@ -11,6 +11,7 @@ from plugins.electrical_propulsion.battery import (
     PACK_FORMAT_NONE,
     battery_geometry,
     battery_pack,
+    resolved_pack_format,
 )
 from plugins.electrical_propulsion.components import Battery, Propulsor
 from plugins.electrical_propulsion.components.battery import check_battery
@@ -126,6 +127,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
                 category="Electrical",
                 check=check_battery,
                 derived_mass=True,
+                derived_envelope=_has_pack_shape,
                 can_be_attach_target=False,
             ),
         )
@@ -536,6 +538,13 @@ def _derive_propulsor_mass(
     """Set the propulsor's mass (2× when mirrored)."""
     units = propulsor_unit_count(component, components)
     component["mass"] = propulsor_mass(component["parameters"], units)
+
+
+def _has_pack_shape(component: Mapping[str, Any]) -> bool:
+    """Whether the battery's pack format gives it a shape, which its envelope follows."""
+    parameters = component.get("parameters") or {}
+    known = Battery.pack_format.chosen(parameters) is not None
+    return known and resolved_pack_format(parameters) != PACK_FORMAT_NONE
 
 
 def _derive_battery_mass(component: dict[str, Any], _components: Mapping[str, Any]) -> None:

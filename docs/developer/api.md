@@ -176,7 +176,8 @@ its own or inherited, or None. Then `mass_fields(component)`:
 `inertia_ixx` … `inertia_iyz` in kg·m², which follow from the envelope until
 set. Last come `envelope_fields(component)`: `envelope_shape`,
 `envelope_axis`, `envelope_size_x` … and `envelope_offset_x` … in mm, numbers
-only, read-only when the envelope comes from the geometry. A part whose type is
+only, read-only when the envelope comes from the geometry; its shape and size
+also when the type derives them, by its `derived_envelope`. A part whose type is
 `parameters_only`, such as a tip cap, has its type's fields and `mirror` only: it
 sits and weighs with the component it is on. A field whose
 value is kept on the component itself rather than in its parameters sets
