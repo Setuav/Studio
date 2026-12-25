@@ -111,6 +111,15 @@ Run the tests with the Python environment of a Setuav Studio source checkout:
 uv run --project path/to/setuav-studio pytest
 ```
 
+## Translate
+
+```console
+setuav-studio plugin translate tr
+```
+
+collects the texts of the plugin in `translations/tr.ts`. Translate them there, in Qt
+Linguist or a text editor, and run the command again.
+
 ## Build and install
 
 ```console
@@ -132,6 +141,7 @@ from setuav_studio.api import StudioAPI, ToolContribution
 
 class Plugin:
     id = "{plugin_id}"
+    translations = "translations"
 
     def activate(self, api: StudioAPI) -> None:
         # Studio undoes what activate registers when the plugin is turned off.
