@@ -49,6 +49,23 @@ class MainTests(unittest.TestCase):
         self.assertEqual(entry.level, "ERROR")
         self.assertIn("in failing", entry.message)
 
+    def test_a_file_macos_asks_to_open_is_told(self) -> None:
+        import subprocess
+        import sys
+
+        # The application of a process is made once, so this one is of its own.
+        code = (
+            "from PySide6.QtGui import QFileOpenEvent\n"
+            "from setuav_studio.ui.shell.application import StudioApplication\n"
+            "app = StudioApplication([])\n"
+            "app.file_opened.connect(print)\n"
+            "app.sendEvent(app, QFileOpenEvent('/tmp/plane.suav'))\n"
+        )
+        done = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=60
+        )
+        self.assertEqual(done.stdout.strip(), "/tmp/plane.suav")
+
     def test_opening_a_project_offers_its_missing_plugins(self) -> None:
         import tempfile
         from pathlib import Path
@@ -236,6 +253,8 @@ class MainTests(unittest.TestCase):
             def setQuitOnLastWindowClosed(self, _flag: bool) -> None:
                 pass
 
+            file_opened = MagicMock()
+
             def exec(self) -> int:
                 return 0
 
@@ -254,7 +273,7 @@ class MainTests(unittest.TestCase):
             patch.object(main_mod, "_report_uncaught_errors"),
             patch.object(main_mod, "_configure_opengl"),
             patch("setuav_studio.ui.dialog.log.install_log_buffer"),
-            patch("PySide6.QtWidgets.QApplication", _FakeApp),
+            patch("setuav_studio.ui.shell.application.StudioApplication", _FakeApp),
             patch("PySide6.QtCore.QTimer.singleShot"),
             patch("setuav_studio.ui.style.icons.application_icon", return_value=None),
             patch("setuav_studio.ui.style.theme.apply_theme"),

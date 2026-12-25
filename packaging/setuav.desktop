@@ -1,9 +1,10 @@
 [Desktop Entry]
 Name=Setuav Studio
 Comment=Plugin-based UAV design and analysis studio
-Exec=setuav-studio
+Exec=setuav-studio %f
 Icon=setuav-studio
 Terminal=false
 Type=Application
+MimeType=application/x-setuav-project;
 Categories=Science;Engineering;
 StartupNotify=true

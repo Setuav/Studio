@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-setuav-project">
+    <comment>Setuav Project</comment>
+    <sub-class-of type="application/zip"/>
+    <icon name="setuav-studio"/>
+    <glob pattern="*.suav"/>
+  </mime-type>
+</mime-info>
