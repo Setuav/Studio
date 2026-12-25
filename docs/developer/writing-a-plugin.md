@@ -293,7 +293,8 @@ more; new and changed texts are marked. Keep both files in the package.
 - A text with a number, `self.tr("%n rotor(s)", "", count)`, needs its English singular
   and plural: run the command for `en` too.
 - A label of your own that shows a name from the core takes it from
-  `setuav_studio.ui.language.shown(name, "com.example.hover")`.
+  `setuav_studio.ui.language.shown(name, "com.example.hover")`; such a plugin requires
+  `setuav-studio>=0.4.1,<0.5`. Studio 0.4.0 shows other plugins in English.
 - Store no translated text in the project, and look for no component by one: the project
   is the same in every language.
 

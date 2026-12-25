@@ -83,7 +83,7 @@ add a [root extension](lifting-surface.md#tip-cap-and-root-extension).
 
 ### Anchors
 
-With **Anchor** at **Origin (none)**, the position is measured from the origin of
+With **Anchor** at **Origin**, the position is measured from the origin of
 the component it is attached to. Any other anchor is a place on that component
 and follows it when its shape changes.
 
@@ -128,7 +128,7 @@ The plane always passes through the vehicle origin, whatever the component is
 attached to. Everything attached to a mirrored component is mirrored across
 the same plane: a boom on a mirrored wing, a pod or propulsor on that boom, and
 the control surfaces of the wing. Their **Symmetry** shows that plane and is
-read-only; its tooltip names the component that sets it. A chain of attached
+read-only. A chain of attached
 components mirrors across one plane, so Studio refuses a plane that differs
 from one set further down the chain.
 

@@ -86,3 +86,5 @@ through `setuav_studio.signal.Signal`, not Qt signals.
 - **Analyses**: a solver takes the results of others with `INPUTS`, tells what to doubt in
   `SolverResult.warnings`, and makes earlier results out of date with `VERSION`.
 - **Tests**: `setuav_studio.testing` checks a plugin's lifecycle and imports.
+- **Translations**, since 0.4.1: the plugin's `translations` names the folder with its
+  texts in other languages; see [Translate it](writing-a-plugin.md#translate-it).

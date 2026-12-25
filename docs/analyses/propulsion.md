@@ -160,4 +160,5 @@ The summary counts the feasible points and reports values over them only.
 | Static Thrust | N | Highest thrust at zero advance ratio. Shown only when a feasible point is at zero airspeed. |
 | Endurance to 20% SoC | min | Shown only for a single point, when **Battery State of Charge** is above 20 %. |
 
-Without feasible points the summary shows only **Feasible Points**.
+Without feasible points the summary shows only **Feasible Points** and **Points in
+Total**.

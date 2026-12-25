@@ -273,8 +273,8 @@ airspeeds that are not feasible are shaded.
 | Min Power Speed | m/s | Always |
 | Battery Open-Circuit Voltage | V | With a powertrain; bus open-circuit voltage at **Battery State of Charge** |
 | Max Level Speed | m/s | With a powertrain |
-| Max Speed Within Sweep | — | With a powertrain; false when the sweep ends before thrust falls below drag, so **Max Level Speed** is only the last feasible airspeed |
-| Level Flight Feasible | — | With a powertrain; false when no airspeed is feasible |
+| Max Speed Within Sweep | — | With a powertrain; **No** when the sweep ends before thrust falls below drag, so **Max Level Speed** is only the last feasible airspeed |
+| Level Flight Feasible | — | With a powertrain; **No** when no airspeed is feasible |
 | Best Endurance Speed, Max Endurance | m/s, min | With feasible points |
 | Best Range Speed, Max Range | m/s, km | With feasible points |
 | Cruise Battery Power, Cruise Current, Cruise Throttle | W, A, % | With feasible points; values at the best range speed |
