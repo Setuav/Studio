@@ -212,10 +212,12 @@ class StudioViewport(QWidget):
         cube_margin = 12
         cw = self.view_cube.width()
         ch = self.view_cube.height()
-        self.view_cube.move(
-            max(0, self.width() - cw - cube_margin),
-            max(0, self.height() - ch - cube_margin),
-        )
+        cube_x = max(0, self.width() - cw - cube_margin)
+        cube_y = self.height() - ch - cube_margin
+        if x + w > cube_x:
+            # Too narrow for both side by side: the cube stands above the bar.
+            cube_y = y - ch - cube_margin
+        self.view_cube.move(cube_x, max(0, cube_y))
         self.view_cube.resize(cw, ch)
         self.view_cube.raise_()
 

@@ -117,6 +117,28 @@ class ProjectExplorerLayoutTests(unittest.TestCase):
             ["Winglet", "Root Fairing", "Aileron", "Flap", "Spar", "Joint"],
         )
 
+    def test_the_tables_and_plots_groups_show_what_they_are_of(self) -> None:
+        from setuav_studio.solver import SolverConfig
+        from setuav_studio.ui.editor import ScriptPropertyEditor, SolverConfigPropertyEditor
+        from setuav_studio.ui.shell.native_registrations import register_native_editors
+
+        register_native_editors(self.api)
+        project = self.api.project
+        assert project is not None
+        config = SolverConfig(solver_id="org.test.solver", name="Alpha Sweep")
+        project.add_solver_config(config)
+        for owner, editor_type in (
+            (config.config_id, SolverConfigPropertyEditor),
+            ("balance.py", ScriptPropertyEditor),
+        ):
+            for kind in ("analysis_tables_group", "analysis_plots_group"):
+                editor = self.api.ui.create_component_editor(
+                    {"kind": kind, "id": f"{owner}:{kind}", "result_id": "r", "config_id": owner}
+                )
+                self.assertIsInstance(editor, editor_type)
+                assert editor is not None
+                self.addCleanup(editor.deleteLater)
+
     def test_selecting_the_vehicle_shows_its_summary(self) -> None:
         from setuav_studio.ui.editor import VehicleSummaryEditor
         from setuav_studio.ui.shell.native_registrations import register_native_editors

@@ -81,10 +81,13 @@ class ResultViews(QObject):
                 widget.clear()
             widget.deleteLater()
 
-    @staticmethod
-    def _result_label(result: SolverResult) -> str:
-        if result.config is not None and result.config.name:
-            return result.config.name
+    def _result_label(self, result: SolverResult) -> str:
+        config, project = result.config, self._api.project
+        if config is not None and project is not None:
+            # The analysis may have been renamed since it ran.
+            config = project.solver_configs.get(config.config_id, config)
+        if config is not None and config.name:
+            return config.name
         return result.name or result.id
 
     @staticmethod

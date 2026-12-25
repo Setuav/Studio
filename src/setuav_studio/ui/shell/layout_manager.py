@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 class LayoutManager:
     """Manages unified workbench dock layout and window geometry."""
 
-    LAYOUT_VERSION = 5
+    LAYOUT_VERSION = 6
     LAYOUT_DEFAULTS_KEY = "workbench_layout_version"
 
     def __init__(self, window: MainWindow, api: StudioAPI) -> None:
@@ -65,7 +65,7 @@ class LayoutManager:
         # takes the rest of the width.
         sides = (
             (tree_dock, Qt.DockWidgetArea.LeftDockWidgetArea, 260),
-            (prop_dock, Qt.DockWidgetArea.RightDockWidgetArea, 360),
+            (prop_dock, Qt.DockWidgetArea.RightDockWidgetArea, 480),
         )
         for dock, area, width in sides:
             if dock is None:

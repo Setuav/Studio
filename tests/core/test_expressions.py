@@ -1105,6 +1105,34 @@ def test_expression_cell_preserves_raw_float_precision_across_unit_switches() ->
         um.set_active_preset("si")
 
 
+def test_a_narrow_cell_shows_its_number_before_its_unit() -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QTableWidget
+
+    from setuav_studio.ui.widget.table import ExpressionPropertyCell
+    from tests._common import get_qapp
+
+    get_qapp()
+    table = QTableWidget(1, 1)
+    # Its closing must not end the event loop of a later test.
+    table.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
+    cell = ExpressionPropertyCell(1300.0, quantity="length")
+    table.setCellWidget(0, 0, cell)
+    try:
+        assert cell.minimumSize().isEmpty()
+        table.resize(500, 100)
+        table.show()
+        for width, unit_shown in ((300, True), (80, False), (300, True)):
+            table.setColumnWidth(0, width)
+            table.updateGeometries()
+            assert cell.unit_label.isVisible() == unit_shown
+            assert cell.line_edit.cursorPosition() == 0
+            if not unit_shown:
+                assert cell.line_edit.width() == cell.width()
+    finally:
+        table.deleteLater()
+
+
 def test_expression_cell_shows_base_unit_badge_while_editing_formula(tmp_path: Path) -> None:
     from setuav_studio.api import StudioAPI
     from setuav_studio.ui.dialog.expression_dialog import AdvancedExpressionDialog
