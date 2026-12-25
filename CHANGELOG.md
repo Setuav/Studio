@@ -577,6 +577,15 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- Aerodynamics gets each section of a wing, tail or winglet as the 3D model draws it. The
+  pitch of a V-tail counted in full instead of its part across the span, about 40 % too
+  much lift at 45°; the yaw of an upright fin did not count; a surface mirrored across YZ
+  was upside down and one chord too far aft; and winglets and **Blend** root extensions
+  had another thickness. Saved analyses show as out of date.
+- **Projected Height** and **Projected Span** of a winglet are those of the one drawn.
+- A **Continuous** or **Follow Dihedral** root extension follows the dihedral of the
+  section and closes on the mirror plane.
+- The airfoils mid321a, mid321b and mid321c have their thickness.
 - The mass balance of a mirrored fin, V-tail or wing off the mirror plane has the right
   CG height and inertia: it was mirrored twice. The sweep, dihedral and twist of a
   lifting or control surface count in its CG and inertia.

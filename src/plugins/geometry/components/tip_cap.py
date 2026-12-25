@@ -16,6 +16,7 @@ from ..engine.lifting_surface_tips import (
     WINGLET_DEFAULTS,
     compute_winglet_projected_dimensions,
     new_tip_cap_geometry,
+    tip_airfoil,
     tip_cap_type,
     winglet_parameters,
 )
@@ -56,9 +57,16 @@ def _winglet_length(
 def _projected(label: str, axis: int) -> ParameterField:
     """How far a winglet reaches up, or out."""
 
-    def measure(component: Mapping[str, Any], _components: Any) -> float:
-        parameters = winglet_parameters(geometry_of(component))
-        return compute_winglet_projected_dimensions(parameters)[axis]
+    def measure(component: Mapping[str, Any], components: Any) -> float:
+        wing = components.get(str(component.get("attach_to")))
+        wing_geometry = geometry_of(wing) if wing else {}
+        if not wing_geometry.get("profiles"):
+            return 0.0
+        return compute_winglet_projected_dimensions(
+            winglet_parameters(geometry_of(component)),
+            tip_airfoil(wing_geometry),
+            float(wing_geometry["profiles"][-1]["chord"]),
+        )[axis]
 
     return ParameterField(
         label=label, quantity="length", decimals=1, readonly=True, measure=measure

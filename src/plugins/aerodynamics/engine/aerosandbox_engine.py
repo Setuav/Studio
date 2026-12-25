@@ -574,8 +574,10 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
         self,
         spec: object,
         shaping: dict[str, Any] | None = None,
+        z_scale: float = 1.0,
     ) -> Any:
-        """Resolve a canonical airfoil spec to an asb.Airfoil with standard Selig coordinates."""
+        """Resolve a canonical airfoil spec to an asb.Airfoil with standard Selig coordinates,
+        ``z_scale`` times as high."""
         name = airfoil_label(spec)
         # AeroSandbox generates NACA 4-digit sections analytically; keep that
         # native representation when no geometric shaping is requested.
@@ -583,10 +585,13 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
         # trailing-edge endpoint and measurably changes the pitching moment
         # relative to a direct AeroSandbox model. NACA 5-digit sections use
         # Studio's generator, the same coordinates the geometry is built from.
-        shaping_is_active = isinstance(shaping, dict) and (
-            abs(float(shaping.get("te_thickness", 0.0))) >= 1e-6
-            or abs(float(shaping.get("thickness_scale", 1.0)) - 1.0) >= 1e-6
-            or abs(float(shaping.get("camber_scale", 1.0)) - 1.0) >= 1e-6
+        shaping_is_active = abs(z_scale - 1.0) >= 1e-6 or (
+            isinstance(shaping, dict)
+            and (
+                abs(float(shaping.get("te_thickness", 0.0))) >= 1e-6
+                or abs(float(shaping.get("thickness_scale", 1.0)) - 1.0) >= 1e-6
+                or abs(float(shaping.get("camber_scale", 1.0)) - 1.0) >= 1e-6
+            )
         )
         if isinstance(spec, str) and len(spec) == 4 and not shaping_is_active:
             return asb.Airfoil(f"naca{spec}")
@@ -607,7 +612,7 @@ class AeroSandboxEngine(AeroSandboxAnalysisMixin, AeroSandboxGeometryMixin, Aero
             )
 
         # 3. Normalize to Selig format (Upper TE [x~1, y>=0] -> LE [x=min] -> Lower TE [x~1, y<=0])
-        coords_arr = np.array([[float(p[0]), float(p[1])] for p in raw_coords], dtype=float)
+        coords_arr = np.array([[float(x), float(z) * z_scale] for x, z in raw_coords], dtype=float)
         coords_arr = self._to_selig_format(coords_arr)
 
         # 4. Construct asb.Airfoil directly from 2D coordinates array

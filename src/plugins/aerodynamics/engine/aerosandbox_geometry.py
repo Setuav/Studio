@@ -8,13 +8,13 @@ from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
 from plugins.geometry.engine.control_surface_geometry import hinge_fraction_at, span_follows_ratio
+from plugins.geometry.engine.transforms import section_transform
 from setuav_studio.model.mirror import PLANES
 from setuav_studio.utilities.mass_balance import resolve_mirror_plane
 from setuav_studio.utilities.transform import (
     Point3D,
     Rotation3D,
     euler_to_matrix,
-    get_local_transform,
     resolve_world_transform,
 )
 
@@ -49,7 +49,9 @@ class AeroSandboxGeometryMixin:
 
     if TYPE_CHECKING:
 
-        def _resolve_airfoil(self, spec: object, shaping: Any = None) -> Any: ...
+        def _resolve_airfoil(
+            self, spec: object, shaping: Any = None, z_scale: float = 1.0
+        ) -> Any: ...
 
     @staticmethod
     def _component_label(component: dict[str, Any]) -> str:
@@ -61,17 +63,6 @@ class AeroSandboxGeometryMixin:
         raise AeroAnalysisError(
             f"Component of type {component.get('type')!r} has neither a name nor an id"
         )
-
-    @staticmethod
-    def _attach_frame(
-        comp: dict[str, Any],
-        comp_by_id: dict[str, dict[str, Any]],
-    ) -> tuple[Any, Any]:
-        """Return the world frame of the component ``comp`` attaches to (or the vehicle's)."""
-        target_id = comp.get("attach_to")
-        if not target_id:
-            return np.zeros(3), np.eye(3)
-        return metric_frame(*resolve_world_transform(str(target_id), comp_by_id))
 
     @staticmethod
     def _lifting_surface_geometry(
@@ -86,70 +77,44 @@ class AeroSandboxGeometryMixin:
             return geometry, None
         return geometry, profiles
 
-    def _lifting_surface_frames(
-        self,
-        comp: dict[str, Any],
-        comp_by_id: dict[str, dict[str, Any]],
-    ) -> dict[str, Any]:
-        target_pos, target_rot = self._attach_frame(comp, comp_by_id)
-        local_pos, local_rot = metric_frame(*get_local_transform(comp))
-        right_pos = target_pos + target_rot @ local_pos
-        right_rot = target_rot @ local_rot
-        mirror = np.diag([1.0, -1.0, 1.0])
-        plane = resolve_mirror_plane(comp, comp_by_id)
-        if plane is not None:
-            reflection = np.diag([-1.0 if axis == PLANES[plane] else 1.0 for axis in range(3)])
-            left_pos = reflection @ right_pos
-            left_rot = reflection @ right_rot
-        else:
-            left_pos = target_pos + target_rot @ (mirror @ local_pos)
-            left_rot = target_rot @ mirror @ local_rot
-        return {
-            "right_pos": right_pos,
-            "right_rot": right_rot,
-            "left_pos": left_pos,
-            "left_rot": left_rot,
-        }
-
     def _lifting_surface_stations(
         self,
         profiles: list[Any],
         geometry: dict[str, Any],
-        frames: dict[str, Any],
+        frame: tuple[Any, Any],
     ) -> list[dict[str, Any]]:
-        stations: list[dict[str, Any]] = []
-        for profile in profiles:
-            if isinstance(profile, dict):
-                stations.append(self._lifting_surface_station(profile, geometry, frames))
-        return stations
+        return [
+            self._lifting_surface_station(profile, geometry, frame)
+            for profile in profiles
+            if isinstance(profile, dict)
+        ]
 
     def _lifting_surface_station(
         self,
         profile: dict[str, Any],
         geometry: dict[str, Any],
-        frames: dict[str, Any],
+        frame: tuple[Any, Any],
     ) -> dict[str, Any]:
-        position = profile.get("position")
-        profile_position = position if isinstance(position, dict) else {}
-        rotation = profile.get("rotation")
-        profile_rotation = rotation if isinstance(rotation, dict) else {}
-        raw_xyz = np.array(
-            [
-                float(profile_position.get("x", 0.0)) / 1000.0,
-                float(profile_position.get("y", 0.0)) / 1000.0,
-                float(profile_position.get("z", 0.0)) / 1000.0,
-            ]
+        """Where the 3D model draws the section of ``profile``, in the vehicle frame."""
+        position, rotation = frame
+        chord_mm = max(float(profile.get("chord", 100.0)), 0.1)
+        section = np.array(
+            section_transform(
+                profile,
+                chord=chord_mm,
+                twist_location=float(geometry.get("twist_location", 0.25)),
+            )
         )
-        profile_pitch = float(profile_rotation.get("y", 0.0))
-        attach_pitch = np.degrees(np.arcsin(-np.clip(frames["right_rot"][2, 0], -1.0, 1.0)))
         return {
-            "local_y": float(profile_position.get("y", 0.0)),
-            "xyz_le": frames["right_rot"] @ raw_xyz + frames["right_pos"],
-            "xyz_le_left": frames["left_rot"] @ raw_xyz + frames["left_pos"],
-            "chord": max(float(profile.get("chord", 100.0)) / 1000.0, 1e-4),
-            "twist": profile_pitch + attach_pitch,
+            "local_y": self._station_pos(profile)[1],
+            "xyz_le": rotation @ section[:3, 3] / 1000.0 + position,
+            "chord": chord_mm / 1000.0,
+            "aft": rotation @ section[:3, 0],
+            "up": rotation @ section[:3, 2],
             "airfoil": self._resolve_airfoil(
-                profile.get("airfoil"), shaping=geometry.get("airfoil_shaping")
+                profile.get("airfoil"),
+                shaping=geometry.get("airfoil_shaping"),
+                z_scale=float(profile.get("z_scale", 1.0)),
             ),
         }
 
@@ -394,10 +359,7 @@ class AeroSandboxGeometryMixin:
         return deduped
 
     @staticmethod
-    def _interpolate_station(
-        stations: list[dict[str, Any]], eta: float, side: str
-    ) -> dict[str, Any]:
-        xyz_key = "xyz_le_left" if side == "left" else "xyz_le"
+    def _interpolate_station(stations: list[dict[str, Any]], eta: float) -> dict[str, Any]:
         for start, end in pairwise(stations):
             in_interval = start["eta"] <= eta <= end["eta"]
             near_boundary = math.isclose(eta, start["eta"], abs_tol=1e-4) or math.isclose(
@@ -411,21 +373,60 @@ class AeroSandboxGeometryMixin:
                         1.0,
                     )
                 )
-                return {
-                    "xyz_le": (1.0 - fraction) * start[xyz_key] + fraction * end[xyz_key],
-                    "chord": (1.0 - fraction) * start["chord"] + fraction * end["chord"],
-                    "twist": (1.0 - fraction) * start["twist"] + fraction * end["twist"],
-                    "airfoil": start["airfoil"] if fraction < 0.5 else end["airfoil"],
-                    "eta": eta,
+                between = {
+                    key: (1.0 - fraction) * start[key] + fraction * end[key]
+                    for key in ("xyz_le", "chord", "aft")
                 }
-        last = stations[-1]
-        return {
-            "xyz_le": last[xyz_key],
-            "chord": last["chord"],
-            "twist": last["twist"],
-            "airfoil": last["airfoil"],
-            "eta": eta,
-        }
+                between["aft"] /= np.linalg.norm(between["aft"])
+                return {**(start if fraction < 0.5 else end), **between, "eta": eta}
+        return {**stations[-1], "eta": eta}
+
+    @staticmethod
+    def _reflected(stations: list[dict[str, Any]], plane: str) -> list[dict[str, Any]]:
+        """The stations of the half that a surface has on the other side of ``plane``."""
+        reflection = np.array([-1.0 if axis == PLANES[plane] else 1.0 for axis in range(3)])
+        return [
+            {**station, **{key: reflection * station[key] for key in ("xyz_le", "aft", "up")}}
+            for station in stations
+        ]
+
+    @staticmethod
+    def _as_aerosandbox_sections(stations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The stations in AeroSandbox's order and with its twist about the span.
+
+        AeroSandbox takes the edge the air meets first as the leading one, and puts an
+        airfoil's upper side to the left of the span, seen from there.
+        """
+        ordered = [
+            {
+                **station,
+                "xyz_le": station["xyz_le"] + station["chord"] * station["aft"],
+                "aft": -station["aft"],
+            }
+            if station["aft"][0] < 0.0
+            else station
+            for station in stations
+        ]
+        spans = [end["xyz_le"] - start["xyz_le"] for start, end in pairwise(ordered)]
+        turned_over = sum(
+            float(station["up"] @ np.array([0.0, -span[2], span[1]]))
+            for station, span in zip(ordered, spans, strict=False)
+        )
+        if turned_over < 0.0:
+            ordered = ordered[::-1]
+            spans = [-span for span in reversed(spans)]
+
+        # The span at a station, seen along X: midway between those of its two panels.
+        directions = [span[1:] / max(float(np.linalg.norm(span[1:])), 1e-9) for span in spans]
+        sections = []
+        for index, station in enumerate(ordered):
+            around = np.sum(directions[max(index - 1, 0) : index + 1], axis=0)
+            span_y, span_z = around / max(float(np.linalg.norm(around)), 1e-9)
+            drop = float(station["aft"] @ np.array([0.0, span_z, -span_y]))
+            sections.append(
+                {**station, "twist": float(np.degrees(np.arcsin(np.clip(drop, -1.0, 1.0))))}
+            )
+        return sections
 
     @staticmethod
     def _control_applies(control: dict[str, Any], eta: float, side: str) -> bool:
@@ -546,10 +547,9 @@ class AeroSandboxGeometryMixin:
         side: str,
         control_encoding: str,
         *,
-        reverse: bool = False,
         mirrored: bool = False,
     ) -> list[Any]:
-        ordered = list(reversed(stations)) if reverse else list(stations)
+        ordered = self._as_aerosandbox_sections(stations)
         sections: list[Any] = []
         for index, station in enumerate(ordered):
             interval_controls = []
@@ -576,8 +576,8 @@ class AeroSandboxGeometryMixin:
             )
         return sections
 
-    @staticmethod
-    def _resample_aero_fairing_stations(inboard: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    @classmethod
+    def _resample_aero_fairing_stations(cls, inboard: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Downsample a dense CAD fairing station list into a few evenly spaced aero profiles.
 
         Preserves any constant-chord carry-through segment from ``Y = 0`` to the body wall,
@@ -587,25 +587,7 @@ class AeroSandboxGeometryMixin:
         if len(inboard) <= 4:
             return inboard
 
-        def _pos(station: dict[str, Any]) -> tuple[float, float, float]:
-            pos = station.get("position")
-            pos_d = pos if isinstance(pos, dict) else {}
-            return (
-                float(pos_d.get("x", 0.0)),
-                float(pos_d.get("y", 0.0)),
-                float(pos_d.get("z", 0.0)),
-            )
-
-        def _rot(station: dict[str, Any]) -> tuple[float, float, float]:
-            rot = station.get("rotation")
-            rot_d = rot if isinstance(rot, dict) else {}
-            return (
-                float(rot_d.get("x", 0.0)),
-                float(rot_d.get("y", 0.0)),
-                float(rot_d.get("z", 0.0)),
-            )
-
-        p0, p1 = _pos(inboard[0]), _pos(inboard[1])
+        p0, p1 = cls._station_pos(inboard[0]), cls._station_pos(inboard[1])
         c0 = float(inboard[0].get("chord", 100.0))
         c1 = float(inboard[1].get("chord", 100.0))
         has_carry_through = (
@@ -618,7 +600,7 @@ class AeroSandboxGeometryMixin:
         if len(blend) <= 2:
             return inboard
 
-        ys = [_pos(s)[1] for s in blend]
+        ys = [cls._station_pos(s)[1] for s in blend]
         y_start, y_end = ys[0], ys[-1]
         blend_span = abs(y_end - y_start)
         if blend_span <= 1e-3:
@@ -626,41 +608,10 @@ class AeroSandboxGeometryMixin:
 
         n_segments = max(1, min(3, round(blend_span / 15.0)))
 
-        def _interp(y_target: float) -> dict[str, Any]:
-            for left, right in pairwise(blend):
-                yl, yr = _pos(left)[1], _pos(right)[1]
-                lo, hi = (yl, yr) if yl <= yr else (yr, yl)
-                if lo - 1e-6 <= y_target <= hi + 1e-6:
-                    denom = yr - yl
-                    t = (
-                        float(np.clip((y_target - yl) / denom, 0.0, 1.0))
-                        if abs(denom) > 1e-9
-                        else 0.0
-                    )
-                    pl, pr = _pos(left), _pos(right)
-                    rl, rr = _rot(left), _rot(right)
-                    cl = float(left.get("chord", 100.0))
-                    cr = float(right.get("chord", 100.0))
-                    return {
-                        "position": {
-                            "x": (1.0 - t) * pl[0] + t * pr[0],
-                            "y": (1.0 - t) * pl[1] + t * pr[1],
-                            "z": (1.0 - t) * pl[2] + t * pr[2],
-                        },
-                        "chord": (1.0 - t) * cl + t * cr,
-                        "rotation": {
-                            "x": (1.0 - t) * rl[0] + t * rr[0],
-                            "y": (1.0 - t) * rl[1] + t * rr[1],
-                            "z": (1.0 - t) * rl[2] + t * rr[2],
-                        },
-                        "airfoil": left.get("airfoil"),
-                    }
-            return blend[-1]
-
         sampled: list[dict[str, Any]] = [blend[0]]
         for step in range(1, n_segments):
             y_target = y_start + (step / n_segments) * (y_end - y_start)
-            sampled.append(_interp(y_target))
+            sampled.append(cls._interp_station_by_y(blend, y_target))
         sampled.append(blend[-1])
         return [*prefix, *sampled]
 
@@ -713,6 +664,8 @@ class AeroSandboxGeometryMixin:
                         "z": (1.0 - t) * rl[2] + t * rr[2],
                     },
                     "airfoil": left.get("airfoil"),
+                    "z_scale": (1.0 - t) * float(left.get("z_scale", 1.0))
+                    + t * float(right.get("z_scale", 1.0)),
                 }
         return stations[-1]
 
@@ -771,10 +724,9 @@ class AeroSandboxGeometryMixin:
 
     @staticmethod
     def _wing_world_matrix_mm(
-        frames: dict[str, Any],
+        frame: tuple[Any, Any],
     ) -> tuple[tuple[float, float, float, float], ...]:
-        rot = frames["right_rot"]
-        pos = frames["right_pos"]
+        pos, rot = frame
         return (
             (float(rot[0, 0]), float(rot[0, 1]), float(rot[0, 2]), float(pos[0]) * 1000.0),
             (float(rot[1, 0]), float(rot[1, 1]), float(rot[1, 2]), float(pos[1]) * 1000.0),
@@ -782,73 +734,32 @@ class AeroSandboxGeometryMixin:
             (0.0, 0.0, 0.0, 1.0),
         )
 
-    def _build_wing_from_profiles(
+    def _build_wings(
         self,
         name: str,
-        profiles: list[dict[str, Any]],
-        geometry: dict[str, Any],
-        frames: dict[str, Any],
-        *,
-        mirror: bool,
+        stations: list[dict[str, Any]],
+        controls: list[dict[str, Any]],
+        control_encoding: str,
+        plane: str | None,
     ) -> list[Any]:
-        """Build minimal AeroSandbox wing(s) from raw profiles (used for clean reference dims)."""
-        stations = self._lifting_surface_stations(profiles, geometry, frames)
-        if len(stations) < 2:
-            return []
-        self._assign_span_coordinates(stations)
-        right = [
-            {
-                "xyz_le": st["xyz_le"],
-                "chord": st["chord"],
-                "twist": st["twist"],
-                "airfoil": st["airfoil"],
-                "eta": st["eta"],
-            }
-            for st in stations
-        ]
-        if not mirror:
-            return [
-                asb.Wing(
-                    name=name,
-                    xsecs=self._build_wing_xsecs(right, [], "right", "native"),
-                    symmetric=False,
-                )
-            ]
-        left = [
-            {
-                "xyz_le": st["xyz_le_left"],
-                "chord": st["chord"],
-                "twist": st["twist"],
-                "airfoil": st["airfoil"],
-                "eta": st["eta"],
-            }
-            for st in stations
-        ]
-        global_reflection_matches = all(
-            np.allclose(
-                lf["xyz_le"],
-                [rt["xyz_le"][0], -rt["xyz_le"][1], rt["xyz_le"][2]],
-                atol=1e-9,
+        """The AeroSandbox wing of a surface, or its two when it is mirrored in a way
+        AeroSandbox cannot: it mirrors in the global XZ plane only."""
+        if plane is None or (plane == "XZ" and self._controls_mirror(controls, control_encoding)):
+            mirrored = plane is not None
+            xsecs = self._build_wing_xsecs(
+                stations, controls, "right", control_encoding, mirrored=mirrored
             )
-            for rt, lf in zip(right, left, strict=True)
-        )
-        if global_reflection_matches:
-            return [
-                asb.Wing(
-                    name=name,
-                    xsecs=self._build_wing_xsecs(right, [], "right", "native", mirrored=True),
-                    symmetric=True,
-                )
-            ]
+            return [asb.Wing(name=name, xsecs=xsecs, symmetric=mirrored)]
+        left = self._reflected(stations, plane)
         return [
             asb.Wing(
                 name=f"{name}{SPLIT_RIGHT_SUFFIX}",
-                xsecs=self._build_wing_xsecs(right, [], "right", "native"),
+                xsecs=self._build_wing_xsecs(stations, controls, "right", control_encoding),
                 symmetric=False,
             ),
             asb.Wing(
                 name=f"{name}{SPLIT_LEFT_SUFFIX}",
-                xsecs=self._build_wing_xsecs(left, [], "left", "native", reverse=True),
+                xsecs=self._build_wing_xsecs(left, controls, "left", control_encoding),
                 symmetric=False,
             ),
         ]
@@ -864,8 +775,8 @@ class AeroSandboxGeometryMixin:
         geometry, profiles = self._lifting_surface_geometry(comp)
         if profiles is None:
             return [], []
-        mirror = resolve_mirror_plane(comp, comp_by_id) is not None
-        frames = self._lifting_surface_frames(comp, comp_by_id)
+        plane = resolve_mirror_plane(comp, comp_by_id)
+        frame = metric_frame(*resolve_world_transform(str(comp["id"]), comp_by_id))
         twist_location = float(geometry.get("twist_location", 0.25))
 
         # 1. Inboard root transition (straight / continue_wing / Option-A fairing).
@@ -892,9 +803,9 @@ class AeroSandboxGeometryMixin:
             )
 
             parent_body = resolve_parent_body(comp, comp_by_id)
-            wing_mat = self._wing_world_matrix_mm(frames)
+            wing_mat = self._wing_world_matrix_mm(frame)
             # The extension of a surface with a left and a right half closes on its plane.
-            spans_both_sides = resolve_mirror_plane(comp, comp_by_id) == "XZ"
+            spans_both_sides = plane == "XZ"
             inboard = compute_root_transition_stations(
                 comp,
                 profiles,
@@ -960,14 +871,13 @@ class AeroSandboxGeometryMixin:
                     wl_params = None
                 if wl_params is not None:
                     wl_stations = compute_winglet_aero_stations(
-                        profiles,
+                        geometry,
                         wl_params,
-                        twist_location=twist_location,
                     )
                     if wl_stations:
                         effective_profiles = [*effective_profiles, *wl_stations]
 
-        station_raw = self._lifting_surface_stations(effective_profiles, geometry, frames)
+        station_raw = self._lifting_surface_stations(effective_profiles, geometry, frame)
         if len(station_raw) < 2:
             return [], []
 
@@ -982,61 +892,14 @@ class AeroSandboxGeometryMixin:
             cs_list, condition, wing_span, profiles, root_eta=root_eta, tip_eta=tip_eta
         )
 
-        breakpoints = self._station_breakpoints(station_raw, parsed_cs)
-        right_stations = [
-            self._interpolate_station(station_raw, eta, "right") for eta in breakpoints
+        aero_stations = [
+            self._interpolate_station(station_raw, eta)
+            for eta in self._station_breakpoints(station_raw, parsed_cs)
         ]
         name = self._component_label(comp)
-        ref_wings = self._build_wing_from_profiles(
-            name, base_ref_profiles, geometry, frames, mirror=mirror
+        ref_stations = self._lifting_surface_stations(base_ref_profiles, geometry, frame)
+        self._assign_span_coordinates(ref_stations)
+        return (
+            self._build_wings(name, aero_stations, parsed_cs, control_encoding, plane),
+            self._build_wings(name, ref_stations, [], "native", plane),
         )
-        if not mirror:
-            xsecs = self._build_wing_xsecs(right_stations, parsed_cs, "right", control_encoding)
-            aero_wings = [asb.Wing(name=name, xsecs=xsecs, symmetric=False)]
-            return aero_wings, (ref_wings or aero_wings)
-
-        left_stations = [self._interpolate_station(station_raw, eta, "left") for eta in breakpoints]
-        # Wing.symmetric mirrors in the global XZ plane: the plane of a surface
-        # mirrored across XZ, not of one mirrored across XY or YZ.
-        global_reflection_matches = all(
-            np.allclose(
-                left["xyz_le"],
-                [right["xyz_le"][0], -right["xyz_le"][1], right["xyz_le"][2]],
-                atol=1e-9,
-            )
-            for right, left in zip(right_stations, left_stations, strict=True)
-        )
-        if global_reflection_matches and self._controls_mirror(parsed_cs, control_encoding):
-            xsecs = self._build_wing_xsecs(
-                right_stations, parsed_cs, "right", control_encoding, mirrored=True
-            )
-            aero_wings = [asb.Wing(name=name, xsecs=xsecs, symmetric=True)]
-            return aero_wings, (ref_wings or aero_wings)
-
-        xsecs_right = self._build_wing_xsecs(right_stations, parsed_cs, "right", control_encoding)
-        xsecs_left = self._build_wing_xsecs(
-            left_stations, parsed_cs, "left", control_encoding, reverse=True
-        )
-        aero_wings = [
-            asb.Wing(name=f"{name}{SPLIT_RIGHT_SUFFIX}", xsecs=xsecs_right, symmetric=False),
-            asb.Wing(name=f"{name}{SPLIT_LEFT_SUFFIX}", xsecs=xsecs_left, symmetric=False),
-        ]
-        return aero_wings, (ref_wings or aero_wings)
-
-    def _convert_lifting_surface(
-        self,
-        comp: dict[str, Any],
-        comp_by_id: dict[str, dict[str, Any]],
-        condition: FlightCondition | None = None,
-        control_encoding: str = "native",
-    ) -> Any:
-        """Convert a single lifting surface and its control surfaces into AeroSandbox Wing(s)."""
-        aero_wings, _ref_wings = self._convert_lifting_surface_with_reference(
-            comp,
-            comp_by_id=comp_by_id,
-            condition=condition,
-            control_encoding=control_encoding,
-        )
-        if not aero_wings:
-            return None
-        return aero_wings[0] if len(aero_wings) == 1 else aero_wings

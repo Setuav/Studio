@@ -7,6 +7,13 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields
 from typing import Any, Final
 
+from setuav_studio.utilities.transform import (
+    Matrix3,
+    euler_to_matrix,
+    matrix_to_euler,
+    multiply_rotations,
+)
+
 from .airfoil import apply_airfoil_shaping, sample_airfoil_points
 from .data import LoftGeometry, Point3D, Section
 from .lifting_surface_math import (
@@ -14,7 +21,7 @@ from .lifting_surface_math import (
     interp_branch_z,
     split_airfoil_upper_lower,
 )
-from .transforms import section_transform, transform_point
+from .transforms import number_field, section_transform, transform_point
 
 
 @dataclass(frozen=True, slots=True)
@@ -412,49 +419,95 @@ def build_raked_tip_loft(
     )
 
 
-def compute_winglet_projected_dimensions(
-    winglet: WingletParameters,
-    n_pts: int = 50,
-) -> tuple[float, float]:
-    """Compute projected vertical height (delta Z) and span extension (delta Y) in mm.
-
-    Returns:
-        tuple[float, float]: (delta_z_height_mm, delta_y_span_mm)
-    """
-    winglet_height = winglet.winglet_height
-    if winglet_height <= 0.0:
-        return 0.0, 0.0
-
-    u_vals = [0.5 * (1.0 - math.cos(math.pi * i / (n_pts - 1))) for i in range(n_pts)]
-    cant_angles_rad = winglet_cant_angles(
-        u_vals, winglet.cant_root, winglet.cant_tip, winglet.blend_radius, winglet_height
+def tip_airfoil(geometry: Mapping[str, Any]) -> tuple[tuple[float, float], ...]:
+    """The airfoil drawn at the wing tip of a lifting surface's ``geometry``."""
+    shaping = geometry.get("airfoil_shaping")
+    shaping = shaping if isinstance(shaping, dict) else {}
+    return apply_airfoil_shaping(
+        sample_airfoil_points(geometry["profiles"][-1].get("airfoil")),
+        te_thickness=number_field(shaping, "te_thickness", 0.0),
+        thickness_scale=number_field(shaping, "thickness_scale", 1.0),
+        camber_scale=number_field(shaping, "camber_scale", 1.0),
     )
 
-    delta_y = 0.0
-    delta_z = 0.0
-    for i in range(1, n_pts):
-        du = u_vals[i] - u_vals[i - 1]
-        ds = winglet_height * du
-        avg_cos = 0.5 * (math.cos(cant_angles_rad[i - 1]) + math.cos(cant_angles_rad[i]))
-        avg_sin = 0.5 * (math.sin(cant_angles_rad[i - 1]) + math.sin(cant_angles_rad[i]))
-        delta_y += ds * avg_cos
-        delta_z += ds * avg_sin
 
-    return delta_z, delta_y
+def _winglet_curve(
+    winglet: WingletParameters,
+    airfoil: tuple[tuple[float, float], ...],
+    tip_chord: float,
+    n_stations: int = 24,
+) -> tuple[list[float], list[float], list[float], list[float]]:
+    """Follow a winglet from the wing tip, whose section is ``airfoil`` over ``tip_chord``.
+
+    Returns:
+        Of each station: its share of the arc, cant angle (rad), and distance out along
+        the span and up from the wing tip (mm).
+    """
+    upper, lower = split_airfoil_upper_lower(airfoil)
+    # The inside of the bend, which a tight one would fold.
+    x_samples = [0.5 * (1.0 - math.cos(math.pi * i / 27)) for i in range(28)]
+    h_upper = max(interp_branch_z(upper, x) for x in x_samples) * tip_chord
+    h_lower = abs(min(interp_branch_z(lower, x) for x in x_samples)) * tip_chord
+    h_in_total = h_upper if winglet.cant_tip >= 0.0 else h_lower
+    min_blend_arc = 1.2 * h_in_total * abs(math.radians(winglet.cant_tip)) * (math.pi * 0.5)
+    effective_blend = (
+        max(winglet.blend_radius, min_blend_arc) if winglet.blend_radius > 0.0 else 0.0
+    )
+
+    n_pts = max(n_stations, 20)
+    u_vals = [0.5 * (1.0 - math.cos(math.pi * i / (n_pts - 1))) for i in range(n_pts)]
+    cant = winglet_cant_angles(
+        u_vals, winglet.cant_root, winglet.cant_tip, effective_blend, winglet.winglet_height
+    )
+    out = [0.0]
+    up = [0.0]
+    for i in range(1, n_pts):
+        h_in = h_upper if (cant[i] + cant[i - 1]) >= 0.0 else h_lower
+        ds = max(
+            winglet.winglet_height * (u_vals[i] - u_vals[i - 1]),
+            1.15 * h_in * abs(cant[i] - cant[i - 1]),
+        )
+        out.append(out[-1] + ds * 0.5 * (math.cos(cant[i - 1]) + math.cos(cant[i])))
+        up.append(up[-1] + ds * 0.5 * (math.sin(cant[i - 1]) + math.sin(cant[i])))
+    return u_vals, cant, out, up
+
+
+def compute_winglet_projected_dimensions(
+    winglet: WingletParameters,
+    airfoil: tuple[tuple[float, float], ...],
+    tip_chord: float,
+) -> tuple[float, float]:
+    """How far (up, out along the span) in mm a winglet reaches from a wing tip whose
+    section is ``airfoil`` over ``tip_chord``."""
+    if winglet.winglet_height <= 0.0:
+        return 0.0, 0.0
+    _u_vals, _cant, out, up = _winglet_curve(winglet, airfoil, tip_chord)
+    return up[-1], out[-1]
+
+
+def _winglet_toe_deg(winglet: WingletParameters, u: float) -> float:
+    if abs(winglet.toe_root) > 1e-6:
+        return 2.0 * (1.0 - u) * u * winglet.toe_root + (u**2) * winglet.toe_tip
+    return winglet.toe_tip * u
+
+
+def _winglet_thickness_scale(winglet: WingletParameters, u: float) -> float:
+    return 1.0 + (winglet.tip_thickness_scale - 1.0) * u
 
 
 def compute_winglet_aero_stations(
-    profiles: list[dict[str, Any]],
+    geometry: Mapping[str, Any],
     winglet: WingletParameters,
     *,
-    twist_location: float = 0.25,
     n_segments: int | None = None,
 ) -> list[dict[str, Any]]:
     """Return evenly spaced wing-local station dicts along a winglet (excluding the wing tip).
 
-    Follows ``build_winglet_loft``'s exact cant, sweep, blend-radius and toe-out geometry,
-    downsampled to ``2..5`` clean panels for aerodynamic solvers.
+    Follows ``build_winglet_loft`` on the lifting surface of ``geometry``, downsampled to
+    ``2..5`` clean panels for aerodynamic solvers.
     """
+    profiles = geometry["profiles"]
+    twist_location = number_field(dict(geometry), "twist_location", 0.25)
     winglet_height = winglet.winglet_height
     if winglet_height <= 0.0 or not profiles:
         return []
@@ -484,36 +537,9 @@ def compute_winglet_aero_stations(
     else:
         in_le = in_te = 0.0
 
-    coords = sample_airfoil_points(tip_profile.get("airfoil"))
-    upper_b, lower_b = split_airfoil_upper_lower(coords)
-    global_x_upper = [0.5 * (1.0 + math.cos(math.pi * i / 27)) for i in range(28)]
-    global_x_lower = [0.5 * (1.0 - math.cos(math.pi * i / 27)) for i in range(28)]
-    h_upper = max(interp_branch_z(upper_b, x) for x in global_x_upper) * tip_chord
-    h_lower = abs(min(interp_branch_z(lower_b, x) for x in global_x_lower)) * tip_chord
-    h_in_total = h_upper if winglet.cant_tip >= 0.0 else h_lower
-    min_blend_arc = 1.2 * h_in_total * abs(math.radians(winglet.cant_tip)) * (math.pi * 0.5)
-    effective_blend = (
-        max(winglet.blend_radius, min_blend_arc) if winglet.blend_radius > 0.0 else 0.0
+    u_vals, cant_angles_rad, out_offsets, z_offsets = _winglet_curve(
+        winglet, tip_airfoil(geometry), tip_chord
     )
-
-    n_pts = 24
-    u_vals = [0.5 * (1.0 - math.cos(math.pi * i / (n_pts - 1))) for i in range(n_pts)]
-    cant_angles_rad = winglet_cant_angles(
-        u_vals, winglet.cant_root, winglet.cant_tip, effective_blend, winglet_height
-    )
-
-    y_offsets: list[float] = [0.0]
-    z_offsets: list[float] = [0.0]
-    for i in range(1, n_pts):
-        du = u_vals[i] - u_vals[i - 1]
-        d_cant = cant_angles_rad[i] - cant_angles_rad[i - 1]
-        h_in = h_upper if (cant_angles_rad[i] + cant_angles_rad[i - 1]) >= 0.0 else h_lower
-        ds = max(winglet_height * du, 1.15 * h_in * abs(d_cant))
-        avg_cos = 0.5 * (math.cos(cant_angles_rad[i - 1]) + math.cos(cant_angles_rad[i]))
-        avg_sin = 0.5 * (math.sin(cant_angles_rad[i - 1]) + math.sin(cant_angles_rad[i]))
-        y_offsets.append(y_offsets[-1] + ds * avg_cos * span_dir)
-        z_offsets.append(z_offsets[-1] + ds * avg_sin)
-
     le_s_root, le_s_tip, te_s_root, te_s_tip = winglet_sweep_angles(winglet, in_le, in_te)
     m0_le = winglet_height * math.tan(math.radians(le_s_root))
     m1_le = winglet_height * math.tan(math.radians(le_s_tip))
@@ -525,11 +551,9 @@ def compute_winglet_aero_stations(
     x_te_tip = x_le_tip + c1
     min_chord = max(0.01 * tip_chord, 2.0)
 
-    dense: list[tuple[float, float, float, float, float]] = []
-    for idx, u in enumerate(u_vals):
-        if idx == 0:
-            dense.append((0.0, 0.0, 0.0, tip_chord, 0.0))
-            continue
+    # Leading edge x, y, z; chord; toe (deg); cant (rad); thickness scale.
+    dense: list[tuple[float, ...]] = [(0.0, 0.0, 0.0, tip_chord, 0.0, 0.0, 1.0)]
+    for idx, u in enumerate(u_vals[1:], start=1):
         h00 = 2.0 * u**3 - 3.0 * u**2 + 1.0
         h10 = u**3 - 2.0 * u**2 + u
         h01 = -2.0 * u**3 + 3.0 * u**2
@@ -538,12 +562,17 @@ def compute_winglet_aero_stations(
         x_le_u = x_le_tip * h01 + m0_le * h10 + m1_le * h11 + winglet.le_curvature * bow
         x_te_u = c0 * h00 + x_te_tip * h01 + k0_te * h10 + k1_te * h11 + winglet.te_curvature * bow
         chord_wl = max(x_te_u - x_le_u, max(0.05 * c1, min_chord))
-        toe_deg = (
-            2.0 * (1.0 - u) * u * winglet.toe_root + (u**2) * winglet.toe_tip
-            if abs(winglet.toe_root) > 1e-6
-            else winglet.toe_tip * u
+        dense.append(
+            (
+                x_le_u,
+                out_offsets[idx] * span_dir,
+                z_offsets[idx],
+                chord_wl,
+                _winglet_toe_deg(winglet, u),
+                cant_angles_rad[idx],
+                _winglet_thickness_scale(winglet, u),
+            )
         )
-        dense.append((x_le_u, y_offsets[idx], z_offsets[idx], chord_wl, toe_deg))
 
     cum_s: list[float] = [0.0]
     for i in range(1, len(dense)):
@@ -565,50 +594,46 @@ def compute_winglet_aero_stations(
         else max(2, min(5, round(winglet_height / 18.0)))
     )
     matrix = section_transform(tip_profile, chord=tip_chord, twist_location=twist_location)
-    p_le_0 = transform_point(matrix, (0.0, 0.0, 0.0))
-    tip_x = float(tip_pos_d.get("x", 0.0))
-    tip_y = float(tip_pos_d.get("y", 0.0))
-    tip_z = float(tip_pos_d.get("z", 0.0))
-    tip_rot = tip_profile.get("rotation")
-    tip_rot_d = tip_rot if isinstance(tip_rot, dict) else {}
-    tip_rx = float(tip_rot_d.get("x", 0.0))
-    tip_ry = float(tip_rot_d.get("y", 0.0))
-    tip_rz = float(tip_rot_d.get("z", 0.0))
+    tip_rotation: Matrix3 = (matrix[0][:3], matrix[1][:3], matrix[2][:3])
 
-    def _interp_dense(s_target: float) -> tuple[float, float, float, float, float]:
+    def _interp_dense(s_target: float) -> tuple[float, ...]:
         for i in range(len(dense) - 1):
             s0, s1 = cum_s[i], cum_s[i + 1]
             if s0 - 1e-6 <= s_target <= s1 + 1e-6:
                 t = (s_target - s0) / (s1 - s0) if (s1 - s0) > 1e-9 else 0.0
                 t = max(0.0, min(1.0, t))
                 a, b = dense[i], dense[i + 1]
-                return (
-                    (1.0 - t) * a[0] + t * b[0],
-                    (1.0 - t) * a[1] + t * b[1],
-                    (1.0 - t) * a[2] + t * b[2],
-                    (1.0 - t) * a[3] + t * b[3],
-                    (1.0 - t) * a[4] + t * b[4],
-                )
+                return tuple((1.0 - t) * va + t * vb for va, vb in zip(a, b, strict=True))
         return dense[-1]
 
     out: list[dict[str, Any]] = []
     for k in range(1, seg_count + 1):
         s_target = (k / seg_count) * total_s
-        x_le_k, ds_y_k, ds_z_k, chord_k, toe_k = _interp_dense(s_target)
-        p_le_k = transform_point(matrix, (x_le_k, ds_y_k, ds_z_k))
+        x_le, y, z, chord, toe_deg, cant, thickness_scale_k = _interp_dense(s_target)
+        chord = max(chord, min_chord)
+        # The section leans with the cant and toes out about its own span.
+        section_rotation = multiply_rotations(
+            euler_to_matrix(math.degrees(cant) * span_dir, 0.0, 0.0),
+            euler_to_matrix(0.0, -toe_deg, 0.0),
+        )
+        pivot = twist_location * chord
+        along = [row[0] * pivot for row in section_rotation]
+        leading_edge = transform_point(
+            matrix, (x_le + pivot - along[0], y - along[1], z - along[2])
+        )
+        rotation = multiply_rotations(tip_rotation, section_rotation)
+        roll, pitch, yaw = matrix_to_euler(rotation)
         out.append(
             {
+                # A station turns about its pivot; its position is the leading edge before that.
                 "position": {
-                    "x": tip_x + (p_le_k[0] - p_le_0[0]),
-                    "y": tip_y + (p_le_k[1] - p_le_0[1]),
-                    "z": tip_z + (p_le_k[2] - p_le_0[2]),
+                    "x": leading_edge[0] - pivot * (1.0 - rotation[0][0]),
+                    "y": leading_edge[1] + pivot * rotation[1][0],
+                    "z": leading_edge[2] + pivot * rotation[2][0],
                 },
-                "chord": max(chord_k, min_chord),
-                "rotation": {
-                    "x": tip_rx,
-                    "y": tip_ry - toe_k,
-                    "z": tip_rz,
-                },
+                "chord": chord,
+                "rotation": {"x": roll, "y": pitch, "z": yaw},
+                "z_scale": thickness_scale_k,
                 "airfoil": tip_profile.get("airfoil"),
             }
         )
@@ -655,11 +680,8 @@ def build_winglet_loft(
 
     le_curv_val = winglet.le_curvature
     te_curv_val = winglet.te_curvature
-    t_root = winglet.toe_root
-    t_tip = winglet.toe_tip
     root_chord_scale = winglet.root_chord_scale
     tip_chord_scale = winglet.tip_chord_scale
-    tip_thickness_scale = winglet.tip_thickness_scale
 
     n_upper, n_lower, n_wall = 28, 28, 7
     global_x_upper = [0.5 * (1.0 + math.cos(math.pi * i / (n_upper - 1))) for i in range(n_upper)]
@@ -670,32 +692,9 @@ def build_winglet_loft(
     z_te_u = interp_branch_z(upper_b, 1.0)
     z_te_l = interp_branch_z(lower_b, 1.0)
 
-    h_upper = max(global_z_upper) * tip_chord
-    h_lower = abs(min(global_z_lower)) * tip_chord
-    h_in_total = h_upper if winglet.cant_tip >= 0.0 else h_lower
-    min_blend_arc = 1.2 * h_in_total * abs(math.radians(winglet.cant_tip)) * (math.pi * 0.5)
-    effective_blend = (
-        max(winglet.blend_radius, min_blend_arc) if winglet.blend_radius > 0.0 else 0.0
+    u_vals, cant_angles_rad, out_offsets, z_offsets = _winglet_curve(
+        winglet, coords, tip_chord, n_stations
     )
-
-    n_pts = max(n_stations, 20)
-    u_vals = [0.5 * (1.0 - math.cos(math.pi * i / (n_pts - 1))) for i in range(n_pts)]
-    cant_angles_rad = winglet_cant_angles(
-        u_vals, winglet.cant_root, winglet.cant_tip, effective_blend, winglet_height
-    )
-
-    y_offsets: list[float] = [0.0]
-    z_offsets: list[float] = [0.0]
-
-    for i in range(1, n_pts):
-        du = u_vals[i] - u_vals[i - 1]
-        d_cant = cant_angles_rad[i] - cant_angles_rad[i - 1]
-        h_in = h_upper if (cant_angles_rad[i] + cant_angles_rad[i - 1]) >= 0.0 else h_lower
-        ds = max(winglet_height * du, 1.15 * h_in * abs(d_cant))
-        avg_cos = 0.5 * (math.cos(cant_angles_rad[i - 1]) + math.cos(cant_angles_rad[i]))
-        avg_sin = 0.5 * (math.sin(cant_angles_rad[i - 1]) + math.sin(cant_angles_rad[i]))
-        y_offsets.append(y_offsets[-1] + ds * avg_cos * span_dir)
-        z_offsets.append(z_offsets[-1] + ds * avg_sin)
 
     m0_le = winglet_height * math.tan(math.radians(le_s_root))
     m1_le = winglet_height * math.tan(math.radians(le_s_tip))
@@ -733,21 +732,18 @@ def build_winglet_loft(
             x_te_u = c0 * h00 + x_te_tip * h01 + k0_te * h10 + k1_te * h11 + te_curv_val * bow
             chord_wl = max(x_te_u - x_le_u, 0.05 * c1)
 
-            ds_y = y_offsets[idx]
+            ds_y = out_offsets[idx] * span_dir
             ds_z = z_offsets[idx]
 
             cant_rad = cant_angles_rad[idx]
             cos_cant = math.cos(cant_rad)
             sin_cant = math.sin(cant_rad)
 
-            toe_deg = (
-                2.0 * (1.0 - u) * u * t_root + (u**2) * t_tip if abs(t_root) > 1e-6 else t_tip * u
-            )
-            toe_rad = math.radians(toe_deg)
+            toe_rad = math.radians(_winglet_toe_deg(winglet, u))
             cos_toe = math.cos(toe_rad)
             sin_toe = math.sin(toe_rad)
 
-            t_scale = 1.0 + (tip_thickness_scale - 1.0) * u
+            t_scale = _winglet_thickness_scale(winglet, u)
             x_pivot = x_le_u + twist_location * chord_wl
 
         def _calc_pt(
@@ -857,33 +853,11 @@ def build_winglet_tip_cap_loft(
     if max_h < 1e-6:
         return None
 
-    # Compute the exact outer tip position & cant matching build_winglet_loft.
-    global_x_upper = [0.5 * (1.0 + math.cos(math.pi * i / 27)) for i in range(28)]
-    global_x_lower = [0.5 * (1.0 - math.cos(math.pi * i / 27)) for i in range(28)]
-    h_upper = max(interp_branch_z(upper_b, x) for x in global_x_upper) * tip_chord
-    h_lower = abs(min(interp_branch_z(lower_b, x) for x in global_x_lower)) * tip_chord
-    h_in_total = h_upper if winglet.cant_tip >= 0.0 else h_lower
-    min_blend_arc = 1.2 * h_in_total * abs(math.radians(winglet.cant_tip)) * (math.pi * 0.5)
-    effective_blend = (
-        max(winglet.blend_radius, min_blend_arc) if winglet.blend_radius > 0.0 else 0.0
+    _u_vals, cant_angles_rad, out_offsets, z_offsets = _winglet_curve(
+        winglet, coords, tip_chord, n_stations
     )
-
-    n_pts = max(n_stations, 20)
-    u_vals = [0.5 * (1.0 - math.cos(math.pi * i / (n_pts - 1))) for i in range(n_pts)]
-    cant_angles_rad = winglet_cant_angles(
-        u_vals, winglet.cant_root, winglet.cant_tip, effective_blend, winglet.winglet_height
-    )
-    base_y = 0.0
-    base_z = 0.0
-    for i in range(1, n_pts):
-        du = u_vals[i] - u_vals[i - 1]
-        d_cant = cant_angles_rad[i] - cant_angles_rad[i - 1]
-        h_in = h_upper if (cant_angles_rad[i] + cant_angles_rad[i - 1]) >= 0.0 else h_lower
-        ds = max(winglet.winglet_height * du, 1.15 * h_in * abs(d_cant))
-        avg_cos = 0.5 * (math.cos(cant_angles_rad[i - 1]) + math.cos(cant_angles_rad[i]))
-        avg_sin = 0.5 * (math.sin(cant_angles_rad[i - 1]) + math.sin(cant_angles_rad[i]))
-        base_y += ds * avg_cos * span_dir
-        base_z += ds * avg_sin
+    base_y = out_offsets[-1] * span_dir
+    base_z = z_offsets[-1]
 
     m0_le = winglet.winglet_height * math.tan(math.radians(le_s_root))
     m1_le = winglet.winglet_height * math.tan(math.radians(le_s_tip))

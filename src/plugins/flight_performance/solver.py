@@ -48,7 +48,7 @@ class FlightPerformanceSolver(AbstractSolver):
     """Steady level-flight envelope: speeds, climb, range and endurance."""
 
     LABEL = "Flight Performance"
-    VERSION = 3
+    VERSION = 4
 
     SUMMARY_GROUPS: ClassVar[dict[str, tuple[str, ...]]] = {
         "Aircraft": ("mass", "wing_area", "air_density", "cl_max", "ld_max"),

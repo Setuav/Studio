@@ -39,9 +39,9 @@ placed with the attachment transforms of the components. See
 Modeling pages for the component parameters.
 
 **Lifting surfaces.** Each lifting surface with at least two sections becomes
-an AeroSandbox wing. Each section keeps its leading-edge position, chord, and
-airfoil. The section twist is the section pitch plus the pitch of the frame
-the surface is attached to. When a **Root Extension** is present, its inboard
+an AeroSandbox wing. Each section keeps its leading edge, chord, and airfoil as
+the 3D model draws them. Its twist is its incidence seen along the span, so the
+pitch of an upright fin gives none and its yaw does. When a **Root Extension** is present, its inboard
 stations are included; a **Blend** extension is reduced to a few evenly spaced
 stations. A **Winglet** tip cap is included; other tip caps are not.
 

@@ -25,6 +25,7 @@ from plugins.geometry.engine.lifting_surface_tips import (
     build_winglet_loft,
     build_winglet_tip_cap_loft,
     compute_winglet_projected_dimensions,
+    tip_airfoil,
     winglet_parameters,
     winglet_sweep_angles,
 )
@@ -2137,7 +2138,10 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         wing_comp = self._winglet_wing()
         cap = _tip_cap("main-wing", new_tip_cap_geometry("winglet"), "main-wing-tip-cap")
         api, _editor = self._tip_cap_editor([wing_comp, cap], cap)
-        height, span = compute_winglet_projected_dimensions(WINGLET_DEFAULTS)
+        wing_geometry = wing_comp["parameters"]["geometry"]
+        height, span = compute_winglet_projected_dimensions(
+            WINGLET_DEFAULTS, tip_airfoil(wing_geometry), wing_geometry["profiles"][-1]["chord"]
+        )
         self.assertAlmostEqual(api.get_field(cap, "projected_height"), height)
         self.assertAlmostEqual(api.get_field(cap, "projected_span"), span)
         with self.assertRaisesRegex(ValueError, "Projected Height"):
@@ -2156,6 +2160,55 @@ class LiftingSurfaceGeometryTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(KeyError, "winglet_height"):
             api.set_field(cap, "winglet_height", 100.0)
+
+    def test_a_root_extension_follows_the_sections_dihedral_to_the_plane(self) -> None:
+        from plugins.geometry.engine.lifting_surface_root_fairing import (
+            compute_root_transition_stations,
+            new_root_fairing_geometry,
+        )
+        from plugins.geometry.engine.transforms import transform_matrix, transform_point
+
+        rise = math.tan(math.radians(10.0))
+        profiles = [
+            {
+                "position": {"x": 0.2 * y, "y": y, "z": y * rise},
+                "chord": 200.0,
+                "rotation": {"x": 0.0, "y": 0.0, "z": 0.0},
+                "airfoil": "0012",
+            }
+            for y in (0.0, 600.0)
+        ]
+        for shape, roll in (("straight", 0.0), ("straight", 20.0), ("continue_wing", 20.0)):
+            with self.subTest(shape=shape, roll=roll):
+                transform = {"position": {"y": 60.0}, "rotation": {"roll": roll}}
+                wing = {"id": "wing", "transform": transform}
+                geometry = new_root_fairing_geometry(shape, {"direction": "follow_dihedral"})
+                extension = {"parameters": {"geometry": geometry}}
+                inner = compute_root_transition_stations(wing, profiles, extension, mirror=True)[0]
+                position = inner["position"]
+                closing = transform_point(
+                    transform_matrix(transform), (position["x"], position["y"], position["z"])
+                )
+                self.assertAlmostEqual(closing[1], 0.0, places=6)
+                self.assertAlmostEqual(
+                    closing[2], -60.0 * math.tan(math.radians(10.0 + roll)), places=6
+                )
+
+    def test_a_winglets_projected_size_is_that_of_its_loft(self) -> None:
+        geometry = self._winglet_wing()["parameters"]["geometry"]
+        tip = geometry["profiles"][-1]
+        # A blend too tight for the thickness of the wing tip is drawn wider.
+        for blend_radius in (0.0, 20.0, 60.0):
+            with self.subTest(blend_radius=blend_radius):
+                winglet = replace(WINGLET_DEFAULTS, blend_radius=blend_radius, toe_tip=0.0)
+                loft = self._winglet_loft(tip, winglet)
+                assert loft is not None
+                first, last = (min(loft.sections[index].points) for index in (0, -1))
+                height, span = compute_winglet_projected_dimensions(
+                    winglet, tip_airfoil(geometry), tip["chord"]
+                )
+                self.assertAlmostEqual(height, last[2] - first[2], delta=1.0)
+                self.assertAlmostEqual(span, last[1] - first[1], delta=1.0)
 
     def test_winglet_match_wing_tangent(self) -> None:
         """Matched winglets continue the wing edges; unmatched ones use their root sweeps."""
