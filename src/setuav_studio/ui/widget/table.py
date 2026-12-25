@@ -1377,7 +1377,10 @@ class PropertyTableMixin:
             if parsed is None:
                 return
             number, expression = parsed
-            on_changed(f.key, round(number) if f.field_type is int else number, expression)
+            # A formula's value is rounded; a typed fraction is refused, not changed.
+            if f.field_type is int and expression is not None:
+                number = round(number)
+            on_changed(f.key, number, expression)
 
         def _bind_numeric(*, read_only: bool) -> None:
             self._set_property_spinbox(

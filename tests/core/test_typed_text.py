@@ -34,6 +34,7 @@ class _Sweep(AbstractSolver):
     LABEL = "Sweep"
     PARAMETER_FIELDS: ClassVar[list[ParameterField]] = [
         ParameterField(key="speed", label="Speed", default=15.0),
+        ParameterField(key="points", label="Points", field_type=int, default=3, max_value=9),
         ParameterField(key="mode", label="Mode", field_type=str, options=("up", "down")),
     ]
 
@@ -114,6 +115,11 @@ def _analysis_editor(window: MainWindow) -> SolverConfigPropertyEditor:
     QApplication.processEvents()
     (editor,) = window.findChildren(SolverConfigPropertyEditor)
     return editor
+
+
+def _cell(editor: SolverConfigPropertyEditor, label: str) -> ExpressionPropertyCell:
+    (cell,) = [c for c in editor.findChildren(ExpressionPropertyCell) if c._label == label]
+    return cell
 
 
 def _saved_y(window: MainWindow) -> float:
@@ -327,3 +333,27 @@ def test_a_choice_a_read_only_project_refuses_goes_back(window: MainWindow) -> N
     mode.setCurrentIndex(mode.findText("down"))
 
     assert mode.currentIndex() == shown
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored", "error"),
+    [
+        ("5", 5, ""),
+        ("4.6", 3, "Points takes a whole number, not 4.6"),
+        ("=9.2 / 2", 5, ""),
+    ],
+)
+def test_a_fraction_typed_for_a_whole_number_is_refused(
+    window: MainWindow, typed: str, stored: int, error: str
+) -> None:
+    cell = _cell(_analysis_editor(window), "Points")
+    _type(cell, typed)
+    cell.line_edit.clearFocus()
+
+    (config,) = window._api.get_solver_configs().values()
+    points = config.parameters.get("points", 3)
+    assert (points, type(points)) == (stored, int)
+    assert cell.line_edit.text() == str(stored)
+    assert cell._has_error is bool(error)
+    if error:
+        assert cell.line_edit.toolTip() == error
