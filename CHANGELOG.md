@@ -577,6 +577,9 @@ These affect plugins; projects open as before.
 
 ### Fixed
 
+- A control surface sized by its **Area** has that area: its **Span End** could come out too
+  far, and its **Eta** values stay as they were. The area starts at the one it has when
+  the mode is chosen, and one that does not fit is refused.
 - Aerodynamics gets each section of a wing, tail or winglet as the 3D model draws it. The
   pitch of a V-tail counted in full instead of its part across the span, about 40 % too
   much lift at 45°; the yaw of an upright fin did not count; a surface mirrored across YZ
@@ -585,7 +588,8 @@ These affect plugins; projects open as before.
 - **Projected Height** and **Projected Span** of a winglet are those of the one drawn.
 - A **Continuous** or **Follow Dihedral** root extension follows the dihedral of the
   section and closes on the mirror plane.
-- The airfoils mid321a, mid321b and mid321c have their thickness.
+- The airfoils mid321a, mid321b and mid321c have their thickness, and those of the NACA 16
+  and 6 series in the list, such as naca63206, can be chosen.
 - The mass balance of a mirrored fin, V-tail or wing off the mirror plane has the right
   CG height and inertia: it was mirrored twice. The sweep, dihedral and twist of a
   lifting or control surface count in its CG and inertia.

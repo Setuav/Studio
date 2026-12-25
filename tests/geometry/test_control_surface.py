@@ -492,6 +492,35 @@ class ControlSurfaceGeometryTests(unittest.TestCase):
         self._type_into(editor, "eta_end", "0.9")
         self.assertAlmostEqual(geometry()["span_end"], 720.0)
 
+    def test_an_area_sizes_the_control_surface(self) -> None:
+        wing = self._wing(500.0, 300.0, 150.0)
+        control = self._control(
+            {"sizing_mode": "ratio", "eta_start": 0.4, "eta_end": 0.8, "chord_fraction": 0.25}
+        )
+        api, editor = self._open([wing, control], control)
+
+        # The area starts at the one it has: 0.25 of a chord of 240 to 180 mm over 200 mm.
+        self._choose(editor, editor.properties_table, "sizing_mode", "area_chord")
+        self.assertAlmostEqual(api.get_field(control, "area"), 1.05)
+        self.assertEqual(api.get_field(control, "span_end"), 400.0)
+
+        # From 100 mm on, 67.5 d - 0.0375 d² = 5000 mm² gives d = 77.4 mm.
+        api.set_field(control, "span_start", 100.0)
+        api.set_field(control, "area", 0.5)
+        self.assertAlmostEqual(api.get_field(control, "span_end"), 177.4, delta=0.1)
+        self.assertAlmostEqual(api.get_field(control, "eta_start"), 0.2)
+        self.assertAlmostEqual(api.get_field(control, "eta_end"), 0.3548, delta=2e-4)
+        with self.assertRaisesRegex(ValueError, "does not fit here"):
+            api.set_field(control, "area", 20.0)
+
+        self._choose(editor, editor.properties_table, "sizing_mode", "area_span")
+        api.set_field(control, "span_end", 300.0)
+        self.assertAlmostEqual(api.get_field(control, "eta_end"), 0.6)
+        # A mean chord of 240 mm over 200 mm.
+        self.assertAlmostEqual(api.get_field(control, "chord_fraction"), 0.104, delta=1e-3)
+        with self.assertRaisesRegex(ValueError, "does not fit here"):
+            api.set_field(control, "area", 20.0)
+
     def test_control_surface_editor_shows_its_lifting_surface_and_stays_on_it(self) -> None:
         wing = self._wing(500.0, 200.0, 200.0)
         other = {**self._wing(1000.0, 400.0, 400.0), "id": "wing-2", "name": "Wing 2"}
