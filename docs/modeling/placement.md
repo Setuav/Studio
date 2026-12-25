@@ -14,6 +14,10 @@ All geometry uses one right-handed axis system:
 | +Y | Right (starboard), looking forward. A lifting surface is built along +Y. |
 | +Z | Up. |
 
+<figure>
+--8<-- "docs/modeling/images/axes.svg"
+</figure>
+
 Each component has its own frame. A component that is not attached to another
 one is placed in the vehicle frame. The fuselage created by **Add Fuselage** has
 its nose at X = 0.

@@ -132,6 +132,10 @@ values are editable; the others are calculated and read-only.
 | Average Chord | mm | Panel area divided by \(b_p\): \(S_p / b_p\). |
 | MAC | mm | Mean aerodynamic chord: the area-weighted mean of the section MACs, each \(\tfrac{2}{3}\left(c_0 + c_1 - \dfrac{c_0 c_1}{c_0 + c_1}\right)\) for a section from chord \(c_0\) to \(c_1\). On a surface mirrored across XZ the centre strip counts with chord \(c_r\). |
 
+<figure>
+--8<-- "docs/modeling/images/planform.svg"
+</figure>
+
 The area adds up every section, so a surface with several sections has its
 real area, not that of one straight-tapered panel from the root chord to the
 tip chord. With \(b_p\) the sum of the section spans, \(S_p\) the sum of the
@@ -165,6 +169,10 @@ The **Angles** section shows the root-to-tip angles of the whole surface.
 | Dihedral Angle | ° | Dihedral from the root to the tip profile. |
 | Twist / Washout | ° | Tip incidence minus root incidence. A negative value is washout. |
 | Twist Reference | — | Chord point the profiles twist about: **Leading Edge (0%)**, **Quarter Chord (25% c)**, **Half Chord (50%)**, **Hinge Line (75%)**, or **Trailing Edge (100%)**. |
+
+<figure>
+--8<-- "docs/modeling/images/angles.svg"
+</figure>
 
 A value typed into **Sweep Angle** or **Dihedral Angle** changes the slope of
 every section by the same amount, so cranks are kept. A value typed into

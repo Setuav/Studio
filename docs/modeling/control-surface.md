@@ -30,6 +30,10 @@ Span positions are measured along Y from the root profile of the lifting
 surface. The semi-span \(s\) is the Y distance from the root profile to the tip
 profile of one side. Fractions of the span are "eta" values: \(\eta = y / s\).
 
+<figure>
+--8<-- "docs/modeling/images/control-surface.svg"
+</figure>
+
 | Parameter | Unit | Description |
 |---|---|---|
 | Sizing Driver Mode | — | Which values you edit and which ones are kept when the lifting surface changes. See below. |
