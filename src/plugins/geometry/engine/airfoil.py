@@ -729,8 +729,14 @@ def resolve_airfoil_input(text: str) -> str | dict[str, Any]:
     naca_match = _NACA_TYPED.fullmatch(typed)
     if naca_match is not None:
         code = naca_match.group(1)
-        sample_airfoil_points(code)
-        return code
+        try:
+            return _naca_code(code)
+        except ValueError:
+            # A section of another series, such as NACA 63206, is in the library only.
+            library = load_database_airfoil(f"naca{code}")
+            if library is None:
+                raise
+            return library
 
     lower = typed.lower()
     norm = _normalize_airfoil_key(typed)
