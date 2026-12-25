@@ -97,6 +97,23 @@ def _propeller_sort_values(propeller: PropellerEntry) -> tuple[Any, ...]:
     )
 
 
+def _sort_rows(model: MotorCatalogModel | PropellerCatalogModel) -> None:
+    """Sort the rows of ``model``; the selected row stays selected."""
+    model.layoutAboutToBeChanged.emit()
+    kept = model.persistentIndexList()
+    entries = [model.get_entry(index.row()) for index in kept]
+    model._apply_sort()
+    rows = {id(entry): row for row, entry in enumerate(model._entries)}
+    model.changePersistentIndexList(
+        kept,
+        [
+            model.index(rows[id(entry)], index.column())
+            for index, entry in zip(kept, entries, strict=True)
+        ],
+    )
+    model.layoutChanged.emit()
+
+
 class MotorCatalogModel(QAbstractTableModel):
     """Virtualized table model for motor database entries."""
 
@@ -177,9 +194,7 @@ class MotorCatalogModel(QAbstractTableModel):
     def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
         self._sort_col = column
         self._sort_order = order
-        self.beginResetModel()
-        self._apply_sort()
-        self.endResetModel()
+        _sort_rows(self)
 
     def _apply_sort(self) -> None:
         col = self._sort_col
@@ -284,9 +299,7 @@ class PropellerCatalogModel(QAbstractTableModel):
     def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
         self._sort_col = column
         self._sort_order = order
-        self.beginResetModel()
-        self._apply_sort()
-        self.endResetModel()
+        _sort_rows(self)
 
     def _apply_sort(self) -> None:
         col = self._sort_col

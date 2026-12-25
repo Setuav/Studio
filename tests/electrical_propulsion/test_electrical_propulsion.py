@@ -734,6 +734,18 @@ class TestElectricalPropulsion(unittest.TestCase):
         self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
         self.assertIs(dialog.selected_motor, first)
 
+    def test_sorting_the_catalog_keeps_its_row_selected(self) -> None:
+        dialog = self._motor_chooser()
+        chosen = dialog.selected_motor
+        assert chosen is not None
+
+        for column in range(dialog.motor_model.columnCount()):
+            for order in (Qt.SortOrder.DescendingOrder, Qt.SortOrder.AscendingOrder):
+                dialog.motor_view.sortByColumn(column, order)
+                (selected,) = dialog.motor_view.selectionModel().selectedRows()
+                self.assertIs(dialog.motor_model.get_entry(selected.row()), chosen)
+                self.assertIs(dialog.selected_motor, chosen)
+
     def test_analysis_buttons_add_solver_configs(self) -> None:
         from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
         from plugins.electrical_propulsion.solver import (
