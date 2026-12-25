@@ -160,7 +160,7 @@ def _joined(sign: str, level: int, a: Any, b: Any) -> Source | None:
     """The source of two values, each a value with its source, with ``sign`` between."""
     if a[1] is None and b[1] is None:
         return None
-    right = level + 1 if sign in "-/" else level
+    right = level + 1 if sign in ("-", "/", "//", "%") else level
     text = f"{_written(a[0], a[1], level)} {sign} {_written(b[0], b[1], right)}"
     return Source(text, level, _projects(a[1], b[1]))
 
@@ -202,6 +202,17 @@ def _multiplied(a: Any, b: Any, sign: str) -> Any:
             Torque if kinds == {Force, Length} else None,
         )
     return _made(left[0] / right[0], source, _dimension(a) / _dimension(b), _scale(a) / _scale(b))
+
+
+def _divided(a: Any, b: Any, sign: str, reckon: Callable[[Any, Any], Any]) -> Any:
+    """``a // b`` or ``a % b`` of two numbers; of a measure it would depend on the unit."""
+    if not (_reads(a) and _reads(b)) or isinstance(a, Measure) or isinstance(b, Measure):
+        return NotImplemented
+    left, right = (number_of(a), source_of(a)), (number_of(b), source_of(b))
+    source = _joined(sign, _MULTIPLIED, left, right)
+    if source is not None:  # In brackets within a product: 2 * (a // b) is not 2 * a // b.
+        source = Source(source.text, _ADDED, source.projects)
+    return _number(reckon(left[0], right[0]), source)
 
 
 def _scale(value: Any) -> float:
@@ -272,6 +283,18 @@ class _Reckoned:
 
     def __rtruediv__(self, other: Any) -> Any:
         return _multiplied(other, self, "/")
+
+    def __floordiv__(self, other: Any) -> Any:
+        return _divided(self, other, "//", operator.floordiv)
+
+    def __rfloordiv__(self, other: Any) -> Any:
+        return _divided(other, self, "//", operator.floordiv)
+
+    def __mod__(self, other: Any) -> Any:
+        return _divided(self, other, "%", operator.mod)
+
+    def __rmod__(self, other: Any) -> Any:
+        return _divided(other, self, "%", operator.mod)
 
     def __pow__(self, other: Any) -> Any:
         return powered(self, other)
