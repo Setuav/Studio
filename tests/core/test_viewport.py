@@ -760,6 +760,14 @@ class TestStudioViewport(unittest.TestCase):
         # Test theme update
         self.viewport.update_theme_style()
 
+    def test_the_view_cube_stands_clear_of_the_bar(self) -> None:
+        bar, cube = self.viewport.hud, self.viewport.view_cube
+        for width in (1400, bar.sizeHint().width() + 60):
+            self.viewport.resize(width, 600)
+            self.viewport._reposition_hud()
+            self.assertFalse(bar.geometry().intersects(cube.geometry()), width)
+            self.assertTrue(self.viewport.rect().contains(cube.geometry()), width)
+
     def test_viewport_hud_layers(self) -> None:
         hud = self.viewport.hud
         self.assertIsNotNone(hud.layers_button)
