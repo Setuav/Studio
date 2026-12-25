@@ -28,6 +28,10 @@ class ProjectSaveError(Exception):
     """Raised when a project cannot be saved."""
 
 
+class ProjectChangedError(ProjectSaveError):
+    """Raised when saving would write over what another program saved in the file."""
+
+
 @dataclass
 class ProjectDocument:
     """Represent the open Setuav project exposed to plugins.
@@ -48,6 +52,9 @@ class ProjectDocument:
     # Set when the file comes from a newer minor project format, or holds data of a
     # later version than Studio or a plugin reads.
     format_warning: str | None = field(default=None, compare=False)
+    # The checksum of the project.json in the file at ``path`` as this project knows it,
+    # from reading or writing it; None while there is no file.
+    file_checksum: int | None = field(default=None, compare=False, repr=False)
     # Deserialized solver results by id, kept in step with data["solver_results"].
     _solver_results_cache: dict[str, SolverResult] = field(
         default_factory=dict, init=False, compare=False, repr=False
@@ -376,7 +383,8 @@ def open_project(
             f"Setuav Studio opens .suav projects; {selected_path.name} is not one. "
             "A project.json opens once zipped into a .suav file."
         )
-    doc = ProjectDocument(selected_path, _read_suav(selected_path))
+    data, checksum = _read_suav(selected_path)
+    doc = ProjectDocument(selected_path, data, file_checksum=checksum)
     doc.format_warning = _check_format_version(doc.data, selected_path)
     _check_data_versions(doc.data, selected_path)
 
@@ -409,8 +417,14 @@ def save_project(
     path: str | Path | None = None,
     *,
     api: Any | None = None,
+    overwrite: bool = False,
 ) -> None:
-    """Write the project; ``api`` gives formulas the plugins' component models."""
+    """Write the project to its file, or to ``path``; ``api`` gives formulas the plugins'
+    component models.
+
+    @throws ProjectChangedError Another program changed the project's file since it was
+        read or saved here. ``overwrite`` writes over that.
+    """
     if project.read_only:
         raise ProjectSaveError(
             f"Cannot save project: opened read-only due to validation issues ({project.path})"
@@ -442,7 +456,12 @@ def save_project(
     if target.suffix.lower() != ".suav":
         raise ProjectSaveError(f"A project is a .suav file; {target.name} is not")
     try:
-        _write_suav(project, target, data=save_data)
+        if path is None and not overwrite and _changed_elsewhere(project):
+            raise ProjectChangedError(
+                f"Another program changed {target.name} since it was opened or saved here. "
+                "Save the project under another name, or open it again."
+            )
+        project.file_checksum = _write_suav(project, target, data=save_data)
         project.path = target
     except OSError as exc:
         raise ProjectSaveError(f"Cannot save project: {target}") from exc
@@ -455,17 +474,28 @@ def save_project(
     project.modified = False
 
 
-def _read_suav(path: Path) -> dict[str, Any]:
+def _changed_elsewhere(project: ProjectDocument) -> bool:
+    """Whether the project's file no longer holds what was read from it or written to it."""
+    if project.file_checksum is None or not project.path.exists():
+        return False
+    with ZipFile(project.path) as archive:
+        found = [info.CRC for info in archive.infolist() if info.filename == "project.json"]
+    return found != [project.file_checksum]
+
+
+def _read_suav(path: Path) -> tuple[dict[str, Any], int]:
+    """The data of the project in the file ``path``, and its checksum."""
     try:
         with ZipFile(path) as archive:
             data = json.loads(archive.read("project.json").decode("utf-8"))
+            checksum = archive.getinfo("project.json").CRC
     except FileNotFoundError as exc:
         raise ProjectOpenError(f"Project archive not found: {path}") from exc
     except KeyError as exc:
         raise ProjectOpenError("Project archive has no project.json at its root") from exc
     except (BadZipFile, OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ProjectOpenError(f"Cannot read project archive: {path}") from exc
-    return _require_object(data)
+    return _require_object(data), checksum
 
 
 def write_project_json(archive: ZipFile, data: dict[str, Any]) -> None:
@@ -478,15 +508,16 @@ def project_json(data: dict[str, Any], indent: int | None = None) -> str:
     return json.dumps(data, ensure_ascii=False, indent=indent, default=_json_default)
 
 
-def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any] | None = None) -> None:
+def _write_suav(project: ProjectDocument, target: Path, data: dict[str, Any]) -> int:
+    """Write the project with ``data`` to the file ``target``; the checksum of the data."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    payload = data if data is not None else project.data
     with (
         replacing(target) as written,
         ZipFile(written, "w", compression=ZIP_DEFLATED) as destination,
     ):
         _copy_project_files_to_archive(project, destination)
-        write_project_json(destination, payload)
+        write_project_json(destination, data)
+        return destination.getinfo("project.json").CRC
 
 
 def _copy_project_files_to_archive(project: ProjectDocument, destination: ZipFile) -> None:

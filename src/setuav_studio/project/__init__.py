@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from setuav_studio.project.document import (
+    ProjectChangedError,
     ProjectDocument,
     ProjectOpenError,
     ProjectSaveError,
@@ -18,6 +19,7 @@ from setuav_studio.project.validation import (
 
 __all__ = [
     "Issue",
+    "ProjectChangedError",
     "ProjectDocument",
     "ProjectOpenError",
     "ProjectSaveError",

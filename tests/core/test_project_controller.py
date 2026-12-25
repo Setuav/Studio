@@ -72,3 +72,37 @@ def test_a_name_typed_without_its_end_writes_over_no_project(
 
     assert warning.call_count == 2
     assert _names(path) == ["Ballast"]
+
+
+@pytest.mark.parametrize("answer", ["Cancel", "Save", "Discard"])
+def test_a_file_another_program_changed_is_not_written_over_unasked(
+    window: MainWindow, tmp_path: Path, answer: str
+) -> None:
+    path = tmp_path / "plane.suav"
+    save_project(create_project(path))
+    controller = window.project_controller
+    assert controller.open_project(str(path))
+    window._api.add_component("org.setuav.core:point-mass", name="Mine")
+
+    other = open_project(path)
+    other.data["components"] = [
+        {"id": "a", "name": "Theirs", "type": "org.setuav.core:point-mass", "parameters": {}}
+    ]
+    save_project(other)
+
+    chosen = (str(tmp_path / "copy.suav"), "")
+    button = MessageDialog.StandardButton[answer]
+    with (
+        patch.object(MessageDialog, "question", return_value=button) as question,
+        patch.object(QFileDialog, "getSaveFileName", return_value=chosen),
+    ):
+        assert controller.save_project() is (answer != "Cancel")
+        assert question.call_count == 1
+
+        assert _names(path) == (["Mine"] if answer == "Discard" else ["Theirs"])
+        if answer == "Save":
+            assert _names(tmp_path / "copy.suav") == ["Mine"]
+        if answer != "Cancel":
+            window._api.add_component("org.setuav.core:point-mass", name="Second")
+            assert controller.save_project()
+            assert question.call_count == 1, "it is the project's own file again"

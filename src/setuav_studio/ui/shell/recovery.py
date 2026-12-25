@@ -45,7 +45,11 @@ class RecoveryFile:
         temporary = self._path.with_suffix(".tmp")
         with ZipFile(temporary, "w", compression=ZIP_DEFLATED) as archive:
             write_project_json(archive, project.data)
-            origin = {"path": str(project.path), "untitled": project.untitled}
+            origin = {
+                "path": str(project.path),
+                "untitled": project.untitled,
+                "file_checksum": project.file_checksum,
+            }
             archive.writestr(_ORIGIN, json.dumps(origin))
         temporary.replace(self._path)
 
@@ -76,6 +80,7 @@ def read_recovery(path: Path) -> ProjectDocument:
         origin = json.loads(archive.read(_ORIGIN))
     project.path = Path(origin["path"])
     project.untitled = origin["untitled"]
+    project.file_checksum = origin.get("file_checksum")
     return project
 
 
