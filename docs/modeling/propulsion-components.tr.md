@@ -239,7 +239,7 @@ sözcük üreticide, adda veya kimlikte geçmelidir.
 | Motorlar | Üretici, Model / Ad, KV (RPM/V), En Yüksek Akım (A), En Yüksek Güç (W), Kütle (g), Rm (Ω) | Arama kutusu ve üretici listesi (**Bütün Üreticiler**). Liste en çok 500 eşleşme gösterir. |
 | Pervaneler | Üretici, Model, Çap (in), Çap (mm), Hatve (in), Pala Sayısı | Arama kutusu. |
 
-Kataloglarda 129 üreticinin 7,880 motoru ve 441 APC pervanesi vardır. Her pervane kaydında
+Kataloglarda 129 üreticinin 7880 motoru ve 441 APC pervanesi vardır. Her pervane kaydında
 devire ve ilerleme oranına göre itki ve güç katsayılarının tablosu bulunur. Batarya kataloğu
 yoktur; bataryalar kimyalarıyla tanımlanır.
 

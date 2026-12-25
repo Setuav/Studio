@@ -35,7 +35,7 @@ dosyasına bağlı kalmaz.
 
 ## Kanat profili veritabanı {#airfoil-database}
 
-Veritabanında UIUC veritabanının AeroSandbox ile gelen yaklaşık 2,150 profili ve
+Veritabanında UIUC veritabanının AeroSandbox ile gelen yaklaşık 2150 profili ve
 Studio'nun 18 profili vardır. Bu 18 profilin dokuzu koordinat dosyalarından gelir:
 
 | Ad | Kalınlık / kamburluk | Tipik kullanım |
