@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api.events import StudioEvents
+from setuav_studio.ui.language import named, shown, shown_value
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import group_title_style
 from setuav_studio.ui.widget.section import SectionTitle, add_section
@@ -48,7 +49,8 @@ class _OutputEditorBase(PropertyTableMixin, QWidget):
 
     def _step_label(self, result: SolverResult) -> str:
         solver = self._api.get_solver_class(result.solver_id)
-        return (solver.LABEL if solver is not None else "") or result.solver_id
+        label = (solver.LABEL if solver is not None else "") or result.solver_id
+        return shown(label, self._api._plugin_of(result))
 
 
 class OutputPropertyEditor(_OutputEditorBase):
@@ -57,10 +59,10 @@ class OutputPropertyEditor(_OutputEditorBase):
     def __init__(self, api: StudioAPI, selection: dict[str, Any]) -> None:
         super().__init__(api, selection)
         self._loading = False
-        self.general_table = self._property_table([("name", "Name")])
+        self.general_table = self._property_table([("name", self.tr("Name"))])
         self.general_table.cellChanged.connect(self._on_general_cell_changed)
-        add_section(self._content_layout, "General").addWidget(self.general_table)
-        self._steps_layout = add_section(self._content_layout, "Steps")
+        add_section(self._content_layout, self.tr("General")).addWidget(self.general_table)
+        self._steps_layout = add_section(self._content_layout, self.tr("Steps"))
         self.steps_table = self._property_table([])
         self._steps_layout.addWidget(self.steps_table)
         self._content_layout.addStretch()
@@ -111,10 +113,10 @@ class OutputResultPropertyEditor(_OutputEditorBase):
         result = api.get_solver_result(self._result_id)
         if result is None:
             return
-        general = self._property_table([("step", "Step"), ("made", "Made")])
+        general = self._property_table([("step", self.tr("Step")), ("made", self.tr("Made"))])
         self._set_property_value(general, "step", self._step_label(result), editable=False)
         self._set_property_value(general, "made", result.timestamp, editable=False)
-        add_section(self._content_layout, "General").addWidget(general)
+        add_section(self._content_layout, self.tr("General")).addWidget(general)
         self._summary_cells: list[tuple[QTableWidget, SummaryItem]] = []
         self._add_summary(result)
         self._show_summary()
@@ -125,18 +127,23 @@ class OutputResultPropertyEditor(_OutputEditorBase):
     def _show_summary(self, _payload: object = None) -> None:
         """Write the summary's values in the units of the settings."""
         for table, item in self._summary_cells:
-            self._set_property_value(table, item.key, item.display_text(), editable=False)
+            self._set_property_value(
+                table, item.key, shown_value(item, self._plugin), editable=False
+            )
 
     def _add_summary(self, result: SolverResult) -> None:
         if not result.summary:
             return
-        layout = add_section(self._content_layout, "Summary")
+        layout = add_section(self._content_layout, self.tr("Summary"))
+        self._plugin = self._api._plugin_of(result)
         groups: dict[str, list[SummaryItem]] = {}
         for item in result.summary.values():
-            groups.setdefault(item.group, []).append(item)
+            groups.setdefault(item.group, []).append(named(item, self._plugin))
         for title, items in groups.items():
             if len(groups) > 1:
-                layout.addWidget(SectionTitle(title or "Other", title_style=group_title_style()))
+                layout.addWidget(
+                    SectionTitle(title or self.tr("Other"), title_style=group_title_style())
+                )
             table = self._property_table([(i.key, i.label) for i in items])
             self._summary_cells += [(table, item) for item in items]
             layout.addWidget(table)
@@ -144,7 +151,7 @@ class OutputResultPropertyEditor(_OutputEditorBase):
     def _add_files(self, result: SolverResult) -> None:
         if not result.artifacts:
             return
-        layout = add_section(self._content_layout, "Files")
+        layout = add_section(self._content_layout, self.tr("Files"))
         table = self._property_table([(label, label) for label in result.artifacts])
         for label, path in result.artifacts.items():
             self._set_property_value(table, label, path, editable=False)
@@ -153,7 +160,7 @@ class OutputResultPropertyEditor(_OutputEditorBase):
         for row, label in enumerate(result.artifacts):
             button = QToolButton()
             button.setIcon(get_icon("save"))
-            button.setToolTip(f"Save {label} As…")
+            button.setToolTip(self.tr("Save {label} As…").format(label=label))
             button.setAutoRaise(True)
             button.setFixedSize(20, 20)
             button.clicked.connect(lambda _checked=False, a=label: self.save_as(a))
@@ -171,13 +178,18 @@ class OutputResultPropertyEditor(_OutputEditorBase):
             return
         source = self._api.output_folder(self._result_id) / result.artifacts[artifact]
         if source.is_dir():
-            parent = QFileDialog.getExistingDirectory(self, f"Save {artifact} Into")
+            parent = QFileDialog.getExistingDirectory(
+                self, self.tr("Save {name} Into").format(name=artifact)
+            )
             if not parent:
                 return
             destination = Path(parent) / source.name
         else:
             chosen, _filter = QFileDialog.getSaveFileName(
-                self, f"Save {artifact} As", source.name, f"*{source.suffix}"
+                self,
+                self.tr("Save {name} As").format(name=artifact),
+                source.name,
+                f"*{source.suffix}",
             )
             if not chosen:
                 return
@@ -185,9 +197,16 @@ class OutputResultPropertyEditor(_OutputEditorBase):
         try:
             self._api.save_output_file(self._result_id, artifact, destination)
         except OSError as error:
-            self._api.show_status(f"Cannot save {artifact}: {error}", "error")
+            self._api.show_status(
+                self.tr("Cannot save {name}: {error}").format(name=artifact, error=error),
+                "error",
+            )
             return
-        self._api.show_status(f"Saved {artifact} to {destination}", "success", 3000)
+        self._api.show_status(
+            self.tr("Saved {name} to {folder}").format(name=artifact, folder=destination),
+            "success",
+            3000,
+        )
 
 
 __all__ = ["OutputPropertyEditor", "OutputResultPropertyEditor"]

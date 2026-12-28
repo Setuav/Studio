@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import weakref
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 if TYPE_CHECKING:
+    from setuav_studio.api import ParameterField
     from setuav_studio.ui.widget.table import ExpressionPropertyCell
 
 from setuav_studio.model.expression import (
@@ -26,6 +28,8 @@ from setuav_studio.model.expression import (
     evaluate_numeric_input,
 )
 from setuav_studio.ui.style.carbon import TextRole, text_font
+
+translate = QCoreApplication.translate
 
 
 class NoWheelComboBox(QComboBox):
@@ -133,6 +137,25 @@ class NumericSpinBox(QDoubleSpinBox):
         event.accept()
 
 
+def _range_error(field: ParameterField, value: float) -> str | None:
+    """``ParameterField.range_error`` in the language of the interface."""
+    unit = f" {field.unit}" if field.unit else ""
+    if not math.isfinite(value):
+        text = translate("spinbox", "{name} must be a finite number, not {value}")
+        return text.format(name=field.label, value=f"{value:g}")
+    broken = field.broken_limit(value)
+    if broken is None:
+        return None
+    bound, limit = broken
+    text = {
+        "above": translate("spinbox", "{name} is above {limit}, not {value}"),
+        "at least": translate("spinbox", "{name} is at least {limit}, not {value}"),
+        "below": translate("spinbox", "{name} is below {limit}, not {value}"),
+        "at most": translate("spinbox", "{name} is at most {limit}, not {value}"),
+    }[bound]
+    return text.format(name=field.label, limit=f"{limit:g}{unit}", value=f"{value:g}{unit}")
+
+
 def evaluate_table_cell_input(
     value: Any,
     api: Any | None,
@@ -164,7 +187,9 @@ def evaluate_table_cell_input(
         if expr is not None:
             expr = str(value).strip()
     except (ExpressionEvaluationError, ValueError, TypeError) as exc:
-        msg = f"Invalid {label or 'value'}: {exc}"
+        msg = translate("spinbox", "{name} cannot be read: {error}").format(
+            name=label or translate("spinbox", "Value"), error=exc
+        )
         if cell is not None:
             cell.set_error(msg)
         if api is not None:
@@ -174,15 +199,15 @@ def evaluate_table_cell_input(
     from setuav_studio.api.contributions import ParameterField
 
     bounds_field = ParameterField(
-        key=label or "value",
-        label=label or "Value",
+        key="value",
+        label=label or translate("spinbox", "Value"),
         unit=cell._base_unit_symbol() if cell is not None else "",
         min_value=min_val,
         max_value=max_val,
         exclusive_min=exclusive_min,
         exclusive_max=exclusive_max,
     )
-    err = bounds_field.range_error(num_val) if expr is None else None
+    err = _range_error(bounds_field, num_val) if expr is None else None
     if err is not None:
         if cell is not None:
             cell.set_error(err)

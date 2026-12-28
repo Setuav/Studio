@@ -110,12 +110,12 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
             self._loading = False
 
     def _create_general_section(self) -> None:
-        layout = add_section(self._content_layout, "General")
+        layout = add_section(self._content_layout, self.tr("General"))
         self.general_table = self._property_table(
             [
-                ("name", "Name"),
-                ("type", "Type"),
-                ("attach_to", "Lifting Surface"),
+                ("name", self.tr("Name")),
+                ("type", self.tr("Type")),
+                ("attach_to", self.tr("Lifting Surface")),
                 (_SHAPE.key, _SHAPE.label),
             ]
         )
@@ -129,22 +129,22 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
     def _create_properties_sections(self) -> None:
         # The fields of the chosen shape: a straight extension's direction or a
         # blend's span; a continuous extension has none.
-        layout = add_section(self._content_layout, "Root Extension")
+        layout = add_section(self._content_layout, self.tr("Root Extension"))
         self._transition_section = section_of(layout)
         self.properties_table = self._property_table([])
         layout.addWidget(self.properties_table)
 
-        le_layout = add_section(self._content_layout, "Leading Edge")
+        le_layout = add_section(self._content_layout, self.tr("Leading Edge"))
         self._le_section = section_of(le_layout)
         self.le_table = self._property_table([(f.key, f.label) for f in _LEADING_EDGE])
         le_layout.addWidget(self.le_table)
 
-        te_layout = add_section(self._content_layout, "Trailing Edge")
+        te_layout = add_section(self._content_layout, self.tr("Trailing Edge"))
         self._te_section = section_of(te_layout)
         self.te_table = self._property_table([(f.key, f.label) for f in _TRAILING_EDGE])
         te_layout.addWidget(self.te_table)
 
-        root_layout = add_section(self._content_layout, "Root Profile")
+        root_layout = add_section(self._content_layout, self.tr("Root Profile"))
         self._root_section = section_of(root_layout)
         self.root_table = self._property_table([(f.key, f.label) for f in _ROOT_PROFILE])
         root_layout.addWidget(self.root_table)
@@ -167,7 +167,7 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
         project = self._api.project
         wing_id = str(self._component.get("attach_to") or "")
         wing = project.get_component(wing_id) if project is not None and wing_id else None
-        wing_name = str(wing.get("name") or wing_id) if wing is not None else "-- None --"
+        wing_name = str(wing.get("name") or wing_id) if wing is not None else self.tr("-- None --")
 
         self._set_property_value(self.general_table, "name", name)
         self._set_property_value(self.general_table, "type", comp_type, editable=False)
@@ -180,7 +180,7 @@ class RootFairingEditor(PropertyTableMixin, QWidget):
 
         notice = ""
         if self._has_body() is False:
-            notice = "Attach the lifting surface to a fuselage to enable root transitions."
+            notice = self.tr("Attach the lifting surface to a fuselage to enable root transitions.")
         self.notice_label.setText(notice)
         self.notice_label.setVisible(bool(notice))
 

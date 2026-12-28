@@ -24,7 +24,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from plugins.geometry.ui.description import PLUGIN_ID
 from setuav_studio.api import StudioEvents
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.style.theme import table_row_height
 from setuav_studio.ui.widget.spinbox import evaluate_table_cell_input
 from setuav_studio.ui.widget.table import ExpressionPropertyCell
@@ -55,7 +57,7 @@ class DriverPlanformTable(QTableWidget):
     ) -> None:
         """``dependent_groups`` holds groups of values that cannot all be drivers at once."""
         self._keys = tuple(keys)
-        self._labels = labels
+        self._labels = {key: shown(label, PLUGIN_ID) for key, label in labels.items()}
         self._units = units
         self._max_drivers = max_drivers
         self._dependent_groups = dependent_groups
@@ -159,14 +161,18 @@ class DriverPlanformTable(QTableWidget):
     def _blocking_reason(self, key: str) -> str:
         """Why ``key`` cannot become a driver now; empty when it can."""
         if len(self._active_drivers) >= self._max_drivers:
-            return f"{self._max_drivers} values set the planform: uncheck one of them first."
+            return self.tr("{count} values set the planform: uncheck one of them first.").format(
+                count=self._max_drivers
+            )
         active = set(self._active_drivers)
         for group in self._dependent_groups:
             if key in group and (group - {key}) <= active:
-                others = " and ".join(
+                others = self.tr(" and ").join(
                     self._labels[k] for k in self._keys if k in group and k != key
                 )
-                return f"{others} already set this value: uncheck one first."
+                return self.tr("{values} already set this value: uncheck one first.").format(
+                    values=others
+                )
         return ""
 
     def _can_check(self, key: str) -> bool:

@@ -212,7 +212,7 @@ class AirfoilAnalysisToolWindow(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("aerodynamics.airfoil_analysis_tool")
-        self.setWindowTitle("Airfoil Analysis")
+        self.setWindowTitle(self.tr("Airfoil Analysis"))
         apply_window_frame(self)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.resize(1080, 720)
@@ -233,7 +233,7 @@ class AirfoilAnalysisToolWindow(QDialog):
         controls_layout.setContentsMargins(2, 2, 6, 2)
         controls_layout.setSpacing(8)
 
-        profile_group = QGroupBox("Airfoil", controls)
+        profile_group = QGroupBox(self.tr("Airfoil"), controls)
         profile_form = QFormLayout(profile_group)
         self.airfoil_combo = QComboBox(profile_group)
         self.airfoil_combo.setEditable(True)
@@ -243,33 +243,33 @@ class AirfoilAnalysisToolWindow(QDialog):
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
         completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
         self.airfoil_combo.setCompleter(completer)
-        profile_form.addRow("Profile", self.airfoil_combo)
+        profile_form.addRow(self.tr("Profile"), self.airfoil_combo)
         profile_actions = QHBoxLayout()
         profile_actions.setContentsMargins(0, 0, 0, 0)
         profile_actions.setSpacing(GAP)
-        self.browse_button = QPushButton(" Select…", profile_group)
+        self.browse_button = QPushButton(self.tr(" Select…"), profile_group)
         set_native_button(self.browse_button, "catalog")
-        self.browse_button.setToolTip("Browse and search the airfoil database")
+        self.browse_button.setToolTip(self.tr("Browse and search the airfoil database"))
         self.browse_button.clicked.connect(self._browse_airfoils)
         profile_actions.addWidget(self.browse_button, 1)
-        self.import_button = QPushButton(" Import .dat", profile_group)
+        self.import_button = QPushButton(self.tr(" Import .dat"), profile_group)
         set_native_button(self.import_button, "folder--open")
         self.import_button.clicked.connect(self._import_airfoil)
         profile_actions.addWidget(self.import_button, 1)
         profile_form.addRow("", profile_actions)
         controls_layout.addWidget(profile_group)
 
-        solver_group = QGroupBox("Solver", controls)
+        solver_group = QGroupBox(self.tr("Solver"), controls)
         solver_form = QFormLayout(solver_group)
-        solver_form.addRow("Engine", QLabel("NeuralFoil", solver_group))
+        solver_form.addRow(self.tr("Engine"), QLabel(self.tr("NeuralFoil"), solver_group))
         self.model_combo = QComboBox(solver_group)
         for model_size in ("small", "medium", "large", "xlarge"):
             self.model_combo.addItem(model_size, model_size)
         self.model_combo.setCurrentText("large")
-        solver_form.addRow("Model", self.model_combo)
+        solver_form.addRow(self.tr("Model"), self.model_combo)
         controls_layout.addWidget(solver_group)
 
-        condition_group = QGroupBox("Analysis Range", controls)
+        condition_group = QGroupBox(self.tr("Analysis Range"), controls)
         condition_form = QFormLayout(condition_group)
         self.alpha_min_spin = self._float_spin(-30.0, 30.0, -8.0, " °")
         self.alpha_max_spin = self._float_spin(-30.0, 30.0, 18.0, " °")
@@ -282,22 +282,22 @@ class AirfoilAnalysisToolWindow(QDialog):
         self.mach_spin = self._float_spin(0.0, 0.95, 0.05)
         self.mach_spin.setDecimals(3)
         self.ncrit_spin = self._float_spin(1.0, 14.0, 9.0)
-        condition_form.addRow("α minimum", self.alpha_min_spin)
-        condition_form.addRow("α maximum", self.alpha_max_spin)
-        condition_form.addRow("Points", self.alpha_steps_spin)
-        condition_form.addRow("Reynolds", self.reynolds_spin)
-        condition_form.addRow("Mach", self.mach_spin)
-        condition_form.addRow("Ncrit", self.ncrit_spin)
+        condition_form.addRow(self.tr("α minimum"), self.alpha_min_spin)
+        condition_form.addRow(self.tr("α maximum"), self.alpha_max_spin)
+        condition_form.addRow(self.tr("Points"), self.alpha_steps_spin)
+        condition_form.addRow(self.tr("Reynolds"), self.reynolds_spin)
+        condition_form.addRow(self.tr("Mach"), self.mach_spin)
+        condition_form.addRow(self.tr("Ncrit"), self.ncrit_spin)
         controls_layout.addWidget(condition_group)
         controls_layout.addStretch(1)
 
-        self.run_button = QPushButton(" Run Analysis", controls)
+        self.run_button = QPushButton(self.tr(" Run Analysis"), controls)
         set_button_role(self.run_button, "primary", "play")
         self.run_button.setDefault(True)
         self.run_button.clicked.connect(self._run_analysis)
         controls_layout.addWidget(self.run_button)
 
-        self.progress = ProgressBar("Running analysis…", parent=controls)
+        self.progress = ProgressBar(self.tr("Running analysis…"), parent=controls)
         self.progress.setRange(0, 0)
         self.progress.setVisible(False)
         controls_layout.addWidget(self.progress)
@@ -307,19 +307,27 @@ class AirfoilAnalysisToolWindow(QDialog):
         curves_layout = QGridLayout(curves_page)
         curves_layout.setContentsMargins(2, 2, 2, 2)
         curves_layout.setSpacing(4)
-        self.cl_chart = SingleChartWidget("Lift Curve", curves_page)
-        self.polar_chart = SingleChartWidget("Drag Polar", curves_page)
-        self.cm_chart = SingleChartWidget("Pitching Moment", curves_page)
-        self.ld_chart = SingleChartWidget("Aerodynamic Efficiency", curves_page)
+        self.cl_chart = SingleChartWidget(self.tr("Lift Curve"), curves_page)
+        self.polar_chart = SingleChartWidget(self.tr("Drag Polar"), curves_page)
+        self.cm_chart = SingleChartWidget(self.tr("Pitching Moment"), curves_page)
+        self.ld_chart = SingleChartWidget(self.tr("Aerodynamic Efficiency"), curves_page)
         curves_layout.addWidget(self.cl_chart, 0, 0)
         curves_layout.addWidget(self.polar_chart, 0, 1)
         curves_layout.addWidget(self.cm_chart, 1, 0)
         curves_layout.addWidget(self.ld_chart, 1, 1)
-        results_tabs.addTab(curves_page, "Curves")
+        results_tabs.addTab(curves_page, self.tr("Curves"))
 
         self.results_table = QTableWidget(0, 7, results_tabs)
         self.results_table.setHorizontalHeaderLabels(
-            ["α (°)", "CL", "CD", "CM", "L/D", "Top Xtr", "Bottom Xtr"]
+            [
+                self.tr("α (°)"),
+                self.tr("CL"),
+                self.tr("CD"),
+                self.tr("CM"),
+                self.tr("L/D"),
+                self.tr("Top Xtr"),
+                self.tr("Bottom Xtr"),
+            ]
         )
         self.results_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.results_table.setAlternatingRowColors(True)
@@ -328,17 +336,17 @@ class AirfoilAnalysisToolWindow(QDialog):
             QHeaderView.ResizeMode.ResizeToContents
         )
         self.results_table.horizontalHeader().setStretchLastSection(True)
-        results_tabs.addTab(self.results_table, "Data")
+        results_tabs.addTab(self.results_table, self.tr("Data"))
 
         splitter.addWidget(controls)
         splitter.addWidget(results_tabs)
         splitter.setSizes([290, 790])
 
         bottom = QHBoxLayout()
-        self.status_label = QLabel("Ready", self)
+        self.status_label = QLabel(self.tr("Ready"), self)
         set_text_style(self.status_label, color="text-helper")
         bottom.addWidget(self.status_label, 1)
-        close_button = QPushButton("Close", self)
+        close_button = QPushButton(self.tr("Close"), self)
         close_button.clicked.connect(self.close)
         bottom.addWidget(close_button)
         layout.addLayout(bottom)
@@ -368,7 +376,7 @@ class AirfoilAnalysisToolWindow(QDialog):
         chosen = pick_airfoil(
             self.airfoil_combo.currentText(),
             self.browse_button,
-            "Select Airfoil",
+            self.tr("Select Airfoil"),
             self,
         )
         if chosen is None:
@@ -385,9 +393,9 @@ class AirfoilAnalysisToolWindow(QDialog):
     def _import_airfoil(self) -> None:
         file_path, _selected_filter = QFileDialog.getOpenFileName(
             self,
-            "Import Airfoil Coordinates",
+            self.tr("Import Airfoil Coordinates"),
             "",
-            "Airfoil Files (*.dat *.txt *.cor *.af);;All Files (*)",
+            self.tr("Airfoil Files (*.dat *.txt *.cor *.af);;All Files (*)"),
         )
         if not file_path:
             return
@@ -395,7 +403,7 @@ class AirfoilAnalysisToolWindow(QDialog):
         try:
             name, points = parse_airfoil_dat(path.read_text(encoding="utf-8", errors="replace"))
         except (OSError, ValueError) as error:
-            MessageDialog.critical(self, "Airfoil Import", str(error))
+            MessageDialog.critical(self, self.tr("Airfoil Import"), str(error))
             return
         label = name or path.stem
         spec = {
@@ -431,8 +439,8 @@ class AirfoilAnalysisToolWindow(QDialog):
         if alpha_max <= alpha_min:
             MessageDialog.warning(
                 self,
-                "Invalid Range",
-                "Maximum angle of attack must be greater than the minimum.",
+                self.tr("Invalid Range"),
+                self.tr("Maximum angle of attack must be greater than the minimum."),
             )
             return
 
@@ -448,7 +456,7 @@ class AirfoilAnalysisToolWindow(QDialog):
         )
         self.run_button.setEnabled(False)
         self.progress.setVisible(True)
-        self.status_label.setText("Analysis running…")
+        self.status_label.setText(self.tr("Analysis running…"))
 
         self._running = True
 
@@ -459,7 +467,7 @@ class AirfoilAnalysisToolWindow(QDialog):
             return result
 
         self._api.tasks.submit(
-            "Airfoil analysis",
+            self.tr("Airfoil analysis"),
             _run_request,
             on_finished=self._analysis_completed,
             on_error=self._analysis_failed,
@@ -471,23 +479,30 @@ class AirfoilAnalysisToolWindow(QDialog):
         rows = result["rows"]
         self._populate_results(rows)
         self.status_label.setText(
-            f"{result.get('airfoil', 'Airfoil')} · {result.get('engine', '')} · "
-            f"{len(rows)} point(s)"
-            f"{' · cached' if result.get('cache_hit') else ''}"
+            " · ".join(
+                [
+                    result["airfoil"],
+                    result["engine"],
+                    self.tr("%n point(s)", "", len(rows)),
+                    *([self.tr("cached")] if result["cache_hit"] else []),
+                ]
+            )
         )
-        self._api.show_status("Airfoil analysis complete", "success", 3000)
+        self._api.show_status(self.tr("Airfoil analysis complete"), "success", 3000)
 
     def _analysis_failed(self, error: Exception) -> None:
         self._analysis_finished()
         message = str(error)
-        self.status_label.setText(f"Analysis failed: {message}")
-        self._api.show_status(f"Airfoil analysis failed: {message}", "error", 5000)
-        MessageDialog.critical(self, "Airfoil Analysis", message)
+        self.status_label.setText(self.tr("Analysis failed: {error}").format(error=message))
+        self._api.show_status(
+            self.tr("Airfoil analysis failed: {error}").format(error=message), "error", 5000
+        )
+        MessageDialog.critical(self, self.tr("Airfoil Analysis"), message)
 
     def _analysis_cancelled(self) -> None:
         self._analysis_finished()
-        self.status_label.setText("Analysis cancelled.")
-        self._api.show_status("Airfoil analysis cancelled", "warning", 3000)
+        self.status_label.setText(self.tr("Analysis cancelled."))
+        self._api.show_status(self.tr("Airfoil analysis cancelled"), "warning", 3000)
 
     def _analysis_finished(self) -> None:
         self._running = False
@@ -500,10 +515,10 @@ class AirfoilAnalysisToolWindow(QDialog):
         cd = [row["cd"] for row in rows]
         cm = [row["cm"] for row in rows]
         ld = [row["ld"] for row in rows]
-        self.cl_chart.plot_single(alpha, cl, "CL", "blue", "α (°)", "CL")
-        self.polar_chart.plot_single(cd, cl, "Polar", "green", "CD", "CL")
-        self.cm_chart.plot_single(alpha, cm, "CM", "orange", "α (°)", "CM")
-        self.ld_chart.plot_single(alpha, ld, "L/D", "magenta", "α (°)", "L/D")
+        self.cl_chart.plot_single(alpha, cl, self.tr("CL"), "blue", "α (°)", "CL")
+        self.polar_chart.plot_single(cd, cl, self.tr("Polar"), "green", "CD", "CL")
+        self.cm_chart.plot_single(alpha, cm, self.tr("CM"), "orange", "α (°)", "CM")
+        self.ld_chart.plot_single(alpha, ld, self.tr("L/D"), "magenta", "α (°)", "L/D")
 
         self.results_table.setRowCount(len(rows))
         for row_index, row in enumerate(rows):
@@ -527,6 +542,6 @@ class AirfoilAnalysisToolWindow(QDialog):
     def reject(self) -> None:
         """Close the window, however it is asked for, unless an analysis runs."""
         if self._running:
-            self.status_label.setText("Wait for the running analysis to finish.")
+            self.status_label.setText(self.tr("Wait for the running analysis to finish."))
             return
         super().reject()

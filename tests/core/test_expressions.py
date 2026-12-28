@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from plugins.geometry.ui.creation import AirframeCreationController
 from setuav_studio.model.constraint import ConstraintChecker
 from setuav_studio.model.expression import (
     ExpressionEvaluationError,
@@ -1631,8 +1632,7 @@ def test_subpart_symbols_and_indexed_paths_in_fx_metadata(tmp_path: Path) -> Non
         proj = create_project(tmp_path / "subparts_fx.suav")
         proj.data["components"] = []
         api._host.set_project(proj)
-        assert plugin._creation_controller is not None
-        ctrl = plugin._creation_controller
+        ctrl = AirframeCreationController(api)
         ctrl.add_fuselage()
         ctrl.add_lifting_surface()
         wing = next(

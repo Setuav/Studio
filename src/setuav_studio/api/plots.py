@@ -48,7 +48,7 @@ class PlotsAPI(EditingAPI):
                 plot_id=plot_id,
                 table_id=table_id,
                 x_column=x.key,
-                series=[PlotSeriesDef(y_column=y.key, label=f"{y.label} Curve")],
+                series=[PlotSeriesDef(y_column=y.key)],
                 title=title,
             ),
         )

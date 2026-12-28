@@ -181,29 +181,33 @@ def _comparison_delta_note(
     quantity: str | None,
     *,
     passed: bool,
+    worded: Callable[[str], str],
 ) -> str:
+    def amount(text: str, number: float) -> str:
+        return worded(text).format(amount=_fmt_number(abs(number), quantity))
+
     if not passed:
         if op_type in (ast.Lt, ast.LtE):
             excess = lhs_val - rhs_val
             return (
-                "at limit"
+                worded("at limit")
                 if math.isclose(excess, 0.0, abs_tol=1e-9)
-                else f"exceeds by {_fmt_number(abs(excess), quantity)}"
+                else amount("exceeds by {amount}", excess)
             )
         if op_type in (ast.Gt, ast.GtE):
             shortfall = rhs_val - lhs_val
             return (
-                "at limit"
+                worded("at limit")
                 if math.isclose(shortfall, 0.0, abs_tol=1e-9)
-                else f"short by {_fmt_number(abs(shortfall), quantity)}"
+                else amount("short by {amount}", shortfall)
             )
         if op_type in (ast.Eq, ast.NotEq):
-            return f"diff: {_fmt_number(abs(lhs_val - rhs_val), quantity)}"
+            return amount("diff: {amount}", lhs_val - rhs_val)
         return ""
     if op_type in (ast.Lt, ast.LtE):
-        return f"margin: {_fmt_number(abs(rhs_val - lhs_val), quantity)}"
+        return amount("margin: {amount}", rhs_val - lhs_val)
     if op_type in (ast.Gt, ast.GtE):
-        return f"margin: {_fmt_number(abs(lhs_val - rhs_val), quantity)}"
+        return amount("margin: {amount}", lhs_val - rhs_val)
     return ""
 
 
@@ -216,6 +220,7 @@ def _build_constraint_detail(
     passed: bool,
     to_display: Callable[[str], str],
     quantity_of: Callable[[ast.AST], str | None],
+    worded: Callable[[str], str],
 ) -> str:
     """Build a concise explanation showing evaluated values and margin/excess, in the
     unit of the first compared value whose quantity is known."""
@@ -253,12 +258,18 @@ def _build_constraint_detail(
                 note = ""
                 if _is_numeric(lhs_val) and _is_numeric(rhs_val):
                     note = _comparison_delta_note(
-                        op_type, float(lhs_val), float(rhs_val), quantity, passed=passed
+                        op_type,
+                        float(lhs_val),
+                        float(rhs_val),
+                        quantity,
+                        passed=passed,
+                        worded=worded,
                     )
                 suffix = f" ({note})" if note else ""
                 if passed:
                     return f"{lhs_text} {op_str} {rhs_text}{suffix}"
-                return f"{lhs_text}, expected {op_str} {rhs_text}{suffix}"
+                expected = worded("{value}, expected {limit}")
+                return expected.format(value=lhs_text, limit=f"{op_str} {rhs_text}") + suffix
 
     if isinstance(tree, ast.Compare) and len(tree.ops) > 1:
         evals = [_eval_node(n, evaluator, eval_ctx) for n in sides]
@@ -268,18 +279,25 @@ def _build_constraint_detail(
             for op_sym, (_ok, v) in zip(ops, evals[1:], strict=True):
                 parts.append(f"{op_sym} {_fmt_number(v, quantity)}")
             chain = " ".join(parts)
-            return chain if passed else f"Failed: {chain}"
+            return chain if passed else worded("Failed: {values}").format(values=chain)
 
     sym_str = _format_symbol_assignments(resolved_values, to_display)
-    state = "Condition is true" if passed else "Condition is false"
+    state = worded("Condition is true") if passed else worded("Condition is false")
     return f"{state} ({sym_str})" if sym_str else state
 
 
 class ConstraintChecker:
     """Evaluates mathematical design constraints against project state."""
 
-    def __init__(self, evaluator: ExpressionEvaluator | None = None) -> None:
+    def __init__(
+        self,
+        evaluator: ExpressionEvaluator | None = None,
+        *,
+        worded: Callable[[str], str] = str,
+    ) -> None:
+        """``worded`` gives the English words of a result as they are to be read."""
         self.evaluator = evaluator or ExpressionEvaluator()
+        self._worded = worded
 
     def extract_context(
         self,
@@ -320,8 +338,8 @@ class ConstraintChecker:
                 expression=expr,
                 passed=True,
                 severity=severity,
-                message="Disabled",
-                detail="Constraint is disabled.",
+                message=self._worded("Disabled"),
+                detail=self._worded("Constraint is disabled."),
                 description=description,
                 enabled=False,
             )
@@ -333,8 +351,8 @@ class ConstraintChecker:
                 expression=expr,
                 passed=True,
                 severity=severity,
-                message="Empty expression",
-                detail="Enter a boolean expression to evaluate.",
+                message=self._worded("Empty expression"),
+                detail=self._worded("Enter a boolean expression to evaluate."),
                 description=description,
             )
 
@@ -371,6 +389,7 @@ class ConstraintChecker:
                 passed=passed,
                 to_display=_to_display,
                 quantity_of=lambda node: _quantity_of(node, project_data, api),
+                worded=self._worded,
             )
             if passed:
                 res_msg = ""
@@ -392,7 +411,7 @@ class ConstraintChecker:
             )
         except ExpressionEvaluationError as exc:
             err_detail = str(exc)
-            res_msg = f"Evaluation error: {err_detail}"
+            res_msg = self._worded("Evaluation error: {error}").format(error=err_detail)
             return ConstraintResult(
                 id=cid,
                 name=name,

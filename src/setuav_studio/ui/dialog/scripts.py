@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -24,6 +24,7 @@ from setuav_studio.project.scripts import NEW_SCRIPT, name_of
 from setuav_studio.script.registry import description_of, scripts_folder
 from setuav_studio.ui.dialog.message import MessageDialog
 from setuav_studio.ui.dialog.save_file import ask_save_file
+from setuav_studio.ui.language import edit_refusal
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.window_frame import (
     apply_window_frame,
@@ -34,8 +35,9 @@ from setuav_studio.ui.widget.window_frame import (
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
 
+translate = QCoreApplication.translate
+
 _LOCATION_WIDTH = 260
-_PYTHON_FILES = "Python Scripts (*.py)"
 # The first line is the description the table shows.
 _NEW_TOOL = f'"""What the script does."""\n\n{NEW_SCRIPT}'
 
@@ -43,7 +45,11 @@ _NEW_TOOL = f'"""What the script does."""\n\n{NEW_SCRIPT}'
 def ask_script_file(parent: QWidget | None, title: str, name: str) -> Path | None:
     """The Python file the user chooses to write, ``name`` in the folder of scripts unless
     they say otherwise."""
-    return ask_save_file(parent, title, str(scripts_folder() / name), _PYTHON_FILES, ".py")
+    return ask_save_file(parent, title, str(scripts_folder() / name), _python_files(), ".py")
+
+
+def _python_files() -> str:
+    return translate("scripts", "Python Scripts (*.py)")
 
 
 class _ScriptsDialog(QDialog):
@@ -56,7 +62,7 @@ class _ScriptsDialog(QDialog):
         apply_window_frame(self)
         size_tool_dialog(self)
         self.table = QTreeWidget(self)
-        self.table.setHeaderLabels(["Name", "Description", "Location"])
+        self.table.setHeaderLabels([self.tr("Name"), self.tr("Description"), self.tr("Location")])
         self.table.setRootIsDecorated(False)
         self.table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         header = self.table.header()
@@ -98,7 +104,7 @@ class _ScriptsDialog(QDialog):
             file = self._api.script_file(script)
             assert file is not None
             there = self._api.has_script(script)
-            description = description_of(file) if there else "The file is not there"
+            description = description_of(file) if there else self.tr("The file is not there")
             item = QTreeWidgetItem([Path(name_of(script)).stem, description, str(file)])
             item.setData(0, Qt.ItemDataRole.UserRole, script)
             item.setToolTip(1, description)
@@ -117,8 +123,8 @@ class RunScriptDialog(_ScriptsDialog):
     """Choose the registered script to run on the open project; accepted with it."""
 
     def __init__(self, api: StudioAPI, parent: QWidget | None = None) -> None:
-        super().__init__(api, "Run Script", parent)
-        self.run_button = QPushButton("Run", self)
+        super().__init__(api, translate("RunScriptDialog", "Run Script"), parent)
+        self.run_button = QPushButton(self.tr("Run"), self)
         self.run_button.setDefault(True)
         self.footer.addButton(self.run_button, QDialogButtonBox.ButtonRole.AcceptRole)
         self.footer.accepted.connect(self.accept)
@@ -129,8 +135,8 @@ class RunScriptDialog(_ScriptsDialog):
         script = self.script()
         there = script is not None and self._api.has_script(script)
         self.run_button.setEnabled(there and self._api.can_edit_project)
-        empty = "No script is registered; add one in Tools → Manage Scripts…"
-        self.note.setText(self._api.edit_refusal if self.table.topLevelItemCount() else empty)
+        empty = self.tr("No script is registered; add one in Tools → Manage Scripts…")
+        self.note.setText(edit_refusal(self._api) if self.table.topLevelItemCount() else empty)
         self.note.setVisible(bool(self.note.text()))
 
 
@@ -138,19 +144,21 @@ class ManageScriptsDialog(_ScriptsDialog):
     """Register scripts with Studio and forget them; accepted with the one to edit."""
 
     def __init__(self, api: StudioAPI, parent: QWidget | None = None) -> None:
-        super().__init__(api, "Manage Scripts", parent)
-        self.new_button = QPushButton("New…", self)
-        self.add_button = QPushButton("Add…", self)
-        self.add_button.setToolTip("Put a script of yours on the list; its file stays where it is")
-        self.edit_button = QPushButton("Edit", self)
-        self.remove_button = QPushButton("Remove", self)
-        self.remove_button.setToolTip("Take the script off the list; its file stays")
+        super().__init__(api, translate("ManageScriptsDialog", "Manage Scripts"), parent)
+        self.new_button = QPushButton(self.tr("New…"), self)
+        self.add_button = QPushButton(self.tr("Add…"), self)
+        self.add_button.setToolTip(
+            self.tr("Put a script of yours on the list; its file stays where it is")
+        )
+        self.edit_button = QPushButton(self.tr("Edit"), self)
+        self.remove_button = QPushButton(self.tr("Remove"), self)
+        self.remove_button.setToolTip(self.tr("Take the script off the list; its file stays"))
         self.new_button.clicked.connect(self._new)
         self.add_button.clicked.connect(self._add)
         self.edit_button.clicked.connect(self.accept)
         self.remove_button.clicked.connect(self._remove)
         self.table.itemDoubleClicked.connect(lambda _item, _column: self.edit_button.click())
-        self.note.setText("These scripts run on any project, with Tools → Run Script…")
+        self.note.setText(self.tr("These scripts run on any project, with Tools → Run Script…"))
         self._lay_out(self.new_button, self.add_button, self.edit_button, self.remove_button)
 
     def _sync(self) -> None:
@@ -161,16 +169,16 @@ class ManageScriptsDialog(_ScriptsDialog):
 
     def _new(self) -> None:
         """Write a new script, and open it."""
-        file = ask_script_file(self, "New Script", "script.py")
-        if file is not None and self._register("New Script", file, _NEW_TOOL):
+        file = ask_script_file(self, self.tr("New Script"), "script.py")
+        if file is not None and self._register(self.tr("New Script"), file, _NEW_TOOL):
             self.edit_button.click()
 
     def _add(self) -> None:
         file, _ = QFileDialog.getOpenFileName(
-            self, "Add Script", str(scripts_folder()), _PYTHON_FILES
+            self, self.tr("Add Script"), str(scripts_folder()), _python_files()
         )
         if file:
-            self._register("Add Script", Path(file))
+            self._register(self.tr("Add Script"), Path(file))
 
     def _register(self, title: str, file: Path, text: str | None = None) -> bool:
         try:

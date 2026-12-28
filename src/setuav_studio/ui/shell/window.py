@@ -127,7 +127,7 @@ class MainWindow(QMainWindow):
             self.action_manager.register_action, self.action_manager.unregister_action
         )
 
-        self.setWindowTitle("Setuav Studio")
+        self.setWindowTitle(self.tr("Setuav Studio"))
         self.resize(1280, 720)
 
         self._api.on_modified_changed(self._on_modified_changed)

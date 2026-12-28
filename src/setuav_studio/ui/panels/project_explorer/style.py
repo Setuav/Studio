@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QPointF, QSize, Qt
+from PySide6.QtCore import QCoreApplication, QModelIndex, QPersistentModelIndex, QPointF, QSize, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -12,10 +12,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.style.theme import status_color
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
+
+translate = QCoreApplication.translate
 
 PROBLEM_SEVERITY_ROLE = Qt.ItemDataRole.UserRole + 40
 DESCENDANT_PROBLEM_ROLE = Qt.ItemDataRole.UserRole + 41
@@ -83,7 +86,7 @@ class ProjectExplorerDelegate(QStyledItemDelegate):
 
 
 def format_component_name(component: dict[str, Any]) -> str:
-    return str(component.get("name") or component.get("id") or "Unnamed")
+    return str(component.get("name") or component.get("id") or translate("style", "Unnamed"))
 
 
 def format_component_type(
@@ -95,4 +98,4 @@ def format_component_type(
     contribution = api.get_component_type(ctype)
     if contribution is not None and contribution.describe is not None:
         return contribution.describe(component)
-    return api.get_component_type_label(ctype)
+    return shown(api.get_component_type_label(ctype), api._plugin_of(component))

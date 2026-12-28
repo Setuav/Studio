@@ -14,26 +14,46 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from setuav_studio.api import StudioAPI, StudioEvents
+from setuav_studio.ui.language import QT_TRANSLATE_NOOP
 from setuav_studio.ui.widget.section import add_section, section_of
 from setuav_studio.ui.widget.spinbox import NoWheelComboBox
 from setuav_studio.ui.widget.table import PropertyTableMixin, rename_from_cell
 
 from ...components import TipCap
 
-_CAP_SECTION = "Cap"  # of the shapes that are no winglet, with all their fields
+_CAP_SECTION = QT_TRANSLATE_NOOP(
+    "TipCapEditor", "Cap"
+)  # of the shapes that are no winglet, with all their fields
 # The sections of a winglet, with the fields each shows.
 _WINGLET_SECTIONS = {
-    "Geometry": (
+    QT_TRANSLATE_NOOP("TipCapEditor", "Geometry"): (
         "match_wing_tangent",
         "winglet_height",
         "projected_height",
         "projected_span",
         "blend_radius",
     ),
-    "Leading Edge": ("le_sweep_root", "le_sweep_tip", "le_curvature"),
-    "Trailing Edge": ("te_sweep_root", "te_sweep_tip", "te_curvature"),
-    "Orientation": ("cant_root", "cant_tip", "toe_root", "toe_tip"),
-    "Scaling": ("root_chord_scale", "tip_chord_scale", "tip_thickness_scale"),
+    QT_TRANSLATE_NOOP("TipCapEditor", "Leading Edge"): (
+        "le_sweep_root",
+        "le_sweep_tip",
+        "le_curvature",
+    ),
+    QT_TRANSLATE_NOOP("TipCapEditor", "Trailing Edge"): (
+        "te_sweep_root",
+        "te_sweep_tip",
+        "te_curvature",
+    ),
+    QT_TRANSLATE_NOOP("TipCapEditor", "Orientation"): (
+        "cant_root",
+        "cant_tip",
+        "toe_root",
+        "toe_tip",
+    ),
+    QT_TRANSLATE_NOOP("TipCapEditor", "Scaling"): (
+        "root_chord_scale",
+        "tip_chord_scale",
+        "tip_thickness_scale",
+    ),
 }
 
 
@@ -115,12 +135,12 @@ class TipCapEditor(PropertyTableMixin, QWidget):
             self._loading = False
 
     def _create_general_section(self) -> None:
-        layout = add_section(self._content_layout, "General")
+        layout = add_section(self._content_layout, self.tr("General"))
         self.general_table = self._property_table(
             [
-                ("name", "Name"),
-                ("type", "Type"),
-                ("attach_to", "Lifting Surface"),
+                ("name", self.tr("Name")),
+                ("type", self.tr("Type")),
+                ("attach_to", self.tr("Lifting Surface")),
                 (TipCap.shape.key, TipCap.shape.label),
             ]
         )
@@ -129,7 +149,7 @@ class TipCapEditor(PropertyTableMixin, QWidget):
 
     def _create_properties_sections(self) -> None:
         for title in (_CAP_SECTION, *_WINGLET_SECTIONS):
-            layout = add_section(self._content_layout, title)
+            layout = add_section(self._content_layout, self.tr(title))
             self._sections[title] = section_of(layout)
             self._tables[title] = self._property_table([])
             layout.addWidget(self._tables[title])
@@ -142,7 +162,7 @@ class TipCapEditor(PropertyTableMixin, QWidget):
         project = self._api.project
         wing_id = str(self._component.get("attach_to") or "")
         wing = project.get_component(wing_id) if project is not None and wing_id else None
-        wing_name = str(wing.get("name") or wing_id) if wing is not None else "-- None --"
+        wing_name = str(wing.get("name") or wing_id) if wing is not None else self.tr("-- None --")
 
         self._set_property_value(self.general_table, "name", name)
         self._set_property_value(self.general_table, "type", comp_type, editable=False)

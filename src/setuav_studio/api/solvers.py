@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from .base import BaseAPI
@@ -163,22 +164,21 @@ class SolversAPI(BaseAPI):
             results = project.results_of_config(config_id)
             if not results or self.get_solver_class(config.solver_id) is None:
                 continue
-            messages = {f"warning.{i}": text for i, text in enumerate(results[-1].warnings)}
+            warning = Problem(
+                id=f"analysis.{config_id}.stale",
+                title=config.name,
+                message="Its result is out of date: the design, the analysis or how it computes "
+                "changed since. Run it again.",
+                severity="warning",
+                source="Analysis",
+                target=config_id,
+            )
             if result_state(self, config_id) == "stale":
-                messages = {
-                    "stale": "Its result is out of date: the design, the analysis or how it "
-                    "computes changed since. Run it again."
-                }
+                problems.append(warning)
+                continue
             problems += [
-                Problem(
-                    id=f"analysis.{config_id}.{key}",
-                    title=config.name,
-                    message=message,
-                    severity="warning",
-                    source="Analysis",
-                    target=config_id,
-                )
-                for key, message in messages.items()
+                replace(warning, id=f"analysis.{config_id}.warning.{i}", message=text)
+                for i, text in enumerate(results[-1].warnings)
             ]
         saved = project.script_results
         state = project_state(project) if saved else ""

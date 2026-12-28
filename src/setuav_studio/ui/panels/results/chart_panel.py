@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.solver.results import PlotDefinition, SolverResult, TableDefinition
+from setuav_studio.ui.language import named
 from setuav_studio.ui.style.carbon import TextRole
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.style.theme import set_text_style
@@ -78,37 +79,37 @@ class AnalysisChartPanel(QWidget):
         self._icon_label.setPixmap(get_icon("chart--line").pixmap(16, 16))
         tb_layout.addWidget(self._icon_label)
 
-        self._title_label = QLabel("Analysis Plot")
+        self._title_label = QLabel(self.tr("Analysis Plot"))
         set_text_style(self._title_label, role=TextRole.HEADING)
         tb_layout.addWidget(self._title_label)
 
         tb_layout.addStretch()
 
         # X-Axis Selector
-        self._x_label = QLabel("X:")
+        self._x_label = QLabel(self.tr("X:"))
         set_text_style(self._x_label, color="text-helper")
         tb_layout.addWidget(self._x_label)
 
         self._x_combo = QComboBox()
-        self._x_combo.setToolTip("Select independent variable (X-axis)")
+        self._x_combo.setToolTip(self.tr("Select independent variable (X-axis)"))
         self._x_combo.currentTextChanged.connect(self._on_x_column_changed)
         tb_layout.addWidget(self._x_combo)
 
         # Actions
-        self._reset_btn = QPushButton("Reset View")
-        self._reset_btn.setToolTip("Auto-scale axes to fit all curve data")
+        self._reset_btn = QPushButton(self.tr("Reset View"))
+        self._reset_btn.setToolTip(self.tr("Auto-scale axes to fit all curve data"))
         self._reset_btn.setIcon(get_icon("renew"))
         self._reset_btn.clicked.connect(self._reset_view)
         tb_layout.addWidget(self._reset_btn)
 
-        self._export_png_btn = QPushButton("Export PNG")
-        self._export_png_btn.setToolTip("Export chart as a high-resolution image")
+        self._export_png_btn = QPushButton(self.tr("Export PNG"))
+        self._export_png_btn.setToolTip(self.tr("Export chart as a high-resolution image"))
         self._export_png_btn.setIcon(get_icon("image"))
         self._export_png_btn.clicked.connect(self._export_png)
         tb_layout.addWidget(self._export_png_btn)
 
-        self._export_csv_btn = QPushButton("Export CSV")
-        self._export_csv_btn.setToolTip("Export underlying table data to RFC 4180 CSV")
+        self._export_csv_btn = QPushButton(self.tr("Export CSV"))
+        self._export_csv_btn.setToolTip(self.tr("Export underlying table data to RFC 4180 CSV"))
         self._export_csv_btn.setIcon(get_icon("table"))
         self._export_csv_btn.clicked.connect(self._export_csv)
         tb_layout.addWidget(self._export_csv_btn)
@@ -125,7 +126,9 @@ class AnalysisChartPanel(QWidget):
         empty_layout = QVBoxLayout(self._empty_view)
         empty_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         placeholder = QLabel(
-            "No analysis plot selected.\nRun an analysis or select a plot in Project Explorer."
+            self.tr(
+                "No analysis plot selected.\nRun an analysis or select a plot in Project Explorer."
+            )
         )
         placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         placeholder.setWordWrap(True)
@@ -158,7 +161,7 @@ class AnalysisChartPanel(QWidget):
         self._current_result = result
         self._active_x_column = plot.x_column
 
-        self._title_label.setText(plot.title or plot.id)
+        self._title_label.setText(self._shown_plot(plot).title or plot.id)
         self._sync_x_combo()
 
         self._render_chart()
@@ -168,12 +171,20 @@ class AnalysisChartPanel(QWidget):
             self._toolbar.setVisible(False)
         self._stack.setCurrentWidget(self._chart_widget)
 
+    def _plugin(self) -> str | None:
+        """The plugin the plot's solver is from."""
+        result = self._current_result
+        return self._api._plugin_of(result) if result is not None else None
+
+    def _shown_plot(self, plot: PlotDefinition) -> PlotDefinition:
+        return named(plot, self._plugin())
+
     def _sync_x_combo(self) -> None:
         if self._current_table is None:
             return
         self._x_combo.blockSignals(True)
         self._x_combo.clear()
-        for col in self._current_table.columns:
+        for col in named(self._current_table, self._plugin()).columns:
             self._x_combo.addItem(col.header_text(use_display_units=True), col.key)
         idx = self._x_combo.findData(self._active_x_column)
         if idx >= 0:
@@ -185,7 +196,8 @@ class AnalysisChartPanel(QWidget):
         self._chart_widget.chart.zoomReset()
         if self._current_plot is not None:
             self._active_x_column = self._current_plot.x_column
-            self._title_label.setText(self._current_plot.title or self._current_plot.id)
+            plot = self._current_plot
+            self._title_label.setText(self._shown_plot(plot).title or plot.id)
         self._sync_x_combo()
         self._render_chart()
 
@@ -203,9 +215,9 @@ class AnalysisChartPanel(QWidget):
         if not file_path:
             file_path, _ = QFileDialog.getSaveFileName(
                 self,
-                "Export Chart Image",
+                self.tr("Export Chart Image"),
                 f"{(self._current_plot.title if self._current_plot else 'chart').replace(' ', '_').lower()}.png",
-                "PNG Images (*.png);;All Files (*)",
+                self.tr("PNG Images (*.png);;All Files (*)"),
             )
         if not file_path:
             return None
@@ -217,9 +229,14 @@ class AnalysisChartPanel(QWidget):
         self._chart_widget.view.render(painter)
         painter.end()
         if not pixmap.save(file_path, "PNG"):
-            self._api.show_status(f"Export failed: cannot write {file_path}", "error")
+            self._api.show_status(
+                self.tr("Export failed: cannot write {file}").format(file=file_path),
+                "error",
+            )
             return None
-        self._api.show_status(f"Chart image exported to {file_path}", "success")
+        self._api.show_status(
+            self.tr("Chart image exported to {file}").format(file=file_path), "success"
+        )
         return file_path
 
     def export_csv(self, file_path: str | None = None) -> str | None:
@@ -229,9 +246,9 @@ class AnalysisChartPanel(QWidget):
         if not file_path:
             file_path, _ = QFileDialog.getSaveFileName(
                 self,
-                "Export Table Data",
+                self.tr("Export Table Data"),
                 f"{self._current_table.id}.csv",
-                "CSV Files (*.csv);;All Files (*)",
+                self.tr("CSV Files (*.csv);;All Files (*)"),
             )
         if not file_path:
             return None
@@ -250,9 +267,11 @@ class AnalysisChartPanel(QWidget):
                     newline="",
                 )
         except OSError as error:
-            self._api.show_status(f"Export failed: {error}", "error")
+            self._api.show_status(self.tr("Export failed: {error}").format(error=error), "error")
             return None
-        self._api.show_status(f"Table data exported to {file_path}", "success")
+        self._api.show_status(
+            self.tr("Table data exported to {file}").format(file=file_path), "success"
+        )
         return file_path
 
     def _on_x_column_changed(self) -> None:
@@ -267,8 +286,8 @@ class AnalysisChartPanel(QWidget):
         if not self._current_table or not self._current_plot:
             return
 
-        table = self._current_table
-        plot = self._current_plot
+        table = named(self._current_table, self._plugin())
+        plot = self._shown_plot(self._current_plot)
         x_col = self._active_x_column
 
         self._chart_widget.clear()
@@ -342,14 +361,15 @@ class AnalysisChartPanel(QWidget):
 
         self._chart_widget.update_theme_style()
 
-    @staticmethod
-    def _axis_title(plot: PlotDefinition, table: TableDefinition, side: str) -> str:
+    def _axis_title(self, plot: PlotDefinition, table: TableDefinition, side: str) -> str:
         explicit = plot.y_label if side == "left" else plot.y2_label
         if explicit:
             return explicit
         series = next((s for s in plot.series if s.axis == side), None)
         col_def = table.get_column_def(series.y_column) if series is not None else None
-        return col_def.header_text(use_display_units=True) if col_def is not None else "Value"
+        return (
+            col_def.header_text(use_display_units=True) if col_def is not None else self.tr("Value")
+        )
 
     def _shade_invalid_ranges(
         self,
@@ -387,7 +407,7 @@ class AnalysisChartPanel(QWidget):
             lower.append(left, low_y)
             lower.append(right, low_y)
             area = self._chart_widget.add_area_series(upper, lower, shade, axis_x, axis_y)
-            area.setName("Infeasible")
+            area.setName(self.tr("Infeasible"))
             for marker in self._chart_widget.chart.legend().markers(area):
                 marker.setVisible(False)
 

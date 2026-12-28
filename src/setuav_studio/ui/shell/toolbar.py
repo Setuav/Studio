@@ -3,9 +3,22 @@
 import re
 from collections.abc import Iterable
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QCoreApplication, QSize, Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QToolBar, QToolButton
+
+from setuav_studio.ui.language import QT_TRANSLATE_NOOP, shown
+
+translate = QCoreApplication.translate
+
+
+# The names of Studio's groups of tools.
+_GROUPS = (
+    QT_TRANSLATE_NOOP("Studio", "Model"),
+    QT_TRANSLATE_NOOP("Studio", "Analysis"),
+    QT_TRANSLATE_NOOP("Studio", "Parameters"),
+    QT_TRANSLATE_NOOP("Studio", "Scripts"),
+)
 
 
 def _configure_toolbar(toolbar: QToolBar) -> None:
@@ -21,7 +34,7 @@ class ToolSetBar(QToolBar):
 
     def __init__(self, group: str, parent=None) -> None:
         title = group.replace("_", " ").replace("-", " ").title()
-        super().__init__(title or "Tools", parent)
+        super().__init__(shown(title or "Tools"), parent)
         object_suffix = re.sub(r"[^a-z0-9_.-]+", "-", group.casefold()).strip("-")
         self.setObjectName(f"studio.toolset.{object_suffix or 'default'}")
         _configure_toolbar(self)
@@ -42,7 +55,7 @@ class StandardToolBar(QToolBar):
     """Movable toolbar containing standard project and edit actions."""
 
     def __init__(self, parent=None) -> None:
-        super().__init__("Standard", parent)
+        super().__init__(translate("StandardToolBar", "Standard"), parent)
         self.setObjectName("studio.standard_toolbar")
         _configure_toolbar(self)
 

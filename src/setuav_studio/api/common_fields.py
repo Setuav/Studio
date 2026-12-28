@@ -8,6 +8,16 @@ from typing import Any
 from .contributions import ParameterField
 from .types import TypesAPI
 
+_CG = {"x": "CG X", "y": "CG Y", "z": "CG Z"}
+_ENVELOPE = {
+    "size_x": "Envelope Size X",
+    "size_y": "Envelope Size Y",
+    "size_z": "Envelope Size Z",
+    "offset_x": "Envelope Offset X",
+    "offset_y": "Envelope Offset Y",
+    "offset_z": "Envelope Offset Z",
+}
+
 
 class CommonFieldsAPI(TypesAPI):
     """Symmetry, mass and envelope, by the component's type."""
@@ -27,7 +37,6 @@ class CommonFieldsAPI(TypesAPI):
             PLANE_OPTIONS,
             inherited_owner,
             mirror_plane,
-            own_plane,
             plane_conflict,
         )
 
@@ -49,16 +58,15 @@ class CommonFieldsAPI(TypesAPI):
             else:
                 item["mirror"] = plane
 
-        tooltip = (
-            f"Mirrors with {owner.get('name') or owner.get('id')} across {own_plane(owner)}"
-            if owner is not None
-            else "Mirror the component across a plane of the vehicle through its origin"
-        )
         return (
             ParameterField(
                 key="mirror",
                 label="Symmetry",
-                tooltip=tooltip,
+                tooltip=(
+                    "Mirrors with what it attaches to"
+                    if owner is not None
+                    else "Mirror the component across a plane of the vehicle through its origin"
+                ),
                 field_type=str,
                 default="",
                 options=PLANE_OPTIONS,
@@ -98,7 +106,7 @@ class CommonFieldsAPI(TypesAPI):
         cg = tuple(
             ParameterField(
                 key=f"cg_{axis}",
-                label=f"CG {axis.upper()}",
+                label=_CG[axis],
                 unit="mm",
                 quantity="length",
                 decimals=3,
@@ -208,7 +216,7 @@ class CommonFieldsAPI(TypesAPI):
         vectors = tuple(
             ParameterField(
                 key=f"envelope_{name}_{axis}",
-                label=f"Envelope {name.title()} {axis.upper()}",
+                label=_ENVELOPE[f"{name}_{axis}"],
                 unit="mm",
                 quantity="length",
                 min_value=0.0 if name == "size" else None,

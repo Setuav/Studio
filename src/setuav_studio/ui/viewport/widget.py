@@ -554,9 +554,9 @@ class OpenGLViewer(QOpenGLWidget):
 
     def _show_initialization_error(self) -> None:
         self._error_label.setText(
-            "3D viewer could not be initialized.\n"
-            f"{self._initialization_error}\n\n"
-            "OpenGL 3.3 or newer is required."
+            self.tr(
+                "3D viewer could not be initialized.\n{error}\n\nOpenGL 3.3 or newer is required."
+            ).format(error=self._initialization_error)
         )
         self._error_label.setVisible(self._initialization_error is not None)
 

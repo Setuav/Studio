@@ -40,6 +40,7 @@ class CoreSettingsTests(unittest.TestCase):
                 "general/validation_strictness": "warn",
                 "appearance/theme": "g10",
                 "appearance/font_size": "large",
+                "general/language": "tr",
             }
         )
         values = StudioSettings.load()
@@ -47,7 +48,7 @@ class CoreSettingsTests(unittest.TestCase):
 
         self.assertEqual(
             values,
-            StudioSettings(True, 14, "warn", "g10", "large"),
+            StudioSettings(True, 14, "warn", "g10", "large", language="tr"),
         )
         stored = load_settings()
         self.assertIs(stored["general/reopen_last_project"], True)
@@ -63,6 +64,7 @@ class CoreSettingsTests(unittest.TestCase):
                 "general/validation_strictness": "invalid",
                 "appearance/theme": "solarized",
                 "appearance/font_size": "huge",
+                "general/language": "xx",
             }
         )
         values = StudioSettings.load()
@@ -70,9 +72,10 @@ class CoreSettingsTests(unittest.TestCase):
         self.assertEqual(values.validation_strictness, "strict")
         self.assertEqual(values.theme, "g100")
         self.assertEqual(values.font_size, "default")
+        self.assertEqual(values.language, "system")
 
     def test_dialog_round_trips_built_in_values(self) -> None:
-        dialog = SettingsDialog(StudioSettings(True, 12, "off", font_size="small"))
+        dialog = SettingsDialog(StudioSettings(True, 12, "off", font_size="small", language="tr"))
         self.addCleanup(dialog.deleteLater)
 
         self.assertEqual(dialog.category_tree.topLevelItemCount(), 1)
@@ -84,7 +87,7 @@ class CoreSettingsTests(unittest.TestCase):
         self.assertEqual(dialog.page_stack.currentIndex(), 0)
         self.assertEqual(
             dialog.values(),
-            StudioSettings(True, 12, "off", font_size="small"),
+            StudioSettings(True, 12, "off", font_size="small", language="tr"),
         )
         lengths = dialog._unit_combos["length"]
         self.assertEqual(lengths.itemText(lengths.findData("mm")), "Millimeter (mm)")

@@ -89,7 +89,9 @@ class UpdateNotifier(QObject):
     def check(self) -> None:
         """Look now, and tell the result whatever it is."""
         self._asked = True
-        self._window.status_manager.show_status_message("Checking for updates…", timeout_ms=0)
+        self._window.status_manager.show_status_message(
+            self.tr("Checking for updates…"), timeout_ms=0
+        )
         self._look()
 
     def newer_plugins(self) -> dict[str, str]:
@@ -119,13 +121,15 @@ class UpdateNotifier(QObject):
             shown |= buttons.Open
         answer = MessageDialog.question(
             self._window,
-            "Updates",
+            self.tr("Updates"),
             "\n".join(self._found()),
             shown,
             next(b for b in (buttons.Open, buttons.Apply, buttons.Close) if b & shown),
             button_labels={
-                buttons.Open: "Update and Restart" if installation else "Open Download Page",
-                buttons.Apply: "Open Plugin Manager",
+                buttons.Open: self.tr("Update and Restart")
+                if installation
+                else self.tr("Open Download Page"),
+                buttons.Apply: self.tr("Open Plugin Manager"),
             },
         )
         if answer == buttons.Open and installation is not None:
@@ -138,12 +142,17 @@ class UpdateNotifier(QObject):
     def _found(self) -> list[str]:
         """What was found and is not installed yet, a line each."""
         lines = [
-            f"{name} {version} is available." for name, version in self.newer_plugins().items()
+            self.tr("{name} {version} is available.").format(name=name, version=version)
+            for name, version in self.newer_plugins().items()
         ]
         if self._release is not None:
             version = Version(self._release)
-            state = "being downloaded" if self._downloading else "available"
-            lines.insert(0, f"Setuav Studio {version} is {state}; you have {studio_version()}.")
+            line = (
+                self.tr("Setuav Studio {version} is being downloaded; you have {current}.")
+                if self._downloading
+                else self.tr("Setuav Studio {version} is available; you have {current}.")
+            )
+            lines.insert(0, line.format(version=version, current=studio_version()))
         return lines
 
     def _update(self, installation: _Installation) -> None:
@@ -153,7 +162,7 @@ class UpdateNotifier(QObject):
         self._downloading = True
         self.refresh()
         self._window._api.tasks.submit(
-            f"Downloading Setuav Studio {Version(release)}",
+            self.tr("Downloading Setuav Studio {version}").format(version=Version(release)),
             lambda token: self_update.download(release, installation.asset, token),
             on_finished=lambda file: self._on_downloaded(installation, release, file),
             on_error=lambda error: self._on_download_ended(str(error)),
@@ -164,18 +173,24 @@ class UpdateNotifier(QObject):
         self._downloading = False
         self.refresh()
         if error is not None:
-            MessageDialog.warning(self._window, "Updates", f"Studio was not updated:\n{error}")
+            MessageDialog.warning(
+                self._window,
+                self.tr("Updates"),
+                self.tr("Studio was not updated:\n{error}").format(error=error),
+            )
 
     def _on_downloaded(self, installation: _Installation, release: str, file: Path) -> None:
         self._on_download_ended(None)
         buttons = MessageDialog.StandardButton
         answer = MessageDialog.question(
             self._window,
-            "Updates",
-            f"Setuav Studio {Version(release)} is ready. Close Studio and install it now?",
+            self.tr("Updates"),
+            self.tr("Setuav Studio {version} is ready. Close Studio and install it now?").format(
+                version=Version(release)
+            ),
             buttons.Yes | buttons.Close,
             buttons.Yes,
-            button_labels={buttons.Yes: "Restart Now", buttons.Close: "Later"},
+            button_labels={buttons.Yes: self.tr("Restart Now"), buttons.Close: self.tr("Later")},
         )
         if answer == buttons.Yes and self._window.close_after(
             lambda: self._install(installation, file)
@@ -211,7 +226,11 @@ class UpdateNotifier(QObject):
                 str(release["tag_name"]) for release in json.loads(bytes(reply.readAll().data()))
             ]
         except (ValueError, KeyError, TypeError) as exc:
-            self._finish(f"GitHub's answer is not a list of releases ({exc!r})")
+            self._finish(
+                self.tr("GitHub's answer is not a list of releases ({error})").format(
+                    error=repr(exc)
+                )
+            )
             return
         self._release = newest_release(tags, studio_version())
         save_settings({_RELEASE_KEY: self._release or ""})
@@ -220,7 +239,7 @@ class UpdateNotifier(QObject):
             self._on_plugins({})
             return
         self._window._api.tasks.submit(
-            "Checking for plugin updates",
+            self.tr("Checking for plugin updates"),
             lambda _token: manager.environment.updates(),
             on_finished=self._on_plugins,
             on_error=lambda error: self._finish(str(error)),
@@ -248,12 +267,18 @@ class UpdateNotifier(QObject):
             return
         self._window.status_manager.clear_status_message()
         if error is not None:
-            MessageDialog.warning(self._window, "Updates", f"Could not check for updates:\n{error}")
+            MessageDialog.warning(
+                self._window,
+                self.tr("Updates"),
+                self.tr("Could not check for updates:\n{error}").format(error=error),
+            )
         elif not self._found():
             MessageDialog.information(
                 self._window,
-                "Updates",
-                f"Setuav Studio {studio_version()} and the installed plugins are up to date.",
+                self.tr("Updates"),
+                self.tr("Setuav Studio {version} and the installed plugins are up to date.").format(
+                    version=studio_version()
+                ),
             )
         else:
             self.open()

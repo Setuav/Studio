@@ -109,8 +109,8 @@ class ScriptViews(QObject):
         if command is None:
             MessageDialog.warning(
                 self._area,
-                "Open in VS Code",
-                "VS Code was not found. Install it, with its command 'code' on the path.",
+                self.tr("Open in VS Code"),
+                self.tr("VS Code was not found. Install it, with its command 'code' on the path."),
             )
             return
         file = self._shared.get(script) or self._share(script)
@@ -132,12 +132,13 @@ class ScriptViews(QObject):
             yes, no = MessageDialog.StandardButton.Yes, MessageDialog.StandardButton.No
             answer = MessageDialog.question(
                 self._area,
-                "Open in VS Code",
-                f"{name_of(script)} was saved in VS Code after the project was closed.\n\n"
-                "Take that text into the project, or keep the project's?",
+                self.tr("Open in VS Code"),
+                self.tr(
+                    "{name} was saved in VS Code after the project was closed.\n\nTake that text into the project, or keep the project's?"
+                ).format(name=name_of(script)),
                 yes | no,
                 yes,
-                button_labels={yes: "Take It", no: "Keep the Project's"},
+                button_labels={yes: self.tr("Take It"), no: self.tr("Keep the Project's")},
             )
             if answer == yes:
                 self._read_shared()

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import shiboken6
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from setuav_studio.api.events import StudioEvents
@@ -36,10 +36,15 @@ if TYPE_CHECKING:
 
     from .window import MainWindow
 
+translate = QCoreApplication.translate
+
 logger = logging.getLogger(__name__)
 
 _RECOVERY_INTERVAL_MS = 2 * 60 * 1000
-_PROJECT_FILES = "Setuav Project (*.suav)"
+
+
+def _project_files() -> str:
+    return translate("ProjectController", "Setuav Project (*.suav)")
 
 
 def keep_typed_text() -> None:
@@ -69,7 +74,11 @@ class ProjectController:
 
     def new_project(self) -> bool:
         path = ask_save_file(
-            self._window, "New Setuav Project", "Untitled.suav", _PROJECT_FILES, ".suav"
+            self._window,
+            translate("ProjectController", "New Setuav Project"),
+            "Untitled.suav",
+            _project_files(),
+            ".suav",
         )
         if path is None or not self.confirm_project_close():
             return False
@@ -78,16 +87,18 @@ class ProjectController:
             doc = create_project(path)
             save_project(doc)
         except ProjectSaveError as exc:
-            MessageDialog.critical(self._window, "Cannot Create Project", str(exc))
+            MessageDialog.critical(
+                self._window, translate("ProjectController", "Cannot Create Project"), str(exc)
+            )
             return False
         return self.activate_project(doc)
 
     def open_project_dialog(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self._window,
-            "Open Setuav Project",
+            translate("ProjectController", "Open Setuav Project"),
             "",
-            f"{_PROJECT_FILES};;All Files (*)",
+            f"{_project_files()};;{translate('ProjectController', 'All Files (*)')}",
         )
         if path:
             self.open_project(path)
@@ -99,7 +110,9 @@ class ProjectController:
         try:
             doc = open_project(path, recompute=False)
         except ProjectOpenError as exc:
-            MessageDialog.critical(self._window, "Cannot Open Project", str(exc))
+            MessageDialog.critical(
+                self._window, translate("ProjectController", "Cannot Open Project"), str(exc)
+            )
             return False
         return self.activate_project(doc)
 
@@ -137,17 +150,27 @@ class ProjectController:
             except ProjectOpenError as exc:
                 unread = path.replace(path.with_suffix(".bad"))
                 MessageDialog.critical(
-                    self._window, "Cannot Recover Project", f"{exc}\n\nIt is kept as {unread}."
+                    self._window,
+                    translate("ProjectController", "Cannot Recover Project"),
+                    translate("ProjectController", "{error}\n\nIt is kept as {file}.").format(
+                        error=exc, file=unread
+                    ),
                 )
                 continue
             answer = MessageDialog.question(
                 self._window,
-                "Recover Project",
-                f"Studio did not close normally. Recover the unsaved changes of "
-                f"'{project.name}' from {kept_at:%Y-%m-%d %H:%M}?",
+                translate("ProjectController", "Recover Project"),
+                translate(
+                    "ProjectController",
+                    "Studio did not close normally. Recover the unsaved changes of '{name}' from {time:%Y-%m-%d %H:%M}?",
+                ).format(name=project.name, time=kept_at),
                 buttons=recover | delete | later,
                 default_button=recover,
-                button_labels={recover: "Recover", delete: "Delete", later: "Later"},
+                button_labels={
+                    recover: translate("ProjectController", "Recover"),
+                    delete: translate("ProjectController", "Delete"),
+                    later: translate("ProjectController", "Later"),
+                },
             )
             if answer == delete:
                 path.unlink()
@@ -193,7 +216,9 @@ class ProjectController:
 
         if project.read_only and validation_issues:
             self._api.show_status(
-                f"Project opened read-only: {len(validation_issues)} validation issue(s)",
+                translate(
+                    "ProjectController", "Project opened read-only: {count} validation issue(s)"
+                ).format(count=len(validation_issues)),
                 "warning",
                 8000,
             )
@@ -205,14 +230,24 @@ class ProjectController:
         elif project.degraded:
             self._show_degraded(project)
         elif project.untitled:
-            self._api.show_status("New project ready", "info", 4000)
+            self._api.show_status(translate("ProjectController", "New project ready"), "info", 4000)
         elif not project.read_only:
-            self._api.show_status(f"Project opened: {project.name}", "info", 4000)
+            self._api.show_status(
+                translate("ProjectController", "Project opened: {name}").format(name=project.name),
+                "info",
+                4000,
+            )
         self._offer_missing_plugins(project)
         return True
 
     def _show_degraded(self, project: ProjectDocument) -> None:
-        self._api.show_status("Degraded mode — " + "; ".join(project.plugin_issues), "warning", 0)
+        self._api.show_status(
+            translate("ProjectController", "Degraded mode — {issues}").format(
+                issues="; ".join(project.plugin_issues)
+            ),
+            "warning",
+            0,
+        )
         self._showing_degraded = True
 
     def _on_plugins_changed(self, project: ProjectDocument) -> None:
@@ -223,7 +258,11 @@ class ProjectController:
             self._show_degraded(project)
         elif self._showing_degraded:
             self._showing_degraded = False
-            self._api.show_status("The project has the plugins it needs.", "success", 4000)
+            self._api.show_status(
+                translate("ProjectController", "The project has the plugins it needs."),
+                "success",
+                4000,
+            )
 
     def _offer_missing_plugins(self, project: ProjectDocument) -> None:
         """Offer to install the plugins ``project`` needs that Studio has not found."""
@@ -237,11 +276,13 @@ class ProjectController:
         install = MessageDialog.StandardButton.Yes
         answer = MessageDialog.question(
             self._window,
-            "Install Plugins",
-            f"{project.name} uses plugins that are not installed: {', '.join(requirements)}."
-            " Install them?",
+            translate("ProjectController", "Install Plugins"),
+            translate(
+                "ProjectController",
+                "{name} uses plugins that are not installed: {plugins}. Install them?",
+            ).format(name=project.name, plugins=", ".join(requirements)),
             default_button=install,
-            button_labels={install: "Install"},
+            button_labels={install: translate("ProjectController", "Install")},
         )
         if answer == install:
             actions.install_plugins(*requirements)
@@ -255,13 +296,15 @@ class ProjectController:
         try:
             save_project(self.project, api=self._api)
         except ProjectSaveError as exc:
-            MessageDialog.critical(self._window, "Cannot Save Project", str(exc))
+            MessageDialog.critical(
+                self._window, translate("ProjectController", "Cannot Save Project"), str(exc)
+            )
             return False
         self._host.mark_project_saved()
         self.update_recovery()
         self.add_recent_project(self.project.path)
         self.update_window_title()
-        self._api.show_status("Project saved", "success", 3000)
+        self._api.show_status(translate("ProjectController", "Project saved"), "success", 3000)
         return True
 
     def save_project_as(self) -> bool:
@@ -270,9 +313,9 @@ class ProjectController:
         keep_typed_text()
         path = ask_save_file(
             self._window,
-            "Save Setuav Project As",
+            translate("ProjectController", "Save Setuav Project As"),
             str(self.project.path),
-            _PROJECT_FILES,
+            _project_files(),
             ".suav",
         )
         if path is None:
@@ -280,7 +323,9 @@ class ProjectController:
         try:
             save_project(self.project, path, api=self._api)
         except ProjectSaveError as exc:
-            MessageDialog.critical(self._window, "Cannot Save Project", str(exc))
+            MessageDialog.critical(
+                self._window, translate("ProjectController", "Cannot Save Project"), str(exc)
+            )
             return False
         self.project.untitled = False
         self._host.mark_project_saved()
@@ -304,14 +349,14 @@ class ProjectController:
 
         curr_data = self.project.data
         for key, entity_name in (
-            ("components", "Component"),
-            ("records", "Record"),
-            ("parameters", "Parameter"),
-            ("solver_configs", "Analysis"),
-            ("solver_results", "Analysis Result"),
-            ("outputs", "Output"),
-            ("scripts", "Script"),
-            ("script_results", "Script Result"),
+            ("components", translate("ProjectController", "Component")),
+            ("records", translate("ProjectController", "Record")),
+            ("parameters", translate("ProjectController", "Parameter")),
+            ("solver_configs", translate("ProjectController", "Analysis")),
+            ("solver_results", translate("ProjectController", "Analysis Result")),
+            ("outputs", translate("ProjectController", "Output")),
+            ("scripts", translate("ProjectController", "Script")),
+            ("script_results", translate("ProjectController", "Script Result")),
         ):
             _append_entity_changes(
                 changes, _items_by_id(disk_data, key), _items_by_id(curr_data, key), entity_name
@@ -329,18 +374,23 @@ class ProjectController:
         if unsaved_items:
             bullet_list = "\n".join(f"  • {item}" for item in unsaved_items[:8])
             if len(unsaved_items) > 8:
-                bullet_list += f"\n  • ... and {len(unsaved_items) - 8} more unsaved items"
-            prompt_text = (
-                f"Project '{proj_name}' contains the following unsaved changes:\n\n"
-                f"{bullet_list}\n\n"
-                f"Do you want to save your changes before closing?"
-            )
+                more = translate("ProjectController", "... and {count} more unsaved items").format(
+                    count=len(unsaved_items) - 8
+                )
+                bullet_list += f"\n  • {more}"
+            prompt_text = translate(
+                "ProjectController",
+                "Project '{name}' contains the following unsaved changes:\n\n{changes}\n\n"
+                "Do you want to save your changes before closing?",
+            ).format(name=proj_name, changes=bullet_list)
         else:
-            prompt_text = f"Save changes to project '{proj_name}' before closing?"
+            prompt_text = translate(
+                "ProjectController", "Save changes to project '{name}' before closing?"
+            ).format(name=proj_name)
 
         answer = MessageDialog.question(
             self._window,
-            "Unsaved Changes",
+            translate("ProjectController", "Unsaved Changes"),
             prompt_text,
             buttons=(
                 MessageDialog.StandardButton.Save
@@ -348,7 +398,11 @@ class ProjectController:
                 | MessageDialog.StandardButton.Cancel
             ),
             default_button=MessageDialog.StandardButton.Save,
-            button_labels={MessageDialog.StandardButton.Discard: "Close without Saving"},
+            button_labels={
+                MessageDialog.StandardButton.Discard: translate(
+                    "ProjectController", "Close without Saving"
+                )
+            },
         )
         if answer == MessageDialog.StandardButton.Save:
             return self.save_project()
@@ -358,11 +412,15 @@ class ProjectController:
         if not shiboken6.isValid(self._window):
             return
         if self.project is None:
-            self._window.setWindowTitle("Setuav Studio")
+            self._window.setWindowTitle(translate("ProjectController", "Setuav Studio"))
             return
         name = self.project.name
         modified = "*" if self.project.modified else ""
-        self._window.setWindowTitle(f"{name}{modified} — Setuav Studio")
+        self._window.setWindowTitle(
+            translate("ProjectController", "{name}{mark} — Setuav Studio").format(
+                name=name, mark=modified
+            )
+        )
 
     def recent_projects(self) -> list[str]:
         value = load_settings().get("recent_projects", [])

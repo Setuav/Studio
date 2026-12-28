@@ -22,17 +22,16 @@ from .components.lifting_surface import check_lifting_surface
 from .components.root_fairing import check_root_fairing
 from .components.sections import check_section_profiles
 from .components.tip_cap import check_tip_cap
-from .creation import AirframeCreationController
 
 
 class AirframeDesignPlugin:
     id = "org.setuav.studio.airframe_design"
     icons = "assets/icons"
+    translations = "translations"
     provides: ClassVar[dict[str, str]] = {"org.setuav.core": "1.0.0"}
 
     def __init__(self) -> None:
         self._api: StudioAPI | None = None
-        self._creation_controller: AirframeCreationController | None = None
 
     def activate(self, api: StudioAPI) -> None:
         self._api = api
@@ -46,14 +45,13 @@ class AirframeDesignPlugin:
         for operation in OPERATIONS:
             api.register_operation(operation)
         api.register_catalog(AIRFOILS)
-        self._creation_controller = AirframeCreationController(api)
         if api.has_ui:
-            for contribution in self._creation_controller.contributions():
+            from .ui.creation import AirframeCreationController
+
+            creation = AirframeCreationController(api)
+            for contribution in creation.contributions():
                 api.ui.register_toolbar_item(contribution)
-        api.register_component_menu_provider(
-            self.id,
-            self._creation_controller.component_menu_items,
-        )
+            api.register_component_menu_provider(self.id, creation.component_menu_items)
 
         # Component Types (models, icons)
         from . import creators
@@ -85,7 +83,7 @@ class AirframeDesignPlugin:
                 model=LiftingSurface,
                 category="Airframe Design",
                 attachable_targets=structural_targets,
-                describe=_describe_lifting_surface,
+                describe=_described("Lifting Surface"),
                 mirrors=True,
                 check=check_lifting_surface,
             ),
@@ -98,7 +96,7 @@ class AirframeDesignPlugin:
                 model=ControlSurface,
                 category="Airframe Design",
                 subpart=True,
-                describe=_describe_control_surface,
+                describe=_described("Control Surface"),
                 check=check_control_surface,
             ),
             ComponentTypeContribution(
@@ -111,7 +109,7 @@ class AirframeDesignPlugin:
                 category="Airframe Design",
                 subpart=True,
                 parameters_only=True,
-                describe=_describe_root_fairing,
+                describe=_described("Root Extension"),
                 check=check_root_fairing,
             ),
             ComponentTypeContribution(
@@ -124,7 +122,7 @@ class AirframeDesignPlugin:
                 category="Airframe Design",
                 subpart=True,
                 parameters_only=True,
-                describe=_describe_tip_cap,
+                describe=_described("Tip Cap"),
                 check=check_tip_cap,
             ),
             ComponentTypeContribution(
@@ -136,7 +134,7 @@ class AirframeDesignPlugin:
                 model=Boom,
                 category="Airframe Design",
                 attachable_targets=structural_targets,
-                describe=_describe_boom,
+                describe=_described("Boom"),
                 mirrors=True,
                 check=check_boom,
             ),
@@ -149,7 +147,7 @@ class AirframeDesignPlugin:
                 model=Pod,
                 category="Airframe Design",
                 attachable_targets=structural_targets,
-                describe=_describe_pod,
+                describe=_described("Pod"),
                 mirrors=True,
                 check=check_section_profiles,
             ),
@@ -199,8 +197,7 @@ class AirframeDesignPlugin:
         )
 
     def deactivate(self, api: StudioAPI) -> None:
-        """Drop the references; Studio undoes the registrations."""
-        self._creation_controller = None
+        """Drop the reference; Studio undoes the registrations."""
         self._api = None
 
 
@@ -225,49 +222,15 @@ def _editors() -> dict[str, Callable[[StudioAPI, dict[str, Any]], Any]]:
     }
 
 
-def _describe_mirrored(name: str, component: dict[str, Any]) -> str:
-    """``name``, with the plane the component mirrors across when it sets one."""
-    from setuav_studio.model.mirror import own_plane
+def _described(name: str) -> Callable[[dict[str, Any]], str]:
+    """How the interface shows the type ``name`` of a component, with its kind."""
 
-    plane = own_plane(component)
-    return f"{name} (Mirror {plane})" if plane is not None else name
+    def describe(component: dict[str, Any]) -> str:
+        from .ui.description import describe
 
+        return describe(name, component)
 
-def _describe_lifting_surface(component: dict[str, Any]) -> str:
-    return _describe_mirrored("Lifting Surface", component)
-
-
-def _describe_control_surface(component: dict[str, Any]) -> str:
-    kind = str(component["parameters"]["geometry"]["type"])
-    return f"Control Surface ({kind.capitalize()})"
-
-
-def _describe_root_fairing(component: dict[str, Any]) -> str:
-    from .engine.lifting_surface_root_fairing import root_fairing_type
-
-    try:
-        kind = root_fairing_type(component["parameters"]["geometry"])
-    except ValueError:
-        kind = "fairing"
-    labels = {
-        "straight": "Straight",
-        "continue_wing": "Continuous",
-        "fairing": "Blend",
-    }
-    return f"Root Extension ({labels[kind]})"
-
-
-def _describe_tip_cap(component: dict[str, Any]) -> str:
-    tip_type = str(component["parameters"]["geometry"].get("type") or "")
-    return f"Tip Cap ({tip_type.capitalize()})" if tip_type else "Tip Cap"
-
-
-def _describe_boom(component: dict[str, Any]) -> str:
-    return _describe_mirrored("Boom", component)
-
-
-def _describe_pod(component: dict[str, Any]) -> str:
-    return _describe_mirrored("Pod", component)
+    return describe
 
 
 _FUSELAGE_TYPE = "org.setuav.core:fuselage"

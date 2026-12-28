@@ -7,9 +7,9 @@ from pathlib import Path
 
 from plugins.electrical_propulsion.battery import battery_pack
 from plugins.electrical_propulsion.components import Battery, Propulsor
-from plugins.electrical_propulsion.creation import PropulsionCreationController
 from plugins.electrical_propulsion.plugin import ElectricalPropulsionPlugin
 from plugins.electrical_propulsion.propulsor import PROPULSOR_TYPE
+from plugins.electrical_propulsion.ui.creation import PropulsionCreationController
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.project import ProjectDocument
 from tests._common import get_qapp

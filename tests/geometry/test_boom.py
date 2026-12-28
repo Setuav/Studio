@@ -26,6 +26,7 @@ from plugins.geometry.engine import (
     new_wing_surface_anchor,
 )
 from plugins.geometry.plugin import AirframeDesignPlugin
+from plugins.geometry.ui.creation import AirframeCreationController
 from plugins.geometry.ui.editors.boom import BoomEditor
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.expression import get_expression
@@ -207,9 +208,9 @@ class BoomTests(unittest.TestCase):
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
-            assert plugin._creation_controller is not None
-            plugin._creation_controller.add_lifting_surface()
-            plugin._creation_controller.add_boom()
+            creation = AirframeCreationController(api)
+            creation.add_lifting_surface()
+            creation.add_boom()
 
             boom = project.get_component("boom")
             assert boom is not None
@@ -275,9 +276,9 @@ class BoomTests(unittest.TestCase):
                 Path("boom-fields.suav"), {"components": [], "assemblies": []}
             )
             api._host.set_project(project)
-            assert plugin._creation_controller is not None
-            plugin._creation_controller.add_lifting_surface()
-            plugin._creation_controller.add_boom()
+            creation = AirframeCreationController(api)
+            creation.add_lifting_surface()
+            creation.add_boom()
             boom = project.get_component("boom")
             assert boom is not None
             geometry = boom["parameters"]["geometry"]
@@ -310,10 +311,10 @@ class BoomTests(unittest.TestCase):
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
-            assert plugin._creation_controller is not None
-            plugin._creation_controller.add_fuselage()
-            plugin._creation_controller.add_lifting_surface()
-            plugin._creation_controller.add_boom()
+            creation = AirframeCreationController(api)
+            creation.add_fuselage()
+            creation.add_lifting_surface()
+            creation.add_boom()
 
             boom = project.get_component("boom")
             wing = project.get_component("lifting-surface")
@@ -433,9 +434,9 @@ class BoomTests(unittest.TestCase):
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
-            assert plugin._creation_controller is not None
-            plugin._creation_controller.add_fuselage()
-            plugin._creation_controller.add_boom()
+            creation = AirframeCreationController(api)
+            creation.add_fuselage()
+            creation.add_boom()
 
             boom = project.get_component("boom")
             assert boom is not None
@@ -456,10 +457,10 @@ class BoomTests(unittest.TestCase):
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
-            assert plugin._creation_controller is not None
-            plugin._creation_controller.add_lifting_surface()
-            plugin._creation_controller.add_boom()
-            plugin._creation_controller.add_lifting_surface()
+            creation = AirframeCreationController(api)
+            creation.add_lifting_surface()
+            creation.add_boom()
+            creation.add_lifting_surface()
 
             boom = project.get_component("boom")
             htail = project.get_component("lifting-surface-2")
@@ -566,11 +567,11 @@ class BoomTests(unittest.TestCase):
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
-            assert airframe._creation_controller is not None
-            airframe._creation_controller.add_fuselage()
-            airframe._creation_controller.add_lifting_surface()
-            airframe._creation_controller.add_boom()
-            airframe._creation_controller.add_pod()
+            creation = AirframeCreationController(api)
+            creation.add_fuselage()
+            creation.add_lifting_surface()
+            creation.add_boom()
+            creation.add_pod()
 
             project.data["components"].extend(
                 [
@@ -638,10 +639,10 @@ class BoomTests(unittest.TestCase):
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
-            assert plugin._creation_controller is not None
-            plugin._creation_controller.add_lifting_surface()
-            plugin._creation_controller.add_boom()
-            plugin._creation_controller.add_pod()
+            creation = AirframeCreationController(api)
+            creation.add_lifting_surface()
+            creation.add_boom()
+            creation.add_pod()
 
             boom = project.get_component("boom")
             pod = project.get_component("pod")
@@ -695,11 +696,11 @@ class BoomTests(unittest.TestCase):
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
-            assert plugin._creation_controller is not None
-            plugin._creation_controller.add_lifting_surface()
-            plugin._creation_controller.add_boom()
-            plugin._creation_controller.add_pod()
-            plugin._creation_controller.add_lifting_surface()
+            creation = AirframeCreationController(api)
+            creation.add_lifting_surface()
+            creation.add_boom()
+            creation.add_pod()
+            creation.add_lifting_surface()
 
             boom = project.get_component("boom")
             pod = project.get_component("pod")
@@ -799,11 +800,11 @@ class BoomTests(unittest.TestCase):
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
-            assert plugin._creation_controller is not None
-            plugin._creation_controller.add_lifting_surface()
-            plugin._creation_controller.add_boom()
-            plugin._creation_controller.add_pod()
-            plugin._creation_controller.add_lifting_surface()
+            creation = AirframeCreationController(api)
+            creation.add_lifting_surface()
+            creation.add_boom()
+            creation.add_pod()
+            creation.add_lifting_surface()
 
             boom = project.get_component("boom")
             pod = project.get_component("pod")

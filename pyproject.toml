@@ -76,7 +76,7 @@ line-length = 100
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-allowed-confusables = ["α", "γ", "ρ", "×", "–", "ℹ"]
+allowed-confusables = ["α", "γ", "ρ", "×", "–", "ℹ", "ı"]
 select = ["B", "C4", "C90", "E4", "E7", "E9", "F", "I", "RUF", "SIM", "UP"]
 ignore = ["UP040", "UP046"]
 

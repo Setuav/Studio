@@ -48,7 +48,7 @@ def execute_solver(solver: AbstractSolver, token: CancellationToken) -> SolverRe
     start_time = time.perf_counter()
     solver.status = SolverStatus.RUNNING
     solver.token = token
-    token.report_progress(0, 100, f"Running {solver.config.name}...")
+    token.report_progress(0, 100)
 
     try:
         token.check_cancelled()
@@ -67,7 +67,7 @@ def execute_solver(solver: AbstractSolver, token: CancellationToken) -> SolverRe
 
     result.execution_time_ms = (time.perf_counter() - start_time) * 1000.0
     solver.status = result.status
-    token.report_progress(100, 100, f"Completed {solver.config.name}.")
+    token.report_progress(100, 100)
     return result
 
 

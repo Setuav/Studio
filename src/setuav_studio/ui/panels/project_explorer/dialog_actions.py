@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QWidget
 
 from setuav_studio.project.scripts import NEW_SCRIPT, name_of
@@ -10,6 +11,8 @@ from setuav_studio.ui.dialog.scripts import ask_script_file
 
 if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
+
+translate = QCoreApplication.translate
 
 
 def add_parameter_action(
@@ -63,15 +66,15 @@ def selected_script(api: StudioAPI) -> str | None:
 
 def save_script_as_action(api: StudioAPI, script: str, parent: QWidget | None = None) -> None:
     """Save the code of ``script`` in a file the user chooses."""
-    file = ask_script_file(parent, "Save Script As", name_of(script))
+    file = ask_script_file(parent, translate("dialog_actions", "Save Script As"), name_of(script))
     if file is None:
         return
     try:
         file.write_text(api.script_text(script), encoding="utf-8", newline="\n")
     except OSError as error:
-        MessageDialog.warning(parent, "Save Script As", str(error))
+        MessageDialog.warning(parent, translate("dialog_actions", "Save Script As"), str(error))
         return
-    api.show_status(f"Saved {file}", "success", 3000)
+    api.show_status(translate("dialog_actions", "Saved {file}").format(file=file), "success", 3000)
 
 
 def toggle_constraint(

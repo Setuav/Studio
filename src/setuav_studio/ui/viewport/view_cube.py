@@ -37,6 +37,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
+from setuav_studio.ui.language import QT_TRANSLATE_NOOP
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.icons import get_icon
 from setuav_studio.ui.viewport.constants import VIEW_PRESETS
@@ -63,23 +64,28 @@ _BTN_Y = _WIDGET_H - _BTN_SIZE - 4.0
 _ICON_SIZE = 14
 
 _CONTROL_BUTTONS: tuple[tuple[str, str, str, QRectF], ...] = (
-    ("home", "home", "Isometric View (Home)", QRectF(_BTN_X0, _BTN_Y, _BTN_SIZE, _BTN_SIZE)),
+    (
+        "home",
+        "home",
+        QT_TRANSLATE_NOOP("ViewCubeWidget", "Isometric View (Home)"),
+        QRectF(_BTN_X0, _BTN_Y, _BTN_SIZE, _BTN_SIZE),
+    ),
     (
         "fit",
         "fit-to-screen",
-        "Fit Model in View (F)",
+        QT_TRANSLATE_NOOP("ViewCubeWidget", "Fit Model in View (F)"),
         QRectF(_BTN_X0 + (_BTN_SIZE + _BTN_GAP), _BTN_Y, _BTN_SIZE, _BTN_SIZE),
     ),
     (
         "rot_ccw",
         "rotate--counterclockwise",
-        "Rotate 90° Counter-Clockwise",
+        QT_TRANSLATE_NOOP("ViewCubeWidget", "Rotate 90° Counter-Clockwise"),
         QRectF(_BTN_X0 + 2.0 * (_BTN_SIZE + _BTN_GAP), _BTN_Y, _BTN_SIZE, _BTN_SIZE),
     ),
     (
         "rot_cw",
         "rotate--clockwise",
-        "Rotate 90° Clockwise",
+        QT_TRANSLATE_NOOP("ViewCubeWidget", "Rotate 90° Clockwise"),
         QRectF(_BTN_X0 + 3.0 * (_BTN_SIZE + _BTN_GAP), _BTN_Y, _BTN_SIZE, _BTN_SIZE),
     ),
 )
@@ -89,21 +95,69 @@ _CONTROL_BUTTONS: tuple[tuple[str, str, str, QRectF], ...] = (
 # - TOP (+Z, az=270, el=+89): aligned straight with FRONT; nose (-X) points DOWN on screen.
 # - BOTTOM (-Z, az=90, el=-89): nose (-X) points DOWN on screen; upright label.
 _FACE_SPECS: tuple[tuple[str, str, Vec3, Vec3, Vec3, float, float], ...] = (
-    ("front", "FRONT", (-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, -1.0), 270.0, 0.0),
-    ("back", "BACK", (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0), 90.0, 0.0),
-    ("left", "LEFT", (0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, -1.0), 180.0, 0.0),
-    ("right", "RIGHT", (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, -1.0), 0.0, 0.0),
-    ("top", "TOP", (0.0, 0.0, 1.0), (0.0, -1.0, 0.0), (-1.0, 0.0, 0.0), 270.0, 89.0),
-    ("bottom", "BOTTOM", (0.0, 0.0, -1.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), 90.0, -89.0),
+    (
+        "front",
+        QT_TRANSLATE_NOOP("ViewCubeWidget", "FRONT"),
+        (-1.0, 0.0, 0.0),
+        (0.0, -1.0, 0.0),
+        (0.0, 0.0, -1.0),
+        270.0,
+        0.0,
+    ),
+    (
+        "back",
+        QT_TRANSLATE_NOOP("ViewCubeWidget", "BACK"),
+        (1.0, 0.0, 0.0),
+        (0.0, 1.0, 0.0),
+        (0.0, 0.0, -1.0),
+        90.0,
+        0.0,
+    ),
+    (
+        "left",
+        QT_TRANSLATE_NOOP("ViewCubeWidget", "LEFT"),
+        (0.0, -1.0, 0.0),
+        (1.0, 0.0, 0.0),
+        (0.0, 0.0, -1.0),
+        180.0,
+        0.0,
+    ),
+    (
+        "right",
+        QT_TRANSLATE_NOOP("ViewCubeWidget", "RIGHT"),
+        (0.0, 1.0, 0.0),
+        (-1.0, 0.0, 0.0),
+        (0.0, 0.0, -1.0),
+        0.0,
+        0.0,
+    ),
+    (
+        "top",
+        QT_TRANSLATE_NOOP("ViewCubeWidget", "TOP"),
+        (0.0, 0.0, 1.0),
+        (0.0, -1.0, 0.0),
+        (-1.0, 0.0, 0.0),
+        270.0,
+        89.0,
+    ),
+    (
+        "bottom",
+        QT_TRANSLATE_NOOP("ViewCubeWidget", "BOTTOM"),
+        (0.0, 0.0, -1.0),
+        (0.0, 1.0, 0.0),
+        (-1.0, 0.0, 0.0),
+        90.0,
+        -89.0,
+    ),
 )
 
 _AXIS_NAMES: dict[tuple[int, int], str] = {
-    (0, -1): "Front",
-    (0, 1): "Back",
-    (1, -1): "Left",
-    (1, 1): "Right",
-    (2, 1): "Top",
-    (2, -1): "Bottom",
+    (0, -1): QT_TRANSLATE_NOOP("ViewCubeWidget", "Front"),
+    (0, 1): QT_TRANSLATE_NOOP("ViewCubeWidget", "Back"),
+    (1, -1): QT_TRANSLATE_NOOP("ViewCubeWidget", "Left"),
+    (1, 1): QT_TRANSLATE_NOOP("ViewCubeWidget", "Right"),
+    (2, 1): QT_TRANSLATE_NOOP("ViewCubeWidget", "Top"),
+    (2, -1): QT_TRANSLATE_NOOP("ViewCubeWidget", "Bottom"),
 }
 
 
@@ -154,7 +208,7 @@ def _order_ccw(vertices: list[Vec3], normal: Vec3) -> tuple[Vec3, ...]:
 @dataclass(frozen=True)
 class _Facet:
     key: str
-    tooltip: str
+    faces: tuple[str, ...]  # what it is between, or the face it is
     kind: str  # "face" | "edge" | "corner"
     normal: Vec3
     vertices: tuple[Vec3, ...]
@@ -194,7 +248,7 @@ def _build_facets() -> tuple[_Facet, ...]:
         facets.append(
             _Facet(
                 key=key,
-                tooltip=f"{label.title()} View",
+                faces=(label.title(),),
                 kind="face",
                 normal=normal,
                 vertices=(tl, tr, br, bl),
@@ -227,11 +281,11 @@ def _build_facets() -> tuple[_Facet, ...]:
                     pts.append((p1[0], p1[1], p1[2]))
                     pts.append((p2[0], p2[1], p2[2]))
                 az, el = _angles_for_direction(normal)
-                name = f"{_AXIS_NAMES[(a1, s1)]}-{_AXIS_NAMES[(a2, s2)]}"
+                faces = (_AXIS_NAMES[(a1, s1)], _AXIS_NAMES[(a2, s2)])
                 facets.append(
                     _Facet(
-                        key=f"edge_{name.lower()}",
-                        tooltip=f"{name} View",
+                        key=f"edge_{'-'.join(faces).lower()}",
+                        faces=faces,
                         kind="edge",
                         normal=normal,
                         vertices=_order_ccw(pts, normal),
@@ -251,11 +305,11 @@ def _build_facets() -> tuple[_Facet, ...]:
                     (float(sx) * b, float(sy) * b, float(sz)),
                 ]
                 az, el = _angles_for_direction(normal)
-                name = f"{_AXIS_NAMES[(2, sz)]}-{_AXIS_NAMES[(0, sx)]}-{_AXIS_NAMES[(1, sy)]}"
+                faces = (_AXIS_NAMES[(2, sz)], _AXIS_NAMES[(0, sx)], _AXIS_NAMES[(1, sy)])
                 facets.append(
                     _Facet(
-                        key=f"corner_{name.lower()}",
-                        tooltip=f"{name} Isometric",
+                        key=f"corner_{'-'.join(faces).lower()}",
+                        faces=faces,
                         kind="corner",
                         normal=normal,
                         vertices=_order_ccw(pts, normal),
@@ -401,6 +455,11 @@ class ViewCubeWidget(QWidget):
                 return key, tooltip
         return None
 
+    def _facet_tooltip(self, facet: _Facet) -> str:
+        faces = "-".join(self.tr(face) for face in facet.faces)
+        text = self.tr("{faces} Isometric") if facet.kind == "corner" else self.tr("{faces} View")
+        return text.format(faces=faces)
+
     def _hit_facet(self, pos: QPointF) -> _Facet | None:
         for facet, poly, _depth in reversed(self._projected):
             if poly.containsPoint(pos, Qt.FillRule.OddEvenFill):
@@ -471,7 +530,7 @@ class ViewCubeWidget(QWidget):
                     painter.drawText(
                         QRectF(0.0, 0.0, _LABEL_BOX_SIZE, _LABEL_BOX_SIZE),
                         Qt.AlignmentFlag.AlignCenter,
-                        facet.label,
+                        self.tr(facet.label),
                     )
                     painter.restore()
 
@@ -565,10 +624,10 @@ class ViewCubeWidget(QWidget):
             self._hovered_facet_key = new_facet_key
             if control_hit is not None:
                 self.setCursor(Qt.CursorShape.PointingHandCursor)
-                self.setToolTip(control_hit[1])
+                self.setToolTip(self.tr(control_hit[1]))
             elif facet is not None:
                 self.setCursor(Qt.CursorShape.PointingHandCursor)
-                self.setToolTip(facet.tooltip)
+                self.setToolTip(self._facet_tooltip(facet))
             else:
                 self.unsetCursor()
                 self.setToolTip("")

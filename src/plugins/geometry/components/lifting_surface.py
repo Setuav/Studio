@@ -47,6 +47,8 @@ _VALUE_KINDS: dict[str, dict[str, Any]] = {
     "taper_ratio": {"decimals": 3},
 }
 _ANGLE_LIMITS = {"sweep": 89.0, "dihedral": 89.0, "twist": 90.0}
+_ANGLES = {"sweep": "Sweep", "dihedral": "Dihedral", "twist": "Twist"}
+_STATION_AIRFOILS = {"root": "Root Airfoil", "tip": "Tip Airfoil"}
 
 
 def _geometry(component: dict[str, Any]) -> dict[str, Any]:
@@ -172,20 +174,20 @@ _SECTION_COLUMNS = (
         allow_formula=False,
     ),
     *(
-        ParameterField(key=key, label=key.capitalize(), default=0.0, **_angle_kind(key))
+        ParameterField(key=key, label=_ANGLES[key], default=0.0, **_angle_kind(key))
         for key in _ANGLE_LIMITS
     ),
     *(
         ParameterField(
             key=f"{station}_airfoil",
             path="tip.airfoil" if station == "tip" else "",
-            label=f"{station.capitalize()} Airfoil",
+            label=_STATION_AIRFOILS[station],
             field_type=object,
             default="0012",
             allow_formula=False,
             tooltip="A NACA 4- or 5-digit code, an airfoil database name, or coordinates",
         )
-        for station in ("root", "tip")
+        for station in _STATION_AIRFOILS
     ),
 )
 

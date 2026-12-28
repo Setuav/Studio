@@ -208,7 +208,7 @@ class ColorPickerWidget(QWidget):
         rgb_text = color_to_rgb_str(self._current_color)
         tip = f"Hex: {hex_full} | RGB: ({rgb_text})"
 
-        self.swatch_button.setToolTip(f"Click to pick color\n{tip}")
+        self.swatch_button.setToolTip(self.tr("Click to pick color\n{tip}").format(tip=tip))
         self.line_edit.blockSignals(True)
         self.line_edit.setText(hex_digits)
         self.line_edit.setToolTip(tip)

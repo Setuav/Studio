@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCompleter,
@@ -19,8 +19,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from plugins.geometry.ui.description import PLUGIN_ID
 from setuav_studio.operations import OperationError, Session
 from setuav_studio.ui.dialog.message import MessageDialog
+from setuav_studio.ui.language import QT_TRANSLATE_NOOP, shown
 from setuav_studio.ui.style.carbon import TextRole
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import action_button, set_native_button
@@ -39,9 +41,10 @@ from .airfoil_popup import pick_airfoil
 from .host import LiftingSurfaceEditorHost
 from .planform_driver_table import DriverPlanformTable
 
+translate = QCoreApplication.translate
+
 # Row 0 of sections_table selects the whole surface; rows 1..N select sections 0..N-1.
 WHOLE_SURFACE_ROW = 0
-WHOLE_SURFACE_LABEL = "Whole Surface"
 
 _SECTION_ANGLES = tuple(c for c in LiftingSurface.sections.columns if c.quantity == "angle")
 _AIRFOIL_SHAPING = (
@@ -52,9 +55,10 @@ _AIRFOIL_SHAPING = (
 )
 _STATIONS = ("root", "tip")
 
-_AIRFOIL_TOOLTIP = (
+_AIRFOIL_TOOLTIP = QT_TRANSLATE_NOOP(
+    "_AirfoilCell",
     "Type a NACA 4- or 5-digit code (e.g. 2412), a database airfoil name "
-    "(e.g. sd7037, clarky, mh32), or load a .dat file"
+    "(e.g. sd7037, clarky, mh32), or load a .dat file",
 )
 
 
@@ -75,7 +79,7 @@ class _AirfoilCell(QWidget):
         layout.setSpacing(2)
 
         self.line_edit = QLineEdit(self)
-        self.line_edit.setToolTip(_AIRFOIL_TOOLTIP)
+        self.line_edit.setToolTip(self.tr(_AIRFOIL_TOOLTIP))
         completer = QCompleter(list(database_airfoil_names()), self.line_edit)
         completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
@@ -88,16 +92,16 @@ class _AirfoilCell(QWidget):
 
         self.select_button = QToolButton(self)
         set_native_button(self.select_button, "catalog")
-        self.select_button.setText("Select")
+        self.select_button.setText(self.tr("Select"))
         self.select_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.select_button.setToolTip("Browse and search the airfoil database")
+        self.select_button.setToolTip(self.tr("Browse and search the airfoil database"))
         self.select_button.clicked.connect(self.browse_requested)
         layout.addWidget(self.select_button)
 
         self.load_button = QToolButton(self)
         set_native_button(self.load_button, "folder--open")
         self.load_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        self.load_button.setToolTip("Load airfoil from a .dat coordinates file")
+        self.load_button.setToolTip(self.tr("Load airfoil from a .dat coordinates file"))
         self.load_button.clicked.connect(self.load_requested)
         layout.addWidget(self.load_button)
 
@@ -126,7 +130,7 @@ class _AirfoilCell(QWidget):
         self.setProperty("expressionError", False)
         self.line_edit.setProperty("expressionError", False)
         set_text_style(self.line_edit)
-        self.line_edit.setToolTip(_AIRFOIL_TOOLTIP)
+        self.line_edit.setToolTip(self.tr(_AIRFOIL_TOOLTIP))
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self.line_edit and event.type() == QEvent.Type.FocusIn:
@@ -143,9 +147,16 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
 
     def _create_sections_selector(self) -> None:
         """Master selector table listing Whole Surface and every section, plus actions."""
-        layout = add_section(self._content_layout, "Sections")
+        layout = add_section(self._content_layout, translate("SectionsSectionMixin", "Sections"))
 
-        self.sections_table = self._table(["Item", "Span", "Root", "Tip"])
+        self.sections_table = self._table(
+            [
+                translate("SectionsSectionMixin", "Item"),
+                translate("SectionsSectionMixin", "Span"),
+                translate("SectionsSectionMixin", "Root"),
+                translate("SectionsSectionMixin", "Tip"),
+            ]
+        )
         self.sections_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         header = self.sections_table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -160,13 +171,19 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         section_actions.setSpacing(4)
 
         self.split_section_button = action_button(
-            "split", "Split selected section into two panels", self._split_section
+            "split",
+            translate("SectionsSectionMixin", "Split selected section into two panels"),
+            self._split_section,
         )
         self.insert_section_button = action_button(
-            "add", "Insert new connected section at tip", self._insert_section
+            "add",
+            translate("SectionsSectionMixin", "Insert new connected section at tip"),
+            self._insert_section,
         )
         self.delete_section_button = action_button(
-            "remove", "Delete selected section", self._delete_section
+            "remove",
+            translate("SectionsSectionMixin", "Delete selected section"),
+            self._delete_section,
         )
 
         for btn in (
@@ -180,7 +197,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
 
     def _create_section_detail(self, parent_layout: QVBoxLayout) -> None:
         """Selected section detail: 3-driver planform, angles, and airfoils."""
-        selected_layout = add_section(parent_layout, "Section 1")
+        selected_layout = add_section(parent_layout, translate("SectionsSectionMixin", "Section 1"))
         title_item = selected_layout.itemAt(0)
         title = title_item.widget() if title_item is not None else None
         assert isinstance(title, SectionTitle)
@@ -200,13 +217,16 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         )
         selected_layout.addWidget(self.section_planform_table)
         self.section_angles_table = self._property_table(
-            [(column.key, column.label) for column in _SECTION_ANGLES]
+            [(column.key, shown(column.label, PLUGIN_ID)) for column in _SECTION_ANGLES]
         )
         selected_layout.addWidget(self.section_angles_table)
 
         # Both root and tip airfoils stay visible for every section.
         self.section_airfoil_table = self._property_table(
-            [(f"{station}_airfoil", f"{station.capitalize()} Airfoil") for station in _STATIONS]
+            [
+                ("root_airfoil", translate("SectionsSectionMixin", "Root Airfoil")),
+                ("tip_airfoil", translate("SectionsSectionMixin", "Tip Airfoil")),
+            ]
         )
         self.section_airfoil_table.cellClicked.connect(self._on_section_property_cell_clicked)
         self._airfoil_cells: list[_AirfoilCell] = []
@@ -224,7 +244,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
 
     def _create_airfoil_shaping_section(self, parent_layout: QVBoxLayout) -> None:
         """Airfoil Shaping: TE blunting, thickness/camber scalers, and dihedral section alignment."""
-        layout = add_section(parent_layout, "Airfoil Shaping")
+        layout = add_section(parent_layout, translate("SectionsSectionMixin", "Airfoil Shaping"))
         self.airfoil_shaping_table = self._property_table(
             [(f.key, f.label) for f in _AIRFOIL_SHAPING]
         )
@@ -233,6 +253,18 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
     # -------------------------------------------------------------------------
     # Sections Populating & Loading
     # -------------------------------------------------------------------------
+
+    @staticmethod
+    def _section_name(index: int) -> str:
+        return translate("SectionsSectionMixin", "Section {number}").format(number=index + 1)
+
+    @staticmethod
+    def _station_name(row: int) -> str:
+        return (
+            translate("SectionsSectionMixin", "Root")
+            if row == 0
+            else translate("SectionsSectionMixin", "Tip")
+        )
 
     def _get_sections(self) -> list[dict[str, Any]]:
         return self._geometry()["sections"]
@@ -257,7 +289,14 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
 
             um = get_unit_manager()
             sections = self._get_sections()
-            self.sections_table.setHorizontalHeaderLabels(["Item", "Span", "Root", "Tip"])
+            self.sections_table.setHorizontalHeaderLabels(
+                [
+                    translate("SectionsSectionMixin", "Item"),
+                    translate("SectionsSectionMixin", "Span"),
+                    translate("SectionsSectionMixin", "Root"),
+                    translate("SectionsSectionMixin", "Tip"),
+                ]
+            )
 
             def row(label: str, prefix: str) -> list[str]:
                 return [label] + [
@@ -265,8 +304,10 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
                     for key in ("span", "root_chord", "tip_chord")
                 ]
 
-            rows = [row(WHOLE_SURFACE_LABEL, "")]
-            rows += [row(f"Section {idx + 1}", f"sections[{idx}].") for idx in range(len(sections))]
+            rows = [row(translate("SectionsSectionMixin", "Whole Surface"), "")]
+            rows += [
+                row(self._section_name(idx), f"sections[{idx}].") for idx in range(len(sections))
+            ]
 
             self.sections_table.setRowCount(len(rows))
             for index, cells in enumerate(rows):
@@ -359,7 +400,7 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         self._loading = True
         try:
             prefix = f"sections[{idx}]."
-            self.section_title.label.setText(f"Section {idx + 1}")
+            self.section_title.label.setText(self._section_name(idx))
             self._show_driver_table(
                 self.section_planform_table,
                 [
@@ -381,7 +422,11 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
             root_airfoil_item = self.section_airfoil_table.item(0, 0)
             if root_airfoil_item is not None:
                 root_airfoil_item.setToolTip(
-                    f"Shared with Section {idx} tip airfoil" if idx > 0 else ""
+                    translate(
+                        "SectionsSectionMixin", "Shared with Section {number} tip airfoil"
+                    ).format(number=idx)
+                    if idx > 0
+                    else ""
                 )
             for row, cell in enumerate(self._airfoil_cells):
                 key = self._airfoil_key(row)
@@ -455,7 +500,13 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         try:
             self._set_airfoil(row, typed)
         except ValueError as error:
-            message = f"Invalid section {self._section_index + 1} {_STATIONS[row]} airfoil: {error}"
+            message = translate(
+                "SectionsSectionMixin", "{section}, {station}: the airfoil is invalid: {error}"
+            ).format(
+                section=self._section_name(self._section_index),
+                station=self._station_name(row),
+                error=error,
+            )
             cell.set_error(message)
             self._api.show_status(message, "error")
 
@@ -470,7 +521,9 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         chosen = pick_airfoil(
             airfoil_label(current),
             cell.select_button,
-            f"Select {_STATIONS[row].capitalize()} Airfoil",
+            translate("SectionsSectionMixin", "Select Root Airfoil")
+            if row == 0
+            else translate("SectionsSectionMixin", "Select Tip Airfoil"),
             self,
         )
         if chosen is None or chosen == current:
@@ -487,9 +540,11 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
         self._handle_section_property_selection(row)
         file_path, _ = QFileDialog.getOpenFileName(
             self,
-            "Select Airfoil Coordinates (.dat / .txt)",
+            translate("SectionsSectionMixin", "Select Airfoil Coordinates (.dat / .txt)"),
             "",
-            "Airfoil Files (*.dat *.txt *.cor *.af);;All Files (*)",
+            translate(
+                "SectionsSectionMixin", "Airfoil Files (*.dat *.txt *.cor *.af);;All Files (*)"
+            ),
         )
         if not file_path:
             return
@@ -502,7 +557,9 @@ class SectionsSectionMixin(LiftingSurfaceEditorHost):
                 path=file_path,
             )
         except OperationError as error:
-            MessageDialog.critical(self, "Airfoil Import", str(error))
+            MessageDialog.critical(
+                self, translate("SectionsSectionMixin", "Airfoil Import"), str(error)
+            )
             return
         self._handle_section_property_selection(row)
 

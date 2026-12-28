@@ -10,8 +10,8 @@ from setuav_studio.api import StudioAPI
 from setuav_studio.project import ProjectDocument
 from setuav_studio.solver import SolverConfig
 from setuav_studio.solver.base import AbstractSolver
-from setuav_studio.solver.launch import run_analysis
 from setuav_studio.solver.results import SolverResult
+from setuav_studio.ui.launch import run_analysis
 
 
 def test_run_analysis_reports_a_project_without_configurations() -> None:

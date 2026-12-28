@@ -40,6 +40,7 @@ from plugins.electrical_propulsion.ui.editors.propulsor import (
 )
 from plugins.geometry import AirframeDesignPlugin
 from plugins.geometry.engine.boom_geometry import new_boom_geometry
+from plugins.geometry.ui.creation import AirframeCreationController
 from setuav_studio.api import StudioAPI
 from setuav_studio.model.appearance import hex_to_rgb
 from setuav_studio.plugin import PluginManager
@@ -322,8 +323,8 @@ def test_pod_nose_and_tail_anchors_seat_the_motor_as_on_a_fuselage() -> None:
     try:
         project = open_project(TEST_PROJECT_PATH)
         api._host.set_project(project)
-        assert airframe._creation_controller is not None
-        airframe._creation_controller.add_pod()
+        creation = AirframeCreationController(api)
+        creation.add_pod()
         pod = next(c for c in project.data["components"] if c["type"] == "org.setuav.core:pod")
         propulsor = next(c for c in project.data["components"] if c["type"] == PROPULSOR_TYPE)
         propulsor["parameters"].update(_with_propeller(_motor("open_bell")))

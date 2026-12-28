@@ -90,11 +90,11 @@ class BoomEditor(PropertyTableMixin, QWidget):
             self._loading = False
 
     def _create_general_section(self) -> None:
-        layout = add_section(self._content_layout, "General")
+        layout = add_section(self._content_layout, self.tr("General"))
         self.general_table = self._property_table(
             [
-                ("name", "Name"),
-                ("type", "Type"),
+                ("name", self.tr("Name")),
+                ("type", self.tr("Type")),
                 (Boom.construction.key, Boom.construction.label),
             ]
         )
@@ -102,11 +102,11 @@ class BoomEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.general_table)
 
     def _create_geometry_sections(self) -> None:
-        dim_layout = add_section(self._content_layout, "Dimensions")
+        dim_layout = add_section(self._content_layout, self.tr("Dimensions"))
         self.geometry_table = self._property_table([(f.key, f.label) for f in _DIMENSIONS])
         dim_layout.addWidget(self.geometry_table)
 
-        xs_layout = add_section(self._content_layout, "Cross-Section")
+        xs_layout = add_section(self._content_layout, self.tr("Cross-Section"))
         self.cross_section_table = self._property_table([])
         xs_layout.addWidget(self.cross_section_table)
 

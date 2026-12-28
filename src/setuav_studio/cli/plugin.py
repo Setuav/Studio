@@ -22,6 +22,19 @@ def build_parser(parser: argparse.ArgumentParser) -> None:
         "--id", required=True, dest="plugin_id", help="the plugin id, such as com.acme.tools"
     )
 
+    translate = commands.add_parser(
+        "translate", help="collect the texts of a plugin project to translate, and compile them"
+    )
+    translate.add_argument("language", metavar="LANGUAGE", help="its code, such as tr or pt_BR")
+    translate.add_argument(
+        "folder",
+        type=Path,
+        nargs="?",
+        default=Path(),
+        metavar="FOLDER",
+        help="the plugin project; this folder if none is given",
+    )
+
     install = commands.add_parser("install", help="install plugin packages")
     install.add_argument(
         "requirements",
@@ -59,6 +72,8 @@ def run(arguments: argparse.Namespace) -> int:
     """Run a parsed ``plugin`` command; return the process exit code."""
     if arguments.command == "new":
         return _new(arguments.folder, arguments.plugin_id)
+    if arguments.command == "translate":
+        return _translate(arguments.folder, arguments.language)
     environment = _environment(arguments)
     try:
         if arguments.command == "install":
@@ -98,6 +113,25 @@ def _new(folder: Path, plugin_id: str) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print(f"Created {plugin_id} in {folder}")
+    return 0
+
+
+def _translate(folder: Path, language: str) -> int:
+    from setuav_studio.plugin.sources import development_candidates
+
+    from .translate import TranslationError, translate_plugin, unfinished
+
+    try:
+        files = [
+            translate_plugin(candidate.target, language)
+            for candidate in development_candidates(folder.resolve())
+        ]
+    except (TranslationError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    for file in files:
+        left = unfinished(file)
+        print(f"{file}: {len(left)} to translate" if left else f"{file}: complete")
     return 0
 
 

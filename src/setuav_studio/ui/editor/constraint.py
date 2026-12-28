@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.model.constraint import ConstraintChecker
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.theme import set_text_style, status_color
 from setuav_studio.ui.widget.section import add_section
@@ -125,7 +126,7 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
         super().__init__(parent)
         self._api = api
         self._cid = str(constraint_item.get("id") or "")
-        self._checker = ConstraintChecker()
+        self._checker = ConstraintChecker(worded=shown)
         self._loading = False
 
         layout = QVBoxLayout(self)
@@ -160,19 +161,21 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
 
     def _create_general_section(self) -> None:
         # General: the constraint's identity and its severity; the rule follows.
-        layout = add_section(self._content_layout, "General")
+        layout = add_section(self._content_layout, self.tr("General"))
         self.general_table = self._property_table(
             [
-                ("name", "Name"),
-                ("description", "Description"),
-                ("severity", "Severity"),
-                ("enabled", "Enabled"),
+                ("name", self.tr("Name")),
+                ("description", self.tr("Description")),
+                ("severity", self.tr("Severity")),
+                ("enabled", self.tr("Enabled")),
             ]
         )
         self.general_table.cellChanged.connect(self._on_cell_changed)
         layout.addWidget(self.general_table)
-        rule_layout = add_section(self._content_layout, "Rule")
-        self.rule_table = self._property_table([("expression", "Expression"), ("status", "Status")])
+        rule_layout = add_section(self._content_layout, self.tr("Rule"))
+        self.rule_table = self._property_table(
+            [("expression", self.tr("Expression")), ("status", self.tr("Status"))]
+        )
         rule_layout.addWidget(self.rule_table)
 
         # Independent single-column explanation row beneath Status.
@@ -230,35 +233,39 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
                 self.general_table,
                 "severity",
                 c.get("severity", "warning"),
-                [("warning", "Warning"), ("error", "Error"), ("info", "Info")],
+                [
+                    ("warning", self.tr("Warning")),
+                    ("error", self.tr("Error")),
+                    ("info", self.tr("Info")),
+                ],
                 self._on_severity_changed,
             )
             self._set_property_combo(
                 self.general_table,
                 "enabled",
                 "true" if c.get("enabled", True) else "false",
-                [("true", "Yes"), ("false", "No")],
+                [("true", self.tr("Yes")), ("false", self.tr("No"))],
                 self._on_enabled_changed,
             )
 
             # Evaluate status
             res = self._checker.check_constraint(record, data, api=self._api)
             if not c.get("enabled", True):
-                status_text = "Disabled"
+                status_text = self.tr("Disabled")
                 status_level = "info"
-                detail_text = res.detail or "Constraint is disabled."
+                detail_text = res.detail
             elif res.error:
-                status_text = "Error"
+                status_text = self.tr("Error")
                 status_level = "error"
                 detail_text = res.detail or res.error
             elif res.passed:
-                status_text = "Passed"
+                status_text = self.tr("Passed")
                 status_level = "success"
                 detail_text = res.detail
             else:
-                status_text = "Violated"
+                status_text = self.tr("Violated")
                 status_level = res.problem_severity or "warning"
-                detail_text = res.message or res.detail or "Condition evaluated to False"
+                detail_text = res.message or res.detail or self.tr("Condition evaluated to False")
 
             self._set_property_value(self.rule_table, "status", status_text, editable=False)
             status_item = self.rule_table.item(1, 1)
@@ -278,7 +285,7 @@ class ConstraintPropertyEditor(PropertyTableMixin, QWidget):
         dlg = AdvancedExpressionDialog(
             self._api,
             initial_expression=current_val,
-            title=f"Formula Assistant — {self._cid}",
+            title=self.tr("Formula Assistant — {name}").format(name=self._cid),
             is_boolean_constraint=True,
             parent=self,
         )

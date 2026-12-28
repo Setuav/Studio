@@ -10,7 +10,7 @@ from typing import Any
 
 from setuav_studio.api import ParameterField, TableParameterField
 
-from ..engine.fuselage_geometry import FUSELAGE_PROFILE_TYPES, get_default_profile
+from ..engine.fuselage_geometry import get_default_profile
 from ..engine.polygon_profile import (
     POLYGON_SIDES,
     diameter_from_edge_length,
@@ -23,7 +23,18 @@ from ..engine.polygon_profile import (
 )
 from .common import geometry_of
 
-_AXES = ("x", "y", "z")
+_POSITIONS = {"x": "Position X", "y": "Position Y", "z": "Position Z"}
+_ROTATIONS = {"x": "Rotation X", "y": "Rotation Y", "z": "Rotation Z"}
+_PROFILES = (
+    ("point", "Point"),
+    ("circle", "Circle"),
+    ("ellipse", "Ellipse"),
+    ("super_ellipse", "Super Ellipse"),
+    ("rectangle", "Rectangle"),
+    ("trapezoid", "Trapezoid"),
+    ("triangle", "Triangle"),
+    ("polygon", "Polygon"),
+)
 
 
 def _length(key: str, label: str, default: float = 0.0, **extra: Any) -> ParameterField:
@@ -56,25 +67,25 @@ def _exponent(key: str, label: str, *, optional: bool = False) -> ParameterField
 POSITION = tuple(
     ParameterField(
         key=f"position_{axis}",
-        label=f"Position {axis.upper()}",
+        label=_POSITIONS[axis],
         quantity="length",
         decimals=2,
         step=5.0,
         path=f"position.{axis}",
     )
-    for axis in _AXES
+    for axis in _POSITIONS
 )
 ROTATION = tuple(
     ParameterField(
         key=f"rotation_{axis}",
-        label=f"Rotation {axis.upper()}",
+        label=_ROTATIONS[axis],
         quantity="angle",
         min_value=-360.0,
         max_value=360.0,
         decimals=2,
         path=f"rotation.{axis}",
     )
-    for axis in _AXES
+    for axis in _ROTATIONS
 )
 
 
@@ -88,7 +99,7 @@ PROFILE_TYPE = ParameterField(
     label="Profile",
     field_type=str,
     default="circle",
-    options=tuple((t, t.replace("_", " ").title()) for t in FUSELAGE_PROFILE_TYPES),
+    options=_PROFILES,
     allow_formula=False,
     path="profile.type",
     apply=_set_profile_type,
@@ -277,6 +288,9 @@ def _condition_type(key: str) -> Callable[[dict[str, Any], Any, Any], None]:
     return apply
 
 
+_CONDITIONS = {"start_condition": "Start Condition", "end_condition": "End Condition"}
+
+
 def end_condition_fields(
     loft_path: str, *, in_parameters: bool = True
 ) -> tuple[ParameterField, ...]:
@@ -284,11 +298,11 @@ def end_condition_fields(
     or a dome of a tangent weight. The path leads from the component's parameters, or
     from a row when the fields are columns, not ``in_parameters``."""
     fields: list[ParameterField] = []
-    for key, end in (("start_condition", "Start"), ("end_condition", "End")):
+    for key in _CONDITIONS:
         fields.append(
             ParameterField(
                 key=key,
-                label=f"{end} Condition",
+                label=_CONDITIONS[key],
                 field_type=str,
                 default="free",
                 options=(("free", "Sharp"), ("point_tangent", "Dome")),

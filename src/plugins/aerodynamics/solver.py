@@ -889,9 +889,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
             id="control_polar",
             title="Response",
             columns=[
-                TableColumn(
-                    "deflection", f"Deflection δ ({surface_name})", unit="°", quantity_id="angle"
-                ),
+                TableColumn("deflection", "Deflection Angle δ", unit="°", quantity_id="angle"),
                 TableColumn("cl", "CL"),
                 TableColumn("cd", "CD"),
                 TableColumn("cm", "Cm"),
@@ -915,7 +913,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
                 table_id="control_polar",
                 x_column="deflection",
                 series=[PlotSeriesDef("cm", "Cm", color="#f59e0b")],
-                x_label=f"Deflection Angle δ ({surface_name})",
+                x_label="Deflection Angle δ",
                 y_label="Pitching Moment Coefficient Cm",
             ),
             PlotDefinition(
@@ -924,7 +922,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
                 table_id="control_polar",
                 x_column="deflection",
                 series=[PlotSeriesDef("cl", "CL", color="#3b82f6")],
-                x_label=f"Deflection Angle δ ({surface_name})",
+                x_label="Deflection Angle δ",
                 y_label="Lift Coefficient CL",
             ),
             PlotDefinition(
@@ -936,7 +934,7 @@ class ControlDeflectionSolver(BaseAerodynamicsSolver):
                     PlotSeriesDef("cl_roll", "Cl (Roll)", color="#8b5cf6"),
                     PlotSeriesDef("cn", "Cn (Yaw)", color="#ef4444"),
                 ],
-                x_label=f"Deflection Angle δ ({surface_name})",
+                x_label="Deflection Angle δ",
                 y_label="Moment Coefficients",
             ),
         ]

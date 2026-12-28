@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from setuav_studio.api import AttachmentAnchorContribution, ParameterField, StudioAPI
+from setuav_studio.ui.language import named, shown
 from setuav_studio.ui.style.theme import table_header_height, table_row_height
 from setuav_studio.ui.widget.button import set_native_button, set_swatch_button
 from setuav_studio.ui.widget.color_popup import pick_color
@@ -33,9 +34,6 @@ from setuav_studio.ui.widget.table import (
     set_field_from_cell,
 )
 from setuav_studio.utilities.transform import anchor_offset, components_by_id
-
-_VEHICLE_LABEL = "Vehicle"
-_ORIGIN_ANCHOR_LABEL = "Origin"
 
 
 class TransformEditor(PropertyTableMixin, QWidget):
@@ -109,20 +107,20 @@ class TransformEditor(PropertyTableMixin, QWidget):
         self._load_component(self._component)
 
     def _create_reference_section(self) -> None:
-        layout = add_section(self._content_layout, "Reference Frame")
-        rows = [
-            ("component", "Component"),
-            ("attach_to", "Attached to"),
-        ]
+        layout = add_section(self._content_layout, self.tr("Reference Frame"))
+        rows = self._reference_rows()
         self._reference_row_keys = [key for key, _ in rows]
         self.reference_table = self._property_table(rows)
         layout.addWidget(self.reference_table)
 
+    def _reference_rows(self) -> list[tuple[str, str]]:
+        return [("component", self.tr("Component")), ("attach_to", self.tr("Attached to"))]
+
     def _create_transform_section(self) -> None:
-        layout = add_section(self._content_layout, "Transform")
+        layout = add_section(self._content_layout, self.tr("Transform"))
         self.transform_table = QTableWidget(2, 3)
-        self.transform_table.setHorizontalHeaderLabels(["X", "Y", "Z"])
-        self.transform_table.setVerticalHeaderLabels(["Position", "Rotation"])
+        self.transform_table.setHorizontalHeaderLabels([self.tr("X"), self.tr("Y"), self.tr("Z")])
+        self.transform_table.setVerticalHeaderLabels([self.tr("Position"), self.tr("Rotation")])
         self.transform_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.transform_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.transform_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -169,19 +167,19 @@ class TransformEditor(PropertyTableMixin, QWidget):
         layout.addWidget(self.transform_table)
 
     def _create_appearance_section(self) -> None:
-        layout = add_section(self._content_layout, "Appearance")
-        self.appearance_table = self._property_table([("color", "Color")])
+        layout = add_section(self._content_layout, self.tr("Appearance"))
+        self.appearance_table = self._property_table([("color", self.tr("Color"))])
         cell = QWidget(self.appearance_table)
         cell_layout = QHBoxLayout(cell)
         cell_layout.setContentsMargins(2, 1, 2, 1)
         cell_layout.setSpacing(4)
         self.color_button = QPushButton(cell)
-        self.color_button.setToolTip("Choose the color the component is drawn in")
+        self.color_button.setToolTip(self.tr("Choose the color the component is drawn in"))
         self.color_button.clicked.connect(self._choose_color)
-        self.default_color_button = QPushButton("Default", cell)
+        self.default_color_button = QPushButton(self.tr("Default"), cell)
         self.default_color_button.setFlat(True)
         set_native_button(self.default_color_button)
-        self.default_color_button.setToolTip("Draw the component in the default gray")
+        self.default_color_button.setToolTip(self.tr("Draw the component in the default gray"))
         self.default_color_button.clicked.connect(self._reset_color)
         cell_layout.addWidget(self.color_button, 1)
         cell_layout.addWidget(self.default_color_button)
@@ -199,7 +197,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         if component is None:
             return
         current = QColor(self._api.component_color(str(component["id"])))
-        chosen = pick_color(current, self.color_button, "Component Color")
+        chosen = pick_color(current, self.color_button, self.tr("Component Color"))
         if chosen is not None:
             self._api.set_component_color(str(component["id"]), chosen.name().upper())
 
@@ -269,15 +267,15 @@ class TransformEditor(PropertyTableMixin, QWidget):
         components = components_by_id(project)
         available = self._api.component_anchors(component)
         active_contrib, anchor = self._api.component_anchor(component)
-        fields = self._api.anchor_fields(component)
-        mirror_fields = self._api.mirror_fields(component)
+        # An anchor is of the type of the component it is on.
+        target = components.get(str(component.get("attach_to") or ""))
+        plugin = self._api._plugin_of(target) if target is not None else None
+        fields = [named(f, plugin) for f in self._api.anchor_fields(component)]
+        mirror_fields = [named(f, plugin) for f in self._api.mirror_fields(component)]
 
-        rows: list[tuple[str, str]] = [
-            ("component", "Component"),
-            ("attach_to", "Attached to"),
-        ]
+        rows = self._reference_rows()
         if available:
-            rows.append(("anchor_mode", "Anchor"))
+            rows.append(("anchor_mode", self.tr("Anchor")))
             for field in fields:
                 rows.append((f"anchor:{field.key}", field.label))
         rows.extend((field.key, field.label) for field in mirror_fields)
@@ -296,7 +294,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
         self._load_attach_to(component, components)
 
         if available:
-            options = [("", _ORIGIN_ANCHOR_LABEL)] + [(a.id, a.name) for a in available]
+            options = [("", self.tr("Origin"))] + [(a.id, shown(a.name, plugin)) for a in available]
             current_anchor_id = active_contrib.id if active_contrib is not None else ""
             self._set_property_combo(
                 self.reference_table,
@@ -365,8 +363,8 @@ class TransformEditor(PropertyTableMixin, QWidget):
         rot = self._stored("rotation")
 
         place = "offset" if using_offset else "position"
-        row0_label = place.title()
-        self.transform_table.setVerticalHeaderLabels([row0_label, "Rotation"])
+        row0_label = self.tr("Offset") if using_offset else self.tr("Position")
+        self.transform_table.setVerticalHeaderLabels([row0_label, self.tr("Rotation")])
 
         for col, axis in enumerate(("x", "y", "z")):
             spin = self._set_transform_spin(
@@ -385,7 +383,9 @@ class TransformEditor(PropertyTableMixin, QWidget):
             )
             spin.setEnabled(True)
             spin.setToolTip(
-                "Offset relative to the active Reference Frame anchor point" if using_offset else ""
+                self.tr("Offset relative to the active Reference Frame anchor point")
+                if using_offset
+                else ""
             )
             self.position_spins[axis] = spin
 
@@ -402,7 +402,7 @@ class TransformEditor(PropertyTableMixin, QWidget):
                 transform_kind="rotation",
                 axis=axis,
                 value=_number(rot.get(axis)),
-                label=f"Rotation {axis.title()}",
+                label=self.tr("Rotation {axis}").format(axis=axis.title()),
             )
 
     def _on_transform_changed(self, kind: str, axis: str, value: Any) -> None:
@@ -410,8 +410,9 @@ class TransformEditor(PropertyTableMixin, QWidget):
             return
         spins = self.rotation_spins if kind == "rotation" else self.position_spins
         spin = spins.get(axis)
+        header = self.transform_table.verticalHeaderItem(1 if kind == "rotation" else 0)
         parsed = evaluate_table_cell_input(
-            value, self._api, cell=spin, label=f"{kind.title()} {axis.upper()}"
+            value, self._api, cell=spin, label=f"{header.text()} {axis.upper()}"
         )
         if parsed is None:
             return
@@ -428,11 +429,11 @@ class TransformEditor(PropertyTableMixin, QWidget):
         current = str(component.get("attach_to") or "")
         if component.get("type") in self._api.subpart_types:
             target = components.get(current)
-            name = str(target.get("name") or current) if target else _VEHICLE_LABEL
+            name = str(target.get("name") or current) if target else self.tr("Vehicle")
             self._set_property_value(self.reference_table, "attach_to", name, editable=False)
             return
         allowed = set(self._api.attach_targets(component))
-        options = [("", _VEHICLE_LABEL)] + [
+        options = [("", self.tr("Vehicle"))] + [
             (other_id, str(other.get("name") or other_id))
             for other_id, other in components.items()
             if other_id == current or other_id in allowed

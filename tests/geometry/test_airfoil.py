@@ -343,7 +343,7 @@ class AirfoilTests(unittest.TestCase):
                 self._enter(cell, text)
                 self.assertEqual(geometry, before)
                 self.assertIs(cell.line_edit.property("expressionError"), True)
-                self.assertIn("Invalid section 2 tip airfoil", cell.line_edit.toolTip())
+                self.assertIn("Section 2, Tip: the airfoil is invalid", cell.line_edit.toolTip())
 
         # Confirming the shown name is not an edit and clears the error.
         self._enter(cell, "Clark-Y")

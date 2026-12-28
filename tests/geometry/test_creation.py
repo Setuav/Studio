@@ -7,8 +7,8 @@ from pathlib import Path
 
 import shiboken6
 
-from plugins.geometry.creation import AirframeCreationController
 from plugins.geometry.plugin import AirframeDesignPlugin
+from plugins.geometry.ui.creation import AirframeCreationController
 from setuav_studio.api import ToolbarContribution, ToolbarMenuItemContribution
 from setuav_studio.project import ProjectDocument
 from tests._common import get_qapp, studio_api_with_ui, table_item

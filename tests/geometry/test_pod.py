@@ -24,6 +24,7 @@ from plugins.geometry.engine import (
     pod_segment,
 )
 from plugins.geometry.plugin import AirframeDesignPlugin
+from plugins.geometry.ui.creation import AirframeCreationController
 from plugins.geometry.ui.editors.fuselage import FuselageEditor
 from plugins.geometry.ui.editors.pod import PodEditor
 from setuav_studio.api import StudioAPI
@@ -175,10 +176,10 @@ class PodTests(unittest.TestCase):
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
-            assert plugin._creation_controller is not None
-            plugin._creation_controller.add_lifting_surface()
-            plugin._creation_controller.add_boom()
-            plugin._creation_controller.add_pod()
+            creation = AirframeCreationController(api)
+            creation.add_lifting_surface()
+            creation.add_boom()
+            creation.add_pod()
 
             pod = project.get_component("pod")
             assert pod is not None
@@ -383,16 +384,16 @@ class PodTests(unittest.TestCase):
                 {"components": [], "assemblies": []},
             )
             api._host.set_project(project)
-            assert plugin._creation_controller is not None
+            creation = AirframeCreationController(api)
 
-            plugin._creation_controller.add_pod()
+            creation.add_pod()
             pod1 = project.get_component("pod")
             assert pod1 is not None
             self.assertNotIn("attach_to", pod1)
             self.assertIsNone(api.mirror_plane(pod1))
 
-            plugin._creation_controller.add_boom()
-            plugin._creation_controller.add_pod()
+            creation.add_boom()
+            creation.add_pod()
             pod2 = project.get_component("pod-2")
             assert pod2 is not None
             self.assertEqual(pod2.get("attach_to"), "boom")

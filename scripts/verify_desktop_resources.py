@@ -82,6 +82,13 @@ def main() -> int:
     # Qt reads the list of releases through one of these.
     if not any(next(root.glob("PySide6/**/plugins/tls/*"), None) for root in internal_roots):
         missing.append("Qt's TLS plugins")
+    # The texts of Qt's own dialogs, for each language of Studio.
+    for file in (SOURCE_PACKAGE_ROOT / "assets" / "translations").glob("studio_*.qm"):
+        name = file.name.replace("studio_", "qtbase_")
+        if not any(
+            next(root.glob(f"PySide6/**/translations/{name}"), None) for root in internal_roots
+        ):
+            missing.append(f"Qt's {name}")
     plugin_package_root = PROJECT_ROOT / "src" / "plugins"
     expected_plugin_resources = {
         path.relative_to(plugin_package_root)

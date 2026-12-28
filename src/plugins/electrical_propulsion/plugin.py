@@ -16,11 +16,7 @@ from plugins.electrical_propulsion.battery import (
 from plugins.electrical_propulsion.components import Battery, Propulsor
 from plugins.electrical_propulsion.components.battery import check_battery
 from plugins.electrical_propulsion.components.propulsor import check_propulsor
-from plugins.electrical_propulsion.creation import (
-    PropulsionCreationController,
-    new_battery,
-    new_propulsor,
-)
+from plugins.electrical_propulsion.creation import new_battery, new_propulsor
 from plugins.electrical_propulsion.propulsor import (
     MOTOR_SELECTION_KIND,
     MOTOR_TYPE_NONE,
@@ -55,16 +51,10 @@ from setuav_studio.api import (
     ToolContribution,
 )
 from setuav_studio.model.expression import set_expression
+from setuav_studio.solver import AbstractSolver
 from setuav_studio.utilities.envelope import resolve_envelope_definition
 from setuav_studio.utilities.transform import anchor_offset, euler_to_matrix, rotate_vector
 
-_ANALYSIS_TOOLBAR_PREFIX = "propulsion.add-"
-_ANALYSIS_KEYS = ("throttle-sweep", "airspeed-sweep", "operating-point")
-_ANALYSIS_ICONS = {
-    "throttle-sweep": "propulsion_throttle_sweep",
-    "airspeed-sweep": "propulsion_airspeed_sweep",
-    "operating-point": "propulsion_operating_point",
-}
 _TREE_PROVIDER_ID = "org.setuav.studio.electrical_propulsion.propulsor-parts"
 # A body's end anchors, nose and tail, on which a propulsor's mounting face sits flush.
 _BODY_TAIL_ANCHORS = frozenset({"fuselage_tail", "pod_tail"})
@@ -91,6 +81,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
 
     id = "org.setuav.studio.electrical_propulsion"
     icons = "assets/icons"
+    translations = "translations"
     name = "Electrical Propulsion"
     author = "Setuav Team"
     description = "Propulsors, battery packs and electrical propulsion analyses."
@@ -176,6 +167,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
     def _activate_ui(self, api: StudioAPI) -> None:
         """Contribute the editors, toolbar items, tools and 3D scene of the plugin."""
         from plugins.electrical_propulsion.ui.catalog_dialog import ComponentCatalogDialog
+        from plugins.electrical_propulsion.ui.creation import PropulsionCreationController
         from plugins.electrical_propulsion.ui.editors import BatteryEditor, PropulsorEditor
         from plugins.electrical_propulsion.ui.editors.propulsor import (
             PropulsorMotorEditor,
@@ -183,6 +175,7 @@ class ElectricalPropulsionPlugin(StudioPlugin):
         )
         from setuav_studio.api import ToolbarContribution
         from setuav_studio.solver.launch import analysis_available
+        from setuav_studio.ui.launch import add_analysis
 
         for contribution in PropulsionCreationController(api).contributions():
             api.ui.register_toolbar_item(contribution)
@@ -211,46 +204,42 @@ class ElectricalPropulsionPlugin(StudioPlugin):
             )
         )
 
-        analyses = (
-            (
-                ThrottleSweepSolver,
-                SOLVER_ID_THROTTLE_SWEEP,
-                "Add Throttle Sweep Analysis",
-            ),
-            (
-                AirspeedSweepSolver,
-                SOLVER_ID_AIRSPEED_SWEEP,
-                "Add Airspeed Sweep Analysis",
-            ),
-            (
-                OperatingPointSolver,
-                SOLVER_ID_OPERATING_POINT,
-                "Add Propulsion Operating Point Analysis",
-            ),
-        )
-        for index, (key, (solver_cls, solver_id, title)) in enumerate(
-            zip(_ANALYSIS_KEYS, analyses, strict=True)
-        ):
+        def add_tool(
+            title: str, key: str, solver_id: str, solver_cls: type[AbstractSolver], order: int
+        ) -> None:
             api.ui.register_toolbar_item(
                 ToolbarContribution(
-                    id=f"{_ANALYSIS_TOOLBAR_PREFIX}{key}",
+                    id=f"propulsion.add-{key.replace('_', '-')}",
                     title=title,
-                    callback=lambda i=solver_id: _add_analysis(api, i),
-                    icon=_ANALYSIS_ICONS[key],
-                    enabled_when=lambda solver_cls=solver_cls: analysis_available(api, solver_cls),
+                    callback=lambda: add_analysis(api, solver_id),
+                    icon=f"propulsion_{key}",
+                    enabled_when=lambda: analysis_available(api, solver_cls),
                     group="analysis",
-                    order=210 + index,
+                    order=order,
                 )
             )
 
-
-def _add_analysis(api: StudioAPI, solver_id: str) -> None:
-    """Add an analysis of ``solver_id`` with its default parameters to the project."""
-    if api.project is None:
-        api.show_status("Open or create a project first.", "warning", 3000)
-        return
-    config = api.add_analysis(solver_id)
-    api.show_status(f"Added {config.name} configuration.", "success", 3000)
+        add_tool(
+            "Add Throttle Sweep Analysis",
+            "throttle_sweep",
+            SOLVER_ID_THROTTLE_SWEEP,
+            ThrottleSweepSolver,
+            210,
+        )
+        add_tool(
+            "Add Airspeed Sweep Analysis",
+            "airspeed_sweep",
+            SOLVER_ID_AIRSPEED_SWEEP,
+            AirspeedSweepSolver,
+            211,
+        )
+        add_tool(
+            "Add Propulsion Operating Point Analysis",
+            "operating_point",
+            SOLVER_ID_OPERATING_POINT,
+            OperatingPointSolver,
+            212,
+        )
 
 
 def _propulsor_part_tree_nodes(

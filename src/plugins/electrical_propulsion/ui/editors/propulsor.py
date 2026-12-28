@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from typing import Any
 
 from PySide6.QtGui import QColor
@@ -31,6 +31,7 @@ from plugins.electrical_propulsion.ui.catalog_dialog import ComponentCatalogDial
 from setuav_studio.api import ParameterField, StudioAPI
 from setuav_studio.model.appearance import is_hex_color
 from setuav_studio.operations import OperationError, Session
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.widget.button import (
     button_bar,
     set_button_role,
@@ -67,7 +68,6 @@ _PROPELLER = (
     Propulsor.propeller_blade_count,
     Propulsor.propeller_mass,
 )
-_NOT_SELECTED = "Not selected: pick one from the catalog"
 
 
 class _PropulsorPage(PropertyTableMixin, QWidget):
@@ -90,6 +90,11 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         scroll.setWidget(content)
         layout.addWidget(scroll)
+
+    def _rows(self, fields: Iterable[ParameterField]) -> list[tuple[str, str]]:
+        """The rows of ``fields``: the key of each and its name."""
+        plugin = self._api._plugin_of(self._component)
+        return [(f.key, shown(f.label, plugin)) for f in fields]
 
     def _finish(self) -> None:
         self._content_layout.addStretch()
@@ -125,7 +130,7 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
         table = self._property_table(rows)
         layout.addWidget(table)
         if on_catalog is not None:
-            button = QPushButton(f"Choose {title} from Catalog…", self)
+            button = QPushButton(self.tr("Choose {title} from Catalog…").format(title=title), self)
             set_button_role(button, "primary")
             button.clicked.connect(on_catalog)
             layout.addWidget(button_bar(button))
@@ -165,11 +170,11 @@ class _PropulsorPage(PropertyTableMixin, QWidget):
         cell_layout.setContentsMargins(2, 1, 2, 1)
         cell_layout.setSpacing(4)
         swatch_btn = QPushButton(cell)
-        swatch_btn.setToolTip(f"Choose {title.lower()}")
-        default_btn = QPushButton("Default", cell)
+        swatch_btn.setToolTip(self.tr("Choose {title}").format(title=title.lower()))
+        default_btn = QPushButton(self.tr("Default"), cell)
         default_btn.setFlat(True)
         set_native_button(default_btn)
-        default_btn.setToolTip(f"Reset {title.lower()} to default")
+        default_btn.setToolTip(self.tr("Reset {title} to default").format(title=title.lower()))
 
         def choose() -> None:
             current_hex = self._resolved_color(param_key, str(default_getter()))
@@ -216,20 +221,20 @@ class PropulsorEditor(_PropulsorPage):
     def __init__(self, api: StudioAPI, component: dict[str, Any]) -> None:
         super().__init__(api, component)
         self.general_table = self._create_section(
-            "General",
+            self.tr("General"),
             [
-                ("name", "Name"),
-                ("type", "Type"),
+                ("name", self.tr("Name")),
+                ("type", self.tr("Type")),
             ],
         )
         self.general_table.cellChanged.connect(self._update_name)
         self.assembly_table = self._create_section(
-            "Assembly",
+            self.tr("Assembly"),
             [
-                *((f.key, f.label) for f in (*_ASSEMBLY, Propulsor.show_arrows)),
-                ("mass", "Mass [Motor + Propeller]"),
-                ("motor", "Motor"),
-                ("propeller", "Propeller"),
+                *self._rows((*_ASSEMBLY, Propulsor.show_arrows)),
+                ("mass", self.tr("Mass [Motor + Propeller]")),
+                ("motor", self.tr("Motor")),
+                ("propeller", self.tr("Propeller")),
             ],
         )
         arrows_row = next(
@@ -242,7 +247,7 @@ class PropulsorEditor(_PropulsorPage):
         arrows_layout.setContentsMargins(6, 0, 6, 0)
         self.show_arrows_checkbox = QCheckBox(arrows_cell)
         self.show_arrows_checkbox.setToolTip(
-            "Show 3D rotation and thrust direction arrows in the viewport"
+            self.tr("Show 3D rotation and thrust direction arrows in the viewport")
         )
         self.show_arrows_checkbox.toggled.connect(self._on_show_arrows_changed)
         arrows_layout.addWidget(self.show_arrows_checkbox)
@@ -271,12 +276,14 @@ class PropulsorEditor(_PropulsorPage):
                 quantity="mass",
                 unit="g",
                 decimals=1,
-                label="Mass",
+                label=self.tr("Mass"),
                 read_only=True,
             )
-            motor = str(params["motor_model"]) if has_motor(params) else "Not selected"
+            motor = str(params["motor_model"]) if has_motor(params) else self.tr("Not selected")
             propeller = (
-                str(params["propeller_catalog_id"]) if has_propeller(params) else "Not selected"
+                str(params["propeller_catalog_id"])
+                if has_propeller(params)
+                else self.tr("Not selected")
             )
             self._set_property_value(self.assembly_table, "motor", motor, editable=False)
             self._set_property_value(self.assembly_table, "propeller", propeller, editable=False)
@@ -313,30 +320,30 @@ class PropulsorMotorEditor(_PropulsorPage):
     def __init__(self, api: StudioAPI, component: dict[str, Any]) -> None:
         super().__init__(api, component)
         self.motor_table = self._create_section(
-            "Motor",
-            [(f.key, f.label) for f in _MOTOR],
+            self.tr("Motor"),
+            self._rows(_MOTOR),
             self._open_catalog,
         )
-        self.geometry_table = self._create_section("Geometry", [])
+        self.geometry_table = self._create_section(self.tr("Geometry"), [])
         self.appearance_table = self._create_section(
-            "Appearance",
+            self.tr("Appearance"),
             [
-                ("motor_color", "Body Color"),
-                ("motor_accent_color", "Top Color"),
+                ("motor_color", self.tr("Body Color")),
+                ("motor_accent_color", self.tr("Top Color")),
             ],
         )
         self.body_color_button, self.default_body_color_button = self._add_color_row(
             self.appearance_table,
             0,
             "motor_color",
-            "Motor Body Color",
+            self.tr("Motor Body Color"),
             lambda: default_motor_colors(motor_type(self._component["parameters"]))[0],
         )
         self.top_color_button, self.default_top_color_button = self._add_color_row(
             self.appearance_table,
             1,
             "motor_accent_color",
-            "Motor Top Color",
+            self.tr("Motor Top Color"),
             lambda: default_motor_colors(motor_type(self._component["parameters"]))[1],
         )
         self._finish()
@@ -370,7 +377,9 @@ class PropulsorMotorEditor(_PropulsorPage):
             self._set_property_value(
                 self.motor_table,
                 "motor_model",
-                str(params["motor_model"]) if picked else _NOT_SELECTED,
+                str(params["motor_model"])
+                if picked
+                else self.tr("Not selected: pick one from the catalog"),
                 editable=False,
             )
             values = self._fields({f.key for f in _MOTOR[2:]})
@@ -391,19 +400,19 @@ class PropulsorPropellerEditor(_PropulsorPage):
     def __init__(self, api: StudioAPI, component: dict[str, Any]) -> None:
         super().__init__(api, component)
         self.propeller_table = self._create_section(
-            "Propeller",
-            [(f.key, f.label) for f in _PROPELLER],
+            self.tr("Propeller"),
+            self._rows(_PROPELLER),
             self._open_catalog,
         )
         self.appearance_table = self._create_section(
-            "Appearance",
-            [("propeller_color", "Color")],
+            self.tr("Appearance"),
+            [("propeller_color", self.tr("Color"))],
         )
         self.color_button, self.default_color_button = self._add_color_row(
             self.appearance_table,
             0,
             "propeller_color",
-            "Propeller Color",
+            self.tr("Propeller Color"),
             lambda: DEFAULT_PROPELLER_COLOR,
         )
         self._finish()
@@ -416,7 +425,9 @@ class PropulsorPropellerEditor(_PropulsorPage):
             self._set_property_value(
                 self.propeller_table,
                 "propeller_catalog_id",
-                str(params["propeller_catalog_id"]) if picked else _NOT_SELECTED,
+                str(params["propeller_catalog_id"])
+                if picked
+                else self.tr("Not selected: pick one from the catalog"),
                 editable=False,
             )
             values = self._fields({f.key for f in _PROPELLER[1:]})

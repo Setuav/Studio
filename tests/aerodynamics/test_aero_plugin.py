@@ -469,7 +469,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
         def slow_analysis(_request: object) -> dict[str, object]:
             started.set()
             release.wait(5.0)
-            return {"airfoil": "NACA 2412", "engine": "mock", "rows": []}
+            return {"airfoil": "NACA 2412", "engine": "mock", "cache_hit": False, "rows": []}
 
         tool = self._open_tool()
         try:
@@ -679,7 +679,7 @@ class AerodynamicsPluginTests(unittest.TestCase):
 
         table = result.tables["control_polar"]
         self.assertEqual(table.get_column("deflection"), [-10.0, 0.0, 10.0])
-        self.assertEqual(table.columns[0].label, "Deflection δ (Left Elevon)")
+        self.assertEqual(table.columns[0].label, "Deflection Angle δ")
         self.assertEqual(set(result.plots), {"cm_delta", "cl_delta", "roll_yaw_delta"})
         self.assertEqual(result.summary["control_surface"].value, "Left Elevon")
         self.assertAlmostEqual(float(result.summary["cm_delta"].value), -0.015)

@@ -18,6 +18,7 @@ from setuav_studio.model.expression import (
 )
 from setuav_studio.model.parameter import ParameterResolution, ParameterResolver
 from setuav_studio.model.scope import build_project_base_scope
+from setuav_studio.ui.language import shown
 from setuav_studio.ui.widget.section import add_section
 from setuav_studio.ui.widget.table import PropertyTableMixin
 from setuav_studio.units import get_unit_manager
@@ -116,16 +117,18 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
 
     def _create_general_section(self) -> None:
         # General: the constant's name and its quantity, which decides its unit.
-        layout = add_section(self._content_layout, "General")
-        self.general_table = self._property_table([("name", "Name"), ("quantity", "Quantity")])
+        layout = add_section(self._content_layout, self.tr("General"))
+        self.general_table = self._property_table(
+            [("name", self.tr("Name")), ("quantity", self.tr("Quantity"))]
+        )
         self.general_table.cellChanged.connect(self._on_cell_changed)
         layout.addWidget(self.general_table)
-        value_layout = add_section(self._content_layout, "Value")
+        value_layout = add_section(self._content_layout, self.tr("Value"))
         self.value_table = self._property_table(
             [
-                ("value", "Value / Formula"),
-                ("unit", "Active Unit"),
-                ("resolved", "Resolved Value"),
+                ("value", self.tr("Value / Formula")),
+                ("unit", self.tr("Active Unit")),
+                ("resolved", self.tr("Resolved Value")),
             ]
         )
         value_layout.addWidget(self.value_table)
@@ -162,14 +165,14 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
                 (p["formula"] for p in self._api.parameters() if p["name"] == self._param_key),
                 None,
             )
-            shown = formula if formula is not None else val_raw
+            text = formula if formula is not None else val_raw
             resolution = self._resolve_parameters(raw_params)
             res_val = resolution.values.get(self._param_key, "—")
             decimals = _decimals(res_val)
             self._set_property_expression(
                 self.value_table,
                 "value",
-                str(shown) if shown is not None else "",
+                str(text) if text is not None else "",
                 decimals=decimals,
                 quantity=self._current_quantity or None,
                 on_changed=self._on_value_expression_changed,
@@ -181,7 +184,10 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
                 self.general_table,
                 "quantity",
                 self._current_quantity,
-                get_quantity_choices(),
+                [
+                    (key, f"{shown(name)} ({key})" if key else self.tr("Dimensionless (None)"))
+                    for key, name in get_quantity_choices()
+                ],
                 self._on_quantity_changed,
             )
 
@@ -220,7 +226,7 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
         dlg = AdvancedExpressionDialog(
             self._api,
             initial_expression=current_val,
-            title=f"Formula Assistant — {self._param_key}",
+            title=self.tr("Formula Assistant — {name}").format(name=self._param_key),
             is_boolean_constraint=False,
             parent=self,
         )
@@ -241,7 +247,7 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
             else:
                 self._api.set_parameter(self._param_key, float(str(new_val).strip()))
         except ValueError as exc:
-            msg = f"Invalid parameter value: {exc}"
+            msg = self.tr("Invalid parameter value: {error}").format(error=exc)
             if cell is not None:
                 cell.set_error(msg)
             self._api.show_status(msg, "error")
@@ -273,7 +279,18 @@ class ParameterPropertyEditor(PropertyTableMixin, QWidget):
             clean_name = val_text.strip()
             if not clean_name:
                 if self._api is not None:
-                    self._api.show_status("Parameter name cannot be empty.", "warning", 3000)
+                    self._api.show_status(
+                        self.tr("Parameter name cannot be empty."), "warning", 3000
+                    )
+                self._load_data()
+                return
+            taken = {other for other in raw_params if other != self._param_key}
+            if clean_name in taken:
+                self._api.show_status(
+                    self.tr("There is a parameter {name} already.").format(name=clean_name),
+                    "warning",
+                    3000,
+                )
                 self._load_data()
                 return
             if clean_name != self._param_key:

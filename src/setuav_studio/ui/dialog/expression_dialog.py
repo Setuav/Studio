@@ -34,6 +34,7 @@ from setuav_studio.model.symbol import (
     build_component_symbol_map,
     get_available_symbols_metadata,
 )
+from setuav_studio.ui.language import QT_TRANSLATE_NOOP, shown
 from setuav_studio.ui.style.theme import status_color
 from setuav_studio.ui.widget.window_frame import (
     apply_window_frame,
@@ -46,25 +47,61 @@ if TYPE_CHECKING:
     from setuav_studio.api import StudioAPI
 
 MATH_FUNCTIONS: list[tuple[str, str, str]] = [
-    ("sqrt(x)", "sqrt(", "Square root: sqrt(16) -> 4"),
-    ("sin(x)", "sin(", "Sine of angle in radians"),
-    ("cos(x)", "cos(", "Cosine of angle in radians"),
-    ("tan(x)", "tan(", "Tangent of angle in radians"),
-    ("asin(x)", "asin(", "Arc sine in radians"),
-    ("acos(x)", "acos(", "Arc cosine in radians"),
-    ("atan(x)", "atan(", "Arc tangent in radians"),
-    ("radians(x)", "radians(", "Convert degrees to radians: radians(180) -> pi"),
-    ("degrees(x)", "degrees(", "Convert radians to degrees: degrees(pi) -> 180"),
-    ("abs(x)", "abs(", "Absolute value: abs(-5) -> 5"),
-    ("exp(x)", "exp(", "Exponential function e^x"),
-    ("log(x)", "log(", "Natural logarithm (ln)"),
-    ("log10(x)", "log10(", "Base-10 logarithm"),
-    ("min(a, b)", "min(", "Minimum of values"),
-    ("max(a, b)", "max(", "Maximum of values"),
-    ("pow(x, y)", "pow(", "x raised to power y: pow(2, 3) -> 8"),
-    ("pi", "pi", "Mathematical constant π ≈ 3.14159"),
-    ("e", "e", "Mathematical constant e ≈ 2.71828"),
-    ("g", "9.80665", "Standard gravity constant (9.81 m/s²)"),
+    (
+        "sqrt(x)",
+        "sqrt(",
+        QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Square root: sqrt(16) -> 4"),
+    ),
+    ("sin(x)", "sin(", QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Sine of angle in radians")),
+    ("cos(x)", "cos(", QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Cosine of angle in radians")),
+    (
+        "tan(x)",
+        "tan(",
+        QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Tangent of angle in radians"),
+    ),
+    ("asin(x)", "asin(", QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Arc sine in radians")),
+    ("acos(x)", "acos(", QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Arc cosine in radians")),
+    ("atan(x)", "atan(", QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Arc tangent in radians")),
+    (
+        "radians(x)",
+        "radians(",
+        QT_TRANSLATE_NOOP(
+            "AdvancedExpressionDialog", "Convert degrees to radians: radians(180) -> pi"
+        ),
+    ),
+    (
+        "degrees(x)",
+        "degrees(",
+        QT_TRANSLATE_NOOP(
+            "AdvancedExpressionDialog", "Convert radians to degrees: degrees(pi) -> 180"
+        ),
+    ),
+    (
+        "abs(x)",
+        "abs(",
+        QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Absolute value: abs(-5) -> 5"),
+    ),
+    ("exp(x)", "exp(", QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Exponential function e^x")),
+    ("log(x)", "log(", QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Natural logarithm (ln)")),
+    ("log10(x)", "log10(", QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Base-10 logarithm")),
+    ("min(a, b)", "min(", QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Minimum of values")),
+    ("max(a, b)", "max(", QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Maximum of values")),
+    (
+        "pow(x, y)",
+        "pow(",
+        QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "x raised to power y: pow(2, 3) -> 8"),
+    ),
+    (
+        "pi",
+        "pi",
+        QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Mathematical constant π ≈ 3.14159"),
+    ),
+    ("e", "e", QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Mathematical constant e ≈ 2.71828")),
+    (
+        "g",
+        "9.80665",
+        QT_TRANSLATE_NOOP("AdvancedExpressionDialog", "Standard gravity constant (9.81 m/s²)"),
+    ),
 ]
 
 
@@ -268,13 +305,13 @@ class AdvancedExpressionDialog(QDialog):
         self,
         api: StudioAPI,
         initial_expression: str = "",
-        title: str = "Formula Assistant",
+        title: str = "",
         is_boolean_constraint: bool = False,
         result_unit: str = "",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(title)
+        self.setWindowTitle(title or self.tr("Formula Assistant"))
         apply_window_frame(self)
         size_tool_dialog(self)
 
@@ -282,7 +319,7 @@ class AdvancedExpressionDialog(QDialog):
         self._is_constraint = is_boolean_constraint
         self._result_unit = result_unit.strip()
         self._evaluator = ExpressionEvaluator()
-        self._checker = ConstraintChecker(self._evaluator)
+        self._checker = ConstraintChecker(self._evaluator, worded=shown)
 
         project_data = api.project.data if api.project else {}
         self._symbol_map = build_component_symbol_map(project_data)
@@ -293,15 +330,19 @@ class AdvancedExpressionDialog(QDialog):
         set_dialog_body(layout)
 
         # Expression Input Area
-        input_group = QGroupBox("Expression", self)
+        input_group = QGroupBox(self.tr("Expression"), self)
         input_layout = QVBoxLayout(input_group)
 
         self.expr_edit = ExpressionLineEdit(self)
         self.expr_edit.setText(initial_expression)
         placeholder = (
-            "e.g. main_wing.area >= 25 and main_wing.aspect_ratio <= 10.0"
+            self.tr("e.g. {formula}").format(
+                formula="main_wing.area >= 25 and main_wing.aspect_ratio <= 10.0"
+            )
             if self._is_constraint
-            else "e.g. =2 * main_wing.root_chord + main_wing.tip_chord / 2"
+            else self.tr("e.g. {formula}").format(
+                formula="=2 * main_wing.root_chord + main_wing.tip_chord / 2"
+            )
         )
         self.expr_edit.setPlaceholderText(placeholder)
         self.expr_edit.textChanged.connect(self._on_expression_changed)
@@ -323,24 +364,28 @@ class AdvancedExpressionDialog(QDialog):
         layout.addWidget(input_group)
 
         # Middle Splitter: Variable & Function Picker Tabs
-        picker_group = QGroupBox("Insert", self)
+        picker_group = QGroupBox(self.tr("Insert"), self)
         picker_layout = QVBoxLayout(picker_group)
 
         self.tabs = QTabWidget(self)
 
         # Tab 1: Component Properties Tree (e.g. main_wing.area)
         self.comp_tree = QTreeWidget(self)
-        self.comp_tree.setHeaderLabels(["Component / Property", "Value (Base)", "Expression Tag"])
+        self.comp_tree.setHeaderLabels(
+            [self.tr("Component / Property"), self.tr("Value (Base)"), self.tr("Expression Tag")]
+        )
         self.comp_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
         self.comp_tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.comp_tree.header().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.comp_tree.itemDoubleClicked.connect(self._on_comp_tree_double_clicked)
         self._populate_component_tree()
-        self.tabs.addTab(self.comp_tree, "Component Properties")
+        self.tabs.addTab(self.comp_tree, self.tr("Component Properties"))
 
         # Tab 2: Project Constants
         self.params_table = QTableWidget(0, 3, self)
-        self.params_table.setHorizontalHeaderLabels(["Constant", "Value (Base)", "Base Unit"])
+        self.params_table.setHorizontalHeaderLabels(
+            [self.tr("Constant"), self.tr("Value (Base)"), self.tr("Base Unit")]
+        )
         self.params_table.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.Interactive
         )
@@ -351,11 +396,13 @@ class AdvancedExpressionDialog(QDialog):
         self.params_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.params_table.doubleClicked.connect(self._insert_selected_parameter)
         self._populate_parameters_table()
-        self.tabs.addTab(self.params_table, "Project Constants")
+        self.tabs.addTab(self.params_table, self.tr("Project Constants"))
 
         # Tab 3: Math Functions
         self.funcs_table = QTableWidget(0, 2, self)
-        self.funcs_table.setHorizontalHeaderLabels(["Function / Constant", "Description"])
+        self.funcs_table.setHorizontalHeaderLabels(
+            [self.tr("Function / Constant"), self.tr("Description")]
+        )
         self.funcs_table.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.ResizeToContents
         )
@@ -363,13 +410,13 @@ class AdvancedExpressionDialog(QDialog):
         self.funcs_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.funcs_table.doubleClicked.connect(self._insert_selected_function)
         self._populate_functions_table()
-        self.tabs.addTab(self.funcs_table, "Math Functions")
+        self.tabs.addTab(self.funcs_table, self.tr("Math Functions"))
 
         picker_layout.addWidget(self.tabs)
         layout.addWidget(picker_group, 1)
 
         # Live Evaluation Result Box
-        preview_group = QGroupBox("Live Evaluation Result", self)
+        preview_group = QGroupBox(self.tr("Live Evaluation Result"), self)
         preview_layout = QVBoxLayout(preview_group)
 
         self.preview_label = QLabel(self)
@@ -468,7 +515,7 @@ class AdvancedExpressionDialog(QDialog):
         for row, (sig, _, desc) in enumerate(MATH_FUNCTIONS):
             sig_item = QTableWidgetItem(sig)
             sig_item.setFlags(sig_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            desc_item = QTableWidgetItem(desc)
+            desc_item = QTableWidgetItem(self.tr(desc))
             desc_item.setFlags(desc_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self.funcs_table.setItem(row, 0, sig_item)
             self.funcs_table.setItem(row, 1, desc_item)
@@ -508,7 +555,8 @@ class AdvancedExpressionDialog(QDialog):
     def _on_expression_changed(self) -> None:
         raw_expr = self.expr_edit.text().strip()
         if not raw_expr:
-            self.preview_label.setText("<i>Enter an equation or formula to evaluate</i>")
+            hint = self.tr("Enter an equation or formula to evaluate")
+            self.preview_label.setText(f"<i>{hint}</i>")
             self.breakdown_label.setText("")
             return
 
@@ -529,30 +577,29 @@ class AdvancedExpressionDialog(QDialog):
                     breakdowns.append(f"<b>{html.escape(sym)}</b> = {sym_str}")
 
             if breakdowns:
-                self.breakdown_label.setText("<b>Variables:</b> " + ", ".join(breakdowns))
+                self.breakdown_label.setText(
+                    f"<b>{self.tr('Variables:')}</b> " + ", ".join(breakdowns)
+                )
             else:
                 self.breakdown_label.setText("")
 
             if self._is_constraint or isinstance(val, bool):
                 if val:
-                    self.preview_label.setText(
-                        f"<span style='color: {status_color('success')}; font-weight: bold;'>Condition Passed (True)</span>"
-                    )
+                    self._show_preview("success", self.tr("Condition Passed (True)"))
                 else:
-                    self.preview_label.setText(
-                        f"<span style='color: {status_color('warning')}; font-weight: bold;'>Condition Violated (False)</span>"
-                    )
+                    self._show_preview("warning", self.tr("Condition Violated (False)"))
             else:
                 val_str = f"{val:.6g}" if isinstance(val, (int, float)) else str(val)
                 unit_suffix = f" {self._result_unit}" if self._result_unit else ""
-                self.preview_label.setText(
-                    f"<b>Result:</b> <span style='color: {status_color('success')}; font-weight: bold;'>{val_str}{unit_suffix}</span>"
-                )
+                self._show_preview("success", val_str + unit_suffix, title=self.tr("Result:"))
         except ExpressionEvaluationError as exc:
-            self.preview_label.setText(
-                f"<span style='color: {status_color('error')}; font-weight: bold;'>Syntax Error: {exc}</span>"
-            )
+            self._show_preview("error", self.tr("Syntax Error: {error}").format(error=exc))
             self.breakdown_label.setText("")
+
+    def _show_preview(self, status: str, text: str, title: str = "") -> None:
+        heading = f"<b>{title}</b> " if title else ""
+        style = f"color: {status_color(status)}; font-weight: bold;"
+        self.preview_label.setText(f"{heading}<span style='{style}'>{text}</span>")
 
     def get_expression(self) -> str:
         """The formula as written, with formula symbols."""
@@ -577,7 +624,7 @@ def _component_tree_item(comp: dict[str, Any]) -> QTreeWidgetItem:
         holder, name, expression = top, prop["key"], prop["expression"]
         *rows, name = re.split(r"(?<=\])\.", name)
         for row in rows:
-            table = row.partition("[")[0].replace("_", " ").title()
+            table = shown(row.partition("[")[0].replace("_", " ").title())
             holder = child(child(holder, table), row)
         item = QTreeWidgetItem([name, get_unit_manager().format_result(prop["value"]), expression])
         item.setData(0, Qt.ItemDataRole.UserRole, expression)

@@ -33,6 +33,7 @@ SOLVER_ID_AIRSPEED_SWEEP = "org.setuav.propulsion.airspeed_sweep"
 SOLVER_ID_OPERATING_POINT = "org.setuav.propulsion.operating_point"
 
 _ENDURANCE_FINAL_SOC = 0.2
+_ENDURANCE = "Endurance to 20% SoC"
 
 
 _MISSING_POWERTRAIN = "Add a propulsor and a battery to the design first."
@@ -164,7 +165,11 @@ class BasePropulsionSolver(AbstractSolver):
             "best_efficiency_at": SummaryItem(
                 key="best_efficiency_at",
                 value=points_data[most_efficient][0],
-                label=f"Best Efficiency {plot_x_label}",
+                label=(
+                    "Best Efficiency Throttle"
+                    if plot_x_col == "throttle"
+                    else "Best Efficiency Airspeed"
+                ),
                 unit="%" if plot_x_col == "throttle" else "m/s",
                 quantity_id=None if plot_x_col == "throttle" else "velocity",
             ),
@@ -182,7 +187,7 @@ class BasePropulsionSolver(AbstractSolver):
             summary["endurance"] = SummaryItem(
                 key="endurance",
                 value=endurances[0],
-                label=f"Endurance to {_ENDURANCE_FINAL_SOC:.0%} SoC",
+                label=_ENDURANCE,
                 unit="min",
                 quantity_id="duration",
             )
@@ -241,7 +246,7 @@ class BasePropulsionSolver(AbstractSolver):
             table_columns.append(
                 TableColumn(
                     key="endurance",
-                    label=f"Endurance to {_ENDURANCE_FINAL_SOC:.0%} SoC",
+                    label=_ENDURANCE,
                     unit="min",
                     quantity_id="duration",
                 )
@@ -328,8 +333,11 @@ class BasePropulsionSolver(AbstractSolver):
             "feasible_points": SummaryItem(
                 key="feasible_points",
                 value=len(feasible),
-                label=f"Feasible Points (of {len(points_data)})",
+                label="Feasible Points",
                 unit="",
+            ),
+            "points": SummaryItem(
+                key="points", value=len(points_data), label="Points in Total", unit=""
             ),
         }
         if feasible:
@@ -470,10 +478,7 @@ class ThrottleSweepSolver(BasePropulsionSolver):
             self._check_cancelled("Analysis cancelled during sweep.")
 
             if self.token is not None:
-                pct = int((idx + 1) / total_points * 100)
-                self.token.report_progress(
-                    idx + 1, total_points, f"Throttle Sweep {t_val:.0f}% ({pct}%)"
-                )
+                self.token.report_progress(idx + 1, total_points, "Throttle Sweep")
 
             op = powertrain.solve(rho=rho, airspeed_mps=v_fixed, throttle=t_val / 100.0)
             points_data.append((t_val, op))
@@ -604,10 +609,7 @@ class AirspeedSweepSolver(BasePropulsionSolver):
             self._check_cancelled("Analysis cancelled during sweep.")
 
             if self.token is not None:
-                pct = int((idx + 1) / total_points * 100)
-                self.token.report_progress(
-                    idx + 1, total_points, f"Airspeed Sweep {v_val:.1f} m/s ({pct}%)"
-                )
+                self.token.report_progress(idx + 1, total_points, "Airspeed Sweep")
 
             op = powertrain.solve(rho=rho, airspeed_mps=v_val, throttle=throttle)
             points_data.append((v_val, op))
@@ -701,7 +703,7 @@ class OperatingPointSolver(BasePropulsionSolver):
         t_pct = self._throttle_pct("throttle")
 
         if self.token is not None:
-            self.token.report_progress(1, 1, f"Operating Point (V={v_val:.1f} m/s)")
+            self.token.report_progress(1, 1, "Operating Point")
 
         self._check_cancelled("Analysis cancelled before solve.")
         op = powertrain.solve(rho=rho, airspeed_mps=v_val, throttle=t_pct / 100.0)

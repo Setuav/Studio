@@ -4,13 +4,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import QTableWidgetItem
+
+from plugins.geometry.components.sections import PROFILE_TYPE
+from plugins.geometry.ui.description import PLUGIN_ID
+from setuav_studio.ui.language import shown
+
+translate = QCoreApplication.translate
 
 
 def profile_type_label(profile_type: str) -> str:
     """A profile type as the editors show it, e.g. "Super Ellipse"."""
-    return profile_type.replace("_", " ").title()
+    return shown(dict(PROFILE_TYPE.options or ())[profile_type], PLUGIN_ID)
 
 
 def profile_width_height(profile: dict[str, Any]) -> tuple[float, float] | None:
@@ -37,7 +43,13 @@ def profile_width_height(profile: dict[str, Any]) -> tuple[float, float] | None:
 
 def section_list_headers() -> list[str]:
     """The headers of a fuselage or pod sections list."""
-    return ["#", "Profile", "X", "Width", "Height"]
+    return [
+        "#",
+        translate("profile_editor", "Profile"),
+        "X",
+        translate("profile_editor", "Width"),
+        translate("profile_editor", "Height"),
+    ]
 
 
 def section_list_row(index: int, section: dict[str, Any]) -> tuple[str, ...]:

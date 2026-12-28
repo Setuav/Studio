@@ -31,7 +31,7 @@ class AboutDialog(QDialog):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("aboutDialog")
-        self.setWindowTitle("About")
+        self.setWindowTitle(self.tr("About"))
         self.setWindowIcon(application_icon())
         apply_window_frame(self)
 
@@ -44,19 +44,22 @@ class AboutDialog(QDialog):
         logo.setPixmap(application_icon().pixmap(128, 128))
         layout.addWidget(logo)
 
-        title = QLabel("Setuav Studio", self)
+        title = QLabel(self.tr("Setuav Studio"), self)
         title.setObjectName("aboutTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         set_text_style(title, role=TextRole.PAGE_TITLE)
         layout.addWidget(title)
 
-        version = QLabel(f"Version {application_version()}", self)
+        version = QLabel(
+            self.tr("Version {version}").format(version=application_version()),
+            self,
+        )
         version.setObjectName("aboutVersion")
         version.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(version)
 
         description = QLabel(
-            "Plugin-based desktop application for parametric UAV design and analysis.",
+            self.tr("Plugin-based desktop application for parametric UAV design and analysis."),
             self,
         )
         description.setObjectName("aboutDescription")
@@ -65,9 +68,8 @@ class AboutDialog(QDialog):
         layout.addWidget(description)
 
         links = QLabel(
-            f'<a href="{WEBSITE_URL}">Website</a>'
-            f"&nbsp;&nbsp;&middot;&nbsp;&nbsp;"
-            f'<a href="{DOCS_URL}">Documentation</a>',
+            f'<a href="{WEBSITE_URL}">{self.tr("Website")}</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;'
+            f'<a href="{DOCS_URL}">{self.tr("Documentation")}</a>',
             self,
         )
         links.setObjectName("aboutLinks")
@@ -78,7 +80,7 @@ class AboutDialog(QDialog):
         layout.addWidget(links)
 
         license_notice = QLabel(
-            "Copyright © 2026 Setuav contributors\nLicensed under the MIT License.",
+            self.tr("Copyright © 2026 Setuav contributors\nLicensed under the MIT License."),
             self,
         )
         license_notice.setObjectName("aboutLicense")

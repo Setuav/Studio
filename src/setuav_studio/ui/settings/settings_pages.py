@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 from setuav_studio.settings import load_settings, save_settings
 from setuav_studio.ui.api import SettingsPageContribution
 from setuav_studio.ui.dialog.message import MessageDialog
+from setuav_studio.ui.language import SYSTEM, languages, shown
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.theme import set_text_style
 from setuav_studio.ui.widget.button import set_button_role
@@ -75,6 +76,7 @@ class StudioSettings:
     theme: str = carbon.DEFAULT_THEME
     font_size: str = carbon.DEFAULT_FONT_SIZE
     check_for_updates: bool = True
+    language: str = SYSTEM
 
     @classmethod
     def load(cls) -> "StudioSettings":
@@ -88,6 +90,9 @@ class StudioSettings:
         font_size = str(settings.get("appearance/font_size", carbon.DEFAULT_FONT_SIZE))
         if font_size not in carbon.FONT_SIZES:
             font_size = carbon.DEFAULT_FONT_SIZE
+        chosen_language = str(settings.get("general/language", SYSTEM))
+        if chosen_language not in languages():
+            chosen_language = SYSTEM
         raw_limit = settings.get("general/recent_project_limit", 10)
         if isinstance(raw_limit, bool):
             limit = 10
@@ -104,6 +109,7 @@ class StudioSettings:
             theme=theme,
             font_size=font_size,
             check_for_updates=_as_bool(settings.get("general/check_for_updates", True)),
+            language=chosen_language,
         )
 
     def save(self) -> None:
@@ -115,6 +121,7 @@ class StudioSettings:
                 "appearance/theme": self.theme,
                 "appearance/font_size": self.font_size,
                 "general/check_for_updates": self.check_for_updates,
+                "general/language": self.language,
             }
         )
 
@@ -133,7 +140,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
     ) -> None:
         super().__init__(parent)
         self._values = values
-        self.setWindowTitle("Settings")
+        self.setWindowTitle(self.tr("Settings"))
         apply_window_frame(self)
         size_tool_dialog(self)
         self.setMinimumSize(860, 560)
@@ -275,19 +282,33 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         return check
 
     def _build_general_page(self, values: StudioSettings) -> None:
-        page, layout = self._page_container("General Settings")
+        page, layout = self._page_container(self.tr("General Settings"))
+
+        language_layout = add_section(layout, self.tr("Language"), spacing=4)
+        language_table = self._create_settings_table([("language", self.tr("Language"))])
+        self.language_combo = QComboBox()
+        self.language_combo.addItem(self.tr("System"), SYSTEM)
+        for code, name in languages().items():
+            self.language_combo.addItem(name, code)
+        self.language_combo.setCurrentIndex(max(0, self.language_combo.findData(values.language)))
+        language_table.setCellWidget(0, 1, self.language_combo)
+        self._fit_table_height(language_table, 1)
+        language_layout.addWidget(language_table)
+        self.language_note = QLabel(self.tr("The language takes effect when Studio restarts."))
+        set_text_style(self.language_note, role=carbon.TextRole.LABEL, color="text-secondary")
+        language_layout.addWidget(self.language_note)
 
         # 1. Startup
-        s1_layout = add_section(layout, "Startup", spacing=4)
+        s1_layout = add_section(layout, self.tr("Startup"), spacing=4)
         t1 = self._create_settings_table(
             [
-                ("reopen_last_project", "Reopen Last Project"),
-                ("recent_project_limit", "Recent Projects Limit"),
-                ("check_for_updates", "Updates"),
+                ("reopen_last_project", self.tr("Reopen Last Project")),
+                ("recent_project_limit", self.tr("Recent Projects Limit")),
+                ("check_for_updates", self.tr("Updates")),
             ]
         )
         self.reopen_check = self._add_check(
-            t1, 0, "Reopen the last project at startup", values.reopen_last_project
+            t1, 0, self.tr("Reopen the last project at startup"), values.reopen_last_project
         )
 
         self.recent_limit_spin = QSpinBox()
@@ -296,26 +317,26 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         self.recent_limit_spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
         t1.setCellWidget(1, 1, self.recent_limit_spin)
         self.updates_check = self._add_check(
-            t1, 2, "Look for new versions once a day", values.check_for_updates
+            t1, 2, self.tr("Look for new versions once a day"), values.check_for_updates
         )
 
         self._fit_table_height(t1, 3)
         s1_layout.addWidget(t1)
 
         # 2. Validation
-        s2_layout = add_section(layout, "Validation", spacing=4)
-        t2 = self._create_settings_table([("validation_strictness", "Schema Validation")])
+        s2_layout = add_section(layout, self.tr("Validation"), spacing=4)
+        t2 = self._create_settings_table([("validation_strictness", self.tr("Schema Validation"))])
         self.validation_strictness_combo = QComboBox()
         self.validation_strictness_combo.addItem(
-            "Strict: block on validation errors (read-only or cancel)",
+            self.tr("Strict: block on validation errors (read-only or cancel)"),
             "strict",
         )
         self.validation_strictness_combo.addItem(
-            "Warn: open read-only and show a status-bar warning",
+            self.tr("Warn: open read-only and show a status-bar warning"),
             "warn",
         )
         self.validation_strictness_combo.addItem(
-            "Off: skip runtime validation",
+            self.tr("Off: skip runtime validation"),
             "off",
         )
         idx = self.validation_strictness_combo.findData(values.validation_strictness)
@@ -323,15 +344,19 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         t2.setCellWidget(0, 1, self.validation_strictness_combo)
         self._fit_table_height(t2, 1)
         s2_layout.addWidget(t2)
-        fit_property_columns(t1, t2)
+        fit_property_columns(language_table, t1, t2)
 
         layout.addStretch(1)
-        self._add_page("general", "General", page, "settings_general", group="Application")
+        self._add_page(
+            "general", self.tr("General"), page, "settings_general", group=self.tr("Application")
+        )
 
     def _build_appearance_page(self, values: StudioSettings) -> None:
-        page, layout = self._page_container("Appearance Settings")
-        section_layout = add_section(layout, "Theme", spacing=4)
-        table = self._create_settings_table([("theme", "Color Theme"), ("font_size", "Font Size")])
+        page, layout = self._page_container(self.tr("Appearance Settings"))
+        section_layout = add_section(layout, self.tr("Theme"), spacing=4)
+        table = self._create_settings_table(
+            [("theme", self.tr("Color Theme")), ("font_size", self.tr("Font Size"))]
+        )
         self.theme_combo = QComboBox()
         for theme, name in carbon.theme_names().items():
             self.theme_combo.addItem(name, theme)
@@ -348,29 +373,35 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         section_layout.addWidget(table)
         # Fonts copied into open widgets keep their size, so a new size waits
         # for a restart rather than showing two sizes at once.
-        self.font_size_note = QLabel("The font size takes effect when Studio restarts.")
+        self.font_size_note = QLabel(self.tr("The font size takes effect when Studio restarts."))
         set_text_style(self.font_size_note, role=carbon.TextRole.LABEL, color="text-secondary")
         section_layout.addWidget(self.font_size_note)
         layout.addStretch(1)
-        self._add_page("appearance", "Appearance", page, "settings_appearance", group="Application")
+        self._add_page(
+            "appearance",
+            self.tr("Appearance"),
+            page,
+            "settings_appearance",
+            group=self.tr("Application"),
+        )
 
     def _build_units_page(self) -> None:
         from setuav_studio.units import QUANTITIES, RESULT_DIGITS, get_unit_manager
 
         um = get_unit_manager()
-        page, layout = self._page_container("Units")
+        page, layout = self._page_container(self.tr("Units"))
 
         self._units_updating = True
         self._unit_combos = {}
 
         # 1. Preset System
-        s1_layout = add_section(layout, "Unit Preset", spacing=4)
-        t1 = self._create_settings_table([("preset", "System Preset")])
+        s1_layout = add_section(layout, self.tr("Unit Preset"), spacing=4)
+        t1 = self._create_settings_table([("preset", self.tr("System Preset"))])
         self.units_preset_combo = QComboBox()
-        self.units_preset_combo.addItem("Metric (SI Standard)", "si")
-        self.units_preset_combo.addItem("Aviation Standard", "aviation")
-        self.units_preset_combo.addItem("Imperial (US Customary)", "imperial")
-        self.units_preset_combo.addItem("Custom", "custom")
+        self.units_preset_combo.addItem(self.tr("Metric (SI Standard)"), "si")
+        self.units_preset_combo.addItem(self.tr("Aviation Standard"), "aviation")
+        self.units_preset_combo.addItem(self.tr("Imperial (US Customary)"), "imperial")
+        self.units_preset_combo.addItem(self.tr("Custom"), "custom")
 
         preset_idx = self.units_preset_combo.findData(um.get_active_preset())
         self.units_preset_combo.setCurrentIndex(preset_idx if preset_idx >= 0 else 0)
@@ -380,14 +411,14 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         s1_layout.addWidget(t1)
 
         # 2. Physical Quantities
-        s2_layout = add_section(layout, "Physical Quantities", spacing=4)
-        quantity_defs = [(q_id, q_def.name) for q_id, q_def in QUANTITIES.items()]
+        s2_layout = add_section(layout, self.tr("Physical Quantities"), spacing=4)
+        quantity_defs = [(q_id, shown(q_def.name)) for q_id, q_def in QUANTITIES.items()]
         t2 = self._create_settings_table(quantity_defs)
 
         for row, (q_id, q_def) in enumerate(QUANTITIES.items()):
             combo = QComboBox()
             for u_id, u_def in q_def.units.items():
-                combo.addItem(f"{u_def.name} ({u_def.symbol})", u_id)
+                combo.addItem(f"{shown(u_def.name)} ({u_def.symbol})", u_id)
             cur_unit = um.get_display_unit(q_id)
             idx = combo.findData(cur_unit)
             if idx >= 0:
@@ -400,11 +431,15 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         s2_layout.addWidget(t2)
 
         # 3. The digits of computed values
-        s3_layout = add_section(layout, "Precision", spacing=4)
-        t3 = self._create_settings_table([("result_digits", "Results")])
+        s3_layout = add_section(layout, self.tr("Precision"), spacing=4)
+        t3 = self._create_settings_table([("result_digits", self.tr("Results"))])
         self.result_digits_combo = QComboBox()
         for digits in RESULT_DIGITS:
-            text = "Full" if digits == RESULT_DIGITS[-1] else f"{digits} significant digits"
+            text = (
+                self.tr("Full")
+                if digits == RESULT_DIGITS[-1]
+                else self.tr("%n significant digit(s)", "", digits)
+            )
             self.result_digits_combo.addItem(text, digits)
         self.result_digits_combo.setCurrentIndex(
             self.result_digits_combo.findData(um.result_digits)
@@ -416,7 +451,9 @@ class SettingsDialog(PropertyTableMixin, QDialog):
 
         self._units_updating = False
         layout.addStretch(1)
-        self._add_page("units", "Units", page, "settings_units", group="Application")
+        self._add_page(
+            "units", self.tr("Units"), page, "settings_units", group=self.tr("Application")
+        )
 
     def _on_units_preset_changed(self) -> None:
         if self._units_updating:
@@ -479,7 +516,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
         except Exception as exc:
             logger.exception("Could not create settings page %s", contribution.id)
             page = None
-            shown = QLabel(f"Could not load this settings page.\n{exc}")
+            shown = QLabel(self.tr("Could not load this settings page.\n{error}").format(error=exc))
             shown.setWordWrap(True)
 
         self._plugin_pages.append((contribution, page))
@@ -500,6 +537,7 @@ class SettingsDialog(PropertyTableMixin, QDialog):
             theme=str(self.theme_combo.currentData()),
             font_size=str(self.font_size_combo.currentData()),
             check_for_updates=self.updates_check.isChecked(),
+            language=str(self.language_combo.currentData()),
         )
 
     def apply_plugin_pages(self) -> None:
@@ -519,7 +557,9 @@ class SettingsDialog(PropertyTableMixin, QDialog):
                 failures.append(f"{contribution.title}: {exc}")
         if failures:
             MessageDialog.warning(
-                self, "Settings", "Some settings could not be applied:\n" + "\n".join(failures)
+                self,
+                self.tr("Settings"),
+                self.tr("Some settings could not be applied:\n") + "\n".join(failures),
             )
 
 

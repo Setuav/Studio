@@ -22,6 +22,7 @@ from plugins.electrical_propulsion.ui.editors.propulsor import (
     PropulsorMotorEditor,
     PropulsorPropellerEditor,
 )
+from plugins.geometry.ui.creation import AirframeCreationController
 from setuav_studio.api import StudioAPI, ToolbarContribution
 from setuav_studio.plugin import PluginManager
 from setuav_studio.project import ProjectDocument, open_project
@@ -1306,8 +1307,8 @@ class TestElectricalPropulsion(unittest.TestCase):
         op_single = pt_single.solve(rho=1.225, airspeed_mps=15.0, throttle=0.8)
 
         # Add a pod on the mirrored wing and attach the propulsor to it.
-        assert airframe._creation_controller is not None
-        airframe._creation_controller.add_pod()
+        creation = AirframeCreationController(api)
+        creation.add_pod()
         pod = doc.get_component("pod")
         assert pod is not None
         self.assertEqual(api.mirror_plane(pod), "XZ")

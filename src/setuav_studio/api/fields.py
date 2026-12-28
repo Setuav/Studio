@@ -12,6 +12,7 @@ from .placement import PlacementAPI
 
 if TYPE_CHECKING:
     from setuav_studio.solver.base import SolverConfig
+    from setuav_studio.solver.results import SolverResult
 
 
 class FieldsAPI(PlacementAPI, CommonFieldsAPI):
@@ -42,6 +43,14 @@ class FieldsAPI(PlacementAPI, CommonFieldsAPI):
             *self.mass_fields(item),
             *self.envelope_fields(item),
         )
+
+    def _plugin_of(self, item: Mapping[str, Any] | SolverConfig | SolverResult) -> str | None:
+        """The plugin that registered the type of a component or record, or the solver of
+        an analysis or result; None for Studio's own."""
+        if not isinstance(item, Mapping):
+            return self._owner("solver", item.solver_id)
+        kind = "record_type" if self._is_record(item) else "component_type"
+        return self._owner(kind, str(item.get("type")))
 
     def field(self, item: Mapping[str, Any] | SolverConfig, key: str) -> ParameterField:
         """The field ``key`` of a component, a record or an analysis as it is now.
