@@ -13,7 +13,7 @@
     </message>
     <message>
         <source>Cancel</source>
-        <translation>Vazgeç</translation>
+        <translation>İptal</translation>
     </message>
     <message>
         <source>Select</source>
@@ -612,11 +612,11 @@
     </message>
     <message>
         <source>Between Booms</source>
-        <translation>Boom&apos;lar Arası</translation>
+        <translation>Boomlar Arası</translation>
     </message>
     <message>
         <source>Between Pods</source>
-        <translation>Pod&apos;lar Arası</translation>
+        <translation>Podlar Arası</translation>
     </message>
     <message>
         <source>Blend</source>
@@ -637,6 +637,10 @@
     <message>
         <source>Boom Station</source>
         <translation>Boom İstasyonu</translation>
+    </message>
+    <message>
+        <source>Bore of the tube, the room for cables. 0 for a solid rod.</source>
+        <translation>Borunun iç çapı, kablolara kalan yer. Dolu çubuk için 0.</translation>
     </message>
     <message>
         <source>Bottom Exponent</source>
@@ -877,6 +881,14 @@
     <message>
         <source>Inner Diameter</source>
         <translation>İç Çap</translation>
+    </message>
+    <message>
+        <source>Inner Width</source>
+        <translation>İç Genişlik</translation>
+    </message>
+    <message>
+        <source>Inside width of the tube, the room for cables. 0 for a solid rod.</source>
+        <translation>Borunun iç genişliği, kablolara kalan yer. Dolu çubuk için 0.</translation>
     </message>
     <message>
         <source>LE Curvature</source>
@@ -1136,7 +1148,7 @@
     </message>
     <message>
         <source>Span Fraction</source>
-        <translation>Açıklık Oranı</translation>
+        <translation>Açıklıktaki Oran</translation>
     </message>
     <message>
         <source>Span Length</source>

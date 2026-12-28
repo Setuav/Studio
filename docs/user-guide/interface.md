@@ -133,9 +133,12 @@ The bar along the bottom of the window shows:
 
 **Edit → Settings…** has these pages, and those that plugins add:
 
-- **General** — whether Studio reopens the last project, how many recent
-  projects it lists, whether it looks for updates, and what **Schema Validation**
-  does with a project file that is not valid.
+- **General** — the **Language** of Studio, which takes effect when Studio restarts,
+  whether it reopens the last project, how many recent projects it lists, whether it
+  looks for updates, and what **Schema Validation** does with a project file that is
+  not valid. **System** shows Studio in the language of your computer when Studio has
+  it, else in English. The project, formulas and scripts are the same in every
+  language.
 - **Appearance** — the **Color Theme** (**Light**, **Light Gray**, **Dark Gray**,
   or **Dark**), also under **View → Theme**, and the **Font Size** (**Small**,
   **Default**, or **Large**), which takes effect when Studio restarts.

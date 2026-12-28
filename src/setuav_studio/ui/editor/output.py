@@ -113,6 +113,7 @@ class OutputResultPropertyEditor(_OutputEditorBase):
         result = api.get_solver_result(self._result_id)
         if result is None:
             return
+        self._plugin = api._plugin_of(result)
         general = self._property_table([("step", self.tr("Step")), ("made", self.tr("Made"))])
         self._set_property_value(general, "step", self._step_label(result), editable=False)
         self._set_property_value(general, "made", result.timestamp, editable=False)
@@ -135,15 +136,13 @@ class OutputResultPropertyEditor(_OutputEditorBase):
         if not result.summary:
             return
         layout = add_section(self._content_layout, self.tr("Summary"))
-        self._plugin = self._api._plugin_of(result)
         groups: dict[str, list[SummaryItem]] = {}
         for item in result.summary.values():
             groups.setdefault(item.group, []).append(named(item, self._plugin))
         for title, items in groups.items():
             if len(groups) > 1:
-                layout.addWidget(
-                    SectionTitle(title or self.tr("Other"), title_style=group_title_style())
-                )
+                name = shown(title, self._plugin) or self.tr("Other")
+                layout.addWidget(SectionTitle(name, title_style=group_title_style()))
             table = self._property_table([(i.key, i.label) for i in items])
             self._summary_cells += [(table, item) for item in items]
             layout.addWidget(table)
@@ -152,7 +151,9 @@ class OutputResultPropertyEditor(_OutputEditorBase):
         if not result.artifacts:
             return
         layout = add_section(self._content_layout, self.tr("Files"))
-        table = self._property_table([(label, label) for label in result.artifacts])
+        table = self._property_table(
+            [(label, shown(label, self._plugin)) for label in result.artifacts]
+        )
         for label, path in result.artifacts.items():
             self._set_property_value(table, label, path, editable=False)
         layout.addWidget(table)
@@ -160,7 +161,7 @@ class OutputResultPropertyEditor(_OutputEditorBase):
         for row, label in enumerate(result.artifacts):
             button = QToolButton()
             button.setIcon(get_icon("save"))
-            button.setToolTip(self.tr("Save {label} As…").format(label=label))
+            button.setToolTip(self.tr("Save {label} As…").format(label=shown(label, self._plugin)))
             button.setAutoRaise(True)
             button.setFixedSize(20, 20)
             button.clicked.connect(lambda _checked=False, a=label: self.save_as(a))
@@ -177,9 +178,10 @@ class OutputResultPropertyEditor(_OutputEditorBase):
         if result is None:
             return
         source = self._api.output_folder(self._result_id) / result.artifacts[artifact]
+        name = shown(artifact, self._plugin)
         if source.is_dir():
             parent = QFileDialog.getExistingDirectory(
-                self, self.tr("Save {name} Into").format(name=artifact)
+                self, self.tr("Save {name} Into").format(name=name)
             )
             if not parent:
                 return
@@ -187,7 +189,7 @@ class OutputResultPropertyEditor(_OutputEditorBase):
         else:
             chosen, _filter = QFileDialog.getSaveFileName(
                 self,
-                self.tr("Save {name} As").format(name=artifact),
+                self.tr("Save {name} As").format(name=name),
                 source.name,
                 f"*{source.suffix}",
             )
@@ -198,12 +200,12 @@ class OutputResultPropertyEditor(_OutputEditorBase):
             self._api.save_output_file(self._result_id, artifact, destination)
         except OSError as error:
             self._api.show_status(
-                self.tr("Cannot save {name}: {error}").format(name=artifact, error=error),
+                self.tr("Cannot save {name}: {error}").format(name=name, error=error),
                 "error",
             )
             return
         self._api.show_status(
-            self.tr("Saved {name} to {folder}").format(name=artifact, folder=destination),
+            self.tr("Saved {name} to {folder}").format(name=name, folder=destination),
             "success",
             3000,
         )

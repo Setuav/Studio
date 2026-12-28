@@ -1,8 +1,10 @@
 """Take the documentation's pictures of Studio, with numbered marks.
 
-    python scripts/docs_screenshots.py project.suav [page ...]
+    python scripts/docs_screenshots.py project.suav [page ...] [--language tr]
 
 A page is one of the functions listed in ``take``; without any, it takes all pictures.
+Those of another language than English are beside the English ones: ``design.tr.webp``.
+The names here are English; ``called`` gives those the interface shows.
 Studio runs on a virtual screen (xvfb), with its own plugins only and on a copy of the
 project, a clean talon_v2 with an Alpha Sweep and a Level Flight that ran. Each mark
 is placed by the widget it names; the page says what the numbers are.
@@ -15,10 +17,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from argparse import ArgumentParser
 from collections.abc import Sequence
 from enum import Enum, auto
 from pathlib import Path
 from typing import NamedTuple
+from xml.etree import ElementTree
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen, QPixmap
@@ -46,13 +50,15 @@ from setuav_studio.plugin import PluginManager
 from setuav_studio.plugin.sources import built_in_candidate, built_in_modules
 from setuav_studio.ui.dialog.expression_dialog import AdvancedExpressionDialog
 from setuav_studio.ui.editor.vehicle import VehicleSummaryEditor
+from setuav_studio.ui.language import ENGLISH, language, use_language
 from setuav_studio.ui.shell import MainWindow
 from setuav_studio.ui.style import carbon
 from setuav_studio.ui.style.theme import apply_theme
 from setuav_studio.ui.viewport.viewport import StudioViewport
 from setuav_studio.ui.widget.section import SectionTitle
 
-DOCS = Path(__file__).resolve().parent.parent / "docs"
+ROOT = Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
 ON_VIRTUAL_SCREEN = "SETUAV_DOCS_SCREENSHOTS"
 WINDOW = QSize(1440, 860)
 SMALL_WINDOW = QSize(1280, 740)
@@ -161,10 +167,10 @@ class Studio:
         """The item of the Project Explorer at ``path``, of the names from the first one
         no other item before it has."""
         flags = Qt.MatchFlag.MatchExactly | Qt.MatchFlag.MatchRecursive
-        item = self.tree.findItems(path[0], flags)[0]
+        item = next(item for name in called(path[0]) for item in self.tree.findItems(name, flags))
         for name in path[1:]:
             children = [there(item.child(index)) for index in range(item.childCount())]
-            item = next(one for one in children if one.text(0) == name)
+            item = next(one for one in children if one.text(0) in called(name))
         return item
 
     def select(self, *path: str) -> None:
@@ -177,7 +183,7 @@ class Studio:
             there(bar.widgetForAction(action))
             for bar in self.window.findChildren(QToolBar)
             for action in bar.actions()
-            if title == action.text()
+            if action.text() in called(title)
         )
 
     def press(self, title: str) -> None:
@@ -193,6 +199,17 @@ class Studio:
         return there(child(there(tabs.currentWidget()), QScrollArea).widget())
 
 
+def called(text: str) -> set[str]:
+    """What the interface calls ``text`` in any of its places, and ``text`` itself, the
+    name of something in the project."""
+    return {text} | {
+        "".join(there(message.find("translation")).itertext())
+        for file in ROOT.glob(f"src/**/translations/*{language()}.ts")
+        for message in ElementTree.parse(file).iter("message")
+        if message.findtext("source") == text
+    }
+
+
 def there[Kind](found: Kind | None) -> Kind:
     assert found is not None
     return found
@@ -205,15 +222,17 @@ def child[Kind: QWidget](parent: QWidget, kind: type[Kind]) -> Kind:
 def section(page: QWidget, title: str) -> Mark:
     """A mark at the section of ``page`` called ``title``."""
     titles = page.findChildren(SectionTitle)
-    return Mark(next(one for one in titles if one.label.text() == title), At.LEFT)
+    return Mark(next(one for one in titles if one.label.text() in called(title)), At.LEFT)
 
 
 def row(page: QWidget, label: str) -> Mark:
     """A mark at the row called ``label``, of the first table that has one."""
+    names = called(label)
     for table in page.findChildren(QTableWidget):
         for index in range(table.rowCount()):
             cells = [table.item(index, column) for column in range(table.columnCount())]
-            if label in [cell.text() for cell in (*cells, table.verticalHeaderItem(index)) if cell]:
+            cells.append(table.verticalHeaderItem(index))
+            if any(cell.text() in names for cell in cells if cell):
                 top, height = table.rowViewportPosition(index), table.rowHeight(index)
                 return Mark(table.viewport(), At.LEFT, QRect(0, top, 1, height))
     raise LookupError(label)
@@ -229,7 +248,7 @@ def used(page: QWidget) -> QRect:
 def button(page: QWidget, tip: str) -> QAbstractButton:
     """The button of ``page`` with the text or the tooltip ``tip``."""
     buttons = page.findChildren(QAbstractButton)
-    return next(one for one in buttons if tip in (one.text(), one.toolTip()))
+    return next(one for one in buttons if called(tip) & {one.text(), one.toolTip()})
 
 
 def save(name: str, widget: QWidget, marks: Sequence[Mark] = (), part: QRect | None = None) -> None:
@@ -253,7 +272,7 @@ def save(name: str, widget: QWidget, marks: Sequence[Mark] = (), part: QRect | N
     for number, (rect, at) in enumerate(places, 1):
         _draw_mark(painter, number, rect, at, radius)
     painter.end()
-    path = DOCS / f"{name}.webp"
+    path = DOCS / f"{name}{'' if language() == ENGLISH else f'.{language()}'}.webp"
     picture.save(str(path), quality=90)
     print(
         f"{path.relative_to(DOCS)}: {round(frame.width())} px, {path.stat().st_size // 1024} KB",
@@ -372,13 +391,15 @@ def parametric_model(studio: Studio) -> None:
     _show(dialog)
     there(dialog.comp_tree.topLevelItem(1)).setExpanded(True)
     QTest.qWait(200)
-    boxes = {box.title(): box for box in dialog.findChildren(QGroupBox)}
+    boxes = dialog.findChildren(QGroupBox)
     save(
         "user-guide/images/formula-assistant",
         dialog,
         [
-            Mark(boxes[title], At.LEFT, QRect(0, 0, 1, 20))
+            Mark(box, At.LEFT, QRect(0, 0, 1, 20))
             for title in ("Expression", "Insert", "Live Evaluation Result")
+            for box in boxes
+            if box.title() in called(title)
         ],
     )
     dialog.close()
@@ -555,9 +576,10 @@ def _show(dialog: QDialog) -> None:
     QTest.qWait(800)
 
 
-def take(project: Path, pages: Sequence[str]) -> None:
+def take(project: Path, pages: Sequence[str], code: str) -> None:
     _configure_opengl()
     app = QApplication([])
+    use_language(code)
     apply_theme(app, carbon.DEFAULT_THEME)
     # Nothing under the mouse is drawn as hovered.
     QCursor.setPos(WINDOW.width() + 50, WINDOW.height() + 50)
@@ -572,8 +594,13 @@ def take(project: Path, pages: Sequence[str]) -> None:
 
 
 def main() -> int:
+    parser = ArgumentParser()
+    parser.add_argument("project", type=Path)
+    parser.add_argument("pages", nargs="*")
+    parser.add_argument("--language", default=ENGLISH)
+    arguments = parser.parse_args()
     if ON_VIRTUAL_SCREEN in os.environ:
-        take(Path(sys.argv[1]), sys.argv[2:])
+        take(arguments.project, arguments.pages, arguments.language)
         # Without the questions a window asks as it closes.
         sys.stdout.flush()
         os._exit(0)

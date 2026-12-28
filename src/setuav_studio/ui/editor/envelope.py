@@ -321,9 +321,8 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
 
             units = get_unit_manager()
             # The cells have no room for the unit.
-            self._sections_title.label.setText(
-                f"{self.tr('BBox Sections')} [{units.get_unit_symbol('length')}]"
-            )
+            title = self.tr("BBox Sections")
+            self._sections_title.label.setText(f"{title} [{units.get_unit_symbol('length')}]")
             for row, sec in enumerate(sections):
                 if not isinstance(sec, dict):
                     continue

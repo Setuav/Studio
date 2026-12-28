@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
@@ -82,6 +83,22 @@ def test_the_files_of_a_plugin_hold_its_names(package: str) -> None:
     assert names <= translated, "run scripts/translations.py"
 
 
+def test_no_text_is_inside_an_f_string() -> None:
+    """Qt's collector does not look there, so the text would stay English."""
+    source = Path(plugins.__path__[0]).parent
+    hidden = [
+        f"{file.relative_to(source)}:{call.lineno}"
+        for file in source.rglob("*.py")
+        for string in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
+        if isinstance(string, ast.JoinedStr)
+        for call in ast.walk(string)
+        if isinstance(call, ast.Call)
+        and ast.unparse(call.func).rpartition(".")[2] in ("tr", "translate")
+    ]
+
+    assert hidden == []
+
+
 def test_places_for_values_are_the_same_in_every_language() -> None:
     def places(text: str) -> list[str]:
         return sorted(part.split("}")[0].split(":")[0] for part in text.split("{")[1:])
@@ -133,15 +150,18 @@ def test_a_plugin_is_translated_with_one_command(
     package = project / "src" / "acme_tail"
     plugin = package / "plugin.py"
     text = plugin.read_text(encoding="utf-8").replace(
-        "import StudioAPI", "import ParameterField, StudioAPI"
+        "from setuav_studio.api import StudioAPI",
+        "from dataclasses import replace\n\nfrom setuav_studio.api import ParameterField, StudioAPI",
     )
     text += '\nSPAN = ParameterField("span", "Rotor Span")\n'
+    text += 'WIDTH = replace(SPAN, label="Rotor Width")\n'
     plugin.write_text(text, encoding="utf-8")
 
     assert main(["translate", "tr", str(project)]) == 0
     ts_file = package / "translations" / "tr.ts"
     assert "to translate" in capsys.readouterr().out
-    assert ("com.acme.tail", "Rotor Span") in _translations(ts_file)
+    names = _translations(ts_file)
+    assert {("com.acme.tail", "Rotor Span"), ("com.acme.tail", "Rotor Width")} <= names.keys()
 
     text = ts_file.read_text(encoding="utf-8")
     before, after = text.split("<source>Rotor Span</source>")

@@ -114,7 +114,7 @@ uv run --project path/to/setuav-studio pytest
 ## Translate
 
 ```console
-setuav-studio plugin translate tr
+uv run --project path/to/setuav-studio setuav-studio plugin translate tr
 ```
 
 collects the texts of the plugin in `translations/tr.ts`. Translate them there, in Qt

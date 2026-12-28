@@ -59,6 +59,8 @@ The target may be a plugin class or instance with:
 - `id`: stable reverse-domain identifier.
 - `requires`: optional tuple of plugin IDs that must be active before this plugin activates.
 - `icons`: optional folder path (relative to the plugin module) holding SVG icons named `<name>.svg`.
+- `translations`: optional folder path, relative in the same way, holding the plugin's
+  [translations](writing-a-plugin.md#translate-it).
 - `activate(api)`, and optionally `deactivate(api)`.
 
 The `setuav-studio` requirement states the Studio versions the plugin runs
@@ -87,8 +89,8 @@ them, the last first, after the plugin is deactivated, or right away when
 `activate` raises. A registration another plugin has replaced since is left
 alone, and a component type the plugin overrode comes back. What listeners of
 others register while they run during `activate` stays theirs. The problems
-reported with `set_problems` under the plugin's `id` and its `icons` are
-removed too.
+reported with `set_problems` under the plugin's `id`, its icons and its
+translations are removed too.
 
 Release the rest in `deactivate(api)`: overlays drawn straight on the
 viewport, open windows, threads, and anything registered after `activate` returned, such as

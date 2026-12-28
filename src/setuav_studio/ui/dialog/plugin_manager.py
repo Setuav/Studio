@@ -291,7 +291,8 @@ class PluginManagerDialog(QDialog):
         def finished(result: tuple[str, list[str]]) -> None:
             message, again = result
             if not self._manager.load_changes(before, again):
-                message = f"{message} {self.tr('Restart Setuav Studio to load the new versions.')}"
+                restart = self.tr("Restart Setuav Studio to load the new versions.")
+                message = f"{message} {restart}"
             new_issues = [i for i in self._manager.load_issues if i not in known]
             self._set_busy(None)
             self._refresh_plugins()
@@ -436,7 +437,9 @@ class PluginManagerDialog(QDialog):
             and newer is not None
             and Version(newer) > Version(info.version)
         ):
-            return f"{info.version} ({newer} available)"
+            return self.tr("{version} ({newer} available)").format(
+                version=info.version, newer=newer
+            )
         return info.version
 
     def _toggle_plugin(self, plugin_id: str, enabled: bool) -> None:

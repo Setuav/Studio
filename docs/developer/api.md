@@ -12,7 +12,7 @@ Plugins use four modules:
   with the table, plot and summary types in `setuav_studio.solver.results`.
 
 Other application modules are implementation details and may change at any
-time.
+time, except for what this guide imports from them.
 
 ## StudioAPI
 

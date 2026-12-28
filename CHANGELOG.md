@@ -6,6 +6,26 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Setuav Studio and its documentation are in Turkish too. Studio starts in the language
+  of your computer; **Settings → General → Language** changes it.
+- Plugins can be translated. See
+  [Translate it](docs/developer/writing-a-plugin.md#translate-it).
+
+### Changed
+
+- The propulsion summary shows **Feasible Points** and **Points in Total** apart.
+
+### Fixed
+
+- Saving no longer writes over a change another program made to the project file: Studio
+  asks first.
+- A formula that reads a deleted table row shows an error. It read the row that came in
+  its place.
+- The **Problems** window follows the project while it is open.
+- The section sizes in the **Envelope** tab are no longer cut.
+
 ## [0.4.0] - 2026-12-25
 
 ### Before you update

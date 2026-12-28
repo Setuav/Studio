@@ -152,9 +152,9 @@ ROW_HEIGHT = SIZES["xs"]
 # px; the other text sizes keep their ratio to the body. Large text still
 # fits Carbon's 24 px rows.
 FONT_SIZES: dict[str, tuple[str, int]] = {
-    "small": ("Small", 13),
-    "default": ("Default", 14),
-    "large": ("Large", 16),
+    "small": (QT_TRANSLATE_NOOP("Studio", "Small"), 13),
+    "default": (QT_TRANSLATE_NOOP("Studio", "Default"), 14),
+    "large": (QT_TRANSLATE_NOOP("Studio", "Large"), 16),
 }
 DEFAULT_FONT_SIZE = "default"
 TITLE_PADDING_TOP = SPACING["spacing-04"]

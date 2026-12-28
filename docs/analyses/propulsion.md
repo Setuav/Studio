@@ -149,7 +149,8 @@ The summary counts the feasible points and reports values over them only.
 
 | Item | Unit | Description |
 |---|---|---|
-| Feasible Points (of N) | — | Number of feasible points out of N points. |
+| Feasible Points | — | Number of feasible points. |
+| Points in Total | — | Number of points of the sweep. |
 | Max Thrust | N | Highest thrust. |
 | Peak Power | W | Highest battery power. |
 | Peak Current | A | Highest battery current. |
@@ -159,4 +160,5 @@ The summary counts the feasible points and reports values over them only.
 | Static Thrust | N | Highest thrust at zero advance ratio. Shown only when a feasible point is at zero airspeed. |
 | Endurance to 20% SoC | min | Shown only for a single point, when **Battery State of Charge** is above 20 %. |
 
-Without feasible points the summary shows only **Feasible Points**.
+Without feasible points the summary shows only **Feasible Points** and **Points in
+Total**.

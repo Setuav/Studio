@@ -321,7 +321,7 @@ chordwise panels.
 
 | Output | Unit | Description |
 |---|---|---|
-| Deflection δ (*surface*) | ° | Deflection of the control surface, for example "Deflection δ (Elevator)". |
+| Deflection Angle δ | ° | Deflection of the control surface. |
 | CL | — | Lift coefficient. |
 | CD | — | Drag coefficient. |
 | Cm | — | Pitching moment coefficient. |
@@ -332,9 +332,9 @@ chordwise panels.
 
 | Plot | X axis | Series |
 |---|---|---|
-| Cm vs δ | Deflection Angle δ (*surface*) | Cm |
-| CL vs δ | Deflection Angle δ (*surface*) | CL |
-| Cl, Cn vs δ | Deflection Angle δ (*surface*) | Cl (Roll), Cn (Yaw) |
+| Cm vs δ | Deflection Angle δ | Cm |
+| CL vs δ | Deflection Angle δ | CL |
+| Cl, Cn vs δ | Deflection Angle δ | Cl (Roll), Cn (Yaw) |
 
 ### Results Summary
 
