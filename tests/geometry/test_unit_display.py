@@ -98,6 +98,7 @@ class UnitDisplayTests(unittest.TestCase):
         self.assertEqual(texts, ["2", "Ellipse", "0.255 m", "0.125 m", "0.06 m"])
 
     def test_envelope_section_table(self) -> None:
+        from setuav_studio.api import StudioEvents
         from setuav_studio.ui.editor.envelope import EnvelopeEditor
 
         api = StudioAPI()
@@ -119,7 +120,17 @@ class UnitDisplayTests(unittest.TestCase):
         self.addCleanup(editor.deleteLater)
         item = editor.sections_table.item(0, 0)
         assert item is not None
-        self.assertEqual(item.text(), "0.255 m")
+        self.assertEqual(item.text(), "0.255")
+        self.assertEqual(editor._sections_title.label.text(), "BBox Sections [m]")
+
+        api.units.set_display_unit("length", "mm")
+        api.publish(StudioEvents.UNITS_CHANGED)
+        editor.resize(480, 800)
+        editor.show()
+        self.assertEqual(editor._sections_title.label.text(), "BBox Sections [mm]")
+        table = editor.sections_table
+        for column in range(table.columnCount()):
+            self.assertGreaterEqual(table.columnWidth(column), table.sizeHintForColumn(column))
 
     def test_table_parameter_cells(self) -> None:
         from setuav_studio.ui.editor.component import _format_table_cell_value

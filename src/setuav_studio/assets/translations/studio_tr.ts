@@ -865,10 +865,6 @@ Hesaplanan: {value}</translation>
         <translation>Kaydırma</translation>
     </message>
     <message>
-        <source>BBox Sections</source>
-        <translation>Zarf Kesitleri</translation>
-    </message>
-    <message>
         <source>Station</source>
         <translation>İstasyon</translation>
     </message>
@@ -1511,6 +1507,26 @@ Dosya şurada saklanıyor: {file}.</translation>
     <message>
         <source>Project saved</source>
         <translation>Proje kaydedildi</translation>
+    </message>
+    <message>
+        <source>File Changed</source>
+        <translation>Dosya Değişmiş</translation>
+    </message>
+    <message>
+        <source>Another program changed {name} since it was opened or saved here. Saving writes over that change.</source>
+        <translation>Başka bir program, {name} dosyasını burada açılıp kaydedildikten sonra değiştirmiş. Kaydederseniz o değişiklik silinir.</translation>
+    </message>
+    <message>
+        <source>Save As…</source>
+        <translation>Farklı Kaydet…</translation>
+    </message>
+    <message>
+        <source>Overwrite</source>
+        <translation>Üzerine Yaz</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Vazgeç</translation>
     </message>
     <message>
         <source>Save Setuav Project As</source>

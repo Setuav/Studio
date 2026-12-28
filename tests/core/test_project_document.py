@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from setuav_studio.project import (
+    ProjectChangedError,
     ProjectDocument,
     ProjectOpenError,
     ProjectSaveError,
@@ -311,3 +312,21 @@ def test_open_project_respects_recompute_and_api_arguments(tmp_path: Path) -> No
     hydrated = open_project(path, api=api)
     assert hydrated.expression_diagnostics == []
     assert hydrated.data["components"][1]["mass"] == 84.0
+
+
+def test_saving_refuses_to_write_over_a_change_of_another_program(tmp_path: Path) -> None:
+    path = tmp_path / "plane.suav"
+    save_project(create_project(path))
+    ours, theirs = open_project(path), open_project(path)
+    save_project(theirs)
+    save_project(ours)
+
+    theirs.data["parameters"]["span"] = {"name": "span", "value": 2.0}
+    save_project(theirs, path)
+    with pytest.raises(ProjectChangedError, match=r"changed plane\.suav"):
+        save_project(ours)
+    assert "span" in open_project(path).data["parameters"]
+
+    save_project(ours, tmp_path / "ours.suav")
+    save_project(ours)
+    save_project(theirs, overwrite=True)

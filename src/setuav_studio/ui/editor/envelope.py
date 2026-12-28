@@ -176,8 +176,8 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
 
-        header = SectionTitle(self.tr("BBox Sections"), self._sections_container)
-        layout.addWidget(header)
+        self._sections_title = SectionTitle("", self._sections_container)
+        layout.addWidget(self._sections_title)
 
         self.sections_table = QTableWidget(0, 5)
         self.sections_table.setHorizontalHeaderLabels(
@@ -193,7 +193,9 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
         self.sections_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.sections_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.sections_table.setAlternatingRowColors(True)
-        self.sections_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        columns = self.sections_table.horizontalHeader()
+        columns.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        columns.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
         self.sections_table.horizontalHeader().setFixedHeight(table_header_height())
         self.sections_table.verticalHeader().setDefaultSectionSize(table_row_height())
         self.sections_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -318,6 +320,10 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
             from PySide6.QtWidgets import QTableWidgetItem
 
             units = get_unit_manager()
+            # The cells have no room for the unit.
+            self._sections_title.label.setText(
+                f"{self.tr('BBox Sections')} [{units.get_unit_symbol('length')}]"
+            )
             for row, sec in enumerate(sections):
                 if not isinstance(sec, dict):
                     continue
@@ -331,7 +337,7 @@ class EnvelopeEditor(PropertyTableMixin, QWidget):
                 sh = sec.get("shape", "box")
                 for col, val in enumerate(
                     (
-                        *(units.format_value(_number(v), "length", 1) for v in lengths),
+                        *(units.format_number(_number(v), "length", 1) for v in lengths),
                         self._shape_name(str(sh)),
                     )
                 ):

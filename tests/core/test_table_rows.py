@@ -153,9 +153,16 @@ def test_formulas_follow_the_rows_they_read() -> None:
     assert formulas()[2] == [None, None, "=body.stations[0].chord + body.stations[2].chord"]
     api.remove_row(body, "stations", 2)
     api.set_parameter("last", formula="body.stations[1].chord")
+    api.add_row(body, "stations")
+    api.set_field(body, "stations[2].chord", 5.0)
     api.remove_row(body, "stations", 1)
+    assert project.data["parameters"]["last"] == "=body.stations[deleted].chord"
+    (problem,) = api.expression_diagnostics
+    assert problem["path"] == "parameters.last"
+    assert "body.stations[deleted] is a row that was deleted" in problem["message"]
+    api.undo()
     assert project.data["parameters"]["last"] == "=body.stations[1].chord"
-    assert [d["path"] for d in api.expression_diagnostics] == ["parameters.last"], "it is gone"
+    assert not api.expression_diagnostics
 
 
 def test_formulas_follow_the_rows_of_a_record_and_of_a_table_in_a_row() -> None:

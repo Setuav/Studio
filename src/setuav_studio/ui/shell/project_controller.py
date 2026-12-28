@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 
 from setuav_studio.api.events import StudioEvents
 from setuav_studio.project import (
+    ProjectChangedError,
     ProjectDocument,
     ProjectOpenError,
     ProjectSaveError,
@@ -288,13 +289,18 @@ class ProjectController:
             actions.install_plugins(*requirements)
 
     def save_project(self) -> bool:
+        return self._save_project()
+
+    def _save_project(self, *, overwrite: bool = False) -> bool:
         if self.project is None:
             return False
         keep_typed_text()
         if self.project.untitled:
             return self.save_project_as()
         try:
-            save_project(self.project, api=self._api)
+            save_project(self.project, api=self._api, overwrite=overwrite)
+        except ProjectChangedError:
+            return self._save_changed_project()
         except ProjectSaveError as exc:
             MessageDialog.critical(
                 self._window, translate("ProjectController", "Cannot Save Project"), str(exc)
@@ -306,6 +312,31 @@ class ProjectController:
         self.update_window_title()
         self._api.show_status(translate("ProjectController", "Project saved"), "success", 3000)
         return True
+
+    def _save_changed_project(self) -> bool:
+        """Ask where to save the project, whose file another program changed, and save it."""
+        assert self.project is not None
+        save_as = MessageDialog.StandardButton.Save
+        overwrite = MessageDialog.StandardButton.Discard
+        cancel = MessageDialog.StandardButton.Cancel
+        answer = MessageDialog.question(
+            self._window,
+            translate("ProjectController", "File Changed"),
+            translate(
+                "ProjectController",
+                "Another program changed {name} since it was opened or saved here. Saving writes over that change.",
+            ).format(name=self.project.path.name),
+            buttons=save_as | overwrite | cancel,
+            default_button=save_as,
+            button_labels={
+                save_as: translate("ProjectController", "Save As…"),
+                overwrite: translate("ProjectController", "Overwrite"),
+                cancel: translate("ProjectController", "Cancel"),
+            },
+        )
+        if answer == save_as:
+            return self.save_project_as()
+        return answer == overwrite and self._save_project(overwrite=True)
 
     def save_project_as(self) -> bool:
         if self.project is None:

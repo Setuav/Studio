@@ -105,10 +105,11 @@ class TablesAPI(FieldsAPI):
 
         checked = table.check(rows)
         places = {id(row): index for index, row in enumerate(rows)}
+        # A row that is gone is at None.
         moved = {
-            index: places[id(row)]
+            index: places.get(id(row))
             for index, row in enumerate(old)
-            if places.get(id(row), index) != index
+            if places.get(id(row)) != index
         }
         live = self._live_item(item)
 
