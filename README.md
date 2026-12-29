@@ -72,6 +72,12 @@ The interface and the documentation are in English and Turkish. `scripts/transla
 collects the interface's texts, and `scripts/docs_translations.py` lists the Turkish pages
 that need an update.
 
+To add a language, run `uv run --locked python scripts/translations.py de` with its code,
+translate the `.ts` files it lists with Qt Linguist or a text editor, and run it again:
+Studio then has the language under **Settings → General → Language**. Correct a
+translation in the same files. Either way, open a pull request, or an
+[issue](https://github.com/Setuav/Studio/issues) if you would rather only report it.
+
 Build the documentation with `uv run --locked --group docs mkdocs build` and the
 desktop application with
 `uv run --locked --group desktop pyinstaller --noconfirm --clean packaging/setuav-studio.spec`.
